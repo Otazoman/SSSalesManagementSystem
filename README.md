@@ -888,7 +888,8 @@ node packages/backend/scripts/db-docs/generate-db-docs.mjs
 ```
 
 ローカルDBを作り直す場合は、ローカルのDBファイル(`packages/backend/.wrangler/state/v3/d1`)を削除して 3-5 をやり直してください。
-**`npm run db:reset`・`npm run db:rebuild` は `drizzle/` フォルダ(migration)ごと削除する**ので使わないでください。
+`npm run db:reset` はこのローカルのDBファイルだけを削除し、`npm run db:rebuild` は削除の後に `db:push` を行います
+(以前は `drizzle/` フォルダ(migration)ごと削除していましたが、TSK-011 で直しました)。
 
 ### サンプルデータの再生成
 

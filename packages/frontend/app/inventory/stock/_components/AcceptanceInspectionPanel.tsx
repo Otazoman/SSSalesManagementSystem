@@ -4,7 +4,7 @@ import { useState } from "react";
 import { SourceDocumentLink } from "./SourceDocumentLink";
 import { Button } from "../../../_shared/ui/Button";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { DataTable, DataTableColumn } from "../../../_shared/ui/DataTable";
@@ -62,6 +62,8 @@ export function AcceptanceInspectionPanel() {
     useState<ReceiptHeaderRecord | null>(null);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [selectedContactId, setSelectedContactId] = useState("");
+  // BUG-130: 会社設定で宛先を登録済み連絡先に限定しているか(ほかの帳票のメール送信と同じ)
+  const [restrictToRegisteredContacts, setRestrictToRegisteredContacts] = useState(false);
   const [partnerContacts, setPartnerContacts] = useState<
     AcceptanceInspectionContactOption[]
   >([]);
@@ -130,6 +132,9 @@ export function AcceptanceInspectionPanel() {
   };
 
   const handleOpenMailModal = async (header: ReceiptHeaderRecord) => {
+    apiFetchShared<{ is_otp_download_restricted_to_contacts?: boolean }>("/api/company-settings")
+      .then((data) => setRestrictToRegisteredContacts(data.is_otp_download_restricted_to_contacts === true))
+      .catch(() => setRestrictToRegisteredContacts(false));
     setError("");
     setRecipientEmail("");
     setSelectedContactId("");
@@ -399,6 +404,7 @@ export function AcceptanceInspectionPanel() {
           onClose={() => setMailModalTarget(null)}
           onSend={() => void handleSingleSend()}
           isMailSending={isMailSending}
+          restrictToRegisteredContacts={restrictToRegisteredContacts}
         />
       )}
     </div>

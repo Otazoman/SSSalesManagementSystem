@@ -251,7 +251,7 @@ export function useBillingActions({
     }
     try {
       const data = await apiFetch<UnbilledSalesInvoice[]>(
-        `/api/sales-invoices?partnerId=${partnerId}&status=APPROVED&billingStatus=UNBILLED`,
+        `/api/sales-invoices?partnerId=${partnerId}&status=APPROVED&billingStatus=UNBILLED&billable=true`,
       );
       setCandidateInvoices(data);
     } catch (err) {

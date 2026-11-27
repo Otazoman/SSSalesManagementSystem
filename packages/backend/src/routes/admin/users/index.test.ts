@@ -321,6 +321,117 @@ describe("POST /:id/suspend (無効化)", () => {
   });
 });
 
+describe("BUG-129: システム管理者が居なくなる操作を止める", () => {
+  const adminRel = { roleId: "admin", departmentId: "" };
+  const managerRel = { roleId: "manager", departmentId: "" };
+
+  beforeEach(async () => {
+    await db.insert(schema.roles).values({ id: "admin", name: "システム管理者", createdAt: new Date() });
+  });
+
+  async function seedAdmin(id: string, employeeNumber: string) {
+    await seedUser(id, employeeNumber);
+    await db.insert(schema.userRoles).values({ userId: id, roleId: "admin", departmentSurrogateId: null });
+  }
+
+  async function roleIdsOf(userId: string) {
+    const rows = await db.select().from(schema.userRoles).where(eq(schema.userRoles.userId, userId));
+    return rows.map((r) => r.roleId).sort();
+  }
+
+  it("初期システム管理者からシステム管理者のロールを外す更新は400で、ロールは変わらない(ほかに管理者が居ても)", async () => {
+    await seedAdmin("u-admin", "admin");
+    await seedAdmin("u-admin2", "EMP-A2");
+    const res = await reqJson(
+      "/u-admin",
+      "PUT",
+      { name: "管理者", email: "u-admin@example.com", relations: [managerRel] },
+      await sessionCookieOf("u-admin2"),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "初期システム管理者からシステム管理者のロールを外すことはできません",
+    });
+    expect(await roleIdsOf("u-admin")).toEqual(["admin"]);
+  });
+
+  it("初期システム管理者がシステム管理者のロールを持ったまま、ほかのロールを足す更新は200", async () => {
+    await seedAdmin("u-admin", "admin");
+    const res = await reqJson(
+      "/u-admin",
+      "PUT",
+      { name: "管理者", email: "u-admin@example.com", relations: [adminRel, managerRel] },
+      await sessionCookieOf("u-admin"),
+    );
+    expect(res.status).toBe(200);
+    expect(await roleIdsOf("u-admin")).toEqual(["admin", "manager"]);
+  });
+
+  it("最後のシステム管理者(初期管理者以外)のロールを外す・無効にする更新は400", async () => {
+    await seedAdmin("u-last", "EMP-L");
+    const removeRole = await reqJson(
+      "/u-last",
+      "PUT",
+      { name: "最後", email: "u-last@example.com", relations: [managerRel] },
+      await sessionCookieOf("u-last"),
+    );
+    expect(removeRole.status).toBe(400);
+    const deactivate = await reqJson(
+      "/u-last",
+      "PUT",
+      { name: "最後", email: "u-last@example.com", isActive: false, relations: [adminRel] },
+      await sessionCookieOf("u-last"),
+    );
+    expect(deactivate.status).toBe(400);
+    expect(await deactivate.json()).toEqual({
+      success: false,
+      message:
+        "システム管理者が1人も居なくなるため、このユーザーのシステム管理者のロールを外す・無効化することはできません",
+    });
+    expect(await roleIdsOf("u-last")).toEqual(["admin"]);
+  });
+
+  it("ほかに有効なシステム管理者が居れば、ロールを外せる。無効なユーザーは数えない", async () => {
+    await seedAdmin("u-a", "EMP-A");
+    await seedAdmin("u-inactive", "EMP-I");
+    await db.update(schema.users).set({ isActive: false }).where(eq(schema.users.id, "u-inactive"));
+
+    const blocked = await reqJson(
+      "/u-a",
+      "PUT",
+      { name: "A", email: "u-a@example.com", relations: [managerRel] },
+      await sessionCookieOf("u-a"),
+    );
+    expect(blocked.status).toBe(400);
+
+    await seedAdmin("u-b", "EMP-B");
+    const ok = await reqJson(
+      "/u-a",
+      "PUT",
+      { name: "A", email: "u-a@example.com", relations: [managerRel] },
+      await sessionCookieOf("u-b"),
+    );
+    expect(ok.status).toBe(200);
+    expect(await roleIdsOf("u-a")).toEqual(["manager"]);
+  });
+
+  it("最後のシステム管理者の無効化(suspend)は400で、ロールは残る。ほかに管理者が居れば200", async () => {
+    await seedAdmin("u-last", "EMP-L");
+    const blocked = await reqJson("/u-last/suspend", "POST", undefined, await sessionCookieOf("u-last"));
+    expect(blocked.status).toBe(400);
+    expect(await blocked.json()).toEqual({
+      success: false,
+      message: "システム管理者が1人も居なくなるため、このユーザーを無効化することはできません",
+    });
+    expect(await roleIdsOf("u-last")).toEqual(["admin"]);
+
+    await seedAdmin("u-other", "EMP-O");
+    const ok = await reqJson("/u-last/suspend", "POST", undefined, await sessionCookieOf("u-other"));
+    expect(ok.status).toBe(200);
+  });
+});
+
 describe("DELETE /:id/purge", () => {
   it("管理者権限のない操作者からの物理消去は403・固定メッセージを返す", async () => {
     await seedUser("u-operator", "EMP-OP");

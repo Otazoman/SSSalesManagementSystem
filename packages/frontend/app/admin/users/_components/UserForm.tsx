@@ -222,6 +222,8 @@ export function UserForm({
           ) : (
             formRelations.map((row, idx) => {
               const isSysAdmin = row.roleId === "admin";
+              // BUG-129: 初期システム管理者のシステム管理者のロールは外せない(サーバーでも拒否する)
+              const isLockedAdminRow = !!editingUserId && empNum === "admin" && isSysAdmin;
               return (
                 <div
                   key={idx}
@@ -248,6 +250,8 @@ export function UserForm({
                   </select>
                   <span className="text-slate-600 text-xs">➔</span>
                   <select
+                    disabled={isLockedAdminRow}
+                    title={isLockedAdminRow ? "初期システム管理者のシステム管理者のロールは外せません" : undefined}
                     className={`${inputClass} flex-1 bg-white`}
                     value={row.roleId}
                     onChange={(e) =>
@@ -261,7 +265,7 @@ export function UserForm({
                       </option>
                     ))}
                   </select>
-                  {hasFormPermission && (
+                  {hasFormPermission && !isLockedAdminRow && (
                     <button
                       type="button"
                       onClick={() => removeRelationRow(idx)}

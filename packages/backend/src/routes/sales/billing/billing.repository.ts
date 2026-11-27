@@ -195,6 +195,16 @@ export class BillingRepository {
       .where(inArray(schema.salesInvoices.id, ids));
   }
 
+  // BUG-127: 指定した受注のうち、前受済みのものの id
+  async findPrepaidSalesOrderIds(orderIds: string[]): Promise<Set<string>> {
+    if (orderIds.length === 0) return new Set();
+    const rows = await this.db
+      .select({ id: schema.salesOrders.id })
+      .from(schema.salesOrders)
+      .where(and(inArray(schema.salesOrders.id, orderIds), eq(schema.salesOrders.isPrepaid, true)));
+    return new Set(rows.map((r) => r.id));
+  }
+
   async findSalesInvoiceItemsByInvoiceIds(invoiceIds: string[]) {
     if (invoiceIds.length === 0) return [];
     return await this.db

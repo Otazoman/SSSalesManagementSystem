@@ -188,6 +188,26 @@ describe("売上(sales_invoice)", () => {
     ]);
   });
 
+  it("BUG-128: 受注が前受済みでも、返品・値引・赤伝(訂正)は売上を戻すだけで、前受金には戻さない", async () => {
+    await mainDb.insert(schema.salesOrders).values({
+      id: "SO-1",
+      partnerId: "P-1",
+      orderDate: now,
+      isPrepaid: true,
+      totalAmount: 1100,
+      ...audit,
+    });
+    for (const documentType of ["RETURN", "DISCOUNT", "CORRECTION"]) {
+      const id = `SI-${documentType}`;
+      await seedSalesInvoice(id, { salesOrderId: "SO-1", documentType });
+      expect((await post({ kind: "sales_invoice", sourceRefId: id })).body.status).toBe("POSTED");
+      expect((await lineSummary(id)).pairs).toEqual([
+        ["4101", "1131", 1000],
+        ["2301", "1131", 100],
+      ]);
+    }
+  });
+
   it("仕訳の確認(preview)は、組を返すだけで保存しない", async () => {
     await seedSalesInvoice("SI-1");
     const res = await request("/preview", {
@@ -336,6 +356,28 @@ describe("仕入(purchase_recognition)", () => {
     ]);
     await seedRecognition("PR-X", { status: "DRAFT" });
     expect((await post({ kind: "purchase_recognition", sourceRefId: "PR-X" })).res.status).toBe(400);
+  });
+
+  it("BUG-128: 発注が前払済みなら、仕入は前渡金を充当する。返品・値引・赤伝(訂正)は仕入を戻すだけで、前渡金には戻さない", async () => {
+    await mainDb.insert(schema.orders).values({
+      id: "PO-1", partnerId: "P-2", orderDate: new Date("2026-09-01"), isPaid: true, paidAt: new Date("2026-09-02"), totalAmount: 2200, ...audit,
+    });
+    await seedRecognition("PR-1", { orderId: "PO-1" });
+    expect((await post({ kind: "purchase_recognition", sourceRefId: "PR-1" })).body.status).toBe("POSTED");
+    expect((await lineSummary("PR-1")).pairs).toEqual([
+      ["5101", "2101", 2000],
+      ["1181", "2101", 200],
+      ["2101", "1151", 2200],
+    ]);
+    for (const documentType of ["RETURN", "DISCOUNT", "CORRECTION"]) {
+      const id = `PR-${documentType}`;
+      await seedRecognition(id, { orderId: "PO-1", documentType });
+      expect((await post({ kind: "purchase_recognition", sourceRefId: id })).body.status).toBe("POSTED");
+      expect((await lineSummary(id)).pairs).toEqual([
+        ["2101", "5101", 2000],
+        ["2101", "1181", 200],
+      ]);
+    }
   });
 });
 

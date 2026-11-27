@@ -5,7 +5,7 @@ import { SourceDocumentLink } from "./SourceDocumentLink";
 import { Button } from "../../../_shared/ui/Button";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { DataTable, DataTableColumn } from "../../../_shared/ui/DataTable";
@@ -70,6 +70,8 @@ export function DeliveryNotePanel() {
     useState<ShipmentHeaderRecord | null>(null);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [selectedContactId, setSelectedContactId] = useState("");
+  // BUG-130: 会社設定で宛先を登録済み連絡先に限定しているか(ほかの帳票のメール送信と同じ)
+  const [restrictToRegisteredContacts, setRestrictToRegisteredContacts] = useState(false);
   const [partnerContacts, setPartnerContacts] = useState<
     DeliveryNoteContactOption[]
   >([]);
@@ -81,6 +83,9 @@ export function DeliveryNotePanel() {
   };
 
   const handleOpenMailModal = async (header: ShipmentHeaderRecord) => {
+    apiFetchShared<{ is_otp_download_restricted_to_contacts?: boolean }>("/api/company-settings")
+      .then((data) => setRestrictToRegisteredContacts(data.is_otp_download_restricted_to_contacts === true))
+      .catch(() => setRestrictToRegisteredContacts(false));
     setMailError("");
     setRecipientEmail("");
     setSelectedContactId("");
@@ -404,6 +409,7 @@ export function DeliveryNotePanel() {
           onClose={() => setMailModalTarget(null)}
           onSend={() => void handleSingleSend()}
           isMailSending={isMailSending}
+          restrictToRegisteredContacts={restrictToRegisteredContacts}
         />
       )}
 

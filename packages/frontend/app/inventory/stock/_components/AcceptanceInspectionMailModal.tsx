@@ -17,6 +17,8 @@ interface AcceptanceInspectionMailModalProps {
   onClose: () => void;
   onSend: () => void;
   isMailSending: boolean;
+  // BUG-130: 会社設定「宛先を登録済み連絡先に限定する」(ON なら宛先を手入力できない)
+  restrictToRegisteredContacts?: boolean;
 }
 
 // 伝票の個別メール送信モーダル。実体は共通部品 MailSendModal(この伝票のタイトル・対象ID・案内文だけを渡す)

@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
-import { sql, eq, and, asc, desc, inArray, sum } from "drizzle-orm";
+import { sql, eq, and, asc, desc, inArray, sum, not, isNotNull } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import { Context } from "hono";
 import * as schema from "../../../db/schema";
@@ -69,6 +69,24 @@ export class SalesInvoiceRepository {
       conditions.push(eq(schema.salesInvoices.documentType, params.documentType));
     if (params.billingStatus)
       conditions.push(eq(schema.salesInvoices.billingStatus, params.billingStatus));
+    // BUG-127: 請求の候補から、前受済みの受注から作った売上(SALE)を除く(返品・値引・赤伝(訂正)は通常どおり請求で差し引く)
+    if (params.billable === "true") {
+      conditions.push(
+        not(
+          and(
+            eq(schema.salesInvoices.documentType, "SALE"),
+            isNotNull(schema.salesInvoices.salesOrderId),
+            inArray(
+              schema.salesInvoices.salesOrderId,
+              this.db
+                .select({ id: schema.salesOrders.id })
+                .from(schema.salesOrders)
+                .where(eq(schema.salesOrders.isPrepaid, true)),
+            ),
+          )!,
+        ),
+      );
+    }
 
     if (params.startDate) {
       const startTimestamp = Math.floor(

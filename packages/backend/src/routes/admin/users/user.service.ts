@@ -129,6 +129,14 @@ export class UserService {
     return myRels.some((r) => r.roleId === "admin");
   }
 
+  // BUG-129: システム管理者が1人も居なくなる操作を止める(居なくなるとユーザー管理を誰も操作できず、画面から戻せない)
+  private async assertNotLastAdmin(userId: string, message: string) {
+    if (!(await this.repo.hasAdminRole(userId))) return;
+    if ((await this.repo.countOtherActiveAdmins(userId)) === 0) {
+      throw new BadRequestError(message);
+    }
+  }
+
   async getUserList(query: UserListQueryInput) {
     const now = new Date();
     const status = query.status || "active";
@@ -486,6 +494,19 @@ export class UserService {
         "初期システム管理者を無効化することはできません",
       );
     }
+    // BUG-129: 初期システム管理者からはシステム管理者のロールを外せない。ほかのユーザーも、最後のシステム管理者なら外せない・無効にできない
+    const nextHasAdminRole = (input.relations || []).some((r) => r?.roleId === "admin");
+    if (current.employeeNumber === "admin" && !nextHasAdminRole) {
+      throw new BadRequestError(
+        "初期システム管理者からシステム管理者のロールを外すことはできません",
+      );
+    }
+    if (!nextHasAdminRole || input.isActive === false) {
+      await this.assertNotLastAdmin(
+        id,
+        "システム管理者が1人も居なくなるため、このユーザーのシステム管理者のロールを外す・無効化することはできません",
+      );
+    }
 
     // 追加要望B: Slack通知設定は指定された項目のみ更新する。更新後の組み合わせで「Slack」なのにIDが無い状態は拒否
     const nextSlackUserId =
@@ -559,6 +580,11 @@ export class UserService {
       throw new BadRequestError(
         "初期システム管理者を無効化することはできません",
       );
+    // BUG-129: 無効化するとロールも消えるため、最後のシステム管理者は無効化できない
+    await this.assertNotLastAdmin(
+      id,
+      "システム管理者が1人も居なくなるため、このユーザーを無効化することはできません",
+    );
 
     const oldSnapshot = { ...current, passwordHash: "[REDACTED]" };
     await this.repo.suspendUser(id);

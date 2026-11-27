@@ -26,6 +26,8 @@ export const SearchSalesInvoicesQuerySchema = v.object({
   status: v.optional(v.string()),
   documentType: v.optional(v.string()),
   billingStatus: v.optional(v.string()),
+  // BUG-127: "true" なら、請求に載せられる売上だけにする(前受済みの受注から作った売上(SALE)は、前受金で充当済みのため除く)
+  billable: v.optional(v.string()),
   itemName: v.optional(v.string()),
   salesPerson: v.optional(v.string()),
   sortBy: v.optional(v.string()),

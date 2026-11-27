@@ -564,8 +564,9 @@ export class SalesInvoiceCrudService {
 
     // 受注がisPrepaid=trueの場合、前受金充当額として今回の売上金額(税込)全額を渡す
     // (前受金額の内訳管理は本Phaseのスコープ外のため、全額前受済みの受注を前提とした簡易対応)
+    // BUG-128: 充当は売上(SALE)のときだけ(単体入金の前受金と同じ)。返品・値引・赤伝(訂正)は売上を戻すだけにし、前受金には戻さない
     let orderAdvanceAppliedAmount = 0;
-    if (invoice.salesOrderId) {
+    if (invoice.salesOrderId && !isReverse) {
       const order = await this.repo.findSalesOrderById(invoice.salesOrderId);
       if (order?.isPrepaid) {
         orderAdvanceAppliedAmount = invoice.totalAmount; // BUG-047: totalAmount は税込

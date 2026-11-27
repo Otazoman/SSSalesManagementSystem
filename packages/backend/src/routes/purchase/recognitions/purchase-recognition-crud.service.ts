@@ -622,8 +622,9 @@ export class PurchaseRecognitionCrudService {
 
     // 発注がisPaid=trueの場合、前渡金充当額として今回の仕入金額(税込)全額を渡す
     // (前渡金額の内訳管理は本Phaseのスコープ外のため、全額前渡済みの発注を前提とした簡易対応)
+    // BUG-128: 充当は仕入(PURCHASE)のときだけ。返品・値引・赤伝(訂正)は仕入を戻すだけにし、前渡金には戻さない
     let advanceAppliedAmount = 0;
-    if (recognition.orderId) {
+    if (recognition.orderId && !isReverse) {
       const order = await this.repo.findOrderById(recognition.orderId);
       if (order?.isPaid) {
         advanceAppliedAmount = recognition.totalAmount; // BUG-047: totalAmount は税込

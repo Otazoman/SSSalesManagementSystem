@@ -753,3 +753,72 @@ describe("BillingReconciliationService.recordPaymentReceipt: BUG-051 未発行�
     expect(await db.select().from(schema.cashReceipts)).toHaveLength(0);
   });
 });
+
+describe("BUG-127: 前受済みの受注から作った売上は請求に載せない", () => {
+  const audit = { createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now };
+
+  beforeEach(async () => {
+    await db.delete(schema.salesOrders);
+    await db.insert(schema.salesOrders).values([
+      { id: "SO-PRE", partnerId: "P-1", orderDate: now, isPrepaid: true, totalAmount: 11000, ...audit },
+      { id: "SO-NORMAL", partnerId: "P-1", orderDate: now, isPrepaid: false, totalAmount: 11000, ...audit },
+    ]);
+  });
+
+  afterEach(async () => {
+    // 受注が取引先を参照するため、次のテストの取引先の削除の前に消す
+    await db.delete(schema.billingItems);
+    await db.delete(schema.billingHeaders);
+    await db.delete(schema.salesInvoices);
+    await db.delete(schema.salesOrders);
+  });
+
+  const payload = (salesInvoiceIds: string[]) => ({
+    partnerId: "P-1",
+    mode: "PERIODIC" as const,
+    billingDate: now.toISOString(),
+    periodStart: now.toISOString(),
+    periodEnd: now.toISOString(),
+    title: null,
+    memo: null,
+    salesInvoiceIds,
+  });
+
+  it("前受済みの受注の売上(SALE)を対象にすると400で、売上は未請求のまま", async () => {
+    await seedInvoice("SI-PRE", { salesOrderId: "SO-PRE" });
+    await seedInvoice("SI-NORMAL", { salesOrderId: "SO-NORMAL" });
+
+    await expect(
+      withContext((c) => getService(c).createBilling(c, payload(["SI-NORMAL", "SI-PRE"]))),
+    ).rejects.toThrow("前受済みの受注[SO-PRE]の売上のため、請求の対象にできません");
+
+    const rows = await db.select().from(schema.salesInvoices);
+    expect(rows.every((r) => r.billingStatus === "UNBILLED")).toBe(true);
+    expect(await db.select().from(schema.billingHeaders)).toHaveLength(0);
+  });
+
+  it("前受済みの受注でも、返品は請求で差し引ける。前受でない受注の売上・受注の無い売上も請求できる", async () => {
+    await seedInvoice("SI-RET", { salesOrderId: "SO-PRE", documentType: "RETURN", totalAmount: 1100, taxAmount: 100 });
+    await seedInvoice("SI-NORMAL", { salesOrderId: "SO-NORMAL" });
+    await seedInvoice("SI-NOORDER");
+
+    await withContext((c) => getService(c).createBilling(c, payload(["SI-RET", "SI-NORMAL", "SI-NOORDER"])));
+
+    const rows = await db.select().from(schema.salesInvoices);
+    expect(rows.every((r) => r.billingStatus === "BILLED")).toBe(true);
+  });
+
+  it("売上の一覧で billable=true を指定すると、前受済みの受注の売上(SALE)だけを除く", async () => {
+    await seedInvoice("SI-PRE", { salesOrderId: "SO-PRE" });
+    await seedInvoice("SI-RET", { salesOrderId: "SO-PRE", documentType: "RETURN" });
+    await seedInvoice("SI-NORMAL", { salesOrderId: "SO-NORMAL" });
+    await seedInvoice("SI-NOORDER");
+    const repo = new SalesInvoiceRepository(env.DB);
+
+    const billable = await repo.findInvoices({ partnerId: "P-1", status: "APPROVED", billingStatus: "UNBILLED", billable: "true" });
+    expect(billable.map((r) => r.id).sort()).toEqual(["SI-NOORDER", "SI-NORMAL", "SI-RET"]);
+    // 指定しなければ今までどおり全件
+    const all = await repo.findInvoices({ partnerId: "P-1", status: "APPROVED", billingStatus: "UNBILLED" });
+    expect(all).toHaveLength(4);
+  });
+});

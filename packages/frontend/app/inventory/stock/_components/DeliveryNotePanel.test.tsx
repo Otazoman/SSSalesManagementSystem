@@ -89,6 +89,26 @@ describe("DeliveryNotePanel(納品書PDFの作成 BUG-030)", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
+  it("BUG-130: メール設定で宛先を登録済み連絡先に限っている場合、納品書のメールの宛先は手入力できない", async () => {
+    headers = [header({})];
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).startsWith("/api/company-settings")
+          ? json({ is_otp_download_restricted_to_contacts: true })
+          : json([{ id: "C-1", name: "担当A", email: "a@example.com" }]),
+      ),
+    );
+
+    render(<DeliveryNotePanel />);
+    fireEvent.click(screen.getByText("✉️ 送信"));
+    const input = await screen.findByPlaceholderText("example@customer.com");
+    await waitFor(() => expect(input).toHaveAttribute("readonly"));
+    expect(screen.getByText(/上の連絡先からの選択のみで指定できます/)).toBeInTheDocument();
+  });
+
   it("PDF がある出庫は、表示のボタンと「PDFを作り直す」を出す", () => {
     headers = [header({ deliveryNoteR2Path: "inventory-documents/delivery-notes/SH-1/delivery_note.pdf" })];
     render(<DeliveryNotePanel />);

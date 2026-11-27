@@ -18,6 +18,32 @@ export class UserRepository {
     return result[0]?.value || 0;
   }
 
+  // BUG-129: 指定したユーザーがシステム管理者(admin ロール)を持つか
+  async hasAdminRole(userId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ userId: schema.userRoles.userId })
+      .from(schema.userRoles)
+      .where(and(eq(schema.userRoles.userId, userId), eq(schema.userRoles.roleId, "admin")))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  // BUG-129: 指定したユーザー以外に、有効なシステム管理者(admin ロール)が何人いるか
+  async countOtherActiveAdmins(userId: string): Promise<number> {
+    const result = await this.db
+      .select({ value: sql<number>`count(distinct ${schema.userRoles.userId})` })
+      .from(schema.userRoles)
+      .innerJoin(schema.users, eq(schema.userRoles.userId, schema.users.id))
+      .where(
+        and(
+          eq(schema.userRoles.roleId, "admin"),
+          eq(schema.users.isActive, true),
+          sql`${schema.userRoles.userId} <> ${userId}`,
+        ),
+      );
+    return Number(result[0]?.value || 0);
+  }
+
   async findById(id: string) {
     const result = await this.db
       .select()

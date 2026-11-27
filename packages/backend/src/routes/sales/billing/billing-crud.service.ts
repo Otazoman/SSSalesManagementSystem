@@ -121,7 +121,16 @@ export class BillingCrudService {
     if (targetInvoices.length !== body.salesInvoiceIds.length) {
       throw new NotFoundError("指定された売上の一部が見つかりません");
     }
+    // BUG-127: 前受済みの受注から作った売上(SALE)は、売上の仕訳で前受金を充当済みのため請求に載せない(二重請求になる)
+    const prepaidOrderIds = await this.repo.findPrepaidSalesOrderIds(
+      targetInvoices.map((inv) => inv.salesOrderId).filter((id): id is string => !!id),
+    );
     for (const inv of targetInvoices) {
+      if (inv.documentType === "SALE" && inv.salesOrderId && prepaidOrderIds.has(inv.salesOrderId)) {
+        throw new BadRequestError(
+          `売上[${inv.id}]は前受済みの受注[${inv.salesOrderId}]の売上のため、請求の対象にできません(前受金で充当済みです)`,
+        );
+      }
       if (inv.status !== "APPROVED") {
         throw new BadRequestError(`売上[${inv.id}]は承認済みではないため請求対象にできません`);
       }

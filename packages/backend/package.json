@@ -5,7 +5,7 @@
     "dev": "npx wrangler dev --test-scheduled",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:reset": "rm -rf .wrangler/state/v3/d1 && rm -rf drizzle && mkdir -p drizzle/main drizzle/log",
+    "db:reset": "rm -rf .wrangler/state/v3/d1",
     "db:generate-main": "drizzle-kit generate --schema=./src/db/schema.ts --out=./drizzle/main --dialect=sqlite",
     "db:migrate-main": "wrangler d1 migrations apply my-erp-db --local",
     "db:push-main": "npm run db:generate-main && npm run db:migrate-main",
