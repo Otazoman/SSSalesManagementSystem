@@ -109,7 +109,7 @@ export class DeliveryNotePdfService {
     // 維持する(resolveInstructionPlaceholders側で既に納品書のフィールドを解決できているため
     // 変更不要)。既定レイアウト(フォールバック)のみ、画面構成再編により注文請書と同じ
     // pdfGenerator.tsのパイプラインへ切り替える(忠実移行: ロット番号は品名へ付記し、
-    // 小計/消費税/合計はreportLayouts.jsonのDELIVERYエントリでshowTotals:falseとして
+    // 小計/消費税/合計はreport-layouts.json(report-renderer)のDELIVERYエントリでshowTotals:falseとして
     // 元々表示していなかった見た目を維持する)
     const customLayout = !withLayout
       ? null

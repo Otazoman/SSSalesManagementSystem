@@ -260,12 +260,12 @@ npm install、npm uninstall、package.json変更は、ユーザーの明示的�
 
 # 16. 現在の既知の状態
 
-Frontend lintには現在、
+Frontend lintには現在(2026-11-27 時点)、
 
-- 127 errors
-- 33 warnings
+- 314 errors
+- 50 warnings
 
-が存在する。
+が存在する(以前の記載の 127 errors・33 warnings はリポジトリ作成前の件数。TSK-010 で確認)。
 
 これらを一括修正しない。
 

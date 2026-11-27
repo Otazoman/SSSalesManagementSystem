@@ -14,7 +14,7 @@ import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
 
 // sales-order-pdf.service.ts/quote-pdf.service.tsと同じ方針(標準レイアウト・カスタムExcel
 // テンプレート両対応)。templateType: "ORDER"はutils/pdfGenerator.tsのコメント通りItem9の
-// 自社発注(発注書)専用に予約済みで、reportLayouts.jsonに「御発注書」レイアウトが定義済みのため
+// 自社発注(発注書)専用に予約済みで、report-layouts.json(report-renderer)に「御発注書」レイアウトが定義済みのため
 // 新規レイアウト設計は不要
 export class PurchaseOrderPdfService {
   private repo: PurchaseOrderRepository;
