@@ -33,7 +33,7 @@
 | TSK-005 | 確認待ち | 中 | 依存(backend) | TSK-001 で直せなかった脆弱性: exceljs(依存の uuid・archiver を含む。修正版はメジャーバージョンの格下げ)、zod(テスト用の依存が版を固定。2026-11-20 時点で `npm audit fix` で直せる表示に変わった) |
 | TSK-006 | 確認待ち | 高 | 開発環境(Node.js) | 作業環境の Node.js が 24.19.0。2026-11-11 のセキュリティリリース(24.22.3)より古い。mise.toml は `24` 指定のため、入れ直さないと上がらない。devcontainer は Node 22・wrangler 最新版のままで揃っていない |
 | TSK-007 | 確認待ち | 中 | 依存(backend・frontend) | 開発用の依存に `npm audit` の指摘(undici・vite・esbuild・sharp・@vitest/mocker・js-yaml・minimatch など。backend 15件・frontend 21件)。wrangler 4.123→4.165、hono・nodemailer・sanitize-html・dompurify・next などにパッチ版あり |
-| TSK-008 | 対応予定(書き込みから段階的に) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
+| TSK-008 | 対応中(段階1まで) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
 | TSK-009 | 確認待ち | 低 | 帳票 PDF(PERF-07) | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存し、社外へ送る。改ざんされた PDF を見分ける手がかり(ハッシュの記録など)が無い |
 | TSK-010 | 調査済み(CLAUDE.md の件数の更新は要確認) | 低 | Frontend の lint | CLAUDE.md の既知の件数(127 errors・33 warnings)と、今の件数(316 errors・50 warnings)が合わない |
 | TSK-012 | 確認待ち | 中 | Drizzle の設定 | `drizzle.config.ts` の出力先(`./drizzle`)が、wrangler が使うフォルダ(`drizzle/main` など)と違う。直下に使われない `0000_cultured_genesis.sql` と `meta/` が残り、Git にも入っている。migration のフォルダのため扱いは要相談 |
@@ -173,6 +173,12 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
   認可の変更のため、方針(BUG-017)を変えるかから相談。権限の取得は KV のキャッシュを使うため、CPU 時間への影響は小さい見込み。
 - 2026-11-28 決定: 書き込み(POST・PUT・DELETE)から段階的に、画面の権限でサーバーでも確かめる(読み取りは今のまま)。
   着手前に、ルーターごとの対応表(画面のリソース、申請・メール送信などの操作をどの権限にするか)を作って確認を取る。TSK-014(型チェックのコマンド)の後に進める。
+- 2026-11-28 方針の変更(ユーザー確認済み): 書き込みの全部(登録・更新・削除)を対象にし、あわせて API ドキュメントを整備する(説明の無い読み取りの API も含める)。
+  対応表: `docs/development/api-permission-map.md`(判断は確認済み)。段階: 0 Staging のロールの権限の照合 → 1 共通の仕組み → 2〜7 販売・購買・在庫・マスタ・会計・その他 → 8 読み取りの API のドキュメント → 9 `/api/approvals`・`/api/document-completion`。
+- 2026-11-28 段階0: Staging のロールの権限を読んで照合した(有効でロールの無いユーザーは0人。一時保管の API は BUG-111 のとおり `inventory_audit` で判定する)。
+- 2026-11-28 段階1: `describeApiRoute` に `permission`(`screenPermissions(resource).create` など)を足し、1つの宣言で権限の確認(401・403)と
+  ドキュメント(必要な権限・401・403)を作るようにした(`platform/openapi/describe-route.ts`・`platform/auth/screen-permission.ts`)。帳票 PDF の共通処理をこの仕組みに置き換えた(文言は同じ)。
+  テスト用の `test/support/screen-permission.ts`、設計の文書(`docs/architecture/backend.md`・`overview.md`)を更新。業務の API の動きはまだ変わっていない。
 
 ### TSK-009 ブラウザで作った帳票 PDF の改ざんの見分け(要相談)
 

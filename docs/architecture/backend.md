@@ -152,7 +152,31 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - サービスの catch で別のエラーに包み直す場合は、業務エラー(`isHttpError`)はそのまま投げ直し、理由を消さないようにします。
 - 一括処理(一括メール送信など)の結果の一覧に含まれる `error`(1件ごとの失敗の理由)は、エラーの応答ではなく処理の結果なので、この形の対象外です。
 
-> **権限チェックについて**: Backend では、画面・操作ごとの権限チェックは一部を除き行っていません(画面権限は主に Frontend で制御しています)。詳しくは [全体設計の4-2](overview.md#4-2-権限画面権限) を参照してください。
+### 画面の権限の確認(TSK-008)
+
+書き込みの API(POST・PUT・PATCH・DELETE)は、画面の権限(画面・権限マスタ)をサーバーでも確かめます。読み取り(GET)は確かめません
+(画面がほかの画面のデータを読むため)。どの API にどの権限が要るかは [API の権限の対応表](../development/api-permission-map.md) にまとめています。
+
+- ルーターごとに画面を1回だけ書き、API ごとには `describeApiRoute` の `permission` で操作だけを指定します。権限の確認と API ドキュメント(必要な権限・401・403)は、この1つの宣言から作られます。
+  API ごとに `hasScreenPermission` を呼んだり、403 の応答を書いたりしません。
+
+  ```ts
+  const permission = screenPermissions("sales_orders"); // constants/screens.ts の resource
+
+  router.post(
+    "/register",
+    describeApiRoute({ summary: "受注の登録", tags: ["sales-orders"], responses: { 200: { description: "登録した" } }, permission: permission.create }),
+    async (c) => { /* 権限は確認済み */ },
+  );
+  ```
+
+- 操作の割り当て: 登録・CSV の取込は `create`、更新・承認の申請・メール送信・取消・帳票 PDF は `update`、削除・無効化・削除の申請は `delete`。
+- 権限の判断は `hasScreenPermission`(`platform/auth/screen-permission.ts`)。付与された全ロールの権限を合わせて判断し、`admin` は全て可。
+  ログインしていなければ 401、権限が無ければ 403(`{ success: false, message: "この操作をする権限がありません" }`。`permission` の `message` で文言を変えられる)。
+- 対象外: 管理者専用の API(`platform/auth/guard-admin-apis.ts` で確認)、本人の操作(ログイン・プロフィール・表示設定)、
+  承認する側(承認者かどうかを `assertCanDecideTask` で確認)、社外向けの OTP ダウンロード(ログイン前)。
+- テストでは `test/support/screen-permission.ts` の `seedUserWithScreenPermissions` で、権限を持つ(持たない)ユーザーのログインの cookie を作ります。
+- 2026-11-28 時点: 共通の仕組みと帳票 PDF だけが対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
 
 ## 5. 共通処理(platform)
 

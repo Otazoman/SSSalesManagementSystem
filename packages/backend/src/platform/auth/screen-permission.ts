@@ -2,8 +2,37 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import type { Env } from "../../types/env";
+import type { Context, MiddlewareHandler } from "hono";
 import type { SessionPayload } from "./session-token";
+import { getSession } from "./get-session";
 import { AuthRepository } from "../../routes/auth/auth.repository";
+
+/** 画面の権限の操作(画面・権限マスタの create・read・update・delete) */
+export type ScreenAction = "create" | "read" | "update" | "delete";
+
+/** TSK-008: API に必要な画面の権限。describeApiRoute の permission に渡すと、ドキュメントと実際の確認の両方に使われる */
+export interface ScreenPermission {
+  /** 画面(constants/screens.ts の resource) */
+  resource: string;
+  action: ScreenAction;
+  /** 権限が無い時の文言(省略時は共通の文言) */
+  message?: string;
+}
+
+/**
+ * TSK-008: ルーターごとに1回だけ画面を書き、API ごとには `permission.create` のように操作だけを指定するための組。
+ * 例: const permission = screenPermissions("sales_orders"); … describeApiRoute({ …, permission: permission.update })
+ */
+export function screenPermissions(resource: string): Record<ScreenAction, ScreenPermission> {
+  return {
+    create: { resource, action: "create" },
+    read: { resource, action: "read" },
+    update: { resource, action: "update" },
+    delete: { resource, action: "delete" },
+  };
+}
+
+export const SCREEN_PERMISSION_DENIED_MESSAGE = "この操作をする権限がありません";
 
 // ロール1件分の権限ID(例: "sales_quotes:update")を、KV のキャッシュ優先で取得する。
 // auth/profile(画面の権限の表示)と、サーバー側の画面の権限の確認(hasScreenPermission)で同じものを使う。
@@ -47,4 +76,19 @@ export async function hasScreenPermission(
 
   const permissionsByRole = await Promise.all(roleIds.map((roleId) => fetchPermissionsForRole(env, roleId)));
   return permissionsByRole.some((permissions) => permissions.includes(`${resource}:${action}`));
+}
+
+/**
+ * TSK-008: 画面の権限を確かめるミドルウェア。ログインしていなければ 401、権限が無ければ 403(`{ success: false, message }`)。
+ * 普通は直接使わず、describeApiRoute の permission から使う(ドキュメントと確認を1か所で宣言するため)
+ */
+export function requireScreenPermission(permission: ScreenPermission): MiddlewareHandler {
+  return async (c, next) => {
+    const session = await getSession(c as Context<{ Bindings: Env }>);
+    if (!session) return c.json({ success: false, message: "ログインが必要です" }, 401);
+    if (!(await hasScreenPermission(c.env as Env, session, permission.resource, permission.action))) {
+      return c.json({ success: false, message: permission.message ?? SCREEN_PERMISSION_DENIED_MESSAGE }, 403);
+    }
+    await next();
+  };
 }

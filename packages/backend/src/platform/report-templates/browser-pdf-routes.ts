@@ -2,7 +2,7 @@ import type { Context, Hono } from "hono";
 import type { ReportPdfSource } from "report-renderer";
 import type { Env } from "../../types/env";
 import { getSession } from "../auth/get-session";
-import { hasScreenPermission } from "../auth/screen-permission";
+import { screenPermissions } from "../auth/screen-permission";
 import { BadRequestError } from "../http/http-error";
 import { respondError } from "../http/error-handler";
 import { describeApiRoute } from "../openapi/describe-route";
@@ -73,6 +73,8 @@ export function registerBrowserPdfRoutes<
   E extends { Bindings: Env },
   Built extends { source: ReportPdfSource },
 >(router: Hono<E>, config: BrowserPdfRouteConfig<E, Built>): void {
+  // TSK-008: 権限の確認は describeApiRoute の permission で行う(データは参照、受け取りは更新の権限)
+  const permission = screenPermissions(config.resource);
   router.get(
     "/:id/pdf-source",
     describeApiRoute({
@@ -81,21 +83,14 @@ export function registerBrowserPdfRoutes<
       responses: {
         200: { description: "ReportPdfSource(帳票の種類・既定レイアウト用のデータ・Excel テンプレートのレイアウトと差し込む値)" },
         400: { description: "発行できない状態" },
-        401: { description: "未ログイン" },
-        403: { description: "参照の権限が無い" },
         404: { description: "対象データがない" },
       },
+      permission: { ...permission.read, message: "この帳票を参照する権限がありません" },
     }),
     async (c) => {
       try {
         // Hono の型(ルーターごとの Variables)をまたぐため、ここで1回だけ型を合わせる
         const ctx = c as unknown as Context<E>;
-        const env = ctx.env as Env;
-        const session = await getSession(c as unknown as Context<{ Bindings: Env }>);
-        if (!session) return c.json({ success: false, message: "ログインが必要です" }, 401);
-        if (!(await hasScreenPermission(env, session, config.resource, "read"))) {
-          return c.json({ success: false, message: "この帳票を参照する権限がありません" }, 403);
-        }
         const built = await config.build(ctx, c.req.param("id"), true);
         if (!built) return c.json({ success: false, message: "対象データがありません" }, 404);
         return c.json(built.source);
@@ -113,21 +108,17 @@ export function registerBrowserPdfRoutes<
       responses: {
         200: { description: "保存した(後処理は generate-pdf と同じ)" },
         400: { description: "PDF でない・大きすぎる・発行できない状態" },
-        401: { description: "未ログイン" },
-        403: { description: "更新の権限が無い" },
         404: { description: "対象データがない" },
       },
+      permission: { ...permission.update, message: "この帳票を発行する権限がありません" },
     }),
     async (c) => {
       try {
         // Hono の型(ルーターごとの Variables)をまたぐため、ここで1回だけ型を合わせる
         const ctx = c as unknown as Context<E>;
-        const env = ctx.env as Env;
+        // 権限は describeApiRoute の permission で確認済み。保存した人の記録に使うためにセッションを読む
         const session = await getSession(c as unknown as Context<{ Bindings: Env }>);
         if (!session) return c.json({ success: false, message: "ログインが必要です" }, 401);
-        if (!(await hasScreenPermission(env, session, config.resource, "update"))) {
-          return c.json({ success: false, message: "この帳票を発行する権限がありません" }, 403);
-        }
         const pdf = await readUploadedPdf(ctx);
         const id = c.req.param("id");
         const built = await config.build(ctx, id, false);

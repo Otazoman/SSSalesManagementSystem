@@ -1,0 +1,478 @@
+# 業務 API の権限の対応表(TSK-008 の案)
+
+2026-11-28 作成。第1段階は書き込み(POST・PUT・PATCH・DELETE)だけを、画面の権限(`constants/screens.ts` の resource と create・update・delete)で確かめる。読み取り(GET)は今のまま。
+確かめる API: create 71本・update 86本・delete 45本(対象外 22本)。
+権限の判断は帳票 PDF と同じ `hasScreenPermission`(付与された全ロールの権限を合わせる。admin は全て可)。
+
+## 決まったこと(2026-11-28 ユーザー確認済み)
+
+- 承認の申請(submit-for-approval)・メール送信・取消(cancel・close)・帳票 PDF は **update** にする。
+- CSV の取込は **create** にする(取込は登録と更新を兼ねるが、新しい行を作れるため)。
+- 無効化(suspend)・削除の申請(request-deletion)は **delete** にする(画面の「利用停止」ボタンは削除の権限で出し分けている)。
+- 既存の伝票への操作(再試行・解放・在庫へ移す・調整・訂正・入荷・紐付け・失注・直送の完了など)は **update** にする。
+- 受注の画面からの一括出荷(bulk-shipment-execute)は、出荷の画面の権限ではなく **受注の画面の update** にする(受注の画面の操作のため)。プレビュー(bulk-shipment-plan)は書き込まないため対象外。
+- 在庫の API は、出荷(stock-shipments・shipment-instructions)= `inventory_shipping`、入荷(stock-receipts・receipt-instructions)= `inventory_receiving`、それ以外(棚卸・廃棄・品質区分・返品・倉庫間移動・一時保管)= `inventory_audit` にする(一時保管は BUG-111 に合わせる)。
+- 入金(sales-cash-receipts)は請求管理の画面から使うため `sales_billing`、納入先(partner-delivery-destinations)は `master_partners`、倉庫の担当者(warehouse-contacts)は `master_warehouses` にする。
+- `/api/approvals`(マスタの変更申請)と `/api/document-completion`(進捗の完了の手動設定)は、本文の内容で画面が変わるため第2段階にする。
+
+## Staging のロールの権限との照合(2026-11-28。段階0)
+
+- 有効でロールの無いユーザーは 0人(全員の書き込みが 403 になることは無い)。
+- `inventory_temporary_holdings` の権限を持つロールは無い。一時保管の API は BUG-111 のとおり `inventory_audit` で判定する(上で修正済み)。
+- 画面の出し分けと矛盾する権限の付け方は見当たらない(例: マスタの削除・利用停止の権限は管理者だけで、画面も削除の権限のボタン)。
+- 各段階で、画面のボタンの出し分け(canCreate・canUpdate・canDelete)と、この表の権限が合っているかを確かめてから入れる。
+
+## 対象外にするルーター
+
+| ルーター | 理由 |
+|---|---|
+| `/api/approval-flows` | 管理者専用(guard-admin-apis で確認済み) |
+| `/api/audit-logs` | 管理者専用 |
+| `/api/d1-explorer` | 管理者専用 |
+| `/api/mail-logs` | 管理者専用 |
+| `/api/mail-settings` | 管理者専用 |
+| `/api/otp-logs` | 管理者専用 |
+| `/api/r2-explorer` | 管理者専用 |
+| `/api/roles` | 管理者専用 |
+| `/api/announcements` | 書き込みは管理者専用 |
+| `/api/company-settings` | 書き込みは管理者専用 |
+| `/api/departments` | 書き込みは管理者専用 |
+| `/api/permissions` | 書き込みは管理者専用 |
+| `/api/screen-descriptions` | 書き込みは管理者専用 |
+| `/api/tax-categories` | 書き込みは管理者専用 |
+| `/api/users` | 書き込みは管理者専用(本人のパスワード変更などは除く) |
+| `/api/auth` | 本人の操作(ログイン・プロフィール) |
+| `/api/user-preferences` | 本人の表示設定 |
+| `/api/workflow-tasks` | 承認者かどうかをサーバーで確認済み(assertCanDecideTask) |
+| `/api/approvals` | 第2段階(本文の targetType ごとに画面が変わる) |
+| `/api/document-completion` | 第2段階(本文の工程ごとに画面が変わる) |
+| `/api/journal-export` | 書き込みなし |
+| `/api/stocks` | 書き込みなし |
+| `/api/report-assets` | 書き込みなし |
+
+## 確かめるルーターと API
+
+### `/api/accounts` → `master_accounts`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:code` | delete |  |
+| POST | `/:code/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:code` | update |  |
+
+### `/api/business-locations` → `master_business_locations`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/item-structures` → `master_structures`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+
+### `/api/item-reorder-settings` → `master_item_reorder_settings`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/journal-posting-rules` → `accounting_journal_rules`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| PUT | `/:eventType` | update |  |
+
+### `/api/journal-posting-events` → `accounting_journal`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/:id/retry` | update | 既存の伝票への操作 |
+
+### `/api/journal-sources` → `accounting_journal`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/post` | create |  |
+| POST | `/preview` | 対象外 | POST だが読み取り(第1段階は読み取りを確かめない) |
+
+### `/api/journal-batches` → `accounting_journal_edit`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/:id/correct` | update | 既存の伝票への操作 |
+
+### `/api/journal-export-format` → `accounting_journal_export_format`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| PUT | `/` | update |  |
+
+### `/api/progress` → `progress_overview`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/stage-owners/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| PUT | `/case-assignment` | update |  |
+| PUT | `/stage-owners` | update |  |
+
+### `/api/receipt-instructions` → `inventory_receiving`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/:id/cancel` | update | 取消・完了 |
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/download-request/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/shipment-instructions` → `inventory_shipping`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/:id/cancel` | update | 取消・完了 |
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/download-request/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/stock-audits` → `inventory_audit`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/stock-disposals` → `inventory_audit`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/stock-receipts` → `inventory_receiving`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/download-request/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/stock-reclassifications` → `inventory_audit`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/stock-returns` → `inventory_audit`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/temporary-holdings` → `inventory_audit`(BUG-111: 一時保管のタブは在庫・棚卸管理の権限で判定する)
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/adjust` | update | 既存の伝票への操作 |
+| POST | `/:id/move-to-stock` | update | 既存の伝票への操作 |
+| POST | `/:id/release` | update | 既存の伝票への操作 |
+| POST | `/receive` | create |  |
+
+### `/api/stock-transfers` → `inventory_audit`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/:id/close` | update | 取消・完了 |
+| POST | `/:id/receive` | update | 既存の伝票への操作 |
+| POST | `/register` | create |  |
+
+### `/api/stock-shipments` → `inventory_shipping`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/download-request/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/locations` → `master_locations`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/partner-contacts` → `master_contacts`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/partner-delivery-destinations` → `master_partners`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/partners` → `master_partners`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id/purge` | delete |  |
+| DELETE | `partners/${cleanKey}` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| POST | `/upload` | create | CSV の取込(登録・更新を含む) |
+| PUT | `/:id` | update |  |
+
+### `/api/product-prices` → `master_prices`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+
+### `/api/products` → `master_products`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| POST | `/upload` | create | CSV の取込(登録・更新を含む) |
+| PUT | `/:id` | update |  |
+
+### `/api/projects` → `master_projects`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/purchase-requisitions` → `purchase_requisitions`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/request-deletion` | delete | 削除の申請 |
+| POST | `/:id/submit-for-approval` | update | 承認の申請 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/purchase-orders` → `purchase_orders`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/direct-shipment-completion` | update | 既存の伝票への操作 |
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/request-deletion` | delete | 削除の申請 |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/:id/submit-for-approval` | update | 承認の申請 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/download-request/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+| PUT | `/:id/delivery-dates` | update |  |
+
+### `/api/purchase-recognitions` → `purchase_receipts`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/request-deletion` | delete | 削除の申請 |
+| POST | `/:id/submit-for-approval` | update | 承認の申請 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/purchase-payments` → `purchase_payment`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/:id/disbursements` | create |  |
+| POST | `/:id/submit-for-approval` | update | 承認の申請 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/disbursements/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/firm-banking-export` | 対象外 | POST だが読み取り(第1段階は読み取りを確かめない) |
+| POST | `/firm-banking-preview` | 対象外 | POST だが読み取り(第1段階は読み取りを確かめない) |
+| POST | `/register` | create |  |
+
+### `/api/quotes` → `sales_quotes`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/cancel-lost` | update | 取消・完了 |
+| POST | `/:id/mark-lost` | update | 既存の伝票への操作 |
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/request-deletion` | delete | 削除の申請 |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/:id/submit-for-approval` | update | 承認の申請 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/download-request/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/sales-orders` → `sales_orders`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/request-deletion` | delete | 削除の申請 |
+| POST | `/:id/retry-backorder` | update | 既存の伝票への操作 |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/:id/submit-for-approval` | update | 承認の申請 |
+| POST | `/:id/submit-update` | update | 承認の申請 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/bulk-shipment-execute` | update | 受注から出荷指示・出庫を作る(受注の画面の操作) |
+| POST | `/bulk-shipment-plan` | 対象外 | プレビュー(DB に書き込まない) |
+| POST | `/download-request/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/sales-invoices` → `sales_invoices`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/request-deletion` | delete | 削除の申請 |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/:id/submit-for-approval` | update | 承認の申請 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/download-request/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id/:attachmentId` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
+### `/api/sales-billing` → `sales_billing`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/payment-receipts` | create |  |
+| POST | `/:id/pdf (共通・確認済み)` | update | 帳票 PDF(今も確認済み) |
+| POST | `/:id/send-email` | update | メール送信 |
+| POST | `/:id/submit-for-approval` | update | 承認の申請 |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/bulk-send-email` | update | メール送信 |
+| POST | `/download-request/:id` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/download-verify/:id` | 対象外 | 社外ダウンロード(ログイン前。OTP で確認) |
+| POST | `/payment-receipts/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+
+### `/api/sales-cash-receipts` → `sales_billing`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/link` | update | 既存の伝票への操作 |
+| POST | `/register` | create |  |
+
+### `/api/sales-deals` → `sales_deals`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| DELETE | `/:id/attachments/:attachmentId` | delete |  |
+| DELETE | `/prospect-contacts/:id` | delete |  |
+| POST | `/:id/attachments` | create |  |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/prospect-contacts` | create |  |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+| PUT | `/:id/tasks/:taskId/done` | update |  |
+| PUT | `/prospect-contacts/:id` | update |  |
+
+### `/api/units` → `master_units`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:code` | delete |  |
+| POST | `/:code/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| PUT | `/:code` | update |  |
+
+### `/api/warehouses` → `master_warehouses`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/register` | create |  |
+| POST | `/upload` | create | CSV の取込(登録・更新を含む) |
+| PUT | `/:id` | update |  |
+
+### `/api/warehouse-contacts` → `master_warehouses`
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| DELETE | `/:id` | delete |  |
+| POST | `/:id/suspend` | delete | 無効化(画面では削除の権限のボタン) |
+| POST | `/register` | create |  |
+| PUT | `/:id` | update |  |
+
