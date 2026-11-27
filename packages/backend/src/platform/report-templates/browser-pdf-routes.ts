@@ -6,11 +6,18 @@ import { hasScreenPermission } from "../auth/screen-permission";
 import { BadRequestError } from "../http/http-error";
 import { respondError } from "../http/error-handler";
 import { describeApiRoute } from "../openapi/describe-route";
+import { logAuditEvent } from "../audit/log-audit-event";
 
 // PERF-07 B-3・B-4: 帳票 PDF をブラウザで作るための API(帳票ごとに同じ形)。
 // - GET  /:id/pdf-source … PDF を作るためのデータ(ReportPdfSource)。ブラウザは report-renderer の renderReportPdf で描く
 // - POST /:id/pdf        … ブラウザが作った PDF(multipart の file)を受け取り、検証して保存する。後処理は今の generate-pdf と同じ
 // どちらも重い処理(PDF の描画)をしないため、無料プランの CPU 時間の上限に収まる。
+
+/** TSK-009: PDF の中身の指紋(SHA-256 の16進)。後から、保存・送付したファイルが受け取った時のものと同じかを照らし合わせるため */
+export async function sha256Hex(data: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 /** 受け取る PDF の大きさの上限 */
 export const MAX_UPLOADED_PDF_BYTES = 5 * 1024 * 1024;
@@ -126,6 +133,14 @@ export function registerBrowserPdfRoutes<
         const built = await config.build(ctx, id, false);
         if (!built) return c.json({ success: false, message: "対象データがありません" }, 404);
         const result = await config.store(ctx, id, pdf, built, { userId: session.userId, size: pdf.byteLength });
+        // TSK-009: 受け取った PDF の SHA-256・大きさ・送った人を監査ログに残す(サーバーは中身を確かめられないため、後から照らし合わせられるように)。
+        // 保存できた時だけ記録する。会社設定で監査ログを OFF にしている時は残らない
+        await logAuditEvent(c as unknown as Context<{ Bindings: Env }>, "UPLOAD_BROWSER_PDF", config.resource, id, null, {
+          label: config.label,
+          sha256: await sha256Hex(pdf),
+          pdfBytes: pdf.byteLength,
+          uploadedBy: session.userId,
+        });
         return c.json(result);
       } catch (err) {
         return respondError(c, err, `${config.label}PDF の保存に失敗しました`);

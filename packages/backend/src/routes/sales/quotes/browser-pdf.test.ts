@@ -197,6 +197,24 @@ describe("POST /:id/pdf(PERF-07 B-4)", () => {
     expect(res.status).toBe(404);
   });
 
+  it("TSK-009: 受け取った PDF の SHA-256・大きさ・送った人を監査ログに残す(保存できなかった時は残さない)", async () => {
+    await env.DB_LOG.prepare("DELETE FROM audit_logs WHERE action = 'UPLOAD_BROWSER_PDF'").run();
+    const bytes = new TextEncoder().encode("%PDF-1.7 tsk-009");
+    const res = await request("/QT-1/pdf", { method: "POST", headers: { Cookie: await cookieOf("u-sales") }, body: pdfForm(bytes) });
+    expect(res.status).toBe(200);
+    await request("/QT-1/pdf", { method: "POST", headers: { Cookie: await cookieOf("u-sales") }, body: pdfForm("hello") });
+
+    const rows = await env.DB_LOG.prepare(
+      "SELECT record_id AS recordId, new_values AS newValues FROM audit_logs WHERE action = 'UPLOAD_BROWSER_PDF'",
+    ).all<{ recordId: string; newValues: string }>();
+    expect(rows.results).toHaveLength(1);
+    const expected = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    expect(rows.results[0].recordId).toBe("QT-1");
+    expect(JSON.parse(rows.results[0].newValues)).toMatchObject({ sha256: expected, pdfBytes: bytes.byteLength, uploadedBy: "u-sales" });
+  });
+
   // サーバー側でデータを組み立て、R2 のフォントで描いた PDF(以前の generate-pdf と同じ処理。generate-pdf は PERF-07 B-6 で廃止)
   async function serverRenderedPdf(id: string) {
     const app = new Hono<{ Bindings: Env }>();
