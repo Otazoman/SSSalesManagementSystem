@@ -13,14 +13,12 @@
 
 | No | 状態 | 重要度 | 画面 | 症状 |
 |---|---|---|---|---|
-| BUG-122 | 確認待ち(平文保存の修正) | 中 | 帳票ダウンロード(社外) | 確認コードの入力回数が BUG-121 と同じく同時の送信で上限を超える。コードを平文で保存し、比較も時間が一定でない。桁数の上限が無い(コードレビュー 2026-11-20) |
 
 ## 要望一覧
 
 | No | 状態 | 画面 | 内容 |
 |---|---|---|---|
 | REQ-030 | 未対応(計画の見直し中) | 受注・発注・請求・支払・出荷・仕訳 | 前受の受注・前払の発注の作り直し(取引区分・前受請求書(適格請求書)・前払の支払・消込の完了で前受済/前払済・未入金時の出荷停止)。前受と前払で同じ動きにし、今の請求・支払の仕組みを使う |
-| REQ-031 | 確認待ち | プロフィール | ログイン時の OTP を、各ユーザーが自分のプロフィールで有効にできるようにする(今は管理者のユーザー管理でしか変えられない) |
 
 ## CPU時間の対策一覧
 
@@ -32,14 +30,14 @@
 
 | No | 状態 | 重要度 | 対象 | 内容 |
 |---|---|---|---|---|
-| TSK-005 | 未対応 | 中 | 依存(backend) | TSK-001 で直せなかった脆弱性: exceljs(依存の uuid・archiver を含む。修正版はメジャーバージョンの格下げ)、zod(テスト用の依存が版を固定。2026-11-20 時点で `npm audit fix` で直せる表示に変わった) |
-| TSK-006 | 未対応 | 高 | 開発環境(Node.js) | 作業環境の Node.js が 24.19.0。2026-11-11 のセキュリティリリース(24.22.3)より古い。mise.toml は `24` 指定のため、入れ直さないと上がらない。devcontainer は Node 22・wrangler 最新版のままで揃っていない |
-| TSK-007 | 未対応 | 中 | 依存(backend・frontend) | 開発用の依存に `npm audit` の指摘(undici・vite・esbuild・sharp・@vitest/mocker・js-yaml・minimatch など。backend 15件・frontend 21件)。wrangler 4.123→4.165、hono・nodemailer・sanitize-html・dompurify・next などにパッチ版あり |
+| TSK-005 | 確認待ち | 中 | 依存(backend) | TSK-001 で直せなかった脆弱性: exceljs(依存の uuid・archiver を含む。修正版はメジャーバージョンの格下げ)、zod(テスト用の依存が版を固定。2026-11-20 時点で `npm audit fix` で直せる表示に変わった) |
+| TSK-006 | 確認待ち | 高 | 開発環境(Node.js) | 作業環境の Node.js が 24.19.0。2026-11-11 のセキュリティリリース(24.22.3)より古い。mise.toml は `24` 指定のため、入れ直さないと上がらない。devcontainer は Node 22・wrangler 最新版のままで揃っていない |
+| TSK-007 | 確認待ち | 中 | 依存(backend・frontend) | 開発用の依存に `npm audit` の指摘(undici・vite・esbuild・sharp・@vitest/mocker・js-yaml・minimatch など。backend 15件・frontend 21件)。wrangler 4.123→4.165、hono・nodemailer・sanitize-html・dompurify・next などにパッチ版あり |
 | TSK-008 | 未対応(要相談) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
 | TSK-009 | 未対応(要相談) | 低 | 帳票 PDF(PERF-07) | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存し、社外へ送る。改ざんされた PDF を見分ける手がかり(ハッシュの記録など)が無い |
-| TSK-010 | 未対応 | 低 | Frontend の lint | CLAUDE.md の既知の件数(127 errors・33 warnings)と、今の件数(316 errors・50 warnings)が合わない |
+| TSK-010 | 調査済み(CLAUDE.md の件数の更新は要確認) | 低 | Frontend の lint | CLAUDE.md の既知の件数(127 errors・33 warnings)と、今の件数(316 errors・50 warnings)が合わない |
 | TSK-012 | 未対応(要相談) | 中 | Drizzle の設定 | `drizzle.config.ts` の出力先(`./drizzle`)が、wrangler が使うフォルダ(`drizzle/main` など)と違う。直下に使われない `0000_cultured_genesis.sql` と `meta/` が残り、Git にも入っている。migration のフォルダのため扱いは要相談 |
-| TSK-013 | 未対応 | 低 | 帳票レイアウト | `backend/src/jsons/reportLayouts.json` はどこからも読み込まれていない(使われているのは `report-renderer/src/report-layouts.json`。中身が違う)。古い方を直す事故が起きうる |
+| TSK-013 | 対応しない(移動済み) | 低 | 帳票レイアウト | 古い `backend/src/jsons/reportLayouts.json` は PERF-07(2026-11-14)で `report-renderer/src/report-layouts.json` に移動済みで、残っていなかった(点検の指摘が古かった)。コメントの古い名前(6か所)だけ直した |
 | TSK-014 | 未対応 | 中 | backend の lint・型チェック・CI | backend に lint・型チェックのコマンドが無く(`test` だけ)、ESLint の設定も無い。CI(`.github/workflows`)も無いため、型エラー・lint の増加に気づけない |
 | TSK-015 | 未対応(要相談) | 中 | 数量の列(DB) | 数量・引当数・残数など34列が浮動小数(real)で、丸めているのは1か所だけ。小数の足し引きの誤差で「残数が0にならない」「在庫がわずかに足りない」と判定されうる。DB の変更を含むため要相談 |
 | TSK-016 | 未対応 | 中 | 一括の処理(CSV 取込・一括出荷など) | ループの中で1件ずつ DB を読み書きしている箇所が7ファイル・14か所以上。件数が増えると D1 の問い合わせ回数の上限(無料プランは1リクエスト50回)を超えて失敗する |
@@ -114,26 +112,24 @@
   vitest-pool-workers の更新を待つ。
 - 2026-11-20 追記(コードレビュー): `npm audit` が zod(<4.6.6)を「`npm audit fix` で直せる」と表示するようになった。
   vitest-pool-workers は 0.23.0 が出ている(今は 0.21.x)。直せるかを改めて確かめる。
+- 2026-11-28 確認: 版を上げるだけでは直らない。
+  - exceljs: 最新は 4.4.0(2024-12)のまま。依存の uuid 8.3.2 が指摘の対象。npm の示す修正は 3.4.0 への格下げ。
+  - zod: `@cloudflare/vitest-pool-workers` の最新(0.23.0)も zod 4.4.3 を固定で使う(直った版は 4.6.7)。テストの実行環境だけの影響。
+  - 案(どれも package.json の変更のため要相談): (a) package.json の `overrides` で zod を 4.6.6 以上にする(テスト用の依存だけ。テストで確かめる)/
+    (b) `overrides` で exceljs の uuid を新しい版にする(exceljs が uuid の v4 だけを使っているかを確かめてから)/ (c) 直った版が出るまで待つ。
+- 2026-11-28 対応((a)・(b)。ユーザー確認済み): backend・frontend の package.json に `overrides` を足した。
+  - zod を `^4.6.6` に(4.6.7 が入る)。**訂正**: 上の「本番のコードは zod を使っておらず(バンドルにも入らない)」は誤り。hono-openapi の依存(standard-json・standard-openapi)が zod を読み込むため、
+    backend の Worker に zod が入っていた(4.4.3)。override で Worker の zod も 4.6.7 になった(Worker の大きさは gzip で 813 → 840 KiB)。
+  - exceljs の uuid を `^11.1.1` に(backend だけ)。指摘は uuid の v3/v5/v6 の不具合で、exceljs は v4 だけを使うため実際の影響は無い。
+    また Worker に入るのは exceljs の `dist/exceljs.min.js`(uuid を埋め込んだもの)のため、Worker の中身は変わらない(Node で exceljs を使う時と npm audit の表示に効く)。
+  - 確かめたこと: backend・frontend の型チェック・テスト、frontend のビルド、`wrangler deploy --dry-run`、Node での exceljs の書き出し(uuid を使う条件付き書式を含む)。
+  - `npm audit`(対応後): backend 9件・frontend 5件。残りは vitest-pool-workers が固定する古い wrangler・miniflare の依存(undici・sharp)と、drizzle-kit の依存(esbuild)。どれも開発用。
 
 ## コードレビュー(2026-11-20、v0.1.3 → v0.2.0)
 
 v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PDF の受け取り・在庫(倉庫間移動)・申請履歴を中心に読んだ
 (約3.1万行のため全行ではない)。あわせて依存と Node.js の脆弱性を確かめた。
 確かめた結果: backend・frontend の型チェック(tsc)はエラー0件。backend のテストは 214 ファイル・2297 件すべて成功。frontend の lint は 316 errors・50 warnings(TSK-010)。
-
-### BUG-122 帳票ダウンロードの OTP(社外向け)の回数の競合・平文保存・桁数
-
-- 場所: `packages/backend/src/platform/otp/document-otp.ts`(verifyDocumentOtp)、`platform/otp/otp-repository.ts`(incrementAttempt)、
-  `platform/otp/download-otp-settings.ts`、`platform/otp/generate-otp-code.ts`
-- BUG-121 と同じ「読んでから書く」回数の更新で、同時に送ると入力回数(既定5回)を超えて試せる。既定は4桁のため影響が大きい。
-- コードを平文(otp_code)で保存し、`!==` で比べている(ログイン OTP はハッシュ・時間が一定の比較にしている)。
-- 桁数(otp_digit_count)に上限が無い。10桁以上にすると、乱数(32bit)が足りず、実際の組み合わせは約43億通りに留まる。
-- 直し方の案: BUG-121 と同じ回数の更新。ログイン OTP と同じハッシュ・比較の共通処理を使う(DB の列の扱いが変わるため要相談)。桁数は 4〜8 に制限する。
-- 2026-11-27 修正・Staging 反映: 回数の更新・確認済みの付け方を BUG-121 と同じにし、比較の時間を一定にした。桁数は 4〜8 桁。同じ時刻の宛先ごとのチャレンジから毎回同じ1件を選ぶ(選ぶ行が変わると回数が分かれていた)。
-  出荷指示書・納品書・入荷指示書の照合は共通の verifyDocumentOtp を使う。2026-11-27 Staging で確認済み。
-- 2026-11-27 平文保存を修正・Staging 反映: 保存の時に、チャレンジのIDと合わせた SHA-256 にする(ログイン OTP と同じ計算。`otp-repository.ts` の insertChallenge)。照合は入力から同じ計算をして比べる。
-  列の定義は変えていない(入る値がハッシュになる)。反映の時点で発行済み(10分以内)のコードは使えなくなる(送り直せば使える)。
-  同じ秒に送り直した時は、後から送ったコードを有効にする(並びを「後から登録した行」に直した)。
 
 ### TSK-006 Node.js のセキュリティリリース(2026-11-11)
 
@@ -144,6 +140,10 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
 - 対応の案: `mise install node@24` などで 24.22.3 以上にする。mise.toml を `24.22.3` 以上の版に固定するかは相談
   (親フォルダの mise.toml は `lts`)。`.devcontainer/devcontainer.json` は Node 22・`npm install -g wrangler`(版の指定なし)のため、
   使い続けるなら mise.toml と揃える(22 なら 22.23.5 以上)。
+- 2026-11-28 対応: 作業環境に Node.js 24.22.3 を入れた(`mise install node@24.22.3`。mise.toml は `24.22.3` に固定した(ユーザー確認済み)。古い 24.19.0 は残している)。
+  `.devcontainer/devcontainer.json` を Node 24 系・wrangler 4.169.0(package.json と同じ版)に揃えた(devcontainer の起動はこの環境では試していない)。
+- 注意: Node.js 24.22.3 に付く npm 11.19 は、インストール時のスクリプト(esbuild・workerd の postinstall)を既定で止める(`npm install-scripts` で許可する仕組み)。
+  本体は別のパッケージで入るため、テスト・ビルド・`wrangler deploy --dry-run` は問題なく動いた。
 
 ### TSK-007 依存の更新(開発用の脆弱性・パッチ版)
 
@@ -155,6 +155,14 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
   next・eslint-config-next は 16.4.5 固定(16.4.6 あり。セキュリティの修正かは未確認。16.4.5 は 2026-11-03 の Next.js のセキュリティリリースの修正版)。
   なお frontend は静的書き出し(out/)を proxy.ts の Worker で配るため、Next.js のサーバーの脆弱性の多くは当たらない。
 - 対応の案: package-lock の更新(`npm update`)でパッチ版に上げ、テスト・ビルド・Staging で確かめる。メジャー版(vitest 5・TypeScript 7(frontend)・eslint 10)は別に相談。
+- 2026-11-28 対応: package.json の範囲の中で `npm update`(report-renderer は変更なし)。backend の wrangler は `vitest-pool-workers` が 4.123.0 に固定するため上がらず、
+  `^4.169.0` に指定を変えて上げた(frontend は 4.169.0 に上がった)。主な版: wrangler 4.169.0・hono 4.13.23・drizzle-orm 0.45.4・nodemailer 10.6.1・vitest 4.1.12・dompurify 3.5.0 など。
+- 上げなかったもの(今の版のまま):
+  - sanitize-html 2.18.2: CDATA に隠した文字列の扱いが変わり、テスト(危険な入力の無害化)が通らない(タグは残らず、文字としてエスケープされるだけで実行はされない)。中身を確かめてから上げる。
+  - hono-openapi 1.6.0・@standard-community/standard-openapi 0.2.12・standard-json 0.4: hono-openapi 1.6 の依存が `zod-to-json-schema` を読み込もうとし、wrangler のビルドが失敗する。
+  - next・eslint-config-next(16.4.5 に固定)、メジャー版(vitest 5・TypeScript 7(frontend)・eslint 10・React 19.3 は範囲外)。
+- 確かめたこと: backend・frontend の型チェック・テスト、frontend のビルド、backend・frontend の `wrangler deploy --dry-run`。
+- `npm audit`(更新後): backend 12件(exceljs/uuid・zod・vitest-pool-workers の依存・drizzle-kit の依存。どれも直すにはメジャー版の変更か格下げが要る)。
 
 ### TSK-008 業務 API の権限をサーバーで確かめていない(要相談)
 
@@ -176,6 +184,13 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
 - CLAUDE.md 16章の「Frontend lint: 127 errors・33 warnings」に対し、2026-11-20 の件数は 316 errors・50 warnings
   (no-explicit-any 207、react-hooks/set-state-in-effect 100 など)。lint の設定・版の変更で増えたのか、v0.2.0 で増えたのかは未確認。
 - 案: 増えた理由を確かめ、CLAUDE.md の件数を更新する。react-hooks/rules-of-hooks(BUG-124)のように実際の不具合になるものだけ先に直す。
+- 2026-11-27 調査: 今の件数は 314 errors・50 warnings(BUG-124 の修正で2件減った)。lint の設定(eslint.config.mjs)・版(eslint 9・eslint-config-next 16.4.5・eslint-plugin-react-hooks 7.1.1)は
+  最初のコミット(2026-10-03)から変わっていない。エラーの行を git blame で調べると、314件のうち308件は最初のコミットから変わっていない行にある。
+  そのため、CLAUDE.md の「127・33」はリポジトリを作る前の件数で、v0.2.0 で増えたのではない(後から書いた行の6件は no-explicit-any 5件・set-state-in-effect 1件)。
+  - 内訳: no-explicit-any 207・react-hooks/set-state-in-effect 100・react-hooks/immutability 6・react/no-unescaped-entities 1(以上 error)、no-unused-vars 31・import/no-anonymous-default-export 11 など(warning)。
+  - 2026-11-28: CLAUDE.md 16章の件数を 314 errors・50 warnings に直した(ユーザー確認済み)。
+  - react-hooks/immutability(6件。勘定科目・取引先・商品・プロジェクト・受注・見積の入力)は、どれも useEffect の中で、後で宣言した関数を呼んでいるもの。
+    useEffect は描画の後に動くため実際には壊れない。React Compiler も使っていないため、直さない(lint の件数には残る)。
 
 ## 前受・前払(2026-11-25〜)
 
@@ -285,26 +300,6 @@ Staging での前受の受注の操作(2026-11-25)で見つかったもの。BUG
 - 単体入金(請求額を超えた入金を含む)の前受金の返金。
 - 前受請求の一部入金(手付金)。
 
-### REQ-031 ログイン時の OTP をプロフィールで有効にできるようにする
-
-- 起票日: 2026-11-27(ユーザーの要望)
-- 今の作り: ログイン時の OTP の ON/OFF(`users.login_otp_enabled`)は、管理者のユーザー管理(登録・編集・CSV)でしか変えられない。
-  プロフィール画面で本人が変えられるのは、Slack のメンバーID・通知方法だけ(`PUT /api/auth/profile/notification-settings`)。
-- 案: プロフィール画面に「ログイン時の OTP」を加え、本人が有効にできるようにする。有効にする時は、管理者の画面と同じく、メールで送れるか
-  (メールアドレスと会社設定の SMTP)を確かめる。
-- 相談すること(認証の変更のため、着手前に決める):
-  - 本人が OFF にもできるようにするか(管理者が必須にしたいユーザーが、自分で外せると安全性が下がる)。
-  - 会社全体で OTP を必須にする設定を設けるか。
-  - API は今の通知設定の API に項目を足すか、別の API にするか。
-  - 有効にした直後に、確認コードを1回送って届くことを確かめるか。
-- 決まったこと(2026-11-27): 本人は有効にだけできる(無効にするのは管理者)/ 会社設定で全員に必須にする設定も作る / 確認コードを1回送り、入力できたら有効にする。
-- 2026-11-27 対応・Staging 反映:
-  - 会社設定 `login_otp_required`(既定 OFF。セキュリティの欄)。ON の時は本人の設定に関わらず全員に確認コードを求める。SMTP のユーザー名・パスワードが無いと ON で保存できない(400)。
-  - プロフィール: `GET /api/auth/profile` に `loginOtpEnabled`・`loginOtpRequired` を追加。`POST /api/auth/profile/login-otp/start`(確認コードを送る。送り直しは再送の間隔に従う)・
-    `POST /api/auth/profile/login-otp/verify`(合えば有効にする。間違えてもログインの失敗には数えない)を追加。確認コードは `login_otp_challenges` に保存(DB の変更なし)。
-  - ユーザー管理: 全員必須の時は、OTP の欄に「全員に必須」の案内を出す。
-  - 全員必須の時に新しく登録したユーザーは、初回のログインで、パスワード → 確認コード(登録したメールアドレス/Slack に届く)→ パスワードの変更、の順になる。
-
 ## 構成・保守の点検(2026-11-27 記録)
 
 ユーザーの依頼で、ディレクトリ構成・コードの作り・データの持ち方・性能をコードで点検した(コードは変更していない)。
@@ -329,12 +324,10 @@ Staging での前受の受注の操作(2026-11-25)で見つかったもの。BUG
 
 ## 対応の計画(2026-11-27 更新)
 
-BUG-121・123〜130・TSK-011 は 2026-11-27 に Staging で確認済み。
+BUG-121〜130・REQ-031・TSK-011 は 2026-11-27 に Staging で確認済み(一覧から削除。内容は Git の履歴を参照)。
 
 | 順 | 対象 | 内容 | DB・API・認証の変更 |
 |---|---|---|---|
-| 1 | BUG-122(平文保存) | Staging に反映。確認待ち | なし(列の定義は変えない) |
-| 2 | REQ-031 | Staging に反映。確認待ち | 認証・API の追加(確認済み) |
-| 3 | TSK-005〜013 | 1件ずつ進める(TSK-011 は 2026-11-27 確認済みで削除) | 依存の更新(package.json・package-lock)・migration のフォルダ(TSK-012)・DB(TSK-015 は範囲外)は着手前に確認 |
-| 4 | REQ-030 | 単体支払・返金を含めて計画を整理し直し、方針を決めてから | DB・API の追加あり(要確認) |
-| 5 | TSK-014〜019 | 保守の課題。1つずつ相談 | TSK-015・018 は DB に関わる |
+| 1 | TSK-005〜013 | 1件ずつ進める(TSK-011 は 2026-11-27 確認済みで削除) | 依存の更新(package.json・package-lock)・migration のフォルダ(TSK-012)・DB(TSK-015 は範囲外)は着手前に確認 |
+| 2 | REQ-030 | 単体支払・返金を含めて計画を整理し直し、方針を決めてから | DB・API の追加あり(要確認) |
+| 3 | TSK-014〜019 | 保守の課題。1つずつ相談 | TSK-015・018 は DB に関わる |

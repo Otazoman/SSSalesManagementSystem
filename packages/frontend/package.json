@@ -43,5 +43,8 @@
     "typescript": "^5",
     "vitest": "^4.1.10",
     "wrangler": "^4.123.0"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
   }
 }
