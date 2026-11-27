@@ -6,7 +6,11 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
-import { stockShipmentsRouter } from "./index";
+import { stockShipmentsRouter as stockShipmentsRouterBase } from "./index";
+import { asUserWithScreenPermissions, grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const stockShipmentsRouter = asUserWithScreenPermissions(stockShipmentsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 vi.mock("../../../workflow-engine/notifier", () => ({
   sendWorkflowMail: vi.fn(async () => {}),
@@ -816,6 +820,9 @@ describe("Item7残課題6: 承認機能ON時、最終承認確定(在庫が実�
   }
 
   async function buildSessionCookieHeader(userId: string): Promise<string> {
+    // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロール(ロールの付いた申請者はそのロール)に在庫の画面の権限を付ける
+    await grantScreenPermissionsToRole("user", INVENTORY_SCREEN_RESOURCES);
+    await grantScreenPermissionsToRole("approver_role2", INVENTORY_SCREEN_RESOURCES);
     const token = await signSessionToken(
       {
         userId,

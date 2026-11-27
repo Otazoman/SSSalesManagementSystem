@@ -4,6 +4,8 @@ import { Env } from "../../../types/env";
 import { AuditsRepository } from "./audits.repository";
 import { AuditsService } from "./audits.service";
 import { respondError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { auditPermission } from "../inventory-permissions";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeMutationRoute,
@@ -68,6 +70,7 @@ stockAuditsRouter.get(
 stockAuditsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: auditPermission.create,
     summary: "棚卸CSVインポート",
     tags: ["stock-audits"],
     successDescription: "登録成功(承認機能ONの場合は承認を申請)",
@@ -115,6 +118,7 @@ stockAuditsRouter.get(
 stockAuditsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: auditPermission.create,
     summary: "棚卸確定",
     tags: ["stock-audits"],
     json: createAuditSchema,
@@ -140,6 +144,7 @@ stockAuditsRouter.post(
 stockAuditsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: auditPermission.update,
     summary: "棚卸の修正・再申請",
     tags: ["stock-audits"],
     json: createAuditSchema,

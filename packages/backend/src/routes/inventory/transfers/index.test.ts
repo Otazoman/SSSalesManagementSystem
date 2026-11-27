@@ -11,6 +11,7 @@ import { stockShipmentsRouter } from "../shipments/index";
 import { stockReceiptsRouter } from "../receipts/index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { syncWarehousePartner } from "../../../platform/partners/warehouse-partner";
+import { grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // REQ-006: 倉庫間移動。出庫(移動元)で輸送中になり、移動先で分けて入庫でき、届かない分は差異で完了する。
 // 外部倉庫が絡む時は、出荷指示・入荷指示を作り、実績の取込で移動に結び付ける
@@ -20,6 +21,8 @@ const now = new Date();
 const audit = { createdBy: "user-1", createdAt: now, updatedBy: "user-1", updatedAt: now };
 
 async function cookieOf(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロール(ロールの付いた申請者はそのロール)に在庫の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", INVENTORY_SCREEN_RESOURCES);
   const token = await signSessionToken(
     { userId, employeeNumber: userId, name: "テスト", role: "user", deptName: "部署", companyName: "会社", isAuditEnabled: true },
     await env.SESSION_SECRET.get(),

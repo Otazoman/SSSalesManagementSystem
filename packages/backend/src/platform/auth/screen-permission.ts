@@ -19,6 +19,14 @@ export interface ScreenPermission {
   message?: string;
 }
 
+/** TSK-008: API に必要な画面の権限。配列の時は、どれか1つがあれば可 */
+export type ScreenPermissionRequirement = ScreenPermission | readonly ScreenPermission[];
+
+/** 配列にそろえる */
+export function screenPermissionList(permission: ScreenPermissionRequirement): readonly ScreenPermission[] {
+  return Array.isArray(permission) ? permission : [permission as ScreenPermission];
+}
+
 /**
  * TSK-008: ルーターごとに1回だけ画面を書き、API ごとには `permission.create` のように操作だけを指定するための組。
  * 例: const permission = screenPermissions("sales_orders"); … describeApiRoute({ …, permission: permission.update })
@@ -67,6 +75,18 @@ export async function hasScreenPermission(
   resource: string,
   action: "create" | "read" | "update" | "delete",
 ): Promise<boolean> {
+  return hasAnyScreenPermission(env, session, [{ resource, action }]);
+}
+
+/**
+ * TSK-008: permissions のどれか1つでも持っていれば true(判断の仕方は hasScreenPermission と同じ)。
+ * ロール・権限の読み込みは1回だけにする
+ */
+export async function hasAnyScreenPermission(
+  env: Env,
+  session: SessionPayload,
+  permissions: readonly Pick<ScreenPermission, "resource" | "action">[],
+): Promise<boolean> {
   const relations = await new AuthRepository(env.DB).fetchUserMatrixRelations(session.userId, new Date());
   const roleIds =
     relations.length > 0
@@ -75,19 +95,23 @@ export async function hasScreenPermission(
   if (relations.length > 0 && roleIds.includes("admin")) return true;
 
   const permissionsByRole = await Promise.all(roleIds.map((roleId) => fetchPermissionsForRole(env, roleId)));
-  return permissionsByRole.some((permissions) => permissions.includes(`${resource}:${action}`));
+  const wanted = permissions.map((p) => `${p.resource}:${p.action}`);
+  return permissionsByRole.some((granted) => wanted.some((id) => granted.includes(id)));
 }
 
 /**
  * TSK-008: 画面の権限を確かめるミドルウェア。ログインしていなければ 401、権限が無ければ 403(`{ success: false, message }`)。
+ * 配列を渡すと、どれか1つの権限があれば通す(複数の画面から使う操作。例: 在庫の照会のタブの振替・返品・廃棄)。
  * 普通は直接使わず、describeApiRoute の permission から使う(ドキュメントと確認を1か所で宣言するため)
  */
-export function requireScreenPermission(permission: ScreenPermission): MiddlewareHandler {
+export function requireScreenPermission(permission: ScreenPermissionRequirement): MiddlewareHandler {
+  const permissions = screenPermissionList(permission);
+  const message = permissions.find((p) => p.message)?.message ?? SCREEN_PERMISSION_DENIED_MESSAGE;
   return async (c, next) => {
     const session = await getSession(c as Context<{ Bindings: Env }>);
     if (!session) return c.json({ success: false, message: "ログインが必要です" }, 401);
-    if (!(await hasScreenPermission(c.env as Env, session, permission.resource, permission.action))) {
-      return c.json({ success: false, message: permission.message ?? SCREEN_PERMISSION_DENIED_MESSAGE }, 403);
+    if (!(await hasAnyScreenPermission(c.env as Env, session, permissions))) {
+      return c.json({ success: false, message }, 403);
     }
     await next();
   };

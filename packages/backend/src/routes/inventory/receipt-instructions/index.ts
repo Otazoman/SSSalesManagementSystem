@@ -6,6 +6,8 @@ import { ReceiptInstructionsService } from "./receipt-instructions.service";
 import { ReceiptInstructionPdfService } from "./receipt-instruction-pdf.service";
 import { ReceiptInstructionDownloadService } from "./receipt-instruction-download.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { receivingPermission } from "../inventory-permissions";
 import { sendInstructionEmail, sendInstructionEmailsToRegisteredContacts } from "../instruction-mail.service";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -100,6 +102,7 @@ receiptInstructionsRouter.get(
 receiptInstructionsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: receivingPermission.create,
     summary: "入荷指示の作成(自社倉庫・外部倉庫)",
     tags: ["receipt-instructions"],
     json: createReceiptInstructionSchema,
@@ -125,6 +128,7 @@ receiptInstructionsRouter.post(
 receiptInstructionsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: receivingPermission.update,
     summary: "入荷指示の修正・再申請",
     tags: ["receipt-instructions"],
     json: createReceiptInstructionSchema,
@@ -155,6 +159,7 @@ receiptInstructionsRouter.put(
 receiptInstructionsRouter.post(
   "/:id/cancel",
   describeMutationRoute({
+    permission: receivingPermission.update,
     summary: "入荷指示の取消",
     tags: ["receipt-instructions"],
     successDescription: "取消成功",
@@ -373,6 +378,7 @@ const SendInstructionEmailSchema = v.looseObject({
 receiptInstructionsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: receivingPermission.update,
     summary: "入荷指示書の案内メール送信",
     tags: ["receipt-instructions"],
     json: SendInstructionEmailSchema,
@@ -397,6 +403,7 @@ receiptInstructionsRouter.post(
 receiptInstructionsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: receivingPermission.update,
     summary: "入荷指示書の案内メールの一括送信(倉庫の登録済みの担当者へ)",
     tags: ["receipt-instructions"],
     json: BulkSendInstructionEmailSchema,

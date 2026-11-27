@@ -3,8 +3,13 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { purchaseOrdersRouter } from "./index";
-import { stockReceiptsRouter } from "../../inventory/receipts/index";
+import { purchaseOrdersRouter as purchaseOrdersRouterBase } from "./index";
+import { stockReceiptsRouter as stockReceiptsRouterBase } from "../../inventory/receipts/index";
+import { asUserWithScreenPermissions, BUSINESS_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、業務の画面の権限を持つユーザーとして呼ぶ
+const purchaseOrdersRouter = asUserWithScreenPermissions(purchaseOrdersRouterBase, BUSINESS_SCREEN_RESOURCES);
+const stockReceiptsRouter = asUserWithScreenPermissions(stockReceiptsRouterBase, BUSINESS_SCREEN_RESOURCES);
 
 /**
  * Item9: 発注→入荷の消込連携(受注→出荷指示/出庫と同じ方針)。

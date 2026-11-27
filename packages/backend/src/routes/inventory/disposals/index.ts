@@ -4,6 +4,8 @@ import { Env } from "../../../types/env";
 import { DisposalsRepository } from "./disposals.repository";
 import { DisposalsService } from "./disposals.service";
 import { respondError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import {
   describeMutationRoute,
   describeListRoute,
@@ -69,6 +71,7 @@ stockDisposalsRouter.get(
 stockDisposalsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: auditPermission.create,
     summary: "廃棄CSVインポート",
     tags: ["stock-disposals"],
     successDescription: "登録成功(承認機能ONの場合は承認を申請)",
@@ -117,6 +120,7 @@ stockDisposalsRouter.get(
 stockDisposalsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: stockAdjustmentFromInquiryPermission,
     summary: "在庫の廃棄決定",
     tags: ["stock-disposals"],
     json: createDisposalSchema,
@@ -142,6 +146,7 @@ stockDisposalsRouter.post(
 stockDisposalsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: auditPermission.update,
     summary: "廃棄の修正・再申請",
     tags: ["stock-disposals"],
     json: createDisposalSchema,

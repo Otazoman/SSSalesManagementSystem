@@ -3,6 +3,8 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { StockTransfersService } from "./transfers.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { receivingPermission, shippingPermission } from "../inventory-permissions";
 import { describeApiRoute, describeListRoute } from "../../../platform/openapi/describe-route";
 import {
   CloseStockTransferSchema,
@@ -41,6 +43,7 @@ stockTransfersRouter.get(
 stockTransfersRouter.post(
   "/register",
   describeApiRoute({
+    permission: shippingPermission.create,
     summary: "倉庫間移動の作成(移動元の出庫、外部倉庫なら出荷指示・入荷指示を作る)",
     tags: ["stock-transfers"],
     json: CreateStockTransferSchema,
@@ -56,6 +59,7 @@ stockTransfersRouter.post(
 stockTransfersRouter.post(
   "/:id/receive",
   describeApiRoute({
+    permission: receivingPermission.update,
     summary: "倉庫間移動の入庫(移動先が自社倉庫。分けて入庫できる)",
     tags: ["stock-transfers"],
     json: ReceiveStockTransferSchema,
@@ -71,6 +75,7 @@ stockTransfersRouter.post(
 stockTransfersRouter.post(
   "/:id/close",
   describeApiRoute({
+    permission: receivingPermission.update,
     summary: "倉庫間移動を差異で完了(届かない分を差異として記録。在庫は戻さない)",
     tags: ["stock-transfers"],
     json: CloseStockTransferSchema,

@@ -30,6 +30,16 @@ function buildApp() {
     }),
     (c) => c.json({ success: true }),
   );
+  app.post(
+    "/any-of",
+    describeApiRoute({
+      summary: "どれか1つ",
+      tags: ["test"],
+      responses: { 200: { description: "成功" } },
+      permission: [permission.create, screenPermissions("sales_quotes").create],
+    }),
+    (c) => c.json({ success: true }),
+  );
   app.post("/open", describeApiRoute({ summary: "権限なし", tags: ["test"], responses: { 200: { description: "成功" } } }), (c) =>
     c.json({ success: true }),
   );
@@ -92,5 +102,17 @@ describe("describeApiRoute の permission(TSK-008)", () => {
     const open = specs.paths["/open"].post;
     expect(open.description).toBeUndefined();
     expect(open.responses["403"]).toBeUndefined();
+  });
+
+  it("配列を渡すと、どれか1つの権限があれば実行する。ドキュメントには候補の全部が載る", async () => {
+    const app = buildApp();
+    expect((await post(app, "/any-of", await seedUserWithScreenPermissions("any-of-none", ["sales_orders:read"]))).status).toBe(403);
+    expect((await post(app, "/any-of", await seedUserWithScreenPermissions("any-of-orders", ["sales_orders:create"]))).status).toBe(200);
+    expect((await post(app, "/any-of", await seedUserWithScreenPermissions("any-of-quotes", ["sales_quotes:create"]))).status).toBe(200);
+
+    const specs = (await generateSpecs(app)) as { paths: Record<string, { post: { description?: string } }> };
+    expect(specs.paths["/any-of"].post.description).toBe(
+      "必要な画面の権限(どれか1つ): 受注管理の登録(sales_orders:create)・見積管理の登録(sales_quotes:create)",
+    );
   });
 });

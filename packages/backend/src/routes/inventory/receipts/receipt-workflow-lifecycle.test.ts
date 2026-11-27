@@ -8,6 +8,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { seedFixtures } from "../../../../test/support/fixtures";
 import { stockReceiptsRouter } from "./index";
+import { grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 /**
  * ユーザー報告バグの再現・回帰テスト:「修正して再提出しても複数の入庫レコードができる」
@@ -55,6 +56,8 @@ function buildWorkflowTestApp() {
 }
 
 async function buildSessionCookieHeader(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに在庫の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", INVENTORY_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

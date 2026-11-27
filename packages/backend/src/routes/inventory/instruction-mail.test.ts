@@ -6,10 +6,15 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import * as auditSchema from "../../db/audit-schema";
 import type { Env } from "../../types/env";
-import { receiptInstructionsRouter } from "./receipt-instructions/index";
-import { shipmentInstructionsRouter } from "./shipment-instructions/index";
+import { receiptInstructionsRouter as receiptInstructionsRouterBase } from "./receipt-instructions/index";
+import { shipmentInstructionsRouter as shipmentInstructionsRouterBase } from "./shipment-instructions/index";
 import { ReceiptInstructionPdfService } from "./receipt-instructions/receipt-instruction-pdf.service";
 import { ReceiptInstructionsRepository } from "./receipt-instructions/receipt-instructions.repository";
+import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ
+const receiptInstructionsRouter = asUserWithScreenPermissions(receiptInstructionsRouterBase, INVENTORY_SCREEN_RESOURCES);
+const shipmentInstructionsRouter = asUserWithScreenPermissions(shipmentInstructionsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 // REQ-012: 指示書の案内メールは、PDF の発行と同時に自動で送らず、「メール送信」(POST /:id/send-email)で送る
 const db = drizzle(env.DB, { schema });

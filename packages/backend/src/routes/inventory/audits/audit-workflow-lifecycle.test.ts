@@ -8,6 +8,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { seedFixtures } from "../../../../test/support/fixtures";
 import { stockAuditsRouter } from "./index";
+import { grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 /**
  * Item6 Phase6-3: 承認機能ON時の棚卸ライフサイクル(申請→差戻し→修正して再提出→承認)。
@@ -53,6 +54,8 @@ function buildWorkflowTestApp() {
 }
 
 async function buildSessionCookieHeader(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに在庫の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", INVENTORY_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

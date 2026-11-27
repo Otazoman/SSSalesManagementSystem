@@ -7,6 +7,8 @@ import { DeliveryNoteDownloadService } from "./delivery-note-download.service";
 import { DeliveryNoteMailService } from "./delivery-note-mail.service";
 import { DeliveryNotePdfService } from "./delivery-note-pdf.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { shippingPermission } from "../inventory-permissions";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -80,6 +82,7 @@ stockShipmentsRouter.get(
 stockShipmentsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: shippingPermission.create,
     summary: "出庫CSVインポート",
     tags: ["stock-shipments"],
     successDescription: "登録成功(承認機能ONの場合は承認を申請)",
@@ -127,6 +130,7 @@ stockShipmentsRouter.get(
 stockShipmentsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: shippingPermission.create,
     summary: "自社倉庫の出庫確定",
     tags: ["stock-shipments"],
     json: createShipmentSchema,
@@ -152,6 +156,7 @@ stockShipmentsRouter.post(
 stockShipmentsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: shippingPermission.update,
     summary: "出庫の修正・再申請",
     tags: ["stock-shipments"],
     json: createShipmentSchema,
@@ -355,6 +360,7 @@ stockShipmentsRouter.post(
 stockShipmentsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: shippingPermission.update,
     summary: "承認済み出庫(納品書)の一括メール送信",
     tags: ["stock-shipments"],
     json: BulkSendDeliveryNoteEmailSchema,
@@ -386,6 +392,7 @@ stockShipmentsRouter.post(
 stockShipmentsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: shippingPermission.update,
     summary: "個別出庫(納品書)の個別メール送信",
     tags: ["stock-shipments"],
     json: SingleSendDeliveryNoteEmailSchema,

@@ -3,7 +3,11 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { stockReclassificationsRouter } from "./index";
+import { stockReclassificationsRouter as stockReclassificationsRouterBase } from "./index";
+import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ
+const stockReclassificationsRouter = asUserWithScreenPermissions(stockReclassificationsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 /**
  * Item6 Phase6-3-2: 品質区分変更(破損・不良品管理)API。承認機能OFF(COMPANY_SETTINGS未設定時の

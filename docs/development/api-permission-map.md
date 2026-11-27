@@ -18,6 +18,9 @@
 - (段階2の確認。2026-11-28)商談の添付の追加・削除と、見込みの連絡先の登録・更新は、商談の編集フォームの中の操作のため **update** にする(見込みの連絡先の削除は delete のまま)。
 - (段階2の確認。2026-11-28)一括メール送信(見積・受注・売上・請求)と受注の一括出荷のボタンは、画面でも更新の権限で出し分ける。
 - (段階3の確認。2026-11-28)購買は表のとおり(変更なし)。発注の一括メール送信のボタンも、画面で更新の権限で出し分ける。一覧の行から編集フォームが開く件などの画面のずれは TSK-020 で直す。
+- (段階4の確認。2026-11-28)在庫も他の業務と同じルール(更新・取消・メール送信・既存の伝票への操作は update)で確かめる。在庫の画面はこれらを登録の権限(canCreate)で出し分けているため、画面は TSK-020 で update に合わせて直す。
+- (段階4の確認。2026-11-28)倉庫間移動は、登録が出荷の画面(`inventory_shipping`)、受け入れ・完了が入荷の画面(`inventory_receiving`)の操作のため、その画面の権限にする(下の表を修正済み)。
+- (段階4の確認。2026-11-28)振替・返品・廃棄の登録は、在庫の照会のタブ(出荷・入荷・在庫棚卸の3画面にある)から使うため、3画面の**どれかの** create があれば可にする(`describeApiRoute` の `permission` に配列を渡す)。編集(PUT)・CSV の取込は在庫棚卸の画面だけのため `inventory_audit`。
 
 ## Staging のロールの権限との照合(2026-11-28。段階0)
 
@@ -172,7 +175,7 @@
 | メソッド | パス | 権限 | 備考 |
 |---|---|---|---|
 | POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
-| POST | `/register` | create |  |
+| POST | `/register` | create(`inventory_shipping`・`inventory_receiving`・`inventory_audit` のどれか) | 在庫の照会のタブ(3画面)から使う |
 | PUT | `/:id` | update |  |
 
 ### `/api/stock-receipts` → `inventory_receiving`
@@ -192,7 +195,7 @@
 
 | メソッド | パス | 権限 | 備考 |
 |---|---|---|---|
-| POST | `/register` | create |  |
+| POST | `/register` | create(`inventory_shipping`・`inventory_receiving`・`inventory_audit` のどれか) | 在庫の照会のタブ(3画面)から使う |
 | PUT | `/:id` | update |  |
 
 ### `/api/stock-returns` → `inventory_audit`
@@ -200,7 +203,7 @@
 | メソッド | パス | 権限 | 備考 |
 |---|---|---|---|
 | POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
-| POST | `/register` | create |  |
+| POST | `/register` | create(`inventory_shipping`・`inventory_receiving`・`inventory_audit` のどれか) | 在庫の照会のタブ(3画面)から使う |
 | PUT | `/:id` | update |  |
 
 ### `/api/temporary-holdings` → `inventory_audit`(BUG-111: 一時保管のタブは在庫・棚卸管理の権限で判定する)
@@ -213,13 +216,13 @@
 | POST | `/:id/release` | update | 既存の伝票への操作 |
 | POST | `/receive` | create |  |
 
-### `/api/stock-transfers` → `inventory_audit`
+### `/api/stock-transfers` → `inventory_shipping`・`inventory_receiving`(段階4で変更)
 
 | メソッド | パス | 権限 | 備考 |
 |---|---|---|---|
-| POST | `/:id/close` | update | 取消・完了 |
-| POST | `/:id/receive` | update | 既存の伝票への操作 |
-| POST | `/register` | create |  |
+| POST | `/:id/close` | update(`inventory_receiving`) | 取消・完了(入荷の画面の操作) |
+| POST | `/:id/receive` | update(`inventory_receiving`) | 既存の伝票への操作(入荷の画面の操作) |
+| POST | `/register` | create(`inventory_shipping`) | 出荷の画面の操作 |
 
 ### `/api/stock-shipments` → `inventory_shipping`
 
