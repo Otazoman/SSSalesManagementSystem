@@ -6,9 +6,10 @@ import { RelationList } from "./_components/RelationList";
 import { PasswordForm } from "./_components/PasswordForm";
 import { NotificationSettingsForm } from "./_components/NotificationSettingsForm";
 import { DisplaySettingsForm } from "./_components/DisplaySettingsForm";
+import { LoginOtpForm } from "./_components/LoginOtpForm";
 
 export default function ProfilePage() {
-  const { userId, userRelations, slackUserId, notificationChannel, loading } =
+  const { userId, userRelations, slackUserId, notificationChannel, loginOtpEnabled, loginOtpRequired, loading } =
     useUserProfile();
 
   return (
@@ -26,6 +27,9 @@ export default function ProfilePage() {
           initialNotificationChannel={notificationChannel}
         />
       )}
+
+      {/* REQ-031: ログイン時の確認コード(OTP)。本人は有効にだけできる(無効にするのは管理者) */}
+      {!loading && <LoginOtpForm initialEnabled={loginOtpEnabled} required={loginOtpRequired} />}
 
       {/* 表示設定(ダークモード・基調色。ユーザーごとに保存) */}
       <DisplaySettingsForm />

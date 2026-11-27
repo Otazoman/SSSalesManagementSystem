@@ -3,6 +3,8 @@
 import { useUserForm } from "../_hooks/useUserForm";
 import { UserRecord, DepartmentRecord, RoleRecord } from "../_types";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
+import { useEffect, useState } from "react";
+import { apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
 
 interface UserFormProps {
   editingUserId: string | null;
@@ -65,6 +67,14 @@ export function UserForm({
   });
 
   const inputClass = formFieldInputClass;
+
+  // REQ-031: 会社設定で全員にログイン時の OTP を必須にしているか(必須の間は、ユーザーごとの設定に関わらず確認コードが必要)
+  const [loginOtpRequired, setLoginOtpRequired] = useState(false);
+  useEffect(() => {
+    apiFetchShared<{ login_otp_required?: boolean }>("/api/company-settings")
+      .then((data) => setLoginOtpRequired(data?.login_otp_required === true))
+      .catch(() => setLoginOtpRequired(false));
+  }, []);
 
   return (
     <form
@@ -176,8 +186,13 @@ export function UserForm({
           </div>
           <p className="text-[11px] text-slate-600 leading-relaxed">
             パスワードの後に、通知方法(メール/Slack)に送った確認コードを入力してログインします。Slack に送れない場合はメールに送ります。
-            有効にするには、メールアドレスと、会社設定のメール送信(SMTP)の設定が必要です。
+            有効にするには、メールアドレスと、会社設定のメール送信(SMTP)の設定が必要です。本人もプロフィールで有効にできます(無効にできるのは管理者だけです)。
           </p>
+          {loginOtpRequired && (
+            <p className="text-[11px] font-bold text-amber-800">
+              会社設定で全員に必須にしているため、この設定に関わらず、このユーザーもログインの時に確認コードが必要です(新しく登録したユーザーは初回のログインから)。
+            </p>
+          )}
         </div>
 
         {!editingUserId && (

@@ -8,6 +8,9 @@ export function useUserProfile() {
   const [notificationChannel, setNotificationChannel] = useState<
     "email" | "slack"
   >("email");
+  // REQ-031: ログイン時の確認コード(OTP)。本人の設定と、会社設定で全員必須か
+  const [loginOtpEnabled, setLoginOtpEnabled] = useState(false);
+  const [loginOtpRequired, setLoginOtpRequired] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const fetchUserProfile = useCallback(async (currentUserId: string) => {
@@ -49,6 +52,8 @@ export function useUserProfile() {
         setUserId(myId);
         setSlackUserId(data.slackUserId || null);
         setNotificationChannel(data.notificationChannel || "email");
+        setLoginOtpEnabled(data.loginOtpEnabled === true);
+        setLoginOtpRequired(data.loginOtpRequired === true);
         if (myId) {
           void fetchUserProfile(myId);
         } else {
@@ -67,6 +72,8 @@ export function useUserProfile() {
     userRelations,
     slackUserId,
     notificationChannel,
+    loginOtpEnabled,
+    loginOtpRequired,
     loading,
   };
 }

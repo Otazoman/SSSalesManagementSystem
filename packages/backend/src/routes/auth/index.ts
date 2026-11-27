@@ -9,6 +9,7 @@ import {
   resendLoginOtpSchema,
   updateNotificationSettingsSchema,
   verifyLoginOtpSchema,
+  verifyProfileLoginOtpSchema,
 } from "./auth.schema";
 import { getSession } from "../../platform/auth/get-session";
 
@@ -96,6 +97,29 @@ authRouter.put(
       return c.json(result.data, result.status as any);
     } catch (err) {
       return respondError(c, err, "通知設定の更新に失敗しました");
+    }
+  },
+);
+
+// REQ-031: プロフィールで本人がログイン時の OTP を有効にする(確認コードを送る → 確認コードが合えば有効にする)
+authRouter.post("/profile/login-otp/start", async (c) => {
+  try {
+    const result = await getService(c).startProfileLoginOtp(c, await getSession(c));
+    return c.json(result.data, result.status as any);
+  } catch (err) {
+    return respondError(c, err, "確認コードの送信に失敗しました");
+  }
+});
+
+authRouter.post(
+  "/profile/login-otp/verify",
+  vValidator("json", verifyProfileLoginOtpSchema, validationHook()),
+  async (c) => {
+    try {
+      const result = await getService(c).verifyProfileLoginOtp(c, await getSession(c), c.req.valid("json"));
+      return c.json(result.data, result.status as any);
+    } catch (err) {
+      return respondError(c, err, "確認コードの確認に失敗しました");
     }
   },
 );

@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import * as schema from "../../db/otp-schema";
 
 export type LoginOtpChallenge = typeof schema.loginOtpChallenges.$inferSelect;
@@ -46,6 +46,17 @@ export class LoginOtpRepository {
       .where(and(eq(t.id, id), isNull(t.verifiedAt)))
       .returning({ id: t.id });
     return rows.length > 0;
+  }
+
+  // REQ-031: そのユーザーの最後に送ったチャレンジ(プロフィールでの有効化の、送り直しの間隔の判定に使う)
+  async findLatestByUserId(userId: string): Promise<LoginOtpChallenge | null> {
+    const rows = await this.db
+      .select()
+      .from(schema.loginOtpChallenges)
+      .where(eq(schema.loginOtpChallenges.userId, userId))
+      .orderBy(desc(schema.loginOtpChallenges.lastSentAt))
+      .limit(1);
+    return rows[0] ?? null;
   }
 
   // 再送: 新しいコードに置き換え、有効期限・試行回数を振り直す

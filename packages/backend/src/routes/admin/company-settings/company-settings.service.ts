@@ -76,6 +76,8 @@ const DEFAULT_SETTINGS: UpdateCompanySettingsInput = {
   login_otp_expiry_minutes: "10",
   login_otp_max_attempts: "5",
   login_otp_resend_interval_seconds: "60",
+  // REQ-031: 全員にログイン時の OTP を必須にする
+  login_otp_required: false,
   password_min_length: "8",
   password_require_uppercase: false,
   password_require_lowercase: false,
@@ -224,6 +226,7 @@ export class CompanySettingsService {
       login_otp_expiry_minutes: body.login_otp_expiry_minutes,
       login_otp_max_attempts: body.login_otp_max_attempts,
       login_otp_resend_interval_seconds: body.login_otp_resend_interval_seconds,
+      login_otp_required: body.login_otp_required,
       password_min_length: body.password_min_length,
       password_require_uppercase: body.password_require_uppercase,
       password_require_lowercase: body.password_require_lowercase,
@@ -240,6 +243,14 @@ export class CompanySettingsService {
       fb_account_type: body.fb_account_type,
       fb_account_number: body.fb_account_number.trim(),
     };
+
+    // REQ-031: 全員にログイン時の OTP を必須にするには、メールで確認コードを送れること(SMTP のユーザー名・パスワード)が必要。
+    // 送れないまま必須にすると、誰もログインできなくなるため
+    if (newSettings.login_otp_required && !(newSettings.smtp_user && (newSettings.smtp_pass || "").trim())) {
+      throw new BadRequestError(
+        "全員にログイン時のOTPを必須にするには、メール送信(SMTPのユーザー名・パスワード)の設定が必要です",
+      );
+    }
 
     await this.repo.saveConfig(JSON.stringify(newSettings));
 

@@ -60,6 +60,7 @@ export function useCompanySettings() {
     login_otp_expiry_minutes: "10",
     login_otp_max_attempts: "5",
     login_otp_resend_interval_seconds: "60",
+    login_otp_required: false,
     password_min_length: "8",
     password_require_uppercase: false,
     password_require_lowercase: false,

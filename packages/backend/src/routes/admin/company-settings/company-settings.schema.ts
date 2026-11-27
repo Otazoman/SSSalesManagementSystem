@@ -137,6 +137,8 @@ export const UpdateCompanySettingsSchema = v.object({
     v.transform((val) => String(val).trim()),
     v.check((val) => /^\d{1,4}$/.test(val) && Number(val) <= 3600, "ログインOTPの再送の間隔は、0〜3600(秒)の数字で入力してください"),
   ),
+  // REQ-031: 全員にログイン時の OTP を必須にする(ON の時は、本人の設定に関わらず全員に確認コードを求める)
+  login_otp_required: v.optional(booleanTransform, false),
   // BUG-046: パスワードのルール。本人が設定する時(変更・再設定)に確かめ、管理者がユーザー管理で設定する時は確かめない
   password_min_length: v.pipe(
     v.optional(v.union([v.string(), v.number()]), "8"),

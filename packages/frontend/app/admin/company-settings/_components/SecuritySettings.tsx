@@ -78,6 +78,29 @@ export function SecuritySettings({
         {/* REQ-004: ログイン時の確認コード(OTP)。使うかどうかはユーザーごとに「ユーザー管理」で設定する */}
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
           <p className="text-xs font-bold text-slate-900">ログイン時の確認コード(OTP)</p>
+          {/* REQ-031: 全員に必須にする(ON の時は、ユーザーごとの設定に関わらず全員に確認コードを求める) */}
+          <div className="flex items-start space-x-3">
+            <input
+              id="login-otp-required-toggle"
+              type="checkbox"
+              disabled={!canWrite}
+              className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer mt-0.5 disabled:opacity-60"
+              checked={settings.login_otp_required === true}
+              onChange={(e) => setSettings({ ...settings, login_otp_required: e.target.checked })}
+            />
+            <div className="space-y-1">
+              <label
+                htmlFor="login-otp-required-toggle"
+                className="text-xs font-bold text-slate-900 cursor-pointer select-none"
+              >
+                全員にログイン時の確認コード(OTP)を必須にする
+              </label>
+              <p className="text-[11px] text-slate-600">
+                ON にすると、ユーザーごとの設定に関わらず、全員がログインの時に確認コードを入力します(新しく登録したユーザーも、初回のログインから必要です)。
+                確認コードをメールで送れることが必要なため、メール送信(SMTP のユーザー名・パスワード)が未設定の時は ON にできません。
+              </p>
+            </div>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {(
               [
@@ -106,7 +129,7 @@ export function SecuritySettings({
             ))}
           </div>
           <p className="text-[11px] text-slate-600">
-            確認コードを使うかどうかは、ユーザーごとに「ユーザー管理」で設定します。コードは通知方法(メール/Slack)に送り、Slack に送れない場合はメールに送ります。
+            全員に必須にしない場合、確認コードを使うかどうかは、ユーザーごとに「ユーザー管理」で設定します(本人もプロフィールで有効にできます。無効にできるのは管理者だけです)。コードは通知方法(メール/Slack)に送り、Slack に送れない場合はメールに送ります。
             入力の回数の上限に達したら、ログインからやり直しです。コードの間違いは「ログインの失敗回数の上限」にも数えます。
             帳票ダウンロードの確認コードの設定(メール設定)とは別の設定です。既定は 6桁・10分・5回・60秒です。
           </p>

@@ -7,6 +7,7 @@ import * as otpSchema from "../../db/otp-schema";
 import * as auditSchema from "../../db/audit-schema";
 import { hashPassword } from "../../utils/crypto";
 import { authRouter } from "./index";
+import { signSessionToken } from "../../platform/auth/session-token";
 
 // REQ-004: ログイン時の OTP。パスワードが合った後に OTP を送り、OTP が合ったらセッションを発行する。
 // 送信は Slack(fetch を差し替えて、送られた本文からコードを受け取る)で確かめる。実際のメールサーバーには接続しない
@@ -245,5 +246,89 @@ describe("ログイン時の OTP(REQ-004)", () => {
   it("存在しないチャレンジ・形式の違うコードは受け付けない", async () => {
     expect((await verify("no-such-challenge", "123456")).status).toBe(400);
     expect((await verify("x", "12ab")).status).toBe(400);
+  });
+});
+
+describe("REQ-031: 全員に必須・プロフィールでの有効化", () => {
+  const SMTP = { smtp_user: "user@example.com", smtp_pass: "pass" };
+
+  async function cookieOf(userId: string) {
+    const token = await signSessionToken(
+      { userId, employeeNumber: userId, name: userId, role: "general_user", deptName: "", companyName: "", isAuditEnabled: false },
+      await env.SESSION_SECRET.get(),
+      3600,
+    );
+    return `session_token=${token}`;
+  }
+  const authed = async (path: string, userId: string, body?: unknown) =>
+    authRouter.request(
+      path,
+      {
+        method: body === undefined && path.endsWith("/profile") ? "GET" : "POST",
+        headers: { "Content-Type": "application/json", Cookie: await cookieOf(userId) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      env,
+    );
+  const loginOtpEnabledOf = async (userId: string) =>
+    (await db.select().from(schema.users).where(eq(schema.users.id, userId)))[0].loginOtpEnabled;
+
+  it("会社設定で全員必須なら、本人の設定が無効でもログインに確認コードを求める", async () => {
+    await setConfig({ login_otp_required: true });
+    await seedUser("u1", { loginOtpEnabled: false });
+    const { challengeId } = await startOtp();
+    const ok = await verify(challengeId, lastCode());
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("set-cookie")).toContain("session_token=");
+  });
+
+  it("プロフィール: 確認コードを送り、合えば有効になる。プロフィールの応答にも返る", async () => {
+    await setConfig(SMTP);
+    await seedUser("u1", { loginOtpEnabled: false });
+    const before = (await (await authed("/profile", "u1")).json()) as { loginOtpEnabled: boolean; loginOtpRequired: boolean };
+    expect(before).toMatchObject({ loginOtpEnabled: false, loginOtpRequired: false });
+
+    const start = await authed("/profile/login-otp/start", "u1", {});
+    expect(start.status).toBe(200);
+    const { challengeId } = (await start.json()) as { challengeId: string };
+    const code = lastCode();
+
+    const wrong = await authed("/profile/login-otp/verify", "u1", { challengeId, code: wrongCode(code) });
+    expect(wrong.status).toBe(401);
+    expect(await loginOtpEnabledOf("u1")).toBe(false);
+    // 間違えてもログインの失敗には数えない
+    expect(await db.select().from(schema.userLoginStates)).toHaveLength(0);
+
+    const ok = await authed("/profile/login-otp/verify", "u1", { challengeId, code });
+    expect(ok.status).toBe(200);
+    expect(await loginOtpEnabledOf("u1")).toBe(true);
+    // 同じ確認コードはもう使えない。有効になった後は送れない(無効にする API は無い)
+    expect((await authed("/profile/login-otp/verify", "u1", { challengeId, code })).status).toBe(400);
+    expect((await authed("/profile/login-otp/start", "u1", {})).status).toBe(400);
+  });
+
+  it("プロフィール: 他人の確認コードは使えない。ログインしていなければ 401", async () => {
+    await setConfig(SMTP);
+    await seedUser("u1", { loginOtpEnabled: false });
+    await seedUser("u2", { loginOtpEnabled: false, employeeNumber: "EMP-u2", email: "u2@example.com" });
+    const start = await authed("/profile/login-otp/start", "u1", {});
+    const { challengeId } = (await start.json()) as { challengeId: string };
+    expect((await authed("/profile/login-otp/verify", "u2", { challengeId, code: lastCode() })).status).toBe(400);
+    expect(await loginOtpEnabledOf("u2")).toBe(false);
+    const noSession = await authRouter.request("/profile/login-otp/start", { method: "POST" }, env);
+    expect(noSession.status).toBe(401);
+  });
+
+  it("プロフィール: メール送信が未設定なら送れない(400)。送り直しは間隔より早いと 429。全員必須なら送れない(400)", async () => {
+    await setConfig({});
+    await seedUser("u1", { loginOtpEnabled: false });
+    expect((await authed("/profile/login-otp/start", "u1", {})).status).toBe(400);
+
+    await setConfig({ ...SMTP, login_otp_resend_interval_seconds: "60" });
+    expect((await authed("/profile/login-otp/start", "u1", {})).status).toBe(200);
+    expect((await authed("/profile/login-otp/start", "u1", {})).status).toBe(429);
+
+    await setConfig({ ...SMTP, login_otp_required: true });
+    expect((await authed("/profile/login-otp/start", "u1", {})).status).toBe(400);
   });
 });
