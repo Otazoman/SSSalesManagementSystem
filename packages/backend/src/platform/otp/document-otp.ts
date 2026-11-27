@@ -2,7 +2,7 @@ import { Context } from "hono";
 import { getCompanySettings } from "../kv/company-settings-cache";
 import { BadRequestError } from "../http/http-error";
 import { OtpRepository } from "./otp-repository";
-import { timingSafeEqualHex } from "../auth/login-otp";
+import { hashLoginOtpCode, timingSafeEqualHex } from "../auth/login-otp";
 import { generateOtpCode } from "./generate-otp-code";
 import {
   OTP_REQUEST_RATE_LIMIT_WINDOW_MINUTES,
@@ -114,8 +114,8 @@ export async function verifyDocumentOtp(c: Context, target: DocumentOtpTarget & 
   if (attemptCount === null) {
     throw new BadRequestError("試行回数の上限に達しました。お手数ですが再度コード送信をお試しください。");
   }
-  // BUG-122: 比較にかかる時間から一致した位置を推測されないようにする
-  if (!timingSafeEqualHex(challenge.otpCode, target.otp.trim())) {
+  // BUG-122: 保存しているのはハッシュ(otp-repository.ts の insertChallenge)。入力も同じ計算をして、時間が一定の比較で照合する
+  if (!timingSafeEqualHex(await hashLoginOtpCode(challenge.id, target.otp), challenge.otpCode)) {
     const remaining = maxAttempts - attemptCount;
     throw new BadRequestError(`確認コードが正しくありません。(残り試行可能回数: ${remaining}回)`);
   }

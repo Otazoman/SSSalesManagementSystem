@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
-import { and, asc, count, desc, eq, gt, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, isNull, lt, sql } from "drizzle-orm";
 import * as schema from "../../db/otp-schema";
+import { hashLoginOtpCode } from "../auth/login-otp";
 
 export class OtpRepository {
   private db;
@@ -19,7 +20,10 @@ export class OtpRepository {
     expiresAt: Date;
     createdAt: Date;
   }) {
-    await this.db.insert(schema.otpChallenges).values(data);
+    // BUG-122: コードは平文で保存しない。チャレンジのIDと合わせた SHA-256 にする(ログイン OTP と同じ計算。同じコードでも行ごとに値が変わる)
+    await this.db
+      .insert(schema.otpChallenges)
+      .values({ ...data, otpCode: await hashLoginOtpCode(data.id, data.otpCode) });
   }
 
   // 未失効・未検証のうち最新の1件を取得する(同一組み合わせで複数回リクエストされても直近のものを対象にする)
@@ -43,9 +47,9 @@ export class OtpRepository {
           gt(schema.otpChallenges.expiresAt, now),
         ),
       )
-      // BUG-122: 同じ時刻(秒)に作った複数のチャレンジ(宛先ごとの行など)から、毎回同じ1件を選ぶ(先に登録した行。今までの並びと同じ)。
+      // BUG-122: 同じ時刻(秒)に作った複数のチャレンジ(宛先ごとの行・送り直し)から、毎回同じ1件を選ぶ(後から登録した行=最新の送信)。
       // 選ぶ行が変わると、入力の回数が行ごとに分かれて上限を超えて試せるため
-      .orderBy(desc(schema.otpChallenges.createdAt), asc(sql`rowid`))
+      .orderBy(desc(schema.otpChallenges.createdAt), desc(sql`rowid`))
       .limit(1);
     return rows[0] || null;
   }
@@ -94,9 +98,9 @@ export class OtpRepository {
           gt(schema.otpChallenges.expiresAt, now),
         ),
       )
-      // BUG-122: 同じ時刻(秒)に作った複数のチャレンジ(宛先ごとの行など)から、毎回同じ1件を選ぶ(先に登録した行。今までの並びと同じ)。
+      // BUG-122: 同じ時刻(秒)に作った複数のチャレンジ(宛先ごとの行・送り直し)から、毎回同じ1件を選ぶ(後から登録した行=最新の送信)。
       // 選ぶ行が変わると、入力の回数が行ごとに分かれて上限を超えて試せるため
-      .orderBy(desc(schema.otpChallenges.createdAt), asc(sql`rowid`))
+      .orderBy(desc(schema.otpChallenges.createdAt), desc(sql`rowid`))
       .limit(1);
     return rows[0] || null;
   }

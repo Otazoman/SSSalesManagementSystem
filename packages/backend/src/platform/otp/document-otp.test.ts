@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import type { Context } from "hono";
 import * as otpSchema from "../../db/otp-schema";
 import { verifyDocumentOtp } from "./document-otp";
+import { OtpRepository } from "./otp-repository";
 
 // BUG-122: 帳票ダウンロードの確認コードの照合(全帳票で共通)
 const otpDb = drizzle(env.DB_OTP, { schema: otpSchema });
@@ -12,7 +13,8 @@ const c = { env } as unknown as Context;
 const target = { documentType: "sales_quote", documentId: "Q-1", attachmentId: "A-1" };
 
 async function seedChallenge(id: string, otpCode: string, createdAt = new Date()) {
-  await otpDb.insert(otpSchema.otpChallenges).values({
+  // BUG-122: 保存の時にハッシュにする(本番と同じ insertChallenge を使う)
+  await new OtpRepository(env.DB_OTP).insertChallenge({
     ...target,
     id,
     email: `${id}@example.com`,
@@ -52,6 +54,16 @@ describe("verifyDocumentOtp(BUG-122)", () => {
     await seedChallenge("ch-c", "1234", createdAt);
     const results = await Promise.all(Array.from({ length: 9 }, () => settle(verifyDocumentOtp(c, { ...target, otp: "0000" }))));
     expect(results.filter((m) => m.includes("確認コードが正しくありません"))).toHaveLength(3);
+  });
+
+  it("コードは平文で保存せず、チャレンジごとに違うハッシュにする。照合は入力から同じ計算をして行う", async () => {
+    const createdAt = new Date();
+    await seedChallenge("ch-a", "1234", createdAt);
+    await seedChallenge("ch-b", "1234", createdAt);
+    const rows = await otpDb.select().from(otpSchema.otpChallenges);
+    expect(rows.every((r) => r.otpCode !== "1234" && /^[0-9a-f]{64}$/.test(r.otpCode))).toBe(true);
+    expect(new Set(rows.map((r) => r.otpCode)).size).toBe(2);
+    expect(await settle(verifyDocumentOtp(c, { ...target, otp: "1234" }))).toBe("ok");
   });
 
   it("正しいコードを同時に送っても、確認済みにするのは1回だけ", async () => {

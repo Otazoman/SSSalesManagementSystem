@@ -9,7 +9,7 @@ export const otpChallenges = sqliteTable("otp_challenges", {
   documentId: text("document_id").notNull(), // 対象の見積ID等
   attachmentId: text("attachment_id").notNull(), // 対象の添付ファイルID
   email: text("email").notNull(), // OTP送信先として入力されたメールアドレス
-  otpCode: text("otp_code").notNull(), // 4桁数字(平文。10分間の短命トークンのため試行回数制限で保護する)
+  otpCode: text("otp_code").notNull(), // 確認コードのハッシュ(SHA-256。チャレンジのIDと合わせて計算する。BUG-122 で平文をやめた。列の定義は変えていない)
   expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
   attemptCount: integer("attempt_count").notNull().default(0),
   verifiedAt: integer("verified_at", { mode: "timestamp" }), // 検証成功時刻(単一使用のため成功後は再利用不可)
