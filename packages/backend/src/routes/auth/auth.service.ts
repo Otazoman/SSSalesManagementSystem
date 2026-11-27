@@ -12,7 +12,7 @@ import {
 } from "./auth.schema";
 import { SessionPayload } from "../../platform/auth/session-token";
 import { setSessionCookie, clearSessionCookie, getSession } from "../../platform/auth/get-session";
-import { LoginStateRepository, LoginState } from "../../platform/auth/login-state.repository";
+import { LoginStateRepository } from "../../platform/auth/login-state.repository";
 import { getCompanySettings } from "../../platform/kv/company-settings-cache";
 import { fetchPermissionsForRole } from "../../platform/auth/screen-permission";
 import { generateOtpCode } from "../../platform/otp/generate-otp-code";
@@ -132,7 +132,7 @@ export class AuthService {
       );
       // 無効化済みのアカウントは数えない(既にロックされているため)
       if (!user.isActive) return invalidCredentials;
-      const locked = await this.recordLoginFailure(c, user, loginState, now, clientIp);
+      const locked = await this.recordLoginFailure(c, user, now, clientIp);
       return locked ?? invalidCredentials;
     }
 
@@ -371,11 +371,13 @@ export class AuthService {
     const clientIp = c.req.header("CF-Connecting-IP") || c.req.header("X-Forwarded-For") || "UNKNOWN_IP";
     const loaded = await this.loadActiveChallenge(input.challengeId, now);
     if ("error" in loaded) return loaded.error!;
-    const { otpRepo, challenge, user, loginState } = loaded;
+    const { otpRepo, challenge, user } = loaded;
 
     const config = (await getCompanySettings(this.env.COMPANY_SETTINGS).catch(() => null)) ?? {};
     const settings = readLoginOtpSettings(config);
-    if (challenge.attemptCount >= settings.maxAttempts) {
+    // BUG-121: 回数は照合の前に DB の中で増やす。増やせなければ(上限・確認済み)照合しない(同時に送られても上限を超えて試せない)
+    const attemptCount = await otpRepo.claimAttempt(challenge.id, settings.maxAttempts);
+    if (attemptCount === null) {
       await otpRepo.delete(challenge.id);
       return {
         status: 400,
@@ -385,14 +387,12 @@ export class AuthService {
 
     const matched = timingSafeEqualHex(await hashLoginOtpCode(challenge.id, input.code), challenge.codeHash);
     if (!matched) {
-      const attemptCount = challenge.attemptCount + 1;
-      await otpRepo.recordFailedAttempt(challenge.id, attemptCount);
       await writeAuditLog(c, "LOGIN_FAILED_WRONG_OTP", RESOURCE_KEY, user.id, null, {
         email: user.email,
         ipAddress: clientIp,
         reason: "確認コード(OTP)が一致しません。",
       });
-      const locked = await this.recordLoginFailure(c, user, loginState, now, clientIp);
+      const locked = await this.recordLoginFailure(c, user, now, clientIp);
       if (locked) {
         await otpRepo.delete(challenge.id);
         return { status: locked.status, data: { ...locked.data, restart: true } };
@@ -411,7 +411,13 @@ export class AuthService {
       };
     }
 
-    await otpRepo.markVerified(challenge.id, now);
+    // BUG-121: 確認済みにできた1件だけセッションを発行する(同時に正しいコードが送られても、2つ目以降は発行しない)
+    if (!(await otpRepo.markVerified(challenge.id, now))) {
+      return {
+        status: 400,
+        data: { success: false, restart: true, message: "確認コードの有効期限が切れたか、無効です。もう一度ログインしてください" },
+      };
+    }
     return await this.completeLogin(c, user, clientIp, now);
   }
 
@@ -477,7 +483,6 @@ export class AuthService {
   private async recordLoginFailure(
     c: Context<{ Bindings: Env }>,
     user: { id: string; email: string; employeeNumber: string },
-    loginState: LoginState | null,
     now: Date,
     clientIp: string,
   ) {
@@ -485,12 +490,10 @@ export class AuthService {
     const maxAttempts = resolveMaxFailedAttempts(config.login_max_failed_attempts);
     const loginStates = new LoginStateRepository(this.env.DB);
 
-    const isRecent =
-      loginState?.lastFailedAt && now.getTime() - loginState.lastFailedAt.getTime() < FAILED_COUNT_RESET_MS;
-    const failedCount = (isRecent ? loginState!.failedCount : 0) + 1;
+    // BUG-121: 失敗の回数は DB の中で増やす(同時の失敗でもロックの回数を超えて試せない)。最後の失敗から一定時間たっていれば1から数え直す
+    const failedCount = await loginStates.incrementFailure(user.id, now, new Date(now.getTime() - FAILED_COUNT_RESET_MS));
 
     if (maxAttempts === 0 || failedCount < maxAttempts) {
-      await loginStates.recordFailure(user.id, failedCount, now);
       return null;
     }
 

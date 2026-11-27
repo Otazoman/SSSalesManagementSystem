@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as schema from "../../db/schema";
 
 // BUG-022・BUG-024: ユーザーごとのログインの状態(user_login_states)の読み書き。
@@ -31,8 +31,23 @@ export class LoginStateRepository {
       .onConflictDoUpdate({ target: schema.userLoginStates.userId, set: values });
   }
 
-  recordFailure(userId: string, failedCount: number, at: Date) {
-    return this.upsert(userId, { failedCount, lastFailedAt: at });
+  // BUG-121: ログインの失敗の回数を DB の中で1増やし、増やした後の回数を返す。最後の失敗が resetBefore 以前なら1から数え直す。
+  // 「読んだ値 + 1」で上書きすると、同時の失敗が全て同じ回数を読み、ロックの回数を超えて試せてしまうため
+  async incrementFailure(userId: string, at: Date, resetBefore: Date): Promise<number> {
+    const t = schema.userLoginStates;
+    const resetBeforeSeconds = Math.floor(resetBefore.getTime() / 1000);
+    const rows = await this.db
+      .insert(t)
+      .values({ userId, failedCount: 1, lastFailedAt: at })
+      .onConflictDoUpdate({
+        target: t.userId,
+        set: {
+          failedCount: sql`CASE WHEN ${t.lastFailedAt} IS NOT NULL AND ${t.lastFailedAt} > ${resetBeforeSeconds} THEN ${t.failedCount} + 1 ELSE 1 END`,
+          lastFailedAt: at,
+        },
+      })
+      .returning({ failedCount: t.failedCount });
+    return rows[0]?.failedCount ?? 1;
   }
 
   resetFailures(userId: string) {

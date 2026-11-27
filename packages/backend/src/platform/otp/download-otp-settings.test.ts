@@ -19,4 +19,10 @@ describe("readDownloadOtpSettings", () => {
       maxAttempts: 5,
     });
   });
+
+  it("BUG-122: 桁数は 4〜8 桁に収める", () => {
+    expect(readDownloadOtpSettings({ otp_digit_count: "3" }).digitCount).toBe(4);
+    expect(readDownloadOtpSettings({ otp_digit_count: "8" }).digitCount).toBe(8);
+    expect(readDownloadOtpSettings({ otp_digit_count: "12" }).digitCount).toBe(8);
+  });
 });

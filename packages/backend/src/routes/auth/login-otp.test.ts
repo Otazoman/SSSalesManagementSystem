@@ -200,6 +200,48 @@ describe("ログイン時の OTP(REQ-004)", () => {
     expect(states.every((s) => s.failedCount === 0)).toBe(true);
   });
 
+  it("BUG-121: 間違ったコードを同時にたくさん送っても、照合するのは入力の回数の上限まで", async () => {
+    await setConfig({ login_otp_max_attempts: "3", login_max_failed_attempts: "0" });
+    await seedUser("u1");
+    const { challengeId } = await startOtp();
+    const wrong = wrongCode(lastCode());
+
+    const results = await Promise.all(Array.from({ length: 8 }, () => verify(challengeId, wrong)));
+    const statuses = results.map((r) => r.status);
+    // 1・2回目は「あと何回」の 401、3回目で上限(400)。残りは照合せずに 400
+    expect(statuses.filter((st) => st === 401)).toHaveLength(2);
+    expect(statuses.filter((st) => st === 400)).toHaveLength(6);
+    // チャレンジは消え、正しいコードでももう使えない
+    expect(await otpDb.select().from(otpSchema.loginOtpChallenges)).toHaveLength(0);
+  });
+
+  it("BUG-121: 正しいコードを同時に送っても、セッションは1つだけ発行する", async () => {
+    await seedUser("u1");
+    const { challengeId } = await startOtp();
+    const code = lastCode();
+
+    const results = await Promise.all(Array.from({ length: 5 }, () => verify(challengeId, code)));
+    const issued = results.filter((r) => r.status === 200 && (r.headers.get("set-cookie") ?? "").includes("session_token="));
+    expect(issued).toHaveLength(1);
+    expect(results.filter((r) => r.status !== 200).every((r) => r.status === 400)).toBe(true);
+  });
+
+  it("BUG-121: パスワードを同時に何度も間違えても、失敗の回数は全て数える(上限でロックする)", async () => {
+    await setConfig({ login_max_failed_attempts: "100" });
+    await seedUser("u1", { loginOtpEnabled: false });
+    const results = await Promise.all(Array.from({ length: 6 }, () => login("EMP-u1", "wrong-password")));
+    expect(results.every((r) => r.status === 401)).toBe(true);
+    const [state] = await db.select().from(schema.userLoginStates).where(eq(schema.userLoginStates.userId, "u1"));
+    expect(state.failedCount).toBe(6);
+
+    // 上限(3回)にすると、同時の失敗でもロック(無効化)される
+    await db.delete(schema.userLoginStates);
+    await setConfig({ login_max_failed_attempts: "3" });
+    await Promise.all(Array.from({ length: 6 }, () => login("EMP-u1", "wrong-password")));
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.id, "u1"));
+    expect(user.isActive).toBe(false);
+  });
+
   it("存在しないチャレンジ・形式の違うコードは受け付けない", async () => {
     expect((await verify("no-such-challenge", "123456")).status).toBe(400);
     expect((await verify("x", "12ab")).status).toBe(400);

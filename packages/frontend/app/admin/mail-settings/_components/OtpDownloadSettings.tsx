@@ -77,7 +77,7 @@ export function OtpDownloadSettings({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                桁数
+                桁数(4〜8)
               </label>
               <input
                 type="text"
