@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "npx wrangler dev --test-scheduled",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "test:watch": "vitest",
     "db:reset": "rm -rf .wrangler/state/v3/d1",
     "db:generate-main": "drizzle-kit generate --schema=./src/db/schema.ts --out=./drizzle/main --dialect=sqlite",

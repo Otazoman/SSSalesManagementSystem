@@ -33,12 +33,12 @@
 | TSK-005 | 確認待ち | 中 | 依存(backend) | TSK-001 で直せなかった脆弱性: exceljs(依存の uuid・archiver を含む。修正版はメジャーバージョンの格下げ)、zod(テスト用の依存が版を固定。2026-11-20 時点で `npm audit fix` で直せる表示に変わった) |
 | TSK-006 | 確認待ち | 高 | 開発環境(Node.js) | 作業環境の Node.js が 24.19.0。2026-11-11 のセキュリティリリース(24.22.3)より古い。mise.toml は `24` 指定のため、入れ直さないと上がらない。devcontainer は Node 22・wrangler 最新版のままで揃っていない |
 | TSK-007 | 確認待ち | 中 | 依存(backend・frontend) | 開発用の依存に `npm audit` の指摘(undici・vite・esbuild・sharp・@vitest/mocker・js-yaml・minimatch など。backend 15件・frontend 21件)。wrangler 4.123→4.165、hono・nodemailer・sanitize-html・dompurify・next などにパッチ版あり |
-| TSK-008 | 未対応(要相談) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
-| TSK-009 | 未対応(要相談) | 低 | 帳票 PDF(PERF-07) | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存し、社外へ送る。改ざんされた PDF を見分ける手がかり(ハッシュの記録など)が無い |
+| TSK-008 | 対応予定(書き込みから段階的に) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
+| TSK-009 | 確認待ち | 低 | 帳票 PDF(PERF-07) | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存し、社外へ送る。改ざんされた PDF を見分ける手がかり(ハッシュの記録など)が無い |
 | TSK-010 | 調査済み(CLAUDE.md の件数の更新は要確認) | 低 | Frontend の lint | CLAUDE.md の既知の件数(127 errors・33 warnings)と、今の件数(316 errors・50 warnings)が合わない |
-| TSK-012 | 未対応(要相談) | 中 | Drizzle の設定 | `drizzle.config.ts` の出力先(`./drizzle`)が、wrangler が使うフォルダ(`drizzle/main` など)と違う。直下に使われない `0000_cultured_genesis.sql` と `meta/` が残り、Git にも入っている。migration のフォルダのため扱いは要相談 |
+| TSK-012 | 確認待ち | 中 | Drizzle の設定 | `drizzle.config.ts` の出力先(`./drizzle`)が、wrangler が使うフォルダ(`drizzle/main` など)と違う。直下に使われない `0000_cultured_genesis.sql` と `meta/` が残り、Git にも入っている。migration のフォルダのため扱いは要相談 |
 | TSK-013 | 対応しない(移動済み) | 低 | 帳票レイアウト | 古い `backend/src/jsons/reportLayouts.json` は PERF-07(2026-11-14)で `report-renderer/src/report-layouts.json` に移動済みで、残っていなかった(点検の指摘が古かった)。コメントの古い名前(6か所)だけ直した |
-| TSK-014 | 未対応 | 中 | backend の lint・型チェック・CI | backend に lint・型チェックのコマンドが無く(`test` だけ)、ESLint の設定も無い。CI(`.github/workflows`)も無いため、型エラー・lint の増加に気づけない |
+| TSK-014 | 一部対応(lint は待ち) | 中 | backend の lint・型チェック・CI | backend に lint・型チェックのコマンドが無く(`test` だけ)、ESLint の設定も無い。CI(`.github/workflows`)も無いため、型エラー・lint の増加に気づけない |
 | TSK-015 | 未対応(要相談) | 中 | 数量の列(DB) | 数量・引当数・残数など34列が浮動小数(real)で、丸めているのは1か所だけ。小数の足し引きの誤差で「残数が0にならない」「在庫がわずかに足りない」と判定されうる。DB の変更を含むため要相談 |
 | TSK-016 | 未対応 | 中 | 一括の処理(CSV 取込・一括出荷など) | ループの中で1件ずつ DB を読み書きしている箇所が7ファイル・14か所以上。件数が増えると D1 の問い合わせ回数の上限(無料プランは1リクエスト50回)を超えて失敗する |
 | TSK-017 | 未対応(要相談) | 中 | 書き込みの一貫性・監査ログ | 「書いてから失敗したら消す」補償の処理と batch が混在し、補償が失敗すると半端なデータが残る(BUG-123 と同じ種類)。監査ログは `waitUntil` で書き込みを待たず、失敗に気づけない |
@@ -171,6 +171,8 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
   画面の権限が無いユーザーでも、ブラウザの開発ツールなどから API を直接呼べば操作できる。
 - 案: PERF-07 B-4 で作った hasScreenPermission を、ルーターごとの共通のミドルウェア(リソース名と、メソッド→操作の対応)にして全業務 API に付ける。
   認可の変更のため、方針(BUG-017)を変えるかから相談。権限の取得は KV のキャッシュを使うため、CPU 時間への影響は小さい見込み。
+- 2026-11-28 決定: 書き込み(POST・PUT・DELETE)から段階的に、画面の権限でサーバーでも確かめる(読み取りは今のまま)。
+  着手前に、ルーターごとの対応表(画面のリソース、申請・メール送信などの操作をどの権限にするか)を作って確認を取る。TSK-014(型チェックのコマンド)の後に進める。
 
 ### TSK-009 ブラウザで作った帳票 PDF の改ざんの見分け(要相談)
 
@@ -178,6 +180,8 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
   画面の更新の権限があるユーザーは、中身(金額・振込先など)を書き換えた PDF を送れる。
 - 案: 少なくとも、受け取った PDF の SHA-256・アップロードした人を監査ログに残し、後から突き合わせられるようにする。
   請求書など特に重要な帳票だけ、サーバーで作る形に戻すかは、CPU 時間(PERF-00)との兼ね合いで相談。
+- 2026-11-28 対応: 受け取りの共通処理(`platform/report-templates/browser-pdf-routes.ts`)で、保存できた PDF の SHA-256・大きさ・送った人を監査ログ(`UPLOAD_BROWSER_PDF`)に残す。
+  DB の変更なし。会社設定で監査ログを OFF にしている時は残らない。更新の権限を持つ人が書き換えた PDF を送ること自体は防げない(誰が・何を送ったかの記録になる)。
 
 ### TSK-010 lint の件数
 
@@ -307,6 +311,19 @@ Staging での前受の受注の操作(2026-11-25)で見つかったもの。BUG
 確認して問題が無かったもの: ログインの失敗回数による一時ロック・OTP の入力回数の制限がある(同時の送信は BUG-121・122)/
 セッションの Cookie は HttpOnly・Secure・SameSite=Lax / 金額は整数で持っている / テストは backend 210・frontend 254 ファイル。
 対象外にしたもの: 業務 API の権限を画面だけで確かめていること(BUG-017 の方針。TSK-008 で相談)/ 管理画面の D1 参照・編集(管理者専用で監査ログも書くため)。
+
+### TSK-012 Drizzle の設定の出力先
+
+- 2026-11-28 対応(ユーザー確認済み): `drizzle.config.ts` の出力先を `./drizzle/main`(wrangler の migrations_dir と同じ)に直し、直下の使われていない古い
+  `drizzle/0000_cultured_genesis.sql`・`drizzle/meta/`(最初のコミットからあり、どこからも読まれていなかった)を削除した。動いている migration(drizzle/main など)は変えていない。
+  `drizzle-kit check` で問題なし。
+
+### TSK-014 backend の lint・型チェック・CI
+
+- 2026-11-28 対応: backend・frontend の package.json に `typecheck`(`tsc --noEmit`)を足した(どちらもエラー0件)。
+- backend の lint: backend は TypeScript 7 を使っており、typescript-eslint(最新 8.74.0)が TypeScript 6.1 未満にしか対応していないため、ESLint を入れられない。
+  typescript-eslint が TypeScript 7 に対応したら入れる(ユーザー確認済み)。
+- CI(GitHub Actions)は今回は作らない(ユーザー確認済み)。
 
 ### TSK-019 コードの構成(全体)の指摘
 
