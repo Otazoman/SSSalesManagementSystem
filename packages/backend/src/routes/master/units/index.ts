@@ -12,8 +12,12 @@ import {
   describeCsvDownloadRoute,
   describeCsvImportRoute,
 } from "../../../platform/openapi/describe-route";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const unitsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_units)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_units");
 
 // DIヘルパー関数
 function getService(c: any) {
@@ -51,6 +55,7 @@ unitsRouter.get(
 unitsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "単位マスタ新規登録",
     tags: ["units"],
     json: createUnitSchema,
@@ -78,6 +83,7 @@ unitsRouter.post(
 unitsRouter.delete(
   "/:code",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "単位マスタ削除",
     tags: ["units"],
     successDescription: "削除成功",
@@ -98,6 +104,7 @@ unitsRouter.delete(
 unitsRouter.put(
   "/:code",
   describeMutationRoute({
+    permission: permission.update,
     summary: "単位マスタ更新",
     tags: ["units"],
     json: updateUnitSchema,
@@ -121,6 +128,7 @@ unitsRouter.put(
 unitsRouter.post(
   "/:code/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "単位マスタ無効化",
     tags: ["units"],
     successDescription: "無効化成功",
@@ -161,6 +169,7 @@ unitsRouter.get(
 unitsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "単位マスタCSVインポート",
     tags: ["units"],
     successDescription: "インポート成功",

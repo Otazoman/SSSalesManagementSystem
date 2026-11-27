@@ -19,8 +19,12 @@ import {
   bulkRegisterSchema,
   GetWarehousesQuerySchema,
 } from "./warehouses.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const warehousesRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_warehouses)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_warehouses");
 
 // DI（リポジトリ・サービスの初期化ヘルパー）
 const getService = (c: any) => {
@@ -61,6 +65,7 @@ warehousesRouter.get(
 warehousesRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "倉庫マスタ個別登録",
     tags: ["warehouses"],
     json: warehouseUpsertSchema,
@@ -85,6 +90,7 @@ warehousesRouter.post(
 warehousesRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "倉庫マスタ更新",
     tags: ["warehouses"],
     json: warehouseUpsertSchema,
@@ -110,6 +116,7 @@ warehousesRouter.put(
 warehousesRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "倉庫マスタ無効化",
     tags: ["warehouses"],
     successDescription: "無効化成功",
@@ -130,6 +137,7 @@ warehousesRouter.post(
 warehousesRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "倉庫マスタ削除",
     tags: ["warehouses"],
     successDescription: "削除成功",
@@ -173,6 +181,7 @@ warehousesRouter.get(
 warehousesRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "倉庫マスタCSVインポート",
     tags: ["warehouses"],
     successDescription: "同期成功",
@@ -199,6 +208,7 @@ warehousesRouter.post(
 warehousesRouter.post(
   "/upload",
   describeApiRoute({
+    permission: [permission.create, permission.update],
     summary: "倉庫マスタ添付ファイルアップロード",
     tags: ["warehouses"],
     responses: {

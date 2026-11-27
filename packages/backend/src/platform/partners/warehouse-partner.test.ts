@@ -5,8 +5,13 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { signSessionToken } from "../auth/session-token";
-import { warehousesRouter } from "../../routes/master/warehouses/index";
-import { partnersRouter } from "../../routes/master/partners/index";
+import { warehousesRouter as warehousesRouterBase } from "../../routes/master/warehouses/index";
+import { partnersRouter as partnersRouterBase } from "../../routes/master/partners/index";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const warehousesRouter = asUserWithScreenPermissions(warehousesRouterBase, MASTER_SCREEN_RESOURCES);
+const partnersRouter = asUserWithScreenPermissions(partnersRouterBase, MASTER_SCREEN_RESOURCES);
 
 // REQ-006: 倉庫の取引先(種類 WAREHOUSE、倉庫コードと同じ番号)を、倉庫マスタの登録・更新・停止・削除に合わせる。
 // 取引先マスタからは、倉庫の取引先を登録・変更・削除できない。倉庫コードと同じ番号の取引先・取引先と同じ番号の倉庫は登録できない

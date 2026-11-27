@@ -13,7 +13,7 @@ import { describeScreenPermissionMap, type ScreenPermissionRouterSpec } from "..
 // TSK-008 段階4: 在庫の書き込みの API が、対応表(docs/development/api-permission-map.md)どおりの画面の権限を確かめていることを固定する
 
 /** 在庫の照会のタブ(出荷・入荷・在庫棚卸の3画面)からの振替・返品・廃棄の登録は、3画面のどれかの登録の権限で可 */
-const FROM_STOCK_INQUIRY = ["inventory_shipping", "inventory_receiving", "inventory_audit"];
+const FROM_STOCK_INQUIRY = ["inventory_shipping:create", "inventory_receiving:create", "inventory_audit:create"];
 
 const ROUTERS: ScreenPermissionRouterSpec[] = [
   {

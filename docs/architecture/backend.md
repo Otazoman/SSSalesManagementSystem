@@ -171,7 +171,7 @@ workflow-engine/engine.ts(対象の種類を知らない)
   ```
 
 - 操作の割り当て: 登録・CSV の取込は `create`、更新・承認の申請・メール送信・取消・帳票 PDF は `update`、削除・無効化・削除の申請は `delete`。
-- 複数の画面から使う操作は、`permission` に配列を渡すと、どれか1つの権限があれば通します(例: 在庫の照会のタブの振替・返品・廃棄の登録。`routes/inventory/inventory-permissions.ts`)。
+- 複数の画面から使う操作は、`permission` に配列を渡すと、どれか1つの権限があれば通します(例: 在庫の照会のタブの振替・返品・廃棄の登録。`routes/inventory/inventory-permissions.ts`)。同じ画面の登録か更新のどちらかで可とする時も使います(例: マスタの添付ファイルのアップロード)。
   `describeMutationRoute`・`describeDeleteRoute`・`describeCsvImportRoute` にも `permission` を渡せます。
 - 権限の判断は `hasScreenPermission`(`platform/auth/screen-permission.ts`)。付与された全ロールの権限を合わせて判断し、`admin` は全て可。
   ログインしていなければ 401、権限が無ければ 403(`{ success: false, message: "この操作をする権限がありません" }`。`permission` の `message` で文言を変えられる)。
@@ -180,9 +180,9 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - テストでは `test/support/screen-permission.ts` の `seedUserWithScreenPermissions` で、権限を持つ(持たない)ユーザーのログインの cookie を作ります。
   権限の確認そのものではない業務のテストは、`asUserWithScreenPermissions(router, 画面)`(権限を持つユーザーとして呼ぶ)や
   `grantScreenPermissionsToRole(ロール, 画面)`(cookie のロールに権限を付ける。KV のキャッシュに書くため、DB のロールの行は増やさない)を使います。
-  画面の一覧は `SALES_SCREEN_RESOURCES`・`PURCHASE_SCREEN_RESOURCES`・`INVENTORY_SCREEN_RESOURCES`、業務をまたぐテスト・sampledata の取込は `BUSINESS_SCREEN_RESOURCES`(段階を進めたら足す)。
+  画面の一覧は `SALES_SCREEN_RESOURCES`・`PURCHASE_SCREEN_RESOURCES`・`INVENTORY_SCREEN_RESOURCES`・`MASTER_SCREEN_RESOURCES`、業務をまたぐテスト・sampledata の取込は `BUSINESS_SCREEN_RESOURCES`(段階を進めたら足す)。
 - 対応表どおりに確かめているかは、`test/support/screen-permission-map.ts` の `describeScreenPermissionMap` で、業務ごとに固定します(`routes/<業務>/screen-permission.test.ts`)。
-- 2026-11-28 時点: 共通の仕組み・帳票 PDF・販売(見積・受注・売上・請求・入金・商談)・購買(購買申請・発注・仕入・支払)・在庫(出荷・入荷・棚卸など)が対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
+- 2026-11-28 時点: 共通の仕組み・帳票 PDF・販売(見積・受注・売上・請求・入金・商談)・購買(購買申請・発注・仕入・支払)・在庫(出荷・入荷・棚卸など)・マスタが対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
 
 ## 5. 共通処理(platform)
 

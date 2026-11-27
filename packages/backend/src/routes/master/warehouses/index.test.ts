@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { warehousesRouter } from "./index";
+import { warehousesRouter as warehousesRouterBase } from "./index";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const warehousesRouter = asUserWithScreenPermissions(warehousesRouterBase, MASTER_SCREEN_RESOURCES);
 
 /**
  * 2-4(ページネーション適用)のキャラクタリゼーションテスト。

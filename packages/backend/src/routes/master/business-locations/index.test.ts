@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { businessLocationsRouter } from "./index";
+import { businessLocationsRouter as businessLocationsRouterBase } from "./index";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const businessLocationsRouter = asUserWithScreenPermissions(businessLocationsRouterBase, MASTER_SCREEN_RESOURCES);
 
 /**
  * 新規要望: 営業拠点マスタ(2026-09-23新設)。warehouses/index.test.tsと同じ方式で

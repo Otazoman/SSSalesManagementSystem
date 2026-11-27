@@ -16,8 +16,12 @@ import {
   describeMutationRoute,
   describeCsvDownloadRoute,
 } from "../../../platform/openapi/describe-route";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const productsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_products)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_products");
 
 // DIヘルパー関数
 function getService(c: any) {
@@ -58,6 +62,7 @@ productsRouter.get(
 productsRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "品目マスタ新規登録",
     tags: ["products"],
     json: registerProductSchema,
@@ -88,6 +93,7 @@ productsRouter.post(
 productsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "品目マスタ更新",
     tags: ["products"],
     json: updateProductSchema,
@@ -112,6 +118,7 @@ productsRouter.put(
 productsRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "品目マスタ一時停止",
     tags: ["products"],
     successDescription: "一時停止成功",
@@ -131,6 +138,7 @@ productsRouter.post(
 productsRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "品目マスタ完全削除",
     tags: ["products"],
     responses: {
@@ -156,6 +164,7 @@ productsRouter.delete(
 productsRouter.post(
   "/bulk-register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "品目マスタCSVインポート",
     tags: ["products"],
     successDescription: "同期成功",
@@ -203,6 +212,7 @@ productsRouter.get(
 productsRouter.post(
   "/upload",
   describeApiRoute({
+    permission: [permission.create, permission.update],
     summary: "品目マスタ画像・ファイルアップロード",
     tags: ["products"],
     responses: {

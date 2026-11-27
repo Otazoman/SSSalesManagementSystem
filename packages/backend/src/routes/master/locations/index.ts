@@ -18,8 +18,12 @@ import {
   UpdateLocationBodySchema,
   IdParamSchema,
 } from "./locations.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const locationsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_locations)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_locations");
 
 // DIヘルパー関数
 function getService(c: any) {
@@ -61,6 +65,7 @@ locationsRouter.get(
 locationsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "ロケーションマスタ個別登録",
     tags: ["locations"],
     json: RegisterLocationBodySchema,
@@ -83,6 +88,7 @@ locationsRouter.post(
 locationsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "ロケーションマスタ更新",
     tags: ["locations"],
     json: UpdateLocationBodySchema,
@@ -107,6 +113,7 @@ locationsRouter.put(
 locationsRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "ロケーションマスタ無効化",
     tags: ["locations"],
     successDescription: "無効化成功",
@@ -128,6 +135,7 @@ locationsRouter.post(
 locationsRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "ロケーションマスタ削除",
     tags: ["locations"],
     successDescription: "削除成功",
@@ -168,6 +176,7 @@ locationsRouter.get(
 locationsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "ロケーションマスタCSVインポート",
     tags: ["locations"],
     successDescription: "同期成功",

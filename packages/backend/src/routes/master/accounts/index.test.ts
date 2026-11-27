@@ -2,9 +2,13 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { accountsRouter } from "./index";
+import { accountsRouter as accountsRouterBase } from "./index";
 import { AccountsService } from "./accounts.service";
 import type { AccountsRepository } from "./accounts.repository";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const accountsRouter = asUserWithScreenPermissions(accountsRouterBase, MASTER_SCREEN_RESOURCES);
 
 /**
  * 2-2(エラー処理統一)前の現状挙動を固定するキャラクタリゼーションテスト。

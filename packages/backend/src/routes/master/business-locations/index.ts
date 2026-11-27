@@ -5,6 +5,7 @@ import { Env } from "../../../types/env";
 import { BusinessLocationsRepository } from "./business-locations.repository";
 import { BusinessLocationsService } from "./business-locations.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeListRoute,
@@ -20,6 +21,9 @@ import {
 } from "./business-locations.schema";
 
 const businessLocationsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_business_locations)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_business_locations");
 
 // DI(リポジトリ・サービスの初期化ヘルパー)
 const getService = (c: any) => {
@@ -61,6 +65,7 @@ businessLocationsRouter.get(
 businessLocationsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "営業拠点マスタ個別登録",
     tags: ["business-locations"],
     json: businessLocationUpsertSchema,
@@ -86,6 +91,7 @@ businessLocationsRouter.post(
 businessLocationsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "営業拠点マスタ更新",
     tags: ["business-locations"],
     json: businessLocationUpsertSchema,
@@ -112,6 +118,7 @@ businessLocationsRouter.put(
 businessLocationsRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "営業拠点マスタ無効化",
     tags: ["business-locations"],
     successDescription: "無効化成功",
@@ -133,6 +140,7 @@ businessLocationsRouter.post(
 businessLocationsRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "営業拠点マスタ削除",
     tags: ["business-locations"],
     successDescription: "削除成功",
@@ -176,6 +184,7 @@ businessLocationsRouter.get(
 businessLocationsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "営業拠点マスタCSVインポート",
     tags: ["business-locations"],
     successDescription: "同期成功",

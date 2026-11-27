@@ -51,8 +51,29 @@ export const PURCHASE_SCREEN_RESOURCES = ["purchase_requisitions", "purchase_ord
 /** 在庫の画面(TSK-008 段階4で書き込みを確かめるようにした画面) */
 export const INVENTORY_SCREEN_RESOURCES = ["inventory_shipping", "inventory_receiving", "inventory_audit"];
 
+/** マスタの画面(TSK-008 段階5で書き込みを確かめるようにした画面) */
+export const MASTER_SCREEN_RESOURCES = [
+  "master_accounts",
+  "master_business_locations",
+  "master_structures",
+  "master_item_reorder_settings",
+  "master_locations",
+  "master_contacts",
+  "master_partners",
+  "master_prices",
+  "master_products",
+  "master_projects",
+  "master_units",
+  "master_warehouses",
+];
+
 /** 書き込みを確かめるようにした業務の画面の全部(複数の業務をまたぐテスト・sampledata の取込で使う。段階を進めたら足す) */
-export const BUSINESS_SCREEN_RESOURCES = [...SALES_SCREEN_RESOURCES, ...PURCHASE_SCREEN_RESOURCES, ...INVENTORY_SCREEN_RESOURCES];
+export const BUSINESS_SCREEN_RESOURCES = [
+  ...SALES_SCREEN_RESOURCES,
+  ...PURCHASE_SCREEN_RESOURCES,
+  ...INVENTORY_SCREEN_RESOURCES,
+  ...MASTER_SCREEN_RESOURCES,
+];
 
 /**
  * TSK-008: 業務のテスト用。ロール(cookie のロールなど)に画面の権限を付ける。ロールの権限の KV のキャッシュに直接書くため、

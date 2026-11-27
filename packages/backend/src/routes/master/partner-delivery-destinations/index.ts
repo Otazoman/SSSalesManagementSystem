@@ -14,8 +14,12 @@ import {
   createPartnerDeliveryDestinationSchema,
   updatePartnerDeliveryDestinationSchema,
 } from "./partner-delivery-destinations.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const partnerDeliveryDestinationsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_partners)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_partners");
 
 function getService(c: any) {
   return new PartnerDeliveryDestinationsService(c);
@@ -45,6 +49,7 @@ partnerDeliveryDestinationsRouter.get(
 partnerDeliveryDestinationsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "取引先納品先登録",
     tags: ["partner-delivery-destinations"],
     json: createPartnerDeliveryDestinationSchema,
@@ -73,6 +78,7 @@ partnerDeliveryDestinationsRouter.post(
 partnerDeliveryDestinationsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "取引先納品先更新",
     tags: ["partner-delivery-destinations"],
     json: updatePartnerDeliveryDestinationSchema,
@@ -95,6 +101,7 @@ partnerDeliveryDestinationsRouter.put(
 partnerDeliveryDestinationsRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "取引先納品先無効化",
     tags: ["partner-delivery-destinations"],
     successDescription: "無効化成功",
@@ -115,6 +122,7 @@ partnerDeliveryDestinationsRouter.post(
 partnerDeliveryDestinationsRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "取引先納品先削除",
     tags: ["partner-delivery-destinations"],
     successDescription: "削除成功",

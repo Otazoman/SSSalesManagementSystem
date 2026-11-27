@@ -12,8 +12,12 @@ import {
   describeCsvDownloadRoute,
 } from "../../../platform/openapi/describe-route";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const itemReorderSettingsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_item_reorder_settings)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_item_reorder_settings");
 
 itemReorderSettingsRouter.onError((err, c) => respondError(c, err));
 
@@ -59,6 +63,7 @@ itemReorderSettingsRouter.get(
 itemReorderSettingsRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "発注点/安全在庫マスタCSVインポート",
     tags: ["item-reorder-settings"],
     responses: {
@@ -96,6 +101,7 @@ itemReorderSettingsRouter.get(
 itemReorderSettingsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "発注点/安全在庫マスタ新規登録",
     tags: ["item-reorder-settings"],
     json: ItemReorderSettingPayloadSchema,
@@ -115,6 +121,7 @@ itemReorderSettingsRouter.post(
 itemReorderSettingsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "発注点/安全在庫マスタ更新",
     tags: ["item-reorder-settings"],
     json: ItemReorderSettingPayloadSchema,
@@ -135,6 +142,7 @@ itemReorderSettingsRouter.put(
 itemReorderSettingsRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "発注点/安全在庫マスタ削除",
     tags: ["item-reorder-settings"],
     successDescription: "削除成功",

@@ -11,10 +11,10 @@ import { seedUserWithScreenPermissions } from "./screen-permission";
 type Router = { request: (input: string, init?: RequestInit, env?: unknown, ctx?: ExecutionContext) => Response | Promise<Response> };
 type Action = "create" | "update" | "delete";
 /**
- * [メソッド, パス(パラメータは存在しない値にする), 必要な操作, (省略可)どれか1つの権限があれば可とする画面の一覧]。
- * 4つ目を省略すると、ルーターの画面(resource)の権限だけで確かめる
+ * [メソッド, パス(パラメータは存在しない値にする), 必要な操作, (省略可)どれか1つがあれば可とする権限の一覧(例: "inventory_shipping:create")]。
+ * 4つ目を省略すると、ルーターの画面(resource)の、その操作の権限だけで確かめる
  */
-export type ScreenPermissionRoute = [method: "POST" | "PUT" | "DELETE", path: string, action: Action, anyOfResources?: string[]];
+export type ScreenPermissionRoute = [method: "POST" | "PUT" | "DELETE", path: string, action: Action, anyOf?: string[]];
 
 export interface ScreenPermissionRouterSpec {
   /** 表示用(例: "/api/quotes") */
@@ -39,14 +39,15 @@ export function describeScreenPermissionMap(title: string, specs: ScreenPermissi
   describe(title, () => {
     for (const { name, router, resource, routes } of specs) {
       describe(name, () => {
-        for (const [method, path, action, anyOfResources] of routes) {
-          const resources = anyOfResources ?? [resource];
-          const label = resources.map((r) => `${r}:${action}`).join(" か ");
+        for (const [method, path, action, anyOf] of routes) {
+          const allowedIds = anyOf ?? [`${resource}:${action}`];
+          const resources = Array.from(new Set(allowedIds.map((id) => id.split(":")[0])));
+          const label = allowedIds.join(" か ");
           it(`${method} ${path} は ${label} が要る(未ログイン 401・参照だけ 403・権限があれば通る)`, async () => {
             expect((await call(router, method, path)).status).toBe(401);
 
             // テストごとに別のユーザー・ロールにする(ロールの権限が前のテストから残らないように)
-            const key = `${resource}-${method}-${path}`;
+            const key = `${resource}-${method}-${path}-${action}`;
 
             const readOnly = await seedUserWithScreenPermissions(`read-only:${key}`, resources.map((r) => `${r}:read`));
             const denied = await call(router, method, path, readOnly);
@@ -54,18 +55,18 @@ export function describeScreenPermissionMap(title: string, specs: ScreenPermissi
             expect(await denied.json()).toMatchObject({ success: false });
 
             // 他の操作の権限だけでは通らない(例: 登録の API に更新の権限だけ)
-            const others = resources.flatMap((r) =>
-              (["create", "update", "delete"] as const).filter((a) => a !== action).map((a) => `${r}:${a}`),
-            );
+            const others = resources
+              .flatMap((r) => (["create", "update", "delete"] as const).map((a) => `${r}:${a}`))
+              .filter((id) => !allowedIds.includes(id));
             const otherActions = await seedUserWithScreenPermissions(`other-actions:${key}`, [...resources.map((r) => `${r}:read`), ...others]);
             expect((await call(router, method, path, otherActions)).status).toBe(403);
 
             // 必要な権限があれば権限の確認は通る(その先の業務の結果は、対象が無い・入力の不備などで 400・404 などになる)。
             // どれか1つで可の時は、画面ごとに1つずつ確かめる
-            for (const r of resources) {
-              const allowed = await seedUserWithScreenPermissions(`allowed:${r}:${key}`, [`${r}:${action}`]);
+            for (const id of allowedIds) {
+              const allowed = await seedUserWithScreenPermissions(`allowed:${id}:${key}`, [id]);
               const passed = await call(router, method, path, allowed);
-              expect([401, 403], `${r}:${action} で通らない`).not.toContain(passed.status);
+              expect([401, 403], `${id} で通らない`).not.toContain(passed.status);
             }
           });
         }

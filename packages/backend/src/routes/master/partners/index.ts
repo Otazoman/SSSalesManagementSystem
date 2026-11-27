@@ -17,8 +17,12 @@ import {
   createPartnerSchema,
   updatePartnerSchema,
 } from "./partners.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const partnersRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_partners)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_partners");
 
 // DIヘルパー関数
 function getService(c: any) {
@@ -66,6 +70,7 @@ partnersRouter.get(
 partnersRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "取引先マスタ個別登録",
     tags: ["partners"],
     json: createPartnerSchema,
@@ -98,6 +103,7 @@ partnersRouter.post(
 partnersRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "取引先マスタ更新",
     tags: ["partners"],
     json: updatePartnerSchema,
@@ -121,6 +127,7 @@ partnersRouter.put(
 partnersRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "取引先取引停止処理",
     tags: ["partners"],
     successDescription: "停止成功",
@@ -140,6 +147,7 @@ partnersRouter.post(
 partnersRouter.delete(
   "/:id/purge",
   describeApiRoute({
+    permission: permission.delete,
     summary: "取引先マスタ物理削除",
     tags: ["partners"],
     responses: {
@@ -199,6 +207,7 @@ partnersRouter.get(
 partnersRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "取引先マスタCSV一括流し込み",
     tags: ["partners"],
     successDescription: "取り込み成功",
@@ -227,6 +236,7 @@ partnersRouter.post(
 partnersRouter.post(
   "/upload",
   describeApiRoute({
+    permission: [permission.create, permission.update],
     summary: "取引先マスタ添付ファイルアップロード",
     tags: ["partners"],
     responses: {

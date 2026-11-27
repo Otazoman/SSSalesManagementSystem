@@ -7,7 +7,11 @@ import * as schema from "../../../db/schema";
 import type { Env } from "../../../types/env";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
-import { partnerDeliveryDestinationsRouter } from "./index";
+import { partnerDeliveryDestinationsRouter as partnerDeliveryDestinationsRouterBase } from "./index";
+import { asUserWithScreenPermissions, grantScreenPermissionsToRole, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const partnerDeliveryDestinationsRouter = asUserWithScreenPermissions(partnerDeliveryDestinationsRouterBase, MASTER_SCREEN_RESOURCES);
 
 vi.mock("../../../workflow-engine/notifier", () => ({
   sendWorkflowMail: vi.fn(async () => {}),
@@ -165,6 +169,8 @@ describe("PUT /:id, POST /:id/suspend, DELETE /:id", () => {
 // BUG-112: 取引先の承認が有効な時は、納品先の追加・無効化も取引先マスタの承認フローで承認する
 describe("BUG-112: 取引先の承認が有効な時の納品先", () => {
   async function cookie(userId: string) {
+    // TSK-008: cookie のロールにもマスタの画面の権限を付ける
+    await grantScreenPermissionsToRole("user", MASTER_SCREEN_RESOURCES);
     const token = await signSessionToken(
       {
         userId,

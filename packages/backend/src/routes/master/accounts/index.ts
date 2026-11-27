@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { AccountsRepository } from "./accounts.repository";
 import { AccountsService } from "./accounts.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeListRoute,
@@ -20,6 +21,9 @@ import {
 } from "./accounts.schema";
 
 const accountsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_accounts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_accounts");
 
 // DIヘルパー関数
 function getService(c: any) {
@@ -61,6 +65,7 @@ accountsRouter.get(
 accountsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "勘定科目マスタ新規登録",
     tags: ["accounts"],
     json: RegisterAccountBodySchema,
@@ -83,6 +88,7 @@ accountsRouter.post(
 accountsRouter.put(
   "/:code",
   describeMutationRoute({
+    permission: permission.update,
     summary: "勘定科目マスタ更新",
     tags: ["accounts"],
     json: UpdateAccountBodySchema,
@@ -107,6 +113,7 @@ accountsRouter.put(
 accountsRouter.post(
   "/:code/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "勘定科目マスタ無効化",
     tags: ["accounts"],
     successDescription: "無効化成功",
@@ -128,6 +135,7 @@ accountsRouter.post(
 accountsRouter.delete(
   "/:code",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "勘定科目マスタ削除",
     tags: ["accounts"],
     successDescription: "削除成功",
@@ -172,6 +180,7 @@ accountsRouter.get(
 accountsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "勘定科目マスタCSV一括同期",
     tags: ["accounts"],
     successDescription: "同期成功",

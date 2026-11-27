@@ -18,8 +18,12 @@ import {
   UpdateProjectBodySchema,
   IdParamSchema,
 } from "./projects.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const projectsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_projects)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_projects");
 
 function getService(c: any) {
   const repo = new ProjectsRepository(c.env.DB);
@@ -59,6 +63,7 @@ projectsRouter.get(
 projectsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "プロジェクトマスタ個別登録",
     tags: ["projects"],
     json: RegisterProjectBodySchema,
@@ -81,6 +86,7 @@ projectsRouter.post(
 projectsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "プロジェクトマスタ更新",
     tags: ["projects"],
     json: UpdateProjectBodySchema,
@@ -105,6 +111,7 @@ projectsRouter.put(
 projectsRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "プロジェクトマスタ無効化",
     tags: ["projects"],
     successDescription: "無効化成功",
@@ -126,6 +133,7 @@ projectsRouter.post(
 projectsRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "プロジェクトマスタ削除",
     tags: ["projects"],
     successDescription: "削除成功",
@@ -167,6 +175,7 @@ projectsRouter.get(
 projectsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "プロジェクトマスタCSVインポート",
     tags: ["projects"],
     successDescription: "同期成功",
