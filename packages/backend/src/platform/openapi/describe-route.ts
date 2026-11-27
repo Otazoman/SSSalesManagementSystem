@@ -203,6 +203,8 @@ export function describeCsvImportRoute(opts: {
   tags: string[];
   successDescription?: string;
   errors?: ErrorResponseDoc[];
+  /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
+  permission?: ScreenPermission;
 }) {
   const responses: Record<number, ResponseDoc> = {
     200: { description: opts.successDescription ?? "インポート成功", schema: successMessageSchema },
@@ -214,5 +216,6 @@ export function describeCsvImportRoute(opts: {
     summary: opts.summary,
     tags: opts.tags,
     responses,
+    permission: opts.permission,
   });
 }

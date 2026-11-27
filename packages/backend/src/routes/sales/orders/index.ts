@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SalesOrderService } from "./sales-order.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -28,6 +29,9 @@ type Variables = {
 };
 
 const salesOrdersRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("sales_orders");
 
 salesOrdersRouter.use("*", async (c, next) => {
   const repo = new SalesOrderRepository(c.env.DB);
@@ -90,6 +94,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "受注CSVインポート",
     tags: ["sales-orders"],
     responses: {
@@ -156,6 +161,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "受注新規登録",
     tags: ["sales-orders"],
     responses: {
@@ -196,6 +202,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.put(
   "/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "受注修正",
     tags: ["sales-orders"],
     responses: {
@@ -234,6 +241,7 @@ salesOrdersRouter.put(
 salesOrdersRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "受注削除",
     tags: ["sales-orders"],
     responses: { 200: { description: "削除成功" } },
@@ -251,6 +259,7 @@ salesOrdersRouter.delete(
 salesOrdersRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "受注の承認申請(与信確認込み)",
     tags: ["sales-orders"],
     responses: {
@@ -277,6 +286,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/submit-update",
   describeApiRoute({
+    permission: permission.update,
     summary: "承認済み受注への変更申請(申請時点で在庫を確保する)",
     tags: ["sales-orders"],
     responses: {
@@ -374,6 +384,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/:id/retry-backorder",
   describeApiRoute({
+    permission: permission.update,
     summary: "受注のバックオーダー(引当不足分)の再引当を試みる",
     tags: ["sales-orders"],
     responses: {
@@ -395,6 +406,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    permission: permission.delete,
     summary: "受注の削除申請(または未申請DRAFTの直接削除)",
     tags: ["sales-orders"],
     responses: {
@@ -544,6 +556,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "承認済み注文請書の一括メール送信",
     tags: ["sales-orders"],
     json: BulkSendEmailSchema,
@@ -605,6 +618,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/bulk-shipment-execute",
   describeApiRoute({
+    permission: permission.update,
     summary: "選択受注から出荷指示/出庫をまとめて作成する(1受注1ヘッダー、部分失敗は個別に記録)",
     tags: ["sales-orders"],
     json: BulkShipmentPlanSchema,
@@ -635,6 +649,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "個別注文請書の個別メール送信",
     tags: ["sales-orders"],
     json: SingleSendEmailSchema,

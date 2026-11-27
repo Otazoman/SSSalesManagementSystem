@@ -9,10 +9,14 @@ import {
   SearchCashReceiptsQuerySchema,
 } from "./cash-receipts.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { describeApiRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { todayJst } from "../../../platform/date/format-jst-date";
 
 const cashReceiptsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(sales_billing)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("sales_billing");
 
 cashReceiptsRouter.onError((err, c) => respondError(c, err));
 
@@ -63,6 +67,7 @@ cashReceiptsRouter.get(
 cashReceiptsRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "単体入金の登録",
     tags: ["sales-cash-receipts"],
     json: RegisterCashReceiptSchema,
@@ -78,6 +83,7 @@ cashReceiptsRouter.post(
 cashReceiptsRouter.post(
   "/:id/link",
   describeApiRoute({
+    permission: permission.update,
     summary: "単体入金を請求へ紐づけて消込する",
     tags: ["sales-cash-receipts"],
     json: LinkCashReceiptSchema,
@@ -97,6 +103,7 @@ cashReceiptsRouter.post(
 cashReceiptsRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "未紐づけの単体入金を削除",
     tags: ["sales-cash-receipts"],
     responses: { 200: { description: "削除成功" }, 400: { description: "紐づけ済みは削除不可" }, 404: { description: "存在しない" } },

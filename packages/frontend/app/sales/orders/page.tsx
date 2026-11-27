@@ -278,7 +278,7 @@ export default function SalesOrdersPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
-                  disabled={selectedOrderIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedOrderIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."
@@ -288,7 +288,7 @@ export default function SalesOrdersPage() {
                   variant="success"
                   size="sm"
                   onClick={handleOpenBulkShipmentModal}
-                  disabled={selectedOrderIds.length === 0}
+                  disabled={!canUpdate || selectedOrderIds.length === 0}
                 >
                   🚚📦 出荷指示/出庫を一括作成 ({selectedOrderIds.length}件)
                 </Button>

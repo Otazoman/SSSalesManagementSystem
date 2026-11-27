@@ -4,9 +4,13 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as dealsSchema from "../../../db/deals-schema";
-import { dealsRouter } from "./index";
+import { dealsRouter as dealsRouterBase } from "./index";
+import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 import { DEALS_CSV_HEADERS } from "./deals-csv-import.service";
 import { MAX_WRITE_STATEMENTS, estimateWriteStatements } from "./deals-batch-budget";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
+const dealsRouter = asUserWithScreenPermissions(dealsRouterBase, SALES_SCREEN_RESOURCES);
 
 // 商談CSVは「出力したファイルをそのまま再取込できる」ことが要件。出力→取込のラウンドトリップを検証する
 

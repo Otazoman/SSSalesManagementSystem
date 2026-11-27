@@ -274,7 +274,7 @@ export default function QuotesPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
-                  disabled={selectedQuoteIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedQuoteIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."

@@ -36,3 +36,38 @@ export async function sessionCookieOf(userId: string, roleId = "general_user"): 
   );
   return `session_token=${token}`;
 }
+
+/** 画面の create・read・update・delete の権限ID(例: "sales_orders:create") */
+export function screenPermissionIds(...resources: string[]): string[] {
+  return resources.flatMap((resource) => ["create", "read", "update", "delete"].map((action) => `${resource}:${action}`));
+}
+
+/** 販売の画面(TSK-008 段階2で書き込みを確かめるようにした画面) */
+export const SALES_SCREEN_RESOURCES = ["sales_quotes", "sales_orders", "sales_invoices", "sales_billing", "sales_deals"];
+
+/**
+ * TSK-008: 業務のテスト用。ロール(cookie のロールなど)に画面の権限を付ける。ロールの権限の KV のキャッシュに直接書くため、
+ * DB のユーザー・ロールの行は増やさない(承認の流れなど、ロールの行を見る処理のテストに影響させないため)
+ */
+export async function grantScreenPermissionsToRole(roleId: string, resources: string[]): Promise<void> {
+  await env.KV_PERMISSIONS.put(`role_permissions:${roleId}`, JSON.stringify(screenPermissionIds(...resources)));
+}
+
+type RequestableRouter = {
+  request: (input: string, init?: RequestInit, env?: unknown, ctx?: ExecutionContext) => Response | Promise<Response>;
+};
+
+/**
+ * TSK-008: 業務のテスト用。ログインして画面の権限を持つユーザー(cookie のロールは general_user)として router を呼ぶ。
+ * 以前は cookie を付けずに書き込みの API を呼んでいたテストを、そのまま `router.request(...)` の形で使えるようにする
+ */
+export function asUserWithScreenPermissions<R extends RequestableRouter>(router: R, resources: string[], userId = "user-001") {
+  return {
+    async request(input: string, init: RequestInit = {}, e?: unknown, ctx?: ExecutionContext): Promise<Response> {
+      await grantScreenPermissionsToRole("general_user", resources);
+      const headers = new Headers(init.headers);
+      if (!headers.has("Cookie")) headers.set("Cookie", await sessionCookieOf(userId));
+      return router.request(input, { ...init, headers }, e, ctx);
+    },
+  };
+}

@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { quotesRouter } from "./index";
+import { quotesRouter as quotesRouterBase } from "./index";
+import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
+const quotesRouter = asUserWithScreenPermissions(quotesRouterBase, SALES_SCREEN_RESOURCES);
 
 /**
  * 2-2(エラー処理統一)前の現状挙動を固定するキャラクタリゼーションテスト。
@@ -108,7 +112,7 @@ describe("PDF の発行(PERF-07)", () => {
 
   it("PDF を作るためのデータ(GET /:id/pdf-source)は、ログインしていなければ 401", async () => {
     const ctx = createExecutionContext();
-    const res = await quotesRouter.request("/nope/pdf-source", {}, env, ctx);
+    const res = await quotesRouterBase.request("/nope/pdf-source", {}, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(401);
   });

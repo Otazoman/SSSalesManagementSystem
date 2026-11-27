@@ -11,6 +11,7 @@ import { cashReceiptsRouter } from "../../routes/sales/cash-receipts/index";
 import { paymentRouter } from "../../routes/purchase/payment/index";
 import { WorkflowTasksService } from "../../routes/workflow/workflow-tasks/workflow-tasks.service";
 import { listUnpostedJournalSources } from "../../platform/journal/journal-sources";
+import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
 
 // REQ-018: 入金(請求への入金・単体入金)と支払の消込の承認。ON の時は「申請中」で記録し、承認されるまで消込額・仕訳に入れない。
 // 差戻しでは入らないまま(履歴として残す)。OFF の時の動きは既存のテスト(billing・cash-receipts・payment・journal)で確かめている
@@ -19,6 +20,8 @@ const db = drizzle(env.DB, { schema });
 const now = new Date();
 
 async function cookieOf(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに販売の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", SALES_SCREEN_RESOURCES);
   const token = await signSessionToken(
     { userId, employeeNumber: userId, name: "テスト", role: "user", deptName: "部署", companyName: "会社", isAuditEnabled: true },
     await env.SESSION_SECRET.get(),

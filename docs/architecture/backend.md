@@ -176,7 +176,9 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - 対象外: 管理者専用の API(`platform/auth/guard-admin-apis.ts` で確認)、本人の操作(ログイン・プロフィール・表示設定)、
   承認する側(承認者かどうかを `assertCanDecideTask` で確認)、社外向けの OTP ダウンロード(ログイン前)。
 - テストでは `test/support/screen-permission.ts` の `seedUserWithScreenPermissions` で、権限を持つ(持たない)ユーザーのログインの cookie を作ります。
-- 2026-11-28 時点: 共通の仕組みと帳票 PDF だけが対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
+  権限の確認そのものではない業務のテストは、`asUserWithScreenPermissions(router, 画面)`(権限を持つユーザーとして呼ぶ)や
+  `grantScreenPermissionsToRole(ロール, 画面)`(cookie のロールに権限を付ける。KV のキャッシュに書くため、DB のロールの行は増やさない)を使います。
+- 2026-11-28 時点: 共通の仕組み・帳票 PDF・販売(見積・受注・売上・請求・入金・商談)が対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
 
 ## 5. 共通処理(platform)
 

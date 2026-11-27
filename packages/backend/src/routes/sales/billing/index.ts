@@ -5,6 +5,7 @@ import { BillingRepository } from "./billing.repository";
 import { BillingService } from "./billing.service";
 import { submitBillingForApproval } from "./billing-approval.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
@@ -26,6 +27,9 @@ type Variables = {
 };
 
 const billingRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(sales_billing)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("sales_billing");
 
 billingRouter.use("*", async (c, next) => {
   const repo = new BillingRepository(c.env.DB);
@@ -88,6 +92,7 @@ billingRouter.get(
 billingRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "請求CSVインポート",
     tags: ["sales-billing"],
     responses: {
@@ -124,6 +129,7 @@ billingRouter.get(
 billingRouter.post(
   "/payment-receipts/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "入金消込CSVインポート",
     tags: ["sales-billing"],
     responses: {
@@ -171,6 +177,7 @@ billingRouter.get(
 billingRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "請求新規登録",
     tags: ["sales-billing"],
     json: CreateBillingPayloadSchema,
@@ -202,6 +209,7 @@ billingRouter.post(
 billingRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "請求削除",
     tags: ["sales-billing"],
     responses: {
@@ -223,6 +231,7 @@ billingRouter.delete(
 billingRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "請求の承認申請",
     tags: ["sales-billing"],
     responses: {
@@ -250,6 +259,7 @@ billingRouter.post(
 billingRouter.post(
   "/:id/payment-receipts",
   describeApiRoute({
+    permission: permission.create,
     summary: "入金消込記録",
     tags: ["sales-billing"],
     json: PaymentReceiptPayloadSchema,
@@ -321,6 +331,7 @@ billingRouter.get(
 billingRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "請求書の送信・再送付(PDF未発行の場合は送信時に自動生成する)",
     tags: ["sales-billing"],
     json: SingleSendEmailSchema,
@@ -350,6 +361,7 @@ billingRouter.post(
 billingRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "請求書の一括メール送信",
     tags: ["sales-billing"],
     json: BulkSendEmailSchema,

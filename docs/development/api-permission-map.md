@@ -1,7 +1,7 @@
 # 業務 API の権限の対応表(TSK-008 の案)
 
 2026-11-28 作成。第1段階は書き込み(POST・PUT・PATCH・DELETE)だけを、画面の権限(`constants/screens.ts` の resource と create・update・delete)で確かめる。読み取り(GET)は今のまま。
-確かめる API: create 71本・update 86本・delete 45本(対象外 22本)。
+確かめる API: create 69本・update 89本・delete 44本(対象外 22本)。
 権限の判断は帳票 PDF と同じ `hasScreenPermission`(付与された全ロールの権限を合わせる。admin は全て可)。
 
 ## 決まったこと(2026-11-28 ユーザー確認済み)
@@ -14,6 +14,9 @@
 - 在庫の API は、出荷(stock-shipments・shipment-instructions)= `inventory_shipping`、入荷(stock-receipts・receipt-instructions)= `inventory_receiving`、それ以外(棚卸・廃棄・品質区分・返品・倉庫間移動・一時保管)= `inventory_audit` にする(一時保管は BUG-111 に合わせる)。
 - 入金(sales-cash-receipts)は請求管理の画面から使うため `sales_billing`、納入先(partner-delivery-destinations)は `master_partners`、倉庫の担当者(warehouse-contacts)は `master_warehouses` にする。
 - `/api/approvals`(マスタの変更申請)と `/api/document-completion`(進捗の完了の手動設定)は、本文の内容で画面が変わるため第2段階にする。
+- (段階2の確認。2026-11-28)見積の編集から版を上げて保存する時は `POST /register` を使うため **create** のまま(新しい行を作るため。編集ボタンは更新の権限で出るので、更新の権限だけの人は版を上げられない)。
+- (段階2の確認。2026-11-28)商談の添付の追加・削除と、見込みの連絡先の登録・更新は、商談の編集フォームの中の操作のため **update** にする(見込みの連絡先の削除は delete のまま)。
+- (段階2の確認。2026-11-28)一括メール送信(見積・受注・売上・請求)と受注の一括出荷のボタンは、画面でも更新の権限で出し分ける。
 
 ## Staging のロールの権限との照合(2026-11-28。段階0)
 
@@ -436,15 +439,15 @@
 | メソッド | パス | 権限 | 備考 |
 |---|---|---|---|
 | DELETE | `/:id` | delete |  |
-| DELETE | `/:id/attachments/:attachmentId` | delete |  |
+| DELETE | `/:id/attachments/:attachmentId` | update | 商談の編集フォームの中の操作 |
 | DELETE | `/prospect-contacts/:id` | delete |  |
-| POST | `/:id/attachments` | create |  |
+| POST | `/:id/attachments` | update | 商談の編集フォームの中の操作 |
 | POST | `/bulk-register` | create | CSV の取込(登録・更新を含む) |
-| POST | `/prospect-contacts` | create |  |
+| POST | `/prospect-contacts` | update | 商談の編集フォームの中の操作 |
 | POST | `/register` | create |  |
 | PUT | `/:id` | update |  |
 | PUT | `/:id/tasks/:taskId/done` | update |  |
-| PUT | `/prospect-contacts/:id` | update |  |
+| PUT | `/prospect-contacts/:id` | update | 商談の編集フォームの中の操作 |
 
 ### `/api/units` → `master_units`
 

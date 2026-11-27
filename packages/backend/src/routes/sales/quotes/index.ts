@@ -4,9 +4,8 @@ import { Env } from "../../../types/env";
 import { QuoteRepository } from "./quote.repository";
 import { QuoteService } from "./quote.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { markQuoteLost, cancelQuoteLost } from "./quote-lost.service";
-import { getSession } from "../../../platform/auth/get-session";
-import { hasScreenPermission } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -29,6 +28,9 @@ type Variables = {
 };
 
 const quotesRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(sales_quotes)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("sales_quotes");
 
 // 各リクエストで Service インスタンスを注入
 quotesRouter.use("*", async (c, next) => {
@@ -97,6 +99,7 @@ quotesRouter.get(
 quotesRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "見積CSVインポート",
     tags: ["quotes"],
     responses: {
@@ -149,6 +152,7 @@ quotesRouter.get(
 quotesRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "見積新規登録",
     tags: ["quotes"],
     responses: {
@@ -198,6 +202,7 @@ quotesRouter.post(
 quotesRouter.put(
   "/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "見積修正",
     tags: ["quotes"],
     responses: {
@@ -246,6 +251,7 @@ quotesRouter.put(
 quotesRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "見積削除",
     tags: ["quotes"],
     responses: { 200: { description: "削除成功" } },
@@ -262,6 +268,7 @@ quotesRouter.delete(
 quotesRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "見積の承認申請",
     tags: ["quotes"],
     responses: {
@@ -287,6 +294,7 @@ quotesRouter.post(
 quotesRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    permission: permission.delete,
     summary: "見積の削除申請(または未申請DRAFTの直接削除)",
     tags: ["quotes"],
     responses: {
@@ -453,6 +461,7 @@ quotesRouter.post(
 quotesRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "承認済み見積書の一括メール送信",
     tags: ["quotes"],
     json: BulkSendEmailSchema,
@@ -483,6 +492,7 @@ quotesRouter.post(
 quotesRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "個別見積書の個別メール送信",
     tags: ["quotes"],
     json: SingleSendEmailSchema,
@@ -517,30 +527,24 @@ const MarkQuoteLostSchema = v.object({
   lostReason: v.optional(v.nullable(v.string())),
 });
 
-async function requireQuoteUpdatePermission(c: Parameters<typeof getSession>[0]) {
-  const session = await getSession(c);
-  if (!session) return "ログインが必要です";
-  if (!(await hasScreenPermission(c.env, session, "sales_quotes", "update"))) return "見積を変更する権限がありません";
-  return null;
-}
+// TSK-008: 権限の確認は describeApiRoute の permission で行う(文言は以前と同じ)
+const lostPermission = { ...permission.update, message: "見積を変更する権限がありません" };
 
 quotesRouter.post(
   "/:id/mark-lost",
   describeApiRoute({
     summary: "見積を失注にする",
     tags: ["quotes"],
+    permission: lostPermission,
     json: MarkQuoteLostSchema,
     responses: {
       200: { description: "失注にした" },
       400: { description: "承認済みでない・受注に使われている・入力の不備" },
-      403: { description: "見積の更新権限が無い" },
       404: { description: "対象の見積が見つからない" },
     },
   }),
   async (c) => {
     try {
-      const denied = await requireQuoteUpdatePermission(c as never);
-      if (denied) return c.json({ success: false, message: denied }, 403);
       const parsed = v.safeParse(MarkQuoteLostSchema, await c.req.json());
       if (!parsed.success) return respondValidationError(c, parsed.issues);
       return c.json(await markQuoteLost(c as never, c.req.param("id"), parsed.output));
@@ -555,17 +559,15 @@ quotesRouter.post(
   describeApiRoute({
     summary: "見積の失注を取り消す(承認済みに戻す)",
     tags: ["quotes"],
+    permission: lostPermission,
     responses: {
       200: { description: "取り消した" },
       400: { description: "失注の見積ではない" },
-      403: { description: "見積の更新権限が無い" },
       404: { description: "対象の見積が見つからない" },
     },
   }),
   async (c) => {
     try {
-      const denied = await requireQuoteUpdatePermission(c as never);
-      if (denied) return c.json({ success: false, message: denied }, 403);
       return c.json(await cancelQuoteLost(c as never, c.req.param("id")));
     } catch (err) {
       return respondError(c, err);

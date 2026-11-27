@@ -14,6 +14,7 @@ import {
   UpdateDealSchema,
 } from "./deals.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import {
   describeApiRoute,
   describeCsvDownloadRoute,
@@ -24,6 +25,9 @@ import { DealsCsvExportService } from "./deals-csv-export.service";
 import { todayJst } from "../../../platform/date/format-jst-date";
 
 const dealsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(sales_deals)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("sales_deals");
 
 dealsRouter.onError((err, c) => respondError(c, err));
 
@@ -136,6 +140,7 @@ dealsRouter.get(
 dealsRouter.post(
   "/prospect-contacts",
   describeApiRoute({
+    permission: permission.update,
     summary: "見込客担当者の登録",
     tags: TAGS,
     json: ProspectContactInputSchema,
@@ -151,6 +156,7 @@ dealsRouter.post(
 dealsRouter.put(
   "/prospect-contacts/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "見込客担当者の更新",
     tags: TAGS,
     json: ProspectContactInputSchema,
@@ -166,6 +172,7 @@ dealsRouter.put(
 dealsRouter.delete(
   "/prospect-contacts/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "見込客担当者の削除(過去の商談の面談者名は残る)",
     tags: TAGS,
     responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },
@@ -177,6 +184,7 @@ dealsRouter.delete(
 dealsRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "商談の登録(面談者・次回までのタスク・紐づけ見積を含む)",
     tags: TAGS,
     json: RegisterDealSchema,
@@ -192,6 +200,7 @@ dealsRouter.post(
 dealsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "商談CSV一括インポート(同じgroupKeyの行を1商談にまとめる。dealId指定で既存商談を全項目置き換え)",
     tags: TAGS,
     successDescription: "CSVインポート成功({success, created, updated, message})",
@@ -219,6 +228,7 @@ dealsRouter.get(
 dealsRouter.put(
   "/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "商談の更新(全項目の置き換え。面談者・タスク・紐づけ見積は指定した内容が最終状態になる)",
     tags: TAGS,
     json: UpdateDealSchema,
@@ -234,6 +244,7 @@ dealsRouter.put(
 dealsRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "商談の削除(面談者・タスク・添付・見積紐づけも削除。添付の実体もR2から削除)",
     tags: TAGS,
     responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },
@@ -244,6 +255,7 @@ dealsRouter.delete(
 dealsRouter.put(
   "/:id/tasks/:taskId/done",
   describeApiRoute({
+    permission: permission.update,
     summary: "次回までのタスクの完了/未完了の切替",
     tags: TAGS,
     json: SetTaskDoneSchema,
@@ -260,6 +272,7 @@ dealsRouter.put(
 dealsRouter.post(
   "/:id/attachments",
   describeApiRoute({
+    permission: permission.update,
     summary: "商談への添付ファイルのアップロード(multipart/form-data の file。20MBまで)",
     tags: TAGS,
     responses: { 200: { description: "添付成功({success, id, fileName})" }, 400: { description: "ファイルなし・サイズ超過" }, 404: { description: "商談が存在しない" } },
@@ -291,6 +304,7 @@ dealsRouter.get(
 dealsRouter.delete(
   "/:id/attachments/:attachmentId",
   describeApiRoute({
+    permission: permission.update,
     summary: "商談の添付ファイルの削除",
     tags: TAGS,
     responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },

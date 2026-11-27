@@ -6,6 +6,7 @@ import * as schema from "../../../db/schema";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { salesOrdersRouter } from "./index";
 import { stockShipmentsRouter } from "../../inventory/shipments/index";
+import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々2401行あったsales-order.service.test.tsから、出荷連携(GET /:id/shipment-progress、
 // 受注明細ごとの出荷済/残数量・倉庫別引当内訳)の部分を分割したもの。ロジック変更なし。ヘルパー
@@ -18,6 +19,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに販売の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", SALES_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

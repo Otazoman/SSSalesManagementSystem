@@ -256,7 +256,7 @@ export default function SalesInvoicesPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
-                  disabled={selectedInvoiceIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedInvoiceIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."

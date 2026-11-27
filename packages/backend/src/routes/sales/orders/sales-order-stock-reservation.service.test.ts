@@ -12,6 +12,7 @@ import {
   previewStockShortage,
   WarehouseStockReservationRepository,
 } from "../../../platform/inventory/warehouse-stock-reservation.repository";
+import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々2401行あったsales-order.service.test.tsから、在庫引当(ハード引当)・バックオーダー・
 // 欠品自動提案・関連する受注一覧検索(バックオーダー有無・注残有無)の部分を分割したもの。
@@ -45,6 +46,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに販売の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", SALES_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

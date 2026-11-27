@@ -33,7 +33,7 @@
 | TSK-005 | 確認待ち | 中 | 依存(backend) | TSK-001 で直せなかった脆弱性: exceljs(依存の uuid・archiver を含む。修正版はメジャーバージョンの格下げ)、zod(テスト用の依存が版を固定。2026-11-20 時点で `npm audit fix` で直せる表示に変わった) |
 | TSK-006 | 確認待ち | 高 | 開発環境(Node.js) | 作業環境の Node.js が 24.19.0。2026-11-11 のセキュリティリリース(24.22.3)より古い。mise.toml は `24` 指定のため、入れ直さないと上がらない。devcontainer は Node 22・wrangler 最新版のままで揃っていない |
 | TSK-007 | 確認待ち | 中 | 依存(backend・frontend) | 開発用の依存に `npm audit` の指摘(undici・vite・esbuild・sharp・@vitest/mocker・js-yaml・minimatch など。backend 15件・frontend 21件)。wrangler 4.123→4.165、hono・nodemailer・sanitize-html・dompurify・next などにパッチ版あり |
-| TSK-008 | 対応中(段階1まで) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
+| TSK-008 | 対応中(段階2まで) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
 | TSK-009 | 確認待ち | 低 | 帳票 PDF(PERF-07) | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存し、社外へ送る。改ざんされた PDF を見分ける手がかり(ハッシュの記録など)が無い |
 | TSK-010 | 調査済み(CLAUDE.md の件数の更新は要確認) | 低 | Frontend の lint | CLAUDE.md の既知の件数(127 errors・33 warnings)と、今の件数(316 errors・50 warnings)が合わない |
 | TSK-012 | 確認待ち | 中 | Drizzle の設定 | `drizzle.config.ts` の出力先(`./drizzle`)が、wrangler が使うフォルダ(`drizzle/main` など)と違う。直下に使われない `0000_cultured_genesis.sql` と `meta/` が残り、Git にも入っている。migration のフォルダのため扱いは要相談 |
@@ -179,6 +179,10 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
 - 2026-11-28 段階1: `describeApiRoute` に `permission`(`screenPermissions(resource).create` など)を足し、1つの宣言で権限の確認(401・403)と
   ドキュメント(必要な権限・401・403)を作るようにした(`platform/openapi/describe-route.ts`・`platform/auth/screen-permission.ts`)。帳票 PDF の共通処理をこの仕組みに置き換えた(文言は同じ)。
   テスト用の `test/support/screen-permission.ts`、設計の文書(`docs/architecture/backend.md`・`overview.md`)を更新。業務の API の動きはまだ変わっていない。
+- 2026-11-28 段階2(販売): 見積・受注・売上・請求・入金・商談の書き込みの API 50本に `permission` を付けた(うち見積の失注・失注の取消の2本は、以前からあった個別の確認を同じ仕組みに置き換えた。文言は同じ)。
+  画面との照合で決めたこと(ユーザー確認済み): 見積の版上げ(`POST /register`)は create のまま/商談の添付・見込みの連絡先の登録・更新は update/
+  一括メール送信(見積・受注・売上・請求)と受注の一括出荷のボタンを、画面でも更新の権限で出し分ける。対応表のテスト(`routes/sales/screen-permission.test.ts`)を追加し、
+  cookie を付けずに書き込みの API を呼んでいた既存のテストは、販売の画面の権限を持つユーザーとして呼ぶようにした(業務の確かめる内容は変えていない)。
 
 ### TSK-009 ブラウザで作った帳票 PDF の改ざんの見分け(要相談)
 

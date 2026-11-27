@@ -255,7 +255,7 @@ export default function SalesBillingPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
-                  disabled={selectedBillingIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedBillingIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."

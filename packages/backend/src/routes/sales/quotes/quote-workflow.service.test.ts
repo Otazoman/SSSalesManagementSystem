@@ -9,6 +9,7 @@ import type { Env } from "../../../types/env";
 import { quotesRouter } from "./index";
 import { approvalsRouter } from "../../workflow/approvals";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
+import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々1233行あったquote.service.test.tsから、承認ワークフロー(申請提出・削除申請・
 // 承認確定/差戻し確定/取り下げ確定によるquotes.adapter.tsの反映、フロー選定バグの回帰テスト)の
@@ -44,6 +45,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに販売の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", SALES_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,
@@ -233,6 +236,8 @@ async function seedUserRole(
   departmentSurrogateId: string | null = null,
 ) {
   await db.insert(schema.userRoles).values({ userId, roleId, departmentSurrogateId });
+  // TSK-008: ロールの付いたユーザーは、そのロールの権限で判断されるため、ロールにも販売の画面の権限を付ける
+  await grantScreenPermissionsToRole(roleId, SALES_SCREEN_RESOURCES);
 }
 
 async function seedDepartment(surrogateId: string, id: string, name: string) {

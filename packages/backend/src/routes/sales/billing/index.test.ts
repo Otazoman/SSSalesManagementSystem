@@ -3,8 +3,12 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { billingRouter } from "./index";
+import { billingRouter as billingRouterBase } from "./index";
+import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
+const billingRouter = asUserWithScreenPermissions(billingRouterBase, SALES_SCREEN_RESOURCES);
 
 /**
  * sales-invoices/index.test.tsと同じ方針のキャラクタリゼーションテスト。
@@ -214,7 +218,7 @@ describe("PDF の発行(PERF-07)", () => {
 
   it("PDF を作るためのデータ(GET /:id/pdf-source)は、ログインしていなければ 401", async () => {
     const ctx = createExecutionContext();
-    const res = await billingRouter.request("/nope/pdf-source", {}, env, ctx);
+    const res = await billingRouterBase.request("/nope/pdf-source", {}, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(401);
   });
