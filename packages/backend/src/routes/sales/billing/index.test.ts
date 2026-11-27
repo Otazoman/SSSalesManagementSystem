@@ -261,7 +261,7 @@ describe("POST /:id/send-email", () => {
   it("存在しない請求は404・{error}形状を返す", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -289,7 +289,7 @@ describe("POST /:id/send-email", () => {
   it("PDF未発行の場合は400", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -318,7 +318,7 @@ describe("POST /:id/send-email", () => {
   it("PDF発行済みなら送信を予約する", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -356,7 +356,7 @@ describe("追加要望: POST /bulk-send-email", () => {
   it("対象の請求データが1件も見つからない場合は404", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -384,7 +384,7 @@ describe("追加要望: POST /bulk-send-email", () => {
   it("PDF発行済み・登録済み連絡先ありなら送信を予約する", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -435,7 +435,7 @@ describe("追加要望: POST /bulk-send-email", () => {
   it("PDF未発行かつ自動生成にも失敗する場合、その請求だけ失敗としてカウントされる(全体は200)", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",

@@ -33,8 +33,10 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
 
   // BUG-113: 見積・受注・発注と同じく、会社設定「ダウンロードの宛先を登録済みの担当者に限る」が ON の時は、倉庫マスタの担当者からだけ選ぶ
   const [restrictToRegisteredContacts, setRestrictToRegisteredContacts] = useState(false);
+  const [sendError, setSendError] = useState("");
 
   const handleOpen = async () => {
+    setSendError("");
     setRecipientEmail("");
     setSelectedContactId("");
     setContacts([]);
@@ -87,6 +89,7 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
 
   const handleSend = async () => {
     setSending(true);
+    setSendError("");
     try {
       const result = await apiFetch<{ message?: string }>(`${config.api}/${encodeURIComponent(instructionId)}/send-email`, {
         method: "POST",
@@ -96,7 +99,10 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
       onResult({ message: result.message || "メールの送信を予約しました" });
       setOpen(false);
     } catch (err) {
-      onResult({ error: err instanceof Error ? err.message : "メールの送信に失敗しました" });
+      const message = err instanceof Error ? err.message : "メールの送信に失敗しました";
+      // 画面の上部はモーダルに隠れるため、モーダルの中にも表示する
+      setSendError(message);
+      onResult({ error: message });
     } finally {
       setSending(false);
     }
@@ -122,6 +128,7 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
           restrictToRegisteredContacts={restrictToRegisteredContacts}
           manualHint="※倉庫の連絡先から選択、あるいは手入力で指定できます。"
           placeholder="example@warehouse.com"
+          error={sendError}
           onClose={() => setOpen(false)}
           onSend={() => void handleSend()}
           isMailSending={sending}

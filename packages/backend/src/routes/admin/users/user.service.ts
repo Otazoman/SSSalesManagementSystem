@@ -30,6 +30,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { applyInMemorySort } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 const RESOURCE_KEY = "admin_users";
 
@@ -238,6 +239,10 @@ export class UserService {
     }
     const loginOtpEnabled = input.loginOtpEnabled === true;
     if (loginOtpEnabled) await this.assertCanSendLoginOtp(input.email);
+    // BUG-126: アカウント開設のメールを送る場合、サイトURLが未設定なら、ユーザーを作る前に 400 で知らせる
+    const loginSiteUrl = input.sendEmail
+      ? requireSiteUrl((await getCompanySettings(this.env.COMPANY_SETTINGS)) || {}, "ログインのリンク")
+      : null;
     const now = new Date();
     const newUserId = crypto.randomUUID();
     // BUG-046: 管理者が入力したパスワードは、会社設定のルールを確かめずにそのまま使う。
@@ -273,7 +278,7 @@ export class UserService {
         });
 
         const systemConfig = (await getCompanySettings(companySettings)) || {};
-        const siteUrl = (systemConfig.site_url || "http://localhost:3000").replace(/\/$/, "");
+        const siteUrl = loginSiteUrl;
         const companyName = systemConfig.company_name || "販売管理システム";
 
         await enqueueNotification({

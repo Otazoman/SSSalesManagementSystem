@@ -11,6 +11,7 @@ import { BadRequestError, HttpError, NotFoundError } from "../../../platform/htt
 import { getSession, refreshSessionCookie } from "../../../platform/auth/get-session";
 import { LoginStateRepository } from "../../../platform/auth/login-state.repository";
 import { findPasswordPolicyViolation, getPasswordPolicy } from "../../../platform/auth/password-policy";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 const RESOURCE_KEY = "admin_users";
 
@@ -66,6 +67,10 @@ export class PasswordService {
   }
 
   async forgotPassword(c: Context<{ Bindings: Env }>, email: string) {
+    // BUG-126: サイトURLが未設定なら送らずに 400。アカウントの有無を漏らさないよう、ユーザーを探す前に確かめる
+    const systemConfig = (await getCompanySettings(this.env.COMPANY_SETTINGS)) || {};
+    const siteUrl = requireSiteUrl(systemConfig, "パスワード再設定のリンク");
+
     const user = await this.repo.findByActiveEmail(email);
     if (!user) return; // 競合検知防止のため一律で成功扱いにする
 
@@ -74,8 +79,6 @@ export class PasswordService {
       expirationTtl: 3600,
     });
 
-    const systemConfig = (await getCompanySettings(this.env.COMPANY_SETTINGS)) || {};
-    const siteUrl = (systemConfig.site_url || "http://localhost:3000").replace(/\/$/, "");
     const companyName = systemConfig.company_name || "販売管理システム";
 
     // 追加要望B: ユーザーの通知方法設定に従う単一チャネル(承認通知の`notifier.ts`と同じ方針)。

@@ -51,6 +51,8 @@ interface QuoteFormProps {
   initialData?: any;
   getSiblingVersions: () => QuoteRecord[];
   onOpenEditForm: (id: string) => void;
+  // メール送信に失敗した理由(画面の error)。送信のモーダルの中に表示する
+  mailError?: string;
   handleSingleMailSend?: (params: {
     quoteId: string;
     recipientEmail: string;
@@ -86,6 +88,7 @@ export function QuoteForm({
   getSiblingVersions,
   onOpenEditForm,
   handleSingleMailSend,
+  mailError,
   isMailSending = false,
   currentUserEmployeeNumber,
 }: QuoteFormProps) {
@@ -313,6 +316,7 @@ export function QuoteForm({
           onClose={() => setShowMailModal(false)}
           onSend={handleSingleMailSendAction}
           isMailSending={isMailSending}
+          error={mailError}
         />
       )}
     </form>

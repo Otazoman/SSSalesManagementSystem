@@ -208,6 +208,22 @@ describe("外部倉庫が絡む移動(REQ-006)", () => {
     expect(await transferOf(id)).toMatchObject({ status: "RECEIVED" });
   });
 
+  it("BUG-123: 入荷指示の送り主(移動元の倉庫の取引先)が無い時は、出庫を作る前に 400 で止め、何も残さない", async () => {
+    await db.delete(schema.partners).where(eq(schema.partners.id, "WH-A"));
+    const stockBefore = await stockAt("WH-A");
+    const res = await post(stockTransfersRouter, "/register", {
+      sourceWarehouseId: "WH-A",
+      destinationWarehouseId: "WH-X",
+      shippedDate: "2026-11-15",
+      items: [{ itemId: "ITEM1", locationId: "LOC-A", quantity: 10 }],
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toContain("倉庫[WH-A]の取引先がありません");
+    expect(await db.select().from(schema.stockTransfers)).toHaveLength(0);
+    expect(await db.select().from(schema.itemShipmentHeaders)).toHaveLength(0);
+    expect(await stockAt("WH-A")).toBe(stockBefore);
+  });
+
   it("移動元が外部倉庫なら出荷指示(宛先は移動先の倉庫の取引先)を作り、出荷の実績の取込で輸送中になる", async () => {
     const { id, status } = await createTransfer({ sourceWarehouseId: "WH-X", items: [{ itemId: "ITEM1", quantity: 5 }] });
     expect(status).toBe("SHIPPING_PENDING");

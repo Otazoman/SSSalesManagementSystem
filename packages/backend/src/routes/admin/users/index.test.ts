@@ -635,6 +635,7 @@ describe("POST /change-password", () => {
 
 describe("POST /forgot-password", () => {
   it("存在しないメールアドレスでも200(競合防止のため一律成功)を返す", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ site_url: "https://sms.example.com" }));
     const res = await reqJson("/forgot-password", "POST", {
       email: "nonexistent@example.com",
     });
@@ -644,6 +645,33 @@ describe("POST /forgot-password", () => {
       success: true,
       message: "入力されたメールアドレス宛に再設定の案内の送信を予約しました",
     });
+  });
+});
+
+describe("BUG-126: サイトURLが未設定のときは、リンクを含むメールを送らずに400", () => {
+  it("パスワード再設定は、アカウントの有無に関わらず400(どちらも同じ応答)", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    await seedUser("u-exists", "EMP-X");
+    for (const email of ["u-exists@example.com", "nobody@example.com"]) {
+      const res = await reqJson("/forgot-password", "POST", { email });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { message: string }).message).toContain("パスワード再設定のリンクを送れません");
+    }
+  });
+
+  it("アカウント開設のメールを送る登録は、ユーザーを作る前に400。送らない登録は今までどおり", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    const withMail = await reqJson("/register", "POST", {
+      employeeNumber: "EMP-S1", name: "送る", email: "s1@example.com", sendEmail: true, relations: [],
+    });
+    expect(withMail.status).toBe(400);
+    expect(((await withMail.json()) as { message: string }).message).toContain("ログインのリンクを送れません");
+    expect(await db.select().from(schema.users).where(eq(schema.users.employeeNumber, "EMP-S1"))).toHaveLength(0);
+
+    const withoutMail = await reqJson("/register", "POST", {
+      employeeNumber: "EMP-S2", name: "送らない", email: "s2@example.com", sendEmail: false, relations: [],
+    });
+    expect(withoutMail.status).toBe(200);
   });
 });
 
@@ -745,7 +773,7 @@ describe("追加要望B: パスワード再設定の送信チャネル(通知方
 
   beforeEach(async () => {
     await env.DB_LOG.prepare("DELETE FROM mail_delivery_logs").run();
-    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ slack_bot_token: "xoxb-test" }));
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ slack_bot_token: "xoxb-test", site_url: "https://sms.example.com" }));
   });
 
   it("通知方法が「メール」なら従来どおりメールで送る", async () => {
@@ -775,7 +803,7 @@ describe("追加要望B: パスワード再設定の送信チャネル(通知方
     expect((await latestLog())?.type).toBe("email");
 
     await env.DB_LOG.prepare("DELETE FROM mail_delivery_logs").run();
-    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ site_url: "https://sms.example.com" }));
     await seedUser("u-notoken", "EMP-T", { notificationChannel: "slack", slackUserId: "U333" });
     await forgot("u-notoken@example.com");
     const log = await latestLog();

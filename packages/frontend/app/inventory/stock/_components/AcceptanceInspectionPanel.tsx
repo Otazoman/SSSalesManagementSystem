@@ -405,6 +405,7 @@ export function AcceptanceInspectionPanel() {
           onSend={() => void handleSingleSend()}
           isMailSending={isMailSending}
           restrictToRegisteredContacts={restrictToRegisteredContacts}
+          error={error}
         />
       )}
     </div>

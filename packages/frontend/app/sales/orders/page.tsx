@@ -379,6 +379,7 @@ export default function SalesOrdersPage() {
             fetchSpecialPrice={fetchSpecialPrice}
             initialData={initialFormData}
             handleSingleMailSend={handleSingleMailSend}
+            mailError={error}
             isMailSending={isMailSending}
             currentUserEmployeeNumber={currentUser?.employeeNumber}
             departments={departments}

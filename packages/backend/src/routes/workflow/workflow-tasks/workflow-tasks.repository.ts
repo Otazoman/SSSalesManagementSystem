@@ -530,6 +530,8 @@ export class WorkflowTasksRepository {
       loginUserId: string;
       myRoleIds: string[];
       statusFilter?: string | null;
+      // BUG-125: 指定すると、その1行だけを読む(申請履歴の行を開いた時。見られるかの判定は呼び出し側で同じく行う)
+      logId?: string;
     },
   ): Promise<
     Array<{
@@ -539,7 +541,7 @@ export class WorkflowTasksRepository {
       ownTarget: number | boolean;
     }>
   > {
-    const { isAdmin, loginUserId, myRoleIds, statusFilter } = params;
+    const { isAdmin, loginUserId, myRoleIds, statusFilter, logId } = params;
     const wl = schema.workflowLogs;
     const parent = alias(schema.masterApprovalRequests, "history_parent");
     const pendingParent = alias(schema.masterApprovalRequests, "history_pending_parent");
@@ -576,7 +578,7 @@ export class WorkflowTasksRepository {
           where pending_req.target_id = ${wl.targetId} and pending_req.target_type = ${wl.targetType}
             and pending_req.status = 'PENDING' limit 1)`,
       )
-      .where(and(relevantCondition, statusCondition))
+      .where(and(relevantCondition, statusCondition, logId ? eq(wl.id, logId) : undefined))
       .orderBy(desc(wl.performedAt), desc(wl.id));
   }
 

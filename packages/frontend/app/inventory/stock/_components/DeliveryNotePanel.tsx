@@ -410,6 +410,7 @@ export function DeliveryNotePanel() {
           onSend={() => void handleSingleSend()}
           isMailSending={isMailSending}
           restrictToRegisteredContacts={restrictToRegisteredContacts}
+          error={mailError}
         />
       )}
 

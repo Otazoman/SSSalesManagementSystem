@@ -46,6 +46,8 @@ interface SalesInvoiceFormProps {
   initialData?: any;
   // 追加要望L-2-a: 元の売上から「赤伝を起票」する場合の元伝票(新規フォームへプレフィルする)
   redSlipSource?: any;
+  // メール送信に失敗した理由(画面の error)。送信のモーダルの中に表示する
+  mailError?: string;
   handleSingleMailSend?: (params: { invoiceId: string; recipientEmail: string }) => Promise<boolean>;
   isMailSending?: boolean;
   currentUserEmployeeNumber?: string;
@@ -75,6 +77,7 @@ export function SalesInvoiceForm({
   initialData,
   redSlipSource,
   handleSingleMailSend,
+  mailError,
   isMailSending = false,
   currentUserEmployeeNumber,
 }: SalesInvoiceFormProps) {
@@ -294,6 +297,7 @@ export function SalesInvoiceForm({
           onClose={() => setShowMailModal(false)}
           onSend={handleSingleMailSendAction}
           isMailSending={isMailSending}
+          error={mailError}
         />
       )}
     </form>

@@ -333,6 +333,7 @@ export default function SalesInvoicesPage() {
             initialData={initialFormData}
             redSlipSource={redSlipSource}
             handleSingleMailSend={handleSingleMailSend}
+            mailError={error}
             isMailSending={isMailSending}
             currentUserEmployeeNumber={currentUser?.employeeNumber}
             departments={departments}

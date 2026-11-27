@@ -359,6 +359,7 @@ export default function QuotesPage() {
             getSiblingVersions={getSiblingVersions}
             onOpenEditForm={handleOpenEditForm}
             handleSingleMailSend={handleSingleMailSend}
+            mailError={error}
             isMailSending={isMailSending}
             currentUserEmployeeNumber={currentUser?.employeeNumber}
             departments={departments}

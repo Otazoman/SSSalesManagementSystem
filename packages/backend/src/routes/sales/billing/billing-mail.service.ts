@@ -8,6 +8,7 @@ import { writeMailDeliveryLog } from "../../../utils/mailLogger";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 // K-4-4: 請求書の送信・再送付。sales-invoice-mail.service.tsと同じ方針。
 // mail_template_settingsのid"billing_invoice"は事前に用意済みだったが、これまでどこからも
@@ -26,7 +27,7 @@ export function appendOrInjectDownloadLink(
   systemConfig: Record<string, unknown>,
   billingHeaderId: string,
 ): string {
-  const siteUrl = String(systemConfig.site_url || "http://localhost:3000").replace(/\/$/, "");
+  const siteUrl = requireSiteUrl(systemConfig);
   const downloadLink = `${siteUrl}/billing-download?billingId=${encodeURIComponent(billingHeaderId)}`;
 
   if (body.includes("{download_link}")) {

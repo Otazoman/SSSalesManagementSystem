@@ -17,6 +17,8 @@ interface DeliveryNoteMailModalProps {
   onClose: () => void;
   onSend: () => void;
   isMailSending: boolean;
+  // 送信に失敗した理由(サイトURLの未設定など)。モーダルの中に表示する(画面の上部はモーダルに隠れるため)
+  error?: string;
   // BUG-130: 会社設定「宛先を登録済み連絡先に限定する」(ON なら宛先を手入力できない)
   restrictToRegisteredContacts?: boolean;
 }

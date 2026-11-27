@@ -155,6 +155,8 @@ export class WorkflowTasksHistoryService {
   static async collectHistoryRows(
     db: any,
     queryParams: HistoryQuery,
+    // BUG-125: 指定すると、その1行だけを読んで判定する(行ごとの判定のため、結果は全件を集めてから探すのと同じ)
+    options: { logId?: string } = {},
   ): Promise<{ rows: HistoryRow[]; isAdmin: boolean; defs: FlowDefinitionsLoader }> {
     const {
       userId: loginUserId,
@@ -179,6 +181,7 @@ export class WorkflowTasksHistoryService {
       loginUserId,
       myRoleIds,
       statusFilter: filterStatus,
+      logId: options.logId,
     });
 
     if (!isAdmin) {
@@ -530,7 +533,12 @@ export class WorkflowTasksHistoryService {
    * BUG-119: 申請履歴の行を開いた時の中身(プレビュー・承認の進み具合・申請者の所属)。見られる行(一覧と同じ判定)だけを返す
    */
   static async getHistoryDetail(db: any, queryParams: HistoryQuery, logId: string): Promise<HistoryItem> {
-    const { rows, defs } = await WorkflowTasksHistoryService.collectHistoryRows(db, { ...queryParams, status: undefined });
+    // BUG-125: 以前は見られる履歴を全件集めてから1件を探していた。logId の1行だけを読み、同じ判定をする
+    const { rows, defs } = await WorkflowTasksHistoryService.collectHistoryRows(
+      db,
+      { ...queryParams, status: undefined },
+      { logId },
+    );
     const row = rows.find((r) => r.log.id === logId);
     if (!row) throw new NotFoundError("対象の申請履歴が見つかりません");
     const [item] = await WorkflowTasksHistoryService.buildHistoryItems(db, [row], defs);

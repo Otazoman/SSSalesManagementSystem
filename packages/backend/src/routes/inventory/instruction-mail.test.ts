@@ -65,6 +65,8 @@ const mails = () => dbLog.select().from(auditSchema.mailDeliveryLogs);
 
 beforeEach(async () => {
   await seed();
+  // BUG-126: ダウンロードのリンクには会社設定のサイトURLが必要
+  await env.COMPANY_SETTINGS.put("config", JSON.stringify({ site_url: "https://sms.example.com" }));
 });
 
 describe("指示書の案内メール(REQ-012)", () => {

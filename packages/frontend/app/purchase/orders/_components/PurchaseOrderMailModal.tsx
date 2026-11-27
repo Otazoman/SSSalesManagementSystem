@@ -13,6 +13,8 @@ interface PurchaseOrderMailModalProps {
   onClose: () => void;
   onSend: () => void;
   isMailSending: boolean;
+  // 送信に失敗した理由(サイトURLの未設定など)。モーダルの中に表示する(画面の上部はモーダルに隠れるため)
+  error?: string;
 }
 
 // 伝票の個別メール送信モーダル。実体は共通部品 MailSendModal(この伝票のタイトル・対象ID・案内文だけを渡す)

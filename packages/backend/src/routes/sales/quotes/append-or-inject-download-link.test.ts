@@ -32,14 +32,10 @@ describe("Item4-c: appendOrInjectDownloadLink", () => {
     expect(result).not.toContain("{download_link}");
   });
 
-  it("site_url未設定時はlocalhostにフォールバックする", () => {
-    const result = appendOrInjectDownloadLink(
-      "本文",
-      {},
-      "QT-0003",
-      "ATT-0003",
+  it("BUG-126: site_url未設定時は localhost のリンクを作らず、サイトURLの設定を促す400にする", () => {
+    expect(() => appendOrInjectDownloadLink("本文", {}, "QT-0003", "ATT-0003")).toThrow(
+      "サイトURL)」が未設定のため、ダウンロードのリンクを送れません",
     );
-    expect(result).toContain("http://localhost:3000/quote-download");
   });
 
   it("site_urlの末尾スラッシュは除去される", () => {

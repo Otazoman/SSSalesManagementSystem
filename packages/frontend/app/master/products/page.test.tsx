@@ -70,6 +70,39 @@ describe("AdminProductsPage", () => {
     expect(screen.getByText("権限を確認中...")).toBeInTheDocument();
   });
 
+  it("BUG-124: 権限の読み込み中から読み込み後に変わっても、画面が落ちずに一覧を表示する", async () => {
+    mockUsePagePermissions.mockReturnValue({ ...basePermissions(), loading: true });
+    const fetchSpy = vi.fn();
+    mockAllFetches(fetchSpy, {
+      items: [
+        {
+          id: "ITEM-1",
+          name: "品目A",
+          isPurchased: false,
+          isSales: true,
+          isService: false,
+          baseUnitCode: "PCS",
+          taxCategoryCode: "TAX_10",
+          productBarcode: null,
+          accountCode: null,
+          memo: null,
+          status: "active",
+          supplierId: null,
+          supplierPartNumber: null,
+        },
+      ],
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const Page = await importPage();
+
+    const { rerender } = render(<Page />);
+    expect(screen.getByText("権限を確認中...")).toBeInTheDocument();
+
+    mockUsePagePermissions.mockReturnValue(basePermissions());
+    rerender(<Page />);
+    await waitFor(() => expect(screen.getByText("品目A")).toBeInTheDocument());
+  });
+
   it("canRead:falseの場合はAccessDeniedInlineを表示する", async () => {
     mockUsePagePermissions.mockReturnValue({ ...basePermissions(), canRead: false });
     const fetchSpy = vi.fn();

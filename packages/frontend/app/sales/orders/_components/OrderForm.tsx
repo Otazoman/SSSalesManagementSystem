@@ -49,6 +49,8 @@ interface OrderFormProps {
     quantity: number,
   ) => Promise<number | null>;
   initialData?: any;
+  // メール送信に失敗した理由(画面の error)。送信のモーダルの中に表示する
+  mailError?: string;
   handleSingleMailSend?: (params: {
     orderId: string;
     recipientEmail: string;
@@ -83,6 +85,7 @@ export function OrderForm({
   fetchSpecialPrice,
   initialData,
   handleSingleMailSend,
+  mailError,
   isMailSending = false,
   currentUserEmployeeNumber,
 }: OrderFormProps) {
@@ -340,6 +343,7 @@ export function OrderForm({
           onClose={() => setShowMailModal(false)}
           onSend={handleSingleMailSendAction}
           isMailSending={isMailSending}
+          error={mailError}
         />
       )}
     </form>

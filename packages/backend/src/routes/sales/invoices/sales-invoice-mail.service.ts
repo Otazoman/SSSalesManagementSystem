@@ -8,6 +8,7 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 // K-4-1: mail_template_settingsのid"sales_invoice"は既に納品書(delivery-note-mail.service.ts)が
 // 使用済みのため、本機能(売上計上の個別/一括メール送信)は新規id"sales_recognition"を使う
@@ -20,7 +21,7 @@ export function appendOrInjectDownloadLink(
   invoiceId: string,
   attachmentId: string,
 ): string {
-  const siteUrl = String(systemConfig.site_url || "http://localhost:3000").replace(/\/$/, "");
+  const siteUrl = requireSiteUrl(systemConfig);
   const downloadLink = `${siteUrl}/sales-invoice-download?invoiceId=${encodeURIComponent(invoiceId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
 
   if (body.includes("{download_link}")) {

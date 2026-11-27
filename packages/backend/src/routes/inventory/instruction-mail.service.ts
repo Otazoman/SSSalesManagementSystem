@@ -10,6 +10,7 @@ import { BadRequestError, NotFoundError } from "../../platform/http/http-error";
 import { WarehousesRepository } from "../master/warehouses/warehouses.repository";
 import { WarehouseContactsRepository } from "../master/warehouse-contacts/warehouse-contacts.repository";
 import type { Env } from "../../types/env";
+import { requireSiteUrl } from "../../platform/notifications/require-site-url";
 
 /**
  * REQ-012: 入荷指示書・出荷指示書の案内メール。以前は PDF を発行すると同時に、倉庫の登録済みの連絡先へ自動で送っていた。
@@ -63,7 +64,7 @@ export async function sendInstructionEmail(
 
   const warehouse = await new WarehousesRepository(c.env.DB).findById(header.warehouseId);
   const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-  const siteUrl = String((systemConfig as { site_url?: string }).site_url || "http://localhost:3000").replace(/\/$/, "");
+  const siteUrl = requireSiteUrl(systemConfig);
   const downloadLink = `${siteUrl}/${config.downloadPage}?instructionId=${encodeURIComponent(instructionId)}&attachmentId=${encodeURIComponent(latest.id)}`;
   const to = recipientEmail.trim();
   const operatorId = await resolveOperatorEmployeeNumber(c, db);

@@ -588,6 +588,7 @@ export default function PurchaseOrdersPage() {
           onClose={() => setMailModalOrderId(null)}
           onSend={handleSendSingleMail}
           isMailSending={isMailSending}
+          error={error}
         />
       )}
       {/* REQ-008: 保存した後の確認(仕入の画面と同じ) */}

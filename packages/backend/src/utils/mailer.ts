@@ -1,6 +1,7 @@
 import { createTransport } from "nodemailer";
 import net from "node:net";
 import tls from "node:tls";
+import { requireSiteUrl } from "../platform/notifications/require-site-url";
 
 // 💡 添付ファイルの構造体定義
 interface Attachment {
@@ -251,10 +252,8 @@ export async function sendSystemEmail(
   }
 
   const config: CompanyConfig = JSON.parse(kvData);
-  const siteUrl = (config.site_url || "http://localhost:3000").replace(
-    /\/$/,
-    "",
-  );
+  // BUG-126: サイトURLが未設定なら送らずに 400(localhost のリンクを送らない)
+  const siteUrl = requireSiteUrl(config as unknown as Record<string, unknown>, "リンク");
   const companyName = config.company_name || "販売管理システム";
 
   // コールバックを実行し、リッチなオブジェクトを取得
