@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { PurchaseRecognitionService } from "./purchase-recognition.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
@@ -19,6 +20,9 @@ type Variables = {
 };
 
 const purchaseRecognitionsRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(purchase_receipts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("purchase_receipts");
 
 purchaseRecognitionsRouter.use("*", async (c, next) => {
   const repo = new PurchaseRecognitionRepository(c.env.DB);
@@ -86,6 +90,7 @@ purchaseRecognitionsRouter.get(
 purchaseRecognitionsRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "仕入CSVインポート",
     tags: ["purchase-recognitions"],
     responses: {
@@ -153,6 +158,7 @@ purchaseRecognitionsRouter.get(
 purchaseRecognitionsRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "仕入新規登録",
     tags: ["purchase-recognitions"],
     responses: {
@@ -193,6 +199,7 @@ purchaseRecognitionsRouter.post(
 purchaseRecognitionsRouter.put(
   "/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "仕入修正",
     tags: ["purchase-recognitions"],
     responses: {
@@ -231,6 +238,7 @@ purchaseRecognitionsRouter.put(
 purchaseRecognitionsRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "仕入削除",
     tags: ["purchase-recognitions"],
     responses: { 200: { description: "削除成功" } },
@@ -248,6 +256,7 @@ purchaseRecognitionsRouter.delete(
 purchaseRecognitionsRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "仕入の承認申請",
     tags: ["purchase-recognitions"],
     responses: {
@@ -274,6 +283,7 @@ purchaseRecognitionsRouter.post(
 purchaseRecognitionsRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    permission: permission.delete,
     summary: "仕入の削除申請(または未申請DRAFTの直接削除)",
     tags: ["purchase-recognitions"],
     responses: {

@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { PurchaseOrderService } from "./purchase-order.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -29,6 +30,9 @@ type Variables = {
 };
 
 const purchaseOrdersRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(purchase_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("purchase_orders");
 
 purchaseOrdersRouter.use("*", async (c, next) => {
   const repo = new PurchaseOrderRepository(c.env.DB);
@@ -91,6 +95,7 @@ purchaseOrdersRouter.get(
 purchaseOrdersRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "発注CSVインポート",
     tags: ["purchase-orders"],
     responses: {
@@ -139,6 +144,7 @@ purchaseOrdersRouter.get(
 purchaseOrdersRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "発注新規登録",
     tags: ["purchase-orders"],
     responses: {
@@ -179,6 +185,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.put(
   "/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "発注修正",
     tags: ["purchase-orders"],
     responses: {
@@ -217,6 +224,7 @@ purchaseOrdersRouter.put(
 purchaseOrdersRouter.put(
   "/:id/delivery-dates",
   describeApiRoute({
+    permission: permission.update,
     summary: "発注明細の希望納期・回答納期の更新(受注納期への反映指定可)",
     tags: ["purchase-orders"],
     responses: {
@@ -243,6 +251,7 @@ purchaseOrdersRouter.put(
 purchaseOrdersRouter.post(
   "/:id/direct-shipment-completion",
   describeApiRoute({
+    permission: permission.update,
     summary: "直送の発注の直送完了(入庫・出庫の同時確定、または承認申請)",
     tags: ["purchase-orders"],
     responses: {
@@ -269,6 +278,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "発注削除",
     tags: ["purchase-orders"],
     responses: { 200: { description: "削除成功" } },
@@ -286,6 +296,7 @@ purchaseOrdersRouter.delete(
 purchaseOrdersRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "発注の承認申請",
     tags: ["purchase-orders"],
     responses: {
@@ -312,6 +323,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    permission: permission.delete,
     summary: "発注の削除申請(または未申請DRAFTの直接削除)",
     tags: ["purchase-orders"],
     responses: {
@@ -491,6 +503,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "承認済み発注書の一括メール送信",
     tags: ["purchase-orders"],
     json: BulkSendEmailSchema,
@@ -522,6 +535,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "個別発注書の個別メール送信",
     tags: ["purchase-orders"],
     json: SingleSendEmailSchema,

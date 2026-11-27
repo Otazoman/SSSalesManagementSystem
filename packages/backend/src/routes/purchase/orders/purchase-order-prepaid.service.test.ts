@@ -7,6 +7,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import { purchaseOrdersRouter } from "./index";
 import * as journalSchema from "../../../db/journal-schema";
 import { listUnpostedJournalSources, postJournalFromSource } from "../../../platform/journal/journal-sources";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々1189行あったpurchase-order.service.test.tsから、前払(isPaid)の仕訳(V-4: 自動転記は
 // 廃止し、伝票を選んで仕訳を作成する)の部分を分割したもの。ロジック変更なし。ヘルパー関数は
@@ -19,6 +20,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

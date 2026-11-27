@@ -5,6 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { purchaseRequisitionsRouter } from "./index";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: purchase-requisition.service.test.tsから分割(purchase-requisition-csv.service.tsに対応)。
 // ロジック変更なし、ファイル分割のみ。ヘルパー関数は既存の慣習(payment-crud.test.ts/
@@ -17,6 +18,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

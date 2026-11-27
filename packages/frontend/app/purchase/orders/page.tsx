@@ -315,7 +315,7 @@ export default function PurchaseOrdersPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSend}
-                  disabled={selectedOrderIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedOrderIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."

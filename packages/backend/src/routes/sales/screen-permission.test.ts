@@ -1,23 +1,14 @@
-import { describe, it, expect } from "vitest";
-import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { quotesRouter } from "./quotes/index";
 import { salesOrdersRouter } from "./orders/index";
 import { salesInvoicesRouter } from "./invoices/index";
 import { billingRouter } from "./billing/index";
 import { cashReceiptsRouter } from "./cash-receipts/index";
 import { dealsRouter } from "./deals/index";
-import { seedUserWithScreenPermissions } from "../../../test/support/screen-permission";
+import { describeScreenPermissionMap, type ScreenPermissionRouterSpec } from "../../../test/support/screen-permission-map";
 
-/**
- * TSK-008 段階2: 販売の書き込みの API が、対応表(docs/development/api-permission-map.md)どおりの画面の権限を
- * サーバーで確かめていることを固定する。業務の処理の中身(成功した時の結果)は各ルーターのテストで確かめる
- */
+// TSK-008 段階2: 販売の書き込みの API が、対応表(docs/development/api-permission-map.md)どおりの画面の権限を確かめていることを固定する
 
-type Router = { request: (input: string, init?: RequestInit, env?: unknown, ctx?: ExecutionContext) => Response | Promise<Response> };
-type Action = "create" | "update" | "delete";
-type Route = [method: "POST" | "PUT" | "DELETE", path: string, action: Action];
-
-const ROUTERS: { name: string; router: Router; resource: string; routes: Route[] }[] = [
+const ROUTERS: ScreenPermissionRouterSpec[] = [
   {
     name: "/api/quotes",
     router: quotesRouter,
@@ -112,41 +103,4 @@ const ROUTERS: { name: string; router: Router; resource: string; routes: Route[]
   },
 ];
 
-async function call(router: Router, method: string, path: string, cookie?: string) {
-  const ctx = createExecutionContext();
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (cookie) headers.Cookie = cookie;
-  const res = await router.request(path, { method, headers, body: method === "DELETE" ? undefined : "{}" }, env, ctx);
-  await waitOnExecutionContext(ctx);
-  return res;
-}
-
-describe("TSK-008 段階2: 販売の書き込みの API の画面の権限", () => {
-  for (const { name, router, resource, routes } of ROUTERS) {
-    describe(name, () => {
-      for (const [method, path, action] of routes) {
-        it(`${method} ${path} は ${resource}:${action} が要る(未ログイン 401・参照だけ 403・権限があれば通る)`, async () => {
-          expect((await call(router, method, path)).status).toBe(401);
-
-          // テストごとに別のユーザー・ロールにする(ロールの権限が前のテストから残らないように)
-          const key = `${resource}-${method}-${path}`;
-
-          const readOnly = await seedUserWithScreenPermissions(`read-only:${key}`, [`${resource}:read`]);
-          const denied = await call(router, method, path, readOnly);
-          expect(denied.status).toBe(403);
-          expect(await denied.json()).toMatchObject({ success: false });
-
-          // 他の操作の権限だけでは通らない(例: 登録の API に更新の権限だけ)
-          const others = (["create", "update", "delete"] as const).filter((a) => a !== action).map((a) => `${resource}:${a}`);
-          const otherActions = await seedUserWithScreenPermissions(`other-actions:${key}`, [`${resource}:read`, ...others]);
-          expect((await call(router, method, path, otherActions)).status).toBe(403);
-
-          // 必要な権限があれば権限の確認は通る(その先の業務の結果は、対象が無い・入力の不備などで 400・404 などになる)
-          const allowed = await seedUserWithScreenPermissions(`allowed:${key}`, [`${resource}:${action}`]);
-          const passed = await call(router, method, path, allowed);
-          expect([401, 403]).not.toContain(passed.status);
-        });
-      }
-    });
-  }
-});
+describeScreenPermissionMap("TSK-008 段階2: 販売の書き込みの API の画面の権限", ROUTERS);

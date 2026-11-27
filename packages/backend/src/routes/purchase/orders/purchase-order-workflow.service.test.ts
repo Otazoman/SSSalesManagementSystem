@@ -8,6 +8,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { purchaseOrdersRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々1189行あったpurchase-order.service.test.tsから、承認ワークフロー(申請提出・削除
 // 申請・承認確定/差戻し確定によるpurchase-orders.adapter.tsの反映)の部分を分割したもの。ロジック
@@ -36,6 +37,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

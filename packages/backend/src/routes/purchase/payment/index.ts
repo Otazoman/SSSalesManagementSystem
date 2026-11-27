@@ -5,6 +5,7 @@ import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import { submitPaymentForApproval } from "./payment-approval.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import { describeApiRoute, describeListRoute, describeCsvDownloadRoute, describeMutationRoute } from "../../../platform/openapi/describe-route";
 import {
@@ -20,6 +21,9 @@ type Variables = {
 };
 
 const paymentRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(purchase_payment)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("purchase_payment");
 
 paymentRouter.use("*", async (c, next) => {
   const repo = new PaymentRepository(c.env.DB);
@@ -82,6 +86,7 @@ paymentRouter.get(
 paymentRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "支払CSVインポート",
     tags: ["purchase-payment"],
     responses: {
@@ -118,6 +123,7 @@ paymentRouter.get(
 paymentRouter.post(
   "/disbursements/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "支払消込CSVインポート",
     tags: ["purchase-payment"],
     responses: {
@@ -273,6 +279,7 @@ paymentRouter.get(
 paymentRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "支払新規登録(支払確定)",
     tags: ["purchase-payment"],
     json: CreatePaymentPayloadSchema,
@@ -304,6 +311,7 @@ paymentRouter.post(
 paymentRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "支払の承認申請",
     tags: ["purchase-payment"],
     responses: {
@@ -331,6 +339,7 @@ paymentRouter.post(
 paymentRouter.post(
   "/:id/disbursements",
   describeApiRoute({
+    permission: permission.create,
     summary: "支払消込記録",
     tags: ["purchase-payment"],
     json: PaymentDisbursementPayloadSchema,

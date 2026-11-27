@@ -5,6 +5,7 @@ import { eq, asc } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { purchaseOrdersRouter } from "./index";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々1189行あったpurchase-order.service.test.tsから、CSV入出力(ダウンロード・インポート、
 // 明細の並び順保持)の部分を分割したもの。ロジック変更なし。ヘルパー関数は既存の慣習
@@ -17,6 +18,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

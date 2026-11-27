@@ -2,7 +2,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { Hono } from "hono";
 import * as routers from "../../src/routes";
 import type { Env } from "../../src/types/env";
-import { grantScreenPermissionsToRole, sessionCookieOf, SALES_SCREEN_RESOURCES } from "./screen-permission";
+import { grantScreenPermissionsToRole, sessionCookieOf, BUSINESS_SCREEN_RESOURCES } from "./screen-permission";
 
 /**
  * リポジトリ直下の sampledata/ の取込用CSVを、本番と同じ取込API(実ルーター)で投入するテスト用ヘルパー。
@@ -90,8 +90,8 @@ export async function postCsv(url: string, csv: string, asJson: boolean) {
     form.append("file", new File([csv], "sample.csv", { type: "text/csv" }));
     init = { method: "POST", body: form };
   }
-  // TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして送る
-  await grantScreenPermissionsToRole("general_user", SALES_SCREEN_RESOURCES);
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、業務の画面の権限を持つユーザーとして送る
+  await grantScreenPermissionsToRole("general_user", BUSINESS_SCREEN_RESOURCES);
   init.headers = { ...(init.headers as Record<string, string> | undefined), Cookie: await sessionCookieOf("csv-import-test") };
   const res = await getApp().request(url, init, env, ctx);
   await waitOnExecutionContext(ctx);

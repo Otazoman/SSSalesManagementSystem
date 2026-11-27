@@ -8,6 +8,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { purchaseOrdersRouter } from "./index";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 vi.mock("../../../workflow-engine/notifier", () => ({
   sendWorkflowMail: vi.fn(async () => {}),
@@ -22,6 +23,8 @@ const db = drizzle(env.DB, { schema });
 const now = new Date();
 
 async function buildSessionCookieHeader(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

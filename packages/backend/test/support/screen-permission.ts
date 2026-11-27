@@ -45,6 +45,12 @@ export function screenPermissionIds(...resources: string[]): string[] {
 /** 販売の画面(TSK-008 段階2で書き込みを確かめるようにした画面) */
 export const SALES_SCREEN_RESOURCES = ["sales_quotes", "sales_orders", "sales_invoices", "sales_billing", "sales_deals"];
 
+/** 購買の画面(TSK-008 段階3で書き込みを確かめるようにした画面) */
+export const PURCHASE_SCREEN_RESOURCES = ["purchase_requisitions", "purchase_orders", "purchase_receipts", "purchase_payment"];
+
+/** 書き込みを確かめるようにした業務の画面の全部(複数の業務をまたぐテスト・sampledata の取込で使う。段階を進めたら足す) */
+export const BUSINESS_SCREEN_RESOURCES = [...SALES_SCREEN_RESOURCES, ...PURCHASE_SCREEN_RESOURCES];
+
 /**
  * TSK-008: 業務のテスト用。ロール(cookie のロールなど)に画面の権限を付ける。ロールの権限の KV のキャッシュに直接書くため、
  * DB のユーザー・ロールの行は増やさない(承認の流れなど、ロールの行を見る処理のテストに影響させないため)
