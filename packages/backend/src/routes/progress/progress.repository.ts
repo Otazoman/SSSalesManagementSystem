@@ -8,6 +8,7 @@ import { containsText } from "../../platform/repository/text-search";
 import { findPartnerNames, findUserNames } from "../../platform/repository/common-queries";
 import type { Context } from "hono";
 import type { Env } from "../../types/env";
+import { roundQuantity } from "../../platform/quantity/quantity";
 
 function jstStartTimestamp(date: string) {
   return Math.floor(new Date(`${date}T00:00:00+09:00`).getTime() / 1000);
@@ -280,7 +281,7 @@ export class ProgressRepository {
     for (const row of rows) {
       if (!row.sourceOrderItemId) continue;
       const qty = Number(row.quantity || 0);
-      result.set(row.sourceOrderItemId, (result.get(row.sourceOrderItemId) ?? 0) + (row.documentType === "RETURN" ? -qty : qty));
+      result.set(row.sourceOrderItemId, roundQuantity((result.get(row.sourceOrderItemId) ?? 0) + (row.documentType === "RETURN" ? -qty : qty)));
     }
     return result;
   }
@@ -321,7 +322,7 @@ export class ProgressRepository {
     for (const row of rows) {
       if (!row.sourceOrderItemId) continue;
       const qty = Number(row.quantity || 0);
-      result.set(row.sourceOrderItemId, (result.get(row.sourceOrderItemId) ?? 0) + (row.documentType === "RETURN" ? -qty : qty));
+      result.set(row.sourceOrderItemId, roundQuantity((result.get(row.sourceOrderItemId) ?? 0) + (row.documentType === "RETURN" ? -qty : qty)));
     }
     return result;
   }

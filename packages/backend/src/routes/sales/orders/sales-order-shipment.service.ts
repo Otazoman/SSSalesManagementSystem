@@ -3,6 +3,7 @@ import { WarehouseStockReservationRepository } from "../../../platform/inventory
 import { isOutsideInventoryLine } from "../../../platform/inventory/service-items";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
+import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 
 export interface ShipmentProgressWarehouseBreakdown {
   warehouseId: string;
@@ -84,7 +85,7 @@ export class SalesOrderShipmentService {
         inputType: item.inputType,
         quantity: item.quantity,
         shippedQuantity,
-        remainingQuantity: Math.max(item.quantity - shippedQuantity, 0),
+        remainingQuantity: Math.max(roundQuantity(item.quantity - shippedQuantity), 0),
         reservations: reservationsByItemId.get(item.id) || [],
         isDirectShipment: directItemIds.has(item.id),
       };
@@ -118,7 +119,8 @@ export class SalesOrderShipmentService {
     }
     const shippedRows = await this.repo.getShippedQuantitiesByOrderItemIds([salesOrderItemId]);
     const shippedQuantity = shippedRows[0]?.shippedQuantity || 0;
-    const remaining = orderItem.quantity - shippedQuantity;
+    // TSK-015: 残数量は小数3桁に丸めて比べる
+    const remaining = roundQuantity(orderItem.quantity - shippedQuantity);
     if (requestedQuantity > remaining) {
       throw new BadRequestError(
         `受注明細[${salesOrderItemId}]の残数量(${remaining})を超えています(指定数量: ${requestedQuantity})`,
@@ -137,11 +139,9 @@ export class SalesOrderShipmentService {
     const shippedRows = await this.repo.getShippedQuantitiesByOrderItemIds(itemIds);
     const shippedByItemId = new Map(shippedRows.map((r) => [r.salesOrderItemId, r.shippedQuantity]));
 
-    const totalOrdered = items.reduce((sum: number, i: any) => sum + i.quantity, 0);
-    const totalShipped = items.reduce(
-      (sum: number, i: any) => sum + Math.min(shippedByItemId.get(i.id) || 0, i.quantity),
-      0,
-    );
+    // TSK-015: 合計は小数3桁に丸めて比べる(誤差で「出荷済み」にならないことを防ぐ)
+    const totalOrdered = sumQuantities(items.map((i: any) => i.quantity));
+    const totalShipped = sumQuantities(items.map((i: any) => Math.min(shippedByItemId.get(i.id) || 0, i.quantity)));
 
     const nextStatus =
       totalShipped <= 0 ? "NOT_SHIPPED" : totalShipped >= totalOrdered ? "SHIPPED" : "PARTIALLY_SHIPPED";

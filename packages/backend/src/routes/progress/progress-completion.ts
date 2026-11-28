@@ -1,4 +1,5 @@
 import { ProgressStageKey, ProgressStageState, ProgressStageStatus } from "./progress.schema";
+import { roundQuantity } from "../../platform/quantity/quantity";
 
 // 追加要望M-2-a: 進捗確認の「完了/進行中」の判定ルール(ユーザー確認済みの定義)。
 // 各伝票の自動判定は、伝票ごとの列(status/billingStatus等)と数量集計から求めてDoc.completedにする。
@@ -9,7 +10,8 @@ export function isFullyFulfilled(
   items: { id: string; quantity: number }[],
   fulfilledById: Map<string, number>,
 ): boolean {
-  return items.length > 0 && items.every((item) => (fulfilledById.get(item.id) ?? 0) >= item.quantity);
+  // TSK-015: 小数3桁に丸めて比べる(誤差で「追加注残なし」にならないことを防ぐ)
+  return items.length > 0 && items.every((item) => roundQuantity(fulfilledById.get(item.id) ?? 0) >= roundQuantity(item.quantity));
 }
 
 // 工程セルの状態: 伝票が全て完了なら完了、1件でも未完了なら進行中。各伝票のcompletedは、伝票の画面での手動設定

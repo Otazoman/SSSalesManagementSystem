@@ -15,6 +15,7 @@ import { createDb } from "../../../platform/db/create-db";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 export interface BulkPlanManualItem {
   salesOrderItemId: string;
@@ -178,7 +179,7 @@ export class SalesOrderBulkShipmentService {
           byLocation.set(r.locationId, arr);
         }
         const sufficientSingleLineLocations = [...byLocation.entries()].filter(
-          ([, group]) => group.length === 1 && group[0].quantity >= needed,
+          ([, group]) => group.length === 1 && roundQuantity(group[0].quantity) >= roundQuantity(needed),
         );
 
         if (sufficientSingleLineLocations.length === 0) {

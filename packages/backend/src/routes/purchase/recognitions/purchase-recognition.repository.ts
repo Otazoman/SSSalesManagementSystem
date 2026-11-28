@@ -12,6 +12,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 // ヘッダクリックソートの許可カラム(sales-invoice.repository.tsと同じ方針)
 const PURCHASE_RECOGNITIONS_SORT_COLUMNS = {
@@ -430,7 +431,7 @@ export class PurchaseRecognitionRepository {
       .groupBy(schema.itemReceiptItems.orderItemId);
     return rows.map((r) => ({
       orderItemId: r.orderItemId,
-      receivedQuantity: Number(r.receivedQuantity || 0),
+      receivedQuantity: roundQuantity(r.receivedQuantity),
     }));
   }
 
@@ -467,9 +468,10 @@ export class PurchaseRecognitionRepository {
       if (!row.sourceOrderItemId) continue;
       const qty = Number(row.quantity || 0);
       const signedQty = row.documentType === "RETURN" ? -qty : qty;
+      // TSK-015: 合計は小数3桁に丸める
       result.set(
         row.sourceOrderItemId,
-        (result.get(row.sourceOrderItemId) || 0) + signedQty,
+        roundQuantity((result.get(row.sourceOrderItemId) || 0) + signedQty),
       );
     }
     return result;

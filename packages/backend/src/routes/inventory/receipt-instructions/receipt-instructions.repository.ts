@@ -5,6 +5,7 @@ import { GetReceiptInstructionsQuery } from "./receipt-instructions.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const RECEIPT_INSTRUCTIONS_SORT_COLUMNS = {
@@ -162,8 +163,9 @@ export class ReceiptInstructionsRepository {
         ),
     ]);
 
-    const instructed = Number(instructedTotal[0]?.value || 0);
-    const fulfilled = Number(fulfilledTotal[0]?.value || 0);
+    // TSK-015: 合計は小数3桁に丸めて比べる(誤差で「全て済み」にならないことを防ぐ)
+    const instructed = roundQuantity(instructedTotal[0]?.value);
+    const fulfilled = roundQuantity(fulfilledTotal[0]?.value);
     const nextStatus = fulfilled <= 0 ? "APPROVED" : fulfilled >= instructed ? "FULFILLED" : "PARTIALLY_FULFILLED";
     if (nextStatus !== header.status) {
       await this.updateHeaderStatus(id, nextStatus);

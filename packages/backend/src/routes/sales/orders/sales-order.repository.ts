@@ -272,7 +272,7 @@ export class SalesOrderRepository {
         ),
       )
       .groupBy(schema.itemShipmentItems.salesOrderItemId);
-    return rows.map((r) => ({ salesOrderItemId: r.salesOrderItemId, shippedQuantity: Number(r.shippedQuantity || 0) }));
+    return rows.map((r) => ({ salesOrderItemId: r.salesOrderItemId, shippedQuantity: roundQuantity(r.shippedQuantity) }));
   }
 
   async updateShipmentStatus(orderId: string, shipmentStatus: string): Promise<void> {
@@ -750,7 +750,7 @@ export class SalesOrderRepository {
       .where(inArray(schema.salesOrderItems.sourceQuoteItemId, quoteItemIds))
       .groupBy(schema.salesOrderItems.sourceQuoteItemId);
     for (const r of rows) {
-      if (r.quoteItemId) result.set(r.quoteItemId, Number(r.orderedQuantity || 0));
+      if (r.quoteItemId) result.set(r.quoteItemId, roundQuantity(r.orderedQuantity));
     }
     return result;
   }

@@ -29,6 +29,7 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import { allocateDocumentTaxToLines, DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 const NON_PURCHASE_DOCUMENT_TYPES = ["RETURN", "DISCOUNT", "CORRECTION"];
 const DEFAULT_TAX_RATE = 0.1;
@@ -151,7 +152,7 @@ export class PurchaseRecognitionCrudService {
         accountCode: item.accountCode,
         basisQuantity,
         recognizedQuantity,
-        remainingQuantity: Math.max(basisQuantity - recognizedQuantity, 0),
+        remainingQuantity: Math.max(roundQuantity(basisQuantity - recognizedQuantity), 0),
         basis: usesFulfilled ? "RECEIVED" : "ORDERED",
       };
     });
@@ -232,7 +233,8 @@ export class PurchaseRecognitionCrudService {
         ? receivedByOrderItem.get(orderItemId) || 0
         : orderItem.quantity;
       const alreadyRecognized = recognizedByOrderItem.get(orderItemId) || 0;
-      const remaining = basisQuantity - alreadyRecognized;
+      // TSK-015: 残数量は小数3桁に丸めて比べる
+      const remaining = roundQuantity(basisQuantity - alreadyRecognized);
 
       if (item.quantity > remaining) {
         const basisLabel = usesFulfilled ? "入荷済数量" : "発注数量";

@@ -26,6 +26,7 @@ import { isReceivingInstructionWorkflowGloballyEnabled } from "../../../workflow
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { SortQuery } from "../../../platform/http/sort";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 const RESOURCE_KEY = "inventory_instructions";
 const TARGET_TYPE = "inventory_instructions";
@@ -59,14 +60,14 @@ export class ReceiptInstructionsService {
   >(id: string, items: T[]) {
     const fulfilled = await this.repo.getFulfilledQuantitiesByItem(id);
     const fulfilledMap = new Map(
-      fulfilled.map((f) => [`${f.itemId}__${f.lotNumber}`, Number(f.fulfilledQuantity || 0)]),
+      fulfilled.map((f) => [`${f.itemId}__${f.lotNumber}`, roundQuantity(f.fulfilledQuantity)]),
     );
     return items.map((item) => {
       const fulfilledQuantity = fulfilledMap.get(`${item.itemId}__${item.lotNumber}`) || 0;
       return {
         ...item,
         fulfilledQuantity,
-        remainingQuantity: Math.max(item.instructedQuantity - fulfilledQuantity, 0),
+        remainingQuantity: Math.max(roundQuantity(item.instructedQuantity - fulfilledQuantity), 0),
       };
     });
   }

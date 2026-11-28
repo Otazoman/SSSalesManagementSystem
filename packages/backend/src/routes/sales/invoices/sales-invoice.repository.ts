@@ -13,6 +13,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
 const SALES_INVOICES_SORT_COLUMNS = {
@@ -390,7 +391,7 @@ export class SalesInvoiceRepository {
       .groupBy(schema.itemShipmentItems.salesOrderItemId);
     return rows.map((r) => ({
       salesOrderItemId: r.salesOrderItemId,
-      shippedQuantity: Number(r.shippedQuantity || 0),
+      shippedQuantity: roundQuantity(r.shippedQuantity),
     }));
   }
 
@@ -427,9 +428,10 @@ export class SalesInvoiceRepository {
       if (!row.sourceOrderItemId) continue;
       const qty = Number(row.quantity || 0);
       const signedQty = row.documentType === "RETURN" ? -qty : qty;
+      // TSK-015: 合計は小数3桁に丸める
       result.set(
         row.sourceOrderItemId,
-        (result.get(row.sourceOrderItemId) || 0) + signedQty,
+        roundQuantity((result.get(row.sourceOrderItemId) || 0) + signedQty),
       );
     }
     return result;

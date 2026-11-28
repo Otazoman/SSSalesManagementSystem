@@ -42,6 +42,7 @@ import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-document-totals";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
+import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 
 // Item7: quote-crud.service.tsと同じ分割方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // 受注固有の差分は「見積からの明細組み立て」(createOrder)と「与信確認」(下書き保存・確定の両方)の2点
@@ -816,8 +817,8 @@ export class SalesOrderCrudService {
     let stillBackorderedCount = 0;
     for (const item of backorderedItems) {
       const result = results.get(item.id);
-      const reservedNow = result ? result.reservations.reduce((sum, r) => sum + r.quantity, 0) : 0;
-      const newBackorder = Math.max((item.backorderedQuantity || 0) - reservedNow, 0);
+      const reservedNow = result ? sumQuantities(result.reservations.map((r) => r.quantity)) : 0;
+      const newBackorder = Math.max(roundQuantity((item.backorderedQuantity || 0) - reservedNow), 0);
       await this.repo.updateOrderItemBackorder(item.id, newBackorder);
       if (newBackorder <= 0) resolvedCount++;
       else stillBackorderedCount++;
@@ -861,7 +862,7 @@ export class SalesOrderCrudService {
         quoteItemId: item.id,
         quantity: item.quantity,
         orderedQuantity,
-        remainingQuantity: Math.max(item.quantity - orderedQuantity, 0),
+        remainingQuantity: Math.max(roundQuantity(item.quantity - orderedQuantity), 0),
       };
     });
   }
