@@ -16,8 +16,13 @@ import {
 } from "../../platform/openapi/describe-route";
 import { StageOwnersCsvService } from "./progress-stage-owners-csv.service";
 import { todayJst } from "../../platform/date/format-jst-date";
+import { screenPermissions } from "../../platform/auth/screen-permission";
 
 const progressRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(progress_overview)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)。
+// 工程ごとの担当の設定(/stage-owners)の書き込みは管理者専用(platform/auth/guard-admin-apis.ts)のため対象外
+const permission = screenPermissions("progress_overview");
 
 progressRouter.onError((err, c) => respondError(c, err));
 
@@ -130,6 +135,7 @@ progressRouter.post(
 progressRouter.put(
   "/case-assignment",
   describeApiRoute({
+    permission: permission.update,
     summary: "進捗確認: 案件×工程の担当者の個別割当(employeeNumber=nullで解除)",
     tags: ["progress"],
     json: CaseAssignmentPayloadSchema,

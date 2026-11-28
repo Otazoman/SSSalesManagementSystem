@@ -75,6 +75,9 @@ export const ACCOUNTING_SCREEN_RESOURCES = [
   "accounting_journal_edit",
 ];
 
+/** その他の画面(TSK-008 段階7で書き込みを確かめるようにした画面) */
+export const OTHER_SCREEN_RESOURCES = ["progress_overview"];
+
 /** 書き込みを確かめるようにした業務の画面の全部(複数の業務をまたぐテスト・sampledata の取込で使う。段階を進めたら足す) */
 export const BUSINESS_SCREEN_RESOURCES = [
   ...SALES_SCREEN_RESOURCES,
@@ -82,6 +85,7 @@ export const BUSINESS_SCREEN_RESOURCES = [
   ...INVENTORY_SCREEN_RESOURCES,
   ...MASTER_SCREEN_RESOURCES,
   ...ACCOUNTING_SCREEN_RESOURCES,
+  ...OTHER_SCREEN_RESOURCES,
 ];
 
 /**

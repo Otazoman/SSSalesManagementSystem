@@ -33,7 +33,7 @@
 | TSK-005 | 確認待ち | 中 | 依存(backend) | TSK-001 で直せなかった脆弱性: exceljs(依存の uuid・archiver を含む。修正版はメジャーバージョンの格下げ)、zod(テスト用の依存が版を固定。2026-11-20 時点で `npm audit fix` で直せる表示に変わった) |
 | TSK-006 | 確認待ち | 高 | 開発環境(Node.js) | 作業環境の Node.js が 24.19.0。2026-11-11 のセキュリティリリース(24.22.3)より古い。mise.toml は `24` 指定のため、入れ直さないと上がらない。devcontainer は Node 22・wrangler 最新版のままで揃っていない |
 | TSK-007 | 確認待ち | 中 | 依存(backend・frontend) | 開発用の依存に `npm audit` の指摘(undici・vite・esbuild・sharp・@vitest/mocker・js-yaml・minimatch など。backend 15件・frontend 21件)。wrangler 4.123→4.165、hono・nodemailer・sanitize-html・dompurify・next などにパッチ版あり |
-| TSK-008 | 対応中(段階6まで) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
+| TSK-008 | 対応中(段階7まで) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
 | TSK-009 | 確認待ち | 低 | 帳票 PDF(PERF-07) | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存し、社外へ送る。改ざんされた PDF を見分ける手がかり(ハッシュの記録など)が無い |
 | TSK-010 | 調査済み(CLAUDE.md の件数の更新は要確認) | 低 | Frontend の lint | CLAUDE.md の既知の件数(127 errors・33 warnings)と、今の件数(316 errors・50 warnings)が合わない |
 | TSK-012 | 確認待ち | 中 | Drizzle の設定 | `drizzle.config.ts` の出力先(`./drizzle`)が、wrangler が使うフォルダ(`drizzle/main` など)と違う。直下に使われない `0000_cultured_genesis.sql` と `meta/` が残り、Git にも入っている。migration のフォルダのため扱いは要相談 |
@@ -197,6 +197,7 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
 - 2026-11-28 段階6(会計): 仕訳ルール・再転記・仕訳の転記・仕訳の訂正・仕訳 CSV の出力フォーマットの書き込みの API 5本に `permission` を付けた(管理者専用の確認の対象ではなかった)。
   決めたこと(ユーザー確認済み): 会計の画面はすべての操作を更新の権限で出し分けているため、仕訳の転記も update。画面の変更はなし。
   仕訳ルールのテストは、ログインして呼ぶため、記録される更新者がログインしたユーザーの社員番号になる(期待値を直した)。
+- 2026-11-28 段階7(その他): 進捗確認の案件ごとの担当の設定(`PUT /api/progress/case-assignment`)に `permission` を付けた。工程ごとの担当の設定(`/stage-owners`)の書き込み2本は、すでに管理者専用のため対象外にした(対応表を修正)。画面の変更はなし。
 
 ### TSK-009 ブラウザで作った帳票 PDF の改ざんの見分け(要相談)
 

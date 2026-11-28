@@ -1,7 +1,7 @@
 # 業務 API の権限の対応表(TSK-008 の案)
 
 2026-11-28 作成。第1段階は書き込み(POST・PUT・PATCH・DELETE)だけを、画面の権限(`constants/screens.ts` の resource と create・update・delete)で確かめる。読み取り(GET)は今のまま。
-確かめる API: create 68本・update 90本・delete 43本(対象外 22本)。
+確かめる API: create 67本・update 89本・delete 43本(対象外 24本)。
 権限の判断は帳票 PDF と同じ `hasScreenPermission`(付与された全ロールの権限を合わせる。admin は全て可)。
 
 ## 決まったこと(2026-11-28 ユーザー確認済み)
@@ -24,6 +24,7 @@
 - (段階5の確認。2026-11-28)マスタは表のとおり。添付ファイルのアップロード(`/upload`。取引先・品目・倉庫)は、新規・編集の両方のフォームから使うため、その画面の create か update のどちらかで可にする。
   以前の表の `/api/partners` の `DELETE partners/${cleanKey}` は実在するルートではなかった(削除した)。取引先の納入先・倉庫の担当者は表のとおり(画面は親の画面の更新の権限で出し分けているため、TSK-020 で直す)。
 - (段階6の確認。2026-11-28)会計の4画面はすべての操作を更新の権限で出し分けているため、仕訳の転記(`/api/journal-sources/post`)も **update** にする(下の表を修正済み)。ほかの4本は表のとおり。
+- (段階7の確認。2026-11-28)進捗の工程ごとの担当の設定(`/api/progress/stage-owners` の PUT・CSV の取込)は、管理の画面(`/admin/progress-stage-owners`)から使い、すでに管理者専用(guard-admin-apis)のため対象外にする(下の表を修正済み)。案件ごとの担当の設定(`/case-assignment`)は表のとおり。
 
 ## Staging のロールの権限との照合(2026-11-28。段階0)
 
@@ -135,9 +136,9 @@
 
 | メソッド | パス | 権限 | 備考 |
 |---|---|---|---|
-| POST | `/stage-owners/bulk-register` | create | CSV の取込(登録・更新を含む) |
+| POST | `/stage-owners/bulk-register` | 対象外 | 管理者専用(guard-admin-apis で確認済み。段階7で確認) |
 | PUT | `/case-assignment` | update |  |
-| PUT | `/stage-owners` | update |  |
+| PUT | `/stage-owners` | 対象外 | 管理者専用(guard-admin-apis で確認済み。段階7で確認) |
 
 ### `/api/receipt-instructions` → `inventory_receiving`
 
