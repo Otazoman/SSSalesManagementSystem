@@ -8,6 +8,7 @@ import { usePagePermissions } from "../../../hooks/use-page-permission";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { sendIdsInChunks, type BulkSendResult } from "../../../_shared/bulk-send-chunks";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
@@ -121,9 +122,19 @@ export function ShipmentInstructionPanel({
       if (issuedIds.length === 0) {
         setMessageState({ error: `${issued}${result.results.map((r) => r.message).filter(Boolean).join(" / ")}` });
       } else {
-        const mail = await apiFetch<{ message?: string; results?: Array<{ id: string; status: string; error?: string }> }>(
-          "/api/shipment-instructions/bulk-send-email",
-          { method: "POST", json: { ids: issuedIds }, defaultErrorMessage: "メールの一括送信に失敗しました" },
+        // TSK-016: サーバーへは数件ずつに分けて送る(1回の送信で D1 を使える回数の上限を超えないように)
+        const mail = await sendIdsInChunks(
+          issuedIds,
+          (ids) =>
+            apiFetch<BulkSendResult>("/api/shipment-instructions/bulk-send-email", {
+              method: "POST",
+              json: { ids },
+              defaultErrorMessage: "メールの一括送信に失敗しました",
+            }),
+          (results) => {
+            const failed = results.filter((r) => r.status === "FAILED").length;
+            return `${results.length - failed} 件の出荷指示書のメール送信を予約しました${failed > 0 ? `(失敗: ${failed}件)` : ""}`;
+          },
         );
         const failures = (mail.results ?? []).filter((r) => r.status === "FAILED").map((r) => `${r.id}: ${r.error}`);
         setMessageState(

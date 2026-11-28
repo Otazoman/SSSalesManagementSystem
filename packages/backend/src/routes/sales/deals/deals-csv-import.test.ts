@@ -6,7 +6,7 @@ import * as schema from "../../../db/schema";
 import * as dealsSchema from "../../../db/deals-schema";
 import { dealsRouter as dealsRouterBase } from "./index";
 import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
-import { DEALS_CSV_HEADERS, MAX_IMPORT_DEALS, MAX_IMPORT_ROWS, parseDealsCsv } from "./deals-csv-import.service";
+import { DEALS_CSV_HEADERS, MAX_IMPORT_ROWS, parseDealsCsv } from "./deals-csv-import.service";
 
 // TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
 const dealsRouter = asUserWithScreenPermissions(dealsRouterBase, SALES_SCREEN_RESOURCES);
@@ -275,10 +275,10 @@ describe("商談CSVインポート: 異常系(1件でも不正なら何も登録
 });
 
 describe("parseDealsCsv: 件数の上限", () => {
-  it(`商談数が${MAX_IMPORT_DEALS}件を超えると拒否する`, () => {
-    const rows = Array.from({ length: MAX_IMPORT_DEALS + 1 }, (_, i) => ({ ...base, groupKey: `G${i}` }));
+  it(`TSK-016: 商談数の上限は無い(${MAX_IMPORT_ROWS}行までなら、1行1商談でも取り込める)`, () => {
+    const rows = Array.from({ length: MAX_IMPORT_ROWS }, (_, i) => ({ ...base, groupKey: `G${i}` }));
 
-    expect(() => parseDealsCsv(buildCsv(rows))).toThrow(`商談数は${MAX_IMPORT_DEALS}件まで`);
+    expect(parseDealsCsv(buildCsv(rows))).toHaveLength(MAX_IMPORT_ROWS);
   });
 
   it(`行数が${MAX_IMPORT_ROWS}行を超えると拒否する`, () => {

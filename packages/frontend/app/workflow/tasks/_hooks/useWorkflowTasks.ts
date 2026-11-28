@@ -2,6 +2,7 @@ import { useState } from "react";
 import { usePagePermissions } from "../../../hooks/use-page-permission";
 import { usePermissionContext } from "../../../context/permissioncontext";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { runBulkActionOneByOne, type BulkActionResponse } from "./bulk-action-one-by-one";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useWorkflowScreensAndUsers } from "../../_shared/useWorkflowScreensAndUsers";
@@ -98,23 +99,21 @@ export function useWorkflowTasks() {
 
     setProcessingId("bulk");
 
-    const payload = {
-      logIds: selectedLogIds,
-      userId: user.id,
-      comment: bulkComment || null,
-    };
-
     try {
-      const data = await apiFetch<{ message?: string }>(
-        `/api/workflow-tasks/${actionType}`,
-        {
-          method: "POST",
-          json: payload,
-          defaultErrorMessage: "一括処理に失敗しました",
-        },
+      // TSK-016: 1件ずつ順に送る(承認は伝票の確定まで行うため、まとめて送ると D1 を使える回数の上限を超える)
+      const resultMessage = await runBulkActionOneByOne(
+        actionType,
+        selectedLogIds,
+        (logIds) =>
+          apiFetch<BulkActionResponse>(`/api/workflow-tasks/${actionType}`, {
+            method: "POST",
+            json: { logIds, userId: user.id, comment: bulkComment || null },
+            defaultErrorMessage: "一括処理に失敗しました",
+          }),
+        (done, total) => setMessage(`⌛ ${actionName}しています(${done}/${total}件)...`),
       );
 
-      setMessage(data.message || `${actionName}が完了しました`);
+      setMessage(resultMessage || `${actionName}が完了しました`);
       setBulkComment("");
       setSelectedLogIds([]);
       void syncPendingTasks();

@@ -7,7 +7,8 @@ import * as dealsSchema from "../../../db/deals-schema";
 import { dealsRouter as dealsRouterBase } from "./index";
 import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 import { DEALS_CSV_HEADERS } from "./deals-csv-import.service";
-import { MAX_WRITE_STATEMENTS, estimateWriteStatements } from "./deals-batch-budget";
+import { MAX_IMPORT_ROWS } from "./deals-csv-import.service";
+import { queryCountingEnv } from "../../../../test/support/query-counter";
 
 // TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
 const dealsRouter = asUserWithScreenPermissions(dealsRouterBase, SALES_SCREEN_RESOURCES);
@@ -44,9 +45,9 @@ beforeEach(async () => {
   ] as never);
 });
 
-async function call(path: string, init: RequestInit = {}) {
+async function call(path: string, init: RequestInit = {}, requestEnv: unknown = env) {
   const ctx = createExecutionContext();
-  const res = await dealsRouter.request(path, init, env, ctx);
+  const res = await dealsRouter.request(path, init, requestEnv, ctx);
   await waitOnExecutionContext(ctx);
   return res;
 }
@@ -71,10 +72,10 @@ async function exportCsv(query = "") {
   };
 }
 
-async function importCsv(text: string) {
+async function importCsv(text: string, requestEnv: unknown = env) {
   const form = new FormData();
   form.append("file", new File([text], "deals.csv", { type: "text/csv" }));
-  const res = await call("/bulk-register", { method: "POST", body: form });
+  const res = await call("/bulk-register", { method: "POST", body: form }, requestEnv);
   return { status: res.status, body: (await res.json()) as Record<string, any> };
 }
 
@@ -207,7 +208,7 @@ describe("商談CSV: 出力したファイルをそのまま再インポート�
   });
 });
 
-describe("商談CSV: D1の書き込み文数の上限", () => {
+describe("商談CSV: 取込の行数の上限(TSK-016: 以前は D1 の書き込み文数の上限)", () => {
   async function seedHeavyDeals(count: number, attendeesEach: number) {
     for (let d = 0; d < count; d++) {
       const id = `DL-HEAVY-${d}`;
@@ -225,43 +226,50 @@ describe("商談CSV: D1の書き込み文数の上限", () => {
     }
   }
 
-  it("出力は、取込の上限に収まる先頭の商談までにして、件数の差をヘッダーで返す(出力した分は必ず取込できる)", async () => {
-    await seedHeavyDeals(5, 100);
+  it("出力は、取込の行数の上限に収まる先頭の商談までにして、件数の差をヘッダーで返す(出力した分は必ず取込できる)", async () => {
+    await seedHeavyDeals(5, 200);
 
     const { text, total, included } = await exportCsv();
 
     expect(total).toBe(5);
-    expect(included).toBeGreaterThan(0);
-    expect(included).toBeLessThan(5);
-    const volume = { deals: included, updates: included, attendees: included * 100, tasks: 0, quotes: 0 };
-    expect(estimateWriteStatements(volume)).toBeLessThanOrEqual(MAX_WRITE_STATEMENTS);
+    // 1商談200行のため、500行に収まるのは2商談まで
+    expect(included).toBe(2);
+    expect(text.trim().split(CRLF).length - 1).toBeLessThanOrEqual(MAX_IMPORT_ROWS);
     expect((await importCsv(text)).status).toBe(200);
   });
 
   it("1商談だけで上限を超える場合でも、その商談は出力する(先頭の商談は必ず含める)", async () => {
-    await seedHeavyDeals(1, 500);
+    await seedHeavyDeals(1, MAX_IMPORT_ROWS + 1);
 
     const { included } = await exportCsv();
 
     expect(included).toBe(1);
   });
 
-  it("取込: 書き込み量が上限を超えるCSVは1件も登録せず、分割を促す400を返す", async () => {
+  it("取込: 以前の上限(商談50件・書き込み30文)を超える量でも、500行までなら取り込める。D1 を使う回数は上限に収まる", async () => {
     const header = DEALS_CSV_HEADERS.join(",");
     const cells = (over: Record<string, string>) =>
       DEALS_CSV_HEADERS.map((h) => `"${over[h] ?? ""}"`).join(",");
-    const rows = [
-      cells({ groupKey: "A", partnerId: "PR-1", title: "面談者が多い商談", dealDate: "2026-09-10", attendeeKind: "FREE", attendeeValue: "面談者0" }),
-      ...Array.from({ length: 450 }, (_, i) =>
-        cells({ groupKey: "A", attendeeKind: "FREE", attendeeValue: `面談者${i + 1}` }),
-      ),
-    ];
+    const dealRows = (count: number, prefix: string) =>
+      Array.from({ length: count }, (_, d) => [
+        cells({ groupKey: `${prefix}${d}`, partnerId: "PR-1", title: `商談${d}`, dealDate: "2026-09-10", attendeeKind: "FREE", attendeeValue: "面談者A" }),
+        cells({ groupKey: `${prefix}${d}`, attendeeKind: "FREE", attendeeValue: "面談者B" }),
+      ]).flat();
 
-    const { status, body } = await importCsv([header, ...rows].join(NL));
+    const counted = async (rows: string[]) => {
+      const counter = queryCountingEnv();
+      const result = await importCsv([header, ...rows].join(NL), counter.env);
+      return { ...result, count: counter.count };
+    };
+    const small = await counted(dealRows(2, "S"));
+    const large = await counted(dealRows(MAX_IMPORT_ROWS / 2, "L"));
 
-    expect(status).toBe(400);
-    expect(body.message).toContain("1回に取り込める量を超えています");
-    expect(await dealsDb.select().from(dealsSchema.deals)).toHaveLength(0);
+    expect(small.status).toBe(200);
+    expect(large.status, JSON.stringify(large.body)).toBe(200);
+    // 書き込みは1回の batch。読み取り(番号の確認など)は IN 句を80件ずつに分けるため、商談80件ごとに数回増えるだけ
+    expect(large.count).toBeLessThan(small.count + 10);
+    expect(large.count).toBeLessThanOrEqual(45);
+    expect(await dealsDb.select().from(dealsSchema.deals)).toHaveLength(2 + MAX_IMPORT_ROWS / 2);
   });
 });
 
