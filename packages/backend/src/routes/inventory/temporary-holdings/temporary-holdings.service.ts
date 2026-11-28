@@ -24,6 +24,7 @@ import { createDb } from "../../../platform/db/create-db";
 import { formatJstDate } from "../../../platform/date/format-jst-date";
 import { ReceiptsService } from "../receipts/receipts.service";
 import { ReceiptsRepository } from "../receipts/receipts.repository";
+import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 
 export const RESOURCE_KEY = "inventory_temporary_holdings";
 
@@ -46,7 +47,7 @@ export class TemporaryHoldingsService {
       return {
         ...h,
         // 承認待ちの増減(台帳の数量にはまだ入っていない)
-        pendingQuantity: own.reduce((sum, m) => sum + m.quantity, 0),
+        pendingQuantity: sumQuantities(own.map((m) => m.quantity)),
       };
     });
   }
@@ -318,7 +319,7 @@ export class TemporaryHoldingsService {
   // 確定の数量から、承認待ちの減る動きも引いた残りを超えて減らさない
   private async assertNotBelowZero(holdingId: string, decrease: number, label: string) {
     const movements = await this.repo.findMovements(holdingId);
-    const available = confirmedQuantityOf(movements) - pendingDecreaseOf(movements);
+    const available = roundQuantity(confirmedQuantityOf(movements) - pendingDecreaseOf(movements));
     if (decrease > available + 1e-9) {
       throw new BadRequestError(`${label}の数量(${decrease})が、一時保管の残り(承認待ちを除く ${available})を超えています`);
     }

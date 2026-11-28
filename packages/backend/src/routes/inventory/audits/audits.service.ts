@@ -23,6 +23,7 @@ import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifie
 import { isInventoryAdjustmentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 const RESOURCE_KEY = "inventory_audit";
 
@@ -186,7 +187,7 @@ export class AuditsService {
       qualityStatus,
     };
     const stockRow = await stockRepo.findStockByKey(key);
-    const theoreticalQuantity = stockRow?.quantity ?? 0;
+    const theoreticalQuantity = roundQuantity(stockRow?.quantity ?? 0);
 
     return {
       record: {
@@ -199,7 +200,7 @@ export class AuditsService {
         qualityStatus,
         theoreticalQuantity,
         countedQuantity: input.countedQuantity,
-        differenceQuantity: input.countedQuantity - theoreticalQuantity,
+        differenceQuantity: roundQuantity(input.countedQuantity - theoreticalQuantity),
         memo: input.memo || null,
         qrCodeKey: null,
       },

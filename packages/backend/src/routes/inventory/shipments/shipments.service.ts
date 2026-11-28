@@ -32,6 +32,7 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { recalculateTransfersOfShipment } from "../transfers/transfers.ledger";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -308,7 +309,7 @@ export class ShipmentsService {
       }
 
       const stock = filtered[0];
-      if (stock.quantity < item.quantity) {
+      if (roundQuantity(stock.quantity) < roundQuantity(item.quantity)) {
         throw new ConflictError(
           `出庫数量が在庫残数を超えています(ロケーション:${item.locationId} 在庫残数:${stock.quantity})`,
         );

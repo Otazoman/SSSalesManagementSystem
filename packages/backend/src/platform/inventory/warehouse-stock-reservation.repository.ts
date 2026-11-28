@@ -3,6 +3,7 @@ import { selectServiceItemIds } from "./service-items";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "./direct-shipment-warehouse";
 import * as schema from "../../db/schema";
+import { roundQuantity, sumQuantities } from "../quantity/quantity";
 
 /**
  * Item7残課題2-5: 倉庫単位の受注在庫引当。
@@ -73,7 +74,8 @@ export class WarehouseStockReservationRepository {
       .map((row) => ({
         warehouseId: row.warehouseId,
         warehouseName: row.warehouseName,
-        available: Number(row.total || 0) - (reservedByWarehouse.get(row.warehouseId) || 0),
+        // TSK-015: 在庫の合計と引当の差は、小数3桁に丸める
+        available: roundQuantity(Number(row.total || 0) - (reservedByWarehouse.get(row.warehouseId) || 0)),
       }))
       .sort((a, b) => b.available - a.available);
   }
@@ -83,9 +85,11 @@ export class WarehouseStockReservationRepository {
   async tryReserve(
     itemId: string,
     warehouseId: string,
-    quantity: number,
+    requested: number,
     now: Date,
   ): Promise<boolean> {
+    // TSK-015: 比べる値と足した結果を小数3桁に丸める(浮動小数の誤差で、足りる在庫を不足と判定しないため)
+    const quantity = roundQuantity(requested);
     if (quantity <= 0) return true;
 
     await this.db
@@ -96,30 +100,32 @@ export class WarehouseStockReservationRepository {
     const result = await this.db
       .update(schema.warehouseStockReservations)
       .set({
-        reservedQuantity: sql`${schema.warehouseStockReservations.reservedQuantity} + ${quantity}`,
+        reservedQuantity: sql`ROUND(${schema.warehouseStockReservations.reservedQuantity} + ${quantity}, 3)`,
         updatedAt: now,
       })
       .where(
-        sql`${schema.warehouseStockReservations.itemId} = ${itemId} AND ${schema.warehouseStockReservations.warehouseId} = ${warehouseId} AND (
+        sql`${schema.warehouseStockReservations.itemId} = ${itemId} AND ${schema.warehouseStockReservations.warehouseId} = ${warehouseId} AND ROUND(
           COALESCE(
             (SELECT SUM(${schema.stocks.quantity}) FROM ${schema.stocks}
               WHERE ${schema.stocks.itemId} = ${itemId} AND ${schema.stocks.warehouseId} = ${warehouseId}
                 AND ${schema.stocks.qualityStatus} = 'NORMAL'),
             0
-          ) - ${schema.warehouseStockReservations.reservedQuantity}
+          ) - ${schema.warehouseStockReservations.reservedQuantity},
+          3
         ) >= ${quantity}`,
       );
 
     return result.meta.changes > 0;
   }
 
-  async release(itemId: string, warehouseId: string, quantity: number, now: Date): Promise<void> {
+  async release(itemId: string, warehouseId: string, requested: number, now: Date): Promise<void> {
+    const quantity = roundQuantity(requested);
     if (quantity <= 0) return;
 
     await this.db
       .update(schema.warehouseStockReservations)
       .set({
-        reservedQuantity: sql`MAX(${schema.warehouseStockReservations.reservedQuantity} - ${quantity}, 0)`,
+        reservedQuantity: sql`MAX(ROUND(${schema.warehouseStockReservations.reservedQuantity} - ${quantity}, 3), 0)`,
         updatedAt: now,
       })
       .where(
@@ -140,7 +146,7 @@ export class WarehouseStockReservationRepository {
       id: crypto.randomUUID(),
       salesOrderItemId,
       warehouseId,
-      reservedQuantity: quantity,
+      reservedQuantity: roundQuantity(quantity),
       createdAt: now,
       updatedAt: now,
     });
@@ -178,20 +184,22 @@ export class WarehouseStockReservationRepository {
       .orderBy(asc(schema.salesOrderItemReservations.createdAt));
 
     // BUG-048: 消費する行の削除・減算は1回の batch で書き込む(途中で失敗して一部の行だけ消費されないように)
+    // TSK-015: 消費する数量と行の数量は小数3桁に丸めて比べ、引いた結果も丸める
     const statements: any[] = [];
-    let remaining = quantity;
+    let remaining = roundQuantity(quantity);
     for (const row of rows) {
       if (remaining <= 0) break;
-      if (row.reservedQuantity <= remaining) {
+      const rowQuantity = roundQuantity(row.reservedQuantity);
+      if (rowQuantity <= remaining) {
         statements.push(
           this.db.delete(schema.salesOrderItemReservations).where(eq(schema.salesOrderItemReservations.id, row.id)),
         );
-        remaining -= row.reservedQuantity;
+        remaining = roundQuantity(remaining - rowQuantity);
       } else {
         statements.push(
           this.db
             .update(schema.salesOrderItemReservations)
-            .set({ reservedQuantity: row.reservedQuantity - remaining, updatedAt: now })
+            .set({ reservedQuantity: roundQuantity(rowQuantity - remaining), updatedAt: now })
             .where(eq(schema.salesOrderItemReservations.id, row.id)),
         );
         remaining = 0;
@@ -217,21 +225,22 @@ export class WarehouseStockReservationRepository {
 
     const statements: any[] = [];
     const consumed: WarehouseAllocationRequestLine[] = [];
-    let remaining = quantity;
+    let remaining = roundQuantity(quantity);
     for (const row of rows) {
       if (remaining <= 0) break;
-      const take = Math.min(row.reservedQuantity, remaining);
+      const rowQuantity = roundQuantity(row.reservedQuantity);
+      const take = Math.min(rowQuantity, remaining);
       if (take <= 0) continue;
       statements.push(
-        take === row.reservedQuantity
+        take === rowQuantity
           ? this.db.delete(schema.salesOrderItemReservations).where(eq(schema.salesOrderItemReservations.id, row.id))
           : this.db
               .update(schema.salesOrderItemReservations)
-              .set({ reservedQuantity: row.reservedQuantity - take, updatedAt: now })
+              .set({ reservedQuantity: roundQuantity(rowQuantity - take), updatedAt: now })
               .where(eq(schema.salesOrderItemReservations.id, row.id)),
       );
       consumed.push({ warehouseId: row.warehouseId, quantity: take });
-      remaining -= take;
+      remaining = roundQuantity(remaining - take);
     }
     if (statements.length > 0) await this.db.batch(statements as [any, ...any[]]);
     return consumed;
@@ -287,7 +296,8 @@ async function reserveSingleItem(
   now: Date,
 ): Promise<WarehouseAwareReservationResult> {
   const reservations: WarehouseAllocationRequestLine[] = [];
-  let remaining = quantity;
+  // TSK-015: 残りの数量は、引くたびに小数3桁に丸める
+  let remaining = roundQuantity(quantity);
 
   if (allocationRequest) {
     // 指定倉庫の実際の在庫を超える指定だった場合、確保できる分だけ引き当てて残りはバックオーダーにする
@@ -298,12 +308,12 @@ async function reserveSingleItem(
     for (const line of allocationRequest) {
       if (remaining <= 0) break;
       const availableHere = Math.max(availableByWarehouse.get(line.warehouseId) || 0, 0);
-      const want = Math.min(line.quantity, remaining, availableHere);
+      const want = roundQuantity(Math.min(line.quantity, remaining, availableHere));
       if (want <= 0) continue;
       const ok = await repo.tryReserve(itemId, line.warehouseId, want, now);
       if (ok) {
         reservations.push({ warehouseId: line.warehouseId, quantity: want });
-        remaining -= want;
+        remaining = roundQuantity(remaining - want);
       }
     }
     return { reservations, backorderedQuantity: Math.max(remaining, 0) };
@@ -313,11 +323,11 @@ async function reserveSingleItem(
   for (const candidate of candidates) {
     if (remaining <= 0) break;
     if (candidate.available <= 0) continue;
-    const want = Math.min(candidate.available, remaining);
+    const want = roundQuantity(Math.min(candidate.available, remaining));
     const ok = await repo.tryReserve(itemId, candidate.warehouseId, want, now);
     if (ok) {
       reservations.push({ warehouseId: candidate.warehouseId, quantity: want });
-      remaining -= want;
+      remaining = roundQuantity(remaining - want);
     }
   }
   return { reservations, backorderedQuantity: Math.max(remaining, 0) };
@@ -417,15 +427,16 @@ export async function adjustReservationForDirectShipment(
   now: Date,
 ): Promise<number> {
   if (quantity <= 0) return backorderedQuantity;
-  const fromBackorder = Math.min(Math.max(backorderedQuantity, 0), quantity);
-  const fromReservation = quantity - fromBackorder;
+  // TSK-015: 欠品数量・引当から外す数量は小数3桁に丸める
+  const fromBackorder = roundQuantity(Math.min(Math.max(backorderedQuantity, 0), quantity));
+  const fromReservation = roundQuantity(quantity - fromBackorder);
   if (fromReservation > 0) {
     const consumed = await repo.consumeReservationLedgerAnyWarehouse(salesOrderItemId, fromReservation, now);
     for (const line of consumed) {
       await repo.release(itemId, line.warehouseId, line.quantity, now);
     }
   }
-  return backorderedQuantity - fromBackorder;
+  return roundQuantity(backorderedQuantity - fromBackorder);
 }
 
 // Item7残課題2-5フォローアップ6(2026-08-27): 承認機能ON時、在庫は「早い者勝ち」で
@@ -557,7 +568,7 @@ export async function previewStockShortage(
   for (const item of items) {
     if (!isReservableLine(item) || serviceItemIds.has(item.itemId)) continue;
     const existing = byItem.get(item.itemId) || { quantity: 0, allocationRequest: [] };
-    existing.quantity += item.quantity;
+    existing.quantity = roundQuantity(existing.quantity + item.quantity);
     const req = parseAllocationRequest(item.warehouseAllocationRequest);
     if (req) existing.allocationRequest.push(...req);
     byItem.set(item.itemId, existing);
@@ -567,7 +578,7 @@ export async function previewStockShortage(
   for (const [itemId, { quantity, allocationRequest }] of byItem) {
     const availability = await repo.getAvailableByWarehouse(itemId);
     // 1段階目: まず全体(全倉庫合算)で足りるか
-    const totalAvailable = availability.reduce((sum, a) => sum + Math.max(a.available, 0), 0);
+    const totalAvailable = sumQuantities(availability.map((a) => Math.max(a.available, 0)));
 
     // 2段階目: 倉庫内訳を指定している場合、その倉庫単体でも足りるか
     const warehouseShortfalls: StockShortagePreviewItem["warehouseShortfalls"] = [];

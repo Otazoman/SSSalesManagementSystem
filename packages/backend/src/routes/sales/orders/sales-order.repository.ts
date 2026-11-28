@@ -14,6 +14,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { buildSalesOrderItemInsertRow, SalesOrderItemInput } from "./sales-order-item-mapper";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 type SalesOrderItemRow = ReturnType<typeof buildSalesOrderItemInsertRow> & { backorderedQuantity?: number };
 
@@ -386,7 +387,7 @@ export class SalesOrderRepository {
         await this.db
           .update(schema.warehouseStockReservations)
           .set({
-            reservedQuantity: sql`MAX(${schema.warehouseStockReservations.reservedQuantity} - ${r.reservedQuantity}, 0)`,
+            reservedQuantity: sql`MAX(ROUND(${schema.warehouseStockReservations.reservedQuantity} - ${roundQuantity(r.reservedQuantity)}, 3), 0)`,
             updatedAt: now,
           })
           .where(
@@ -485,7 +486,7 @@ export class SalesOrderRepository {
             this.db
               .update(schema.warehouseStockReservations)
               .set({
-                reservedQuantity: sql`MAX(${schema.warehouseStockReservations.reservedQuantity} - ${r.reservedQuantity}, 0)`,
+                reservedQuantity: sql`MAX(ROUND(${schema.warehouseStockReservations.reservedQuantity} - ${roundQuantity(r.reservedQuantity)}, 3), 0)`,
                 updatedAt: now,
               })
               .where(

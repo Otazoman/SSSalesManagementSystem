@@ -108,3 +108,53 @@ describe("StocksService.applyShipmentItems(BUG-049)", () => {
     expect(await db.select().from(schema.stockTransactions)).toHaveLength(2);
   });
 });
+
+// TSK-015: 数量は浮動小数のため、0.1 + 0.2 = 0.30000000000000004、0.7 - 0.4 = 0.29999999999999993 のような誤差が出る。
+// 在庫の増減と、足りるかどうかの判定は、小数3桁に丸めて行う
+describe("TSK-015: 在庫の数量の小数の誤差", () => {
+  beforeEach(async () => {
+    await db.delete(schema.stockTransactions);
+    await db.delete(schema.stocks);
+  });
+
+  const key = {
+    itemId: "ITEM-S1",
+    warehouseId: "WH-S",
+    locationId: "LOC-S",
+    lotNumber: "NONE",
+    accountCode: "ACC-S",
+    qualityStatus: "NORMAL",
+  };
+
+  it("0.1 と 0.2 を入庫すると、在庫はちょうど 0.3 になる", async () => {
+    await seedStock("S-1", "ITEM-S1", 0.1);
+    await new StockRepository(env.DB).increaseQuantity(key, 0.2, now);
+    expect(await quantityOf("S-1")).toBe(0.3);
+  });
+
+  it("誤差を含む在庫(0.29999999999999993)から 0.3 を減らせ、残りはちょうど 0 になる", async () => {
+    await seedStock("S-1", "ITEM-S1", 0.7 - 0.4);
+    await new StockRepository(env.DB).decreaseQuantityOrFail("S-1", 0.3, now);
+    expect(await quantityOf("S-1")).toBe(0);
+  });
+
+  it("誤差を含む在庫(0.30000000000000004)から 0.1 を減らすと、残りはちょうど 0.2 になる", async () => {
+    await seedStock("S-1", "ITEM-S1", 0.1 + 0.2);
+    await new StockRepository(env.DB).decreaseQuantityOrFail("S-1", 0.1, now);
+    expect(await quantityOf("S-1")).toBe(0.2);
+  });
+
+  it("出庫: 誤差を含む在庫から、合計がちょうど在庫と同じ明細(0.1 と 0.2)を出庫できる", async () => {
+    const { StocksService } = await import("./stocks.service");
+    await seedStock("S-1", "ITEM-S1", 0.7 - 0.4);
+    const line = (shippedQuantity: number) => ({ ...key, shippedQuantity });
+    await StocksService.fromDb(db).applyShipmentItems([line(0.1), line(0.2)], "SH-1", "EMP001", now);
+    expect(await quantityOf("S-1")).toBe(0);
+  });
+
+  it("本当に足りない時(0.3 の在庫から 0.301)は、今までどおり止める", async () => {
+    await seedStock("S-1", "ITEM-S1", 0.3);
+    await expect(new StockRepository(env.DB).decreaseQuantityOrFail("S-1", 0.301, now)).rejects.toThrow();
+    expect(await quantityOf("S-1")).toBe(0.3);
+  });
+});

@@ -1,5 +1,6 @@
 import { TemporaryHoldingsRepository } from "./temporary-holdings.repository";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 
 /**
  * REQ-011(2): 一時保管の動きを確定し、台帳の数量・状態を確定の動きの合計で計算し直す
@@ -9,13 +10,10 @@ import { BadRequestError, NotFoundError } from "../../../platform/http/http-erro
 export const HOLDING_TARGET_TYPE = "inventory_temporary_holdings";
 
 export const confirmedQuantityOf = (movements: Array<{ quantity: number; approvalStatus: string }>) =>
-  movements.filter((m) => m.approvalStatus === "CONFIRMED").reduce((sum, m) => sum + m.quantity, 0);
+  sumQuantities(movements.filter((m) => m.approvalStatus === "CONFIRMED").map((m) => m.quantity));
 
 export const pendingDecreaseOf = (movements: Array<{ quantity: number; approvalStatus: string }>) =>
-  movements.filter((m) => m.approvalStatus === "PENDING" && m.quantity < 0).reduce((sum, m) => sum - m.quantity, 0);
-
-// 小数の誤差を丸める(数量は小数3桁まで)
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
+  sumQuantities(movements.filter((m) => m.approvalStatus === "PENDING" && m.quantity < 0).map((m) => -m.quantity));
 
 export async function confirmHoldingMovement(
   repo: TemporaryHoldingsRepository,
@@ -30,7 +28,8 @@ export async function confirmHoldingMovement(
 
   const movements = await repo.findMovements(holding.id);
   const others = movements.filter((m) => m.id !== movementId);
-  const quantity = round3(confirmedQuantityOf(others) + movement.quantity);
+  // 小数の誤差を丸める(TSK-015: 数量は小数3桁まで)
+  const quantity = roundQuantity(confirmedQuantityOf(others) + movement.quantity);
   if (quantity < 0) {
     throw new BadRequestError(
       `確定すると一時保管[${holding.id}]の数量がマイナスになるため確定できません(今の数量 ${confirmedQuantityOf(others)})`,

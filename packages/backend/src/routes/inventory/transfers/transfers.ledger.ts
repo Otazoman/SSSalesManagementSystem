@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 
 /**
  * REQ-006: 倉庫間移動の状態と入庫済み数を、出庫・入庫の状態から計算し直す(移動の画面と、出庫・入庫の承認(アダプター)から使う)。
@@ -29,7 +30,7 @@ export async function recalculateTransfer(db: Db, transferId: string, now = new 
     if (shipmentStatus === "CANCELED") status = "CANCELED";
     else if (shipmentStatus !== "APPROVED") status = "SHIPPING_PENDING";
     else {
-      const totalReceived = items.reduce((sum: number, i: { id: string }) => sum + (received.get(i.id) ?? 0), 0);
+      const totalReceived = sumQuantities(items.map((i: { id: string }) => received.get(i.id) ?? 0));
       const allReceived = items.every(
         (i: { id: string; quantity: number }) => (received.get(i.id) ?? 0) + SETTLED >= i.quantity,
       );
@@ -67,7 +68,8 @@ export async function receivedByTransferItem(db: Db, transferItemIds: string[], 
     );
   for (const r of rows) {
     if (!r.transferItemId) continue;
-    totals.set(r.transferItemId, (totals.get(r.transferItemId) ?? 0) + Number(r.quantity));
+    // TSK-015: 合計は小数3桁に丸める
+    totals.set(r.transferItemId, roundQuantity((totals.get(r.transferItemId) ?? 0) + Number(r.quantity)));
   }
   return totals;
 }
@@ -98,7 +100,7 @@ export async function assertTransferReceiptLine(
     throw new BadRequestError(`倉庫間移動[${transfer.id}]の明細の品目[${item.itemId}]と入庫の品目が違います`);
   }
   const pending = (await receivedByTransferItem(db, [item.id], ["UNAPPROVED", "REMANDED"])).get(item.id) ?? 0;
-  const remaining = item.quantity - item.receivedQuantity - item.differenceQuantity - pending;
+  const remaining = roundQuantity(item.quantity - item.receivedQuantity - item.differenceQuantity - pending);
   if (line.quantity > remaining + SETTLED) {
     throw new BadRequestError(
       `入庫する数量(${line.quantity})が、倉庫間移動[${transfer.id}]の輸送中の残り(承認待ちの入庫を除く ${Math.max(remaining, 0)})を超えています`,
@@ -160,7 +162,7 @@ async function linkShipmentFromInstruction(db: Db, shipmentId: string): Promise<
     await db
       .update(schema.stockTransferItems)
       .set({
-        quantity: lines.reduce((sum: number, l: { shippedQuantity: number }) => sum + Number(l.shippedQuantity), 0),
+        quantity: sumQuantities(lines.map((l: { shippedQuantity: number }) => l.shippedQuantity)),
         sourceLocationId: lines[0].locationId,
         accountCode: lines[0].accountCode,
         lotNumber: lines[0].lotNumber,

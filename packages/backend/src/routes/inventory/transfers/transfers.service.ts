@@ -24,6 +24,7 @@ import {
 } from "./transfers.schema";
 import { receivedByTransferItem, recalculateTransfer } from "./transfers.ledger";
 import { requireWarehousePartner } from "../../../platform/partners/warehouse-partner";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 export const RESOURCE_KEY = "inventory_stock_transfers";
 
@@ -112,7 +113,7 @@ export class StockTransfersService {
         destinationWarehouseId: transfer.destinationWarehouseId,
         itemId: item.itemId,
         lotNumber: item.lotNumber,
-        quantity: item.quantity - item.receivedQuantity - item.differenceQuantity,
+        quantity: roundQuantity(item.quantity - item.receivedQuantity - item.differenceQuantity),
       }))
       .filter((r) => r.quantity > 1e-9);
   }
@@ -310,7 +311,7 @@ export class StockTransfersService {
     const operator = await resolveOperatorEmployeeNumber(c, db);
     const now = new Date();
     for (const item of detail.items) {
-      const difference = Math.max(item.quantity - item.receivedQuantity, 0);
+      const difference = Math.max(roundQuantity(item.quantity - item.receivedQuantity), 0);
       await db.update(schema.stockTransferItems).set({ differenceQuantity: difference }).where(eq(schema.stockTransferItems.id, item.id));
     }
     await db
@@ -320,7 +321,7 @@ export class StockTransfersService {
     c.executionCtx.waitUntil(
       logAuditEvent(c, "CLOSE_STOCK_TRANSFER_WITH_DIFFERENCE", RESOURCE_KEY, id, detail, {
         reason: input.reason,
-        differences: detail.items.map((i) => ({ itemId: i.itemId, difference: Math.max(i.quantity - i.receivedQuantity, 0) })),
+        differences: detail.items.map((i) => ({ itemId: i.itemId, difference: Math.max(roundQuantity(i.quantity - i.receivedQuantity), 0) })),
       }),
     );
     return { success: true, message: "差異で完了しました(届かなかった数量を差異として記録しました)" };

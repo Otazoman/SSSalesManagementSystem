@@ -6,6 +6,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 export type ReceiptItemForStock = {
   itemId: string;
@@ -222,8 +223,8 @@ export class StocksService {
           `出庫対象の在庫が見つかりません(品目:${item.itemId} ロケーション:${item.locationId})`,
         );
       }
-      const total = (required.get(stockRow.id) ?? 0) + item.shippedQuantity;
-      if (stockRow.quantity < total) {
+      const total = roundQuantity((required.get(stockRow.id) ?? 0) + item.shippedQuantity);
+      if (roundQuantity(stockRow.quantity) < total) {
         throw new ConflictError(
           `出庫数量が在庫残数を超えています、または他の処理と競合しました(品目:${item.itemId} ロケーション:${item.locationId})`,
         );
@@ -317,7 +318,7 @@ export class StocksService {
         `変更元の在庫が見つかりません(品目:${r.itemId} ロケーション:${r.locationId} 品質区分:${r.fromQualityStatus})`,
       );
     }
-    if (fromStock.quantity < r.quantity) {
+    if (roundQuantity(fromStock.quantity) < roundQuantity(r.quantity)) {
       throw new ConflictError(
         `変更元の在庫残数が不足しています、または他の処理と競合しました(品目:${r.itemId} ロケーション:${r.locationId})`,
       );
@@ -378,7 +379,7 @@ export class StocksService {
         `廃棄対象の在庫が見つかりません(品目:${d.itemId} ロケーション:${d.locationId})`,
       );
     }
-    if (stock.quantity < d.quantity) {
+    if (roundQuantity(stock.quantity) < roundQuantity(d.quantity)) {
       throw new ConflictError(
         `廃棄数量が在庫残数を超えています、または他の処理と競合しました(品目:${d.itemId} ロケーション:${d.locationId})`,
       );
@@ -425,7 +426,7 @@ export class StocksService {
           `返品対象の在庫が見つかりません(品目:${r.itemId} ロケーション:${r.locationId})`,
         );
       }
-      if (stock.quantity < r.quantity) {
+      if (roundQuantity(stock.quantity) < roundQuantity(r.quantity)) {
         throw new ConflictError(
           `返品数量が在庫残数を超えています、または他の処理と競合しました(品目:${r.itemId} ロケーション:${r.locationId})`,
         );
