@@ -6,7 +6,7 @@ import {
   DepartmentCsvRow,
 } from "./departments.repository";
 import { getActiveDepartmentById } from "../../../utils/department";
-import { writeAuditLog } from "../../../utils/logger";
+import { writeAuditLogs } from "../../../utils/logger";
 import { checkAuditLogEnabled } from "../../../utils/auditcheck";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { Env } from "../../../types/env";
@@ -20,6 +20,7 @@ import { BadRequestError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "admin_departments";
 
@@ -380,6 +381,9 @@ export class DepartmentsService {
     const parsedRows = [];
     const initialDepts: DepartmentRecord[] = await this.repo.findAll();
 
+    // TSK-016: 書き込みは記録だけして、段階ごとに1回の batch で書き込む(D1 を使う回数を行数によらず一定にする)。
+    // 親の部門は、1段階目(部門の登録・更新)を書き込んだ後の内容で探すため、1段階目と2段階目(親の設定)は別々の batch にする
+    const firstTx = recordWritesForBatch(this.repo);
     for (const columns of dataRows) {
       const [id, name, parentDepartmentId, memo, validFrom, validTo] = columns;
       if (!id || !name) continue;
@@ -402,7 +406,7 @@ export class DepartmentsService {
 
       if (existingExactPeriodDept) {
         finalSurrogateId = existingExactPeriodDept.surrogateId;
-        await this.repo.updateDepartment(finalSurrogateId, {
+        await firstTx.repo.updateDepartment(finalSurrogateId, {
           name: cleanName,
           memo: cleanMemo,
           validTo: csvToDate,
@@ -411,7 +415,7 @@ export class DepartmentsService {
         });
       } else {
         finalSurrogateId = String(crypto.randomUUID());
-        await this.repo.insertDepartment({
+        await firstTx.repo.insertDepartment({
           surrogateId: finalSurrogateId,
           id: cleanId,
           name: cleanName,
@@ -435,9 +439,13 @@ export class DepartmentsService {
       });
     }
 
+    await firstTx.commit();
+
     const allLatestDepts: DepartmentRecord[] = await this.repo.findAll();
     let successCount = 0;
     const isAuditEnabled = await checkAuditLogEnabled(c.env.COMPANY_SETTINGS);
+    const secondTx = recordWritesForBatch(this.repo);
+    const auditEntries: Parameters<typeof writeAuditLogs>[1][number][] = [];
 
     for (const row of parsedRows) {
       let parentSurrogateId: string | null = null;
@@ -459,7 +467,7 @@ export class DepartmentsService {
         parentSurrogateId = matchedParent ? matchedParent.surrogateId : null;
       }
 
-      await this.repo.updateDepartment(row.surrogateId, {
+      await secondTx.repo.updateDepartment(row.surrogateId, {
         parentDepartmentSurrogateId: parentSurrogateId,
         updatedBy: opId,
         updatedAt: now,
@@ -469,17 +477,17 @@ export class DepartmentsService {
         (d: DepartmentRecord) => d.surrogateId === row.surrogateId,
       );
 
-      await writeAuditLog(
-        c,
-        "BULK_IMPORT_DEPARTMENT",
-        RESOURCE_KEY,
-        row.surrogateId,
-        null,
-        currentFinal,
-        isAuditEnabled,
-      );
+      auditEntries.push({
+        action: "BULK_IMPORT_DEPARTMENT",
+        tableName: RESOURCE_KEY,
+        recordId: row.surrogateId,
+        oldValues: null,
+        newValues: currentFinal,
+      });
       successCount++;
     }
+    await secondTx.commit();
+    await writeAuditLogs(c, auditEntries, isAuditEnabled);
 
     return {
       success: true,

@@ -128,9 +128,10 @@ export class LocationsRepository {
       now: Date;
     }>,
   ): Promise<number> {
-    let count = 0;
+    // TSK-016: 1行ずつではなく、全行を1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const statements = [];
     for (const item of records) {
-      await this.db
+      statements.push(this.db
         .insert(schema.locations)
         .values({
           id: item.id,
@@ -153,9 +154,9 @@ export class LocationsRepository {
             updatedBy: item.opId,
             updatedAt: item.now,
           },
-        });
-      count++;
+        }));
     }
-    return count;
+    if (statements.length > 0) await this.db.batch(statements as [(typeof statements)[number], ...typeof statements]);
+    return statements.length;
   }
 }

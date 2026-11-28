@@ -13,6 +13,7 @@ import { BadRequestError, NotFoundError } from "../../../platform/http/http-erro
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "admin_tax_categories";
 
@@ -107,7 +108,10 @@ export class TaxCategoriesService {
     });
     if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
 
-    for (const input of inputs) await this.repo.upsertTaxCategory(input);
+    // TSK-016: 1行ずつではなく、全行を1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const tx = recordWritesForBatch(this.repo);
+    for (const input of inputs) await tx.repo.upsertTaxCategory(input);
+    await tx.commit();
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "IMPORT_TAX_CATEGORIES_CSV", RESOURCE_KEY, "CSV", null, { count: inputs.length }),

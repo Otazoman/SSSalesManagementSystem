@@ -21,6 +21,7 @@ import {
   type PartnerContactDocumentType,
 } from "../../../constants/contact-document-types";
 import { csvField } from "../../../platform/csv/csv-writer";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "master_contacts";
 
@@ -255,6 +256,8 @@ export class PartnerContactsService {
     let skipCount = 0;
     const skipDetails: string[] = [];
 
+    // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const tx = recordWritesForBatch(this.repo);
     for (const [rowIndex, cols] of allRows.slice(1).entries()) {
       const [
         id,
@@ -276,8 +279,8 @@ export class PartnerContactsService {
       if (!partnerInfo) continue;
 
       if (partnerInfo.status === "suspended") {
-        const isExisting = await this.repo.findById(id);
-        if (!isExisting) {
+        // TSK-016: 既存かどうかは、最初にまとめて読んだ担当者の番号で見る(行ごとに読まない)
+        if (!existingIds.has(id)) {
           skipCount++;
           if (skipDetails.length < 3)
             skipDetails.push(`${id}(${partnerInfo.name})`);
@@ -285,7 +288,7 @@ export class PartnerContactsService {
         }
       }
 
-      await this.repo.upsertBulkItem(
+      await tx.repo.upsertBulkItem(
         {
           id,
           partnerId,
@@ -310,6 +313,7 @@ export class PartnerContactsService {
       );
       successCount++;
     }
+    await tx.commit();
 
     this.c.executionCtx.waitUntil(
       logAuditEvent(

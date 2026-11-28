@@ -423,6 +423,24 @@ export class UserService {
     let successCount = 0;
     const clearedUserIds = new Set<string>();
 
+    // TSK-016: 既存のユーザーと部門は、行ごとではなく最初にまとめて読む。書き込みはファイル全体を1回の batch で書き込む
+    // (D1 を使う回数を行数によらず一定にする。BUG-049 の、役割を消した後に失敗して権限が無くなることがない点も変わらない)。
+    // 同じ社員が複数の行にある(兼務)時は、前の行で登録・更新したユーザーを後の行で使う(以前は DB から読み直していた)
+    const importRows = allRows
+      .slice(1)
+      .filter(([employeeNumber, name, email]) => employeeNumber && email && name && employeeNumber !== "admin");
+    const knownUserByEmployeeNumber = new Map<string, { id: string }>(
+      (await this.repo.findByEmployeeNumbers(importRows.map((columns) => columns[0]))).map((user) => [
+        user.employeeNumber,
+        { id: user.id },
+      ]),
+    );
+    const activeDeptSurrogateIds = await this.repo.findActiveDepartmentSurrogateIds(
+      importRows.filter((columns) => columns[4] && columns[4] !== "admin" && columns[3]).map((columns) => columns[3]),
+      now,
+    );
+    const tx = recordWritesForBatch(this.repo);
+
     for (const columns of allRows.slice(1)) {
       const [
         employeeNumber,
@@ -439,9 +457,6 @@ export class UserService {
       if (!employeeNumber || !email || !name || employeeNumber === "admin")
         continue;
 
-      // BUG-049: 1行ごとに、ユーザーの登録・更新と役割(権限)の削除・登録を1回の batch で書き込む
-      // (役割を消した後に失敗して、権限が無くなることがないように)。同じ社員が複数の行にあるため、ファイル全体ではまとめない
-      const tx = recordWritesForBatch(this.repo);
       const uid = await tx.repo.upsertUserForBulk(
         employeeNumber,
         email,
@@ -456,18 +471,21 @@ export class UserService {
               ...(hasOtpColumn ? { loginOtpEnabled: parseLoginOtp(loginOtpRaw, 0) } : {}),
             }
           : undefined,
+        knownUserByEmployeeNumber.get(employeeNumber) ?? null,
       );
+      knownUserByEmployeeNumber.set(employeeNumber, { id: uid });
 
       if (roleId) {
         await tx.repo.insertUserRelations(
           uid,
           [{ roleId, departmentId }],
           now,
+          activeDeptSurrogateIds,
         );
       }
-      await tx.commit();
       successCount++;
     }
+    await tx.commit();
 
     await logAuditEvent(c, "BULK_REGISTER_USERS", RESOURCE_KEY, "BATCH_PROCESS", null, {
       successCount,

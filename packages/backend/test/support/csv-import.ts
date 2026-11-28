@@ -79,8 +79,11 @@ function getApp() {
   return app;
 }
 
-/** CSV本文を、指定URLの取込APIへ送る(ステータスと応答を返す。失敗しても例外にしない) */
-export async function postCsv(url: string, csv: string, asJson: boolean) {
+/**
+ * CSV本文を、指定URLの取込APIへ送る(ステータスと応答を返す。失敗しても例外にしない)。
+ * requestEnv: D1 を使う回数を数える時など、別の env で送る時に渡す(test/support/query-counter.ts)
+ */
+export async function postCsv(url: string, csv: string, asJson: boolean, requestEnv: unknown = env) {
   const ctx = createExecutionContext();
   let init: RequestInit;
   if (asJson) {
@@ -93,7 +96,7 @@ export async function postCsv(url: string, csv: string, asJson: boolean) {
   // TSK-008: 書き込みの API は画面の権限を確かめるため、業務の画面の権限を持つユーザーとして送る
   await grantScreenPermissionsToRole("general_user", BUSINESS_SCREEN_RESOURCES);
   init.headers = { ...(init.headers as Record<string, string> | undefined), Cookie: await sessionCookieOf("csv-import-test") };
-  const res = await getApp().request(url, init, env, ctx);
+  const res = await getApp().request(url, init, requestEnv, ctx);
   await waitOnExecutionContext(ctx);
   const text = await res.text();
   let body: unknown = text;

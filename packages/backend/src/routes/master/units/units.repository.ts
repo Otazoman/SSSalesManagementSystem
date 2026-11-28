@@ -8,6 +8,7 @@ import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fall
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソート(追加要望D)のパイロット実装。許可する列のみをここで宣言する
 const UNITS_SORT_COLUMNS = {
@@ -131,10 +132,10 @@ export class UnitsRepository {
 
   async findExistingCodes(codes: string[]) {
     if (codes.length === 0) return new Set<string>();
-    const existingRows = await this.db
-      .select({ code: schema.units.code })
-      .from(schema.units)
-      .where(inArray(schema.units.code, codes));
+    // TSK-016: IN 句は80件ずつ(D1 は1つの文で使える値が100個まで)
+    const existingRows = await fetchInChunks(codes, (chunk) =>
+      this.db.select({ code: schema.units.code }).from(schema.units).where(inArray(schema.units.code, chunk)),
+    );
     return new Set(existingRows.map((r) => r.code));
   }
 

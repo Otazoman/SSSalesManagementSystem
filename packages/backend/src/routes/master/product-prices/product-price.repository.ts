@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, sql, asc, lte, count } from "drizzle-orm";
+import { eq, and, sql, asc, lte, count, inArray } from "drizzle-orm";
 import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
@@ -9,6 +9,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PRODUCT_PRICES_SORT_COLUMNS = {
@@ -60,6 +61,20 @@ export class ProductPriceRepository {
       .where(eq(schema.itemPrices.id, id))
       .limit(1);
     return res[0] || null;
+  }
+
+  // TSK-016: CSV の取込で、品目をまとめて読む(IN 句は80件ずつ)
+  async findItemsByIds(itemIds: string[]) {
+    return fetchInChunks(itemIds, (chunk) =>
+      this.db.select().from(schema.items).where(inArray(schema.items.id, chunk)),
+    );
+  }
+
+  // TSK-016: CSV の取込で、品目の単価をまとめて読む(findMatchingPrice の代わりに、読んだ中から探す)
+  async findPricesByItemIds(itemIds: string[]) {
+    return fetchInChunks(itemIds, (chunk) =>
+      this.db.select().from(schema.itemPrices).where(inArray(schema.itemPrices.itemId, chunk)),
+    );
   }
 
   async findMatchingPrice(

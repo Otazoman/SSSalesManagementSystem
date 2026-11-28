@@ -14,6 +14,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { determineUnitInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "master_units";
 
@@ -203,9 +204,11 @@ export class UnitsService {
     const initialStatus = await determineUnitInitialStatus(c.env.COMPANY_SETTINGS);
     let successCount = 0;
 
+    // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const tx = recordWritesForBatch(this.repo);
     for (const row of parsedRows) {
       const isExisting = existingCodeSet.has(row.code);
-      await this.repo.upsertUnitFromCsv(
+      await tx.repo.upsertUnitFromCsv(
         { code: row.code, name: row.name, status: row.status ?? (isExisting ? null : initialStatus) },
         isExisting,
         operatorId,
@@ -213,6 +216,7 @@ export class UnitsService {
       );
       successCount++;
     }
+    await tx.commit();
 
     try {
       c.executionCtx.waitUntil(

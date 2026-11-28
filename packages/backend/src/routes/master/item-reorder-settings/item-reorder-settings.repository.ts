@@ -1,11 +1,12 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count } from "drizzle-orm";
+import { eq, and, count, inArray } from "drizzle-orm";
 import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { ItemReorderSettingPayload } from "./item-reorder-settings.schema";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const ITEM_REORDER_SETTINGS_SORT_COLUMNS = {
@@ -70,6 +71,13 @@ export class ItemReorderSettingsRepository {
       .where(eq(schema.itemReorderSettings.id, id))
       .limit(1);
     return res[0] || null;
+  }
+
+  // TSK-016: CSV の取込で、品目の設定をまとめて読む(findByItemAndWarehouse の代わりに、読んだ中から探す。IN 句は80件ずつ)
+  async findByItemIds(itemIds: string[]) {
+    return fetchInChunks(itemIds, (chunk) =>
+      this.db.select().from(schema.itemReorderSettings).where(inArray(schema.itemReorderSettings.itemId, chunk)),
+    );
   }
 
   async findByItemAndWarehouse(itemId: string, warehouseId: string) {
