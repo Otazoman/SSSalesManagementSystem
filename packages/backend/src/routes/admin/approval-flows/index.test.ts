@@ -3,6 +3,7 @@ import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { approvalFlowsRouter } from "./index";
+import { queryCountingEnv } from "../../../../test/support/query-counter";
 
 /**
  * 2-2(エラー処理統一)前の現状挙動を固定するキャラクタリゼーションテスト。
@@ -390,5 +391,69 @@ describe("GET /preview-route", () => {
     expect(body.matched).toBe(true);
     expect(body.flowName).toBe("汎用フロー");
     expect(body.matchReason).toContain("対象外");
+  });
+});
+
+describe("TSK-016: CSV の取込で D1 を使う回数", () => {
+  const HEADER =
+    "name,requestType,minAmount,maxAmount,isActive,matchField,matchValue,approverRoleId,targetDepartmentId,stepName,stepMemo";
+  // 1つのフローに2つのステップ(2つ目は部門の指定あり)
+  const csvOf = (flowCount: number) =>
+    [
+      HEADER,
+      ...Array.from({ length: flowCount }, (_, i) => [
+        `フロー${i + 1},master_partners,0,100000,1,,,manager,,ステップ1,`,
+        `フロー${i + 1},master_partners,0,100000,1,,,manager,D-SALES,ステップ2,`,
+      ]).flat(),
+    ].join("\n");
+
+  async function bulkCounted(csv: string) {
+    const counter = queryCountingEnv();
+    const formData = new FormData();
+    formData.set("file", new File([csv], "flows.csv", { type: "text/csv" }));
+    const res = await approvalFlowsRouter.request("/bulk-register", { method: "POST", body: formData }, counter.env);
+    return { status: res.status, count: counter.count };
+  }
+
+  beforeEach(async () => {
+    await db.delete(schema.departments);
+    const now = new Date();
+    await db.insert(schema.departments).values({
+      surrogateId: "dept-sales-1",
+      id: "D-SALES",
+      name: "営業部",
+      validFrom: now,
+      createdBy: "system",
+      createdAt: now,
+      updatedBy: "system",
+      updatedAt: now,
+    });
+  });
+
+  it("行数を増やしても回数は変わらない(新規の登録も、既存の更新も)", async () => {
+    const small = await bulkCounted(csvOf(2));
+    await db.delete(schema.approvalFlowSteps);
+    await db.delete(schema.approvalFlows);
+    const large = await bulkCounted(csvOf(40));
+    expect(small.status).toBe(200);
+    expect(large.status).toBe(200);
+    expect(large.count).toBe(small.count);
+    expect(large.count).toBeLessThanOrEqual(10);
+
+    const update = await bulkCounted(csvOf(40));
+    expect(update.status).toBe(200);
+    expect(update.count).toBe(large.count);
+    expect((await db.select().from(schema.approvalFlows)).length).toBe(40);
+  });
+
+  it("既存のフローは更新し、部門を指定したステップには有効な部門を結び付ける", async () => {
+    await bulkCounted(csvOf(1));
+    const [flow] = await db.select().from(schema.approvalFlows);
+    await bulkCounted(csvOf(1).replace(/100000/g, "200000"));
+    const flows = await db.select().from(schema.approvalFlows);
+    expect(flows).toHaveLength(1);
+    expect(flows[0]).toMatchObject({ id: flow.id, maxAmount: 200000 });
+    const steps = (await db.select().from(schema.approvalFlowSteps)).sort((a, b) => a.stepOrder - b.stepOrder);
+    expect(steps.map((s) => s.targetDepartmentSurrogateId)).toEqual([null, "dept-sales-1"]);
   });
 });

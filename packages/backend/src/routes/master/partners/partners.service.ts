@@ -24,7 +24,9 @@ import { csvField } from "../../../platform/csv/csv-writer";
 import { assertNotWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { createDb } from "../../../platform/db/create-db";
 import * as schema from "../../../db/schema";
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "master_partners";
 
@@ -318,16 +320,28 @@ export class PartnersService {
         throw new BadRequestError(`${cols[0]}: 法人番号は13桁の数字で指定してください`);
       }
     }
-    // REQ-006: 倉庫コードと同じ番号の新しい取引先は登録しない(倉庫の取引先の番号のため)
+    // TSK-016: 既存の取引先と倉庫は、行ごとではなく最初にまとめて読む(D1 を使う回数を行数によらず一定にする)
+    const csvIds = allRows.slice(1).map((cols) => cols[0]).filter((id): id is string => !!id);
+    const existingById = new Map((await this.repo.findByIds(csvIds)).map((p) => [p.id, p]));
     const db = createDb(this.c.env.DB);
+    const newIds = csvIds.filter((id) => !existingById.has(id));
+    const warehouseIds = new Set(
+      (
+        await fetchInChunks(newIds, (chunk) =>
+          db.select({ id: schema.warehouses.id }).from(schema.warehouses).where(inArray(schema.warehouses.id, chunk)),
+        )
+      ).map((w) => w.id),
+    );
+
+    // REQ-006: 倉庫コードと同じ番号の新しい取引先は登録しない(倉庫の取引先の番号のため)
     for (const cols of allRows.slice(1)) {
       if (cols.length <= 1 || !cols[0] || !cols[1] || cols[2]?.trim() === "WAREHOUSE") continue;
-      const existing = await this.repo.findById(cols[0]);
-      if (existing) continue;
-      const [warehouse] = await db.select({ id: schema.warehouses.id }).from(schema.warehouses).where(eq(schema.warehouses.id, cols[0])).limit(1);
-      if (warehouse) throw new BadRequestError(`${cols[0]}: 倉庫コードと同じ番号のため、取引先として登録できません`);
+      if (existingById.has(cols[0])) continue;
+      if (warehouseIds.has(cols[0])) throw new BadRequestError(`${cols[0]}: 倉庫コードと同じ番号のため、取引先として登録できません`);
     }
 
+    // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(途中で失敗した時に半端に残らない)
+    const tx = recordWritesForBatch(this.repo);
     for (const cols of allRows.slice(1)) {
       const [
         id,
@@ -350,7 +364,7 @@ export class PartnersService {
 
       if (!id || !name) continue;
       // REQ-006: 倉庫の取引先(CSV に出力された行も)は取り込まない(倉庫マスタに合わせて自動で作るため)
-      if (type?.trim() === "WAREHOUSE" || (await this.repo.findById(id))?.type === "WAREHOUSE") continue;
+      if (type?.trim() === "WAREHOUSE" || existingById.get(id)?.type === "WAREHOUSE") continue;
 
       // 追加要望L-4-a: 番号列(末尾2列)がある新形式CSVのみ反映する(検証は上の事前ループで実施済み)。
       // 旧形式CSVでは既存の番号を変更しない
@@ -361,7 +375,7 @@ export class PartnersService {
       const safeStatus =
         status && status.trim() !== "" ? status.trim() : "active";
 
-      await this.repo.upsertBulkItem(
+      await tx.repo.upsertBulkItem(
         {
           id,
           name,
@@ -389,6 +403,7 @@ export class PartnersService {
       );
       successCount++;
     }
+    await tx.commit();
 
     this.c.executionCtx.waitUntil(
       logAuditEvent(this.c, "BULK_IMPORT_PARTNERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
