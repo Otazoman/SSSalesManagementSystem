@@ -11,6 +11,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 const BILLING_HEADERS_SORT_COLUMNS = {
   id: schema.billingHeaders.id,
@@ -246,6 +247,13 @@ export class BillingRepository {
       .select()
       .from(schema.paymentReceipts)
       .where(eq(schema.paymentReceipts.billingHeaderId, billingHeaderId));
+  }
+
+  // TSK-016: CSV の取込で、請求の入金をまとめて読む(IN 句は80件ずつ)
+  async findPaymentReceiptsByHeaderIds(billingHeaderIds: string[]) {
+    return fetchInChunks(billingHeaderIds, (chunk) =>
+      this.db.select().from(schema.paymentReceipts).where(inArray(schema.paymentReceipts.billingHeaderId, chunk)),
+    );
   }
 
   async insertPaymentReceipt(data: typeof schema.paymentReceipts.$inferInsert) {

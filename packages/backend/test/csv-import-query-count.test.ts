@@ -33,6 +33,7 @@ const COUNT_CONSTANT_FILES = [
   "item_reorder_settings_import_sample.csv",
   "approval_flows_import_sample.csv",
   "sales_deals_import_sample.csv",
+  "billing_import_sample.csv",
 ];
 
 const now = new Date("2026-09-01T00:00:00Z");
@@ -116,5 +117,72 @@ describe("TSK-016: 同じキーの行が CSV に2回ある時は、後の行で�
     expect(status).toBe(200);
     const rows = (await db.select().from(schema.itemReorderSettings)).filter((s) => s.itemId === "ITEM-2002" && s.warehouseId === "WH-001");
     expect(rows.map((s) => [s.reorderPoint, s.safetyStock])).toEqual([[8, 2]]);
+  });
+});
+
+// サンプルが1〜2行しか無い請求・支払と、取り込み直すと重複で断られる入金・支払の消込は、行を作って確かめる
+describe("TSK-016: 請求・支払と、入金・支払の消込の取込で D1 を使う回数は、件数によらず一定", () => {
+  const db = drizzle(env.DB, { schema });
+  const BILLING_HEADER = lines("billing_import_sample.csv")[0];
+  const PAYMENT_HEADER = lines("purchase_payments_import_sample.csv")[0];
+  const billingRow = (id: string, total: number) =>
+    `"${id}","テスト請求","CUST-0001","2026-09-30","PER_TRANSACTION","","","ISSUED","${total}","0","0","UNRECONCILED","","","",""`;
+  const paymentRow = (id: string, total: number) =>
+    `"${id}","テスト支払","SUPP-0001","2026-09-30","PER_TRANSACTION","","","ISSUED","${total}","0","0","UNRECONCILED","","","",""`;
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+
+  async function counted(file: string, csvLines: string[]) {
+    const counter = queryCountingEnv();
+    const { status, body } = await postCsv(IMPORT_ENDPOINTS[file].url, csvLines.join("\n"), false, counter.env);
+    expect(status, JSON.stringify(body)).toBe(200);
+    return counter.count;
+  }
+
+  it("請求: 2件でも20件でも同じ回数", async () => {
+    const small = await counted("billing_import_sample.csv", [BILLING_HEADER, ...range(2).map((i) => billingRow(`BL-T-A${i}`, 1000))]);
+    const large = await counted("billing_import_sample.csv", [BILLING_HEADER, ...range(20).map((i) => billingRow(`BL-T-B${i}`, 1000))]);
+    expect(large).toBe(small);
+    expect(large).toBeLessThanOrEqual(MAX_QUERIES);
+  });
+
+  it("支払: 2件でも20件でも同じ回数", async () => {
+    const small = await counted("purchase_payments_import_sample.csv", [PAYMENT_HEADER, ...range(2).map((i) => paymentRow(`PAY-T-A${i}`, 1000))]);
+    const large = await counted("purchase_payments_import_sample.csv", [PAYMENT_HEADER, ...range(20).map((i) => paymentRow(`PAY-T-B${i}`, 1000))]);
+    expect(large).toBe(small);
+    expect(large).toBeLessThanOrEqual(MAX_QUERIES);
+  });
+
+  it("入金消込: 2件でも20件でも同じ回数で、請求の消込額・消込状況を更新する", async () => {
+    await counted("billing_import_sample.csv", [BILLING_HEADER, billingRow("BL-T-R1", 100000), billingRow("BL-T-R2", 100000)]);
+    const RECEIPT_HEADER = lines("billing_payment_receipts_import_sample.csv")[0];
+    const receipt = (headerId: string, i: number, amount: number) => `"${headerId}","2026-10-01","${amount}","BANK_TRANSFER","入金${i}"`;
+    const small = await counted("billing_payment_receipts_import_sample.csv", [RECEIPT_HEADER, ...range(2).map((i) => receipt("BL-T-R1", i, 1000))]);
+    const large = await counted("billing_payment_receipts_import_sample.csv", [
+      RECEIPT_HEADER,
+      ...range(18).map((i) => receipt("BL-T-R1", i + 100, 1000)),
+      receipt("BL-T-R2", 1, 100000),
+    ]);
+    expect(large).toBe(small);
+    expect(large).toBeLessThanOrEqual(MAX_QUERIES);
+    const headers = Object.fromEntries((await db.select().from(schema.billingHeaders)).map((h) => [h.id, h]));
+    expect([headers["BL-T-R1"].reconciledAmount, headers["BL-T-R1"].reconciliationStatus]).toEqual([20000, "PARTIALLY_RECONCILED"]);
+    expect([headers["BL-T-R2"].reconciledAmount, headers["BL-T-R2"].reconciliationStatus]).toEqual([100000, "RECONCILED"]);
+  });
+
+  it("支払消込: 2件でも20件でも同じ回数で、支払の消込額・消込状況を更新する", async () => {
+    await counted("purchase_payments_import_sample.csv", [PAYMENT_HEADER, paymentRow("PAY-T-R1", 100000), paymentRow("PAY-T-R2", 100000)]);
+    const DISBURSEMENT_HEADER = lines("purchase_payment_disbursements_import_sample.csv")[0];
+    const disbursement = (headerId: string, i: number, amount: number) => `"${headerId}","2026-10-01","${amount}","BANK_TRANSFER","支払${i}"`;
+    const small = await counted("purchase_payment_disbursements_import_sample.csv", [DISBURSEMENT_HEADER, ...range(2).map((i) => disbursement("PAY-T-R1", i, 1000))]);
+    const large = await counted("purchase_payment_disbursements_import_sample.csv", [
+      DISBURSEMENT_HEADER,
+      ...range(18).map((i) => disbursement("PAY-T-R1", i + 100, 1000)),
+      disbursement("PAY-T-R2", 1, 100000),
+    ]);
+    expect(large).toBe(small);
+    expect(large).toBeLessThanOrEqual(MAX_QUERIES);
+    const headers = Object.fromEntries((await db.select().from(schema.paymentHeaders)).map((h) => [h.id, h]));
+    expect([headers["PAY-T-R1"].reconciledAmount, headers["PAY-T-R1"].reconciliationStatus]).toEqual([20000, "PARTIALLY_RECONCILED"]);
+    expect([headers["PAY-T-R2"].reconciledAmount, headers["PAY-T-R2"].reconciliationStatus]).toEqual([100000, "RECONCILED"]);
   });
 });

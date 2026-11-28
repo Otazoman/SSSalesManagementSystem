@@ -11,6 +11,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 const PAYMENT_HEADERS_SORT_COLUMNS = {
   id: schema.paymentHeaders.id,
@@ -276,6 +277,13 @@ export class PaymentRepository {
       .select()
       .from(schema.paymentDisbursements)
       .where(eq(schema.paymentDisbursements.paymentHeaderId, paymentHeaderId));
+  }
+
+  // TSK-016: CSV の取込で、支払の支払消込をまとめて読む(IN 句は80件ずつ)
+  async findDisbursementsByHeaderIds(paymentHeaderIds: string[]) {
+    return fetchInChunks(paymentHeaderIds, (chunk) =>
+      this.db.select().from(schema.paymentDisbursements).where(inArray(schema.paymentDisbursements.paymentHeaderId, chunk)),
+    );
   }
 
   async insertDisbursement(data: typeof schema.paymentDisbursements.$inferInsert) {

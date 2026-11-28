@@ -7,6 +7,8 @@ import { assertReconRowsAreNew, parseReconCells, reconKey, type ReconLimit, type
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // Item8 Phase4: quote-csv.service.tsと同じ方針。billing_headers+billing_items(1行1明細の
 // フラット形式)、および payment_receipts(手動消込結果の一括登録用)の別CSVを担当する
@@ -108,6 +110,8 @@ export class BillingCsvService {
     const clearedHeaderIds = new Set<string>();
     const headerSortOrders = new Map<string, number>();
 
+    // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const tx = recordWritesForBatch(this.repo);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
@@ -122,7 +126,7 @@ export class BillingCsvService {
       };
 
       if (!clearedHeaderIds.has(id)) {
-        await this.repo.deleteItemsByHeaderId(id);
+        await tx.repo.deleteItemsByHeaderId(id);
         clearedHeaderIds.add(id);
         headerSortOrders.set(id, 0);
 
@@ -133,7 +137,7 @@ export class BillingCsvService {
         const rawTax = getCellVal(idxTaxAmount);
         const rawReconciled = getCellVal(idxReconciledAmount);
 
-        await this.repo.upsertHeaderFromCsv({
+        await tx.repo.upsertHeaderFromCsv({
           id,
           title: getCellVal(idxTitle),
           partnerId,
@@ -158,7 +162,7 @@ export class BillingCsvService {
       const salesInvoiceId = getCellVal(idxSalesInvoiceId);
       if (salesInvoiceId) {
         const currentSortOrder = headerSortOrders.get(id) || 0;
-        await this.repo.insertItem({
+        await tx.repo.insertItem({
           id: crypto.randomUUID(),
           billingHeaderId: id,
           salesInvoiceId,
@@ -170,6 +174,7 @@ export class BillingCsvService {
       }
       count++;
     }
+    await tx.commit();
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "BULK_IMPORT_BILLING_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
@@ -270,15 +275,25 @@ export class BillingCsvService {
       if (row) rows.push(row);
     });
 
+    // TSK-016: 請求と既存の入金は、請求ごとではなく最初にまとめて読む(D1 を使う回数を件数によらず一定にする)
+    const csvHeaderIds = [...new Set(rows.map((r) => r.headerId))];
+    const headerById = new Map((await fetchInChunks(csvHeaderIds, (chunk) => this.repo.findHeadersByIds(chunk))).map((h) => [h.id, h]));
+    const receiptsByHeaderId = new Map<string, Awaited<ReturnType<BillingRepository["findPaymentReceiptsByHeaderIds"]>>>();
+    for (const receipt of await this.repo.findPaymentReceiptsByHeaderIds(csvHeaderIds)) {
+      const list = receiptsByHeaderId.get(receipt.billingHeaderId) ?? [];
+      list.push(receipt);
+      receiptsByHeaderId.set(receipt.billingHeaderId, list);
+    }
+
     const existingHeaderIds = new Set<string>();
     const existingKeys = new Set<string>();
     const limits = new Map<string, ReconLimit>();
-    for (const id of new Set(rows.map((r) => r.headerId))) {
-      const header = await this.repo.findHeaderById(id);
+    for (const id of csvHeaderIds) {
+      const header = headerById.get(id);
       if (!header) continue;
       existingHeaderIds.add(id);
       // REQ-018: 差し戻された行は数えない(消込額・重複の確認とも)
-      const existing = (await this.repo.findPaymentReceiptsByHeaderId(id)).filter((r) => r.approvalStatus !== "REMANDED");
+      const existing = (receiptsByHeaderId.get(id) ?? []).filter((r) => r.approvalStatus !== "REMANDED");
       limits.set(id, {
         totalAmount: header.totalAmount,
         reconciledAmount: existing.reduce((sum, r) => sum + r.amount, 0),
@@ -294,8 +309,12 @@ export class BillingCsvService {
 
     let count = 0;
     const affectedHeaderIds = new Set<string>();
+    // TSK-016: 書き込み(入金の登録と請求の消込額の更新)は記録だけして、最後に1回の batch で書き込む
+    const tx = recordWritesForBatch(this.repo);
+    const importedAmountByHeaderId = new Map<string, number>();
     for (const row of rows) {
-      await this.repo.insertPaymentReceipt({
+      importedAmountByHeaderId.set(row.headerId, (importedAmountByHeaderId.get(row.headerId) ?? 0) + row.amount);
+      await tx.repo.insertPaymentReceipt({
         id: crypto.randomUUID(),
         billingHeaderId: row.headerId,
         receivedDate: row.date,
@@ -310,22 +329,28 @@ export class BillingCsvService {
     }
 
     for (const billingHeaderId of affectedHeaderIds) {
-      const header = await this.repo.findHeaderById(billingHeaderId);
+      const header = headerById.get(billingHeaderId);
       if (!header) continue;
-      const reconciledAmount = await this.repo.sumReconciledAmount(billingHeaderId);
+      // 消込額は承認済みの入金の合計(sumReconciledAmount と同じ)。取り込んだ入金は承認済みで登録される(承認機能が OFF の時だけ取り込める)
+      const reconciledAmount =
+        (receiptsByHeaderId.get(billingHeaderId) ?? [])
+          .filter((r) => r.approvalStatus === "APPROVED")
+          .reduce((sum, r) => sum + r.amount, 0) + (importedAmountByHeaderId.get(billingHeaderId) ?? 0);
       const reconciliationStatus =
         reconciledAmount >= header.totalAmount
           ? "RECONCILED"
           : reconciledAmount > 0
             ? "PARTIALLY_RECONCILED"
             : "UNRECONCILED";
-      await this.repo.updateHeader(billingHeaderId, {
+      await tx.repo.updateHeader(billingHeaderId, {
         reconciledAmount,
         reconciliationStatus,
         updatedBy: opId,
         updatedAt: new Date(),
       });
     }
+
+    await tx.commit();
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "BULK_IMPORT_PAYMENT_RECEIPTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
