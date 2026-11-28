@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // Item8: quote.schema.tsと同じヘルパー方針
 const optionalString = v.optional(v.nullable(v.string()));
@@ -40,13 +41,16 @@ export const SalesInvoiceItemSchema = v.looseObject({
   itemId: v.string(),
   itemName: optionalString,
   sourceOrderItemId: optionalString,
-  quantity: v.union([
-    v.number(),
-    v.pipe(
-      v.string(),
-      v.transform((val) => Number(val) || 0),
-    ),
-  ]),
+  quantity: v.pipe(
+    v.union([
+      v.number(),
+      v.pipe(
+        v.string(),
+        v.transform((val) => Number(val) || 0),
+      ),
+    ]),
+    quantityDecimals(),
+  ),
   unitPrice: v.union([
     v.number(),
     v.pipe(

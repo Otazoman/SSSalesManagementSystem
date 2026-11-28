@@ -14,6 +14,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineProductPriceInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
+import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 
 const RESOURCE_KEY = "master_prices";
 
@@ -282,6 +283,8 @@ export class ProductPriceService {
 
     const text = await file.text();
     const allRows = parseCsv(text);
+    // TSK-015: 1行ずつ書き込むため、書き込みの前に数量の列(5列目)を全行確かめる
+    assertCsvQuantityColumn(allRows, 4);
 
     const itemStatusCache = new Map<string, string>();
     let count = 0;

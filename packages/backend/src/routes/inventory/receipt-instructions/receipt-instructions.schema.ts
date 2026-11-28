@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 export const receiptInstructionItemInputSchema = v.object({
   itemId: v.string("品目IDは必須です"),
@@ -7,6 +8,7 @@ export const receiptInstructionItemInputSchema = v.object({
   instructedQuantity: v.pipe(
     v.number("数量は数値で指定してください"),
     v.minValue(0.001, "数量は0より大きい値を指定してください"),
+    quantityDecimals(),
   ),
   memo: v.optional(v.nullable(v.string())),
   // BUG-071: 元の発注明細(任意。発注から作った明細のみ)

@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // Helper: null, undefined, 空文字を安全に受容して文字列を返す
 const optionalString = v.optional(v.nullable(v.string()));
@@ -75,13 +76,16 @@ export const SearchOrdersQuerySchema = v.object({
 export const SalesOrderItemSchema = v.looseObject({
   itemId: v.string(),
   itemName: optionalString,
-  quantity: v.union([
-    v.number(),
-    v.pipe(
-      v.string(),
-      v.transform((val) => Number(val) || 0),
-    ),
-  ]),
+  quantity: v.pipe(
+    v.union([
+      v.number(),
+      v.pipe(
+        v.string(),
+        v.transform((val) => Number(val) || 0),
+      ),
+    ]),
+    quantityDecimals(),
+  ),
   unitPrice: v.union([
     v.number(),
     v.pipe(
@@ -154,7 +158,7 @@ export const SalesOrderPayloadSchema = v.looseObject({
     v.array(
       v.looseObject({
         quoteItemId: v.string(),
-        quantity: optionalNumber,
+        quantity: v.pipe(optionalNumber, quantityDecimals()),
       }),
     ),
   ),

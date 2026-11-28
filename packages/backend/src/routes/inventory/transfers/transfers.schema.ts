@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // REQ-006: 倉庫間移動の入力
 export const CreateStockTransferSchema = v.object({
@@ -14,7 +15,7 @@ export const CreateStockTransferSchema = v.object({
         locationId: v.optional(v.nullable(v.string())),
         lotNumber: v.optional(v.nullable(v.string())),
         qualityStatus: v.optional(v.nullable(v.string())),
-        quantity: v.pipe(v.number("数量は数値で指定してください"), v.minValue(0.001, "数量は0より大きい値を指定してください")),
+        quantity: v.pipe(v.number("数量は数値で指定してください"), v.minValue(0.001, "数量は0より大きい値を指定してください"), quantityDecimals()),
       }),
     ),
     v.minLength(1, "明細を1件以上指定してください"),
@@ -31,7 +32,7 @@ export const ReceiveStockTransferSchema = v.object({
       v.object({
         transferItemId: v.pipe(v.string(), v.minLength(1, "移動の明細は必須です")),
         locationId: v.pipe(v.string("ロケーションは必須です"), v.minLength(1, "ロケーションは必須です")),
-        quantity: v.pipe(v.number("数量は数値で指定してください"), v.minValue(0.001, "数量は0より大きい値を指定してください")),
+        quantity: v.pipe(v.number("数量は数値で指定してください"), v.minValue(0.001, "数量は0より大きい値を指定してください"), quantityDecimals()),
         inspectionStatus: v.optional(v.picklist(["PASSED", "DAMAGED", "QUARANTINE"]), "PASSED"),
       }),
     ),

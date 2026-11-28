@@ -7,6 +7,7 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 
 // Item4-f: quote.service.tsから分割。CSVエクスポート・インポートを担当
 export class QuoteCsvService {
@@ -230,7 +231,7 @@ export class QuoteCsvService {
         const currentSortOrder = quoteSortOrders.get(id) || 0;
         const rawQty = getCellVal(idxQuantity);
         const rawPrice = getCellVal(idxUnitPrice);
-        const qQty = rawQty ? Number(rawQty) : 1;
+        const qQty = parseCsvQuantity(rawQty, 1);
         const qPrice = rawPrice ? Number(rawPrice) : 0;
 
         // Item4-d: MASTER/DIRECTの判定はitemIdの文字列推測ではなく、CSVのinputType列を

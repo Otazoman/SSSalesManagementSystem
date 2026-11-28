@@ -7,6 +7,7 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 
 // Item10: sales-invoice-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseRecognitionCsvService {
@@ -203,7 +204,7 @@ export class PurchaseRecognitionCsvService {
         const currentSortOrder = recognitionSortOrders.get(id) || 0;
         const rawQty = getCellVal(idxQuantity);
         const rawPrice = getCellVal(idxUnitPrice);
-        const qQty = rawQty ? Number(rawQty) : 1;
+        const qQty = parseCsvQuantity(rawQty, 1);
         const qPrice = rawPrice ? Number(rawPrice) : 0;
 
         const rawInputType = getCellVal(idxInputType);

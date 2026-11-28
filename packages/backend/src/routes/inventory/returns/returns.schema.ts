@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { stockQualityStatusSchema } from "../../../constants/stock-transaction-types";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 export const createReturnSchema = v.object({
   itemId: v.string("品目IDは必須です"),
@@ -13,6 +14,7 @@ export const createReturnSchema = v.object({
   quantity: v.pipe(
     v.number("数量は数値で指定してください"),
     v.minValue(0.001, "数量は0より大きい値を指定してください"),
+    quantityDecimals(),
   ),
   returnReason: v.optional(v.nullable(v.string())),
   returnDate: v.string("返品日は必須です"),

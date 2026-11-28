@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // Item8 Phase4: sales-invoice.schema.tsと同じヘルパー方針
 const optionalString = v.optional(v.nullable(v.string()));
@@ -19,10 +20,13 @@ export const SearchBillingQuerySchema = v.object({
 // K-4-3: 完全手動入力の明細行(売上計上を介さない請求)
 export const ManualBillingItemSchema = v.object({
   itemName: v.pipe(v.string(), v.minLength(1, "品目名は必須です")),
-  quantity: v.union([
-    v.number(),
-    v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
-  ]),
+  quantity: v.pipe(
+    v.union([
+      v.number(),
+      v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
+    ]),
+    quantityDecimals(),
+  ),
   unitPrice: v.union([
     v.number(),
     v.pipe(v.string(), v.transform((val) => Number(val) || 0)),

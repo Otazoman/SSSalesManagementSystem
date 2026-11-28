@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // REQ-011(2): 一時保管の台帳の入力
 export const HOLDING_CATEGORIES = ["OWN", "CUSTODY"] as const;
@@ -6,6 +7,7 @@ export const HOLDING_CATEGORIES = ["OWN", "CUSTODY"] as const;
 const positiveQuantity = v.pipe(
   v.number("数量は数値で指定してください"),
   v.minValue(0.001, "数量は0より大きい値を指定してください"),
+  quantityDecimals(),
 );
 
 // 受入(新しい台帳の行を作る)
@@ -43,6 +45,7 @@ export const AdjustTemporaryHoldingSchema = v.object({
   quantity: v.pipe(
     v.number("数量は数値で指定してください"),
     v.check((n) => n !== 0, "調整する数量は0以外を指定してください"),
+    quantityDecimals(),
   ),
   movementDate: v.pipe(v.string("調整日は必須です"), v.minLength(1, "調整日は必須です")),
   memo: v.pipe(v.string("調整の理由は必須です"), v.trim(), v.minLength(1, "調整の理由は必須です")),

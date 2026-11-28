@@ -9,6 +9,7 @@ import { parseCsv } from "../../../platform/csv/csv-parser";
 import { WarehouseStockReservationRepository } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { SortQuery } from "../../../platform/http/sort";
 import { determineItemReorderSettingInitialStatus } from "../../../workflow-engine/settings";
+import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 
 const RESOURCE_KEY = "master_item_reorder_settings";
 
@@ -128,6 +129,9 @@ export class ItemReorderSettingsService {
         "CSVのヘッダーに 'itemId'/'warehouseId'/'reorderPoint'/'safetyStock' が見つかりません",
       );
     }
+    // TSK-015: 発注点・安全在庫は数量と同じく小数3桁まで(書き込みの前に全行確かめる)
+    assertCsvQuantityColumn(allLines, idxReorderPoint);
+    assertCsvQuantityColumn(allLines, idxSafetyStock);
 
     const parsedRows: {
       itemId: string;

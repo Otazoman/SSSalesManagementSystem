@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // Phase6: 承認機能展開。他マスタ(product-prices等)と同じtemporary/active/suspendedの3値
 export const ItemStructureStatusSchema = v.union([
@@ -28,7 +29,7 @@ export const RegisterItemStructureBodySchema = v.object({
   parentItemId: v.pipe(v.string(), v.minLength(1, "親品目は必須です")),
   childItemId: v.pipe(v.string(), v.minLength(1, "構成部品(子品目)は必須です")),
   revision: v.optional(v.string()),
-  quantityRequired: v.optional(v.union([v.number(), v.string()])),
+  quantityRequired: v.optional(v.pipe(v.union([v.number(), v.string()]), quantityDecimals())),
   validFrom: v.optional(v.nullable(v.string())),
   validTo: v.optional(v.nullable(v.string())),
   memo: v.optional(v.nullable(v.string())),

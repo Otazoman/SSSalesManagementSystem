@@ -9,6 +9,7 @@ import { parseCsv } from "../../../platform/csv/csv-parser";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 
 // purchase-requisition-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseOrderCsvService {
@@ -280,7 +281,7 @@ export class PurchaseOrderCsvService {
               itemId: itemId || "",
               itemName,
               inputType: rawInputType === "DIRECT" ? "DIRECT" : "MASTER",
-              quantity: rawQty ? Number(rawQty) : 1,
+              quantity: parseCsvQuantity(rawQty, 1),
               unitPrice: rawPrice ? Number(rawPrice) : 0,
               unitCode: getCellVal(idxUnitCode),
               taxCategoryCode: getCellVal(idxTaxCategoryCode),

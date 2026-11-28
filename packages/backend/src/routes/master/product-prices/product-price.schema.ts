@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 export const ItemPriceStatusSchema = v.union([
   v.literal("temporary"),
@@ -25,7 +26,7 @@ export const RegisterProductPriceSchema = v.object({
   itemId: v.pipe(v.string(), v.minLength(1, "itemIdは必須です")),
   priceType: v.pipe(v.string(), v.minLength(1, "priceTypeは必須です")),
   partnerId: v.optional(v.nullable(v.string())),
-  minQuantity: v.optional(v.union([v.number(), v.string()]), 0),
+  minQuantity: v.optional(v.pipe(v.union([v.number(), v.string()]), quantityDecimals()), 0),
   unitPrice: v.optional(v.union([v.number(), v.string()]), 0),
   unitCode: v.optional(v.string(), "PCS"),
   status: v.optional(ItemPriceStatusSchema),

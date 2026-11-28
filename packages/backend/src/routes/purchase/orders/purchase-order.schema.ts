@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // Helper: null, undefined, 空文字を安全に受容して文字列を返す(quote.schema.tsと同じ方針)
 const optionalString = v.optional(v.nullable(v.string()));
@@ -62,10 +63,13 @@ export const PurchaseOrderItemSchema = v.looseObject({
   itemId: v.string(),
   itemName: optionalString,
   inputType: v.optional(v.picklist(["MASTER", "DIRECT"]), "MASTER"),
-  quantity: v.union([
-    v.number(),
-    v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
-  ]),
+  quantity: v.pipe(
+    v.union([
+      v.number(),
+      v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
+    ]),
+    quantityDecimals(),
+  ),
   unitPrice: v.union([
     v.number(),
     v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
@@ -111,7 +115,7 @@ export const DirectShipmentCompletionSchema = v.object({
   items: v.array(
     v.object({
       orderItemId: v.string(),
-      quantity: v.pipe(v.number(), v.minValue(0, "数量は0以上で入力してください")),
+      quantity: v.pipe(v.number(), v.minValue(0, "数量は0以上で入力してください"), quantityDecimals()),
     }),
   ),
   memo: optionalString,
@@ -177,7 +181,7 @@ export const PurchaseOrderPayloadSchema = v.looseObject({
     v.array(
       v.looseObject({
         requisitionItemId: v.string(),
-        quantity: optionalNumber,
+        quantity: v.pipe(optionalNumber, quantityDecimals()),
       }),
     ),
   ),

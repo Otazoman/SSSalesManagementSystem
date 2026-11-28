@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 export const createAuditSchema = v.object({
   itemId: v.string("品目IDは必須です"),
@@ -7,7 +8,7 @@ export const createAuditSchema = v.object({
   lotNumber: v.optional(v.string(), "NONE"),
   accountCode: v.optional(v.nullable(v.string())),
   qualityStatus: v.optional(v.string(), "NORMAL"),
-  countedQuantity: v.pipe(v.number("実棚数量は数値で指定してください"), v.minValue(0, "実棚数量は0以上を指定してください")),
+  countedQuantity: v.pipe(v.number("実棚数量は数値で指定してください"), v.minValue(0, "実棚数量は0以上を指定してください"), quantityDecimals()),
   memo: v.optional(v.nullable(v.string())),
   // 追加要望F: 申請者が複数部門に所属する場合に選択した申請部門(任意)
   applicantDepartmentSurrogateId: v.optional(v.nullable(v.string())),

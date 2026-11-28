@@ -12,6 +12,7 @@ import {
   reserveOrderItemsWarehouseAware,
 } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 
 // Item7: quote-csv.service.tsと同じ方針。sourceQuoteId/sourceQuoteItemId列を追加した以外は同型
 export class SalesOrderCsvService {
@@ -220,7 +221,7 @@ export class SalesOrderCsvService {
         const currentSortOrder = orderSortOrders.get(id) || 0;
         const rawQty = getCellVal(idxQuantity);
         const rawPrice = getCellVal(idxUnitPrice);
-        const oQty = rawQty ? Number(rawQty) : 1;
+        const oQty = parseCsvQuantity(rawQty, 1);
         const oPrice = rawPrice ? Number(rawPrice) : 0;
 
         const rawInputType = getCellVal(idxInputType);

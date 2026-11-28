@@ -17,6 +17,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineItemStructureInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
+import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
 
 const RESOURCE_KEY = "master_structures";
 
@@ -241,6 +242,8 @@ export class ItemStructuresService {
 
     try {
       const allRows = parseCsv(fileText);
+      // TSK-015: 1行ずつ書き込むため、書き込みの前に数量の列(4列目)を全行確かめる
+      assertCsvQuantityColumn(allRows, 3);
 
       let count = 0;
       for (const cols of allRows.slice(1)) {
@@ -324,6 +327,7 @@ export class ItemStructuresService {
         message: `CSVから ${count} 件の品目構成(BOM)データを正常に同期しました`,
       };
     } catch (e) {
+      if (e instanceof BadRequestError && e.code === QUANTITY_DECIMALS_ERROR_CODE) throw e;
       throw new BadRequestError(
         `CSV解析エラー(${lineIdx}行目付近 [${currentId}]): データ構造を確認してください`,
       );
