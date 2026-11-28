@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, gt, sql, count, desc } from "drizzle-orm";
+import { eq, and, gt, sql, count, desc, inArray } from "drizzle-orm";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import * as schema from "../../../db/schema";
 import { GetStocksQuery } from "./stocks.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
@@ -181,6 +182,21 @@ export class StockRepository {
       )
       .limit(1);
     return res[0] || null;
+  }
+
+  // TSK-016: findStockByKey を明細ごとに呼ぶ代わりに、全明細のロケーションの在庫をまとめて読み、在庫の単位(複合 UNIQUE)で探す
+  async loadStocksByKeys(keys: StockKey[]): Promise<(key: StockKey) => typeof schema.stocks.$inferSelect | null> {
+    const rows = await fetchInChunks(
+      keys.map((key) => key.locationId),
+      (chunk) => this.db.select().from(schema.stocks).where(inArray(schema.stocks.locationId, chunk)),
+    );
+    const keyOf = (k: StockKey) => JSON.stringify([k.itemId, k.warehouseId, k.locationId, k.lotNumber, k.accountCode, k.qualityStatus]);
+    const byKey = new Map<string, typeof schema.stocks.$inferSelect>();
+    for (const row of rows) {
+      const k = keyOf(row as StockKey);
+      if (!byKey.has(k)) byKey.set(k, row);
+    }
+    return (key) => byKey.get(keyOf(key)) ?? null;
   }
 
   // 入庫: find-or-create + 数量加算(複合UNIQUE INDEXへのON CONFLICTで原子的に処理)

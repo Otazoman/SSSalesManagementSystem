@@ -208,16 +208,18 @@ export class StocksService {
     // 先に全ての明細の在庫を確かめる(同じ在庫の行を複数の明細が使う場合は合計で比べる)。足りない明細があれば、何も書き込まない
     const required = new Map<string, number>();
     const targets: { item: ShipmentItemForStock; stockId: string }[] = [];
+    const keyOfItem = (item: ShipmentItemForStock): StockKey => ({
+      itemId: item.itemId,
+      warehouseId: item.warehouseId,
+      locationId: item.locationId,
+      lotNumber: item.lotNumber,
+      accountCode: item.accountCode,
+      qualityStatus: item.qualityStatus,
+    });
+    // TSK-016: 在庫は、明細ごとではなく全明細の分をまとめて読む(D1 を使う回数を明細の数によらず一定にする)
+    const findStock = await this.repo.loadStocksByKeys(items.map(keyOfItem));
     for (const item of items) {
-      const key: StockKey = {
-        itemId: item.itemId,
-        warehouseId: item.warehouseId,
-        locationId: item.locationId,
-        lotNumber: item.lotNumber,
-        accountCode: item.accountCode,
-        qualityStatus: item.qualityStatus,
-      };
-      const stockRow = await this.repo.findStockByKey(key);
+      const stockRow = findStock(keyOfItem(item));
       if (!stockRow) {
         throw new ConflictError(
           `出庫対象の在庫が見つかりません(品目:${item.itemId} ロケーション:${item.locationId})`,

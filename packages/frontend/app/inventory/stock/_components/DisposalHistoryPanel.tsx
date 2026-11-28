@@ -7,6 +7,7 @@ import { usePagePermissions } from "../../../hooks/use-page-permission";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { importCsvByDocument } from "../../../_shared/csv-documents";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
@@ -70,16 +71,16 @@ export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
         return;
       }
       try {
-        const data = await apiFetch<{ message?: string }>(
-          `${history.baseUrl}/bulk-register`,
-          {
+        // TSK-016: 伝票ごとに分けて1件ずつ送る(1回の送信で D1 を使える回数の上限を超えないように)
+        const count = await importCsvByDocument(csvText, null, (documentCsv) =>
+          apiFetch(`${history.baseUrl}/bulk-register`, {
             method: "POST",
-            json: { csvData: csvText },
+            json: { csvData: documentCsv },
             defaultErrorMessage: "CSVインポートに失敗しました",
-          },
+          }),
         );
         setMessageState({
-          message: data.message || "CSVインポートが成功しました",
+          message: `CSVから ${count} 件の廃棄を登録しました`,
         });
         void history.refetch();
       } catch (err: unknown) {

@@ -85,8 +85,8 @@ stockShipmentsRouter.post(
     permission: shippingPermission.create,
     summary: "出庫CSVインポート",
     tags: ["stock-shipments"],
-    successDescription: "登録成功(承認機能ONの場合は承認を申請)",
-    errors: [{ status: 400, description: "入力データ検証エラー" }],
+    successDescription: "登録成功(CSV の伝票ごとに登録する。画面は伝票ごとに分けて1件ずつ送る)",
+    errors: [{ status: 400, description: "入力データ検証エラー、または承認機能が有効なため取り込めない" }],
   }),
   async (c) => {
     try {

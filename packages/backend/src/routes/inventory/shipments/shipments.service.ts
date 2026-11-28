@@ -6,7 +6,6 @@ import { CreateShipmentInput, GetShipmentsQuery, createShipmentSchema } from "./
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
-import { StockRepository } from "../stocks/stocks.repository";
 import { StocksService } from "../stocks/stocks.service";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
@@ -22,6 +21,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { getSession } from "../../../platform/auth/get-session";
 import { createDb } from "../../../platform/db/create-db";
+import { loadWarehousesById, loadAvailableStocksByLocation } from "../../../platform/inventory/line-lookups";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import {
@@ -157,6 +157,14 @@ export class ShipmentsService {
   // (ヘッダー項目は先頭明細行の値を使う)。既存のcreateShipment()をそのまま呼ぶことで、
   // ロケーションからの品目自動解決・承認要否判定・在庫反映等のロジックを再利用する
   async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
+    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
+    if (
+      (await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) ||
+      (await isShippingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))
+    ) {
+      throw new BadRequestError("出庫・出荷実績の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -236,7 +244,6 @@ export class ShipmentsService {
     salesOrderId: string | null;
   }> {
     const db = createDb(c.env.DB);
-    const stockRepo = StockRepository.fromDb(db);
     const warehousesRepo = new WarehousesRepository(c.env.DB);
     const salesOrderRepo = new SalesOrderRepository(c.env.DB);
     const salesOrderShipmentService = new SalesOrderShipmentService(salesOrderRepo);
@@ -281,11 +288,18 @@ export class ShipmentsService {
       }
     }
 
+    // TSK-016: ロケーションの在庫と倉庫は、明細ごとではなく全明細の分をまとめて読む(D1 を使う回数を明細の数によらず一定にする)
+    const findAvailableStocks = await loadAvailableStocksByLocation(db, input.items.map((item) => item.locationId));
+    const findWarehouse = await loadWarehousesById(
+      db,
+      input.items.flatMap((item) => findAvailableStocks(item.locationId).map((stock) => stock.warehouseId)),
+    );
+
     const resolvedItems: ResolvedShipmentItem[] = [];
     let warehouseType: string | null = null;
     let salesOrderId: string | null = null;
     for (const item of input.items) {
-      const candidates = await stockRepo.findAvailableStocksAtLocation(item.locationId);
+      const candidates = findAvailableStocks(item.locationId);
       let filtered = candidates.filter((s) => s.itemId === item.itemId);
       if (item.lotNumber) {
         filtered = filtered.filter((s) => s.lotNumber === item.lotNumber);
@@ -315,7 +329,7 @@ export class ShipmentsService {
         );
       }
 
-      const warehouse = await warehousesRepo.findById(stock.warehouseId);
+      const warehouse = findWarehouse(stock.warehouseId);
       const stockWarehouseType = warehouse?.warehouseType || "INTERNAL";
       if (warehouseType === null) {
         warehouseType = stockWarehouseType;

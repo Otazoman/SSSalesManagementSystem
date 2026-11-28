@@ -191,3 +191,33 @@ describe("TSK-016: 請求・支払と、入金・支払の消込の取込で D1 
     expect([headers["PAY-T-R2"].reconciledAmount, headers["PAY-T-R2"].reconciliationStatus]).toEqual([100000, "RECONCILED"]);
   });
 });
+
+// 在庫の取込は、画面が伝票ごとに分けて1件ずつ送る(frontend の _shared/csv-documents.ts)。
+// 1件の伝票の明細が多くても、D1 を使う回数が明細の数によらず一定であることを確かめる
+describe("TSK-016: 入庫・出庫の1件の伝票で D1 を使う回数は、明細の数によらず一定", () => {
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  async function counted(file: string, csvLines: string[]) {
+    const counter = queryCountingEnv();
+    const { status, body } = await postCsv(IMPORT_ENDPOINTS[file].url, csvLines.join("\n"), true, counter.env);
+    expect(status, JSON.stringify(body)).toBe(200);
+    return counter.count;
+  }
+
+  it("入庫: 明細2行でも20行でも同じ回数", async () => {
+    const file = "stock_receipts_import_sample.csv";
+    const row = (headerId: string, i: number) => `"${headerId}","2026-08-03","","","SUPP-0001","ITEM-1001","WH-002","LOC-C-01","LOT-Q${i}","1"`;
+    const small = await counted(file, [lines(file)[0], ...range(2).map((i) => row("Q-RCPT-A", i))]);
+    const large = await counted(file, [lines(file)[0], ...range(20).map((i) => row("Q-RCPT-B", i))]);
+    expect(large).toBe(small);
+    expect(large).toBeLessThanOrEqual(MAX_QUERIES);
+  });
+
+  it("出庫: 明細2行でも20行でも同じ回数", async () => {
+    const file = "stock_shipments_import_sample.csv";
+    const row = (headerId: string) => `"${headerId}","2026-08-20","","LOC-C-01","ITEM-1001","1","LOT-260803","NORMAL","CUST-0001"`;
+    const small = await counted(file, [lines(file)[0], ...range(2).map(() => row("Q-SHIP-A"))]);
+    const large = await counted(file, [lines(file)[0], ...range(20).map(() => row("Q-SHIP-B"))]);
+    expect(large).toBe(small);
+    expect(large).toBeLessThanOrEqual(MAX_QUERIES);
+  });
+});
