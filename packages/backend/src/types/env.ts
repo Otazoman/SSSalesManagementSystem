@@ -1,3 +1,4 @@
+import type { AuditLogRetryMessage } from "../queue/audit-log-retry";
 export type Env = {
   DB: D1Database;
   DB_LOG: D1Database;
@@ -21,6 +22,9 @@ export type Env = {
   // ローカルの .dev.vars にだけ書き、Staging・本番には登録しない(=404)
   ENABLE_API_DOCS?: string;
   COMPANY_SETTINGS: KVNamespace; // ワークフロー等で使用
+  // TSK-017: 監査ログの書き込みに失敗した時の、やり直しのキュー(src/queue/audit-log-retry.ts)。
+  // 無い環境(テストなど)では、今までどおり失敗をログに出すだけ
+  AUDIT_LOG_RETRY_QUEUE?: Queue<AuditLogRetryMessage>;
   KV_PERMISSIONS: KVNamespace;
   SYSTEM_BUCKET: R2Bucket;
   QUATES_BUCKET: R2Bucket;

@@ -1,4 +1,4 @@
-# 販売管理システムのCloudflareリソース(D1・R2・KV)の定義。
+# 販売管理システムのCloudflareリソース(D1・R2・KV・Queues)の定義。
 # Secrets StoreはCloudflareが自動作成し、アカウントに1つしか作れないため、Terraformでは管理しない
 # (wranglerのコマンドで作成・確認する。README.mdの「4-5」を参照)。
 # Workerそのもの(コード)はwranglerでデプロイするため、ここでは作らない。
@@ -37,6 +37,14 @@ locals {
     COMPANY_SETTINGS = "my-erp-company-settings"
     KV_PERMISSIONS   = "my-erp-permissions-cache"
   }
+
+  # Queues: 用途 => キューの名前(TSK-017)。wrangler.jsonc.example の "queues" と、
+  # packages/backend/src/queue/audit-log-retry.ts の名前と揃えること(キューは ID ではなく名前で結び付くため、
+  # sync-wrangler.mjs での埋め込みは無い)。送る側・受け取る側の設定は wrangler.jsonc.example で行う(デプロイ時に結び付く)
+  queues = {
+    audit_log_retry  = "my-erp-audit-log-retry"  # 監査ログの書き込みに失敗した時のやり直し
+    audit_log_failed = "my-erp-audit-log-failed" # やり直しても書けなかった監査ログ(dead letter queue)
+  }
 }
 
 resource "cloudflare_d1_database" "this" {
@@ -66,4 +74,11 @@ resource "cloudflare_workers_kv_namespace" "this" {
 
   account_id = var.account_id
   title      = "${each.value}${var.name_suffix}"
+}
+
+resource "cloudflare_queue" "this" {
+  for_each = local.queues
+
+  account_id = var.account_id
+  queue_name = "${each.value}${var.name_suffix}"
 }

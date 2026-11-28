@@ -428,10 +428,11 @@ cd ../..
 Terraform が Cloudflare にリソースを作るための鍵です。
 
 1. ダッシュボード右上のアイコン → **My Profile** → **API Tokens** → **Create Token** → **Custom token** の「Get started」
-2. **Permissions** に次の3つを追加します(すべて `Account` の範囲)。
+2. **Permissions** に次の4つを追加します(すべて `Account` の範囲)。
    - `D1` : `Edit`
    - `Workers R2 Storage` : `Edit`
    - `Workers KV Storage` : `Edit`
+   - `Queues` : `Edit`(監査ログの書き込みのやり直しに使うキュー。TSK-017)
 3. **Account Resources** で自分のアカウントを選び、「Continue to summary」→「Create Token」
 4. 表示されたトークンを控えます(**この画面を閉じると二度と表示されません**)。
 

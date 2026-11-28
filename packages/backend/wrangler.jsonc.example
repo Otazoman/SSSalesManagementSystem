@@ -175,6 +175,16 @@
     { "binding": "SESSION_SECRET", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "SESSION_SECRET" },
     { "binding": "SETUP_TOKEN", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "SETUP_TOKEN" },
   ],
+  // TSK-017: 監査ログ(DB_LOG)の書き込みに失敗した時だけ入れる、やり直しのキュー(src/queue/audit-log-retry.ts)。
+  // 受け取る処理がやり直し、max_retries 回失敗したら dead letter queue(my-erp-audit-log-failed)へ移す(内容は Workers Logs に出す)。
+  // 無料プランは1日10,000回の操作(1件で約3回)・メッセージは24時間保存。キューは infra/terraform で作る
+  "queues": {
+    "producers": [{ "binding": "AUDIT_LOG_RETRY_QUEUE", "queue": "my-erp-audit-log-retry" }],
+    "consumers": [
+      { "queue": "my-erp-audit-log-retry", "max_retries": 10, "dead_letter_queue": "my-erp-audit-log-failed" },
+      { "queue": "my-erp-audit-log-failed", "max_retries": 3 },
+    ],
+  },
   "triggers": {
     // Item0: mail/Slack通知outbox処理用。1分間隔。バッチサイズはCOMPANY_SETTINGS KVのconfig(mail_batch_size)で調整可能
     "crons": ["* * * * *"],
@@ -314,6 +324,16 @@
         { "binding": "SESSION_SECRET", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "SESSION_SECRET_STAGING" },
         { "binding": "SETUP_TOKEN", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "SETUP_TOKEN_STAGING" },
       ],
+      // TSK-017: 監査ログ(DB_LOG)の書き込みに失敗した時だけ入れる、やり直しのキュー(src/queue/audit-log-retry.ts)。
+      // 受け取る処理がやり直し、max_retries 回失敗したら dead letter queue(my-erp-audit-log-failed)へ移す(内容は Workers Logs に出す)。
+      // 無料プランは1日10,000回の操作(1件で約3回)・メッセージは24時間保存。キューは infra/terraform で作る
+      "queues": {
+        "producers": [{ "binding": "AUDIT_LOG_RETRY_QUEUE", "queue": "my-erp-audit-log-retry-staging" }],
+        "consumers": [
+          { "queue": "my-erp-audit-log-retry-staging", "max_retries": 10, "dead_letter_queue": "my-erp-audit-log-failed-staging" },
+          { "queue": "my-erp-audit-log-failed-staging", "max_retries": 3 },
+        ],
+      },
       "triggers": {
         "crons": ["* * * * *"],
       },

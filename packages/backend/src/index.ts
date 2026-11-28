@@ -12,6 +12,12 @@ import { safeFileResponse } from "./platform/http/apply-safe-file-headers";
 import { openAPIRouteHandler } from "hono-openapi";
 import { swaggerUI } from "@hono/swagger-ui";
 import { processNotificationOutbox } from "./scheduled/process-notification-outbox";
+import {
+  handleAuditLogRetryBatch,
+  handleAuditLogDeadLetterBatch,
+  isAuditLogDeadLetterQueue,
+  type AuditLogRetryMessage,
+} from "./queue/audit-log-retry";
 import { processReportTemplateCompiles } from "./scheduled/process-report-template-compiles";
 
 const app = new Hono<{ Bindings: Env }>();
@@ -188,6 +194,11 @@ Object.assign(app, {
   ) {
     ctx.waitUntil(processNotificationOutbox(env));
     ctx.waitUntil(processReportTemplateCompiles(env));
+  },
+  // TSK-017: 監査ログの書き込みのやり直しのキュー(と、やり直しても書けなかった分の dead letter queue)を受け取る
+  async queue(batch: MessageBatch<AuditLogRetryMessage>, env: Env) {
+    if (isAuditLogDeadLetterQueue(batch.queue)) await handleAuditLogDeadLetterBatch(batch);
+    else await handleAuditLogRetryBatch(batch, env);
   },
 });
 
