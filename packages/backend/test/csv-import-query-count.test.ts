@@ -221,3 +221,33 @@ describe("TSK-016: 入庫・出庫の1件の伝票で D1 を使う回数は、�
     expect(large).toBeLessThanOrEqual(MAX_QUERIES);
   });
 });
+
+// 受注を承認済みで取り込む時は、取込では引き当てず(画面が続けて受注ごとに再引当を呼ぶ)、回数が受注の数によらず一定
+describe("TSK-016: 承認済みの受注の取込で D1 を使う回数は、受注の数によらず一定", () => {
+  const db = drizzle(env.DB, { schema });
+  const file = "sales_orders_import_sample.csv";
+  const row = (id: string, inputType: string) =>
+    `"${id}","テスト受注","CUST-0001","","","2026-10-01","APPROVED","1000","0","","","","","","ITEM-2001","製品X","","${inputType}","2","500","PCS","TAX_10","",""`;
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  async function counted(csvLines: string[]) {
+    const counter = queryCountingEnv();
+    const { status, body } = await postCsv(IMPORT_ENDPOINTS[file].url, csvLines.join("\n"), false, counter.env);
+    expect(status, JSON.stringify(body)).toBe(200);
+    return { count: counter.count, body: body as { reservationPendingOrderIds: string[] } };
+  }
+
+  it("2件でも20件でも同じ回数で、引き当てる受注の ID を返す", async () => {
+    const small = await counted([lines(file)[0], ...range(2).map((i) => row(`SO-Q-A${i}`, "MASTER"))]);
+    const large = await counted([lines(file)[0], ...range(20).map((i) => row(`SO-Q-B${i}`, "MASTER"))]);
+    expect(large.count).toBe(small.count);
+    expect(large.count).toBeLessThanOrEqual(MAX_QUERIES);
+    expect(large.body.reservationPendingOrderIds).toHaveLength(20);
+  });
+
+  it("引き当てる明細(品目マスタの明細)だけを引当不足にする(直接入力の明細は 0 のまま)", async () => {
+    await counted([lines(file)[0], row("SO-Q-M", "MASTER"), row("SO-Q-D", "DIRECT")]);
+    const items = await db.select().from(schema.salesOrderItems);
+    expect(items.find((i) => i.salesOrderId === "SO-Q-M")?.backorderedQuantity).toBe(2);
+    expect(items.find((i) => i.salesOrderId === "SO-Q-D")?.backorderedQuantity).toBe(0);
+  });
+});

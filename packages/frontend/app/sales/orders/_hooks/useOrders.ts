@@ -246,13 +246,37 @@ export function useOrders({ canRead, permsLoading }: UseOrdersProps) {
     formData.append("file", file);
 
     try {
-      const data = await apiFetch<{ message?: string }>("/api/sales-orders/bulk-register", {
-        method: "POST",
-        body: formData,
-        defaultErrorMessage: "インポートに失敗しました",
-      });
+      const data = await apiFetch<{ message?: string; reservationPendingOrderIds?: string[] }>(
+        "/api/sales-orders/bulk-register",
+        {
+          method: "POST",
+          body: formData,
+          defaultErrorMessage: "インポートに失敗しました",
+        },
+      );
+
+      // TSK-016: 承認済みで取り込んだ受注は、取込では在庫を引き当てない(明細は引当不足として登録される)。
+      // 続けて受注ごとに再引当を呼ぶ(1回の取込で全ての受注を引き当てると、D1 を使える回数の上限を超えるため)
+      const pendingIds = data.reservationPendingOrderIds ?? [];
+      const failedIds: string[] = [];
+      for (const [index, id] of pendingIds.entries()) {
+        setMessage(`⌛ 在庫を引き当てています(${index + 1}/${pendingIds.length}件)...`);
+        try {
+          await apiFetch(`/api/sales-orders/${encodeURIComponent(id)}/retry-backorder`, {
+            method: "POST",
+            defaultErrorMessage: "在庫の引き当てに失敗しました",
+          });
+        } catch {
+          failedIds.push(id);
+        }
+      }
 
       setMessage(data.message || "CSVインポートが完了しました");
+      if (failedIds.length > 0) {
+        setError(
+          `取込は完了しましたが、${failedIds.length}件の受注で在庫を引き当てられませんでした(引当不足として残っています。受注の画面の「再引当を試みる」で引き当て直せます): ${failedIds.slice(0, 5).join(", ")}${failedIds.length > 5 ? " ほか" : ""}`,
+        );
+      }
       return true;
     } catch (err) {
       if (err instanceof Error) setError(err.message);

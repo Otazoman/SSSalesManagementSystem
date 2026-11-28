@@ -7,12 +7,8 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import {
-  WarehouseStockReservationRepository,
-  reserveOrderItemsWarehouseAware,
-} from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import { parseCsvQuantity } from "../../../platform/quantity/quantity";
+import { parseCsvQuantity, roundQuantity } from "../../../platform/quantity/quantity";
 
 // Item7: quote-csv.service.tsと同じ方針。sourceQuoteId/sourceQuoteItemId列を追加した以外は同型
 export class SalesOrderCsvService {
@@ -164,6 +160,8 @@ export class SalesOrderCsvService {
       reservationsByOrderItemId.set(key, [...(reservationsByOrderItemId.get(key) ?? []), reservation]);
     }
     const checkLineId = createLineIdChecker("受注", async (lineId) => documentIdOfLineId.get(lineId) ?? null);
+    // TSK-016: 承認済みで取り込む受注の明細のうち、在庫を引き当てる明細(サービス品目でない、品目マスタの明細)を見分けるため、サービス品目をまとめて読む
+    const serviceItemIds = await this.repo.findServiceItemIds(allLines.slice(1).map((cols) => csvCellOf(cols, idxItemId)));
     const orderSortOrders = new Map<string, number>();
     // Item7残課題2-5フォローアップ: CSVで直接status=APPROVEDを指定した受注は、通常の
     // 承認申請フロー(submitForApproval)を経由しないため、そのままでは在庫引当が一切行われず
@@ -255,8 +253,7 @@ export class SalesOrderCsvService {
             ? rawInputType.toUpperCase()
             : null;
 
-        await tx.repo.insertOrderItem(
-          buildSalesOrderItemInsertRow(
+        const itemRow = buildSalesOrderItemInsertRow(
             {
               lineId,
               itemId,
@@ -273,7 +270,15 @@ export class SalesOrderCsvService {
             },
             id,
             currentSortOrder,
-          ),
+          );
+        // TSK-016: 承認済みで取り込む受注は、引き当てる明細を一旦すべて引当不足(バックオーダー)として登録する。
+        // 引き当ては、取込の後に画面が受注ごとに「再引当」(/:id/retry-backorder)を呼んで行う
+        // (1回の取込で全ての受注を引き当てると、D1 を使う回数が明細の数だけ増えるため)。
+        // CSV の明細には倉庫の内訳の指定が無いため、再引当(自動の割り当て)は、以前の取込時の引き当てと同じ結果になる
+        const reservable =
+          approvedOrderIds.has(id) && itemRow.inputType === "MASTER" && !!itemRow.itemId && !serviceItemIds.has(itemRow.itemId);
+        await tx.repo.insertOrderItem(
+          reservable ? { ...itemRow, backorderedQuantity: itemRow.quantity > 0 ? roundQuantity(itemRow.quantity) : 0 } : itemRow,
         );
 
         orderSortOrders.set(id, currentSortOrder + 1);
@@ -282,22 +287,6 @@ export class SalesOrderCsvService {
     }
     await tx.commit();
 
-    // Item7残課題2-5フォローアップ: status=APPROVEDで確定した受注は、通常の承認フローと同じく
-    // 倉庫単位で在庫を引き当てる(与信警告と同じ非ブロッキング方針、不足分はbackorderedQuantityへ)
-    if (approvedOrderIds.size > 0) {
-      const warehouseReservationRepo = new WarehouseStockReservationRepository(c.env.DB);
-      for (const orderId of approvedOrderIds) {
-        const orderItems = await this.repo.findOrderItems(orderId);
-        const reservationResults = await reserveOrderItemsWarehouseAware(
-          warehouseReservationRepo,
-          orderItems,
-          new Date(),
-        );
-        for (const [orderItemId, result] of reservationResults) {
-          await this.repo.updateOrderItemBackorder(orderItemId, result.backorderedQuantity);
-        }
-      }
-    }
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "BULK_IMPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
@@ -313,6 +302,8 @@ export class SalesOrderCsvService {
     return {
       success: true,
       message: `CSVから ${clearedOrderIds.size} 件の受注データ(総明細行数: ${count}行)をインポート・完全同期しました${lockedNote}`,
+      // TSK-016: 承認済みで取り込んだ受注(明細を入れ替えたもの)。画面は続けて、受注ごとに再引当(/:id/retry-backorder)を呼ぶ
+      reservationPendingOrderIds: [...approvedOrderIds],
     };
   }
 }

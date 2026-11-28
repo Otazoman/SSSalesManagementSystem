@@ -98,7 +98,7 @@ salesOrdersRouter.post(
     summary: "受注CSVインポート",
     tags: ["sales-orders"],
     responses: {
-      200: { description: "インポート成功" },
+      200: { description: "インポート成功。承認済みで取り込んだ受注は在庫を引き当てずに引当不足として登録し、その受注の ID を reservationPendingOrderIds で返す(続けて受注ごとに /:id/retry-backorder を呼ぶ)" },
       400: { description: "CSVファイル未添付" },
     },
   }),

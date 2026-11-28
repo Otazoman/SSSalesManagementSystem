@@ -1060,7 +1060,33 @@ describe("Item9 Phase6: 欠品自動提案①(受注紐付け方式、受注横�
   });
 });
 
+// TSK-016: 取込の時は引き当てず、明細を一旦すべて引当不足(バックオーダー)として登録し、取り込んだ受注の ID を返す。
+// 画面が続けて受注ごとに再引当(/:id/retry-backorder)を呼び、以前の取込時の引き当てと同じ結果になる
+async function importApprovedOrdersAndRetry(csv: string) {
+  const res = await callBulkImportCsv("applicant-1", csv);
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { reservationPendingOrderIds: string[] };
+  for (const id of body.reservationPendingOrderIds) {
+    expect((await callRetryBackorder(id, "applicant-1")).status).toBe(200);
+  }
+  return body;
+}
+
 describe("Item7残課題2-5フォローアップ: CSVインポートでstatus=APPROVEDを直接指定した受注も在庫引当・バックオーダー検知が行われる", () => {
+  it("TSK-016: 取込の時点では引き当てず、明細を全て引当不足として登録し、引き当てる受注の ID を返す", async () => {
+    await seedItemMasterAndStock("ITEM-1", 100);
+    const csv = [
+      "id,title,partnerId,orderDate,status,totalAmount,taxAmount,itemId,itemName,inputType,quantity,unitPrice",
+      '"O-csv-0","CSV受注","partner-1","2026-01-01","APPROVED",3000,0,"ITEM-1","テスト品目","MASTER",30,100',
+    ].join("\n");
+
+    const res = await callBulkImportCsv("applicant-1", csv);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { reservationPendingOrderIds: string[] }).reservationPendingOrderIds).toEqual(["O-csv-0"]);
+    expect(await findOrderItemBackorder("O-csv-0", "ITEM-1")).toBe(30);
+    expect(await findReservedQuantity("ITEM-1")).toBe(0);
+  });
+
   it("在庫が不足しているAPPROVED受注をCSVインポートすると、通常の承認申請と同じくbackorderedQuantityが記録され、検索でも抽出される", async () => {
     await seedItemMasterAndStock("ITEM-1", 10);
     const csv = [
@@ -1068,8 +1094,7 @@ describe("Item7残課題2-5フォローアップ: CSVインポートでstatus=AP
       '"O-csv-1","CSV受注","partner-1","2026-01-01","APPROVED",3000,0,"ITEM-1","テスト品目","MASTER",30,100',
     ].join("\n");
 
-    const res = await callBulkImportCsv("applicant-1", csv);
-    expect(res.status).toBe(200);
+    await importApprovedOrdersAndRetry(csv);
 
     expect(await findOrderItemBackorder("O-csv-1", "ITEM-1")).toBe(20);
     expect(await findReservedQuantity("ITEM-1")).toBe(10);
@@ -1086,8 +1111,7 @@ describe("Item7残課題2-5フォローアップ: CSVインポートでstatus=AP
       '"O-csv-2","CSV受注","partner-1","2026-01-01","APPROVED",1000,0,"ITEM-1","テスト品目","MASTER",10,100',
     ].join("\n");
 
-    const res = await callBulkImportCsv("applicant-1", csv);
-    expect(res.status).toBe(200);
+    await importApprovedOrdersAndRetry(csv);
     expect(await findOrderItemBackorder("O-csv-2", "ITEM-1")).toBe(0);
     expect(await findReservedQuantity("ITEM-1")).toBe(10);
   });
