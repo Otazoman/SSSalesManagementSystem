@@ -341,6 +341,26 @@ describe("直送完了(承認機能が有効)", () => {
     expect(salesOrder.shipmentStatus).toBe("SHIPPED");
   });
 
+  it("TSK-017: 申請の処理が途中でエラーを投げても、入庫・出庫・申請のどれも残らない(以前は申請の無い入庫・出庫が残った)", async () => {
+    await seedDirectOrder();
+    await seedApprovalFlow();
+    const { WorkflowEngine } = await import("../../../workflow-engine/engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await callCompletion("PO-1", { completedDate: "2026-11-08", items: [{ orderItemId: "POI-1", quantity: 5 }] });
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await findReceipts()).toHaveLength(0);
+    expect(await findShipments()).toHaveLength(0);
+    expect(await db.select().from(schema.masterApprovalRequests)).toHaveLength(0);
+  });
+
   it("差戻すと、出庫も差戻しになり、在庫・欠品・引当は変わらない", async () => {
     await seedDirectOrder();
     await seedApprovalFlow();

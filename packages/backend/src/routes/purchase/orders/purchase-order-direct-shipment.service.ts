@@ -21,6 +21,8 @@ import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifie
 import { isReceivingWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import type { DirectShipmentCompletionInput } from "./purchase-order.schema";
 import { confirmDirectShipmentOfReceipt } from "./purchase-order-direct-shipment-confirm";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -108,7 +110,11 @@ export class PurchaseOrderDirectShipmentService {
       null,
     );
     const receiptItems = resolved.map(() => ({ id: crypto.randomUUID() }));
-    await receiptsRepo.createReceipt(
+    // TSK-017: 承認の申請を作る時は、入庫・出庫と申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
+    // 申請の無い入庫・出庫が残らないように。以前は作ってから申請を作り、作れなければ消していた)
+    const workflowEnabled = await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const workflowTx = workflowEnabled ? recordWritesForBatch(receiptsRepo) : null;
+    await (workflowTx?.repo ?? receiptsRepo).createReceipt(
       receiptId,
       {
         orderId,
@@ -148,7 +154,7 @@ export class PurchaseOrderDirectShipmentService {
       shippedQuantity: line.quantity,
       salesOrderItemId: line.salesOrderItemId,
     }));
-    await shipmentsRepo.createShipment(
+    await (workflowTx ? workflowTx.include(shipmentsRepo) : shipmentsRepo).createShipment(
       shipmentId,
       new Date(input.completedDate),
       memo,
@@ -163,7 +169,7 @@ export class PurchaseOrderDirectShipmentService {
       receiptId,
     );
 
-    if (!(await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))) {
+    if (!workflowTx) {
       await confirmDirectShipmentReceipt(db, receiptId, operatorId, now);
       await confirmDirectShipmentOfReceipt(db, receiptId, operatorId, now, c);
       c.executionCtx.waitUntil(
@@ -187,7 +193,7 @@ export class PurchaseOrderDirectShipmentService {
     if (!applicantUserId) throw new BadRequestError("認証情報が確認できません");
     const comment = `直送完了[入庫 ${receiptId} / 出庫 ${shipmentId}](発注 ${orderId} → 受注 ${salesOrder.id})の承認申請`;
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "inventory_stock",
         targetId: receiptId,
@@ -196,14 +202,12 @@ export class PurchaseOrderDirectShipmentService {
         amount: 0,
         comment,
         applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
+        flowTarget: INVENTORY_FLOW_TARGETS.RECEIPT,
       },
       c,
     );
-    if (!wfResult.success) {
-      // 申請できなければ、作った出庫・入庫を消す(出庫が入庫を参照するため出庫から)
-      await deleteDirectShipmentRecords(db, receiptId, shipmentId);
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
     await notifyApprovalRequestSubmitted({
       c,
       requestId: wfResult.requestId!,

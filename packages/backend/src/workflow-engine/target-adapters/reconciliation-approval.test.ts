@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
@@ -151,6 +151,23 @@ describe("請求への入金の承認(sales_payment_receipts)", () => {
     expect((await receiptsOf("BL-1"))[0].approvalStatus).toBe("APPROVED");
     expect(await billingOf("BL-1")).toMatchObject({ reconciledAmount: 4000, reconciliationStatus: "PARTIALLY_RECONCILED" });
     expect(await journalIds("payment_receipt")).toContain(receipt.id);
+  });
+
+  it("TSK-017: 申請の処理が途中でエラーを投げても、入金も申請も残らない(以前は申請の無い申請中の入金が残った)", async () => {
+    const { WorkflowEngine } = await import("../engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await post(billingRouter, "/BL-1/payment-receipts", { receivedDate: now.toISOString(), amount: 4000 });
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await receiptsOf("BL-1")).toHaveLength(0);
+    expect(await db.select().from(schema.masterApprovalRequests)).toHaveLength(0);
   });
 
   it("差し戻すと差戻しとして残り、消込額には入らないまま", async () => {

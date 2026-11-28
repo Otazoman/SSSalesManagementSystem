@@ -171,7 +171,8 @@ export class BillingReconciliationService {
   ) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const receiptId = crypto.randomUUID();
-    await this.repo.insertPaymentReceipt({
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.insertPaymentReceipt({
       id: receiptId,
       billingHeaderId: header.id,
       receivedDate: new Date(body.receivedDate),
@@ -191,7 +192,7 @@ export class BillingReconciliationService {
         amount,
         comment: `請求[${header.id}]への入金 ¥${amount.toLocaleString()} の承認申請`,
       },
-      () => this.repo.deletePaymentReceipt(receiptId),
+      workflowTx,
     );
 
     c.executionCtx.waitUntil(

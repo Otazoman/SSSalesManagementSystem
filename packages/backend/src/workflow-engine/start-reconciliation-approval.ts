@@ -2,7 +2,6 @@ import { Context } from "hono";
 import { WorkflowEngine } from "./engine";
 import { notifyApprovalRequestSubmitted } from "./notifier";
 import { getSession } from "../platform/auth/get-session";
-import { createDb } from "../platform/db/create-db";
 import { BadRequestError } from "../platform/http/http-error";
 
 /**
@@ -19,15 +18,17 @@ export const RECONCILIATION_TARGET_TYPES = {
 export async function startReconciliationApproval(
   c: Context,
   params: { targetType: string; targetId: string; amount: number; comment: string },
-  onFailure: () => Promise<void>,
+  // TSK-017: 呼び出し元が、申請の対象(入金・支払・一時保管の動きなど)の書き込みを記録した recordWritesForBatch。
+  // 対象の書き込みと承認の申請の書き込みを、申請を作れた時に1回の batch で書き込む
+  // (以前は対象を書いてから申請を作り、作れなければ対象を消していた。申請の処理がエラーを投げると対象が残った)
+  workflowTx: { db: unknown; commit: () => Promise<void> },
 ): Promise<void> {
   const session = await getSession(c);
   if (!session?.userId) {
-    await onFailure();
     throw new BadRequestError("認証情報が確認できません");
   }
   const result = await WorkflowEngine.startWorkflow(
-    createDb(c.env.DB),
+    workflowTx.db,
     {
       targetType: params.targetType,
       targetId: params.targetId,
@@ -39,10 +40,8 @@ export async function startReconciliationApproval(
     },
     c,
   );
-  if (!result.success) {
-    await onFailure();
-    throw new BadRequestError(result.message);
-  }
+  if (!result.success) throw new BadRequestError(result.message);
+  await workflowTx.commit();
   await notifyApprovalRequestSubmitted({
     c,
     requestId: result.requestId!,

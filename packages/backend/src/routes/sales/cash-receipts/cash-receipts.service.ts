@@ -13,6 +13,7 @@ import { isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/s
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 export const RESOURCE_KEY = "sales_cash_receipts";
 
@@ -50,7 +51,9 @@ export class CashReceiptsService {
     const now = new Date();
     // REQ-018: 入金の承認が ON の時は「申請中」で登録し、承認の申請を作る(承認されるまで請求への紐づけ・仕訳はできない)
     const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
-    await this.repo.insert({
+    // TSK-017: 承認の申請を作る時は、入金と申請の書き込みを1回の batch で行う
+    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).insert({
       id,
       approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
       partnerId: body.partnerId,
@@ -76,7 +79,7 @@ export class CashReceiptsService {
           amount: body.amount,
           comment: `単体入金[${id}] ¥${body.amount.toLocaleString()} の承認申請`,
         },
-        () => this.repo.delete(id),
+        workflowTx!,
       );
     }
 

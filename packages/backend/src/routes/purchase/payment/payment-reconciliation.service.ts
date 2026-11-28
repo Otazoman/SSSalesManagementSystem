@@ -7,6 +7,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 // Item10 Phase5: 手動消込(支払実績記録)を担当する。銀行データCSV自動取込・全銀形式対応は
 // 別フェーズのため対象外(画面からの手入力のみ)
@@ -52,7 +53,8 @@ export class PaymentReconciliationService {
 
     // REQ-018: 承認が ON の時は「申請中」で書き込み、承認の申請を作る。支払の消込額・消込状態は承認されるまで変えない
     if (approvalEnabled) {
-      await this.repo.insertDisbursement({
+      const workflowTx = recordWritesForBatch(this.repo);
+      await workflowTx.repo.insertDisbursement({
         id: disbursementId,
         paymentHeaderId,
         paidDate: new Date(body.paidDate),
@@ -71,7 +73,7 @@ export class PaymentReconciliationService {
           amount,
           comment: `支払[${paymentHeaderId}]の消込 ¥${amount.toLocaleString()} の承認申請`,
         },
-        () => this.repo.deleteDisbursement(disbursementId),
+        workflowTx,
       );
       c.executionCtx.waitUntil(
         logAuditEvent(c, "RECORD_PAYMENT_DISBURSEMENT", RESOURCE_KEY, paymentHeaderId, header, {

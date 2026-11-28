@@ -25,6 +25,7 @@ import { formatJstDate } from "../../../platform/date/format-jst-date";
 import { ReceiptsService } from "../receipts/receipts.service";
 import { ReceiptsRepository } from "../receipts/receipts.repository";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 export const RESOURCE_KEY = "inventory_temporary_holdings";
 
@@ -343,7 +344,9 @@ export class TemporaryHoldingsService {
     const movementId = crypto.randomUUID();
     // 承認フローが1つも無ければ、承認なしですぐ確定する
     const needsApproval = await WorkflowEngine.hasActiveFlow(createDb(c.env.DB), HOLDING_TARGET_TYPE);
-    await this.repo.insertMovement({
+    // TSK-017: 承認の申請を作る時は、動きと申請の書き込みを1回の batch で行う
+    const workflowTx = needsApproval ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).insertMovement({
       id: movementId,
       holdingId,
       movementType: movement.movementType,
@@ -369,7 +372,7 @@ export class TemporaryHoldingsService {
           amount: 0,
           comment: `一時保管[${holdingId}]の${MOVEMENT_LABELS[movement.movementType]}(${movement.quantity})の承認申請`,
         },
-        () => this.repo.deleteMovement(movementId),
+        workflowTx!,
       );
     } else {
       try {
