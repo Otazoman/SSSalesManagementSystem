@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
@@ -1628,5 +1628,35 @@ describe("受注の明細IDを保ったままの更新", () => {
     expect(await findLedgerTotal("SOI-1")).toBe(25);
     const poItems = await db.select().from(schema.orderItems).where(eq(schema.orderItems.id, "POI-LINK"));
     expect(poItems[0].salesOrderItemId).toBe("SOI-1");
+  });
+});
+
+// TSK-017: 受注の承認の申請は、在庫の引当を先に書くため、申請を作れない・途中で失敗した時(エラーを投げた時も)は引当を解放する
+describe("TSK-017: 受注の承認の申請が途中で失敗した時", () => {
+  it("申請の処理がエラーを投げても、受注は下書きのまま・引当は解放され・申請も残らない", async () => {
+    await seedItemMasterAndStock("ITEM-1", 100);
+    await enableSalesOrderApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_orders", [{ order: 1, roleId: "approver_role" }]);
+    await seedOrder("O-1", { status: "DRAFT" });
+    await seedOrderItem("O-1", { itemId: "ITEM-1", quantity: 25, inputType: "MASTER" });
+
+    const { WorkflowEngine } = await import("../../../workflow-engine/engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await callSubmitForApproval("O-1", "applicant-1");
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await findOrder("O-1"))?.status).toBe("DRAFT");
+    expect(await findReservedQuantity("ITEM-1")).toBe(0);
+    expect(await findPendingRequestByTarget("O-1")).toHaveLength(0);
   });
 });

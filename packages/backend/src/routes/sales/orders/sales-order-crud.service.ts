@@ -629,6 +629,14 @@ export class SalesOrderCrudService {
       };
     }
 
+    // TSK-017: 申請者の確認は、在庫を引き当てる前に行う(以前は引き当てて申請中にした後に確かめていたため、
+    // 認証情報が無いと、引当と申請中のまま残った)
+    const session = await getSession(c);
+    const applicantUserId = session?.userId;
+    if (!applicantUserId) {
+      throw new BadRequestError("認証情報が確認できません");
+    }
+
     // Item7残課題2-5フォローアップ6: 承認フローON時も、在庫は「早い者勝ち」で他の受注に
     // 先に消費されうる資源のため、与信確認(承認確定時でよい)とは異なり申請提出時点で確保する
     // (ユーザー確認済み)。明細行は既にDRAFTとしてDB上に実在するため、通常の引当処理と同じ関数を
@@ -645,38 +653,32 @@ export class SalesOrderCrudService {
     }
     const backorderWarning = this.buildBackorderWarning(reservationResults);
 
-    await this.repo.updateOrder(id, {
+    // TSK-017: 申請中への変更と承認の申請の書き込みは1回の batch で行う。在庫の引当は読んでから書く作りのため
+    // batch にまとめられず先に書いているので、申請を作れない・途中で失敗した時(エラーを投げた時も)は、引当を解放する
+    // (以前は、申請の処理がエラーを投げると、引当と申請中のまま残った)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateOrder(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
     });
-
-    const session = await getSession(c);
-    const applicantUserId = session?.userId;
-    if (!applicantUserId) {
-      throw new BadRequestError("認証情報が確認できません");
-    }
-
-    const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
-      targetType: "sales_orders",
-      targetId: id,
-      applicantId: applicantUserId,
-      requestType: "REGISTER",
-      amount: order.totalAmount || 0,
-      comment: `受注[${id}]の承認申請`,
-      applicantDepartmentSurrogateId,
-    }, c);
-
-    if (!wfResult.success) {
-      // 承認フロー開始に失敗した場合、直前に確保した引当を解放してからDRAFTへ戻す
+    let wfResult: Awaited<ReturnType<typeof WorkflowEngine.startWorkflow>>;
+    try {
+      wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
+        targetType: "sales_orders",
+        targetId: id,
+        applicantId: applicantUserId,
+        requestType: "REGISTER",
+        amount: order.totalAmount || 0,
+        comment: `受注[${id}]の承認申請`,
+        applicantDepartmentSurrogateId,
+      }, c);
+      if (!wfResult.success) throw new BadRequestError(wfResult.message);
+      await workflowTx.commit();
+    } catch (err) {
+      // 申請中への変更は書いていないため、受注は DRAFT のまま。直前に確保した引当だけを解放する
       await releaseOrderItemsWarehouseAware(warehouseReservationRepo, orderItems, new Date());
-      await this.repo.updateOrder(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
+      throw err;
     }
 
     await notifyApprovalRequestSubmitted({
@@ -749,23 +751,30 @@ export class SalesOrderCrudService {
       now,
     );
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
-      targetType: "sales_orders",
-      targetId: id,
-      applicantId: applicantUserId,
-      requestType: "UPDATE",
-      amount: Number(body.header?.totalAmount) || 0,
-      comment: body.comment || `受注[${id}]の変更申請`,
-      applicantDepartmentSurrogateId: body.applicantDepartmentSurrogateId,
-      contextData: {
-        generalMemo: JSON.stringify({ header: body.header, items: newItems, reservationOutcome }),
-      },
-    }, c);
-
-    if (!wfResult.success) {
+    // TSK-017: 承認の申請の書き込みは記録だけして、申請を作れた時に書き込む。在庫の引当の調整は読んでから書く作りのため
+    // 先に書いているので、申請を作れない・途中で失敗した時(エラーを投げた時も)は、調整を元に戻す
+    // (以前は、申請の処理がエラーを投げると、引当を変えたまま残った)
+    const workflowTx = recordWritesForBatch(this.repo);
+    let wfResult: Awaited<ReturnType<typeof WorkflowEngine.startWorkflow>>;
+    try {
+      wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
+        targetType: "sales_orders",
+        targetId: id,
+        applicantId: applicantUserId,
+        requestType: "UPDATE",
+        amount: Number(body.header?.totalAmount) || 0,
+        comment: body.comment || `受注[${id}]の変更申請`,
+        applicantDepartmentSurrogateId: body.applicantDepartmentSurrogateId,
+        contextData: {
+          generalMemo: JSON.stringify({ header: body.header, items: newItems, reservationOutcome }),
+        },
+      }, c);
+      if (!wfResult.success) throw new BadRequestError(wfResult.message);
+      await workflowTx.commit();
+    } catch (err) {
       // 承認フロー開始に失敗した場合、直前に確保した引当調整を元に戻す
       await revertPendingUpdateReservationOutcome(warehouseReservationRepo, reservationOutcome, oldItems, now);
-      throw new BadRequestError(wfResult.message);
+      throw err;
     }
 
     await notifyApprovalRequestSubmitted({
