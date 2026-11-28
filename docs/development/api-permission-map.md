@@ -1,7 +1,7 @@
 # 業務 API の権限の対応表(TSK-008 の案)
 
 2026-11-28 作成。第1段階は書き込み(POST・PUT・PATCH・DELETE)だけを、画面の権限(`constants/screens.ts` の resource と create・update・delete)で確かめる。読み取り(GET)は今のまま。
-確かめる API: create 69本・update 89本・delete 43本(対象外 22本)。
+確かめる API: create 68本・update 90本・delete 43本(対象外 22本)。
 権限の判断は帳票 PDF と同じ `hasScreenPermission`(付与された全ロールの権限を合わせる。admin は全て可)。
 
 ## 決まったこと(2026-11-28 ユーザー確認済み)
@@ -23,6 +23,7 @@
 - (段階4の確認。2026-11-28)振替・返品・廃棄の登録は、在庫の照会のタブ(出荷・入荷・在庫棚卸の3画面にある)から使うため、3画面の**どれかの** create があれば可にする(`describeApiRoute` の `permission` に配列を渡す)。編集(PUT)・CSV の取込は在庫棚卸の画面だけのため `inventory_audit`。
 - (段階5の確認。2026-11-28)マスタは表のとおり。添付ファイルのアップロード(`/upload`。取引先・品目・倉庫)は、新規・編集の両方のフォームから使うため、その画面の create か update のどちらかで可にする。
   以前の表の `/api/partners` の `DELETE partners/${cleanKey}` は実在するルートではなかった(削除した)。取引先の納入先・倉庫の担当者は表のとおり(画面は親の画面の更新の権限で出し分けているため、TSK-020 で直す)。
+- (段階6の確認。2026-11-28)会計の4画面はすべての操作を更新の権限で出し分けているため、仕訳の転記(`/api/journal-sources/post`)も **update** にする(下の表を修正済み)。ほかの4本は表のとおり。
 
 ## Staging のロールの権限との照合(2026-11-28。段階0)
 
@@ -115,7 +116,7 @@
 
 | メソッド | パス | 権限 | 備考 |
 |---|---|---|---|
-| POST | `/post` | create |  |
+| POST | `/post` | update | 仕訳の転記(会計の画面はすべて更新の権限で出し分けている。段階6で変更) |
 | POST | `/preview` | 対象外 | POST だが読み取り(第1段階は読み取りを確かめない) |
 
 ### `/api/journal-batches` → `accounting_journal_edit`

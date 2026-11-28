@@ -3,7 +3,11 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { journalPostingRulesRouter } from "./index";
+import { journalPostingRulesRouter as journalPostingRulesRouterBase } from "./index";
+import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、会計の画面の権限を持つユーザーとして呼ぶ
+const journalPostingRulesRouter = asUserWithScreenPermissions(journalPostingRulesRouterBase, ACCOUNTING_SCREEN_RESOURCES);
 
 const db = drizzle(env.DB, { schema });
 
@@ -275,7 +279,9 @@ describe("PUT /:eventType", () => {
       .where(eq(schema.journalPostingRules.eventType, "PREPAYMENT"));
     expect(row[0].enabled).toBe(true);
     expect(row[0].prepaidAccountCode).toBe("1151");
-    expect(row[0].updatedBy).toBe("user-001");
+    // TSK-008: ログインして呼ぶため、ログインしたユーザーの社員番号が記録される(以前はログインせずに呼んでいたため、
+    // 代わりの値(最初のユーザーの ID)が記録されていた)。社員番号は test/support/screen-permission.ts の cookie の値
+    expect(row[0].updatedBy).toBe("EMP-user-001");
   });
 
   it("enabled=false(無効)のままなら、科目が未設定でも保存できる(途中保存を許す)", async () => {

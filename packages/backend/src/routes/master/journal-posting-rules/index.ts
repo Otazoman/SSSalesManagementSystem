@@ -12,8 +12,12 @@ import {
   describeListRoute,
   describeMutationRoute,
 } from "../../../platform/openapi/describe-route";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const journalPostingRulesRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(accounting_journal_rules)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("accounting_journal_rules");
 
 journalPostingRulesRouter.onError((err, c) => respondError(c, err));
 
@@ -43,6 +47,7 @@ journalPostingRulesRouter.get(
 journalPostingRulesRouter.put(
   "/:eventType",
   describeMutationRoute({
+    permission: permission.update,
     summary: "仕訳ルールマスタ更新",
     tags: ["journal-posting-rules"],
     json: UpdateJournalPostingRuleSchema,

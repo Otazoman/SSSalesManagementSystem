@@ -9,8 +9,12 @@ import {
 } from "./journal-sources.schema";
 import { respondError } from "../../../platform/http/error-handler";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const journalSourcesRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(accounting_journal)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("accounting_journal");
 
 journalSourcesRouter.onError((err, c) => respondError(c, err));
 
@@ -67,6 +71,7 @@ journalSourcesRouter.post(
 journalSourcesRouter.post(
   "/post",
   describeApiRoute({
+    permission: permission.update,
     summary: "選んだ伝票を仕訳にする(1件)",
     tags: ["journal-sources"],
     json: postJournalSourceSchema,

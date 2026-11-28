@@ -180,9 +180,9 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - テストでは `test/support/screen-permission.ts` の `seedUserWithScreenPermissions` で、権限を持つ(持たない)ユーザーのログインの cookie を作ります。
   権限の確認そのものではない業務のテストは、`asUserWithScreenPermissions(router, 画面)`(権限を持つユーザーとして呼ぶ)や
   `grantScreenPermissionsToRole(ロール, 画面)`(cookie のロールに権限を付ける。KV のキャッシュに書くため、DB のロールの行は増やさない)を使います。
-  画面の一覧は `SALES_SCREEN_RESOURCES`・`PURCHASE_SCREEN_RESOURCES`・`INVENTORY_SCREEN_RESOURCES`・`MASTER_SCREEN_RESOURCES`、業務をまたぐテスト・sampledata の取込は `BUSINESS_SCREEN_RESOURCES`(段階を進めたら足す)。
+  画面の一覧は `SALES_SCREEN_RESOURCES`・`PURCHASE_SCREEN_RESOURCES`・`INVENTORY_SCREEN_RESOURCES`・`MASTER_SCREEN_RESOURCES`・`ACCOUNTING_SCREEN_RESOURCES`、業務をまたぐテスト・sampledata の取込は `BUSINESS_SCREEN_RESOURCES`(段階を進めたら足す)。
 - 対応表どおりに確かめているかは、`test/support/screen-permission-map.ts` の `describeScreenPermissionMap` で、業務ごとに固定します(`routes/<業務>/screen-permission.test.ts`)。
-- 2026-11-28 時点: 共通の仕組み・帳票 PDF・販売(見積・受注・売上・請求・入金・商談)・購買(購買申請・発注・仕入・支払)・在庫(出荷・入荷・棚卸など)・マスタが対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
+- 2026-11-28 時点: 共通の仕組み・帳票 PDF・販売(見積・受注・売上・請求・入金・商談)・購買(購買申請・発注・仕入・支払)・在庫(出荷・入荷・棚卸など)・マスタ・会計(仕訳)が対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
 
 ## 5. 共通処理(platform)
 

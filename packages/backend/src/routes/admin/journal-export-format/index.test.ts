@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
-import { journalExportFormatRouter } from "./index";
+import { journalExportFormatRouter as journalExportFormatRouterBase } from "./index";
 import { JOURNAL_EXPORT_COLUMN_KEYS } from "./journal-export-format.schema";
 import { DEFAULT_JOURNAL_EXPORT_FORMAT } from "./journal-export-format.service";
+import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、会計の画面の権限を持つユーザーとして呼ぶ
+const journalExportFormatRouter = asUserWithScreenPermissions(journalExportFormatRouterBase, ACCOUNTING_SCREEN_RESOURCES);
 
 beforeEach(async () => {
   await env.COMPANY_SETTINGS.delete("journal_export_format");

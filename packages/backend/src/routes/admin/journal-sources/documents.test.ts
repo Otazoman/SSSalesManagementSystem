@@ -4,7 +4,11 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { pairJournalLines } from "../../../platform/journal/pair-journal-lines";
 import * as journalSchema from "../../../db/journal-schema";
-import { journalSourcesRouter } from "./index";
+import { journalSourcesRouter as journalSourcesRouterBase } from "./index";
+import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、会計の画面の権限を持つユーザーとして呼ぶ
+const journalSourcesRouter = asUserWithScreenPermissions(journalSourcesRouterBase, ACCOUNTING_SCREEN_RESOURCES);
 
 /**
  * V-4: 前払(発注)・前受(受注)・売上・仕入を選んで仕訳にする。売上は前受金(単体入金)の充当つき。

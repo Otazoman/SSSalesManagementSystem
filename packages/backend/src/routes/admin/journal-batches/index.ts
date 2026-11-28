@@ -7,8 +7,12 @@ import { respondError, respondValidationError } from "../../../platform/http/err
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import { describeListRoute, describeApiRoute, describeMutationRoute } from "../../../platform/openapi/describe-route";
 import { SearchJournalBatchQuerySchema, CorrectJournalBatchPayloadSchema } from "./journal-batches.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const journalBatchesRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(accounting_journal_edit)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("accounting_journal_edit");
 
 journalBatchesRouter.onError((err, c) => respondError(c, err));
 
@@ -68,6 +72,7 @@ journalBatchesRouter.get(
 journalBatchesRouter.post(
   "/:id/correct",
   describeMutationRoute({
+    permission: permission.update,
     summary: "仕訳バッチの訂正(反対仕訳+訂正仕訳を起票)",
     tags: ["journal-batches"],
     json: CorrectJournalBatchPayloadSchema,

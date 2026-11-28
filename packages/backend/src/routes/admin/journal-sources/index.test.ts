@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
-import { journalSourcesRouter } from "./index";
+import { journalSourcesRouter as journalSourcesRouterBase } from "./index";
 
 /**
  * V-4: 伝票を選んで仕訳を作る(入金消込・支払消込・単体入金)。
@@ -230,6 +230,10 @@ describe("POST /post: 選んだ伝票を仕訳にする", () => {
 
 // migration 0088: 単体入金の紐づけで作られた既存の入金消込へ、cash_receipt_idを復元する
 import migration0088 from "../../../../drizzle/main/0088_curious_leech.sql?raw";
+import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、会計の画面の権限を持つユーザーとして呼ぶ
+const journalSourcesRouter = asUserWithScreenPermissions(journalSourcesRouterBase, ACCOUNTING_SCREEN_RESOURCES);
 
 describe("migration 0088: 既存の入金消込へのcash_receipt_idの復元", () => {
   it("memoの「単体入金[ID]」が実在する単体入金のものだけ復元し、それ以外は変えない", async () => {
