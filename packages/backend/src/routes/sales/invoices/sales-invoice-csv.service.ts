@@ -1,6 +1,6 @@
 import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
-import { assertSalesOrderPartnerMatches } from "./sales-invoice-source-partner";
+import { assertSalesOrderPartnerMatches, prefetchSalesOrderPartnerLookups } from "./sales-invoice-source-partner";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import { buildSalesInvoiceItemInsertRow } from "./sales-invoice-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
@@ -141,6 +141,13 @@ export class SalesInvoiceCsvService {
     const invoiceSortOrders = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
+    // TSK-016: 取引先と元の伝票の一致の確認で使う明細・伝票は、行ごとではなく最初にまとめて読む
+    const cellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? null : cols[idx].trim() || null);
+    const partnerLookups = await prefetchSalesOrderPartnerLookups(
+      this.repo,
+      allLines.slice(1).map((cols) => cellOf(cols, idxSalesOrderId)),
+      allLines.slice(1).map((cols) => cellOf(cols, idxSourceOrderItemId)),
+    );
     const tx = recordWritesForBatch(this.repo);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
@@ -158,7 +165,7 @@ export class SalesInvoiceCsvService {
       // BUG-050: 行ごとに、取引先と元の受注の得意先が一致することを確認する
       // (commit() より前に止めるため、1行でも異なれば1件も取り込まない)
       await assertSalesOrderPartnerMatches(
-        this.repo,
+        partnerLookups,
         partnerId,
         getCellVal(idxSalesOrderId),
         [getCellVal(idxSourceOrderItemId)],

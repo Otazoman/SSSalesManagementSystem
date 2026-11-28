@@ -14,6 +14,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { buildPurchaseOrderItemInsertRow, PurchaseOrderItemInput } from "./purchase-order-item-mapper";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 type PurchaseOrderItemRow = ReturnType<typeof buildPurchaseOrderItemInsertRow>;
 
@@ -222,6 +223,47 @@ export class PurchaseOrderRepository {
   }
 
   // CSV取込の明細ID(lineId)の検証用: その明細IDを持つ発注のID(無ければnull)
+  // TSK-016: CSV の取込で、明細ID → 発注ID をまとめて読む(findOrderIdOfItem の代わり。IN 句は80件ずつ)
+  async findOrderIdsOfItems(orderItemIds: string[]): Promise<Map<string, string>> {
+    const rows = await fetchInChunks(orderItemIds, (chunk) =>
+      this.db
+        .select({ id: schema.orderItems.id, orderId: schema.orderItems.orderId })
+        .from(schema.orderItems)
+        .where(inArray(schema.orderItems.id, chunk)),
+    );
+    return new Map(rows.filter((row) => !!row.orderId).map((row) => [row.id, row.orderId as string]));
+  }
+
+  // TSK-016: CSV の取込で、発注の明細をまとめて読む
+  async findOrderItemsByOrderIds(orderIds: string[]) {
+    return fetchInChunks(orderIds, (chunk) => this.db.select().from(schema.orderItems).where(inArray(schema.orderItems.orderId, chunk)));
+  }
+
+  // TSK-016: CSV の取込で、仕入・入庫・添付から参照されている発注明細の ID をまとめて読む(hasDownstreamItemReferences と同じ条件)
+  async findDownstreamReferencedItemIds(orderItemIds: string[]): Promise<Set<string>> {
+    const [recognitionRows, receiptRows, attachmentRows] = await Promise.all([
+      fetchInChunks(orderItemIds, (chunk) =>
+        this.db
+          .select({ id: schema.purchaseRecognitionItems.sourceOrderItemId })
+          .from(schema.purchaseRecognitionItems)
+          .where(inArray(schema.purchaseRecognitionItems.sourceOrderItemId, chunk)),
+      ),
+      fetchInChunks(orderItemIds, (chunk) =>
+        this.db
+          .select({ id: schema.itemReceiptItems.orderItemId })
+          .from(schema.itemReceiptItems)
+          .where(inArray(schema.itemReceiptItems.orderItemId, chunk)),
+      ),
+      fetchInChunks(orderItemIds, (chunk) =>
+        this.db
+          .select({ id: schema.orderAttachments.orderItemId })
+          .from(schema.orderAttachments)
+          .where(inArray(schema.orderAttachments.orderItemId, chunk)),
+      ),
+    ]);
+    return new Set([...recognitionRows, ...receiptRows, ...attachmentRows].map((row) => row.id).filter((id): id is string => !!id));
+  }
+
   async findOrderIdOfItem(orderItemId: string): Promise<string | null> {
     const rows = await this.db
       .select({ orderId: schema.orderItems.orderId })
@@ -233,20 +275,18 @@ export class PurchaseOrderRepository {
 
   // CSV取込の紐付け列(salesOrderItemId/purchaseRequestItemId)の検証用: 実在する明細IDだけを返す
   async findExistingSalesOrderItemIds(ids: string[]): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
-    const rows = await this.db
-      .select({ id: schema.salesOrderItems.id })
-      .from(schema.salesOrderItems)
-      .where(inArray(schema.salesOrderItems.id, ids));
+    // TSK-016: IN 句は80件ずつ(D1 は1つの文で使える値が100個まで)
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db.select({ id: schema.salesOrderItems.id }).from(schema.salesOrderItems).where(inArray(schema.salesOrderItems.id, chunk)),
+    );
     return new Set(rows.map((r) => r.id));
   }
 
   async findExistingPurchaseRequestItemIds(ids: string[]): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
-    const rows = await this.db
-      .select({ id: schema.purchaseRequestItems.id })
-      .from(schema.purchaseRequestItems)
-      .where(inArray(schema.purchaseRequestItems.id, ids));
+    // TSK-016: IN 句は80件ずつ(D1 は1つの文で使える値が100個まで)
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db.select({ id: schema.purchaseRequestItems.id }).from(schema.purchaseRequestItems).where(inArray(schema.purchaseRequestItems.id, chunk)),
+    );
     return new Set(rows.map((r) => r.id));
   }
 

@@ -14,6 +14,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
 const SALES_INVOICES_SORT_COLUMNS = {
@@ -356,6 +357,15 @@ export class SalesInvoiceRepository {
       .from(schema.salesOrderItems)
       .where(eq(schema.salesOrderItems.salesOrderId, salesOrderId))
       .orderBy(asc(schema.salesOrderItems.sortOrder));
+  }
+
+  // TSK-016: CSV の取込で、明細・伝票をまとめて読む(IN 句は80件ずつ)
+  async findSalesOrderItemsByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.salesOrderItems).where(inArray(schema.salesOrderItems.id, chunk)));
+  }
+
+  async findSalesOrdersByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.salesOrders).where(inArray(schema.salesOrders.id, chunk)));
   }
 
   async findSalesOrderItemById(id: string) {

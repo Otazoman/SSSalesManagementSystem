@@ -204,7 +204,22 @@ export class PurchaseOrderCsvService {
     const tx = recordWritesForBatch(this.repo);
     // 仕入・入庫などから明細を参照されている発注は、明細を入れ替えない(消すとFK制約で取込全体が失敗するため)
     const itemsLockedOrderIds = new Set<string>();
-    const checkLineId = createLineIdChecker("発注", (lineId) => this.repo.findOrderIdOfItem(lineId));
+    // TSK-016: 既存の明細・明細の参照・明細ID(lineId)の使い先は、伝票ごと・行ごとではなく最初にまとめて読む
+    // (D1 を使う回数を行数によらず一定にする。書き込みは今までどおり最後の1回の batch)
+    const csvCellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? "" : (cols[idx] || "").trim());
+    const csvDocumentIds = [...new Set(allLines.slice(1).map((cols) => csvCellOf(cols, idxId)).filter((v) => v !== ""))];
+    const existingItemsByDocumentId = new Map<string, Awaited<ReturnType<typeof this.repo.findOrderItemsByOrderIds>>>();
+    for (const item of await this.repo.findOrderItemsByOrderIds(csvDocumentIds)) {
+      const key = item.orderId as string;
+      existingItemsByDocumentId.set(key, [...(existingItemsByDocumentId.get(key) ?? []), item]);
+    }
+    const referencedItemIds = await this.repo.findDownstreamReferencedItemIds(
+      [...existingItemsByDocumentId.values()].flat().map((item) => item.id),
+    );
+    const documentIdOfLineId = await this.repo.findOrderIdsOfItems(
+      allLines.slice(1).map((cols) => csvCellOf(cols, idxLineId)).filter((v) => v !== ""),
+    );
+    const checkLineId = createLineIdChecker("発注", async (lineId) => documentIdOfLineId.get(lineId) ?? null);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
@@ -217,8 +232,8 @@ export class PurchaseOrderCsvService {
       };
 
       if (!clearedIds.has(id)) {
-        const existingItems = await this.repo.findOrderItems(id);
-        if (await this.repo.hasDownstreamItemReferences(existingItems.map((item: { id: string }) => item.id))) {
+        const existingItems = existingItemsByDocumentId.get(id) ?? [];
+        if (existingItems.some((item) => referencedItemIds.has(item.id))) {
           itemsLockedOrderIds.add(id);
         } else {
           await tx.repo.deleteOrderItems(id);

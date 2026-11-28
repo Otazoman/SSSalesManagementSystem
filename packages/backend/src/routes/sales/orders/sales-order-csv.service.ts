@@ -141,7 +141,29 @@ export class SalesOrderCsvService {
 
     let count = 0;
     const clearedOrderIds = new Set<string>();
-    const checkLineId = createLineIdChecker("受注", (lineId) => this.repo.findOrderIdOfItem(lineId));
+    // TSK-016: 既存の明細・明細の参照・明細ID(lineId)の使い先は、伝票ごと・行ごとではなく最初にまとめて読む
+    // (D1 を使う回数を行数によらず一定にする。書き込みは今までどおり最後の1回の batch)
+    const csvCellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? "" : (cols[idx] || "").trim());
+    const csvDocumentIds = [...new Set(allLines.slice(1).map((cols) => csvCellOf(cols, idxId)).filter((v) => v !== ""))];
+    const existingItemsByDocumentId = new Map<string, Awaited<ReturnType<typeof this.repo.findOrderItemsByOrderIds>>>();
+    for (const item of await this.repo.findOrderItemsByOrderIds(csvDocumentIds)) {
+      const key = item.salesOrderId as string;
+      existingItemsByDocumentId.set(key, [...(existingItemsByDocumentId.get(key) ?? []), item]);
+    }
+    const referencedItemIds = await this.repo.findDownstreamReferencedItemIds(
+      [...existingItemsByDocumentId.values()].flat().map((item) => item.id),
+    );
+    const documentIdOfLineId = await this.repo.findOrderIdsOfItems(
+      allLines.slice(1).map((cols) => csvCellOf(cols, idxLineId)).filter((v) => v !== ""),
+    );
+    const reservationsByOrderItemId = new Map<string, Awaited<ReturnType<typeof this.repo.findReservationsByOrderItemIds>>>();
+    for (const reservation of await this.repo.findReservationsByOrderItemIds(
+      [...existingItemsByDocumentId.values()].flat().map((item) => item.id),
+    )) {
+      const key = reservation.salesOrderItemId;
+      reservationsByOrderItemId.set(key, [...(reservationsByOrderItemId.get(key) ?? []), reservation]);
+    }
+    const checkLineId = createLineIdChecker("受注", async (lineId) => documentIdOfLineId.get(lineId) ?? null);
     const orderSortOrders = new Map<string, number>();
     // Item7残課題2-5フォローアップ: CSVで直接status=APPROVEDを指定した受注は、通常の
     // 承認申請フロー(submitForApproval)を経由しないため、そのままでは在庫引当が一切行われず
@@ -170,14 +192,17 @@ export class SalesOrderCsvService {
       };
 
       if (!clearedOrderIds.has(id)) {
-        const existingItems = await this.repo.findOrderItems(id);
-        const isLocked = await this.repo.hasDownstreamItemReferences(
-          existingItems.map((item) => item.id),
-        );
+        const existingItems = existingItemsByDocumentId.get(id) ?? [];
+        const isLocked = existingItems.some((item) => referencedItemIds.has(item.id));
         if (isLocked) {
           itemsLockedOrderIds.add(id);
         } else {
-          await tx.repo.deleteOrderItems(id);
+          await tx.repo.deleteOrderItems(id, {
+            prefetched: {
+              items: existingItems,
+              reservations: existingItems.flatMap((item) => reservationsByOrderItemId.get(item.id) ?? []),
+            },
+          });
         }
         clearedOrderIds.add(id);
         orderSortOrders.set(id, 0);

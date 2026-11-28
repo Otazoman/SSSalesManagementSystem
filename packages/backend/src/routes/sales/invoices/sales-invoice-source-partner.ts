@@ -5,7 +5,7 @@ import { BadRequestError } from "../../../platform/http/http-error";
 // 画面の「受注から選択」で取引先が切り替わらず、別の得意先宛ての売上が確定まで通っていたため、
 // 登録・更新・CSV取込のいずれでも検証する。受注・受注明細が見つからない場合は既存の検証(残数量など)に任せる
 export async function assertSalesOrderPartnerMatches(
-  repo: SalesInvoiceRepository,
+  repo: Pick<SalesInvoiceRepository, "findSalesOrderItemById" | "findSalesOrderById">,
   partnerId: string | null,
   salesOrderId: string | null | undefined,
   sourceOrderItemIds: Array<string | null | undefined>,
@@ -27,4 +27,23 @@ export async function assertSalesOrderPartnerMatches(
       );
     }
   }
+}
+
+/**
+ * TSK-016: CSV の取込で、assertSalesOrderPartnerMatches が行ごとに DB を読まないように、全行の分の明細・伝票を最初にまとめて読み、
+ * それを返すだけの読み取り(repo の代わりに assertSalesOrderPartnerMatches へ渡す)を作る。確かめる内容・順番は変わらない
+ */
+export async function prefetchSalesOrderPartnerLookups(
+  repo: Pick<SalesInvoiceRepository, "findSalesOrderItemsByIds" | "findSalesOrdersByIds">,
+  orderIds: Array<string | null | undefined>,
+  sourceOrderItemIds: Array<string | null | undefined>,
+): Promise<Pick<SalesInvoiceRepository, "findSalesOrderItemById" | "findSalesOrderById">> {
+  const items = await repo.findSalesOrderItemsByIds(sourceOrderItemIds.filter((id): id is string => !!id));
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  const allOrderIds = [...orderIds.filter((id): id is string => !!id), ...items.map((item) => item.salesOrderId).filter((id): id is string => !!id)];
+  const orderById = new Map((await repo.findSalesOrdersByIds(allOrderIds)).map((order) => [order.id, order]));
+  return {
+    findSalesOrderItemById: async (id: string) => (itemById.get(id) ?? null) as never, // repo と同じく、見つからなければ null
+    findSalesOrderById: async (id: string) => (orderById.get(id) ?? null) as never, // repo と同じく、見つからなければ null
+  };
 }

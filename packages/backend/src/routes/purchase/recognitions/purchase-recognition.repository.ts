@@ -13,6 +13,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソートの許可カラム(sales-invoice.repository.tsと同じ方針)
 const PURCHASE_RECOGNITIONS_SORT_COLUMNS = {
@@ -396,6 +397,15 @@ export class PurchaseRecognitionRepository {
       .from(schema.orderItems)
       .where(eq(schema.orderItems.orderId, orderId))
       .orderBy(asc(schema.orderItems.sortOrder));
+  }
+
+  // TSK-016: CSV の取込で、明細・伝票をまとめて読む(IN 句は80件ずつ)
+  async findOrderItemsByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.orderItems).where(inArray(schema.orderItems.id, chunk)));
+  }
+
+  async findOrdersByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.orders).where(inArray(schema.orders.id, chunk)));
   }
 
   async findOrderItemById(id: string) {

@@ -12,6 +12,7 @@ import { BadRequestError } from "../../../platform/http/http-error";
 import { buildQuoteItemInsertRow, QuoteItemInput } from "./quote-item-mapper";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const QUOTES_SORT_COLUMNS = {
@@ -178,6 +179,33 @@ export class QuoteRepository {
   }
 
   // CSV取込の明細ID(lineId)の検証用: その明細IDを持つ見積のID(無ければnull)
+  // TSK-016: CSV の取込で、明細ID → 見積ID をまとめて読む(findQuoteIdOfItem の代わり。IN 句は80件ずつ)
+  async findQuoteIdsOfItems(quoteItemIds: string[]): Promise<Map<string, string>> {
+    const rows = await fetchInChunks(quoteItemIds, (chunk) =>
+      this.db
+        .select({ id: schema.quoteItems.id, quoteId: schema.quoteItems.quoteId })
+        .from(schema.quoteItems)
+        .where(inArray(schema.quoteItems.id, chunk)),
+    );
+    return new Map(rows.map((row) => [row.id, row.quoteId]));
+  }
+
+  // TSK-016: CSV の取込で、見積の明細をまとめて読む
+  async findQuoteItemsByQuoteIds(quoteIds: string[]) {
+    return fetchInChunks(quoteIds, (chunk) => this.db.select().from(schema.quoteItems).where(inArray(schema.quoteItems.quoteId, chunk)));
+  }
+
+  // TSK-016: CSV の取込で、受注明細から参照されている見積明細の ID をまとめて読む(hasDownstreamItemReferences と同じ条件)
+  async findDownstreamReferencedItemIds(quoteItemIds: string[]): Promise<Set<string>> {
+    const rows = await fetchInChunks(quoteItemIds, (chunk) =>
+      this.db
+        .select({ id: schema.salesOrderItems.sourceQuoteItemId })
+        .from(schema.salesOrderItems)
+        .where(inArray(schema.salesOrderItems.sourceQuoteItemId, chunk)),
+    );
+    return new Set(rows.map((row) => row.id).filter((id): id is string => !!id));
+  }
+
   async findQuoteIdOfItem(quoteItemId: string): Promise<string | null> {
     const rows = await this.db
       .select({ quoteId: schema.quoteItems.quoteId })
@@ -206,12 +234,16 @@ export class QuoteRepository {
   // たびに毎回本メソッドの一括DELETEが「FOREIGN KEY constraint failed」で失敗する不具合があった。
   // この参照は表示用トレーサビリティのみ(消込判定には使わない設計、sales-order-item-mapper.ts等の
   // コメント参照)のため、削除前に参照側をNULLへ退避してから削除する(スキーマ変更を伴わない対応)
-  async deleteQuoteItems(quoteId: string) {
-    const targetItems = await this.db
-      .select({ id: schema.quoteItems.id })
-      .from(schema.quoteItems)
-      .where(eq(schema.quoteItems.quoteId, quoteId));
-    const targetIds = targetItems.map((row) => row.id);
+  // TSK-016: knownItemIds(この見積の明細の ID。まとめて読んだもの)を渡すと、明細を DB から読まない
+  async deleteQuoteItems(quoteId: string, knownItemIds?: string[]) {
+    const targetIds =
+      knownItemIds ??
+      (
+        await this.db
+          .select({ id: schema.quoteItems.id })
+          .from(schema.quoteItems)
+          .where(eq(schema.quoteItems.quoteId, quoteId))
+      ).map((row) => row.id);
 
     if (targetIds.length > 0) {
       await this.db

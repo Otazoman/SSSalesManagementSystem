@@ -1,6 +1,6 @@
 import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
-import { assertPurchaseOrderPartnerMatches } from "./purchase-recognition-source-partner";
+import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups } from "./purchase-recognition-source-partner";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
 import { buildPurchaseRecognitionItemInsertRow } from "./purchase-recognition-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
@@ -141,6 +141,13 @@ export class PurchaseRecognitionCsvService {
     const recognitionSortOrders = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
+    // TSK-016: 取引先と元の伝票の一致の確認で使う明細・伝票は、行ごとではなく最初にまとめて読む
+    const cellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? null : cols[idx].trim() || null);
+    const partnerLookups = await prefetchPurchaseOrderPartnerLookups(
+      this.repo,
+      allLines.slice(1).map((cols) => cellOf(cols, idxOrderId)),
+      allLines.slice(1).map((cols) => cellOf(cols, idxSourceOrderItemId)),
+    );
     const tx = recordWritesForBatch(this.repo);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
@@ -158,7 +165,7 @@ export class PurchaseRecognitionCsvService {
       // BUG-050: 行ごとに、取引先と元の発注の仕入先が一致することを確認する
       // (commit() より前に止めるため、1行でも異なれば1件も取り込まない)
       await assertPurchaseOrderPartnerMatches(
-        this.repo,
+        partnerLookups,
         partnerId,
         getCellVal(idxOrderId),
         [getCellVal(idxSourceOrderItemId)],

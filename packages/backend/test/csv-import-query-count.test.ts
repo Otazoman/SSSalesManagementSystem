@@ -34,6 +34,11 @@ const COUNT_CONSTANT_FILES = [
   "approval_flows_import_sample.csv",
   "sales_deals_import_sample.csv",
   "billing_import_sample.csv",
+  "quotes_import_sample.csv",
+  "sales_orders_import_sample.csv",
+  "sales_invoices_import_sample.csv",
+  "purchase_orders_import_sample.csv",
+  "purchase_recognitions_import_sample.csv",
 ];
 
 const now = new Date("2026-09-01T00:00:00Z");
