@@ -431,7 +431,9 @@ export class PurchaseRequisitionCrudService {
       };
     }
 
-    await this.repo.updateRequisition(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateRequisition(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -446,7 +448,7 @@ export class PurchaseRequisitionCrudService {
     const db = createDb(c.env.DB);
     // Item9 Phase2で構築した汎用マッチ機構の実利用: matchField="requestType"のフローを
     // admin側で設定すれば、購買区分(都度/定期/前払)ごとに異なる承認ルートを組める
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "purchase_requisitions",
       targetId: id,
       applicantId: applicantUserId,
@@ -457,14 +459,8 @@ export class PurchaseRequisitionCrudService {
       applicantDepartmentSurrogateId,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.updateRequisition(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -507,7 +503,9 @@ export class PurchaseRequisitionCrudService {
       );
     }
 
-    await this.repo.updateRequisition(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateRequisition(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -520,7 +518,7 @@ export class PurchaseRequisitionCrudService {
     }
 
     const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "purchase_requisitions",
       targetId: id,
       applicantId: applicantUserId,
@@ -530,14 +528,8 @@ export class PurchaseRequisitionCrudService {
       matchPayload: { requestType: requisition.requestType },
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.updateRequisition(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

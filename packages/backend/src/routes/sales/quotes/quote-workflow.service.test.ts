@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
@@ -916,5 +916,32 @@ describe("金額帯の異なる複数フローが同一requestTypeに定義さ�
     });
     expect(finalApproveRes.status).toBe(200);
     expect((await findQuote("Q-1"))?.status).toBe("APPROVED");
+  });
+});
+
+// TSK-017: 伝票の書き込み(申請中への変更)と承認の申請の書き込みは、1回の batch で行う
+describe("TSK-017: 見積の承認の申請は、全部書けるか全部書けないか", () => {
+  it("申請の処理が途中でエラーを投げても、見積は下書きのまま・申請も残らない(以前は申請中のまま残った)", async () => {
+    await enableQuoteApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_quotes", [{ order: 1, roleId: "approver_role" }]);
+    await seedQuote("Q-1", { status: "DRAFT", totalAmount: 5000 });
+
+    const { WorkflowEngine } = await import("../../../workflow-engine/engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await callSubmitForApproval("Q-1", "applicant-1");
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await findQuote("Q-1"))?.status).toBe("DRAFT");
+    expect(await findPendingRequestByTarget("Q-1")).toHaveLength(0);
   });
 });

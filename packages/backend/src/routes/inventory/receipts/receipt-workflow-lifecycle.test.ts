@@ -453,6 +453,36 @@ describe("TSK-017: 入庫の登録と承認の申請は、全部書けるか全�
     expect(await db.select().from(schema.masterApprovalRequests)).toHaveLength(0);
   });
 
+  it("差戻し後の再申請で、申請の処理が途中でエラーを投げても、入庫は差戻しの内容のまま残る(以前は申請の無い承認申請中になった)", async () => {
+    const createRes = await postReceipt("applicant-1", {
+      receivedDate: "2026-08-20",
+      items: [{ itemId: "ITEM1", warehouseId: "WH1", locationId: "LOC1", quantity: 3 }],
+    });
+    const { headerId } = (await createRes.json()) as { headerId: string };
+    const { pendingLog, pendingRequest } = await findPendingLogAndRequest(headerId);
+    expect((await callRemandTask({ logId: pendingLog!.id, requestId: pendingRequest!.id, userId: "approver-1" })).status).toBe(200);
+
+    const { WorkflowEngine } = await import("../../../workflow-engine/engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await putReceipt("applicant-1", headerId, {
+        receivedDate: "2026-08-21",
+        items: [{ itemId: "ITEM1", warehouseId: "WH1", locationId: "LOC1", quantity: 9 }],
+      });
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    const [header] = await db.select().from(schema.itemReceiptHeaders).where(eq(schema.itemReceiptHeaders.id, headerId));
+    expect(header.status).toBe("REMANDED");
+    const items = await db.select().from(schema.itemReceiptItems).where(eq(schema.itemReceiptItems.receiptHeaderId, headerId));
+    expect(items.map((i) => i.receivedQuantity)).toEqual([3]);
+  });
+
   it("承認フローが無い時は400で、入庫を残さない", async () => {
     await db.delete(schema.approvalFlowSteps);
     await db.delete(schema.approvalFlows);

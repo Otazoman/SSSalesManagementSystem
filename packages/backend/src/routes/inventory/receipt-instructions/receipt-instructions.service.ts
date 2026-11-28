@@ -352,7 +352,9 @@ export class ReceiptInstructionsService {
       };
     }
 
-    await this.repo.replaceInstructionItems(
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.replaceInstructionItems(
       headerId,
       input.partnerId,
       input.orderId || null,
@@ -369,7 +371,7 @@ export class ReceiptInstructionsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: TARGET_TYPE,
       targetId: headerId,
       applicantId: applicantUserId,
@@ -379,9 +381,8 @@ export class ReceiptInstructionsService {
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
     }, c);
 
-    if (!wfResult.success) {
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

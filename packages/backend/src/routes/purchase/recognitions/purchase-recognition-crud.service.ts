@@ -664,7 +664,9 @@ export class PurchaseRecognitionCrudService {
       return { success: true, message: "承認機能が無効のため、仕入を確定しました" };
     }
 
-    await this.repo.updateRecognition(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateRecognition(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -678,7 +680,7 @@ export class PurchaseRecognitionCrudService {
 
     const db = createDb(c.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "purchase_recognitions",
         targetId: id,
@@ -691,14 +693,8 @@ export class PurchaseRecognitionCrudService {
       c,
     );
 
-    if (!wfResult.success) {
-      await this.repo.updateRecognition(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -738,7 +734,9 @@ export class PurchaseRecognitionCrudService {
       );
     }
 
-    await this.repo.updateRecognition(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateRecognition(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -752,7 +750,7 @@ export class PurchaseRecognitionCrudService {
 
     const db = createDb(c.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "purchase_recognitions",
         targetId: id,
@@ -764,14 +762,8 @@ export class PurchaseRecognitionCrudService {
       c,
     );
 
-    if (!wfResult.success) {
-      await this.repo.updateRecognition(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

@@ -472,7 +472,9 @@ export class QuoteCrudService {
       };
     }
 
-    await this.repo.updateQuote(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateQuote(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -485,7 +487,7 @@ export class QuoteCrudService {
     }
 
     const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "sales_quotes",
       targetId: id,
       applicantId: applicantUserId,
@@ -495,15 +497,8 @@ export class QuoteCrudService {
       applicantDepartmentSurrogateId,
     }, c);
 
-    if (!wfResult.success) {
-      // 承認フロー自体が未定義等の場合はPENDING_APPROVALへ変更した分を戻す
-      await this.repo.updateQuote(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -548,7 +543,9 @@ export class QuoteCrudService {
       );
     }
 
-    await this.repo.updateQuote(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateQuote(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -561,7 +558,7 @@ export class QuoteCrudService {
     }
 
     const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "sales_quotes",
       targetId: id,
       applicantId: applicantUserId,
@@ -570,14 +567,8 @@ export class QuoteCrudService {
       comment: `見積[${id}]の削除申請`,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.updateQuote(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

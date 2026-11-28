@@ -888,7 +888,9 @@ export class SalesOrderCrudService {
       );
     }
 
-    await this.repo.updateOrder(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateOrder(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -901,7 +903,7 @@ export class SalesOrderCrudService {
     }
 
     const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "sales_orders",
       targetId: id,
       applicantId: applicantUserId,
@@ -910,14 +912,8 @@ export class SalesOrderCrudService {
       comment: `受注[${id}]の削除申請`,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.updateOrder(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
