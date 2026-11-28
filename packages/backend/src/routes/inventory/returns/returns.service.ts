@@ -22,6 +22,8 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
 // returnsを追加済み)。新しい承認フロー設定を管理者に追加させないための設計判断。
@@ -227,9 +229,11 @@ export class ReturnsService {
     );
     const now = new Date();
 
-    await this.repo.createReturn(returnId, record, "UNAPPROVED", operatorId, now);
-
     const wfEnabled = await isReturnWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
+    // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).createReturn(returnId, record, "UNAPPROVED", operatorId, now);
 
     if (!wfEnabled) {
       await this.repo.updateStatus(returnId, "APPROVED");
@@ -258,7 +262,7 @@ export class ReturnsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx!.db, {
       targetType: TARGET_TYPE,
       targetId: returnId,
       applicantId: applicantUserId,
@@ -266,12 +270,11 @@ export class ReturnsService {
       amount: 0,
       comment: `返品[${returnId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
+      flowTarget: INVENTORY_FLOW_TARGETS.RETURN,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.deleteReturn(returnId);
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

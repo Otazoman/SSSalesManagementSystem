@@ -24,6 +24,8 @@ import { isInventoryAdjustmentWorkflowGloballyEnabled } from "../../../workflow-
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { INVENTORY_AUDIT_FLOW_TARGET } from "../../../workflow-engine/target-adapters/inventory-audit.adapter";
 
 const RESOURCE_KEY = "inventory_audit";
 
@@ -228,9 +230,11 @@ export class AuditsService {
     const now = new Date();
     record.id = auditId;
 
-    await this.repo.createAudit(auditId, record, "UNAPPROVED", operatorId, now);
-
     const wfEnabled = await isInventoryAdjustmentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
+    // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).createAudit(auditId, record, "UNAPPROVED", operatorId, now);
 
     if (!wfEnabled) {
       await this.repo.updateStatus(auditId, "APPROVED");
@@ -271,7 +275,7 @@ export class AuditsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx!.db, {
       targetType: "inventory_audit",
       targetId: auditId,
       applicantId: applicantUserId,
@@ -279,12 +283,11 @@ export class AuditsService {
       amount: 0,
       comment: `棚卸[${auditId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
+      flowTarget: INVENTORY_AUDIT_FLOW_TARGET,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.deleteAudit(auditId);
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

@@ -27,6 +27,8 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 
 const RESOURCE_KEY = "inventory_instructions";
 const TARGET_TYPE = "inventory_instructions";
@@ -234,7 +236,11 @@ export class ReceiptInstructionsService {
     );
     const now = new Date();
 
-    await this.repo.createInstruction(
+    const wfEnabled = await isReceivingInstructionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
+    // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).createInstruction(
       headerId,
       input.partnerId,
       input.orderId || null,
@@ -246,8 +252,6 @@ export class ReceiptInstructionsService {
       operatorId,
       now,
     );
-
-    const wfEnabled = await isReceivingInstructionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.updateHeaderStatus(headerId, "APPROVED");
@@ -271,7 +275,7 @@ export class ReceiptInstructionsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx!.db, {
       targetType: TARGET_TYPE,
       targetId: headerId,
       applicantId: applicantUserId,
@@ -279,12 +283,11 @@ export class ReceiptInstructionsService {
       amount: 0,
       comment: `入荷指示[${headerId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
+      flowTarget: INVENTORY_FLOW_TARGETS.RECEIPT_INSTRUCTION,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.deleteInstruction(headerId);
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

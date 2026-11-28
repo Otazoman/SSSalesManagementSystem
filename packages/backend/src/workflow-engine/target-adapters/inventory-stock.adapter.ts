@@ -427,21 +427,31 @@ async function resolveEditPath({
 
 // BUG-103: 承認フローはメニュー単位。入庫・入荷実績・入荷指示は「入荷」、出庫・出荷実績・出荷指示は「出荷」、
 // 品質区分変更・廃棄・返品は「在庫・棚卸管理」のフローを使う。documentKind で伝票の種類ごとに分けられる
+/**
+ * 在庫の伝票の種類ごとの、承認フローのメニューと伝票の種類(BUG-103)。
+ * TSK-017: 伝票の書き込みと同じ batch で申請を作る時は、伝票をまだ読めないため、呼び出し元がこれを startWorkflow に渡す
+ */
+export const INVENTORY_FLOW_TARGETS = {
+  SHIPMENT_INSTRUCTION: { requestType: "inventory_shipping", documentKind: "SHIPMENT_INSTRUCTION" },
+  RECEIPT_INSTRUCTION: { requestType: "inventory_receiving", documentKind: "RECEIPT_INSTRUCTION" },
+  RECEIPT: { requestType: "inventory_receiving", documentKind: "RECEIPT" },
+  SHIPMENT: { requestType: "inventory_shipping", documentKind: "SHIPMENT" },
+  RECLASSIFICATION: { requestType: "inventory_audit", documentKind: "RECLASSIFICATION" },
+  DISPOSAL: { requestType: "inventory_audit", documentKind: "DISPOSAL" },
+  RETURN: { requestType: "inventory_audit", documentKind: "RETURN" },
+} as const;
+
 async function resolveFlowTarget({ db, targetType, targetId }: { db: any; targetType: string; targetId: string }) {
   if (targetType === "inventory_instructions") {
-    if (await ShipmentInstructionsRepository.fromDb(db).findHeaderById(targetId)) {
-      return { requestType: "inventory_shipping", documentKind: "SHIPMENT_INSTRUCTION" };
-    }
-    if (await ReceiptInstructionsRepository.fromDb(db).findHeaderById(targetId)) {
-      return { requestType: "inventory_receiving", documentKind: "RECEIPT_INSTRUCTION" };
-    }
+    if (await ShipmentInstructionsRepository.fromDb(db).findHeaderById(targetId)) return INVENTORY_FLOW_TARGETS.SHIPMENT_INSTRUCTION;
+    if (await ReceiptInstructionsRepository.fromDb(db).findHeaderById(targetId)) return INVENTORY_FLOW_TARGETS.RECEIPT_INSTRUCTION;
     return null;
   }
-  if (await ReceiptsRepository.fromDb(db).findHeaderById(targetId)) return { requestType: "inventory_receiving", documentKind: "RECEIPT" };
-  if (await ShipmentsRepository.fromDb(db).findHeaderById(targetId)) return { requestType: "inventory_shipping", documentKind: "SHIPMENT" };
-  if (await ReclassificationsRepository.fromDb(db).findById(targetId)) return { requestType: "inventory_audit", documentKind: "RECLASSIFICATION" };
-  if (await DisposalsRepository.fromDb(db).findById(targetId)) return { requestType: "inventory_audit", documentKind: "DISPOSAL" };
-  if (await ReturnsRepository.fromDb(db).findById(targetId)) return { requestType: "inventory_audit", documentKind: "RETURN" };
+  if (await ReceiptsRepository.fromDb(db).findHeaderById(targetId)) return INVENTORY_FLOW_TARGETS.RECEIPT;
+  if (await ShipmentsRepository.fromDb(db).findHeaderById(targetId)) return INVENTORY_FLOW_TARGETS.SHIPMENT;
+  if (await ReclassificationsRepository.fromDb(db).findById(targetId)) return INVENTORY_FLOW_TARGETS.RECLASSIFICATION;
+  if (await DisposalsRepository.fromDb(db).findById(targetId)) return INVENTORY_FLOW_TARGETS.DISPOSAL;
+  if (await ReturnsRepository.fromDb(db).findById(targetId)) return INVENTORY_FLOW_TARGETS.RETURN;
   return null;
 }
 

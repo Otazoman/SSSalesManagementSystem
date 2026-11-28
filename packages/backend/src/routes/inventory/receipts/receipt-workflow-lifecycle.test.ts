@@ -433,3 +433,31 @@ describe("承認機能ON時の入庫ライフサイクル(申請→差戻し→�
     expect(pendingRow!.parentStatus).toBe("PENDING");
   });
 });
+
+// TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う
+describe("TSK-017: 入庫の登録と承認の申請は、全部書けるか全部書けないか", () => {
+  it("申請の処理が途中でエラーを投げても、入庫も申請も残らない(以前は申請の無い入庫が残った)", async () => {
+    const { WorkflowEngine } = await import("../../../workflow-engine/engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await postReceipt("applicant-1", { receivedDate: "2026-08-20", items: [{ itemId: "ITEM1", warehouseId: "WH1", locationId: "LOC1", quantity: 3 }] });
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await db.select().from(schema.itemReceiptHeaders)).toHaveLength(0);
+    expect(await db.select().from(schema.masterApprovalRequests)).toHaveLength(0);
+  });
+
+  it("承認フローが無い時は400で、入庫を残さない", async () => {
+    await db.delete(schema.approvalFlowSteps);
+    await db.delete(schema.approvalFlows);
+    const res = await postReceipt("applicant-1", { receivedDate: "2026-08-20", items: [{ itemId: "ITEM1", warehouseId: "WH1", locationId: "LOC1", quantity: 3 }] });
+    expect(res.status).toBe(400);
+    expect(await db.select().from(schema.itemReceiptHeaders)).toHaveLength(0);
+  });
+});

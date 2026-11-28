@@ -16,6 +16,8 @@ import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isDamageWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
 // reclassificationsを追加済み)。新しい承認フロー設定を管理者に追加させないための設計判断。
@@ -91,9 +93,11 @@ export class ReclassificationsService {
     );
     const now = new Date();
 
-    await this.repo.createReclassification(reclassificationId, record, "UNAPPROVED", operatorId, now);
-
     const wfEnabled = await isDamageWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
+    // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).createReclassification(reclassificationId, record, "UNAPPROVED", operatorId, now);
 
     if (!wfEnabled) {
       await this.repo.updateStatus(reclassificationId, "APPROVED");
@@ -123,7 +127,7 @@ export class ReclassificationsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx!.db, {
       targetType: TARGET_TYPE,
       targetId: reclassificationId,
       applicantId: applicantUserId,
@@ -131,12 +135,11 @@ export class ReclassificationsService {
       amount: 0,
       comment: `品質区分変更[${reclassificationId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
+      flowTarget: INVENTORY_FLOW_TARGETS.RECLASSIFICATION,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.deleteReclassification(reclassificationId);
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
