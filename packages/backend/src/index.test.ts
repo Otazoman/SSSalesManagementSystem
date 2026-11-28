@@ -73,6 +73,31 @@ describe("GET /api/openapi.json", () => {
     expect(body.paths["/api/units/"] ?? body.paths["/api/units"]).toBeTruthy();
   });
 
+  // TSK-008 段階8: 全ての API(読み取りを含む)にドキュメントがあること。説明を付け忘れた API があれば、ここで分かる
+  it("全ての API が仕様に載っている(ドキュメントの付け忘れが無い)", async () => {
+    const res = await app.request(
+      "/api/openapi.json",
+      { headers: { "X-API-KEY": "test-api-key" } },
+      docsEnabledEnv,
+    );
+    const body = (await res.json()) as { paths: Record<string, Record<string, unknown>> };
+    const toOpenApiPath = (path: string) => path.replace(/:(\w+)(\{[^}]*\})?/g, "{$1}");
+    const documented = new Set(
+      Object.entries(body.paths).flatMap(([path, ops]) =>
+        Object.keys(ops).map((method) => `${method.toUpperCase()} ${path.replace(/\/$/, "")}`),
+      ),
+    );
+    const missing = Array.from(
+      new Set(
+        app.routes
+          .filter((r) => r.method !== "ALL" && r.path.startsWith("/api/"))
+          .filter((r) => r.path !== "/api/openapi.json" && r.path !== "/api/docs")
+          .map((r) => `${r.method} ${toOpenApiPath(r.path).replace(/\/$/, "")}`),
+      ),
+    ).filter((route) => !documented.has(route));
+    expect(missing).toEqual([]);
+  });
+
   it("APIキーが無ければ401を返す(他のAPIと同じ保護を受ける)", async () => {
     const res = await app.request("/api/openapi.json", {}, docsEnabledEnv);
     expect(res.status).toBe(401);

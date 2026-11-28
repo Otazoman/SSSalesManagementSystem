@@ -33,7 +33,7 @@
 | TSK-005 | 確認待ち | 中 | 依存(backend) | TSK-001 で直せなかった脆弱性: exceljs(依存の uuid・archiver を含む。修正版はメジャーバージョンの格下げ)、zod(テスト用の依存が版を固定。2026-11-20 時点で `npm audit fix` で直せる表示に変わった) |
 | TSK-006 | 確認待ち | 高 | 開発環境(Node.js) | 作業環境の Node.js が 24.19.0。2026-11-11 のセキュリティリリース(24.22.3)より古い。mise.toml は `24` 指定のため、入れ直さないと上がらない。devcontainer は Node 22・wrangler 最新版のままで揃っていない |
 | TSK-007 | 確認待ち | 中 | 依存(backend・frontend) | 開発用の依存に `npm audit` の指摘(undici・vite・esbuild・sharp・@vitest/mocker・js-yaml・minimatch など。backend 15件・frontend 21件)。wrangler 4.123→4.165、hono・nodemailer・sanitize-html・dompurify・next などにパッチ版あり |
-| TSK-008 | 対応中(段階7・9まで) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
+| TSK-008 | 対応済み(画面の出し分けは TSK-020) | 中 | 認可(全業務 API) | 業務の操作の権限(画面の権限)は画面だけで制御しており(BUG-017 の方針)、ログインしていれば業務 API を直接呼べる。サーバーで確認しているのは帳票 PDF と見積の一部だけ |
 | TSK-009 | 確認待ち | 低 | 帳票 PDF(PERF-07) | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存し、社外へ送る。改ざんされた PDF を見分ける手がかり(ハッシュの記録など)が無い |
 | TSK-010 | 調査済み(CLAUDE.md の件数の更新は要確認) | 低 | Frontend の lint | CLAUDE.md の既知の件数(127 errors・33 warnings)と、今の件数(316 errors・50 warnings)が合わない |
 | TSK-012 | 確認待ち | 中 | Drizzle の設定 | `drizzle.config.ts` の出力先(`./drizzle`)が、wrangler が使うフォルダ(`drizzle/main` など)と違う。直下に使われない `0000_cultured_genesis.sql` と `meta/` が残り、Git にも入っている。migration のフォルダのため扱いは要相談 |
@@ -202,6 +202,8 @@ v0.2.0(2026-11 の改修)の差分を、認証・社外公開の API・帳票 PD
   共通の仕組みの `permission` に、リクエストから必要な権限を決める指定(`{ resolve, description }`)を足した。申請の種類はすべて画面に対応させ、登録されていない targetType は 400。画面の変更はなし。
   承認機能が ON の時のマスタの無効化は、画面が `PUT /:id`(状態を仮登録にするロック。更新の権限)と UPDATE の申請(本文の状態は suspended)を出す。以前は更新の権限だけで申請できたため、
   本文の状態が suspended の UPDATE は削除の権限で確かめるようにした(ユーザー確認済み)。ON の時の無効化には更新と削除の両方の権限が要る(画面は TSK-020 で直す)。
+- 2026-11-28 段階8(API ドキュメント): ドキュメントの無かった API は `/api/auth` の8本(ログイン・ログイン時の OTP の確認・再送・プロフィール・通知設定・本人の OTP の有効化2本・ログアウト)だけだったため、説明(入力・応答)を付けた。動きは変えていない。
+  全ての API が OpenAPI の仕様に載っていることを確かめるテスト(`src/index.test.ts`)を足した(これからの付け忘れも分かる)。読み取り(GET)は今までどおり画面の権限を確かめない(ログインだけ)。
 
 ### TSK-009 ブラウザで作った帳票 PDF の改ざんの見分け(要相談)
 

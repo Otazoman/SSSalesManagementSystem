@@ -14,7 +14,8 @@ API の一覧・リクエスト・レスポンスの形式は、Swagger UI で�
 
 - 見るには、ローカルで Backend・Frontend を起動し(README の3章)、**ログインした状態で**上の URL を開きます。
 - `packages/backend/.dev.vars` に `ENABLE_API_DOCS=true` がある時だけ表示されます。Staging・本番には設定しないので、表示されません(404)。
-- API ドキュメントに載るのは、ルートに `describe〇〇Route()`(`platform/openapi/describe-route.ts`)を付けた API だけです。未対応の API も順次追加しています。
+- API ドキュメントに載るのは、ルートに `describe〇〇Route()`(`platform/openapi/describe-route.ts`)を付けた API だけです。今は全ての API に付いています(TSK-008 段階8)。
+- API を足す時は、必ず `describe〇〇Route()` を付けます。付け忘れると `src/index.test.ts` の「全ての API が仕様に載っている」のテストが失敗します。
 
 ## 2. ディレクトリ構成
 
