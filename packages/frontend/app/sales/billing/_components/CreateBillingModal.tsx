@@ -303,7 +303,7 @@ export function CreateBillingModal({
                         }
                       />
                       <input
-                        type="number"
+                        type="number" step="any"
                         placeholder="数量"
                         className="col-span-2 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
                         value={item.quantity}

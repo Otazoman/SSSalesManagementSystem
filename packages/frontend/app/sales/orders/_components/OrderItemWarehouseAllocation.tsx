@@ -142,7 +142,7 @@ export function OrderItemWarehouseAllocation({
                 ))}
               </select>
               <input
-                type="number"
+                type="number" step="any"
                 className={`${inputClass} w-20`}
                 value={line.quantity}
                 onChange={(e) => handleLineQuantityChange(idx, Number(e.target.value))}

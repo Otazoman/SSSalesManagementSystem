@@ -390,7 +390,7 @@ export function ShipmentInstructionPanel({
           <div>
             <label className="text-sm text-slate-600 block mb-1">数量</label>
             <input
-              type="number"
+              type="number" step="any"
               value={form.quantity}
               onChange={(e) => form.setQuantity(e.target.value)}
               className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
@@ -430,7 +430,7 @@ export function ShipmentInstructionPanel({
                 <td className="px-4 py-2">{l.lotNumber}</td>
                 <td className="px-4 py-2 text-right">
                   <input
-                    type="number"
+                    type="number" step="any"
                     value={l.instructedQuantity}
                     onChange={(e) =>
                       form.updateLineQuantity(l.key, Number(e.target.value))

@@ -117,7 +117,7 @@ export function PriceForm({
         <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 border rounded-lg">
           <FormField label="適用最小数量" required>
             <input
-              type="number"
+              type="number" step="any"
               required
               disabled={!isFormEditable}
               className={`${inputClass} border-indigo-200 font-bold focus:border-indigo-600`}

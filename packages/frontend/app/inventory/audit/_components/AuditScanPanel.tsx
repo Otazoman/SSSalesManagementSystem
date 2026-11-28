@@ -141,7 +141,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
         <div className="text-sm">
           <label className="text-slate-600 block mb-1">実棚数量</label>
           <input
-            type="number"
+            type="number" step="any"
             value={form.countedQuantity}
             onChange={(e) => form.setCountedQuantity(e.target.value)}
             className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"

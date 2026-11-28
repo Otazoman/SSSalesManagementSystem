@@ -206,7 +206,7 @@ export function ReturnModal({
         <div>
           <label className="text-sm text-slate-600 block mb-1">数量</label>
           <input
-            type="number"
+            type="number" step="any"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"

@@ -110,7 +110,7 @@ export function ItemReorderSettingForm({
           <div>
             <label className="block text-[10px] font-bold text-slate-600 mb-1">発注点 *</label>
             <input
-              type="number"
+              type="number" step="any"
               min={0}
               required
               className={inputClass}
@@ -121,7 +121,7 @@ export function ItemReorderSettingForm({
           <div>
             <label className="block text-[10px] font-bold text-slate-600 mb-1">安全在庫 *</label>
             <input
-              type="number"
+              type="number" step="any"
               min={0}
               required
               className={inputClass}

@@ -152,7 +152,7 @@ export function BomForm({
               <input
                 type="number"
                 required
-                min={0.0001}
+                min={0.001}
                 step="any"
                 className={`${inputClass} font-bold bg-white`}
                 value={quantityRequired}
