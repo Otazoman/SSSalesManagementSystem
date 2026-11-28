@@ -2,8 +2,12 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../db/schema";
-import { documentCompletionRouter } from "./index";
+import { documentCompletionRouter as documentCompletionRouterBase } from "./index";
 import { PROGRESS_STAGE_KEYS } from "../progress/progress.schema";
+import { asUserWithScreenPermissions, BUSINESS_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
+
+// TSK-008 段階9: 書き込みの API は画面の権限を確かめるため、業務の画面の権限を持つユーザーとして呼ぶ(対象の画面が本文・パスで変わるため全部)
+const documentCompletionRouter = asUserWithScreenPermissions(documentCompletionRouterBase, BUSINESS_SCREEN_RESOURCES);
 
 const db = drizzle(env.DB, { schema });
 const now = new Date("2026-09-01T00:00:00Z");

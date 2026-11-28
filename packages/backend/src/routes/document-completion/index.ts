@@ -6,6 +6,8 @@ import { DocumentCompletionService } from "./document-completion.service";
 import { PROGRESS_STAGE_KEYS } from "../progress/progress.schema";
 import { respondError } from "../../platform/http/error-handler";
 import { describeApiRoute } from "../../platform/openapi/describe-route";
+import type { DynamicScreenPermission } from "../../platform/auth/screen-permission";
+import type { ProgressStageKey } from "../progress/progress.schema";
 
 const documentCompletionRouter = new Hono<{ Bindings: Env }>();
 
@@ -15,6 +17,35 @@ const TAGS = ["document-completion"];
 const StageSchema = v.picklist(PROGRESS_STAGE_KEYS);
 const SetPayloadSchema = v.object({ forcedState: v.nullable(v.picklist(["COMPLETED", "IN_PROGRESS"])) });
 const getService = (c: any) => new DocumentCompletionService(new DocumentCompletionRepository(c.env.DB));
+
+/**
+ * TSK-008 段階9: 工程 → その伝票の画面(constants/screens.ts の resource)。完了の手動設定は、各伝票の画面の更新の権限で確かめる
+ * (画面の部品 DocumentCompletionControl も、その画面の更新の権限で出し分けている)
+ */
+export const COMPLETION_STAGE_SCREENS: Record<ProgressStageKey, string> = {
+  quote: "sales_quotes",
+  sales_order: "sales_orders",
+  purchase_request: "purchase_requisitions",
+  purchase_order: "purchase_orders",
+  receipt_instruction: "inventory_receiving",
+  item_receipt: "inventory_receiving",
+  purchase_recognition: "purchase_receipts",
+  shipment_instruction: "inventory_shipping",
+  item_shipment: "inventory_shipping",
+  sales_invoice: "sales_invoices",
+  billing: "sales_billing",
+  payment: "purchase_payment",
+};
+
+const completionScreenPermission: DynamicScreenPermission = {
+  description: "パスの工程(stage)の伝票の画面の更新の権限(例: quote は見積管理の更新)",
+  resolve: (c) => {
+    const stage = v.safeParse(StageSchema, c.req.param("stage"));
+    // 工程キーが不正な時は、処理側の入力の確認(400)に任せる
+    if (!stage.success) return undefined;
+    return { resource: COMPLETION_STAGE_SCREENS[stage.output], action: "update" };
+  },
+};
 
 // 追加要望(2026-09-21): 進捗確認は閲覧専用にし、伝票の「完了/進行中」の手動設定は各伝票の画面から行う
 documentCompletionRouter.get(
@@ -42,6 +73,7 @@ documentCompletionRouter.put(
       400: { description: "入力不正" },
       404: { description: "伝票が存在しない" },
     },
+    permission: completionScreenPermission,
   }),
   async (c) => {
     const stage = v.safeParse(StageSchema, c.req.param("stage"));

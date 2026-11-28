@@ -6,6 +6,7 @@ import { ApprovalService } from "./approvals.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { createDb } from "../../../platform/db/create-db";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
+import { approvalRequestScreenPermission } from "./approval-permission";
 
 const approvalsRouter = new Hono<{ Bindings: Env }>();
 
@@ -20,8 +21,10 @@ approvalsRouter.post(
     json: ApprovalRequestSchema,
     responses: {
       200: { description: "申請受付成功" },
-      400: { description: "必須パラメータ不足" },
+      400: { description: "必須パラメータ不足、または登録されていない申請の種類(targetType)" },
     },
+    // TSK-008 段階9: 申請の種類(本文の targetType・requestType)ごとに、申請者に要る画面の権限を確かめる
+    permission: approvalRequestScreenPermission,
   }),
   async (c) => {
   try {

@@ -28,6 +28,26 @@ export function screenPermissionList(permission: ScreenPermissionRequirement): r
 }
 
 /**
+ * TSK-008 段階9: リクエストの中身(本文・パス)で必要な権限が変わる API のための指定。
+ * resolve の戻り値: 必要な権限 / `{ invalid: 文言 }`(確かめる画面が決まらない。400)/
+ * undefined(入力の形が不正。権限は確かめず、処理側の入力の確認(400)に任せる。処理側が同じ条件で必ず 400 にする時だけ使う)
+ */
+export interface DynamicScreenPermission {
+  resolve: (c: Context) => Promise<ScreenPermissionResolution> | ScreenPermissionResolution;
+  /** ドキュメントに載せる、必要な権限の説明(例: 「本文の targetType の画面の、requestType に応じた権限」) */
+  description: string;
+}
+
+export type ScreenPermissionResolution = ScreenPermissionRequirement | { invalid: string } | undefined;
+
+/** describeApiRoute の permission に渡せるもの(固定の権限、どれか1つで可の配列、リクエストで決まる権限) */
+export type ScreenPermissionSpec = ScreenPermissionRequirement | DynamicScreenPermission;
+
+export function isDynamicScreenPermission(spec: ScreenPermissionSpec): spec is DynamicScreenPermission {
+  return !Array.isArray(spec) && typeof (spec as DynamicScreenPermission).resolve === "function";
+}
+
+/**
  * TSK-008: ルーターごとに1回だけ画面を書き、API ごとには `permission.create` のように操作だけを指定するための組。
  * 例: const permission = screenPermissions("sales_orders"); … describeApiRoute({ …, permission: permission.update })
  */
@@ -102,15 +122,22 @@ export async function hasAnyScreenPermission(
 /**
  * TSK-008: 画面の権限を確かめるミドルウェア。ログインしていなければ 401、権限が無ければ 403(`{ success: false, message }`)。
  * 配列を渡すと、どれか1つの権限があれば通す(複数の画面から使う操作。例: 在庫の照会のタブの振替・返品・廃棄)。
+ * DynamicScreenPermission を渡すと、リクエストごとに必要な権限を決める(決まらない時は 400)。
  * 普通は直接使わず、describeApiRoute の permission から使う(ドキュメントと確認を1か所で宣言するため)
  */
-export function requireScreenPermission(permission: ScreenPermissionRequirement): MiddlewareHandler {
-  const permissions = screenPermissionList(permission);
-  const message = permissions.find((p) => p.message)?.message ?? SCREEN_PERMISSION_DENIED_MESSAGE;
+export function requireScreenPermission(spec: ScreenPermissionSpec): MiddlewareHandler {
   return async (c, next) => {
     const session = await getSession(c as Context<{ Bindings: Env }>);
     if (!session) return c.json({ success: false, message: "ログインが必要です" }, 401);
+
+    const resolved = isDynamicScreenPermission(spec) ? await spec.resolve(c) : spec;
+    if (resolved === undefined) return next();
+    if (!Array.isArray(resolved) && "invalid" in resolved) {
+      return c.json({ success: false, message: (resolved as { invalid: string }).invalid }, 400);
+    }
+    const permissions = screenPermissionList(resolved as ScreenPermissionRequirement);
     if (!(await hasAnyScreenPermission(c.env as Env, session, permissions))) {
+      const message = permissions.find((p) => p.message)?.message ?? SCREEN_PERMISSION_DENIED_MESSAGE;
       return c.json({ success: false, message }, 403);
     }
     await next();

@@ -25,6 +25,8 @@
   以前の表の `/api/partners` の `DELETE partners/${cleanKey}` は実在するルートではなかった(削除した)。取引先の納入先・倉庫の担当者は表のとおり(画面は親の画面の更新の権限で出し分けているため、TSK-020 で直す)。
 - (段階6の確認。2026-11-28)会計の4画面はすべての操作を更新の権限で出し分けているため、仕訳の転記(`/api/journal-sources/post`)も **update** にする(下の表を修正済み)。ほかの4本は表のとおり。
 - (段階7の確認。2026-11-28)進捗の工程ごとの担当の設定(`/api/progress/stage-owners` の PUT・CSV の取込)は、管理の画面(`/admin/progress-stage-owners`)から使い、すでに管理者専用(guard-admin-apis)のため対象外にする(下の表を修正済み)。案件ごとの担当の設定(`/case-assignment`)は表のとおり。
+- (段階9。2026-11-28)`/api/approvals/request-update` は、本文の targetType の画面の、requestType に応じた権限(REGISTER は create、UPDATE・省略は update、SUSPEND・DELETE は delete)で確かめる。
+  申請の種類 → 画面は `routes/workflow/approvals/approval-permission.ts`。登録されていない targetType は 400。承認機能が ON の時のマスタの無効化の申請(UPDATE で本文の状態が suspended)は delete(OFF の時の `POST /:id/suspend` と同じ)。`/api/document-completion/:stage/:id` の PUT は、工程の伝票の画面の update(`routes/document-completion/index.ts`)。
 
 ## Staging のロールの権限との照合(2026-11-28。段階0)
 
@@ -55,8 +57,6 @@
 | `/api/auth` | 本人の操作(ログイン・プロフィール) |
 | `/api/user-preferences` | 本人の表示設定 |
 | `/api/workflow-tasks` | 承認者かどうかをサーバーで確認済み(assertCanDecideTask) |
-| `/api/approvals` | 第2段階(本文の targetType ごとに画面が変わる) |
-| `/api/document-completion` | 第2段階(本文の工程ごとに画面が変わる) |
 | `/api/journal-export` | 書き込みなし |
 | `/api/stocks` | 書き込みなし |
 | `/api/report-assets` | 書き込みなし |
@@ -486,3 +486,14 @@
 | POST | `/register` | create |  |
 | PUT | `/:id` | update |  |
 
+### `/api/approvals` → 本文の targetType の画面(段階9)
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| POST | `/request-update` | requestType による(REGISTER は create、UPDATE・省略は update、SUSPEND・DELETE は delete。本文の状態が suspended の UPDATE は delete) | 画面は targetType で決まる(`approval-permission.ts`)。登録されていない targetType は 400 |
+
+### `/api/document-completion` → パスの工程の伝票の画面(段階9)
+
+| メソッド | パス | 権限 | 備考 |
+|---|---|---|---|
+| PUT | `/:stage/:id` | update | 画面は工程で決まる(見積は sales_quotes、入荷・入庫は inventory_receiving など) |
