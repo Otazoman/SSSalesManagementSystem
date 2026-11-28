@@ -23,6 +23,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-document-totals";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
+import { assertQuoteDeletable } from "../../../platform/documents/deletion-guards";
 
 // Item4-f: quote.service.tsから分割。検索・詳細取得・CRUD・承認申請/削除申請の状態遷移を担当
 export class QuoteCrudService {
@@ -405,6 +406,8 @@ export class QuoteCrudService {
   // deleteQuote(直接削除)・requestQuoteDeletion(承認不要時)・
   // quotes.adapter.ts(DELETE承認確定時)から呼ばれる
   async performQuoteDeletion(c: Context, id: string, knownSnapshot?: any) {
+    // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
+    await assertQuoteDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findQuoteById(id));
     const associatedAttachments = await this.repo.findQuoteAttachments(id);
 
@@ -543,6 +546,8 @@ export class QuoteCrudService {
       );
     }
 
+    // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
+    await assertQuoteDeletable(c.env, id);
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
     const workflowTx = recordWritesForBatch(this.repo);
     await workflowTx.repo.updateQuote(id, {
