@@ -34,6 +34,7 @@ const COUNT_CONSTANT_FILES = [
   "approval_flows_import_sample.csv",
   "sales_deals_import_sample.csv",
   "billing_import_sample.csv",
+  "warehouses_import_sample.csv",
   "quotes_import_sample.csv",
   "sales_orders_import_sample.csv",
   "sales_invoices_import_sample.csv",
@@ -249,5 +250,40 @@ describe("TSK-016: 承認済みの受注の取込で D1 を使う回数は、受
     const items = await db.select().from(schema.salesOrderItems);
     expect(items.find((i) => i.salesOrderId === "SO-Q-M")?.backorderedQuantity).toBe(2);
     expect(items.find((i) => i.salesOrderId === "SO-Q-D")?.backorderedQuantity).toBe(0);
+  });
+});
+
+// 倉庫の取込は、倉庫の取引先も合わせて作る・直す。直送の倉庫の取引先を消す処理だけは、batch の後で1件ずつ行う
+describe("TSK-016: 倉庫の取込", () => {
+  const db = drizzle(env.DB, { schema });
+  const file = "warehouses_import_sample.csv";
+  const header = () => lines(file)[0];
+  const row = (id: string, type: string) => {
+    const cols = header().replace(/^\uFEFF/, "").split(",").map((h) => h.replace(/"/g, ""));
+    const values: Record<string, string> = { id, name: `倉庫${id}`, warehouseType: type, status: "active" };
+    return cols.map((h) => `"${values[h] ?? ""}"`).join(",");
+  };
+  async function counted(csvLines: string[]) {
+    const counter = queryCountingEnv();
+    const { status, body } = await postCsv(IMPORT_ENDPOINTS[file].url, csvLines.join("\n"), true, counter.env);
+    expect(status, JSON.stringify(body)).toBe(200);
+    return counter.count;
+  }
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+
+  it("2件でも20件でも同じ回数で、倉庫の取引先も作る", async () => {
+    const small = await counted([header(), ...range(2).map((i) => row(`WH-QA${i}`, "INTERNAL"))]);
+    const large = await counted([header(), ...range(20).map((i) => row(`WH-QB${i}`, "INTERNAL"))]);
+    expect(large).toBe(small);
+    expect(large).toBeLessThanOrEqual(MAX_QUERIES);
+    const partners = await db.select().from(schema.partners);
+    expect(partners.filter((p) => p.id.startsWith("WH-QB") && p.type === "WAREHOUSE")).toHaveLength(20);
+  });
+
+  it("直送の倉庫に変えると、その倉庫の取引先を消す(使われていなければ)", async () => {
+    await counted([header(), row("WH-QD1", "INTERNAL")]);
+    expect((await db.select().from(schema.partners)).some((p) => p.id === "WH-QD1")).toBe(true);
+    await counted([header(), row("WH-QD1", "DIRECT")]);
+    expect((await db.select().from(schema.partners)).some((p) => p.id === "WH-QD1")).toBe(false);
   });
 });

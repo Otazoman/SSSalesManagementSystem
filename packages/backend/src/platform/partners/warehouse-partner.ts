@@ -15,6 +15,14 @@ type Db = any;
 /** 倉庫を登録する前に: 同じ番号の普通の取引先があれば断る */
 export async function assertWarehouseIdNotUsedByPartner(db: Db, warehouseId: string): Promise<void> {
   const [partner] = await db.select().from(schema.partners).where(eq(schema.partners.id, warehouseId)).limit(1);
+  assertWarehouseIdNotUsedByKnownPartner(warehouseId, partner ?? null);
+}
+
+/** TSK-016: assertWarehouseIdNotUsedByPartner と同じ確認を、既に読んだ取引先(無ければ null)で行う(CSV の取込でまとめて読んだ時) */
+export function assertWarehouseIdNotUsedByKnownPartner(
+  warehouseId: string,
+  partner: { type: string | null; name: string } | null,
+): void {
   if (partner && partner.type !== WAREHOUSE_PARTNER_TYPE) {
     throw new BadRequestError(
       `倉庫コード[${warehouseId}]と同じ番号の取引先(${partner.name})があるため登録できません。倉庫コードを変えてください`,
@@ -58,12 +66,17 @@ export async function syncWarehousePartner(
   operator: string,
   now: Date,
   saved?: WarehousePartnerSource | null,
+  // TSK-016: 倉庫と同じ番号の取引先(既に読んだもの。無ければ null)を渡すと、DB から読まない(CSV の取込でまとめて読んだ時)
+  knownPartner?: { type: string | null } | null,
 ): Promise<void> {
   const warehouse =
     saved === undefined
       ? (await db.select().from(schema.warehouses).where(eq(schema.warehouses.id, warehouseId)).limit(1))[0]
       : saved;
-  const [partner] = await db.select().from(schema.partners).where(eq(schema.partners.id, warehouseId)).limit(1);
+  const partner =
+    knownPartner !== undefined
+      ? knownPartner
+      : (await db.select().from(schema.partners).where(eq(schema.partners.id, warehouseId)).limit(1))[0];
   if (partner && partner.type !== WAREHOUSE_PARTNER_TYPE) return; // 普通の取引先(登録の時に断っている。今ある倉庫の重複)は触らない
 
   if (!warehouse || warehouse.warehouseType === "DIRECT") {
