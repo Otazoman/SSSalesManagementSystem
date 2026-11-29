@@ -145,6 +145,46 @@ export class CashReceiptsService {
     }
   }
 
+  /**
+   * REQ-030 手順2: 単体入金の紐づけの解除。紐づけで作った請求への入金を取り消し(承認機能が有効なら取消の承認を申請し)、
+   * 単体入金を未紐づけに戻す(請求の入金消込の取消と同じ処理を使う)。単体入金そのものの仕訳(前受金)はそのまま残る
+   */
+  async unlink(c: Context<{ Bindings: Env }>, id: string) {
+    const receipt = await this.getById(id);
+    if (receipt.status !== "LINKED" || !receipt.billingHeaderId) {
+      throw new BadRequestError("この入金は請求へ紐づけられていません");
+    }
+    const billingRepo = new BillingRepository(c.env.DB);
+    const paymentReceipt = await billingRepo.findPaymentReceiptByCashReceiptId(id);
+    if (!paymentReceipt) {
+      // 紐づけの入金が無い(差戻しで既に戻っている等)時は、単体入金だけ未紐づけに戻す
+      const operator = await this.repo.getFallbackOperatorId(c);
+      await this.repo.revertLinked(id, operator);
+      c.executionCtx.waitUntil(logAuditEvent(c, "UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, { billingHeaderId: receipt.billingHeaderId }));
+      return { success: true, message: "入金の紐づけを解除しました" };
+    }
+    const result = await new BillingReconciliationService(billingRepo).cancelPaymentReceipt(
+      c,
+      paymentReceipt.billingHeaderId,
+      paymentReceipt.id,
+      { viaCashReceipt: true },
+    );
+    c.executionCtx.waitUntil(
+      logAuditEvent(c, "UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, {
+        billingHeaderId: paymentReceipt.billingHeaderId,
+        paymentReceiptId: paymentReceipt.id,
+        approvalPending: "approvalPending" in result ? result.approvalPending : false,
+      }),
+    );
+    return {
+      ...result,
+      message:
+        "approvalPending" in result && result.approvalPending
+          ? "紐づけの解除を申請しました(承認されると解除します)"
+          : "入金の紐づけを解除しました",
+    };
+  }
+
   // 未紐づけの入金のみ削除できる(紐づけ済みは請求の消込に反映済みのため削除不可)
   async remove(c: Context<{ Bindings: Env }>, id: string) {
     const receipt = await this.getById(id);

@@ -15,9 +15,12 @@ export const RECONCILIATION_TARGET_TYPES = {
   paymentDisbursement: "purchase_payment_disbursements",
 } as const;
 
+export { RECONCILIATION_COUNTED_STATUSES } from "./reconciliation-statuses";
+
 export async function startReconciliationApproval(
   c: Context,
-  params: { targetType: string; targetId: string; amount: number; comment: string },
+  // REQ-030 手順2: requestType は記録の申請が REGISTER(既定)、承認済みの消込の取消の申請が DELETE
+  params: { targetType: string; targetId: string; amount: number; comment: string; requestType?: "REGISTER" | "DELETE" },
   // TSK-017: 呼び出し元が、申請の対象(入金・支払・一時保管の動きなど)の書き込みを記録した recordWritesForBatch。
   // 対象の書き込みと承認の申請の書き込みを、申請を作れた時に1回の batch で書き込む
   // (以前は対象を書いてから申請を作り、作れなければ対象を消していた。申請の処理がエラーを投げると対象が残った)
@@ -33,7 +36,7 @@ export async function startReconciliationApproval(
       targetType: params.targetType,
       targetId: params.targetId,
       applicantId: session.userId,
-      requestType: "REGISTER",
+      requestType: params.requestType ?? "REGISTER",
       amount: params.amount,
       comment: params.comment,
       applicantDepartmentSurrogateId: null,

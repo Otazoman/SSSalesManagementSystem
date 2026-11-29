@@ -54,6 +54,15 @@ export class PaymentService {
     return this.reconciliation.recordDisbursement(c, paymentHeaderId, body);
   }
 
+  // REQ-030 手順2
+  cancelDisbursement(c: Context, paymentHeaderId: string, disbursementId: string) {
+    return this.reconciliation.cancelDisbursement(c, paymentHeaderId, disbursementId);
+  }
+
+  deletePayment(c: Context, id: string) {
+    return this.crud.deletePayment(c, id);
+  }
+
   // --- CSV入出力 ---
   exportCsv(c: Context) {
     return this.csv.exportCsv(c);

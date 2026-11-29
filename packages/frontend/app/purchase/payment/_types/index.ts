@@ -81,8 +81,8 @@ export interface PaymentDisbursementRecord {
   memo?: string | null;
   reconciledById: string;
   reconciledAt: string;
-  // REQ-018: 承認の状態(承認済みだけが消込額に入る)
-  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
+  // REQ-018: 承認の状態(承認済みだけが消込額に入る)。REQ-030 手順2: PENDING_DELETION は取消申請中(取消が承認されるまで消込額に入る)
+  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED" | "PENDING_DELETION";
 }
 
 export interface PaymentDetail extends PaymentRecord {

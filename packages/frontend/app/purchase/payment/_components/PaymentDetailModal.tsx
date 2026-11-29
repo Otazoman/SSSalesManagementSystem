@@ -24,6 +24,9 @@ interface PaymentDetailModalProps {
   onSubmitForApproval?: (id: string) => void;
   // TSK-020: 支払消込の記録は支払の登録の権限で確かめる(サーバーの /:id/disbursements と同じ)
   canRecordDisbursement?: boolean;
+  // REQ-030 手順2: 支払消込の取消・支払の削除(削除の権限がある時だけ渡す)
+  onCancelDisbursement?: (paymentHeaderId: string, disbursementId: string) => Promise<boolean>;
+  onDeletePayment?: (paymentHeaderId: string) => Promise<boolean>;
 }
 
 // Item10 Phase5: 支払内容の確認・手動消込入力を行う詳細モーダル(PDF発行は仕入側に無いため対象外)
@@ -34,6 +37,8 @@ export function PaymentDetailModal({
   approvalEnabled = false,
   onSubmitForApproval,
   canRecordDisbursement = true,
+  onCancelDisbursement,
+  onDeletePayment,
 }: PaymentDetailModalProps) {
   const [paidDate, setPaidDate] = useState(
     todayJst(),
@@ -304,9 +309,28 @@ export function PaymentDetailModal({
                   <ReconciliationApprovalBadge status={d.approvalStatus} />
                   ¥{d.amount.toLocaleString()}
                 </span>
+                {onCancelDisbursement &&
+                  ((d.approvalStatus ?? "APPROVED") === "APPROVED" || d.approvalStatus === "REMANDED") && (
+                    <button
+                      type="button"
+                      onClick={() => void onCancelDisbursement(detail.id, d.id)}
+                      className="text-[11px] font-bold text-red-700 hover:underline cursor-pointer"
+                    >
+                      取消
+                    </button>
+                  )}
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* REQ-030 手順2: 下書きで、支払消込が1件も無い支払だけ削除できる(つないでいた仕入は未払に戻る) */}
+      {onDeletePayment && detail.status === "DRAFT" && detail.disbursements.length === 0 && (
+        <div className="flex justify-end">
+          <Button variant="danger" onClick={() => void onDeletePayment(detail.id)}>
+            🗑️ この支払を削除する
+          </Button>
         </div>
       )}
     </Modal>

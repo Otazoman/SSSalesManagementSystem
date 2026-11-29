@@ -321,6 +321,53 @@ export function usePaymentActions({
     }
   };
 
+  const refreshPayments = () =>
+    syncPayments({
+      ...filters,
+      mode: filterMode === "all" ? "" : filterMode,
+      reconciliationStatus: filterReconciliationStatus === "all" ? "" : filterReconciliationStatus,
+    });
+
+  // REQ-030 手順2: 支払消込の取消(支払消込の承認が有効な時は取消の承認の申請になる)
+  const handleCancelDisbursement = async (paymentHeaderId: string, disbursementId: string) => {
+    if (!(await confirm("この支払消込を取り消しますか？\n(支払消込の承認が有効な時は、取消の承認を申請します)"))) return false;
+    setError("");
+    setMessage("");
+    try {
+      const data = await apiFetch<{ message?: string }>(
+        `/api/purchase-payments/${paymentHeaderId}/disbursements/${encodeURIComponent(disbursementId)}`,
+        { method: "DELETE", defaultErrorMessage: "支払消込の取消に失敗しました" },
+      );
+      setMessage(data.message || "支払消込を取り消しました");
+      void handleOpenDetail(paymentHeaderId);
+      void refreshPayments();
+      return true;
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+      return false;
+    }
+  };
+
+  // REQ-030 手順2: 支払の削除(下書きで、支払消込が無い支払だけ。つないでいた仕入は未払に戻る)
+  const handleDeletePayment = async (paymentHeaderId: string) => {
+    if (!(await confirm(`支払[${paymentHeaderId}]を削除しますか？\n(つないでいた仕入は未払に戻ります)`))) return false;
+    setError("");
+    setMessage("");
+    try {
+      const data = await apiFetch<{ message?: string }>(`/api/purchase-payments/${encodeURIComponent(paymentHeaderId)}`, {
+        method: "DELETE",
+        defaultErrorMessage: "支払の削除に失敗しました",
+      });
+      setMessage(data.message || "支払を削除しました");
+      setDetail(null);
+      void refreshPayments();
+      return true;
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+      return false;
+    }
+  };
+
   const handleRecordDisbursement = async (
     paymentHeaderId: string,
     payload: { paidDate: string; amount: number; method: string; memo?: string },
@@ -535,6 +582,8 @@ export function usePaymentActions({
     setCreateForm,
     handleSubmitCreatePayment,
     handleRecordDisbursement,
+    handleCancelDisbursement,
+    handleDeletePayment,
     handleSubmitForApproval,
     handleCSVImportChange,
     selectedPaymentIds,

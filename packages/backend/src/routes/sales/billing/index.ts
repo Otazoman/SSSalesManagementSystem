@@ -285,6 +285,22 @@ billingRouter.post(
   },
 );
 
+// REQ-030 手順2: 入金消込の取消(承認機能が有効なら取消の承認の申請)
+billingRouter.delete(
+  "/:id/payment-receipts/:receiptId",
+  describeApiRoute({
+    permission: permission.delete,
+    summary: "入金消込の取消",
+    tags: ["sales-billing"],
+    responses: {
+      200: { description: "取消成功(承認機能が有効な時は取消の承認を申請)" },
+      400: { description: "承認申請中・取消申請中・仕訳済み・単体入金から作った入金は取り消せない" },
+      404: { description: "対象の請求・入金が見つからない" },
+    },
+  }),
+  async (c) => c.json(await getService(c).cancelPaymentReceipt(c, c.req.param("id"), c.req.param("receiptId"))),
+);
+
 // ==========================================
 // 8. 請求書PDF発行
 // ==========================================

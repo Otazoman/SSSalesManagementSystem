@@ -9,6 +9,9 @@ import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-docume
 import { CashReceiptsRepository } from "../cash-receipts/cash-receipts.repository";
 import { isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
+import { WorkflowEngine } from "../../../workflow-engine/engine";
+import { createDb } from "../../../platform/db/create-db";
+import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
 
 // Item8 Phase4: 手動消込(入金記録)を担当する。銀行データCSV自動取込・全銀形式対応は別フェーズのため
 // 対象外(画面からの手入力のみ)
@@ -211,5 +214,108 @@ export class BillingReconciliationService {
       advanceCashReceiptId: null,
       approvalPending: true,
     };
+  }
+
+  /**
+   * REQ-030 手順2: 入金消込の取消。承認機能(入金の承認)が有効なら取消の承認を申請し(申請中は取消申請中)、無効ならすぐに取り消す。
+   * 取り消すと入金の行を消し、請求の消込額・消込状態を計算し直す。既に仕訳にした入金は取り消せない。
+   * viaCashReceipt: 単体入金の紐づけの解除から呼ぶ時だけ true(単体入金から作った入金は、請求の画面からは取り消せない)
+   */
+  async cancelPaymentReceipt(
+    c: Context,
+    billingHeaderId: string,
+    receiptId: string,
+    options: { viaCashReceipt?: boolean } = {},
+  ) {
+    const header = await this.repo.findHeaderById(billingHeaderId);
+    if (!header) throw new NotFoundError("対象の請求データが見つかりません");
+    const receipt = await this.repo.findPaymentReceiptById(receiptId);
+    if (!receipt || receipt.billingHeaderId !== billingHeaderId) {
+      throw new NotFoundError("対象の入金が見つかりません");
+    }
+    if (receipt.cashReceiptId && !options.viaCashReceipt) {
+      throw new BadRequestError(
+        `この入金は単体入金[${receipt.cashReceiptId}]の紐づけで作られています。単体入金の一覧で紐づけを解除してください`,
+      );
+    }
+    if (receipt.approvalStatus === "PENDING") {
+      throw new BadRequestError("承認申請中の入金は取り消せません。入金の申請を取り下げてください");
+    }
+    if (receipt.approvalStatus === "PENDING_DELETION") {
+      throw new BadRequestError("この入金は既に取消を申請中です");
+    }
+
+    const opId = await this.repo.getFallbackOperatorId(c);
+    const cashReceiptsRepo = new CashReceiptsRepository(c.env.DB);
+
+    // 差し戻された入金(消込額に数えていない)は、そのまま消す。残っている差戻しの申請も閉じる
+    if (receipt.approvalStatus === "REMANDED") {
+      const tx = recordWritesForBatch(this.repo);
+      await tx.repo.deletePaymentReceipt(receipt.id);
+      await tx.commit();
+      await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(
+        createDb(c.env.DB),
+        RECONCILIATION_TARGET_TYPES.paymentReceipt,
+        receipt.id,
+      );
+      c.executionCtx.waitUntil(
+        logAuditEvent(c, "CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, { receiptId: receipt.id }),
+      );
+      return { success: true, message: "差し戻された入金を削除しました" };
+    }
+
+    if (await isJournalSourcePosted(createDb(c.env.DB), "payment_receipt", receipt.id)) {
+      throw new BadRequestError("この入金は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+    }
+
+    if (await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      const workflowTx = recordWritesForBatch(this.repo);
+      await workflowTx.repo.updatePaymentReceiptApprovalStatus(receipt.id, "PENDING_DELETION");
+      await startReconciliationApproval(
+        c,
+        {
+          targetType: RECONCILIATION_TARGET_TYPES.paymentReceipt,
+          targetId: receipt.id,
+          amount: receipt.amount,
+          comment: `請求[${billingHeaderId}]への入金 ¥${receipt.amount.toLocaleString()} の取消の承認申請`,
+          requestType: "DELETE",
+        },
+        workflowTx,
+      );
+      c.executionCtx.waitUntil(
+        logAuditEvent(c, "REQUEST_CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {
+          receiptId: receipt.id,
+        }),
+      );
+      return {
+        success: true,
+        message: "入金の取消を申請しました(承認されると取り消します)",
+        approvalPending: true,
+      };
+    }
+
+    const reconciledAmount = Math.max((await this.repo.sumReconciledAmount(billingHeaderId)) - receipt.amount, 0);
+    const reconciliationStatus =
+      reconciledAmount >= header.totalAmount
+        ? "RECONCILED"
+        : reconciledAmount > 0
+          ? "PARTIALLY_RECONCILED"
+          : "UNRECONCILED";
+    const tx = recordWritesForBatch(this.repo);
+    await tx.repo.deletePaymentReceipt(receipt.id);
+    if (receipt.cashReceiptId) {
+      await tx.include(cashReceiptsRepo).revertLinked(receipt.cashReceiptId, opId);
+    }
+    await tx.repo.updateHeader(billingHeaderId, { reconciledAmount, reconciliationStatus, updatedBy: opId, updatedAt: new Date() });
+    await tx.commit();
+
+    c.executionCtx.waitUntil(
+      logAuditEvent(c, "CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {
+        receiptId: receipt.id,
+        reconciledAmount,
+        reconciliationStatus,
+      }),
+    );
+    return { success: true, message: "入金消込を取り消しました", reconciledAmount, reconciliationStatus };
   }
 }

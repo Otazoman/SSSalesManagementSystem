@@ -12,6 +12,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 
 const PAYMENT_HEADERS_SORT_COLUMNS = {
   id: schema.paymentHeaders.id,
@@ -290,9 +291,19 @@ export class PaymentRepository {
     await this.db.insert(schema.paymentDisbursements).values(data);
   }
 
-  // REQ-018: 消込額は承認済みの支払だけを合計する(承認機能が OFF の時は全て承認済み)
+  // REQ-018: 消込額は承認済みの支払だけを合計する(承認機能が OFF の時は全て承認済み)。
+  // REQ-030 手順2: 取消申請中の支払も、取消が承認されるまで数える
   async sumReconciledAmount(paymentHeaderId: string): Promise<number> {
-    return this.sumDisbursementAmount(paymentHeaderId, "APPROVED");
+    const rows = await this.db
+      .select({ total: sum(schema.paymentDisbursements.amount) })
+      .from(schema.paymentDisbursements)
+      .where(
+        and(
+          eq(schema.paymentDisbursements.paymentHeaderId, paymentHeaderId),
+          inArray(schema.paymentDisbursements.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
+        ),
+      );
+    return Number(rows[0]?.total || 0);
   }
 
   // REQ-018: 承認申請中の支払の合計(未消込額から引いて、二重に記録しないようにする)
@@ -313,7 +324,38 @@ export class PaymentRepository {
     return Number(rows[0]?.total || 0);
   }
 
-  // REQ-018: 承認の申請を作れなかった時に、記録した支払を取り消す
+  // REQ-030 手順2: 支払消込の取消・支払の削除で使う
+  async findDisbursementById(id: string) {
+    const [row] = await this.db
+      .select()
+      .from(schema.paymentDisbursements)
+      .where(eq(schema.paymentDisbursements.id, id))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async updateDisbursementApprovalStatus(id: string, approvalStatus: string) {
+    await this.db
+      .update(schema.paymentDisbursements)
+      .set({ approvalStatus })
+      .where(eq(schema.paymentDisbursements.id, id));
+  }
+
+  // REQ-030 手順2: 支払の削除(明細・支払消込は外部キーの cascade で消える)
+  async deleteHeader(id: string) {
+    await this.db.delete(schema.paymentHeaders).where(eq(schema.paymentHeaders.id, id));
+  }
+
+  // REQ-030 手順2: 支払を削除した時、つないでいた仕入を未払に戻す
+  async markRecognitionsAsUnpaid(ids: string[]) {
+    if (ids.length === 0) return;
+    await this.db
+      .update(schema.purchaseRecognitions)
+      .set({ paymentStatus: "UNPAID" })
+      .where(inArray(schema.purchaseRecognitions.id, ids));
+  }
+
+  // REQ-018: 承認の申請を作れなかった時に、記録した支払を取り消す(REQ-030 手順2: 支払消込の取消でも使う)
   async deleteDisbursement(id: string) {
     await this.db.delete(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.id, id));
   }

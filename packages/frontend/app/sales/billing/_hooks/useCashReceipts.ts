@@ -177,7 +177,30 @@ export function useCashReceipts(enabled: boolean) {
     }
   };
 
+  // REQ-030 手順2: 請求への紐づけの解除(入金の承認が有効な時は、紐づけで作った入金の取消の承認を申請する)
+  const unlink = async (receipt: CashReceipt) => {
+    if (
+      !(await confirm(
+        `入金[${receipt.id}]の請求[${receipt.billingHeaderId ?? ""}]への紐づけを解除します。よろしいですか？\n(入金の承認が有効な時は、解除の承認を申請します)`,
+      ))
+    )
+      return;
+    setError("");
+    setMessage("");
+    try {
+      const data = await apiFetch<{ message?: string }>(`/api/sales-cash-receipts/${encodeURIComponent(receipt.id)}/unlink`, {
+        method: "POST",
+        defaultErrorMessage: "紐づけの解除に失敗しました",
+      });
+      setMessage(data.message || "紐づけを解除しました");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "紐づけの解除に失敗しました");
+    }
+  };
+
   return {
+    unlink,
     rows,
     partners,
     draft,

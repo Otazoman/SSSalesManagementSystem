@@ -12,6 +12,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 
 const BILLING_HEADERS_SORT_COLUMNS = {
   id: schema.billingHeaders.id,
@@ -260,9 +261,19 @@ export class BillingRepository {
     await this.db.insert(schema.paymentReceipts).values(data);
   }
 
-  // REQ-018: 消込額は承認済みの入金だけを合計する(承認機能が OFF の時は全て承認済み)
+  // REQ-018: 消込額は承認済みの入金だけを合計する(承認機能が OFF の時は全て承認済み)。
+  // REQ-030 手順2: 取消申請中の入金も、取消が承認されるまで数える
   async sumReconciledAmount(billingHeaderId: string): Promise<number> {
-    return this.sumReceiptAmount(billingHeaderId, "APPROVED");
+    const rows = await this.db
+      .select({ total: sum(schema.paymentReceipts.amount) })
+      .from(schema.paymentReceipts)
+      .where(
+        and(
+          eq(schema.paymentReceipts.billingHeaderId, billingHeaderId),
+          inArray(schema.paymentReceipts.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
+        ),
+      );
+    return Number(rows[0]?.total || 0);
   }
 
   // REQ-018: 承認申請中の入金の合計(未消込額から引いて、二重に記録しないようにする)
@@ -283,7 +294,26 @@ export class BillingRepository {
     return Number(rows[0]?.total || 0);
   }
 
-  // REQ-018: 承認の申請を作れなかった時に、記録した入金を取り消す
+  // REQ-030 手順2: 入金消込の取消・単体入金の紐づけの解除で使う
+  async findPaymentReceiptById(id: string) {
+    const [row] = await this.db.select().from(schema.paymentReceipts).where(eq(schema.paymentReceipts.id, id)).limit(1);
+    return row ?? null;
+  }
+
+  async findPaymentReceiptByCashReceiptId(cashReceiptId: string) {
+    const [row] = await this.db
+      .select()
+      .from(schema.paymentReceipts)
+      .where(eq(schema.paymentReceipts.cashReceiptId, cashReceiptId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async updatePaymentReceiptApprovalStatus(id: string, approvalStatus: string) {
+    await this.db.update(schema.paymentReceipts).set({ approvalStatus }).where(eq(schema.paymentReceipts.id, id));
+  }
+
+  // REQ-018: 承認の申請を作れなかった時に、記録した入金を取り消す(REQ-030 手順2: 入金消込の取消でも使う)
   async deletePaymentReceipt(id: string) {
     await this.db.delete(schema.paymentReceipts).where(eq(schema.paymentReceipts.id, id));
   }

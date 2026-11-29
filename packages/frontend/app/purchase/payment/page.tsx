@@ -18,7 +18,7 @@ import { PaymentDetailModal } from "./_components/PaymentDetailModal";
 import { FirmBankingExportModal } from "./_components/FirmBankingExportModal";
 
 export default function PurchasePaymentPage() {
-  const { canCreate, canRead, canUpdate, isPaymentWfEnabled, isPaymentDisbursementWfEnabled, loading: permsLoading } =
+  const { canCreate, canRead, canUpdate, canDelete, isPaymentWfEnabled, isPaymentDisbursementWfEnabled, loading: permsLoading } =
     usePagePermissions();
 
   const {
@@ -72,6 +72,8 @@ export default function PurchasePaymentPage() {
     setCreateForm,
     handleSubmitCreatePayment,
     handleRecordDisbursement,
+    handleCancelDisbursement,
+    handleDeletePayment,
     handleSubmitForApproval,
     handleCSVImportChange,
     handleDisbursementsCSVImportChange,
@@ -280,6 +282,9 @@ export default function PurchasePaymentPage() {
         onClose={handleCloseDetail}
         onRecordDisbursement={handleRecordDisbursement}
         canRecordDisbursement={canCreate}
+        // REQ-030 手順2: 支払消込の取消・支払の削除は支払の削除の権限(サーバーと同じ)
+        onCancelDisbursement={canDelete ? handleCancelDisbursement : undefined}
+        onDeletePayment={canDelete ? handleDeletePayment : undefined}
         approvalEnabled={isPaymentWfEnabled}
         onSubmitForApproval={canUpdate ? handleSubmitForApproval : undefined}
       />

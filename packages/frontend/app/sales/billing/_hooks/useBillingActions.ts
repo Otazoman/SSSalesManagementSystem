@@ -429,6 +429,30 @@ export function useBillingActions({
     }
   };
 
+  // REQ-030 手順2: 入金消込の取消(承認機能が有効な時は取消の承認の申請になる)
+  const handleCancelPaymentReceipt = async (billingHeaderId: string, receiptId: string) => {
+    if (!(await confirm("この入金消込を取り消しますか？\n(入金の承認が有効な時は、取消の承認を申請します)"))) return false;
+    setError("");
+    setMessage("");
+    try {
+      const data = await apiFetch<{ message?: string }>(
+        `/api/sales-billing/${billingHeaderId}/payment-receipts/${encodeURIComponent(receiptId)}`,
+        { method: "DELETE", defaultErrorMessage: "入金消込の取消に失敗しました" },
+      );
+      setMessage(data.message || "入金消込を取り消しました");
+      void handleOpenDetail(billingHeaderId);
+      void syncBillings({
+        ...filters,
+        mode: filterMode === "all" ? "" : filterMode,
+        reconciliationStatus: filterReconciliationStatus === "all" ? "" : filterReconciliationStatus,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+      return false;
+    }
+  };
+
   const handleCSVImportChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -506,6 +530,7 @@ export function useBillingActions({
     handleGeneratePDF,
     handleSubmitForApproval,
     handleRecordPaymentReceipt,
+    handleCancelPaymentReceipt,
     handleCSVImportChange,
     showMailModal,
     setShowMailModal,

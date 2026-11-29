@@ -83,6 +83,7 @@ export default function SalesBillingPage() {
     handleGeneratePDF,
     handleSubmitForApproval,
     handleRecordPaymentReceipt,
+    handleCancelPaymentReceipt,
     handleCSVImportChange,
     handlePaymentReceiptsCSVImportChange,
     showMailModal,
@@ -327,6 +328,8 @@ export default function SalesBillingPage() {
         approvalEnabled={isBillingWfEnabled}
         onSubmitForApproval={canUpdate ? handleSubmitForApproval : undefined}
         onRecordPaymentReceipt={handleRecordPaymentReceipt}
+        // REQ-030 手順2: 入金消込の取消は請求の削除の権限(サーバーと同じ)
+        onCancelPaymentReceipt={canDelete ? handleCancelPaymentReceipt : undefined}
         canRecordReceipt={canCreate}
         canSendMail={canUpdate}
         showMailModal={showMailModal}

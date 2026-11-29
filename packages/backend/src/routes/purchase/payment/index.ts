@@ -365,4 +365,36 @@ paymentRouter.post(
   },
 );
 
+// REQ-030 手順2: 支払消込の取消(承認機能が有効なら取消の承認の申請)
+paymentRouter.delete(
+  "/:id/disbursements/:disbursementId",
+  describeApiRoute({
+    permission: permission.delete,
+    summary: "支払消込の取消",
+    tags: ["purchase-payment"],
+    responses: {
+      200: { description: "取消成功(承認機能が有効な時は取消の承認を申請)" },
+      400: { description: "承認申請中・取消申請中・仕訳済みの支払消込は取り消せない" },
+      404: { description: "対象の支払・支払消込が見つからない" },
+    },
+  }),
+  async (c) => c.json(await getService(c).cancelDisbursement(c, c.req.param("id"), c.req.param("disbursementId"))),
+);
+
+// REQ-030 手順2: 支払の削除(下書きで、支払消込が無い支払だけ)
+paymentRouter.delete(
+  "/:id",
+  describeApiRoute({
+    permission: permission.delete,
+    summary: "支払の削除",
+    tags: ["purchase-payment"],
+    responses: {
+      200: { description: "削除成功" },
+      400: { description: "下書きでない・支払消込がある支払は削除できない" },
+      404: { description: "対象の支払が見つからない" },
+    },
+  }),
+  async (c) => c.json(await getService(c).deletePayment(c, c.req.param("id"))),
+);
+
 export { paymentRouter };

@@ -371,3 +371,55 @@ describe("BillingDetailModal: 画面の権限", () => {
     expect(screen.getByRole("button", { name: /請求書を再送付/ })).toBeDisabled();
   });
 });
+
+// REQ-030 手順2: 入金消込の取消。削除の権限がある時だけ出す。単体入金から作った入金は、単体入金の一覧で紐づけを解除する
+describe("BillingDetailModal: 入金消込の取消", () => {
+  const receipt = (overrides: Record<string, unknown>) => ({
+    id: "PR-1", billingHeaderId: "BL-1", receivedDate: "2026-09-10T00:00:00.000Z", amount: 3000, method: "BANK_TRANSFER" as const,
+    reconciledById: "EMP001", reconciledAt: "2026-09-10T00:00:00.000Z", approvalStatus: "APPROVED" as const, ...overrides,
+  });
+  function renderWith(paymentReceipts: ReturnType<typeof receipt>[], onCancel?: (b: string, r: string) => Promise<boolean>) {
+    render(
+      <BillingDetailModal
+        detail={{ ...DETAIL, status: "ISSUED", paymentReceipts }}
+        onClose={vi.fn()}
+        onGeneratePDF={vi.fn()}
+        onRecordPaymentReceipt={vi.fn(async () => true)}
+        showMailModal={false}
+        setShowMailModal={vi.fn()}
+        recipientEmail=""
+        setRecipientEmail={vi.fn()}
+        partnerContacts={[]}
+        selectedContactId=""
+        onContactSelect={vi.fn()}
+        onSendEmail={vi.fn()}
+        isMailSending={false}
+        onCancelPaymentReceipt={onCancel}
+      />,
+    );
+  }
+
+  it("承認済みの入金に取消を出し、押すと請求と入金の番号で取り消す", () => {
+    const onCancel = vi.fn(async () => true);
+    renderWith([receipt({})], onCancel);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(onCancel).toHaveBeenCalledWith("BL-1", "PR-1");
+  });
+
+  it("承認待ち・取消申請中の入金には取消を出さず、取消申請中と表示する", () => {
+    renderWith([receipt({ id: "PR-1", approvalStatus: "PENDING" }), receipt({ id: "PR-2", approvalStatus: "PENDING_DELETION" })], vi.fn());
+    expect(screen.queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
+    expect(screen.getByText("🟠 取消申請中")).toBeInTheDocument();
+  });
+
+  it("単体入金から作った入金は取消を出さず、単体入金の番号を出す", () => {
+    renderWith([receipt({ cashReceiptId: "CR-1" })], vi.fn());
+    expect(screen.queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
+    expect(screen.getByText("単体入金[CR-1]")).toBeInTheDocument();
+  });
+
+  it("削除の権限が無い(取消の処理を渡さない)時は、取消を出さない", () => {
+    renderWith([receipt({})]);
+    expect(screen.queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
+  });
+});

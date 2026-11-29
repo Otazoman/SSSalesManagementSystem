@@ -67,8 +67,10 @@ export interface PaymentReceiptRecord {
   memo?: string | null;
   reconciledById: string;
   reconciledAt: string;
-  // REQ-018: 承認の状態(承認済みだけが消込額に入る)
-  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
+  // REQ-018: 承認の状態(承認済みだけが消込額に入る)。REQ-030 手順2: PENDING_DELETION は取消申請中(取消が承認されるまで消込額に入る)
+  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED" | "PENDING_DELETION";
+  // 単体入金の紐づけで作った入金なら、その単体入金の番号(請求の画面からは取り消せない。単体入金の一覧で紐づけを解除する)
+  cashReceiptId?: string | null;
 }
 
 export interface BillingDetail extends BillingRecord {

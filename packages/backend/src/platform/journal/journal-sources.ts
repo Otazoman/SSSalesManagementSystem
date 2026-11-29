@@ -97,6 +97,26 @@ function notYetPosted(kind: JournalSourceKind, idColumn: Parameters<typeof eq>[0
   return sql`NOT EXISTS (SELECT 1 FROM ${schema.journalPostingEvents} WHERE ${schema.journalPostingEvents.sourceType} = ${def.sourceType} AND ${schema.journalPostingEvents.sourceRefId} = ${idColumn} AND ${schema.journalPostingEvents.eventType} = ${def.eventType})`;
 }
 
+/**
+ * REQ-030 手順2: 伝票が既に仕訳になっているか(起票イベントがあるか。FAILED も起票済みとして扱う)。
+ * 仕訳にした入金消込・支払消込は取り消せない(先に仕訳を反対仕訳で戻す)ため、取消の前に確かめる
+ */
+export async function isJournalSourcePosted(db: any, kind: JournalSourceKind, sourceRefId: string): Promise<boolean> {
+  const def = JOURNAL_SOURCE_DEFINITIONS[kind];
+  const rows = await db
+    .select({ id: schema.journalPostingEvents.id })
+    .from(schema.journalPostingEvents)
+    .where(
+      and(
+        eq(schema.journalPostingEvents.sourceType, def.sourceType),
+        eq(schema.journalPostingEvents.sourceRefId, sourceRefId),
+        eq(schema.journalPostingEvents.eventType, def.eventType),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function listUnpostedJournalSources(
   db: D1Database,
   kind: JournalSourceKind,

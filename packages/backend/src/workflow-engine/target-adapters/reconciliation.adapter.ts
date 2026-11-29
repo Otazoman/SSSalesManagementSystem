@@ -6,11 +6,16 @@
  *  - purchase_payment_disbursements: 支払の消込(payment_disbursements)。請求への入金と同じ形で支払の消込額を計算し直す。
  * 金額は入金(支払)額。請求・支払の集計を読み直して書くため、承認・差戻しの書き込みはその場で行う(requiresImmediateWrites)。
  * 差し戻した行は履歴として残し、消込額・仕訳には数えない(直す時はもう一度記録して申請する)。
+ * REQ-030 手順2: 承認済みの入金・支払消込の取消の申請(requestType = DELETE)。申請中は取消申請中(PENDING_DELETION)にし、
+ * 承認で削除して消込額を計算し直す(単体入金の紐づけで作った入金は、単体入金を未紐づけに戻す)。差戻し・取下げで承認済みに戻す。
+ * 申請の後に仕訳にされていたら、承認を止める(仕訳にした消込は取り消せない)。
  */
-import { and, eq, sum } from "drizzle-orm";
+import { and, eq, inArray, sum } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallback-operator";
-import { NotFoundError } from "../../platform/http/http-error";
+import { BadRequestError, NotFoundError } from "../../platform/http/http-error";
+import { isJournalSourcePosted } from "../../platform/journal/journal-sources";
+import { RECONCILIATION_COUNTED_STATUSES } from "../reconciliation-statuses";
 import type {
   TargetAdapter,
   ApplyApprovedParams,
@@ -42,7 +47,10 @@ async function recalcBilling(db: any, billingHeaderId: string, operator: string,
     .select({ total: sum(schema.paymentReceipts.amount) })
     .from(schema.paymentReceipts)
     .where(
-      and(eq(schema.paymentReceipts.billingHeaderId, billingHeaderId), eq(schema.paymentReceipts.approvalStatus, "APPROVED")),
+      and(
+        eq(schema.paymentReceipts.billingHeaderId, billingHeaderId),
+        inArray(schema.paymentReceipts.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
+      ),
     );
   const reconciledAmount = Number(row?.total || 0);
   await db
@@ -85,6 +93,21 @@ export const paymentReceiptsAdapter: TargetAdapter = {
     const receipt = await findPaymentReceipt(db, reqParent.targetId);
     if (!receipt) throw new NotFoundError("対象の入金が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
+    if (reqParent.requestType === "DELETE") {
+      // REQ-030 手順2: 入金消込の取消の承認
+      if (await isJournalSourcePosted(db, "payment_receipt", receipt.id)) {
+        throw new BadRequestError("この入金は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+      }
+      await db.delete(schema.paymentReceipts).where(eq(schema.paymentReceipts.id, receipt.id));
+      if (receipt.cashReceiptId) {
+        await db
+          .update(schema.cashReceipts)
+          .set({ status: "UNLINKED", billingHeaderId: null, linkedAt: null, updatedBy: operator, updatedAt: now })
+          .where(eq(schema.cashReceipts.id, receipt.cashReceiptId));
+      }
+      await recalcBilling(db, receipt.billingHeaderId, operator, now);
+      return;
+    }
     await db
       .update(schema.paymentReceipts)
       .set({ approvalStatus: "APPROVED" })
@@ -94,6 +117,14 @@ export const paymentReceiptsAdapter: TargetAdapter = {
   async applyRemanded({ db, reqParent, now }: ApplyApprovedParams) {
     const receipt = await findPaymentReceipt(db, reqParent.targetId);
     if (!receipt) return;
+    if (reqParent.requestType === "DELETE") {
+      // REQ-030 手順2: 取消の申請の差戻し・取下げは、承認済みに戻す(消込額は取消申請中も数えているため変わらない)
+      await db
+        .update(schema.paymentReceipts)
+        .set({ approvalStatus: "APPROVED" })
+        .where(eq(schema.paymentReceipts.id, receipt.id));
+      return;
+    }
     await db
       .update(schema.paymentReceipts)
       .set({ approvalStatus: "REMANDED" })
@@ -190,7 +221,7 @@ async function recalcPayment(db: any, paymentHeaderId: string, operator: string,
     .where(
       and(
         eq(schema.paymentDisbursements.paymentHeaderId, paymentHeaderId),
-        eq(schema.paymentDisbursements.approvalStatus, "APPROVED"),
+        inArray(schema.paymentDisbursements.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
       ),
     );
   const reconciledAmount = Number(row?.total || 0);
@@ -234,6 +265,15 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
     const disbursement = await findDisbursement(db, reqParent.targetId);
     if (!disbursement) throw new NotFoundError("対象の支払が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
+    if (reqParent.requestType === "DELETE") {
+      // REQ-030 手順2: 支払消込の取消の承認
+      if (await isJournalSourcePosted(db, "payment_disbursement", disbursement.id)) {
+        throw new BadRequestError("この支払は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+      }
+      await db.delete(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.id, disbursement.id));
+      await recalcPayment(db, disbursement.paymentHeaderId, operator, now);
+      return;
+    }
     await db
       .update(schema.paymentDisbursements)
       .set({ approvalStatus: "APPROVED" })
@@ -242,6 +282,14 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
   },
   async applyRemanded({ db, reqParent }: ApplyApprovedParams) {
     if (!(await findDisbursement(db, reqParent.targetId))) return;
+    if (reqParent.requestType === "DELETE") {
+      // REQ-030 手順2: 取消の申請の差戻し・取下げは、承認済みに戻す
+      await db
+        .update(schema.paymentDisbursements)
+        .set({ approvalStatus: "APPROVED" })
+        .where(eq(schema.paymentDisbursements.id, reqParent.targetId));
+      return;
+    }
     await db
       .update(schema.paymentDisbursements)
       .set({ approvalStatus: "REMANDED" })

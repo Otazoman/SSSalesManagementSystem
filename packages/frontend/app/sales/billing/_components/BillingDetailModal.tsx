@@ -43,6 +43,8 @@ interface BillingDetailModalProps {
   error?: string;
   // TSK-020: 入金消込の記録は請求の登録の権限、請求書の送信は更新の権限で確かめる(サーバーと同じ)
   canRecordReceipt?: boolean;
+  // REQ-030 手順2: 入金消込の取消(削除の権限がある時だけ渡す)。単体入金から作った入金は、単体入金の一覧で紐づけを解除する
+  onCancelPaymentReceipt?: (billingHeaderId: string, receiptId: string) => Promise<boolean>;
   canSendMail?: boolean;
 }
 
@@ -68,6 +70,7 @@ export function BillingDetailModal({
   error = "",
   canRecordReceipt = true,
   canSendMail = true,
+  onCancelPaymentReceipt,
 }: BillingDetailModalProps) {
   const [receivedDate, setReceivedDate] = useState(
     todayJst(),
@@ -459,6 +462,20 @@ export function BillingDetailModal({
                     <ReconciliationApprovalBadge status={r.approvalStatus} />
                     ¥{r.amount.toLocaleString()}
                   </span>
+                  {onCancelPaymentReceipt &&
+                    (r.cashReceiptId ? (
+                      <span className="text-[10px] font-bold text-slate-700" title="単体入金の一覧で紐づけを解除してください">
+                        単体入金[{r.cashReceiptId}]
+                      </span>
+                    ) : (r.approvalStatus ?? "APPROVED") === "APPROVED" || r.approvalStatus === "REMANDED" ? (
+                      <button
+                        type="button"
+                        onClick={() => void onCancelPaymentReceipt(detail.id, r.id)}
+                        className="text-[11px] font-bold text-red-700 hover:underline cursor-pointer"
+                      >
+                        取消
+                      </button>
+                    ) : null)}
                 </div>
               ))}
             </div>

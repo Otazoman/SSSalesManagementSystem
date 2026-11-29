@@ -235,3 +235,47 @@ describe("PaymentDetailModal: 画面の権限", () => {
     expect(screen.queryByRole("button", { name: "支払を記録する" })).not.toBeInTheDocument();
   });
 });
+
+// REQ-030 手順2: 支払消込の取消・支払の削除(削除の権限がある時だけ処理を渡す)
+describe("PaymentDetailModal: 支払消込の取消・支払の削除", () => {
+  const disbursement = {
+    id: "PD-1", paymentHeaderId: "PAY-1", paidDate: "2026-09-10T00:00:00.000Z", amount: 1000, method: "BANK_TRANSFER" as const,
+    reconciledById: "EMP001", reconciledAt: "2026-09-10T00:00:00.000Z", approvalStatus: "APPROVED" as const,
+  };
+
+  it("承認済みの支払消込に取消を出し、押すと支払と支払消込の番号で取り消す。支払消込がある支払は削除を出さない", () => {
+    const onCancel = vi.fn(async () => true);
+    render(
+      <PaymentDetailModal
+        detail={{ ...DETAIL, disbursements: [disbursement] }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onCancelDisbursement={onCancel}
+        onDeletePayment={vi.fn(async () => true)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(onCancel).toHaveBeenCalledWith("PAY-1", "PD-1");
+    expect(screen.queryByRole("button", { name: /この支払を削除する/ })).not.toBeInTheDocument();
+  });
+
+  it("下書きで支払消込が無い支払は削除でき、下書きでない支払は削除を出さない", () => {
+    const onDelete = vi.fn(async () => true);
+    const { unmount } = render(
+      <PaymentDetailModal detail={DETAIL} onClose={vi.fn()} onRecordDisbursement={vi.fn(async () => true)} onDeletePayment={onDelete} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /この支払を削除する/ }));
+    expect(onDelete).toHaveBeenCalledWith("PAY-1");
+    unmount();
+
+    render(
+      <PaymentDetailModal
+        detail={{ ...DETAIL, status: "APPROVED" }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onDeletePayment={onDelete}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /この支払を削除する/ })).not.toBeInTheDocument();
+  });
+});

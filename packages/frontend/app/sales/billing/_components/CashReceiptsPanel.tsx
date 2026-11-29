@@ -44,7 +44,7 @@ export function CashReceiptsPanel({
         <h2 className="text-lg font-black text-slate-900">💰 入金(単体入金)</h2>
         <p className="text-xs text-slate-700 mt-1">
           請求書を作成していなくても、取引先・入金日・金額を指定して入金を登録できます。登録後は、同じ取引先の請求に「紐づけ」て消込します
-          (消込は請求画面の入金消込と同じ処理で、請求の消込状況に反映されます)。紐づけ前の入金は削除できます。
+          (消込は請求画面の入金消込と同じ処理で、請求の消込状況に反映されます)。紐づけ前の入金は削除できます。紐づけを間違えた時は「紐づけを解除」で戻せます(入金の仕訳(前受金)はそのまま残ります)。
         </p>
       </div>
 
@@ -200,6 +200,15 @@ export function CashReceiptsPanel({
                         className="px-2 py-0.5 mr-1 border border-indigo-600 text-indigo-800 rounded bg-white hover:bg-indigo-50 font-semibold"
                       >
                         請求へ紐づけ
+                      </button>
+                    )}
+                    {/* REQ-030 手順2: 紐づけの解除は請求の削除の権限(サーバーと同じ) */}
+                    {r.status === "LINKED" && canDelete && (
+                      <button
+                        onClick={() => void c.unlink(r)}
+                        className="px-2 py-0.5 mr-1 border border-amber-700 text-amber-900 rounded bg-white hover:bg-amber-50 font-semibold"
+                      >
+                        紐づけを解除
                       </button>
                     )}
                     {r.status === "UNLINKED" && r.approvalStatus !== "PENDING" && canDelete && (

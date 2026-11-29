@@ -60,6 +60,11 @@ export class BillingService {
     return this.reconciliation.recordPaymentReceipt(c, billingHeaderId, body);
   }
 
+  // REQ-030 手順2
+  cancelPaymentReceipt(c: Context, billingHeaderId: string, receiptId: string) {
+    return this.reconciliation.cancelPaymentReceipt(c, billingHeaderId, receiptId);
+  }
+
   // --- CSV入出力 ---
   exportCsv(c: Context) {
     return this.csv.exportCsv(c);

@@ -100,6 +100,22 @@ cashReceiptsRouter.post(
   },
 );
 
+// REQ-030 手順2: 単体入金の紐づけの解除(承認機能が有効なら、紐づけで作った入金の取消の承認を申請)
+cashReceiptsRouter.post(
+  "/:id/unlink",
+  describeApiRoute({
+    permission: permission.delete,
+    summary: "単体入金の紐づけの解除",
+    tags: ["sales-cash-receipts"],
+    responses: {
+      200: { description: "解除成功(承認機能が有効な時は取消の承認を申請)" },
+      400: { description: "紐づけていない・承認申請中・取消申請中の入金" },
+      404: { description: "存在しない" },
+    },
+  }),
+  async (c) => c.json(await getService(c).unlink(c, c.req.param("id"))),
+);
+
 cashReceiptsRouter.delete(
   "/:id",
   describeApiRoute({
