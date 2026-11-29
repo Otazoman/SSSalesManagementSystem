@@ -198,16 +198,9 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       items: [],
     });
 
-    const res = await callUpdateOrder("PO-PREPAY-1", "buyer-1", {
-      partnerId: "SUPP-1",
-      orderDate: now.toISOString(),
-      totalAmount: 55000,
-      items: [],
-      transactionType: "ADVANCE",
-      isPaid: true,
-      paidAt: now.toISOString(),
-    });
-    expect(res.status).toBe(200);
+    // REQ-030 手順7: 前払済の印は画面・API からは付けられない(前払の支払の支払消込で付く)。
+    // ここでは前払の支払を使わずに印が付いた発注(以前のデータ)として、DB に直接付ける
+    await db.update(schema.orders).set({ transactionType: "ADVANCE", isPaid: true, paidAt: now }).where(eq(schema.orders.id, "PO-PREPAY-1"));
 
     // 保存しただけでは仕訳にならない
     expect(await db.select().from(schema.journalPostingEvents)).toHaveLength(0);
@@ -331,7 +324,8 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       isPaid: true,
     });
     expect(res.status).toBe(200);
-    expect((await findOrder("PO-PREPAY-4"))?.isPaid).toBe(true);
+    // REQ-030 手順7: 画面・API から送った前払の印は使わない(前払の支払の支払消込で付く)
+    expect((await findOrder("PO-PREPAY-4"))?.isPaid).toBe(false);
 
     const events = await db.select().from(schema.journalPostingEvents);
     expect(events).toHaveLength(0);

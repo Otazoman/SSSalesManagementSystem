@@ -51,6 +51,11 @@ export class BillingService {
     return this.crud.createBilling(c, body);
   }
 
+  // REQ-030 手順6
+  createAdvanceBilling(c: Context, salesOrderId: string) {
+    return this.crud.createAdvanceBilling(c, salesOrderId);
+  }
+
   deleteBilling(c: Context, id: string) {
     return this.crud.deleteBilling(c, id);
   }

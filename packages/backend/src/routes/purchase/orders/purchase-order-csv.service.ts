@@ -164,7 +164,6 @@ export class PurchaseOrderCsvService {
       "purchase_person_employee_number",
     ]);
     const idxInputPerson = getIdx(["inputpersonemployeenumber", "input_person_employee_number"]);
-    const idxIsPaid = getIdx(["ispaid", "is_paid"]);
     // REQ-030 手順5: 取引区分の列は任意(列が無ければ、新規は通常・既存は今のまま)
     const idxTransactionType = getIdx(["transactiontype", "transaction_type"]);
     const idxLineId = getIdx(["lineid", "line_id"]);
@@ -256,7 +255,6 @@ export class PurchaseOrderCsvService {
         const rawTax = getCellVal(idxTaxAmount);
         const rawStatus = getCellVal(idxStatus);
         const rawOrderDate = getCellVal(idxOrderDate);
-        const rawIsPaid = getCellVal(idxIsPaid);
 
         await tx.repo.upsertOrderFromCsv({
           id,
@@ -280,7 +278,8 @@ export class PurchaseOrderCsvService {
           paymentTerms: getCellVal(idxPaymentTerms),
           purchasePersonEmployeeNumber: getCellVal(idxPurchasePerson) || opId,
           inputPersonEmployeeNumber: getCellVal(idxInputPerson) || opId,
-          isPaid: rawIsPaid ? rawIsPaid.toUpperCase() === "TRUE" : false,
+          // REQ-030 手順7: 前払済は前払の支払の支払消込で自動で付けるため、CSV の isPaid の列は取り込まない(出力はする)
+          isPaid: false,
           transactionType: parseCsvTransactionType(getCellVal(idxTransactionType), id),
           paidAt: null,
           createdBy: opId,

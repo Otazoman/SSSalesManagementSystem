@@ -1,3 +1,4 @@
+import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
@@ -374,6 +375,8 @@ export class ShipmentsService {
       throw new BadRequestError("移動先倉庫が出庫元倉庫と同じです");
     }
 
+    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、出庫を登録できない
+    await assertSalesOrderAdvanceSettled(c.env.DB, salesOrderId, "出庫を登録");
     return {
       resolvedItems,
       warehouseType: warehouseType || "INTERNAL",

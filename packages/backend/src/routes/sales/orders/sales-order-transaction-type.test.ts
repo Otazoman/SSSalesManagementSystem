@@ -7,7 +7,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import { salesOrdersRouter } from "./index";
 import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
-// REQ-030 手順5: 受注の取引区分(通常/前受)。前受の印(isPrepaid)は取引区分が前受の受注にだけ付けられる。
+// REQ-030 手順5: 受注の取引区分(通常/前受)。前受済の印(isPrepaid)は手順7で自動で付けるようになり、画面・API から送った値は使わない。
 // CSV でも入出力する。ヘルパーは sales-order-prepaid.service.test.ts と同じ形(複製)
 
 const db = drizzle(env.DB, { schema });
@@ -116,37 +116,25 @@ describe("REQ-030 手順5: 受注の取引区分", () => {
     expect((await findOrder(id))?.transactionType).toBe("NORMAL");
   });
 
-  it("取引区分が「前受」の受注は前受の印を付けて保存できる", async () => {
+  // REQ-030 手順7: 前受済の印は前受請求の入金消込で自動で付ける。画面・API から送った印は使わない
+  it("登録で前受の印を送っても、前受済にはならない(400 にもしない)", async () => {
     const res = await send("/register", "POST", orderForm({ ...base, transactionType: "ADVANCE", isPrepaid: true }));
     expect(res.status).toBe(200);
     const { id } = (await res.json()) as { id: string };
-    expect(await findOrder(id)).toMatchObject({ transactionType: "ADVANCE", isPrepaid: true });
-  });
-
-  it("取引区分が「通常」の受注に前受の印を付けると 400 で保存しない", async () => {
-    const res = await send("/register", "POST", orderForm({ ...base, isPrepaid: true }));
-    expect(res.status).toBe(400);
-    expect(JSON.stringify(await res.json())).toContain("取引区分が「通常」の受注には「前受」の印を付けられません");
-    expect(await db.select().from(schema.salesOrders)).toHaveLength(0);
+    expect(await findOrder(id)).toMatchObject({ transactionType: "ADVANCE", isPrepaid: false });
   });
 
   it("取引区分に NORMAL/ADVANCE 以外を送ると 400", async () => {
     expect((await send("/register", "POST", orderForm({ ...base, transactionType: "OTHER" }))).status).toBe(400);
   });
 
-  it("更新で取引区分を送らない時は今の値を保つ。印が付いたままの既存の「通常」の受注も更新できる", async () => {
+  it("更新で取引区分を送らない時は今の値を保つ。前受済の印は送っても変えない", async () => {
     await seedOrder("SO-ADV", { transactionType: "ADVANCE" });
-    await seedOrder("SO-OLD", { isPrepaid: true });
-    expect((await send("/SO-ADV", "PUT", orderForm({ ...base, title: "更新" }))).status).toBe(200);
-    expect((await findOrder("SO-ADV"))?.transactionType).toBe("ADVANCE");
-    expect((await send("/SO-OLD", "PUT", orderForm({ ...base, title: "更新", isPrepaid: true }))).status).toBe(200);
-    expect(await findOrder("SO-OLD")).toMatchObject({ transactionType: "NORMAL", isPrepaid: true, title: "更新" });
-  });
-
-  it("更新で「通常」の受注に新しく前受の印を付けると 400", async () => {
-    await seedOrder("SO-1");
-    expect((await send("/SO-1", "PUT", orderForm({ ...base, isPrepaid: true }))).status).toBe(400);
-    expect((await findOrder("SO-1"))?.isPrepaid).toBe(false);
+    await seedOrder("SO-OLD", { transactionType: "ADVANCE", isPrepaid: true });
+    expect((await send("/SO-ADV", "PUT", orderForm({ ...base, title: "更新", isPrepaid: true }))).status).toBe(200);
+    expect(await findOrder("SO-ADV")).toMatchObject({ transactionType: "ADVANCE", isPrepaid: false });
+    expect((await send("/SO-OLD", "PUT", orderForm({ ...base, title: "更新", isPrepaid: false }))).status).toBe(200);
+    expect(await findOrder("SO-OLD")).toMatchObject({ isPrepaid: true, title: "更新" });
   });
 });
 

@@ -3,6 +3,8 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { PurchaseOrderService } from "./purchase-order.service";
+import { PaymentService } from "../payment/payment.service";
+import { PaymentRepository } from "../payment/payment.repository";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
@@ -33,6 +35,7 @@ const purchaseOrdersRouter = new Hono<{ Bindings: Env; Variables: Variables }>()
 
 // TSK-008: 書き込みの API は画面(purchase_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("purchase_orders");
+const paymentPermission = screenPermissions("purchase_payment");
 
 purchaseOrdersRouter.use("*", async (c, next) => {
   const repo = new PurchaseOrderRepository(c.env.DB);
@@ -293,6 +296,25 @@ purchaseOrdersRouter.delete(
 // ==========================================
 // 承認申請提出
 // ==========================================
+// REQ-030 手順6: 前払の発注から前払の支払を作る(支払を作るため、支払管理の登録の権限で確かめる)
+purchaseOrdersRouter.post(
+  "/:id/advance-payment",
+  describeApiRoute({
+    permission: paymentPermission.create,
+    summary: "前払の発注から前払の支払を作成",
+    tags: ["purchase-orders"],
+    responses: {
+      200: { description: "作成成功(id は作った支払の番号)" },
+      400: { description: "前払の発注でない、承認済みでない、または既に前払の支払がある" },
+      404: { description: "対象の発注が見つからない" },
+    },
+  }),
+  async (c) => {
+    const service = new PaymentService(new PaymentRepository(c.env.DB));
+    return c.json(await service.createAdvancePayment(c, c.req.param("id")));
+  },
+);
+
 purchaseOrdersRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({

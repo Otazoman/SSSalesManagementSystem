@@ -1,3 +1,4 @@
+import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { Env } from "../../../types/env";
 import {
@@ -211,6 +212,8 @@ export class ShipmentInstructionsService {
         salesOrderItemId: item.salesOrderItemId || null,
       });
     }
+    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、出荷指示を作れない
+    await assertSalesOrderAdvanceSettled(c.env.DB, salesOrderId, "出荷指示を作成");
     return { resolvedItems, salesOrderId };
   }
 

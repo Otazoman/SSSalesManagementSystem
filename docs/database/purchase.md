@@ -8,6 +8,7 @@
 
 | テーブル | 名前 | DB | 説明 |
 |---|---|---|---|
+| [cash_disbursements](#cash_disbursements) | 支払(単体) | `DB` | 支払を介さない支払(仮払金。支払へ紐づけられる) |
 | [order_attachments](#order_attachments) | 発注の添付ファイル | `DB` | 発注書 PDF・添付ファイル(実体は R2、版を管理) |
 | [order_items](#order_items) | 発注明細 | `DB` | 発注の明細(商品・数量・単価・金額) |
 | [orders](#orders) | 発注 | `DB` | 発注のヘッダー(仕入先・発注日・納品場所・合計金額・承認状態・前払の有無など) |
@@ -29,6 +30,11 @@
 
 ```mermaid
 erDiagram
+  cash_disbursements {
+    text id PK
+    text partner_id FK
+    text payment_header_id FK
+  }
   order_attachments {
     text id PK
     text order_id FK
@@ -55,6 +61,7 @@ erDiagram
   payment_disbursements {
     text id PK
     text payment_header_id FK
+    text cash_disbursement_id FK
   }
   payment_header_items {
     text id PK
@@ -65,6 +72,7 @@ erDiagram
   payment_headers {
     text id PK
     text partner_id FK
+    text order_id FK
   }
   purchase_recognition_attachments {
     text id PK
@@ -146,6 +154,8 @@ erDiagram
   warehouses {
     text _other_domain
   }
+  partners ||--o{ cash_disbursements : "partner_id"
+  payment_headers |o--o{ cash_disbursements : "payment_header_id"
   orders ||--o{ order_attachments : "order_id"
   order_items |o--o{ order_attachments : "order_item_id"
   orders |o--o{ order_items : "order_id"
@@ -161,10 +171,12 @@ erDiagram
   warehouses |o--o{ orders : "delivery_warehouse_id"
   sales_orders |o--o{ orders : "direct_sales_order_id"
   payment_headers ||--o{ payment_disbursements : "payment_header_id"
+  cash_disbursements |o--o{ payment_disbursements : "cash_disbursement_id"
   payment_headers ||--o{ payment_header_items : "payment_header_id"
   purchase_recognitions |o--o{ payment_header_items : "purchase_recognition_id"
   item_receipt_headers |o--o{ payment_header_items : "item_receipt_id"
   partners ||--o{ payment_headers : "partner_id"
+  orders |o--o{ payment_headers : "order_id"
   purchase_recognitions ||--o{ purchase_recognition_attachments : "purchase_recognition_id"
   purchase_recognitions ||--o{ purchase_recognition_history_logs : "purchase_recognition_id"
   purchase_recognitions ||--o{ purchase_recognition_items : "purchase_recognition_id"
@@ -193,6 +205,31 @@ erDiagram
 ## テーブルの詳細
 
 🔑 = 主キー、必須の ○ = 空にできない項目です。
+
+<a id="cash_disbursements"></a>
+
+### cash_disbursements(支払(単体))
+
+支払を介さない支払(仮払金。支払へ紐づけられる)
+
+- DB: `DB`
+
+| 項目 | 型 | 必須 | 既定値 | 参照先 | 説明 |
+|---|---|:---:|---|---|---|
+| 🔑 `id` | 文字列 | ○ |  |  | ID(主キー) |
+| `partner_id` | 文字列 | ○ |  | [partners](master.md#partners).id | 取引先 |
+| `disbursement_date` | 日時 | ○ |  |  |  |
+| `amount` | 整数 | ○ |  |  | 金額 |
+| `method` | 文字列 | ○ | `BANK_TRANSFER` |  | BANK_TRANSFER / CASH / OTHER(payment_disbursements と同じ) |
+| `memo` | 文字列 |  |  |  | 備考 |
+| `status` | 文字列 | ○ | `UNLINKED` |  | 状態 |
+| `payment_header_id` | 文字列 |  |  | [payment_headers](#payment_headers).id | 支払 |
+| `linked_at` | 日時 |  |  |  | 紐づけた日時 |
+| `approval_status` | 文字列 | ○ | `APPROVED` |  | 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。既定は承認済(承認機能が OFF の時) |
+| `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
+| `created_at` | 日時 | ○ |  |  | 作成日時 |
+| `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
+| `updated_at` | 日時 | ○ |  |  | 更新日時 |
 
 <a id="order_attachments"></a>
 
@@ -263,6 +300,7 @@ erDiagram
 | `memo` | 文字列 |  |  |  | 備考 |
 | `paid_at` | 日時 |  |  |  | 支払済みにした日時(前払) |
 | `is_paid` | 真偽値 | ○ | `false` |  | 支払済み(前払)かどうか |
+| `transaction_type` | 文字列 | ○ | `NORMAL` |  | REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前払)。購買申請の購買区分が前払なら、発注は前払を引き継ぐ |
 | `title` | 文字列 |  |  |  | 件名・タイトル |
 | `total_amount` | 整数 | ○ | `0` |  | 合計金額 |
 | `tax_amount` | 整数 | ○ | `0` |  | 消費税額 |
@@ -306,7 +344,10 @@ erDiagram
 | `memo` | 文字列 |  |  |  | 備考 |
 | `reconciled_by_id` | 文字列 | ○ |  |  | 消込をした人 |
 | `reconciled_at` | 日時 | ○ |  |  | 消込日時 |
-| `approval_status` | 文字列 | ○ | `APPROVED` |  | REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
+| `adjustment_amount` | 整数 | ○ | `0` |  | REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
+| `adjustment_reason` | 文字列 |  |  |  |  |
+| `cash_disbursement_id` | 文字列 |  |  | [cash_disbursements](#cash_disbursements).id |  |
+| `approval_status` | 文字列 | ○ | `APPROVED` |  |  |
 
 <a id="payment_header_items"></a>
 
@@ -350,6 +391,8 @@ erDiagram
 | `reconciled_amount` | 整数 | ○ | `0` |  | 手動消込(payment_disbursements)の合計額。都度再計算してここへ非正規化保存する |
 | `reconciliation_status` | 文字列 | ○ | `UNRECONCILED` |  | 消込の状態 |
 | `memo` | 文字列 |  |  |  | 備考 |
+| `payment_type` | 文字列 | ○ | `NORMAL` |  | REQ-030 手順6: 支払の種別(NORMAL=通常 / ADVANCE=前払の支払)と、前払の支払の元の発注 |
+| `order_id` | 文字列 |  |  | [orders](#orders).id | 発注 |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
 | `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |

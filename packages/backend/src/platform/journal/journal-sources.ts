@@ -197,6 +197,8 @@ export async function listUnpostedJournalSources(
         and(
           eq(schema.orders.isPaid, true),
           sql`${schema.orders.totalAmount} > 0`,
+          // REQ-030 手順6: 前払の支払で支払った発注は、支払消込の仕訳(前渡金 / 現金預金)で計上するため対象にしない(二重計上の防止)
+          sql`NOT EXISTS (SELECT 1 FROM ${schema.paymentHeaders} WHERE ${schema.paymentHeaders.orderId} = ${schema.orders.id} AND ${schema.paymentHeaders.paymentType} = 'ADVANCE')`,
           query.partnerId ? eq(schema.orders.partnerId, query.partnerId) : undefined,
           notYetPosted(kind, schema.orders.id),
           ...dateRange(schema.orders.orderDate, query),
@@ -232,6 +234,8 @@ export async function listUnpostedJournalSources(
         and(
           eq(schema.salesOrders.isPrepaid, true),
           sql`${schema.salesOrders.totalAmount} > 0`,
+          // REQ-030 手順6: 前受請求で入金を受けた受注は、入金消込の仕訳(現金預金 / 前受金)で計上するため対象にしない(二重計上の防止)
+          sql`NOT EXISTS (SELECT 1 FROM ${schema.billingHeaders} WHERE ${schema.billingHeaders.salesOrderId} = ${schema.salesOrders.id} AND ${schema.billingHeaders.billingType} = 'ADVANCE')`,
           query.partnerId ? eq(schema.salesOrders.partnerId, query.partnerId) : undefined,
           notYetPosted(kind, schema.salesOrders.id),
           ...dateRange(schema.salesOrders.orderDate, query),
@@ -332,6 +336,7 @@ export async function listUnpostedJournalSources(
         date: schema.paymentReceipts.receivedDate,
         amount: schema.paymentReceipts.amount,
         billingHeaderId: schema.paymentReceipts.billingHeaderId,
+        billingType: schema.billingHeaders.billingType,
         partnerId: schema.billingHeaders.partnerId,
         partnerName: schema.partners.name,
       })
@@ -359,6 +364,7 @@ export async function listUnpostedJournalSources(
       partnerId: r.partnerId,
       partnerName: r.partnerName,
       amount: r.amount,
+      documentType: advanceDocumentType(r.billingType),
       description: `入金 ${r.partnerName} 請求[${r.billingHeaderId}]`,
     }));
   }
@@ -370,6 +376,7 @@ export async function listUnpostedJournalSources(
         date: schema.paymentDisbursements.paidDate,
         amount: schema.paymentDisbursements.amount,
         paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        paymentType: schema.paymentHeaders.paymentType,
         partnerId: schema.paymentHeaders.partnerId,
         partnerName: schema.partners.name,
       })
@@ -398,6 +405,7 @@ export async function listUnpostedJournalSources(
       partnerId: r.partnerId,
       partnerName: r.partnerName,
       amount: r.amount,
+      documentType: advanceDocumentType(r.paymentType),
       description: `支払 ${r.partnerName} 支払[${r.paymentHeaderId}]`,
     }));
   }
@@ -412,6 +420,7 @@ export async function listUnpostedJournalSources(
         amount: schema.paymentReceipts.amount,
         cashReceiptId: schema.paymentReceipts.cashReceiptId,
         billingHeaderId: schema.paymentReceipts.billingHeaderId,
+        billingType: schema.billingHeaders.billingType,
         partnerId: schema.billingHeaders.partnerId,
         partnerName: schema.partners.name,
       })
@@ -439,6 +448,7 @@ export async function listUnpostedJournalSources(
       partnerId: r.partnerId,
       partnerName: r.partnerName,
       amount: r.amount,
+      documentType: advanceDocumentType(r.billingType),
       description: cashReceiptLinkDescription(r.partnerName, r.cashReceiptId, r.billingHeaderId),
     }));
   }
@@ -452,6 +462,7 @@ export async function listUnpostedJournalSources(
         amount: schema.paymentReceipts.adjustmentAmount,
         reason: schema.paymentReceipts.adjustmentReason,
         billingHeaderId: schema.paymentReceipts.billingHeaderId,
+        billingType: schema.billingHeaders.billingType,
         partnerId: schema.billingHeaders.partnerId,
         partnerName: schema.partners.name,
       })
@@ -477,7 +488,7 @@ export async function listUnpostedJournalSources(
       partnerId: r.partnerId,
       partnerName: r.partnerName,
       amount: r.amount,
-      documentType: r.reason ?? "OTHER",
+      documentType: adjustmentDocumentType(r.billingType, r.reason),
       description: adjustmentDescription(r.partnerName, r.reason, r.billingHeaderId),
     }));
   }
@@ -491,6 +502,7 @@ export async function listUnpostedJournalSources(
         amount: schema.paymentDisbursements.adjustmentAmount,
         reason: schema.paymentDisbursements.adjustmentReason,
         paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        paymentType: schema.paymentHeaders.paymentType,
         partnerId: schema.paymentHeaders.partnerId,
         partnerName: schema.partners.name,
       })
@@ -516,7 +528,7 @@ export async function listUnpostedJournalSources(
       partnerId: r.partnerId,
       partnerName: r.partnerName,
       amount: r.amount,
-      documentType: r.reason ?? "OTHER",
+      documentType: adjustmentDocumentType(r.paymentType, r.reason),
       description: disbursementAdjustmentDescription(r.partnerName, r.reason, r.paymentHeaderId),
     }));
   }
@@ -530,6 +542,8 @@ export async function listUnpostedJournalSources(
         amount: schema.refunds.amount,
         sourceType: schema.refunds.sourceType,
         sourceId: schema.refunds.sourceId,
+        // REQ-030 手順6: 前受請求・前払の支払の返金か(前受金 / 前渡金の組で仕訳する)
+        sourceIsAdvance: sql<number>`CASE WHEN (${schema.refunds.sourceType} = 'BILLING' AND EXISTS (SELECT 1 FROM ${schema.billingHeaders} WHERE ${schema.billingHeaders.id} = ${schema.refunds.sourceId} AND ${schema.billingHeaders.billingType} = 'ADVANCE')) OR (${schema.refunds.sourceType} = 'PAYMENT' AND EXISTS (SELECT 1 FROM ${schema.paymentHeaders} WHERE ${schema.paymentHeaders.id} = ${schema.refunds.sourceId} AND ${schema.paymentHeaders.paymentType} = 'ADVANCE')) THEN 1 ELSE 0 END`,
         partnerId: schema.refunds.partnerId,
         partnerName: schema.partners.name,
       })
@@ -554,7 +568,7 @@ export async function listUnpostedJournalSources(
       partnerId: r.partnerId,
       partnerName: r.partnerName,
       amount: r.amount,
-      documentType: refundDocumentType(r.sourceType),
+      documentType: Number(r.sourceIsAdvance) === 1 ? "ADVANCE" : refundDocumentType(r.sourceType),
       description: refundDescription(r.partnerName, r.sourceType, r.sourceId),
     }));
   }
@@ -568,6 +582,7 @@ export async function listUnpostedJournalSources(
         amount: schema.paymentDisbursements.amount,
         cashDisbursementId: schema.paymentDisbursements.cashDisbursementId,
         paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        paymentType: schema.paymentHeaders.paymentType,
         partnerId: schema.paymentHeaders.partnerId,
         partnerName: schema.partners.name,
       })
@@ -594,6 +609,7 @@ export async function listUnpostedJournalSources(
       partnerId: r.partnerId,
       partnerName: r.partnerName,
       amount: r.amount,
+      documentType: advanceDocumentType(r.paymentType),
       description: cashDisbursementLinkDescription(r.partnerName, r.cashDisbursementId, r.paymentHeaderId),
     }));
   }
@@ -679,6 +695,17 @@ function adjustmentDescription(partnerName: string, reason: string | null, billi
 }
 
 // 返金の元の伝票 → 仕訳ルールの組の区分(単体入金・単体支払=仮受金・仮払金、請求=売掛金、支払=買掛金)
+// REQ-030 手順6: 前受請求・前払の支払の入金・支払・紐づけは、組の区分 ADVANCE(前受金 / 前渡金)で仕訳する
+function advanceDocumentType(type: string | null | undefined): string {
+  return type === "ADVANCE" ? "ADVANCE" : "DEFAULT";
+}
+
+// REQ-030 手順6: 前受請求・前払の支払の差額は ADVANCE_理由 の組(前受金 / 前渡金の側で計上する)
+function adjustmentDocumentType(type: string | null | undefined, reason: string | null | undefined): string {
+  const base = reason ?? "OTHER";
+  return type === "ADVANCE" ? `ADVANCE_${base}` : base;
+}
+
 function refundDocumentType(sourceType: string): string {
   if (sourceType === "CASH_RECEIPT" || sourceType === "CASH_DISBURSEMENT") return "TEMPORARY";
   return sourceType === "PAYMENT" ? "PAYABLE" : "RECEIVABLE";
@@ -808,6 +835,7 @@ async function findSourceForPosting(
         amount: schema.orders.totalAmount,
         projectId: schema.orders.projectId,
         isPaid: schema.orders.isPaid,
+        hasAdvancePayment: sql<number>`EXISTS (SELECT 1 FROM ${schema.paymentHeaders} WHERE ${schema.paymentHeaders.orderId} = ${schema.orders.id} AND ${schema.paymentHeaders.paymentType} = 'ADVANCE')`,
       })
       .from(schema.orders)
       .where(eq(schema.orders.id, id))
@@ -819,7 +847,11 @@ async function findSourceForPosting(
       amount: r.amount,
       description: `発注[${id}]の前払`,
       projectId: r.projectId,
-      excludedReason: r.isPaid ? undefined : "この発注は前払済みではないため仕訳にできません",
+      excludedReason: Number(r.hasAdvancePayment) === 1
+        ? "この発注は前払の支払で支払ったため、支払消込の仕訳(前渡金 / 現金預金)で計上します"
+        : r.isPaid
+          ? undefined
+          : "この発注は前払済みではないため仕訳にできません",
     };
   }
 
@@ -831,6 +863,7 @@ async function findSourceForPosting(
         amount: schema.salesOrders.totalAmount,
         projectId: schema.salesOrders.projectId,
         isPrepaid: schema.salesOrders.isPrepaid,
+        hasAdvanceBilling: sql<number>`EXISTS (SELECT 1 FROM ${schema.billingHeaders} WHERE ${schema.billingHeaders.salesOrderId} = ${schema.salesOrders.id} AND ${schema.billingHeaders.billingType} = 'ADVANCE')`,
       })
       .from(schema.salesOrders)
       .where(eq(schema.salesOrders.id, id))
@@ -842,7 +875,11 @@ async function findSourceForPosting(
       amount: r.amount,
       description: `受注[${id}]の前受`,
       projectId: r.projectId,
-      excludedReason: r.isPrepaid ? undefined : "この受注は前受済みではないため仕訳にできません",
+      excludedReason: Number(r.hasAdvanceBilling) === 1
+        ? "この受注は前受請求で入金を受けたため、入金消込の仕訳(現金預金 / 前受金)で計上します"
+        : r.isPrepaid
+          ? undefined
+          : "この受注は前受済みではないため仕訳にできません",
     };
   }
 
@@ -853,6 +890,7 @@ async function findSourceForPosting(
         amount: schema.paymentReceipts.amount,
         cashReceiptId: schema.paymentReceipts.cashReceiptId,
         billingHeaderId: schema.paymentReceipts.billingHeaderId,
+        billingType: schema.billingHeaders.billingType,
         approvalStatus: schema.paymentReceipts.approvalStatus,
         partnerName: schema.partners.name,
       })
@@ -866,6 +904,7 @@ async function findSourceForPosting(
     return {
       date: r.date,
       amount: r.amount,
+      documentType: advanceDocumentType(r.billingType),
       description: `入金 ${r.partnerName} 請求[${r.billingHeaderId}]`,
       excludedReason: r.cashReceiptId
         ? `この入金消込は単体入金[${r.cashReceiptId}]の紐づけで作られたもので、現金は単体入金の時点で仕訳し、紐づけは「仮受の振替」で仕訳します`
@@ -879,6 +918,7 @@ async function findSourceForPosting(
         date: schema.paymentDisbursements.paidDate,
         amount: schema.paymentDisbursements.amount,
         paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        paymentType: schema.paymentHeaders.paymentType,
         approvalStatus: schema.paymentDisbursements.approvalStatus,
         cashDisbursementId: schema.paymentDisbursements.cashDisbursementId,
         partnerName: schema.partners.name,
@@ -893,6 +933,7 @@ async function findSourceForPosting(
     return {
       date: r.date,
       amount: r.amount,
+      documentType: advanceDocumentType(r.paymentType),
       description: `支払 ${r.partnerName} 支払[${r.paymentHeaderId}]`,
       excludedReason: r.cashDisbursementId
         ? `この支払消込は単体支払[${r.cashDisbursementId}]の紐づけで作られたもので、現金は単体支払の時点で仕訳し、紐づけは「仮払の振替」で仕訳します`
@@ -907,6 +948,7 @@ async function findSourceForPosting(
         amount: schema.paymentReceipts.adjustmentAmount,
         reason: schema.paymentReceipts.adjustmentReason,
         billingHeaderId: schema.paymentReceipts.billingHeaderId,
+        billingType: schema.billingHeaders.billingType,
         approvalStatus: schema.paymentReceipts.approvalStatus,
         partnerName: schema.partners.name,
       })
@@ -920,7 +962,7 @@ async function findSourceForPosting(
     return {
       date: r.date,
       amount: r.amount,
-      documentType: r.reason ?? "OTHER",
+      documentType: adjustmentDocumentType(r.billingType, r.reason),
       description: adjustmentDescription(r.partnerName, r.reason, r.billingHeaderId),
       excludedReason: r.amount > 0 ? notApprovedReason(r.approvalStatus, "入金") : "この入金には差額がありません",
     };
@@ -933,6 +975,7 @@ async function findSourceForPosting(
         amount: schema.paymentDisbursements.adjustmentAmount,
         reason: schema.paymentDisbursements.adjustmentReason,
         paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        paymentType: schema.paymentHeaders.paymentType,
         approvalStatus: schema.paymentDisbursements.approvalStatus,
         partnerName: schema.partners.name,
       })
@@ -946,7 +989,7 @@ async function findSourceForPosting(
     return {
       date: r.date,
       amount: r.amount,
-      documentType: r.reason ?? "OTHER",
+      documentType: adjustmentDocumentType(r.paymentType, r.reason),
       description: disbursementAdjustmentDescription(r.partnerName, r.reason, r.paymentHeaderId),
       excludedReason: r.amount > 0 ? notApprovedReason(r.approvalStatus, "支払") : "この支払消込には差額がありません",
     };
@@ -960,6 +1003,8 @@ async function findSourceForPosting(
         direction: schema.refunds.direction,
         sourceType: schema.refunds.sourceType,
         sourceId: schema.refunds.sourceId,
+        // REQ-030 手順6: 前受請求・前払の支払の返金か(前受金 / 前渡金の組で仕訳する)
+        sourceIsAdvance: sql<number>`CASE WHEN (${schema.refunds.sourceType} = 'BILLING' AND EXISTS (SELECT 1 FROM ${schema.billingHeaders} WHERE ${schema.billingHeaders.id} = ${schema.refunds.sourceId} AND ${schema.billingHeaders.billingType} = 'ADVANCE')) OR (${schema.refunds.sourceType} = 'PAYMENT' AND EXISTS (SELECT 1 FROM ${schema.paymentHeaders} WHERE ${schema.paymentHeaders.id} = ${schema.refunds.sourceId} AND ${schema.paymentHeaders.paymentType} = 'ADVANCE')) THEN 1 ELSE 0 END`,
         approvalStatus: schema.refunds.approvalStatus,
         partnerName: schema.partners.name,
       })
@@ -972,7 +1017,7 @@ async function findSourceForPosting(
     return {
       date: r.date,
       amount: r.amount,
-      documentType: refundDocumentType(r.sourceType),
+      documentType: Number(r.sourceIsAdvance) === 1 ? "ADVANCE" : refundDocumentType(r.sourceType),
       description: refundDescription(r.partnerName, r.sourceType, r.sourceId),
       excludedReason:
         r.direction !== (kind === "refund_to_customer" ? "TO_CUSTOMER" : "FROM_SUPPLIER")
@@ -990,6 +1035,7 @@ async function findSourceForPosting(
         amount: schema.paymentDisbursements.amount,
         cashDisbursementId: schema.paymentDisbursements.cashDisbursementId,
         paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        paymentType: schema.paymentHeaders.paymentType,
         approvalStatus: schema.paymentDisbursements.approvalStatus,
         partnerName: schema.partners.name,
       })
@@ -1003,6 +1049,7 @@ async function findSourceForPosting(
     return {
       date: r.date,
       amount: r.amount,
+      documentType: advanceDocumentType(r.paymentType),
       description: cashDisbursementLinkDescription(r.partnerName, r.cashDisbursementId, r.paymentHeaderId),
       excludedReason: !r.cashDisbursementId
         ? "単体支払の紐づけで作った支払消込ではありません"
@@ -1039,6 +1086,7 @@ async function findSourceForPosting(
         amount: schema.paymentReceipts.amount,
         cashReceiptId: schema.paymentReceipts.cashReceiptId,
         billingHeaderId: schema.paymentReceipts.billingHeaderId,
+        billingType: schema.billingHeaders.billingType,
         approvalStatus: schema.paymentReceipts.approvalStatus,
         partnerName: schema.partners.name,
       })
@@ -1065,6 +1113,7 @@ async function findSourceForPosting(
     return {
       date: r.date,
       amount: r.amount,
+      documentType: advanceDocumentType(r.billingType),
       description: cashReceiptLinkDescription(r.partnerName, r.cashReceiptId, r.billingHeaderId),
       excludedReason: !r.cashReceiptId
         ? "単体入金の紐づけで作った入金消込ではありません"

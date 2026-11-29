@@ -19,6 +19,10 @@ import { buildBillingTaxLines } from "./billing-tax-lines";
 import * as schema from "../../../db/schema";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { assertBillingNotPendingApproval } from "./billing-approval.service";
+import { asc, eq } from "drizzle-orm";
+import { createDb } from "../../../platform/db/create-db";
+import { findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
+import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 
 // Item8 Phase4: 既にAPPROVED確定済みのsales_invoicesを束ねて請求(billing_headers)を作成する。
 // quote-crud.service.ts等と異なり承認ワークフローは持たない(束ねる対象自体が承認済みのため)
@@ -266,6 +270,103 @@ export class BillingCrudService {
     );
 
     return { success: true, message: "請求情報を新規登録しました", id: billingId };
+  }
+
+  /**
+   * REQ-030 手順6: 前受の受注から前受請求を作る(受注1件に1つ)。明細は受注の明細を写し、金額は明細から計算する
+   * (請求書の税率ごとの消費税の計算。受注と同じ計算のため、受注の合計と同じになる)。承認・発行・入金消込は今の請求と同じ
+   */
+  async createAdvanceBilling(c: Context, salesOrderId: string) {
+    const db = createDb(c.env.DB);
+    const [order] = await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, salesOrderId)).limit(1);
+    if (!order) throw new NotFoundError("対象の受注が見つかりません");
+    if (order.transactionType !== "ADVANCE") {
+      throw new BadRequestError("取引区分が「前受」の受注だけ、前受請求を作れます");
+    }
+    if ((await isSalesOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) && order.status !== "APPROVED") {
+      throw new BadRequestError("受注が承認済みではないため、前受請求を作れません");
+    }
+    if (!order.partnerId) throw new BadRequestError("得意先が設定されていない受注からは、前受請求を作れません");
+    const existing = await findAdvanceBillingOfOrder(c.env.DB, salesOrderId);
+    if (existing) throw new BadRequestError(`この受注には既に前受請求[${existing.id}]があります`);
+    await assertPartnerNotSuspended(c.env.DB, order.partnerId);
+
+    const orderItems = await db
+      .select()
+      .from(schema.salesOrderItems)
+      .where(eq(schema.salesOrderItems.salesOrderId, salesOrderId))
+      .orderBy(asc(schema.salesOrderItems.sortOrder));
+    if (orderItems.length === 0) throw new BadRequestError("明細の無い受注からは、前受請求を作れません");
+
+    const taxCategoryRates = await this.repo.findTaxCategoryRates();
+    const roundingMode = await getTaxRoundingMode(c.env.COMPANY_SETTINGS);
+    const manualLines = orderItems.map((item) => {
+      const amount = Math.round(item.quantity * item.unitPrice);
+      const rate = item.taxCategoryCode ? (taxCategoryRates.get(item.taxCategoryCode) ?? 0.1) : 0.1;
+      return {
+        itemName: item.itemName || item.itemId || "",
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxCategoryCode: item.taxCategoryCode ?? null,
+        amount,
+        taxAmount: roundTaxAmount(amount, rate, roundingMode),
+      };
+    });
+    const { totalAmount, taxAmount } = computeDocumentTotals(
+      buildBillingTaxLines([], [], manualLines),
+      taxCategoryRates,
+      roundingMode,
+    );
+
+    const opId = await this.repo.getFallbackOperatorId(c);
+    const billingId = await resolveConfiguredDocumentId(c, "billing", (id) => this.repo.existsHeader(id), null);
+    const now = new Date();
+    await this.repo.insertHeaderWithItems(
+      {
+        id: billingId,
+        partnerId: order.partnerId,
+        title: order.title ? `${order.title}(前受金)` : `受注[${order.id}]の前受金`,
+        billingDate: now,
+        mode: "PER_TRANSACTION",
+        periodStart: null,
+        periodEnd: null,
+        status: "DRAFT",
+        totalAmount,
+        taxAmount,
+        reconciledAmount: 0,
+        reconciliationStatus: "UNRECONCILED",
+        invoicePdfR2Path: null,
+        memo: null,
+        billingType: "ADVANCE",
+        salesOrderId,
+        createdBy: opId,
+        updatedBy: opId,
+        createdAt: now,
+        updatedAt: now,
+      },
+      manualLines.map((line, index) => ({
+        id: crypto.randomUUID(),
+        billingHeaderId: billingId,
+        salesInvoiceId: null,
+        amount: line.amount,
+        taxAmount: line.taxAmount,
+        sortOrder: index,
+        itemName: line.itemName,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        taxCategoryCode: line.taxCategoryCode,
+      })),
+    );
+
+    c.executionCtx.waitUntil(
+      logAuditEvent(c, "CREATE_ADVANCE_BILLING", RESOURCE_KEY, billingId, null, {
+        id: billingId,
+        salesOrderId,
+        partnerId: order.partnerId,
+        totalAmount,
+      }),
+    );
+    return { success: true, message: `前受請求[${billingId}]を作成しました`, id: billingId };
   }
 
   // 追加要望: 請求の削除。入金消込が既に記録されている場合は、消込実績を無に帰さないよう削除を拒否する。

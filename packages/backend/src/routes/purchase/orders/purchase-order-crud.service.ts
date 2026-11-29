@@ -1,5 +1,5 @@
 import { Context } from "hono";
-import { assertAdvanceMarkAllowed } from "../../../platform/documents/transaction-type";
+import { assertAdvanceDocumentUnchanged, findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { PurchaseOrderPayload, UpdateDeliveryDatesInput } from "./purchase-order.schema";
 import {
@@ -129,7 +129,18 @@ export class PurchaseOrderCrudService {
           : null),
     }));
 
-    return { ...header, items, attachments };
+    // REQ-030 手順6: 前払の支払(作っていれば、番号・状態・消込の状況)
+    const advance = await findAdvancePaymentOfOrder(c.env.DB, id);
+    const advancePayment = advance
+      ? {
+          id: advance.id,
+          status: advance.status,
+          totalAmount: advance.totalAmount,
+          reconciledAmount: advance.reconciledAmount,
+          reconciliationStatus: advance.reconciliationStatus,
+        }
+      : null;
+    return { ...header, items, attachments, advancePayment };
   }
 
   // Item9 Phase5: 購買申請から発注を作成する場合、body.itemsが未指定ならbody.requestIdの
@@ -184,7 +195,6 @@ export class PurchaseOrderCrudService {
     const directShipment = await resolveDirectShipment(c.env.DB, body);
     // REQ-030 手順5: 購買申請の購買区分が前払なら、発注は前払を引き継ぐ(指定があればそれを使う)
     const transactionType = body.transactionType ?? (requisition?.requestType === "PREPAYMENT" ? "ADVANCE" : "NORMAL");
-    assertAdvanceMarkAllowed({ transactionType, marked: !!body.isPaid, wasMarked: false, label: "前払" });
 
     let orderId = body.id;
     if (!orderId) {
@@ -231,8 +241,9 @@ export class PurchaseOrderCrudService {
       paymentTerms: body.paymentTerms || null,
       purchasePersonEmployeeNumber: body.purchasePersonEmployeeNumber || opId,
       inputPersonEmployeeNumber: body.inputPersonEmployeeNumber || opId,
-      isPaid: body.isPaid || false,
-      paidAt: body.paidAt ? new Date(body.paidAt) : null,
+      // REQ-030 手順7: 前払済は前払の支払の支払消込の完了で自動で付ける(画面・API から送られた値は使わない)
+      isPaid: false,
+      paidAt: null,
       transactionType,
       createdBy: opId,
       updatedBy: opId,
@@ -321,14 +332,6 @@ export class PurchaseOrderCrudService {
       }
     }
 
-    // REQ-030 手順5: 通常の取引に、新しく前払の印を付けることはできない(以前から付いている印は残す)
-    assertAdvanceMarkAllowed({
-      transactionType: body.transactionType ?? oldSnapshot.transactionType ?? "NORMAL",
-      marked: body.isPaid ?? oldSnapshot.isPaid,
-      wasMarked: oldSnapshot.isPaid,
-      label: "前払",
-    });
-
     const { totalAmount, taxAmount } = await calcAmounts(
       this.repo,
       body.items,
@@ -338,6 +341,13 @@ export class PurchaseOrderCrudService {
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
+    // REQ-030 手順6: 前払の支払を作った後は、金額・明細・取引区分を変えられない
+    assertAdvanceDocumentUnchanged({
+      documentId: (await findAdvancePaymentOfOrder(c.env.DB, id))?.id ?? null,
+      label: "前払の支払",
+      old: oldSnapshot,
+      next: { totalAmount, taxAmount, transactionType: body.transactionType ?? oldSnapshot.transactionType },
+    });
     const tx = recordWritesForBatch(this.repo);
     await tx.repo.updateOrder(id, {
       requestId: body.requestId || oldSnapshot.requestId || null,
@@ -366,8 +376,9 @@ export class PurchaseOrderCrudService {
         body.purchasePersonEmployeeNumber || oldSnapshot.purchasePersonEmployeeNumber || opId,
       inputPersonEmployeeNumber:
         body.inputPersonEmployeeNumber || oldSnapshot.inputPersonEmployeeNumber || opId,
-      isPaid: body.isPaid ?? oldSnapshot.isPaid,
-      paidAt: body.paidAt ? new Date(body.paidAt) : oldSnapshot.paidAt,
+      // REQ-030 手順7: 前払済は自動で付けるため、今の値のまま
+      isPaid: oldSnapshot.isPaid,
+      paidAt: oldSnapshot.paidAt,
       transactionType: body.transactionType ?? oldSnapshot.transactionType ?? "NORMAL",
       updatedBy: opId,
       updatedAt: new Date(),

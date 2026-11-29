@@ -19,6 +19,9 @@ export interface PaymentRecord {
   reconciledAmount: number;
   reconciliationStatus: ReconciliationStatus;
   memo?: string | null;
+  // REQ-030 手順6: 支払の種別(ADVANCE=前払の支払)と、前払の支払の元の発注
+  paymentType?: "NORMAL" | "ADVANCE";
+  orderId?: string | null;
 }
 
 export interface PaymentItemDetail {

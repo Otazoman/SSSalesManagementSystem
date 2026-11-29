@@ -82,6 +82,8 @@ export interface PurchaseOrderRecord {
   paidAt?: string | null;
   // REQ-030 手順5: 取引区分(通常/前払)。前払の印は前払の発注にだけ付けられる
   transactionType?: "NORMAL" | "ADVANCE";
+  // REQ-030 手順6: 前払の支払(作っていれば)
+  advancePayment?: import("../../../_shared/ui/AdvanceTransactionField").AdvanceDocumentSummary | null;
   createdAt?: string;
   updatedAt?: string;
   items?: PurchaseOrderItemRecord[];

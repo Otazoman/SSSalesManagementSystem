@@ -160,3 +160,13 @@ export function usePagePermissions() {
       user.isPurchaseRecognitionWfEnabled || false,
   };
 }
+
+/**
+ * REQ-030 手順6: 今の画面とは別の画面の権限(例: 受注の画面から前受請求を作る時の、請求管理の登録の権限)。
+ * 画面マスタの resource と操作で確かめる(admin は常に許可)。サーバーも同じ権限で確かめる
+ */
+export function useHasPermission(resource: string, action: "create" | "read" | "update" | "delete"): boolean {
+  const { user, loading } = usePermissionContext();
+  if (loading || !user) return false;
+  return user.roleId === "admin" || user.permissions.includes(`${resource}:${action}`);
+}

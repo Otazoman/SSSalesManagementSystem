@@ -48,6 +48,8 @@ export const SearchOrdersQuerySchema = v.object({
   partnerId: v.optional(v.string()),
   status: v.optional(v.string()),
   requestId: v.optional(v.string()),
+  // REQ-030 手順7: 前受・前払の絞り込み(ADVANCE=前受・前払の取引すべて、UNSETTLED=まだ前受済・前払済でない、SETTLED=前受済・前払済)
+  advanceStatus: v.optional(v.picklist(["ADVANCE", "UNSETTLED", "SETTLED"])),
   // 追加要望: 含まれる商品・自社担当者での絞り込み検索
   itemKeyword: v.optional(v.string()),
   personEmployeeNumber: v.optional(v.string()),

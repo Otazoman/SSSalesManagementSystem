@@ -65,6 +65,12 @@ export class PurchaseOrderRepository {
     if (params.status && params.status !== "all")
       conditions.push(eq(schema.orders.status, params.status));
     if (params.requestId) conditions.push(eq(schema.orders.requestId, params.requestId));
+    // REQ-030 手順7: 前払の絞り込み
+    if (params.advanceStatus) {
+      conditions.push(eq(schema.orders.transactionType, "ADVANCE"));
+      if (params.advanceStatus === "UNSETTLED") conditions.push(eq(schema.orders.isPaid, false));
+      if (params.advanceStatus === "SETTLED") conditions.push(eq(schema.orders.isPaid, true));
+    }
     if (params.personEmployeeNumber) {
       conditions.push(
         sql`(
@@ -546,8 +552,7 @@ export class PurchaseOrderRepository {
           paymentTerms: data.paymentTerms,
           purchasePersonEmployeeNumber: data.purchasePersonEmployeeNumber,
           inputPersonEmployeeNumber: data.inputPersonEmployeeNumber,
-          isPaid: data.isPaid,
-          paidAt: data.paidAt,
+          // REQ-030 手順7: 前払済(isPaid / paidAt)は CSV の取り込み直しで変えない
           // REQ-030 手順5: CSV に取引区分の列が無い時は今のまま
           ...(data.transactionType ? { transactionType: data.transactionType } : {}),
           updatedBy: data.updatedBy,

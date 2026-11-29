@@ -173,7 +173,8 @@ beforeEach(async () => {
 });
 
 describe("前受(isPrepaid/prepaidAt)の最小対応", () => {
-  it("POST /register でisPrepaid/prepaidAtを指定すると保存される", async () => {
+  // REQ-030 手順7: 前受済の印は画面・API から送っても使わない(前受請求の入金消込で自動で付く)
+  it("POST /register でisPrepaid/prepaidAtを送っても、前受済にはならない", async () => {
     const res = await callCreateOrder("applicant-1", {
       orderDate: "2026-01-01",
       partnerId: "partner-1",
@@ -188,8 +189,8 @@ describe("前受(isPrepaid/prepaidAt)の最小対応", () => {
     const body = (await res.json()) as { id: string };
 
     const order = await findOrder(body.id);
-    expect(order?.isPrepaid).toBe(true);
-    expect(order?.prepaidAt).toEqual(new Date("2026-01-05"));
+    expect(order?.isPrepaid).toBe(false);
+    expect(order?.prepaidAt).toBeNull();
   });
 
   it("isPrepaid未指定で新規登録すると既定でfalseになる", async () => {
@@ -206,7 +207,7 @@ describe("前受(isPrepaid/prepaidAt)の最小対応", () => {
     expect(order?.prepaidAt).toBeNull();
   });
 
-  it("PUT /:id でisPrepaidをfalse→trueに更新できる", async () => {
+  it("PUT /:id でisPrepaidをtrueにして送っても、前受済にはならない", async () => {
     await seedOrder("O-PREPAID-1", { isPrepaid: false, prepaidAt: null });
     const res = await callUpdateOrder("O-PREPAID-1", "applicant-1", {
       orderDate: "2026-01-01",
@@ -220,8 +221,8 @@ describe("前受(isPrepaid/prepaidAt)の最小対応", () => {
     });
     expect(res.status).toBe(200);
     const order = await findOrder("O-PREPAID-1");
-    expect(order?.isPrepaid).toBe(true);
-    expect(order?.prepaidAt).toEqual(new Date("2026-01-10"));
+    expect(order?.isPrepaid).toBe(false);
+    expect(order?.prepaidAt).toBeNull();
   });
 
   it("PUT /:id でisPrepaidを送らない場合、既存の値がそのまま維持される", async () => {
@@ -285,16 +286,12 @@ describe("前受(isPrepaid)の自動仕訳連携", () => {
       items: [],
     });
 
-    const res = await callUpdateOrder("SO-ADVANCE-1", "applicant-1", {
-      partnerId: "partner-adv-1",
-      orderDate: "2026-01-01",
-      totalAmount: 30000,
-      items: [],
-      transactionType: "ADVANCE",
-      isPrepaid: true,
-      prepaidAt: "2026-01-10",
-    });
-    expect(res.status).toBe(200);
+    // REQ-030 手順7: 前受済の印は画面・API からは付けられない(前受請求の入金消込で付く)。
+    // ここでは前受請求を使わずに印が付いた受注(以前のデータ)として、DB に直接付ける
+    await db
+      .update(schema.salesOrders)
+      .set({ transactionType: "ADVANCE", isPrepaid: true, prepaidAt: new Date("2026-01-10") })
+      .where(eq(schema.salesOrders.id, "SO-ADVANCE-1"));
 
     // 保存しただけでは仕訳にならない。未転記の一覧に出る
     expect(await db.select().from(schema.journalPostingEvents)).toHaveLength(0);
@@ -378,7 +375,8 @@ describe("前受(isPrepaid)の自動仕訳連携", () => {
       isPrepaid: true,
     });
     expect(res.status).toBe(200);
-    expect((await findOrder("SO-ADVANCE-3"))?.isPrepaid).toBe(true);
+    // REQ-030 手順7: 画面・API から送った前受の印は使わない
+    expect((await findOrder("SO-ADVANCE-3"))?.isPrepaid).toBe(false);
 
     const events = await db.select().from(schema.journalPostingEvents);
     expect(events).toHaveLength(0);

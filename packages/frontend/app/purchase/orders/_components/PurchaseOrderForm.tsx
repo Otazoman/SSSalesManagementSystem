@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
 import { PurchaseOrderItemsTable } from "./PurchaseOrderItemsTable";
@@ -23,7 +26,8 @@ import {
   DeliveryDateReflection,
 } from "../_types";
 import { selectablePartners } from "../../../_shared/partner-options";
-import { AdvanceTransactionField } from "../../../_shared/ui/AdvanceTransactionField";
+import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
+import { useHasPermission } from "../../../hooks/use-page-permission";
 
 interface PurchaseOrderFormProps {
   editingId: string | null;
@@ -86,11 +90,16 @@ interface PurchaseOrderFormProps {
   paymentTerms: string;
   setPaymentTerms: (v: string) => void;
   isPaid: boolean;
-  setIsPaid: (v: boolean) => void;
+  // REQ-030 手順7: 前払済は前払の支払の支払消込で自動で付くため、画面では変えない(渡されても使わない)
+  setIsPaid?: (v: boolean) => void;
   paidAt: string;
-  setPaidAt: (v: string) => void;
+  setPaidAt?: (v: string) => void;
   transactionType: "NORMAL" | "ADVANCE";
   setTransactionType: (v: "NORMAL" | "ADVANCE") => void;
+  // REQ-030 手順6: 保存済みの取引区分と前払の支払
+  savedTransactionType?: "NORMAL" | "ADVANCE" | null;
+  advancePayment?: AdvanceDocumentSummary | null;
+  setAdvancePayment?: (v: AdvanceDocumentSummary | null) => void;
   userMaster: UserOption[];
   units: UnitLookup[];
   taxCategories: TaxCategoryLookup[];
@@ -193,11 +202,12 @@ export function PurchaseOrderForm({
   paymentTerms,
   setPaymentTerms,
   isPaid,
-  setIsPaid,
   paidAt,
-  setPaidAt,
   transactionType,
   setTransactionType,
+  savedTransactionType = null,
+  advancePayment = null,
+  setAdvancePayment,
   userMaster,
   units,
   taxCategories,
@@ -235,6 +245,28 @@ export function PurchaseOrderForm({
 }: PurchaseOrderFormProps) {
   // 承認処理中のロックと、権限が無い時の参照だけの表示を、入力欄・ボタンでは同じに扱う
   const isLocked = isLockedByApproval || isReadOnly;
+
+  // REQ-030 手順6: 前払の支払を作る(支払管理の登録の権限)
+  const canCreatePayment = useHasPermission("purchase_payment", "create");
+  const [isCreatingAdvancePayment, setIsCreatingAdvancePayment] = useState(false);
+  const [advancePaymentMessage, setAdvancePaymentMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const handleCreateAdvancePayment = async () => {
+    if (!editingId) return;
+    setIsCreatingAdvancePayment(true);
+    setAdvancePaymentMessage(null);
+    try {
+      const res = await apiFetch<{ id: string; message: string }>(`/api/purchase-orders/${editingId}/advance-payment`, {
+        method: "POST",
+        defaultErrorMessage: "前払の支払の作成に失敗しました",
+      });
+      setAdvancePayment?.({ id: res.id, status: "DRAFT", totalAmount: calcTotal(), reconciledAmount: 0, reconciliationStatus: "UNRECONCILED" });
+      setAdvancePaymentMessage({ type: "success", text: `${res.message}。支払管理で支払を記録してください` });
+    } catch (err) {
+      setAdvancePaymentMessage({ type: "error", text: err instanceof Error ? err.message : "前払の支払の作成に失敗しました" });
+    } finally {
+      setIsCreatingAdvancePayment(false);
+    }
+  };
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
@@ -532,15 +564,25 @@ export function PurchaseOrderForm({
         <AdvanceTransactionField
           idPrefix="po"
           advanceLabel="前払"
-          markLabel="前払: 支払完了済み"
+          documentLabel="前払の支払"
+          settlementLabel="払"
           transactionType={transactionType}
           onTransactionTypeChange={setTransactionType}
-          marked={isPaid}
-          onMarkedChange={setIsPaid}
-          markedAt={paidAt}
-          onMarkedAtChange={setPaidAt}
+          settled={isPaid}
+          settledAt={paidAt}
+          advanceDocument={advancePayment}
+          // 保存済みの前払の発注だけ、前払の支払を作れる(支払管理の登録の権限。サーバーでも確かめる)
+          onCreateDocument={editingId && savedTransactionType === "ADVANCE" ? handleCreateAdvancePayment : undefined}
+          canCreateDocument={canCreatePayment}
+          isCreatingDocument={isCreatingAdvancePayment}
+          documentHref="/purchase/payment"
           disabled={isLocked}
         />
+        {advancePaymentMessage && (
+          <p className={`text-xs font-bold ${advancePaymentMessage.type === "error" ? "text-red-700" : "text-emerald-800"}`}>
+            {advancePaymentMessage.text}
+          </p>
+        )}
 
         <FormField label="社内備考・メモ">
           <textarea

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   PartnerMaster,
   ProductMaster,
@@ -19,7 +19,9 @@ import { OrderStatusAndActions } from "./OrderStatusAndActions";
 import { OrderShipmentProgress } from "./OrderShipmentProgress";
 import { OrderMailModal } from "./OrderMailModal";
 import type { ApplicantDepartmentOption } from "../../../types";
-import { AdvanceTransactionField } from "../../../_shared/ui/AdvanceTransactionField";
+import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
+import { useHasPermission } from "../../../hooks/use-page-permission";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 
 interface OrderFormProps {
   editingId: string | null;
@@ -133,9 +135,7 @@ export function OrderForm({
     paymentTerms,
     setPaymentTerms,
     isPrepaid,
-    setIsPrepaid,
     prepaidAt,
-    setPrepaidAt,
     transactionType,
     setTransactionType,
     items,
@@ -190,6 +190,36 @@ export function OrderForm({
     (status === "PENDING_APPROVAL" || status === "PENDING_DELETION");
   // TSK-020: 権限が無い時は参照だけの表示にする(入力欄を無効にし、保存・申請などのボタンを出さない)
   const isReadOnly = editingId ? !canUpdate : !canCreate;
+
+  // REQ-030 手順6: 前受請求(作った直後は画面の値、それ以外は受注の詳細の値)
+  const canCreateBilling = useHasPermission("sales_billing", "create");
+  const [createdAdvanceBilling, setCreatedAdvanceBilling] = useState<AdvanceDocumentSummary | null>(null);
+  const advanceBilling: AdvanceDocumentSummary | null = createdAdvanceBilling ?? initialData?.advanceBilling ?? null;
+  const [isCreatingAdvanceBilling, setIsCreatingAdvanceBilling] = useState(false);
+  const [advanceBillingMessage, setAdvanceBillingMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const handleCreateAdvanceBilling = async () => {
+    if (!editingId) return;
+    setIsCreatingAdvanceBilling(true);
+    setAdvanceBillingMessage(null);
+    try {
+      const res = await apiFetch<{ id: string; message: string }>(`/api/sales-orders/${editingId}/advance-billing`, {
+        method: "POST",
+        defaultErrorMessage: "前受請求の作成に失敗しました",
+      });
+      setCreatedAdvanceBilling({
+        id: res.id,
+        status: "DRAFT",
+        totalAmount: Number(initialData?.totalAmount ?? 0),
+        reconciledAmount: 0,
+        reconciliationStatus: "UNRECONCILED",
+      });
+      setAdvanceBillingMessage({ type: "success", text: `${res.message}。請求管理で承認・発行し、入金を記録してください` });
+    } catch (err) {
+      setAdvanceBillingMessage({ type: "error", text: err instanceof Error ? err.message : "前受請求の作成に失敗しました" });
+    } finally {
+      setIsCreatingAdvanceBilling(false);
+    }
+  };
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-6">
@@ -289,15 +319,25 @@ export function OrderForm({
           <AdvanceTransactionField
             idPrefix="so"
             advanceLabel="前受"
-            markLabel="前受: 入金完了済み"
+            documentLabel="前受請求"
+            settlementLabel="入金"
             transactionType={transactionType}
             onTransactionTypeChange={setTransactionType}
-            marked={isPrepaid}
-            onMarkedChange={setIsPrepaid}
-            markedAt={prepaidAt}
-            onMarkedAtChange={setPrepaidAt}
+            settled={isPrepaid}
+            settledAt={prepaidAt}
+            advanceDocument={advanceBilling}
+            // 保存済みの前受の受注だけ、前受請求を作れる(請求管理の登録の権限。サーバーでも確かめる)
+            onCreateDocument={editingId && initialData?.transactionType === "ADVANCE" ? handleCreateAdvanceBilling : undefined}
+            canCreateDocument={canCreateBilling}
+            isCreatingDocument={isCreatingAdvanceBilling}
+            documentHref="/sales/billing"
             disabled={isLocked}
           />
+          {advanceBillingMessage && (
+            <p className={`text-xs font-bold ${advanceBillingMessage.type === "error" ? "text-red-700" : "text-emerald-800"}`}>
+              {advanceBillingMessage.text}
+            </p>
+          )}
         </fieldset>
 
         <OrderStatusAndActions

@@ -1,3 +1,4 @@
+import { syncAdvanceFromPayment } from "../../../platform/documents/advance-settlement";
 import { paymentApprovalBlockReason } from "./payment-approval.service";
 import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { Context } from "hono";
@@ -384,6 +385,10 @@ export class PaymentCsvService {
     }
 
     await tx.commit();
+    // REQ-030 手順7: 取り込んだ支払消込で前払の支払の消込が変わったら、元の発注の前払済を付け直す(前払の支払の分だけ)
+    for (const paymentHeaderId of affectedHeaderIds) {
+      if (headerById.get(paymentHeaderId)?.paymentType === "ADVANCE") await syncAdvanceFromPayment(c.env.DB, paymentHeaderId);
+    }
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "BULK_IMPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {

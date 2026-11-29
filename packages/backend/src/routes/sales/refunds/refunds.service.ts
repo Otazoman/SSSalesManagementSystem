@@ -1,3 +1,5 @@
+import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
+import { assertAdvanceBillingNotConsumed } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { Env } from "../../../types/env";
 import { RefundsRepository } from "./refunds.repository";
@@ -51,6 +53,17 @@ export class RefundsService {
     const billingRepo = new BillingRepository(c.env.DB);
     const header = await billingRepo.findHeaderById(sourceId);
     if (!header) throw new NotFoundError("返金の元の請求が見つかりません");
+    // REQ-030 手順6: 前受請求は、受け取った前受金(返金済み・承認申請中の返金を引く)まで返金できる(元の受注で売上を作る前だけ)
+    if (header.billingType === "ADVANCE") {
+      await assertAdvanceBillingNotConsumed(c.env.DB, sourceId, "前受金を返金");
+      // 差額(振込手数料など)は受け取っていないため、返せる額に入れない
+      const adjusted = (await billingRepo.findPaymentReceiptsByHeaderId(sourceId))
+        .filter((r) => RECONCILIATION_COUNTED_STATUSES.includes(r.approvalStatus as (typeof RECONCILIATION_COUNTED_STATUSES)[number]))
+        .reduce((total, r) => total + (r.adjustmentAmount ?? 0), 0);
+      const refundable =
+        (await billingRepo.sumReconciledAmount(sourceId)) - adjusted - (await this.repo.sumBySource("BILLING", sourceId, ["PENDING"]));
+      return { partnerId: header.partnerId, refundable, label: `前受請求[${sourceId}]` };
+    }
     if (header.totalAmount >= 0) {
       throw new BadRequestError("返金できるのは、合計がマイナスの請求だけです(受け取りすぎた入金は単体入金として返金してください)");
     }

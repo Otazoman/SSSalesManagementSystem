@@ -1,3 +1,4 @@
+import { assertSalesOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { assertSalesOrderPartnerMatches, prefetchSalesOrderPartnerLookups } from "./sales-invoice-source-partner";
@@ -154,6 +155,15 @@ export class SalesInvoiceCsvService {
       this.repo,
       allLines.slice(1).map((cols) => cellOf(cols, idxSalesOrderId)),
       allLines.slice(1).map((cols) => cellOf(cols, idxSourceOrderItemId)),
+    );
+    // REQ-030 手順7: 前受の受注で入金が済んでいない受注の売上(SALE)は取り込めない(参照する受注はまとめて1回で読む)
+    await assertSalesOrdersAdvanceSettled(
+      c.env.DB,
+      allLines
+        .slice(1)
+        .filter((cols) => (cellOf(cols, idxDocumentType) ?? "SALE") === "SALE")
+        .map((cols) => cellOf(cols, idxSalesOrderId)),
+      "売上を登録",
     );
     const tx = recordWritesForBatch(this.repo);
     for (const cols of allLines.slice(1)) {

@@ -35,6 +35,11 @@ export class PaymentService {
     return this.crud.getPaymentDetail(c, id);
   }
 
+  // REQ-030 手順6
+  createAdvancePayment(c: Context, orderId: string) {
+    return this.crud.createAdvancePayment(c, orderId);
+  }
+
   createPayment(c: Context, body: CreatePaymentPayload) {
     return this.crud.createPayment(c, body);
   }

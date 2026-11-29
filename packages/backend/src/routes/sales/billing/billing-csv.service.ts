@@ -1,3 +1,4 @@
+import { syncAdvanceFromBilling } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
@@ -356,6 +357,10 @@ export class BillingCsvService {
     }
 
     await tx.commit();
+    // REQ-030 手順7: 取り込んだ入金で前受請求の消込が変わったら、元の受注の前受済を付け直す(前受請求の分だけ)
+    for (const billingHeaderId of affectedHeaderIds) {
+      if (headerById.get(billingHeaderId)?.billingType === "ADVANCE") await syncAdvanceFromBilling(c.env.DB, billingHeaderId);
+    }
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "BULK_IMPORT_PAYMENT_RECEIPTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {

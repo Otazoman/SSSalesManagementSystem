@@ -226,6 +226,9 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
       partnerId: { label: "請求先", ref: "partner" },
       billingDate: { label: "請求日", format: "date" },
       mode: { label: "請求の種類", options: { PER_TRANSACTION: "都度請求", PERIODIC: "締め請求" } },
+      // REQ-030 手順6
+      billingType: { label: "請求の種別", options: { NORMAL: "通常", ADVANCE: "前受請求" } },
+      salesOrderId: { label: "前受請求の元の受注番号" },
       periodStart: { label: "対象期間(開始)", format: "date" },
       periodEnd: { label: "対象期間(終了)", format: "date" },
       totalAmount: { label: "合計金額(税込)", format: "currency" },
@@ -263,6 +266,9 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
       partnerId: { label: "支払先", ref: "partner" },
       paymentDate: { label: "支払予定日", format: "date" },
       mode: { label: "支払の種類", options: { PER_TRANSACTION: "都度支払", PERIODIC: "締め支払" } },
+      // REQ-030 手順6
+      paymentType: { label: "支払の種別", options: { NORMAL: "通常", ADVANCE: "前払の支払" } },
+      orderId: { label: "前払の支払の元の発注番号" },
       periodStart: { label: "対象期間(開始)", format: "date" },
       periodEnd: { label: "対象期間(終了)", format: "date" },
       totalAmount: { label: "合計金額(税込)", format: "currency" },

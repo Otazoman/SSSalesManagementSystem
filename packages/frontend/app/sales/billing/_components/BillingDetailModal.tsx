@@ -179,6 +179,11 @@ export function BillingDetailModal({
         title={
           <>
             📄 請求詳細 [{detail.id}]
+            {detail.billingType === "ADVANCE" && (
+              <span className="ml-2 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                前受請求(受注 {detail.salesOrderId})
+              </span>
+            )}
             <span className="block text-[11px] font-normal text-slate-600">
               {detail.title || "(件名未設定)"}
             </span>

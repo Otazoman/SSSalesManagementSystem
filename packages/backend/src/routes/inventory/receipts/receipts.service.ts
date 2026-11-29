@@ -1,3 +1,4 @@
+import { purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
@@ -355,6 +356,8 @@ export class ReceiptsService {
       partnerId: effectivePartnerId,
       orderId: effectiveOrderId,
     };
+    // REQ-030 手順7: 前払の発注で支払が済んでいない時は、入庫は止めずに知らせる
+    const advanceWarning = await purchaseOrderAdvanceWarning(c.env.DB, effectiveOrderId);
 
     const operatorId = await resolveOperatorEmployeeNumber(c, db);
     const headerId = await resolveConfiguredDocumentId(
@@ -416,7 +419,7 @@ export class ReceiptsService {
 
       return {
         success: true,
-        message: "承認機能が無効のため、入庫を確定しました",
+        message: ["承認機能が無効のため、入庫を確定しました", advanceWarning].filter(Boolean).join(" / "),
         headerId,
         csv,
       };
@@ -458,7 +461,7 @@ export class ReceiptsService {
 
     return {
       success: true,
-      message: "入庫の承認を申請しました",
+      message: ["入庫の承認を申請しました", advanceWarning].filter(Boolean).join(" / "),
       headerId,
       csv,
     };

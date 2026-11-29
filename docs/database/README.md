@@ -9,7 +9,7 @@
 
 | バインディング | 本番の DB 名 | 内容 | テーブル数 | 最新の migration |
 |---|---|---|---:|---|
-| `DB` | `my-erp-db` | 業務データ | 100 | `0107_warehouse_partners` |
+| `DB` | `my-erp-db` | 業務データ | 102 | `0113_advance_billing_payment` |
 | `DB_LOG` | `my-erp-log-db` | 監査ログ・メール送信ログ | 2 | `0002_wealthy_smasher` |
 | `DB_OTP` | `my-erp-otp-db` | OTP | 2 | `0001_red_santa_claus` |
 | `DB_JOURNAL` | `my-erp-journal-db` | 仕訳データ | 2 | `0002_lame_piledriver` |
@@ -27,8 +27,8 @@
 | [システム管理](system.md) | ユーザー・部署・ロール・権限と、メール送信・帳票の設定 | 8 |
 | [承認ワークフロー](workflow.md) | 承認フロー・承認権限・承認申請と、その履歴 | 6 |
 | [業務マスタ](master.md) | 取引先・商品・単位・勘定科目・倉庫・ロケーションなどのマスタ | 23 |
-| [販売](sales.md) | 見積・受注・売上・請求・入金 | 18 |
-| [購買](purchase.md) | 購買申請・発注・仕入・支払 | 14 |
+| [販売](sales.md) | 見積・受注・売上・請求・入金 | 19 |
+| [購買](purchase.md) | 購買申請・発注・仕入・支払 | 15 |
 | [在庫](inventory.md) | 在庫・入出庫・入出荷指示・棚卸・品質区分の変更・廃棄・返品・引当 | 23 |
 | [会計(仕訳)](accounting.md) | 仕訳ルール・仕訳の起票イベントと、仕訳データ(DB_JOURNAL) | 6 |
 | [進捗管理](progress.md) | 進捗確認の工程の担当と、完了/進行中の手動設定 | 4 |
@@ -48,6 +48,7 @@
 | [billing_headers](sales.md#billing_headers) | 請求 | 販売 | `DB` |
 | [billing_items](sales.md#billing_items) | 請求明細 | 販売 | `DB` |
 | [business_locations](master.md#business_locations) | 営業拠点 | 業務マスタ | `DB` |
+| [cash_disbursements](purchase.md#cash_disbursements) | 支払(単体) | 購買 | `DB` |
 | [cash_receipt_advance_applications](sales.md#cash_receipt_advance_applications) | 前受金の充当 | 販売 | `DB` |
 | [cash_receipts](sales.md#cash_receipts) | 入金(単体) | 販売 | `DB` |
 | [deal_attachments](deals.md#deal_attachments) | 商談の添付ファイル | 商談 | `DB_DEALS` |
@@ -117,6 +118,7 @@
 | [quote_items](sales.md#quote_items) | 見積明細 | 販売 | `DB` |
 | [quotes](sales.md#quotes) | 見積 | 販売 | `DB` |
 | [receipt_instruction_attachments](inventory.md#receipt_instruction_attachments) | 入荷指示書 | 在庫 | `DB` |
+| [refunds](sales.md#refunds) | 返金 | 販売 | `DB` |
 | [role_permissions](system.md#role_permissions) | ロールの権限 | システム管理 | `DB` |
 | [roles](system.md#roles) | ロール | システム管理 | `DB` |
 | [sales_invoice_attachments](sales.md#sales_invoice_attachments) | 売上の添付ファイル | 販売 | `DB` |

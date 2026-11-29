@@ -39,6 +39,11 @@ const DOCUMENT_TYPE_LABEL: Record<string, string> = {
   TEMPORARY: "単体入金・単体支払の返金",
   RECEIVABLE: "請求の返金",
   PAYABLE: "支払の返金",
+  // REQ-030 手順6: 前受請求・前払の支払(前受金・前渡金の側で計上する。前受・前払の取引がある時だけ使うため任意)
+  ADVANCE: "前受請求・前払の支払(任意)",
+  ADVANCE_FEE: "前受・前払の振込手数料(任意)",
+  ADVANCE_DISCOUNT: "前受・前払の値引(任意)",
+  ADVANCE_OTHER: "前受・前払のその他(任意)",
 };
 
 // 組の説明(何の金額をこの借方・貸方で仕訳するか)

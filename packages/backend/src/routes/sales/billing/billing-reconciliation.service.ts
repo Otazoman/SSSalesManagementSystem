@@ -1,3 +1,4 @@
+import { assertAdvanceBillingNotConsumed, syncAdvanceFromBilling } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
@@ -156,6 +157,8 @@ export class BillingReconciliationService {
       updatedAt: new Date(),
     });
     await tx.commit();
+    // REQ-030 手順7: 前受請求・前払の支払なら、元の受注・発注の前受済・前払済を付け直す
+    await syncAdvanceFromBilling(c.env.DB, billingHeaderId);
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "RECORD_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, header, {
@@ -310,6 +313,8 @@ export class BillingReconciliationService {
       return { success: true, message: "差し戻された入金を削除しました" };
     }
 
+    // REQ-030 手順7: 前受請求の元の受注で売上を作った後は、入金を取り消せない(前受金を充当済みのため)
+    await assertAdvanceBillingNotConsumed(c.env.DB, billingHeaderId, "入金を取り消す");
     if (await isJournalSourcePosted(createDb(c.env.DB), "payment_receipt", receipt.id)) {
       throw new BadRequestError("この入金は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
     }
@@ -358,6 +363,8 @@ export class BillingReconciliationService {
     }
     await tx.repo.updateHeader(billingHeaderId, { reconciledAmount, reconciliationStatus, updatedBy: opId, updatedAt: new Date() });
     await tx.commit();
+    // REQ-030 手順7: 前受請求・前払の支払なら、元の受注・発注の前受済・前払済を付け直す
+    await syncAdvanceFromBilling(c.env.DB, billingHeaderId);
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {

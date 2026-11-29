@@ -1,3 +1,4 @@
+import { assertPurchaseOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups } from "./purchase-recognition-source-partner";
@@ -154,6 +155,15 @@ export class PurchaseRecognitionCsvService {
       this.repo,
       allLines.slice(1).map((cols) => cellOf(cols, idxOrderId)),
       allLines.slice(1).map((cols) => cellOf(cols, idxSourceOrderItemId)),
+    );
+    // REQ-030 手順7: 前払の発注で支払が済んでいない発注の仕入(PURCHASE)は取り込めない(参照する発注はまとめて1回で読む)
+    await assertPurchaseOrdersAdvanceSettled(
+      c.env.DB,
+      allLines
+        .slice(1)
+        .filter((cols) => (cellOf(cols, idxDocumentType) ?? "PURCHASE") === "PURCHASE")
+        .map((cols) => cellOf(cols, idxOrderId)),
+      "仕入を登録",
     );
     const tx = recordWritesForBatch(this.repo);
     for (const cols of allLines.slice(1)) {

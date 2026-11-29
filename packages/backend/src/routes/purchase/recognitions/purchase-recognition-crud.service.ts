@@ -1,3 +1,4 @@
+import { assertPurchaseOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches } from "./purchase-recognition-source-partner";
@@ -276,6 +277,8 @@ export class PurchaseRecognitionCrudService {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validateDocumentType(body);
+    // REQ-030 手順7: 前払の発注で支払が済んでいない間は、仕入を作れない(返品・値引・赤伝は作れる)
+    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(c.env.DB, body.orderId, "仕入を登録");
     const items = (body.items || []) as PurchaseRecognitionItemInput[];
     await this.validateRemainingQuantities(c, documentType, items);
     await assertPurchaseOrderPartnerMatches(
@@ -420,6 +423,8 @@ export class PurchaseRecognitionCrudService {
     }
 
     const documentType = this.validateDocumentType(body);
+    // REQ-030 手順7: 前払の発注で支払が済んでいない間は、仕入を作れない(返品・値引・赤伝は作れる)
+    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(c.env.DB, body.orderId, "仕入を登録");
     const items = (body.items || []) as PurchaseRecognitionItemInput[];
     await this.validateRemainingQuantities(c, documentType, items);
     await assertPurchaseOrderPartnerMatches(

@@ -483,6 +483,9 @@ export const billingHeaders = sqliteTable("billing_headers", {
   reconciliationStatus: text("reconciliation_status").notNull().default("UNRECONCILED"),
   invoicePdfR2Path: text("invoice_pdf_r2_path"),
   memo: text("memo"),
+  // REQ-030 手順6: 請求の種別(NORMAL=通常 / ADVANCE=前受請求)と、前受請求の元の受注
+  billingType: text("billing_type").notNull().default("NORMAL"),
+  salesOrderId: text("sales_order_id").references(() => salesOrders.id),
   ...withAuditColumns(),
 });
 
@@ -556,6 +559,9 @@ export const paymentHeaders = sqliteTable("payment_headers", {
   reconciledAmount: integer("reconciled_amount").notNull().default(0),
   reconciliationStatus: text("reconciliation_status").notNull().default("UNRECONCILED"),
   memo: text("memo"),
+  // REQ-030 手順6: 支払の種別(NORMAL=通常 / ADVANCE=前払の支払)と、前払の支払の元の発注
+  paymentType: text("payment_type").notNull().default("NORMAL"),
+  orderId: text("order_id").references(() => orders.id),
   ...withAuditColumns(),
 });
 

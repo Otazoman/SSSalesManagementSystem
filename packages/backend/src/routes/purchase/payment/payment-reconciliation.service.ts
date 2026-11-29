@@ -1,3 +1,4 @@
+import { assertAdvancePaymentNotConsumed, syncAdvanceFromPayment } from "../../../platform/documents/advance-settlement";
 import { assertPaymentApprovedIfRequired } from "./payment-approval.service";
 import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
@@ -178,6 +179,8 @@ export class PaymentReconciliationService {
       updatedAt: new Date(),
     });
     await tx.commit();
+    // REQ-030 手順7: 前受請求・前払の支払なら、元の受注・発注の前受済・前払済を付け直す
+    await syncAdvanceFromPayment(c.env.DB, paymentHeaderId);
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "RECORD_PAYMENT_DISBURSEMENT", RESOURCE_KEY, paymentHeaderId, header, {
@@ -274,6 +277,8 @@ export class PaymentReconciliationService {
       return { success: true, message: "差し戻された支払消込を削除しました" };
     }
 
+    // REQ-030 手順7: 前払の支払の元の発注で仕入を作った後は、支払消込を取り消せない(前渡金を充当済みのため)
+    await assertAdvancePaymentNotConsumed(c.env.DB, paymentHeaderId, "支払消込を取り消す");
     if (await isJournalSourcePosted(createDb(c.env.DB), "payment_disbursement", disbursement.id)) {
       throw new BadRequestError("この支払消込は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
     }
@@ -330,6 +335,8 @@ export class PaymentReconciliationService {
     }
     await tx.repo.updateHeader(paymentHeaderId, { reconciledAmount, reconciliationStatus, updatedBy: opId, updatedAt: new Date() });
     await tx.commit();
+    // REQ-030 手順7: 前受請求・前払の支払なら、元の受注・発注の前受済・前払済を付け直す
+    await syncAdvanceFromPayment(c.env.DB, paymentHeaderId);
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "CANCEL_PAYMENT_DISBURSEMENT", RESOURCE_KEY, paymentHeaderId, disbursement, {

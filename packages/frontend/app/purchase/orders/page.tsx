@@ -121,6 +121,9 @@ export default function PurchaseOrdersPage() {
     setPaidAt,
     transactionType,
     setTransactionType,
+    savedTransactionType,
+    advancePayment,
+    setAdvancePayment,
     attachments,
     handleAddAttachmentRow,
     handleRemoveAttachmentRow,
@@ -512,6 +515,9 @@ export default function PurchaseOrdersPage() {
             setPaidAt={setPaidAt}
             transactionType={transactionType}
             setTransactionType={setTransactionType}
+            savedTransactionType={savedTransactionType}
+            advancePayment={advancePayment}
+            setAdvancePayment={setAdvancePayment}
             userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}

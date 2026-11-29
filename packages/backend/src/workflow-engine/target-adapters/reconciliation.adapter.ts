@@ -1,3 +1,4 @@
+import { syncAdvanceFromBilling, syncAdvanceFromPayment } from "../../platform/documents/advance-settlement";
 /**
  * REQ-018: 入金・支払の消込の承認(1件ごと)。
  *  - sales_payment_receipts: 請求への入金(payment_receipts)。承認で承認済みにし、請求の消込額・消込状態を承認済みの合計で計算し直す。
@@ -74,6 +75,8 @@ export async function recalcBilling(db: any, billingHeaderId: string, operator: 
       updatedAt: now,
     })
     .where(eq(schema.billingHeaders.id, billingHeaderId));
+  // REQ-030 手順7: 前受請求なら、元の受注の前受済を付け直す
+  await syncAdvanceFromBilling(db, billingHeaderId);
 }
 
 async function paymentReceiptPreview(db: any, targetId: string) {
@@ -420,6 +423,8 @@ export async function recalcPayment(db: any, paymentHeaderId: string, operator: 
       updatedAt: now,
     })
     .where(eq(schema.paymentHeaders.id, paymentHeaderId));
+  // REQ-030 手順7: 前払の支払なら、元の発注の前払済を付け直す
+  await syncAdvanceFromPayment(db, paymentHeaderId);
 }
 
 async function disbursementPreview(db: any, targetId: string) {

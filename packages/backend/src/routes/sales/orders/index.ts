@@ -3,6 +3,8 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SalesOrderService } from "./sales-order.service";
+import { BillingService } from "../billing/billing.service";
+import { BillingRepository } from "../billing/billing.repository";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
@@ -32,6 +34,7 @@ const salesOrdersRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 // TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("sales_orders");
+const billingPermission = screenPermissions("sales_billing");
 
 salesOrdersRouter.use("*", async (c, next) => {
   const repo = new SalesOrderRepository(c.env.DB);
@@ -250,6 +253,27 @@ salesOrdersRouter.delete(
     const id = c.req.param("id");
     const result = await getService(c).deleteOrder(c, id);
     return c.json(result);
+  },
+);
+
+// ==========================================
+// REQ-030 手順6: 前受の受注から前受請求を作る(請求を作るため、請求管理の登録の権限で確かめる)
+// ==========================================
+salesOrdersRouter.post(
+  "/:id/advance-billing",
+  describeApiRoute({
+    permission: billingPermission.create,
+    summary: "前受の受注から前受請求を作成",
+    tags: ["sales-orders"],
+    responses: {
+      200: { description: "作成成功(id は作った請求の番号)" },
+      400: { description: "前受の受注でない、承認済みでない、明細が無い、または既に前受請求がある" },
+      404: { description: "対象の受注が見つからない" },
+    },
+  }),
+  async (c) => {
+    const service = new BillingService(new BillingRepository(c.env.DB));
+    return c.json(await service.createAdvanceBilling(c, c.req.param("id")));
   },
 );
 

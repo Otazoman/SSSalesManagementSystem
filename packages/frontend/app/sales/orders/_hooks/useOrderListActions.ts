@@ -58,6 +58,7 @@ export function useOrderListActions({
     salesPerson: "",
     hasBackorder: "",
     hasUnrecognizedSales: "",
+    advanceStatus: "",
   });
 
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
@@ -77,6 +78,7 @@ export function useOrderListActions({
       salesPerson: "",
       hasBackorder: "",
       hasUnrecognizedSales: "",
+      advanceStatus: "",
     });
     setFilterStatus("all");
   };

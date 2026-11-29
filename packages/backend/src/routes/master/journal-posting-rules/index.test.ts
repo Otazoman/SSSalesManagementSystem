@@ -136,7 +136,8 @@ describe("GET /", () => {
       "CORRECTION:TAX",
     ]);
     expect(sales.patterns.every((p: any) => p.debitAccountCode === null && p.creditAccountCode === null)).toBe(true);
-    expect(body.find((r) => r.eventType === "RECEIPT").patterns).toHaveLength(1);
+    // REQ-030 手順6: 入金は通常(現金預金 / 売掛金)と前受請求(現金預金 / 前受金)の2組
+    expect(body.find((r) => r.eventType === "RECEIPT").patterns.map((p: any) => p.documentType)).toEqual(["DEFAULT", "ADVANCE"]);
   });
 });
 

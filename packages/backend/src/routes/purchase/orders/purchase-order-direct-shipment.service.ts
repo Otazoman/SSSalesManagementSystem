@@ -1,3 +1,4 @@
+import { assertSalesOrderAdvanceSettled, purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { and, eq } from "drizzle-orm";
 import { Env } from "../../../types/env";
@@ -55,6 +56,9 @@ export class PurchaseOrderDirectShipmentService {
     if (salesOrder.status !== "APPROVED") {
       throw new BadRequestError(`直送する受注[${salesOrder.id}]が承認済みではないため、直送完了にできません`);
     }
+    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、直送完了(出庫を伴う)にできない。前払の発注の未払は知らせるだけ
+    await assertSalesOrderAdvanceSettled(c.env.DB, salesOrder.id, "直送完了に");
+    const advanceWarning = await purchaseOrderAdvanceWarning(c.env.DB, orderId);
     if (await hasPendingDirectCompletion(db, orderId)) {
       throw new BadRequestError(`発注[${orderId}]には承認待ちの直送完了があります。承認・差戻しの後に操作してください`);
     }
@@ -182,7 +186,7 @@ export class PurchaseOrderDirectShipmentService {
       );
       return {
         success: true,
-        message: "承認機能が無効のため、直送完了(入庫・出庫)を確定しました",
+        message: ["承認機能が無効のため、直送完了(入庫・出庫)を確定しました", advanceWarning].filter(Boolean).join(" / "),
         receiptId,
         shipmentId,
       };
@@ -223,7 +227,12 @@ export class PurchaseOrderDirectShipmentService {
         shipmentId,
       }),
     );
-    return { success: true, message: "直送完了の承認を申請しました", receiptId, shipmentId };
+    return {
+      success: true,
+      message: ["直送完了の承認を申請しました", advanceWarning].filter(Boolean).join(" / "),
+      receiptId,
+      shipmentId,
+    };
   }
 }
 

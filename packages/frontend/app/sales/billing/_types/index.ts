@@ -19,6 +19,9 @@ export interface BillingRecord {
   reconciliationStatus: ReconciliationStatus;
   invoicePdfR2Path?: string | null;
   memo?: string | null;
+  // REQ-030 手順6: 請求の種別(ADVANCE=前受請求)と、前受請求の元の受注
+  billingType?: "NORMAL" | "ADVANCE";
+  salesOrderId?: string | null;
 }
 
 // K-4-2: 消込画面で展開表示する売上明細行(sales_invoice_itemsの一部)

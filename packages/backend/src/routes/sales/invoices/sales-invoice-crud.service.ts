@@ -1,3 +1,4 @@
+import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoicePayload } from "./sales-invoice.schema";
@@ -235,6 +236,8 @@ export class SalesInvoiceCrudService {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validateDocumentType(body);
+    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、売上を作れない(返品・値引・赤伝は作れる)
+    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(c.env.DB, body.salesOrderId, "売上を登録");
     const items = (body.items || []) as SalesInvoiceItemInput[];
     await this.validateRemainingQuantities(c, documentType, items);
     await assertSalesOrderPartnerMatches(
@@ -373,6 +376,8 @@ export class SalesInvoiceCrudService {
     }
 
     const documentType = this.validateDocumentType(body);
+    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、売上を作れない(返品・値引・赤伝は作れる)
+    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(c.env.DB, body.salesOrderId, "売上を登録");
     const items = (body.items || []) as SalesInvoiceItemInput[];
     await this.validateRemainingQuantities(c, documentType, items);
     await assertSalesOrderPartnerMatches(

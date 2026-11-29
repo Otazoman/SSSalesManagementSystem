@@ -1,3 +1,4 @@
+import { purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { Env } from "../../../types/env";
 import {
@@ -226,6 +227,8 @@ export class ReceiptInstructionsService {
   async createInstruction(c: Context<{ Bindings: Env }>, input: CreateReceiptInstructionInput) {
     const db = createDb(c.env.DB);
     const resolvedItems = await this.validateAndResolveItems(c, input);
+    // REQ-030 手順7: 前払の発注で支払が済んでいない時は、入荷指示は止めずに知らせる
+    const advanceWarning = await purchaseOrderAdvanceWarning(c.env.DB, input.orderId);
 
     const operatorId = await resolveOperatorEmployeeNumber(c, db);
     const headerId = await resolveConfiguredDocumentId(
@@ -264,7 +267,7 @@ export class ReceiptInstructionsService {
 
       return {
         success: true,
-        message: "承認機能が無効のため、入荷指示を発行しました",
+        message: ["承認機能が無効のため、入荷指示を発行しました", advanceWarning].filter(Boolean).join(" / "),
         headerId,
       };
     }
@@ -305,7 +308,7 @@ export class ReceiptInstructionsService {
 
     return {
       success: true,
-      message: "入荷指示の承認を申請しました",
+      message: ["入荷指示の承認を申請しました", advanceWarning].filter(Boolean).join(" / "),
       headerId,
     };
   }

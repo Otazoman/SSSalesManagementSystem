@@ -140,8 +140,11 @@ export class JournalPostingRulesService {
         if (p.taxCategoryCode && !(await this.repo.findTaxCategoryByCode(p.taxCategoryCode))) {
           throw new BadRequestError(`${label}の税の区分 [${p.taxCategoryCode}] は存在しません`);
         }
+        // REQ-030 手順6: 前受請求・前払の支払の組(ADVANCE・ADVANCE_理由)は、前受・前払の取引があるときだけ使うため任意
         const optional =
           p.lineKind === "ADVANCE" ||
+          p.documentType === "ADVANCE" ||
+          p.documentType.startsWith("ADVANCE_") ||
           ((eventType === "RECEIPT_ADJUSTMENT" || eventType === "DISBURSEMENT_ADJUSTMENT") && p.lineKind === "TAX");
         if (!optional && (!p.debitAccountCode || !p.creditAccountCode)) {
           const itemNote = p.debitFromItem || p.creditFromItem ? "(品目の科目を使う側は、品目に科目が無い場合の既定科目)" : "";

@@ -1,3 +1,5 @@
+import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
+import { assertAdvancePaymentNotConsumed } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { Env } from "../../../types/env";
 import { RefundsRepository } from "../../sales/refunds/refunds.repository";
@@ -53,6 +55,17 @@ export class PurchaseRefundsService {
     const paymentRepo = new PaymentRepository(c.env.DB);
     const header = await paymentRepo.findHeaderById(sourceId);
     if (!header) throw new NotFoundError("返金の元の支払が見つかりません");
+    // REQ-030 手順6: 前払の支払は、支払った前渡金(返金済み・承認申請中の返金を引く)まで返金を登録できる(元の発注で仕入を作る前だけ)
+    if (header.paymentType === "ADVANCE") {
+      await assertAdvancePaymentNotConsumed(c.env.DB, sourceId, "前渡金の返金を登録");
+      // 差額(振込手数料など)は支払っていないため、返してもらう額に入れない
+      const adjusted = (await paymentRepo.findDisbursementsByHeaderId(sourceId))
+        .filter((r) => RECONCILIATION_COUNTED_STATUSES.includes(r.approvalStatus as (typeof RECONCILIATION_COUNTED_STATUSES)[number]))
+        .reduce((total, r) => total + (r.adjustmentAmount ?? 0), 0);
+      const refundable =
+        (await paymentRepo.sumReconciledAmount(sourceId)) - adjusted - (await this.repo.sumBySource("PAYMENT", sourceId, ["PENDING"]));
+      return { partnerId: header.partnerId, refundable, label: `前払の支払[${sourceId}]` };
+    }
     if (header.totalAmount >= 0) {
       throw new BadRequestError("返金を登録できるのは、合計がマイナスの支払だけです(払いすぎた支払は単体支払として返金を登録してください)");
     }

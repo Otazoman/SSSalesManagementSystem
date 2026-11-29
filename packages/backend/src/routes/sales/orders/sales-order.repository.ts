@@ -70,6 +70,12 @@ export class SalesOrderRepository {
       conditions.push(eq(schema.salesOrders.status, params.status));
     if (params.sourceQuoteId)
       conditions.push(eq(schema.salesOrders.sourceQuoteId, params.sourceQuoteId));
+    // REQ-030 手順7: 前受の絞り込み
+    if (params.advanceStatus) {
+      conditions.push(eq(schema.salesOrders.transactionType, "ADVANCE"));
+      if (params.advanceStatus === "UNSETTLED") conditions.push(eq(schema.salesOrders.isPrepaid, false));
+      if (params.advanceStatus === "SETTLED") conditions.push(eq(schema.salesOrders.isPrepaid, true));
+    }
 
     if (params.startDate) {
       const startTimestamp = Math.floor(

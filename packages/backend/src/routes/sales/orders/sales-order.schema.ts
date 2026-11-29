@@ -63,6 +63,8 @@ export const SearchOrdersQuerySchema = v.object({
   itemName: v.optional(v.string()),
   salesPerson: v.optional(v.string()),
   sourceQuoteId: v.optional(v.string()),
+  // REQ-030 手順7: 前受・前払の絞り込み(ADVANCE=前受・前払の取引すべて、UNSETTLED=まだ前受済・前払済でない、SETTLED=前受済・前払済)
+  advanceStatus: v.optional(v.picklist(["ADVANCE", "UNSETTLED", "SETTLED"])),
   // Item7残課題2-5: バックオーダー(引当不足)がある受注のみで絞り込む("true"のみ有効)
   hasBackorder: v.optional(v.string()),
   // 追加要望: 注残(承認済みの売上計上がまだ受注数量に満たない明細を持つ)がある受注のみで

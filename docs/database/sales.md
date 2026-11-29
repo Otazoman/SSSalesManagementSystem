@@ -11,12 +11,13 @@
 | [billing_headers](#billing_headers) | 請求 | `DB` | 得意先への請求のヘッダー(締め期間・請求日・支払期限・請求金額・消込の状態) |
 | [billing_items](#billing_items) | 請求明細 | `DB` | 請求に含める売上の一覧 |
 | [cash_receipt_advance_applications](#cash_receipt_advance_applications) | 前受金の充当 | `DB` | 単体入金の前受金を、売上に充当した記録 |
-| [cash_receipts](#cash_receipts) | 入金(単体) | `DB` | 請求を介さない入金(前受金など) |
+| [cash_receipts](#cash_receipts) | 入金(単体) | `DB` | 請求を介さない入金(仮受金。請求へ紐づけられる) |
 | [payment_receipts](#payment_receipts) | 入金(請求の消込) | `DB` | 請求に対する入金の記録(手動の消込) |
 | [quote_attachments](#quote_attachments) | 見積の添付ファイル | `DB` | 見積書 PDF・添付ファイル(実体は R2) |
 | [quote_history_logs](#quote_history_logs) | 見積の変更履歴 | `DB` | 見積の変更内容の記録 |
 | [quote_items](#quote_items) | 見積明細 | `DB` | 見積の明細(商品・数量・単価・金額・税区分) |
 | [quotes](#quotes) | 見積 | `DB` | 見積のヘッダー(得意先・件名・有効期限・合計金額・承認状態など)。版(バージョン)を管理する |
+| [refunds](#refunds) | 返金 | `DB` | 得意先への返金・仕入先からの返金(元の伝票とつなぐ) |
 | [sales_invoice_attachments](#sales_invoice_attachments) | 売上の添付ファイル | `DB` | 売上関連書類 PDF・添付ファイル(実体は R2) |
 | [sales_invoice_history_logs](#sales_invoice_history_logs) | 売上の変更履歴 | `DB` | 売上の変更内容の記録 |
 | [sales_invoice_items](#sales_invoice_items) | 売上明細 | `DB` | 売上の明細(商品・数量・単価・金額) |
@@ -36,6 +37,7 @@ erDiagram
   billing_headers {
     text id PK
     text partner_id FK
+    text sales_order_id FK
   }
   billing_items {
     text id PK
@@ -76,6 +78,10 @@ erDiagram
     text partner_id FK
     text approval_flow_id FK
     text project_id FK
+  }
+  refunds {
+    text id PK
+    text partner_id FK
   }
   sales_invoice_attachments {
     text id PK
@@ -145,6 +151,7 @@ erDiagram
     text _other_domain
   }
   partners ||--o{ billing_headers : "partner_id"
+  sales_orders |o--o{ billing_headers : "sales_order_id"
   billing_headers ||--o{ billing_items : "billing_header_id"
   sales_invoices |o--o{ billing_items : "sales_invoice_id"
   tax_categories |o--o{ billing_items : "tax_category_code"
@@ -161,6 +168,7 @@ erDiagram
   partners ||--o{ quotes : "partner_id"
   approval_flows |o--o{ quotes : "approval_flow_id"
   projects |o--o{ quotes : "project_id"
+  partners ||--o{ refunds : "partner_id"
   sales_invoices ||--o{ sales_invoice_attachments : "sales_invoice_id"
   sales_invoices ||--o{ sales_invoice_history_logs : "sales_invoice_id"
   sales_invoices ||--o{ sales_invoice_items : "sales_invoice_id"
@@ -213,6 +221,8 @@ erDiagram
 | `reconciliation_status` | 文字列 | ○ | `UNRECONCILED` |  | 消込の状態 |
 | `invoice_pdf_r2_path` | 文字列 |  |  |  | 請求書 PDF の保存先(R2) |
 | `memo` | 文字列 |  |  |  | 備考 |
+| `billing_type` | 文字列 | ○ | `NORMAL` |  | REQ-030 手順6: 請求の種別(NORMAL=通常 / ADVANCE=前受請求)と、前受請求の元の受注 |
+| `sales_order_id` | 文字列 |  |  | [sales_orders](#sales_orders).id | 受注 |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
 | `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
@@ -260,7 +270,7 @@ erDiagram
 
 ### cash_receipts(入金(単体))
 
-請求を介さない入金(前受金など)
+請求を介さない入金(仮受金。請求へ紐づけられる)
 
 - DB: `DB`
 
@@ -298,6 +308,8 @@ erDiagram
 | `method` | 文字列 | ○ | `BANK_TRANSFER` |  | BANK_TRANSFER=銀行振込、CASH=現金、OTHER=その他 |
 | `memo` | 文字列 |  |  |  | 備考 |
 | `cash_receipt_id` | 文字列 |  |  | [cash_receipts](#cash_receipts).id | 単体入金 |
+| `adjustment_amount` | 整数 | ○ | `0` |  | REQ-030 手順4a: 入金の不足を消込に含めた差額(税込)と理由(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。 消込額には amount + adjustment_amount を数える(差額が無い入金は 0 / null)。 |
+| `adjustment_reason` | 文字列 |  |  |  |  |
 | `reconciled_by_id` | 文字列 | ○ |  |  | 消込をした人 |
 | `reconciled_at` | 日時 | ○ |  |  | 消込日時 |
 | `approval_status` | 文字列 | ○ | `APPROVED` |  | REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
@@ -400,6 +412,31 @@ erDiagram
 | `sales_person_employee_number` | 文字列 |  |  |  | 営業担当者(従業員番号) |
 | `input_person_employee_number` | 文字列 |  |  |  | 入力担当者(従業員番号) |
 | `project_id` | 文字列 |  |  | [projects](master.md#projects).id | プロジェクト |
+| `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
+| `created_at` | 日時 | ○ |  |  | 作成日時 |
+| `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
+| `updated_at` | 日時 | ○ |  |  | 更新日時 |
+
+<a id="refunds"></a>
+
+### refunds(返金)
+
+得意先への返金・仕入先からの返金(元の伝票とつなぐ)
+
+- DB: `DB`
+
+| 項目 | 型 | 必須 | 既定値 | 参照先 | 説明 |
+|---|---|:---:|---|---|---|
+| 🔑 `id` | 文字列 | ○ |  |  | ID(主キー) |
+| `direction` | 文字列 | ○ |  |  |  |
+| `partner_id` | 文字列 | ○ |  | [partners](master.md#partners).id | 取引先 |
+| `refund_date` | 日時 | ○ |  |  |  |
+| `amount` | 整数 | ○ |  |  | 金額 |
+| `method` | 文字列 | ○ | `BANK_TRANSFER` |  | BANK_TRANSFER / CASH / OTHER |
+| `memo` | 文字列 |  |  |  | 備考 |
+| `source_type` | 文字列 | ○ |  |  |  |
+| `source_id` | 文字列 | ○ |  |  |  |
+| `approval_status` | 文字列 | ○ | `APPROVED` |  | 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
 | `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
@@ -630,6 +667,7 @@ erDiagram
 | `shipment_status` | 文字列 | ○ | `NOT_SHIPPED` |  | 出荷指示/出庫との消込により算出される出荷進捗。承認ワークフローの statusとは別概念(NOT_SHIPPED/PARTIALLY_SHIPPED/SHIPPED)。 |
 | `prepaid_at` | 日時 |  |  |  | 入金済みにした日時(前受) |
 | `is_prepaid` | 真偽値 | ○ | `false` |  | 前受・前払かどうか |
+| `transaction_type` | 文字列 | ○ | `NORMAL` |  | REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前受)。前受の受注は、手順6で前受請求書を出し、手順7で入金消込の完了で前受済みにする |
 | `project_id` | 文字列 |  |  | [projects](master.md#projects).id | プロジェクト |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |

@@ -1,3 +1,4 @@
+import type { AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
 import {
@@ -140,6 +141,9 @@ export function usePurchaseOrderOperations({
   const [isPaid, setIsPaid] = useState(false);
   // REQ-030 手順5: 取引区分(通常/前払)
   const [transactionType, setTransactionType] = useState<"NORMAL" | "ADVANCE">("NORMAL");
+  // REQ-030 手順6: 保存済みの取引区分と、前払の支払(発注の詳細の値)
+  const [savedTransactionType, setSavedTransactionType] = useState<"NORMAL" | "ADVANCE" | null>(null);
+  const [advancePayment, setAdvancePayment] = useState<AdvanceDocumentSummary | null>(null);
   const [paidAt, setPaidAt] = useState("");
   // 新規要望(2026-10-18): 回答納期の受注納期への反映方法(保存のたびに指定、既定は「反映しない」)
   const [deliveryDateReflection, setDeliveryDateReflection] = useState<DeliveryDateReflection>({
@@ -308,6 +312,8 @@ export function usePurchaseOrderOperations({
     setIsPaid(false);
     setPaidAt("");
     setTransactionType("NORMAL");
+    setSavedTransactionType(null);
+    setAdvancePayment(null);
     setDeliveryDateReflection({ mode: "NONE", addDays: 0 });
     setAttachments([]);
     setSelectedFiles({});
@@ -374,6 +380,8 @@ export function usePurchaseOrderOperations({
     setPaymentTerms(detail.paymentTerms || "");
     setIsPaid(detail.isPaid || false);
     setTransactionType(detail.transactionType === "ADVANCE" ? "ADVANCE" : "NORMAL");
+    setSavedTransactionType(detail.transactionType === "ADVANCE" ? "ADVANCE" : "NORMAL");
+    setAdvancePayment(detail.advancePayment ?? null);
     setPaidAt(detail.paidAt ? detail.paidAt.split("T")[0] : "");
     setDeliveryDateReflection({ mode: "NONE", addDays: 0 });
     setAttachments(detail.attachments || []);
@@ -1183,6 +1191,9 @@ export function usePurchaseOrderOperations({
     setPaidAt,
     transactionType,
     setTransactionType,
+    savedTransactionType,
+    advancePayment,
+    setAdvancePayment,
     attachments,
     handleAddAttachmentRow,
     handleRemoveAttachmentRow,
