@@ -5,7 +5,6 @@ import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
-import { SearchRefundsQuery } from "./refunds.schema";
 
 // REQ-030 手順4a: 返金(refunds)の永続化。得意先への返金(direction = TO_CUSTOMER)を扱う
 export class RefundsRepository {
@@ -19,7 +18,8 @@ export class RefundsRepository {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
-  async findMany(direction: string, params: SearchRefundsQuery) {
+  // REQ-030 手順4b: 仕入先からの返金(purchase/refunds)でも使うため、元の伝票の種類は文字列で受ける
+  async findMany(direction: string, params: { partnerId?: string; sourceType?: string; sourceId?: string }) {
     const conditions = [eq(schema.refunds.direction, direction)];
     if (params.partnerId) conditions.push(eq(schema.refunds.partnerId, params.partnerId));
     if (params.sourceType) conditions.push(eq(schema.refunds.sourceType, params.sourceType));

@@ -30,6 +30,9 @@ export const JOURNAL_SOURCE_KINDS = [
   // REQ-030 手順4a: 入金の差額(理由ごとの勘定 / 売掛金)と、返金(得意先へ)
   "payment_receipt_adjustment",
   "refund_to_customer",
+  // REQ-030 手順4b: 支払の差額(買掛金 / 理由ごとの勘定)と、返金(仕入先から)
+  "payment_disbursement_adjustment",
+  "refund_from_supplier",
 ] as const;
 export type JournalSourceKind = (typeof JOURNAL_SOURCE_KINDS)[number];
 
@@ -50,7 +53,9 @@ export const JOURNAL_SOURCE_DEFINITIONS: Record<
       | "TEMPORARY_PAYMENT"
       | "TEMPORARY_PAYMENT_CLEARING"
       | "RECEIPT_ADJUSTMENT"
-      | "REFUND_TO_CUSTOMER";
+      | "REFUND_TO_CUSTOMER"
+      | "DISBURSEMENT_ADJUSTMENT"
+      | "REFUND_FROM_SUPPLIER";
     label: string;
   }
 > = {
@@ -74,6 +79,12 @@ export const JOURNAL_SOURCE_DEFINITIONS: Record<
     label: "入金の差額",
   },
   refund_to_customer: { sourceType: "refund", eventType: "REFUND_TO_CUSTOMER", label: "返金(得意先へ)" },
+  payment_disbursement_adjustment: {
+    sourceType: "payment_disbursement_adjustment",
+    eventType: "DISBURSEMENT_ADJUSTMENT",
+    label: "支払の差額",
+  },
+  refund_from_supplier: { sourceType: "refund", eventType: "REFUND_FROM_SUPPLIER", label: "返金(仕入先から)" },
   cash_disbursement_link: {
     sourceType: "cash_disbursement_link",
     eventType: "TEMPORARY_PAYMENT_CLEARING",
@@ -471,8 +482,47 @@ export async function listUnpostedJournalSources(
     }));
   }
 
-  if (kind === "refund_to_customer") {
-    // REQ-030 手順4a: 得意先への返金(承認済み)
+  if (kind === "payment_disbursement_adjustment") {
+    // REQ-030 手順4b: 支払の不足を消込に含めた差額(承認済み)
+    const rows = await mainDb
+      .select({
+        id: schema.paymentDisbursements.id,
+        date: schema.paymentDisbursements.paidDate,
+        amount: schema.paymentDisbursements.adjustmentAmount,
+        reason: schema.paymentDisbursements.adjustmentReason,
+        paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        partnerId: schema.paymentHeaders.partnerId,
+        partnerName: schema.partners.name,
+      })
+      .from(schema.paymentDisbursements)
+      .innerJoin(schema.paymentHeaders, eq(schema.paymentHeaders.id, schema.paymentDisbursements.paymentHeaderId))
+      .innerJoin(schema.partners, eq(schema.partners.id, schema.paymentHeaders.partnerId))
+      .where(
+        and(
+          sql`${schema.paymentDisbursements.adjustmentAmount} > 0`,
+          eq(schema.paymentDisbursements.approvalStatus, "APPROVED"),
+          query.partnerId ? eq(schema.paymentHeaders.partnerId, query.partnerId) : undefined,
+          notYetPosted(kind, schema.paymentDisbursements.id),
+          ...dateRange(schema.paymentDisbursements.paidDate, query),
+        ),
+      )
+      .orderBy(asc(schema.paymentDisbursements.paidDate), asc(schema.paymentDisbursements.id))
+      .limit(limit);
+    return rows.map((r) => ({
+      kind,
+      sourceRefId: r.id,
+      eventType: def.eventType,
+      date: r.date,
+      partnerId: r.partnerId,
+      partnerName: r.partnerName,
+      amount: r.amount,
+      documentType: r.reason ?? "OTHER",
+      description: disbursementAdjustmentDescription(r.partnerName, r.reason, r.paymentHeaderId),
+    }));
+  }
+
+  if (kind === "refund_to_customer" || kind === "refund_from_supplier") {
+    // REQ-030 手順4a・4b: 返金(承認済み。得意先へ / 仕入先から)
     const rows = await mainDb
       .select({
         id: schema.refunds.id,
@@ -487,7 +537,7 @@ export async function listUnpostedJournalSources(
       .innerJoin(schema.partners, eq(schema.partners.id, schema.refunds.partnerId))
       .where(
         and(
-          eq(schema.refunds.direction, "TO_CUSTOMER"),
+          eq(schema.refunds.direction, kind === "refund_to_customer" ? "TO_CUSTOMER" : "FROM_SUPPLIER"),
           eq(schema.refunds.approvalStatus, "APPROVED"),
           query.partnerId ? eq(schema.refunds.partnerId, query.partnerId) : undefined,
           notYetPosted(kind, schema.refunds.id),
@@ -628,13 +678,25 @@ function adjustmentDescription(partnerName: string, reason: string | null, billi
   return `入金の差額(${ADJUSTMENT_REASON_LABEL[reason ?? "OTHER"] ?? reason}) ${partnerName} 請求[${billingHeaderId}]`;
 }
 
-// 返金の元の伝票 → 仕訳ルールの組の区分(単体入金=仮受金、請求=売掛金)
+// 返金の元の伝票 → 仕訳ルールの組の区分(単体入金・単体支払=仮受金・仮払金、請求=売掛金、支払=買掛金)
 function refundDocumentType(sourceType: string): string {
-  return sourceType === "CASH_RECEIPT" ? "TEMPORARY" : "RECEIVABLE";
+  if (sourceType === "CASH_RECEIPT" || sourceType === "CASH_DISBURSEMENT") return "TEMPORARY";
+  return sourceType === "PAYMENT" ? "PAYABLE" : "RECEIVABLE";
 }
 
+const REFUND_SOURCE_LABEL: Record<string, string> = {
+  CASH_RECEIPT: "単体入金",
+  BILLING: "請求",
+  CASH_DISBURSEMENT: "単体支払",
+  PAYMENT: "支払",
+};
+
 function refundDescription(partnerName: string, sourceType: string, sourceId: string) {
-  return `返金 ${partnerName} ${sourceType === "CASH_RECEIPT" ? "単体入金" : "請求"}[${sourceId}]`;
+  return `返金 ${partnerName} ${REFUND_SOURCE_LABEL[sourceType] ?? sourceType}[${sourceId}]`;
+}
+
+function disbursementAdjustmentDescription(partnerName: string, reason: string | null, paymentHeaderId: string) {
+  return `支払の差額(${ADJUSTMENT_REASON_LABEL[reason ?? "OTHER"] ?? reason}) ${partnerName} 支払[${paymentHeaderId}]`;
 }
 
 function cashDisbursementLinkDescription(partnerName: string, cashDisbursementId: string | null, paymentHeaderId: string) {
@@ -672,10 +734,10 @@ export async function prepareJournalFromSource(input: {
   const def = JOURNAL_SOURCE_DEFINITIONS[input.kind];
   // ここに来るのは借方1行・貸方1行の種別だけ(売上・仕入は上で除外済み)。入金の差額は税込から消費税を分ける
   const built =
-    input.kind === "payment_receipt_adjustment"
+    input.kind === "payment_receipt_adjustment" || input.kind === "payment_disbursement_adjustment"
       ? await buildTaxIncludedJournalLines(
           input.db,
-          "RECEIPT_ADJUSTMENT",
+          input.kind === "payment_receipt_adjustment" ? "RECEIPT_ADJUSTMENT" : "DISBURSEMENT_ADJUSTMENT",
           candidates.documentType ?? "OTHER",
           candidates.amount,
           input.companySettings ? await getTaxRoundingMode(input.companySettings) : "floor",
@@ -864,7 +926,33 @@ async function findSourceForPosting(
     };
   }
 
-  if (kind === "refund_to_customer") {
+  if (kind === "payment_disbursement_adjustment") {
+    const rows = await mainDb
+      .select({
+        date: schema.paymentDisbursements.paidDate,
+        amount: schema.paymentDisbursements.adjustmentAmount,
+        reason: schema.paymentDisbursements.adjustmentReason,
+        paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        approvalStatus: schema.paymentDisbursements.approvalStatus,
+        partnerName: schema.partners.name,
+      })
+      .from(schema.paymentDisbursements)
+      .innerJoin(schema.paymentHeaders, eq(schema.paymentHeaders.id, schema.paymentDisbursements.paymentHeaderId))
+      .innerJoin(schema.partners, eq(schema.partners.id, schema.paymentHeaders.partnerId))
+      .where(eq(schema.paymentDisbursements.id, id))
+      .limit(1);
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      date: r.date,
+      amount: r.amount,
+      documentType: r.reason ?? "OTHER",
+      description: disbursementAdjustmentDescription(r.partnerName, r.reason, r.paymentHeaderId),
+      excludedReason: r.amount > 0 ? notApprovedReason(r.approvalStatus, "支払") : "この支払消込には差額がありません",
+    };
+  }
+
+  if (kind === "refund_to_customer" || kind === "refund_from_supplier") {
     const rows = await mainDb
       .select({
         date: schema.refunds.refundDate,
@@ -886,7 +974,12 @@ async function findSourceForPosting(
       amount: r.amount,
       documentType: refundDocumentType(r.sourceType),
       description: refundDescription(r.partnerName, r.sourceType, r.sourceId),
-      excludedReason: r.direction !== "TO_CUSTOMER" ? "得意先への返金ではありません" : notApprovedReason(r.approvalStatus, "返金"),
+      excludedReason:
+        r.direction !== (kind === "refund_to_customer" ? "TO_CUSTOMER" : "FROM_SUPPLIER")
+          ? kind === "refund_to_customer"
+            ? "得意先への返金ではありません"
+            : "仕入先からの返金ではありません"
+          : notApprovedReason(r.approvalStatus, "返金"),
     };
   }
 

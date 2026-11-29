@@ -10,6 +10,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // Item10 Phase5: billing-csv.service.tsと同じ方針。payment_headers+payment_header_items
@@ -361,20 +362,19 @@ export class PaymentCsvService {
       count++;
     }
 
+    // REQ-030 手順4b: 返金の合計は、取り込んだ支払の分をまとめて1回で読む(件数によらず D1 を使う回数を一定にする。TSK-016)
+    const refundedByHeaderId = await this.repo.sumRefundedAmountsByHeaderIds([...affectedHeaderIds]);
     for (const paymentHeaderId of affectedHeaderIds) {
       const header = headerById.get(paymentHeaderId);
       if (!header) continue;
-      // 消込額は承認済みの支払消込の合計(sumReconciledAmount と同じ)。取り込んだ支払消込は承認済みで登録される(列の既定値)
+      // 消込額は承認済みの支払消込(+差額)の合計から返金を引いたもの(sumReconciledAmount と同じ)。取り込んだ支払消込は承認済みで登録される(列の既定値)
       const reconciledAmount =
         (disbursementsByHeaderId.get(paymentHeaderId) ?? [])
           .filter((r) => r.approvalStatus === "APPROVED")
-          .reduce((sum, r) => sum + r.amount, 0) + (importedAmountByHeaderId.get(paymentHeaderId) ?? 0);
-      const reconciliationStatus =
-        reconciledAmount >= header.totalAmount
-          ? "RECONCILED"
-          : reconciledAmount > 0
-            ? "PARTIALLY_RECONCILED"
-            : "UNRECONCILED";
+          .reduce((sum, r) => sum + r.amount + (r.adjustmentAmount ?? 0), 0) +
+        (importedAmountByHeaderId.get(paymentHeaderId) ?? 0) -
+        (refundedByHeaderId.get(paymentHeaderId) ?? 0);
+      const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
       await tx.repo.updateHeader(paymentHeaderId, {
         reconciledAmount,
         reconciliationStatus,

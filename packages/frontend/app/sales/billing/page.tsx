@@ -18,7 +18,8 @@ import { BillingTable } from "./_components/BillingTable";
 import { CreateBillingModal } from "./_components/CreateBillingModal";
 import { BillingDetailModal } from "./_components/BillingDetailModal";
 import { CashReceiptsPanel } from "./_components/CashReceiptsPanel";
-import { RefundsPanel } from "./_components/RefundsPanel";
+import { RefundsPanel } from "../../_shared/ui/RefundsPanel";
+import { deleteRefund, listRefunds } from "./_hooks/refund-api";
 
 export default function SalesBillingPage() {
   const {
@@ -168,7 +169,15 @@ export default function SalesBillingPage() {
         ))}
       </div>
 
-      {tab === "refunds" && <RefundsPanel canDelete={canDelete} />}
+      {tab === "refunds" && (
+        <RefundsPanel
+          canDelete={canDelete}
+          title="💴 返金(得意先へ)"
+          description="受け取りすぎた入金の返金です。単体入金の返金は「入金(単体入金)」タブの一覧から、合計がマイナスの請求の返金は請求の詳細から登録します。登録すると仕訳(単体入金は「仮受金 / 現金預金」、請求は「売掛金 / 現金預金」)を自動で作ります。仕訳にした返金は削除できません。"
+          listRefunds={listRefunds}
+          deleteRefund={deleteRefund}
+        />
+      )}
 
       {tab === "receipts" && (
         <CashReceiptsPanel

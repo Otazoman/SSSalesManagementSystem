@@ -594,6 +594,10 @@ export const paymentDisbursements = sqliteTable("payment_disbursements", {
   // REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
   // 既定は承認済(承認機能が OFF の時・今あるデータはそのまま有効)
   // REQ-030 手順3b: 単体支払の紐づけで作った支払消込なら、その単体支払(現金は単体支払の時点で仮払金として仕訳するため、「支払」の仕訳の対象にしない)
+  // REQ-030 手順4b: 支払の不足を消込に含めた差額(税込)と理由(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。
+  // 消込額には amount + adjustment_amount を数える。差額の仕訳(買掛金 / 理由ごとの勘定)は別に起こす
+  adjustmentAmount: integer("adjustment_amount").notNull().default(0),
+  adjustmentReason: text("adjustment_reason"),
   cashDisbursementId: text("cash_disbursement_id").references((): AnySQLiteColumn => cashDisbursements.id),
   approvalStatus: text("approval_status").notNull().default("APPROVED"),
 });

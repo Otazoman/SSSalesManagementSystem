@@ -18,6 +18,9 @@ export const JOURNAL_EVENT_TYPES = [
   // REQ-030 手順4a: 入金の差額(理由ごとの勘定 / 売掛金)と、返金(得意先へ)
   "RECEIPT_ADJUSTMENT",
   "REFUND_TO_CUSTOMER",
+  // REQ-030 手順4b: 支払の差額(買掛金 / 理由ごとの勘定)と、返金(仕入先から)
+  "DISBURSEMENT_ADJUSTMENT",
+  "REFUND_FROM_SUPPLIER",
 ] as const;
 export type JournalEventType = (typeof JOURNAL_EVENT_TYPES)[number];
 

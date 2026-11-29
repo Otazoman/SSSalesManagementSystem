@@ -22,6 +22,8 @@ const EVENT_TYPE_LABEL: Record<JournalEventType, string> = {
   TEMPORARY_PAYMENT_CLEARING: "仮払の振替(単体支払を支払へ紐づけた時)",
   RECEIPT_ADJUSTMENT: "入金の差額(不足を消込に含めた時)",
   REFUND_TO_CUSTOMER: "返金(得意先へ)",
+  DISBURSEMENT_ADJUSTMENT: "支払の差額(不足を消込に含めた時)",
+  REFUND_FROM_SUPPLIER: "返金(仕入先から)",
 };
 
 const DOCUMENT_TYPE_LABEL: Record<string, string> = {
@@ -34,8 +36,9 @@ const DOCUMENT_TYPE_LABEL: Record<string, string> = {
   // REQ-030 手順4a
   FEE: "振込手数料",
   OTHER: "その他",
-  TEMPORARY: "単体入金の返金",
+  TEMPORARY: "単体入金・単体支払の返金",
   RECEIVABLE: "請求の返金",
+  PAYABLE: "支払の返金",
 };
 
 // 組の説明(何の金額をこの借方・貸方で仕訳するか)
@@ -43,7 +46,9 @@ function lineKindLabel(eventType: JournalEventType, lineKind: JournalPostingPatt
   if (lineKind === "BODY") {
     return eventType === "SALES" || eventType === "PURCHASE" ? "本体(明細の税抜金額)" : "金額";
   }
-  if (lineKind === "TAX") return eventType === "RECEIPT_ADJUSTMENT" ? "消費税(税の区分が課税の時)" : "消費税(明細ごと)";
+  if (lineKind === "TAX") {
+    return eventType === "RECEIPT_ADJUSTMENT" || eventType === "DISBURSEMENT_ADJUSTMENT" ? "消費税(税の区分が課税の時)" : "消費税(明細ごと)";
+  }
   return eventType === "SALES" ? "前受金の充当(任意)" : "前渡金の充当(任意)";
 }
 
@@ -180,7 +185,7 @@ export function JournalPostingRuleSection({
                       <span className="block font-black text-slate-900">{doc}</span>
                     )}
                     <span className="text-slate-800">{lineKindLabel(eventType, pattern.lineKind)}</span>
-                    {eventType === "RECEIPT_ADJUSTMENT" && pattern.lineKind === "BODY" && (
+                    {(eventType === "RECEIPT_ADJUSTMENT" || eventType === "DISBURSEMENT_ADJUSTMENT") && pattern.lineKind === "BODY" && (
                       <label className="block mt-1 text-[11px] font-bold text-slate-800">
                         税の区分
                         <select

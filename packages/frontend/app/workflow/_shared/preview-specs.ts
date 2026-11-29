@@ -350,6 +350,26 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
     },
   },
 
+  // REQ-030 手順4b: 仕入先からの返金(purchase/payment の返金タブ)
+  purchase_refunds: {
+    table: "refunds",
+    header: {
+      id: { label: "返金番号" },
+      partnerId: { label: "取引先", ref: "partner" },
+      refundDate: { label: "返金日", format: "date" },
+      amount: { label: "返金額", format: "currency" },
+      method: { label: "返金方法", options: { BANK_TRANSFER: "銀行振込", CASH: "現金", OTHER: "その他" } },
+      sourceType: { label: "元の伝票の種類", options: { CASH_RECEIPT: "単体入金", BILLING: "請求", CASH_DISBURSEMENT: "単体支払", PAYMENT: "支払" } },
+      sourceId: { label: "元の伝票" },
+      memo: { label: "摘要", format: "multiline" },
+    },
+    hidden: {
+      ...AUDIT_HIDDEN,
+      direction: "返金の向き(仕入先から)",
+      approvalStatus: "承認の状態(申請の状態として別に出す)",
+    },
+  },
+
   // REQ-030 手順3b: 単体支払(purchase/payment の単体支払タブ)
   purchase_cash_disbursements: {
     table: "cashDisbursements",
@@ -379,6 +399,9 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
       partnerId: { label: "取引先", ref: "partner" },
       paidDate: { label: "支払日", format: "date" },
       amount: { label: "支払額", format: "currency" },
+      // REQ-030 手順4b: 不足を消込に含めた差額と理由
+      adjustmentAmount: { label: "差額(消込に含める)", format: "currency" },
+      adjustmentReason: { label: "差額の理由", options: { FEE: "振込手数料", DISCOUNT: "値引", OTHER: "その他" } },
       method: { label: "支払方法", options: { BANK_TRANSFER: "銀行振込", CASH: "現金", OTHER: "その他" } },
       memo: { label: "摘要", format: "multiline" },
       reconciledById: { label: "記録した人", ref: "employee" },

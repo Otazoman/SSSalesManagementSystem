@@ -25,6 +25,9 @@ export const JOURNAL_SOURCE_KIND_OPTIONS: {
   // REQ-030 手順4a: 入金の差額と返金(得意先へ)。どちらも自動で作り、作れなかった時だけここから作る
   { value: "payment_receipt_adjustment", label: "入金の差額" },
   { value: "refund_to_customer", label: "返金(得意先へ)" },
+  // REQ-030 手順4b: 支払の差額と返金(仕入先から)
+  { value: "payment_disbursement_adjustment", label: "支払の差額" },
+  { value: "refund_from_supplier", label: "返金(仕入先から)" },
   { value: "sales_invoice", label: "売上" },
   { value: "purchase_recognition", label: "仕入" },
   { value: "payment_receipt", label: "入金(入金消込)" },

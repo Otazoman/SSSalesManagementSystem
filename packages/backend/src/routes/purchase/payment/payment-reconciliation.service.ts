@@ -8,10 +8,13 @@ import { BadRequestError, NotFoundError } from "../../../platform/http/http-erro
 import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
 import { CashDisbursementsRepository } from "../cash-disbursements/cash-disbursements.repository";
+import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
+import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 
 // Item10 Phase5: 手動消込(支払実績記録)を担当する。銀行データCSV自動取込・全銀形式対応は
 // 別フェーズのため対象外(画面からの手入力のみ)
@@ -33,18 +36,17 @@ export class PaymentReconciliationService {
     if (!header) throw new NotFoundError("対象の支払が見つかりません");
     // REQ-026: 支払の承認が ON の時は、承認済みの支払だけ記録できる
     await assertPaymentApprovedIfRequired(c, header, "支払を記録");
-    // BUG-051: 支払額を超える支払は記録しない(仕入側には単体の前渡金の仕組みが無いため)
     const amount = Number(body.amount) || 0;
     // REQ-018: 支払の消込の承認が ON の時は、承認申請中の支払も未消込額から引く(承認待ちの間に二重に記録しないように)
     const approvalEnabled = await isPaymentDisbursementWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
     const pendingAmount = approvalEnabled ? await this.repo.sumPendingAmount(paymentHeaderId) : 0;
-    const remaining = Math.max(
-      header.totalAmount - (await this.repo.sumReconciledAmount(paymentHeaderId)) - pendingAmount,
-      0,
-    );
-    if (amount > remaining) {
+    const currentReconciled = await this.repo.sumReconciledAmount(paymentHeaderId);
+    const remaining = Math.max(header.totalAmount - currentReconciled - pendingAmount, 0);
+    // 単体支払の紐づけ・承認が ON の時は、未消込額を超える支払は記録しない(REQ-030 手順4b: 承認が OFF の時は、超えた分を仮払金(単体支払)にする)
+    if (amount > remaining && (cashDisbursementId || approvalEnabled)) {
       throw new BadRequestError(
-        `支払額(¥${amount.toLocaleString()})が支払の未消込額(¥${remaining.toLocaleString()})を超えています`,
+        `支払額(¥${amount.toLocaleString()})が支払の未消込額(¥${remaining.toLocaleString()}${pendingAmount > 0 ? "、承認待ちを除く" : ""})を超えています` +
+          (cashDisbursementId ? "" : "。超える分は単体支払として登録してください"),
       );
     }
     // BUG-094: 0円の記録は、未消込額が0円で未完了の支払(相殺・赤伝などで支払額が0円)を完了にする時だけ受け付ける
@@ -57,6 +59,25 @@ export class PaymentReconciliationService {
     if (approvalEnabled && amount === 0 && pendingAmount > 0) {
       throw new BadRequestError("承認待ちの支払があるため、0円で完了にできません");
     }
+    // REQ-030 手順4b: 合計がマイナスの支払は、仕入先からの返金を登録すると消込済みになる(0円の支払では完了にしない)
+    if (amount === 0 && header.totalAmount < 0) {
+      throw new BadRequestError("合計がマイナスの支払は、支払ではなく仕入先からの返金を登録してください(返金で残りが0円になると消込済みになります)");
+    }
+
+    // REQ-030 手順4b: 支払の不足を、差額として消込に含める
+    const adjustment = body.adjustment ?? null;
+    if (adjustment) {
+      if (cashDisbursementId) throw new BadRequestError("単体支払の紐づけでは、差額を指定できません");
+      if (amount <= 0 || amount >= remaining) {
+        throw new BadRequestError("差額を指定できるのは、支払額が未消込額より少ない時だけです");
+      }
+      if (adjustment.amount !== remaining - amount) {
+        throw new BadRequestError(
+          `差額は、未消込額(¥${remaining.toLocaleString()}${pendingAmount > 0 ? "、承認待ちを除く" : ""})と支払額の差の ¥${(remaining - amount).toLocaleString()} にしてください`,
+        );
+      }
+    }
+    const adjustmentAmount = adjustment?.amount ?? 0;
 
     const opId = await this.repo.getFallbackOperatorId(c);
     const disbursementId = crypto.randomUUID();
@@ -72,6 +93,8 @@ export class PaymentReconciliationService {
         method: body.method || "BANK_TRANSFER",
         memo: body.memo || null,
         cashDisbursementId: cashDisbursementId ?? null,
+        adjustmentAmount,
+        adjustmentReason: adjustment?.reason ?? null,
         reconciledById: opId,
         reconciledAt: new Date(),
         approvalStatus: "PENDING",
@@ -81,8 +104,8 @@ export class PaymentReconciliationService {
         {
           targetType: RECONCILIATION_TARGET_TYPES.paymentDisbursement,
           targetId: disbursementId,
-          amount,
-          comment: `支払[${paymentHeaderId}]の消込 ¥${amount.toLocaleString()} の承認申請`,
+          amount: amount + adjustmentAmount,
+          comment: `支払[${paymentHeaderId}]の消込 ¥${amount.toLocaleString()}${adjustment ? `(差額 ¥${adjustmentAmount.toLocaleString()} を含めて消込)` : ""} の承認申請`,
         },
         workflowTx,
       );
@@ -90,6 +113,7 @@ export class PaymentReconciliationService {
         logAuditEvent(c, "RECORD_PAYMENT_DISBURSEMENT", RESOURCE_KEY, paymentHeaderId, header, {
           disbursementId,
           amount,
+          adjustment,
           approvalStatus: "PENDING",
         }),
       );
@@ -102,47 +126,104 @@ export class PaymentReconciliationService {
       };
     }
 
-    await this.repo.insertDisbursement({
-      id: disbursementId,
-      paymentHeaderId,
-      paidDate: new Date(body.paidDate),
-      amount,
-      method: body.method || "BANK_TRANSFER",
-      memo: body.memo || null,
-      cashDisbursementId: cashDisbursementId ?? null,
-      reconciledById: opId,
-      reconciledAt: new Date(),
-    });
+    // REQ-030 手順4b: 未消込額を超える分は消込にせず、同じ取引先の単体支払(仮払金)として登録する(入金の BUG-051 と同じ)
+    const reconcileAmount = Math.min(amount, remaining);
+    const excessAmount = amount - reconcileAmount;
+    const cashDisbursementsRepo = new CashDisbursementsRepository(c.env.DB);
+    const excessCashDisbursementId =
+      excessAmount > 0
+        ? await resolveConfiguredDocumentId(c, "cash_disbursement", (id) => cashDisbursementsRepo.existsId(id), null)
+        : null;
+    const reconciledAmount = currentReconciled + reconcileAmount + adjustmentAmount;
+    const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
 
-    const reconciledAmount = await this.repo.sumReconciledAmount(paymentHeaderId);
-    const reconciliationStatus =
-      reconciledAmount >= header.totalAmount
-        ? "RECONCILED"
-        : reconciledAmount > 0
-          ? "PARTIALLY_RECONCILED"
-          : "UNRECONCILED";
-
-    await this.repo.updateHeader(paymentHeaderId, {
+    const tx = recordWritesForBatch(this.repo);
+    if (reconcileAmount > 0 || excessAmount === 0) {
+      await tx.repo.insertDisbursement({
+        id: disbursementId,
+        paymentHeaderId,
+        paidDate: new Date(body.paidDate),
+        amount: reconcileAmount,
+        method: body.method || "BANK_TRANSFER",
+        memo: body.memo || null,
+        cashDisbursementId: cashDisbursementId ?? null,
+        adjustmentAmount,
+        adjustmentReason: adjustment?.reason ?? null,
+        reconciledById: opId,
+        reconciledAt: new Date(),
+      });
+    }
+    if (excessCashDisbursementId) {
+      const now = new Date();
+      await tx.include(cashDisbursementsRepo).insert({
+        id: excessCashDisbursementId,
+        partnerId: header.partnerId,
+        disbursementDate: new Date(body.paidDate),
+        amount: excessAmount,
+        method: body.method || "BANK_TRANSFER",
+        memo: `支払[${paymentHeaderId}]の過払い${body.memo ? ` ${body.memo}` : ""}`,
+        status: "UNLINKED",
+        paymentHeaderId: null,
+        linkedAt: null,
+        createdBy: opId,
+        createdAt: now,
+        updatedBy: opId,
+        updatedAt: now,
+      });
+    }
+    await tx.repo.updateHeader(paymentHeaderId, {
       reconciledAmount,
       reconciliationStatus,
       updatedBy: opId,
       updatedAt: new Date(),
     });
+    await tx.commit();
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "RECORD_PAYMENT_DISBURSEMENT", RESOURCE_KEY, paymentHeaderId, header, {
         disbursementId,
         amount: body.amount,
+        adjustment,
         reconciledAmount,
         reconciliationStatus,
+        excessAmount,
+        excessCashDisbursementId,
       }),
     );
 
+    // REQ-030 手順4b: 差額の仕訳(買掛金 / 理由ごとの勘定)と、超えた分の単体支払の仕訳(仮払金 / 現金預金)を自動で起こす
+    const adjustmentJournal =
+      adjustmentAmount > 0
+        ? await autoPostJournal({
+            db: c.env.DB,
+            dbJournal: c.env.DB_JOURNAL,
+            kind: "payment_disbursement_adjustment",
+            sourceRefId: disbursementId,
+            performedById: opId,
+            companySettings: c.env.COMPANY_SETTINGS,
+          })
+        : null;
+    const excessJournal = excessCashDisbursementId
+      ? await autoPostJournal({
+          db: c.env.DB,
+          dbJournal: c.env.DB_JOURNAL,
+          kind: "cash_disbursement",
+          sourceRefId: excessCashDisbursementId,
+          performedById: opId,
+        })
+      : null;
+
     return {
       success: true,
-      message: "支払消込を記録しました",
+      message: excessCashDisbursementId
+        ? `支払消込を記録しました(未消込額を超えた ¥${excessAmount.toLocaleString()} は仮払金(単体支払 ${excessCashDisbursementId})として登録しました。${excessJournal?.note ?? ""})`
+        : adjustmentJournal
+          ? `支払消込を記録し、差額 ¥${adjustmentAmount.toLocaleString()} を消込に含めました(差額の${adjustmentJournal.note})`
+          : "支払消込を記録しました",
       reconciledAmount,
       reconciliationStatus,
+      excessAmount,
+      excessCashDisbursementId,
     };
   }
 
@@ -196,6 +277,13 @@ export class PaymentReconciliationService {
     if (await isJournalSourcePosted(createDb(c.env.DB), "payment_disbursement", disbursement.id)) {
       throw new BadRequestError("この支払消込は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
     }
+    // REQ-030 手順4b: 差額の仕訳を作った支払消込は取り消せない
+    if (
+      disbursement.adjustmentAmount > 0 &&
+      (await isJournalSourcePosted(createDb(c.env.DB), "payment_disbursement_adjustment", disbursement.id))
+    ) {
+      throw new BadRequestError("この支払消込の差額は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+    }
     // REQ-030 手順3b: 単体支払の紐づけの仕訳(仮払金の振替)を作った後は、紐づけを解除できない
     if (
       disbursement.cashDisbursementId &&
@@ -231,13 +319,10 @@ export class PaymentReconciliationService {
     }
 
     const opId = await this.repo.getFallbackOperatorId(c);
-    const reconciledAmount = Math.max((await this.repo.sumReconciledAmount(paymentHeaderId)) - disbursement.amount, 0);
-    const reconciliationStatus =
-      reconciledAmount >= header.totalAmount
-        ? "RECONCILED"
-        : reconciledAmount > 0
-          ? "PARTIALLY_RECONCILED"
-          : "UNRECONCILED";
+    // REQ-030 手順4b: 差額も一緒に取り消す(合計がマイナスの支払もあるため、0 で切らない)
+    const reconciledAmount =
+      (await this.repo.sumReconciledAmount(paymentHeaderId)) - disbursement.amount - disbursement.adjustmentAmount;
+    const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
     const tx = recordWritesForBatch(this.repo);
     await tx.repo.deleteDisbursement(disbursement.id);
     if (disbursement.cashDisbursementId) {

@@ -16,6 +16,8 @@ import { usePaymentActions } from "./_hooks/usePaymentActions";
 import { PaymentSearchForm } from "./_components/PaymentSearchForm";
 import { PaymentTable } from "./_components/PaymentTable";
 import { CashDisbursementsPanel } from "./_components/CashDisbursementsPanel";
+import { RefundsPanel } from "../../_shared/ui/RefundsPanel";
+import { deletePurchaseRefund, listPurchaseRefunds } from "./_hooks/purchase-refund-api";
 import { CreatePaymentModal } from "./_components/CreatePaymentModal";
 import { PaymentDetailModal } from "./_components/PaymentDetailModal";
 import { FirmBankingExportModal } from "./_components/FirmBankingExportModal";
@@ -24,7 +26,7 @@ export default function PurchasePaymentPage() {
   const { canCreate, canRead, canUpdate, canDelete, isPaymentWfEnabled, isPaymentDisbursementWfEnabled, loading: permsLoading } =
     usePagePermissions();
   // 支払一覧 / 支払(単体支払)
-  const [tab, setTab] = useState<"payments" | "disbursements">("payments");
+  const [tab, setTab] = useState<"payments" | "disbursements" | "refunds">("payments");
 
   const {
     payments,
@@ -79,6 +81,8 @@ export default function PurchasePaymentPage() {
     handleRecordDisbursement,
     handleCancelDisbursement,
     handleDeletePayment,
+    handleRegisterRefund,
+    handleDeleteRefund,
     handleSubmitForApproval,
     handleCSVImportChange,
     handleDisbursementsCSVImportChange,
@@ -140,6 +144,8 @@ export default function PurchasePaymentPage() {
           [
             { key: "payments", label: "💳 支払一覧" },
             { key: "disbursements", label: "💸 支払(単体支払)" },
+            // REQ-030 手順4b
+            { key: "refunds", label: "💴 返金" },
           ] as const
         ).map((t) => (
           <button
@@ -156,6 +162,16 @@ export default function PurchasePaymentPage() {
           </button>
         ))}
       </div>
+
+      {tab === "refunds" && (
+        <RefundsPanel
+          canDelete={canDelete}
+          title="💴 返金(仕入先から)"
+          description="払いすぎた支払について、仕入先から受け取った返金です。単体支払の返金は「支払(単体支払)」タブの一覧から、合計がマイナスの支払の返金は支払の詳細から登録します。登録すると仕訳(単体支払は「現金預金 / 仮払金」、支払は「現金預金 / 買掛金」)を自動で作ります。仕訳にした返金は削除できません。"
+          listRefunds={listPurchaseRefunds}
+          deleteRefund={deletePurchaseRefund}
+        />
+      )}
 
       {tab === "disbursements" && (
         <CashDisbursementsPanel canCreate={canCreate} canUpdate={canUpdate} canDelete={canDelete} />
@@ -319,6 +335,10 @@ export default function PurchasePaymentPage() {
         // REQ-030 手順2: 支払消込の取消・支払の削除は支払の削除の権限(サーバーと同じ)
         onCancelDisbursement={canDelete ? handleCancelDisbursement : undefined}
         onDeletePayment={canDelete ? handleDeletePayment : undefined}
+        // REQ-030 手順4b: 過払いの扱い(支払消込の承認が無効なら仮払金にする)と、合計がマイナスの支払への返金
+        disbursementApprovalEnabled={!!isPaymentDisbursementWfEnabled}
+        onRegisterRefund={canCreate ? handleRegisterRefund : undefined}
+        onDeleteRefund={canDelete ? handleDeleteRefund : undefined}
         approvalEnabled={isPaymentWfEnabled}
         onSubmitForApproval={canUpdate ? handleSubmitForApproval : undefined}
       />

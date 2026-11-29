@@ -10,6 +10,7 @@ import { FormActions } from "../../../_shared/ui/FormActions";
 import { buttonClass } from "../../../_shared/ui/Button";
 import { selectablePartners } from "../../../_shared/partner-options";
 import { ReconciliationApprovalBadge } from "../../../_shared/ui/ReconciliationApprovalBadge";
+import { RefundRegisterModal } from "../../../_shared/ui/RefundRegisterModal";
 
 const INPUT_CLASS =
   "border border-slate-400 rounded px-2 py-1.5 bg-white text-slate-900 placeholder-slate-500 text-base sm:text-xs";
@@ -175,6 +176,12 @@ export function CashDisbursementsPanel({
                   </td>
                   <td className="px-3 py-2 font-mono font-bold text-right whitespace-nowrap">
                     ¥{r.amount.toLocaleString()}
+                    {/* REQ-030 手順4b: 返金してもらった額 */}
+                    {(r.refundedAmount ?? 0) > 0 && (
+                      <span className="block text-[11px] font-bold text-slate-700">
+                        返金 ¥{(r.refundedAmount ?? 0).toLocaleString()}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     {METHOD_LABELS[r.method]}
@@ -203,6 +210,18 @@ export function CashDisbursementsPanel({
                         支払へ紐づけ
                       </button>
                     )}
+                    {/* REQ-030 手順4b: 返してもらっていない残りがある未紐づけの単体支払は、返金を登録できる(登録の権限) */}
+                    {r.status === "UNLINKED" &&
+                      (r.approvalStatus ?? "APPROVED") === "APPROVED" &&
+                      canCreate &&
+                      r.amount - (r.refundedAmount ?? 0) > 0 && (
+                        <button
+                          onClick={() => c.setRefundTarget(r)}
+                          className="px-2 py-0.5 mr-1 border border-slate-600 text-slate-900 rounded bg-white hover:bg-slate-50 font-semibold"
+                        >
+                          返金
+                        </button>
+                      )}
                     {/* REQ-030 手順2: 紐づけの解除は支払の削除の権限(サーバーと同じ) */}
                     {r.status === "LINKED" && canDelete && (
                       <button
@@ -327,6 +346,15 @@ export function CashDisbursementsPanel({
         </Modal>
       )}
 
+      {c.refundTarget && (
+        <RefundRegisterModal
+          sourceType="CASH_DISBURSEMENT"
+          sourceId={c.refundTarget.id}
+          maxAmount={c.refundTarget.amount - (c.refundTarget.refundedAmount ?? 0)}
+          onClose={() => c.setRefundTarget(null)}
+          onSubmit={c.submitRefund}
+        />
+      )}
       {c.linkTarget && (
         <Modal
           title={

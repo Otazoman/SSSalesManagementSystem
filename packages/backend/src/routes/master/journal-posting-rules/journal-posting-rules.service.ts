@@ -32,6 +32,8 @@ const EVENT_TYPE_LABEL: Record<JournalEventType, string> = {
   TEMPORARY_PAYMENT_CLEARING: "仮払の振替(単体支払の紐づけ)",
   RECEIPT_ADJUSTMENT: "入金の差額",
   REFUND_TO_CUSTOMER: "返金(得意先へ)",
+  DISBURSEMENT_ADJUSTMENT: "支払の差額",
+  REFUND_FROM_SUPPLIER: "返金(仕入先から)",
 };
 
 type PostingRule = typeof schema.journalPostingRules.$inferSelect;
@@ -138,7 +140,9 @@ export class JournalPostingRulesService {
         if (p.taxCategoryCode && !(await this.repo.findTaxCategoryByCode(p.taxCategoryCode))) {
           throw new BadRequestError(`${label}の税の区分 [${p.taxCategoryCode}] は存在しません`);
         }
-        const optional = p.lineKind === "ADVANCE" || (eventType === "RECEIPT_ADJUSTMENT" && p.lineKind === "TAX");
+        const optional =
+          p.lineKind === "ADVANCE" ||
+          ((eventType === "RECEIPT_ADJUSTMENT" || eventType === "DISBURSEMENT_ADJUSTMENT") && p.lineKind === "TAX");
         if (!optional && (!p.debitAccountCode || !p.creditAccountCode)) {
           const itemNote = p.debitFromItem || p.creditFromItem ? "(品目の科目を使う側は、品目に科目が無い場合の既定科目)" : "";
           throw new BadRequestError(

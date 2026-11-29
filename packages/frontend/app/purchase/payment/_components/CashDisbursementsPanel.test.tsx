@@ -87,3 +87,15 @@ describe("CashDisbursementsPanel: 行の操作", () => {
     expect(screen.getAllByRole("button", { name: "削除" })).toHaveLength(1);
   });
 });
+
+// REQ-030 手順4b: 単体支払の返金(返してもらっていない残りがある未紐づけの単体支払だけ。登録の権限)
+describe("CashDisbursementsPanel: 返金", () => {
+  it("返してもらっていない残りがある単体支払に「返金」を出し、返金してもらった額を表示する", async () => {
+    stubFetch([disbursement({ id: "CR-1", refundedAmount: 1000 }), disbursement({ id: "CR-2", refundedAmount: 3000 })]);
+    render(<CashDisbursementsPanel canCreate canUpdate canDelete />);
+    expect(await screen.findAllByRole("button", { name: "返金" })).toHaveLength(1);
+    expect(screen.getByText("返金 ¥1,000")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返金" }));
+    expect(screen.getByLabelText("返金額")).toHaveValue(2000);
+  });
+});

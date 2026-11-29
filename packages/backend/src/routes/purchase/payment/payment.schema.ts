@@ -70,6 +70,14 @@ export const PaymentDisbursementPayloadSchema = v.object({
   ]),
   method: v.optional(v.picklist(["BANK_TRANSFER", "CASH", "OTHER"])),
   memo: optionalString,
+  // REQ-030 手順4b: 支払が未消込額より少ない時、差額を理由つきで消込に含めて消込済みにする(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。
+  // 差額(税込)は「未消込額 − 支払額」と同じにする
+  adjustment: v.optional(
+    v.object({
+      reason: v.picklist(["FEE", "DISCOUNT", "OTHER"], "差額の理由は 振込手数料・値引・その他 のいずれかです"),
+      amount: v.pipe(v.number("差額は数値で指定してください"), v.integer("差額は整数で指定してください"), v.minValue(1, "差額は1円以上で指定してください")),
+    }),
+  ),
 });
 
 // ファームバンキング: 全銀「総合振込」フォーマットの振込データファイル作成ペイロード

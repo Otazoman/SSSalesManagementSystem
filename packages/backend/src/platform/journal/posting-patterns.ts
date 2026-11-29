@@ -66,6 +66,14 @@ export const POSTING_PATTERN_SLOTS: PostingPatternSlot[] = [
   // REQ-030 手順4a: 返金(得意先へ)。TEMPORARY=単体入金の返金(仮受金 / 現金預金)、RECEIVABLE=請求の返金(売掛金 / 現金預金)
   { eventType: "REFUND_TO_CUSTOMER", documentType: "TEMPORARY", lineKind: "BODY", itemSide: null },
   { eventType: "REFUND_TO_CUSTOMER", documentType: "RECEIVABLE", lineKind: "BODY", itemSide: null },
+  // REQ-030 手順4b: 支払の差額(理由ごと。本体=買掛金 / 理由の勘定、消費税=買掛金 / 仮払消費税など。本体の組で税の区分を持つ)
+  ...["FEE", "DISCOUNT", "OTHER"].flatMap((documentType): PostingPatternSlot[] => [
+    { eventType: "DISBURSEMENT_ADJUSTMENT", documentType, lineKind: "BODY", itemSide: null },
+    { eventType: "DISBURSEMENT_ADJUSTMENT", documentType, lineKind: "TAX", itemSide: null },
+  ]),
+  // REQ-030 手順4b: 返金(仕入先から)。TEMPORARY=単体支払の返金(現金預金 / 仮払金)、PAYABLE=支払の返金(現金預金 / 買掛金)
+  { eventType: "REFUND_FROM_SUPPLIER", documentType: "TEMPORARY", lineKind: "BODY", itemSide: null },
+  { eventType: "REFUND_FROM_SUPPLIER", documentType: "PAYABLE", lineKind: "BODY", itemSide: null },
   ...ITEM_LINKED_SLOTS("SALES", "SALE"),
   ...ITEM_LINKED_SLOTS("PURCHASE", "PURCHASE"),
 ];
@@ -120,6 +128,10 @@ export function derivePatternFromRule(slot: PostingPatternSlot, rule: PostingRul
       return pattern(slot, null, code("receivableAccountCode"));
     case "REFUND_TO_CUSTOMER": // 仮受金 / 現金預金(単体入金)、売掛金 / 現金預金(請求)
       return pattern(slot, slot.documentType === "RECEIVABLE" ? code("receivableAccountCode") : null, code("cashAccountCode"));
+    case "DISBURSEMENT_ADJUSTMENT": // 買掛金 / 理由の勘定(支払手数料・仕入値引など)。貸方は組で設定する(消費税の組の貸方も)
+      return pattern(slot, code("payableAccountCode"), null);
+    case "REFUND_FROM_SUPPLIER": // 現金預金 / 仮払金(単体支払)、現金預金 / 買掛金(支払)
+      return pattern(slot, code("cashAccountCode"), slot.documentType === "PAYABLE" ? code("payableAccountCode") : null);
   }
 
   const isSales = slot.eventType === "SALES";
@@ -183,8 +195,9 @@ export const PATTERN_DOCUMENT_TYPE_LABEL: Record<string, string> = {
   // REQ-030 手順4a
   FEE: "振込手数料",
   OTHER: "その他",
-  TEMPORARY: "単体入金の返金",
+  TEMPORARY: "単体入金・単体支払の返金",
   RECEIVABLE: "請求の返金",
+  PAYABLE: "支払の返金",
   SALE: "売上",
   PURCHASE: "仕入",
   RETURN: "返品",

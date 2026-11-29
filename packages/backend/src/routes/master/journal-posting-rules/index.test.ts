@@ -54,13 +54,13 @@ async function putRule(eventType: string, body: Record<string, unknown>) {
 }
 
 describe("GET /", () => {
-  it("未設定でも固定12件(前払・仕入・前受・売上・入金・支払と、REQ-030 手順3 の仮受・仮受の振替・仮払・仮払の振替、手順4a の入金の差額・返金(得意先へ))を返し、既定でenabled=falseになる", async () => {
+  it("未設定でも固定12件(前払・仕入・前受・売上・入金・支払と、REQ-030 手順3 の仮受・仮受の振替・仮払・仮払の振替、手順4a の入金の差額・返金(得意先へ)、手順4b の支払の差額・返金(仕入先から))を返し、既定でenabled=falseになる", async () => {
     const ctx = createExecutionContext();
     const res = await journalPostingRulesRouter.request("/", {}, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(200);
     const body = (await res.json()) as any[];
-    expect(body).toHaveLength(12);
+    expect(body).toHaveLength(14);
     expect(body.map((r) => r.eventType).sort()).toEqual(
       [
         "ADVANCE_RECEIPT",
@@ -77,6 +77,9 @@ describe("GET /", () => {
         // REQ-030 手順4a
         "RECEIPT_ADJUSTMENT",
         "REFUND_TO_CUSTOMER",
+        // REQ-030 手順4b
+        "DISBURSEMENT_ADJUSTMENT",
+        "REFUND_FROM_SUPPLIER",
       ].sort(),
     );
     expect(body.every((r) => r.enabled === false)).toBe(true);

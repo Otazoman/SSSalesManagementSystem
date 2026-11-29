@@ -293,9 +293,10 @@ export class PaymentRepository {
 
   // REQ-018: 消込額は承認済みの支払だけを合計する(承認機能が OFF の時は全て承認済み)。
   // REQ-030 手順2: 取消申請中の支払も、取消が承認されるまで数える
+  // REQ-030 手順4b: 支払に差額(不足を消込に含めた分)を足し、この支払への返金(承認済み)を引く
   async sumReconciledAmount(paymentHeaderId: string): Promise<number> {
     const rows = await this.db
-      .select({ total: sum(schema.paymentDisbursements.amount) })
+      .select({ total: sql<number>`COALESCE(SUM(${schema.paymentDisbursements.amount} + ${schema.paymentDisbursements.adjustmentAmount}), 0)` })
       .from(schema.paymentDisbursements)
       .where(
         and(
@@ -303,7 +304,40 @@ export class PaymentRepository {
           inArray(schema.paymentDisbursements.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
         ),
       );
+    return Number(rows[0]?.total || 0) - (await this.sumRefundedAmount(paymentHeaderId));
+  }
+
+  // REQ-030 手順4b: この支払(合計がマイナス)への返金(仕入先から)の合計
+  async sumRefundedAmount(paymentHeaderId: string, approvalStatus = "APPROVED"): Promise<number> {
+    const rows = await this.db
+      .select({ total: sum(schema.refunds.amount) })
+      .from(schema.refunds)
+      .where(
+        and(
+          eq(schema.refunds.sourceType, "PAYMENT"),
+          eq(schema.refunds.sourceId, paymentHeaderId),
+          eq(schema.refunds.approvalStatus, approvalStatus),
+        ),
+      );
     return Number(rows[0]?.total || 0);
+  }
+
+  // REQ-030 手順4b: 複数の支払への承認済みの返金の合計(CSV の取込で、件数によらず D1 を使う回数を一定にするため、まとめて読む)
+  async sumRefundedAmountsByHeaderIds(paymentHeaderIds: string[]): Promise<Map<string, number>> {
+    const rows = await fetchInChunks(paymentHeaderIds, (chunk) =>
+      this.db
+        .select({ sourceId: schema.refunds.sourceId, total: sum(schema.refunds.amount) })
+        .from(schema.refunds)
+        .where(
+          and(
+            eq(schema.refunds.sourceType, "PAYMENT"),
+            inArray(schema.refunds.sourceId, chunk),
+            eq(schema.refunds.approvalStatus, "APPROVED"),
+          ),
+        )
+        .groupBy(schema.refunds.sourceId),
+    );
+    return new Map(rows.map((r) => [r.sourceId, Number(r.total || 0)]));
   }
 
   // REQ-018: 承認申請中の支払の合計(未消込額から引いて、二重に記録しないようにする)
@@ -312,8 +346,9 @@ export class PaymentRepository {
   }
 
   private async sumDisbursementAmount(paymentHeaderId: string, approvalStatus: string): Promise<number> {
+    // REQ-030 手順4b: 差額(不足を消込に含めた分)も数える
     const rows = await this.db
-      .select({ total: sum(schema.paymentDisbursements.amount) })
+      .select({ total: sql<number>`COALESCE(SUM(${schema.paymentDisbursements.amount} + ${schema.paymentDisbursements.adjustmentAmount}), 0)` })
       .from(schema.paymentDisbursements)
       .where(
         and(

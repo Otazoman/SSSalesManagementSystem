@@ -36,6 +36,7 @@ import {
   paymentDisbursementsAdapter,
   cashDisbursementsAdapter,
   customerRefundsAdapter,
+  supplierRefundsAdapter,
 } from "./reconciliation.adapter";
 import { locationsAdapter } from "./locations.adapter";
 import { productPricesAdapter } from "./product-prices.adapter";
@@ -170,6 +171,8 @@ const registry: Record<string, TargetAdapter> = {
   purchase_cash_disbursements: cashDisbursementsAdapter,
   // REQ-030 手順4a
   sales_refunds: customerRefundsAdapter,
+  // REQ-030 手順4b
+  purchase_refunds: supplierRefundsAdapter,
   // REQ-011(2)
   inventory_temporary_holdings: temporaryHoldingsAdapter,
   master_locations: locationsAdapter,

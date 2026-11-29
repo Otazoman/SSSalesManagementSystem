@@ -76,36 +76,13 @@ export interface PaymentReceiptRecord {
   adjustmentReason?: AdjustmentReason | null;
 }
 
-// REQ-030 手順4a: 入金の差額の理由(振込手数料・値引・その他)
-export type AdjustmentReason = "FEE" | "DISCOUNT" | "OTHER";
-export const ADJUSTMENT_REASON_LABELS: Record<AdjustmentReason, string> = {
-  FEE: "振込手数料",
-  DISCOUNT: "値引",
-  OTHER: "その他",
-};
+// REQ-030 手順4a・4b: 入金・支払の差額の理由は _shared/reconciliation-adjustment.ts(請求管理・支払管理の両方で使う)
+import type { AdjustmentReason } from "../../../_shared/reconciliation-adjustment";
+export { ADJUSTMENT_REASON_LABELS, type AdjustmentReason } from "../../../_shared/reconciliation-adjustment";
 
-// REQ-030 手順4a: 得意先への返金(単体入金・合計がマイナスの請求とつなぐ)
-export interface RefundRecord {
-  id: string;
-  direction: "TO_CUSTOMER" | "FROM_SUPPLIER";
-  partnerId: string;
-  refundDate: string;
-  amount: number;
-  method: PaymentReceiptMethod;
-  memo?: string | null;
-  sourceType: "CASH_RECEIPT" | "BILLING";
-  sourceId: string;
-  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
-}
-
-export interface RefundPayload {
-  sourceType: "CASH_RECEIPT" | "BILLING";
-  sourceId: string;
-  refundDate: string;
-  amount: number;
-  method: string;
-  memo?: string;
-}
+// REQ-030 手順4a・4b: 返金の型は _shared/refunds.ts(請求管理・支払管理の両方で使う)
+import type { RefundRecord } from "../../../_shared/refunds";
+export type { RefundRecord, RefundPayload } from "../../../_shared/refunds";
 
 export interface BillingDetail extends BillingRecord {
   items: BillingItemDetail[];

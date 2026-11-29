@@ -17,6 +17,7 @@ import type { TaxRoundingMode } from "../../../platform/tax/compute-tax-amounts"
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { RefundsRepository } from "../../sales/refunds/refunds.repository";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
 
@@ -80,6 +81,8 @@ export class PaymentCrudService {
 
     const itemRows = await this.repo.findItemsWithReferenceDetail(id);
     const disbursements = await this.repo.findDisbursementsByHeaderId(id);
+    // REQ-030 手順4b: この支払(合計がマイナス)への仕入先からの返金
+    const refunds = await new RefundsRepository(c.env.DB).findMany("FROM_SUPPLIER", { sourceType: "PAYMENT", sourceId: id });
 
     return {
       ...header,
@@ -92,6 +95,7 @@ export class PaymentCrudService {
         advanceOrder: row.advanceOrder?.isPaid ? row.advanceOrder : null,
       })),
       disbursements,
+      refunds,
     };
   }
 

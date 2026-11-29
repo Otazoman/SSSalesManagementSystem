@@ -10,7 +10,7 @@ import { FormActions } from "../../../_shared/ui/FormActions";
 import { buttonClass } from "../../../_shared/ui/Button";
 import { selectablePartners } from "../../../_shared/partner-options";
 import { ReconciliationApprovalBadge } from "../../../_shared/ui/ReconciliationApprovalBadge";
-import { RefundRegisterModal } from "./RefundRegisterModal";
+import { RefundRegisterModal } from "../../../_shared/ui/RefundRegisterModal";
 
 const INPUT_CLASS =
   "border border-slate-400 rounded px-2 py-1.5 bg-white text-slate-900 placeholder-slate-500 text-base sm:text-xs";

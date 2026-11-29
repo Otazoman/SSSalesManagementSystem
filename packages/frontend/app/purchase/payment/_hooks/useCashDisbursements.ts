@@ -7,6 +7,8 @@ import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { PaymentCandidate, CashDisbursement, CashDisbursementFilters, PartnerLookup } from "../_types/cash-disbursements";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { registerPurchaseRefund } from "./purchase-refund-api";
+import type { RefundPayload } from "../../../_shared/refunds";
 
 const INITIAL_FILTERS: CashDisbursementFilters = { partnerId: "", status: "all", startDate: "", endDate: "" };
 
@@ -178,6 +180,21 @@ export function useCashDisbursements(enabled: boolean) {
     }
   };
 
+  // REQ-030 手順4b: 単体支払の返金(返してもらっていない残りまで。現金預金 / 仮払金 の仕訳を自動で作る)
+  const [refundTarget, setRefundTarget] = useState<CashDisbursement | null>(null);
+  const submitRefund = async (payload: RefundPayload) => {
+    setError("");
+    setMessage("");
+    try {
+      setMessage(await registerPurchaseRefund(payload));
+      await load();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "返金の登録に失敗しました");
+      return false;
+    }
+  };
+
   // REQ-030 手順2: 支払への紐づけの解除(支払消込の承認が有効な時は、紐づけで作った支払の取消の承認を申請する)
   const unlink = async (disbursement: CashDisbursement) => {
     if (
@@ -201,6 +218,9 @@ export function useCashDisbursements(enabled: boolean) {
   };
 
   return {
+    refundTarget,
+    setRefundTarget,
+    submitRefund,
     unlink,
     rows,
     partners,

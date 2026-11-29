@@ -28,8 +28,6 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 
-const statusOf = (reconciledAmount: number, totalAmount: number) =>
-  reconciledAmount >= totalAmount ? "RECONCILED" : reconciledAmount > 0 ? "PARTIALLY_RECONCILED" : "UNRECONCILED";
 
 // ---- 請求への入金 ----
 
@@ -256,9 +254,13 @@ async function findRefund(db: any, id: string) {
   return row ?? null;
 }
 
-export const customerRefundsAdapter: TargetAdapter = {
+// REQ-030 手順4b: 仕入先からの返金は「支払管理」の承認フロー・支払の消込額・仕訳「返金(仕入先から)」を使う
+function refundsAdapterOf(side: "CUSTOMER" | "SUPPLIER"): TargetAdapter {
+  return {
   async resolveFlowTarget() {
-    return { requestType: "sales_billing", documentKind: "REFUND" };
+    return side === "CUSTOMER"
+      ? { requestType: "sales_billing", documentKind: "REFUND" }
+      : { requestType: "purchase_payment", documentKind: "REFUND" };
   },
   requiresImmediateWrites: true,
   async resolveAmount({ db, targetId }: ResolveAmountParams) {
@@ -275,12 +277,13 @@ export const customerRefundsAdapter: TargetAdapter = {
       .set({ approvalStatus: "APPROVED", updatedBy: operator, updatedAt: now })
       .where(eq(schema.refunds.id, refund.id));
     if (refund.sourceType === "BILLING") await recalcBilling(db, refund.sourceId, operator, now);
-    // 承認された返金は、仕訳(仮受金 / 現金預金、売掛金 / 現金預金)を自動で起こす
+    if (refund.sourceType === "PAYMENT") await recalcPayment(db, refund.sourceId, operator, now);
+    // 承認された返金は、仕訳(仮受金・売掛金 / 現金預金、現金預金 / 仮払金・買掛金)を自動で起こす
     if (c) {
       await autoPostJournal({
         db: c.env.DB,
         dbJournal: c.env.DB_JOURNAL,
-        kind: "refund_to_customer",
+        kind: side === "CUSTOMER" ? "refund_to_customer" : "refund_from_supplier",
         sourceRefId: refund.id,
         performedById: operator,
       });
@@ -299,9 +302,13 @@ export const customerRefundsAdapter: TargetAdapter = {
     return { targetName: refund ? `返金[${refund.id}]` : "不明な返金", snapshotNew: refund, snapshotOld: null };
   },
   async resolveEditPath() {
-    return "/sales/billing";
+    return side === "CUSTOMER" ? "/sales/billing" : "/purchase/payment";
   },
-};
+  };
+}
+
+export const customerRefundsAdapter = refundsAdapterOf("CUSTOMER");
+export const supplierRefundsAdapter = refundsAdapterOf("SUPPLIER");
 
 // ---- 単体支払(REQ-030 手順3b。単体入金と同じ形。承認は「支払消込の承認」) ----
 
@@ -376,7 +383,7 @@ async function findDisbursement(db: any, id: string) {
   return row ?? null;
 }
 
-async function recalcPayment(db: any, paymentHeaderId: string, operator: string, now: Date) {
+export async function recalcPayment(db: any, paymentHeaderId: string, operator: string, now: Date) {
   const [header] = await db
     .select()
     .from(schema.paymentHeaders)
@@ -384,7 +391,7 @@ async function recalcPayment(db: any, paymentHeaderId: string, operator: string,
     .limit(1);
   if (!header) return;
   const [row] = await db
-    .select({ total: sum(schema.paymentDisbursements.amount) })
+    .select({ total: sql<number>`COALESCE(SUM(${schema.paymentDisbursements.amount} + ${schema.paymentDisbursements.adjustmentAmount}), 0)` })
     .from(schema.paymentDisbursements)
     .where(
       and(
@@ -392,12 +399,23 @@ async function recalcPayment(db: any, paymentHeaderId: string, operator: string,
         inArray(schema.paymentDisbursements.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
       ),
     );
-  const reconciledAmount = Number(row?.total || 0);
+  // REQ-030 手順4b: 消込額は「支払+差額 − 返金(承認済み)」。消込済みは消込額が合計と等しくなった時(合計がマイナスの支払にも対応)
+  const [refunded] = await db
+    .select({ total: sum(schema.refunds.amount) })
+    .from(schema.refunds)
+    .where(
+      and(
+        eq(schema.refunds.sourceType, "PAYMENT"),
+        eq(schema.refunds.sourceId, paymentHeaderId),
+        eq(schema.refunds.approvalStatus, "APPROVED"),
+      ),
+    );
+  const reconciledAmount = Number(row?.total || 0) - Number(refunded?.total || 0);
   await db
     .update(schema.paymentHeaders)
     .set({
       reconciledAmount,
-      reconciliationStatus: statusOf(reconciledAmount, header.totalAmount),
+      reconciliationStatus: reconciliationStatusOf(reconciledAmount, header.totalAmount),
       updatedBy: operator,
       updatedAt: now,
     })
@@ -444,6 +462,12 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
       ) {
         throw new BadRequestError("この紐づけは既に仕訳(仮払金の振替)になっているため解除できません");
       }
+      if (
+        disbursement.adjustmentAmount > 0 &&
+        (await isJournalSourcePosted(db, "payment_disbursement_adjustment", disbursement.id))
+      ) {
+        throw new BadRequestError("この支払消込の差額は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+      }
       await db.delete(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.id, disbursement.id));
       if (disbursement.cashDisbursementId) {
         await db
@@ -459,6 +483,17 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
       .set({ approvalStatus: "APPROVED" })
       .where(eq(schema.paymentDisbursements.id, disbursement.id));
     await recalcPayment(db, disbursement.paymentHeaderId, operator, now);
+    // REQ-030 手順4b: 差額を含めた支払消込が承認されたら、差額の仕訳を自動で起こす
+    if (c && disbursement.adjustmentAmount > 0) {
+      await autoPostJournal({
+        db: c.env.DB,
+        dbJournal: c.env.DB_JOURNAL,
+        kind: "payment_disbursement_adjustment",
+        sourceRefId: disbursement.id,
+        performedById: operator,
+        companySettings: c.env.COMPANY_SETTINGS,
+      });
+    }
     // REQ-030 手順3b: 単体支払の紐づけが承認されたら、仮払金の振替(買掛金 / 仮払金)の仕訳を自動で起こす
     if (c && disbursement.cashDisbursementId) {
       await autoPostJournal({

@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
-import { Modal } from "../../../_shared/ui/Modal";
-import { FormActions } from "../../../_shared/ui/FormActions";
-import { todayJst } from "../../../_shared/jst-date";
-import type { RefundPayload } from "../_types";
+import { Modal } from "./Modal";
+import { FormActions } from "./FormActions";
+import { todayJst } from "../jst-date";
+import { REFUND_JOURNAL_LABELS, REFUND_SOURCE_LABELS, type RefundPayload } from "../refunds";
 
 const INPUT_CLASS =
   "w-full border border-slate-400 rounded px-2 py-1.5 bg-white text-slate-900 placeholder-slate-500 text-base sm:text-xs";
@@ -18,8 +18,8 @@ interface RefundRegisterModalProps {
 }
 
 /**
- * REQ-030 手順4a: 得意先への返金の登録。元の伝票(単体入金・合計がマイナスの請求)の返せる残りまで返金できる。
- * 仕訳は、単体入金の返金が「仮受金 / 現金預金」、請求の返金が「売掛金 / 現金預金」(登録した時に自動で作る。入金の承認が有効なら承認された時)
+ * REQ-030 手順4a・4b: 返金の登録(得意先へ・仕入先から)。元の伝票(単体入金・単体支払・合計がマイナスの請求・支払)の返金できる残りまで登録できる。
+ * 仕訳は元の伝票ごとに決まり、登録した時に自動で作る(承認が有効なら承認された時)
  */
 export function RefundRegisterModal({ sourceType, sourceId, maxAmount, onClose, onSubmit }: RefundRegisterModalProps) {
   const [refundDate, setRefundDate] = useState(todayJst());
@@ -42,7 +42,7 @@ export function RefundRegisterModal({ sourceType, sourceId, maxAmount, onClose, 
 
   return (
     <Modal
-      title={`返金を登録(${sourceType === "CASH_RECEIPT" ? "単体入金" : "請求"}[${sourceId}])`}
+      title={`返金を登録(${REFUND_SOURCE_LABELS[sourceType]}[${sourceId}])`}
       onClose={onClose}
       warnOnDiscard
       footer={
@@ -51,7 +51,7 @@ export function RefundRegisterModal({ sourceType, sourceId, maxAmount, onClose, 
     >
       <p className="text-xs text-slate-700">
         返金できる残り: <span className="font-bold font-mono">¥{maxAmount.toLocaleString()}</span>
-        (仕訳は「{sourceType === "CASH_RECEIPT" ? "仮受金" : "売掛金"} / 現金預金」を自動で作ります)
+        (仕訳は「{REFUND_JOURNAL_LABELS[sourceType]}」を自動で作ります)
       </p>
       <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1">

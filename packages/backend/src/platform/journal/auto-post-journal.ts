@@ -11,7 +11,7 @@ export async function autoPostJournal(params: {
   dbJournal: D1Database;
   kind: Extract<
     JournalSourceKind,
-    "cash_receipt" | "cash_receipt_link" | "cash_disbursement" | "cash_disbursement_link" | "payment_receipt_adjustment" | "refund_to_customer"
+    "cash_receipt" | "cash_receipt_link" | "cash_disbursement" | "cash_disbursement_link" | "payment_receipt_adjustment" | "refund_to_customer" | "payment_disbursement_adjustment" | "refund_from_supplier"
   >;
   sourceRefId: string;
   performedById: string;

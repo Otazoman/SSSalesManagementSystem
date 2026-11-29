@@ -36,7 +36,7 @@ cashDisbursementsRouter.get(
   async (c) => {
     const parsed = v.safeParse(SearchCashDisbursementsQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).list(parsed.output));
+    return c.json(await getService(c).list(parsed.output, c.env.DB));
   },
 );
 

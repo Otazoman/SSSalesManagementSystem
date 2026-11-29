@@ -3,7 +3,7 @@ import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { ADJUSTMENT_REASON_LABELS, type AdjustmentReason, BillingDetail, type RefundPayload } from "../_types";
-import { RefundRegisterModal } from "./RefundRegisterModal";
+import { RefundRegisterModal } from "../../../_shared/ui/RefundRegisterModal";
 import { PartnerContactOption } from "../_hooks/useBillingActions";
 import { BillingMailModal } from "./BillingMailModal";
 import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletionControl";

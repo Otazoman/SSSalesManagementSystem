@@ -17,6 +17,8 @@ const EVENT_TYPES: JournalEventType[] = [
   "TEMPORARY_PAYMENT_CLEARING",
   "RECEIPT_ADJUSTMENT",
   "REFUND_TO_CUSTOMER",
+  "DISBURSEMENT_ADJUSTMENT",
+  "REFUND_FROM_SUPPLIER",
 ];
 
 export function useJournalPostingRules(enabled: boolean = true) {

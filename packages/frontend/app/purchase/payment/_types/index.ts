@@ -1,3 +1,4 @@
+import type { RefundRecord } from "../../../_shared/refunds";
 export type PaymentMode = "PER_TRANSACTION" | "PERIODIC";
 // REQ-026: 支払の承認が ON の時は、承認申請中(PENDING_APPROVAL)・承認済み(APPROVED)を挟む
 export type PaymentHeaderStatus = "DRAFT" | "ISSUED" | "PENDING_APPROVAL" | "APPROVED";
@@ -83,11 +84,16 @@ export interface PaymentDisbursementRecord {
   reconciledAt: string;
   // REQ-018: 承認の状態(承認済みだけが消込額に入る)。REQ-030 手順2: PENDING_DELETION は取消申請中(取消が承認されるまで消込額に入る)
   approvalStatus?: "PENDING" | "APPROVED" | "REMANDED" | "PENDING_DELETION";
+  // REQ-030 手順4b: 不足を消込に含めた差額(税込)と理由
+  adjustmentAmount?: number;
+  adjustmentReason?: "FEE" | "DISCOUNT" | "OTHER" | null;
 }
 
 export interface PaymentDetail extends PaymentRecord {
   items: PaymentItemDetail[];
   disbursements: PaymentDisbursementRecord[];
+  // REQ-030 手順4b: この支払(合計がマイナス)への仕入先からの返金
+  refunds?: RefundRecord[];
 }
 
 // K-5-2: /api/purchase-payments/candidate-recognitions のレスポンス形(未払・承認済みのみを

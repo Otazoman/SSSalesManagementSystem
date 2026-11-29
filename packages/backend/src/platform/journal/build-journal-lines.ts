@@ -26,7 +26,8 @@ export type TwoLineEventType =
   | "TEMPORARY_RECEIPT_CLEARING"
   | "TEMPORARY_PAYMENT"
   | "TEMPORARY_PAYMENT_CLEARING"
-  | "REFUND_TO_CUSTOMER";
+  | "REFUND_TO_CUSTOMER"
+  | "REFUND_FROM_SUPPLIER";
 
 type PostingRule = typeof schema.journalPostingRules.$inferSelect;
 
@@ -156,7 +157,7 @@ export async function buildTwoLineJournalLines(
  */
 export async function buildTaxIncludedJournalLines(
   db: D1Database,
-  eventType: "RECEIPT_ADJUSTMENT",
+  eventType: "RECEIPT_ADJUSTMENT" | "DISBURSEMENT_ADJUSTMENT",
   documentType: string,
   amountIncludingTax: number,
   roundingMode: "floor" | "round" | "ceil",
@@ -187,8 +188,8 @@ export async function buildTaxIncludedJournalLines(
       amount: amountIncludingTax - tax,
       debitCode: body.debitAccountCode,
       creditCode: body.creditAccountCode,
-      // 理由の勘定(借方)に税の区分を持たせる
-      taxSide: "DEBIT",
+      // 理由の勘定に税の区分を持たせる(入金の差額は借方、支払の差額は貸方)
+      taxSide: eventType === "RECEIPT_ADJUSTMENT" ? "DEBIT" : "CREDIT",
       taxCategoryCode: body.taxCategoryCode ?? null,
       taxRate: body.taxCategoryCode ? taxRate : null,
     },

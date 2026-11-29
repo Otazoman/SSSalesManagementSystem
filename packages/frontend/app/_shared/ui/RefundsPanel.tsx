@@ -1,21 +1,25 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { MessageBanner } from "../../../_shared/ui/MessageBanner";
-import { ReconciliationApprovalBadge } from "../../../_shared/ui/ReconciliationApprovalBadge";
-import { useConfirm } from "../../../_shared/hooks/use-confirm";
-import { METHOD_LABELS } from "../../../_shared/payment-method-labels";
-import { deleteRefund, listRefunds } from "../_hooks/refund-api";
-import type { RefundRecord } from "../_types";
+import { MessageBanner } from "./MessageBanner";
+import { ReconciliationApprovalBadge } from "./ReconciliationApprovalBadge";
+import { useConfirm } from "../hooks/use-confirm";
+import { METHOD_LABELS } from "../payment-method-labels";
+import { REFUND_SOURCE_LABELS, type RefundRecord } from "../refunds";
 
 interface RefundsPanelProps {
   canDelete: boolean;
+  title: string;
+  description: string;
+  // 返金の一覧・削除の API(得意先へ: /api/sales-refunds、仕入先から: /api/purchase-refunds)
+  listRefunds: () => Promise<RefundRecord[]>;
+  deleteRefund: (id: string) => Promise<string>;
 }
 
 /**
- * REQ-030 手順4a: 請求管理の「返金」タブ。得意先への返金(単体入金・合計がマイナスの請求とつなぐ)の一覧と削除。
- * 返金の登録は、単体入金の一覧(入金(単体入金)タブ)と、合計がマイナスの請求の詳細から行う
+ * REQ-030 手順4a・4b: 請求管理・支払管理の「返金」タブ。返金(元の伝票とつなぐ)の一覧と削除。
+ * 返金の登録は、単体入金・単体支払の一覧と、合計がマイナスの請求・支払の詳細から行う
  */
-export function RefundsPanel({ canDelete }: RefundsPanelProps) {
+export function RefundsPanel({ canDelete, title, description, listRefunds, deleteRefund }: RefundsPanelProps) {
   const confirm = useConfirm();
   const [rows, setRows] = useState<RefundRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +35,7 @@ export function RefundsPanel({ canDelete }: RefundsPanelProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [listRefunds]);
 
   useEffect(() => {
     void (async () => {
@@ -54,11 +58,8 @@ export function RefundsPanel({ canDelete }: RefundsPanelProps) {
   return (
     <div className="w-full space-y-4">
       <div className="border-b pb-3 border-slate-200">
-        <h2 className="text-lg font-black text-slate-900">💴 返金(得意先へ)</h2>
-        <p className="text-xs text-slate-700 mt-1">
-          受け取りすぎた入金の返金です。単体入金の返金は「入金(単体入金)」タブの一覧から、合計がマイナスの請求の返金は請求の詳細から登録します。
-          登録すると仕訳(単体入金は「仮受金 / 現金預金」、請求は「売掛金 / 現金預金」)を自動で作ります。仕訳にした返金は削除できません。
-        </p>
+        <h2 className="text-lg font-black text-slate-900">{title}</h2>
+        <p className="text-xs text-slate-700 mt-1">{description}</p>
       </div>
       <MessageBanner message={message} error={error} />
       {loading ? (
@@ -89,7 +90,7 @@ export function RefundsPanel({ canDelete }: RefundsPanelProps) {
                   <td className="px-3 py-2 font-mono">{r.refundDate.slice(0, 10)}</td>
                   <td className="px-3 py-2">{r.partnerId}</td>
                   <td className="px-3 py-2 font-mono">
-                    {r.sourceType === "CASH_RECEIPT" ? "単体入金" : "請求"}[{r.sourceId}]
+                    {REFUND_SOURCE_LABELS[r.sourceType]}[{r.sourceId}]
                   </td>
                   <td className="px-3 py-2 font-mono font-bold text-right">
                     <span className="inline-flex items-center gap-1">
