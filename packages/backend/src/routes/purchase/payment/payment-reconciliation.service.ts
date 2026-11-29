@@ -11,6 +11,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
+import { CashDisbursementsRepository } from "../cash-disbursements/cash-disbursements.repository";
 
 // Item10 Phase5: 手動消込(支払実績記録)を担当する。銀行データCSV自動取込・全銀形式対応は
 // 別フェーズのため対象外(画面からの手入力のみ)
@@ -21,7 +22,13 @@ export class PaymentReconciliationService {
     this.repo = repo;
   }
 
-  async recordDisbursement(c: Context, paymentHeaderId: string, body: PaymentDisbursementPayload) {
+  // cashDisbursementId: 単体支払の紐づけから呼ぶ時だけ指定する(REQ-030 手順3b。仕訳で単体支払由来の支払消込を見分けるため)
+  async recordDisbursement(
+    c: Context,
+    paymentHeaderId: string,
+    body: PaymentDisbursementPayload,
+    cashDisbursementId?: string,
+  ) {
     const header = await this.repo.findHeaderById(paymentHeaderId);
     if (!header) throw new NotFoundError("対象の支払が見つかりません");
     // REQ-026: 支払の承認が ON の時は、承認済みの支払だけ記録できる
@@ -64,6 +71,7 @@ export class PaymentReconciliationService {
         amount,
         method: body.method || "BANK_TRANSFER",
         memo: body.memo || null,
+        cashDisbursementId: cashDisbursementId ?? null,
         reconciledById: opId,
         reconciledAt: new Date(),
         approvalStatus: "PENDING",
@@ -101,6 +109,7 @@ export class PaymentReconciliationService {
       amount,
       method: body.method || "BANK_TRANSFER",
       memo: body.memo || null,
+      cashDisbursementId: cashDisbursementId ?? null,
       reconciledById: opId,
       reconciledAt: new Date(),
     });
@@ -141,12 +150,23 @@ export class PaymentReconciliationService {
    * REQ-030 手順2: 支払消込の取消。承認機能(支払消込の承認)が有効なら取消の承認を申請し(申請中は取消申請中)、無効ならすぐに取り消す。
    * 取り消すと支払消込の行を消し、支払の消込額・消込状態を計算し直す。既に仕訳にした支払消込は取り消せない。
    */
-  async cancelDisbursement(c: Context, paymentHeaderId: string, disbursementId: string) {
+  // viaCashDisbursement: 単体支払の紐づけの解除から呼ぶ時だけ true(単体支払から作った支払消込は、支払の画面からは取り消せない)
+  async cancelDisbursement(
+    c: Context,
+    paymentHeaderId: string,
+    disbursementId: string,
+    options: { viaCashDisbursement?: boolean } = {},
+  ) {
     const header = await this.repo.findHeaderById(paymentHeaderId);
     if (!header) throw new NotFoundError("対象の支払データが見つかりません");
     const disbursement = await this.repo.findDisbursementById(disbursementId);
     if (!disbursement || disbursement.paymentHeaderId !== paymentHeaderId) {
       throw new NotFoundError("対象の支払消込が見つかりません");
+    }
+    if (disbursement.cashDisbursementId && !options.viaCashDisbursement) {
+      throw new BadRequestError(
+        `この支払消込は単体支払[${disbursement.cashDisbursementId}]の紐づけで作られています。単体支払の一覧で紐づけを解除してください`,
+      );
     }
     if (disbursement.approvalStatus === "PENDING") {
       throw new BadRequestError("承認申請中の支払消込は取り消せません。支払消込の申請を取り下げてください");
@@ -175,6 +195,13 @@ export class PaymentReconciliationService {
 
     if (await isJournalSourcePosted(createDb(c.env.DB), "payment_disbursement", disbursement.id)) {
       throw new BadRequestError("この支払消込は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+    }
+    // REQ-030 手順3b: 単体支払の紐づけの仕訳(仮払金の振替)を作った後は、紐づけを解除できない
+    if (
+      disbursement.cashDisbursementId &&
+      (await isJournalSourcePosted(createDb(c.env.DB), "cash_disbursement_link", disbursement.id))
+    ) {
+      throw new BadRequestError("この紐づけは既に仕訳(仮払金の振替)になっているため解除できません");
     }
 
     if (await isPaymentDisbursementWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
@@ -213,6 +240,9 @@ export class PaymentReconciliationService {
           : "UNRECONCILED";
     const tx = recordWritesForBatch(this.repo);
     await tx.repo.deleteDisbursement(disbursement.id);
+    if (disbursement.cashDisbursementId) {
+      await tx.include(new CashDisbursementsRepository(c.env.DB)).revertLinked(disbursement.cashDisbursementId, opId);
+    }
     await tx.repo.updateHeader(paymentHeaderId, { reconciledAmount, reconciliationStatus, updatedBy: opId, updatedAt: new Date() });
     await tx.commit();
 

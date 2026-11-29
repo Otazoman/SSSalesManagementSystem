@@ -334,6 +334,16 @@ export class PaymentRepository {
     return row ?? null;
   }
 
+  // REQ-030 手順3b: 単体支払の紐づけで作った支払消込
+  async findDisbursementByCashDisbursementId(cashDisbursementId: string) {
+    const [row] = await this.db
+      .select()
+      .from(schema.paymentDisbursements)
+      .where(eq(schema.paymentDisbursements.cashDisbursementId, cashDisbursementId))
+      .limit(1);
+    return row ?? null;
+  }
+
   async updateDisbursementApprovalStatus(id: string, approvalStatus: string) {
     await this.db
       .update(schema.paymentDisbursements)

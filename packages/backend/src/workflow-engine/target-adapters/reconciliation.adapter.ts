@@ -222,6 +222,68 @@ export const cashReceiptsAdapter: TargetAdapter = {
   },
 };
 
+// ---- 単体支払(REQ-030 手順3b。単体入金と同じ形。承認は「支払消込の承認」) ----
+
+async function findCashDisbursement(db: any, id: string) {
+  const [row] = await db.select().from(schema.cashDisbursements).where(eq(schema.cashDisbursements.id, id)).limit(1);
+  return row ?? null;
+}
+
+async function setCashDisbursementApproval(db: any, id: string, approvalStatus: string, now: Date, operator?: string) {
+  await db
+    .update(schema.cashDisbursements)
+    .set({ approvalStatus, updatedAt: now, ...(operator ? { updatedBy: operator } : {}) })
+    .where(eq(schema.cashDisbursements.id, id));
+}
+
+export const cashDisbursementsAdapter: TargetAdapter = {
+  async resolveFlowTarget() {
+    return { requestType: "purchase_payment", documentKind: "CASH_DISBURSEMENT" };
+  },
+  requiresImmediateWrites: true,
+  async resolveAmount({ db, targetId }: ResolveAmountParams) {
+    const disbursement = await findCashDisbursement(db, targetId);
+    if (!disbursement) throw new NotFoundError("対象の単体支払が存在しません");
+    return Number(disbursement.amount || 0);
+  },
+  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
+    if (!(await findCashDisbursement(db, reqParent.targetId))) throw new NotFoundError("対象の単体支払が存在しません");
+    const operator = await resolveEmployeeNumberByUserId(db, userId);
+    await setCashDisbursementApproval(db, reqParent.targetId, "APPROVED", now, operator);
+    // 承認された単体支払は、仮払金(仮払金 / 現金預金)の仕訳を自動で起こす(作れなくても承認は取り消さない)
+    if (c) {
+      await autoPostJournal({
+        db: c.env.DB,
+        dbJournal: c.env.DB_JOURNAL,
+        kind: "cash_disbursement",
+        sourceRefId: reqParent.targetId,
+        performedById: operator,
+      });
+    }
+  },
+  async applyRemanded({ db, reqParent, now }: ApplyApprovedParams) {
+    if (!(await findCashDisbursement(db, reqParent.targetId))) return;
+    await setCashDisbursementApproval(db, reqParent.targetId, "REMANDED", now);
+  },
+  async getTaskPreview({ db, targetId }: TaskPreviewParams): Promise<TaskPreviewResult> {
+    const disbursement = await findCashDisbursement(db, targetId);
+    return disbursement
+      ? { targetName: `単体支払[${disbursement.id}]`, previewData: disbursement }
+      : { targetName: "不明な単体支払", previewData: null };
+  },
+  async getHistoryPreview({ db, targetId }: HistoryPreviewParams): Promise<HistoryPreviewResult> {
+    const disbursement = await findCashDisbursement(db, targetId);
+    return {
+      targetName: disbursement ? `単体支払[${disbursement.id}]` : "不明な単体支払",
+      snapshotNew: disbursement,
+      snapshotOld: null,
+    };
+  },
+  async resolveEditPath() {
+    return "/purchase/payment";
+  },
+};
+
 // ---- 支払の消込 ----
 
 async function findDisbursement(db: any, id: string) {
@@ -286,7 +348,7 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
     if (!disbursement) throw new NotFoundError("対象の支払が存在しません");
     return Number(disbursement.amount || 0);
   },
-  async applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams) {
+  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
     const disbursement = await findDisbursement(db, reqParent.targetId);
     if (!disbursement) throw new NotFoundError("対象の支払が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
@@ -295,7 +357,19 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
       if (await isJournalSourcePosted(db, "payment_disbursement", disbursement.id)) {
         throw new BadRequestError("この支払は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
       }
+      if (
+        disbursement.cashDisbursementId &&
+        (await isJournalSourcePosted(db, "cash_disbursement_link", disbursement.id))
+      ) {
+        throw new BadRequestError("この紐づけは既に仕訳(仮払金の振替)になっているため解除できません");
+      }
       await db.delete(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.id, disbursement.id));
+      if (disbursement.cashDisbursementId) {
+        await db
+          .update(schema.cashDisbursements)
+          .set({ status: "UNLINKED", paymentHeaderId: null, linkedAt: null, updatedBy: operator, updatedAt: now })
+          .where(eq(schema.cashDisbursements.id, disbursement.cashDisbursementId));
+      }
       await recalcPayment(db, disbursement.paymentHeaderId, operator, now);
       return;
     }
@@ -304,9 +378,20 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
       .set({ approvalStatus: "APPROVED" })
       .where(eq(schema.paymentDisbursements.id, disbursement.id));
     await recalcPayment(db, disbursement.paymentHeaderId, operator, now);
+    // REQ-030 手順3b: 単体支払の紐づけが承認されたら、仮払金の振替(買掛金 / 仮払金)の仕訳を自動で起こす
+    if (c && disbursement.cashDisbursementId) {
+      await autoPostJournal({
+        db: c.env.DB,
+        dbJournal: c.env.DB_JOURNAL,
+        kind: "cash_disbursement_link",
+        sourceRefId: disbursement.id,
+        performedById: operator,
+      });
+    }
   },
   async applyRemanded({ db, reqParent }: ApplyApprovedParams) {
-    if (!(await findDisbursement(db, reqParent.targetId))) return;
+    const disbursement = await findDisbursement(db, reqParent.targetId);
+    if (!disbursement) return;
     if (reqParent.requestType === "DELETE") {
       // REQ-030 手順2: 取消の申請の差戻し・取下げは、承認済みに戻す
       await db
@@ -319,6 +404,13 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
       .update(schema.paymentDisbursements)
       .set({ approvalStatus: "REMANDED" })
       .where(eq(schema.paymentDisbursements.id, reqParent.targetId));
+    // REQ-030 手順3b: 単体支払の紐づけで作った支払消込は、単体支払を未紐づけに戻す(別の支払へ紐づけ直せるように)
+    if (disbursement.cashDisbursementId) {
+      await db
+        .update(schema.cashDisbursements)
+        .set({ status: "UNLINKED", paymentHeaderId: null, linkedAt: null })
+        .where(eq(schema.cashDisbursements.id, disbursement.cashDisbursementId));
+    }
   },
   async getTaskPreview({ db, targetId }: TaskPreviewParams): Promise<TaskPreviewResult> {
     const live = await disbursementPreview(db, targetId);

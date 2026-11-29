@@ -27,6 +27,8 @@ export const DOCUMENT_TYPES: DocumentTypeDefinition[] = [
   { key: "payment", label: "支払", defaultPrefix: "PM" },
   // 追加要望L-1-a: 単体入金(請求を介さない入金)。"receipt"は入庫で使用済みのため別キー
   { key: "cash_receipt", label: "入金(単体入金)", defaultPrefix: "RV" },
+  // REQ-030 手順3b: 単体支払(支払を介さない支払)
+  { key: "cash_disbursement", label: "支払(単体支払)", defaultPrefix: "PV" },
   // 追加要望M-1: 商談管理
   { key: "deal", label: "商談", defaultPrefix: "DL" },
   // REQ-011(2): 一時保管の台帳

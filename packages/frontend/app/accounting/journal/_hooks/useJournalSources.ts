@@ -19,6 +19,9 @@ export const JOURNAL_SOURCE_KIND_OPTIONS: {
   // REQ-030 手順3: 単体入金は仮受金で計上し、請求へ紐づけた時に売掛金へ振り替える(どちらも自動で作り、作れなかった時だけここから作る)
   { value: "cash_receipt", label: "仮受(単体入金)" },
   { value: "cash_receipt_link", label: "仮受の振替(単体入金の紐づけ)" },
+  // REQ-030 手順3b: 単体支払(仮払金)と、支払へ紐づけた時の振替(買掛金 / 仮払金)
+  { value: "cash_disbursement", label: "仮払(単体支払)" },
+  { value: "cash_disbursement_link", label: "仮払の振替(単体支払の紐づけ)" },
   { value: "sales_invoice", label: "売上" },
   { value: "purchase_recognition", label: "仕入" },
   { value: "payment_receipt", label: "入金(入金消込)" },

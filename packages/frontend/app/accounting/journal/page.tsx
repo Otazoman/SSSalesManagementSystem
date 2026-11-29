@@ -39,6 +39,8 @@ const EVENT_TYPE_LABEL: Record<string, string> = {
   // REQ-030 手順3
   TEMPORARY_RECEIPT: "仮受",
   TEMPORARY_RECEIPT_CLEARING: "仮受の振替",
+  TEMPORARY_PAYMENT: "仮払",
+  TEMPORARY_PAYMENT_CLEARING: "仮払の振替",
 };
 
 export default function JournalPostingEventsPage() {

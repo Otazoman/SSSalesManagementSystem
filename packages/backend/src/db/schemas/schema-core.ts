@@ -292,7 +292,7 @@ export const projects = sqliteTable("projects", {
 // 無いため、SALES/ADVANCE_RECEIPTでHEADER_FIRSTを選んでも実質ITEM_MASTER_FIRSTと同じに振る舞う
 export const journalPostingRules = sqliteTable("journal_posting_rules", {
   eventType: text("event_type", {
-    enum: ["PREPAYMENT", "PURCHASE", "ADVANCE_RECEIPT", "SALES", "RECEIPT", "DISBURSEMENT", "TEMPORARY_RECEIPT", "TEMPORARY_RECEIPT_CLEARING"],
+    enum: ["PREPAYMENT", "PURCHASE", "ADVANCE_RECEIPT", "SALES", "RECEIPT", "DISBURSEMENT", "TEMPORARY_RECEIPT", "TEMPORARY_RECEIPT_CLEARING", "TEMPORARY_PAYMENT", "TEMPORARY_PAYMENT_CLEARING"],
   }).primaryKey(),
 
   // 品目に連動する変動科目(仕入高/売上高)の優先順位。PURCHASE/SALESでのみ使う
@@ -328,7 +328,7 @@ export const journalPostingPatterns = sqliteTable(
   "journal_posting_patterns",
   {
     eventType: text("event_type", {
-      enum: ["PREPAYMENT", "PURCHASE", "ADVANCE_RECEIPT", "SALES", "RECEIPT", "DISBURSEMENT", "TEMPORARY_RECEIPT", "TEMPORARY_RECEIPT_CLEARING"],
+      enum: ["PREPAYMENT", "PURCHASE", "ADVANCE_RECEIPT", "SALES", "RECEIPT", "DISBURSEMENT", "TEMPORARY_RECEIPT", "TEMPORARY_RECEIPT_CLEARING", "TEMPORARY_PAYMENT", "TEMPORARY_PAYMENT_CLEARING"],
     }).notNull(),
     // 売上: SALE/RETURN/DISCOUNT/CORRECTION、仕入: PURCHASE/RETURN/DISCOUNT/CORRECTION、それ以外: DEFAULT
     documentType: text("document_type").notNull(),

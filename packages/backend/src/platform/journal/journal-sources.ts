@@ -23,6 +23,9 @@ export const JOURNAL_SOURCE_KINDS = [
   "cash_receipt",
   // REQ-030 手順3: 単体入金を請求へ紐づけた時の振替(仮受金 / 売掛金)。紐づけた時に自動で起こし、起こせなかった時だけここから作る
   "cash_receipt_link",
+  // REQ-030 手順3b: 単体支払(仮払金 / 現金預金)と、支払へ紐づけた時の振替(買掛金 / 仮払金)
+  "cash_disbursement",
+  "cash_disbursement_link",
 ] as const;
 export type JournalSourceKind = (typeof JOURNAL_SOURCE_KINDS)[number];
 
@@ -39,7 +42,9 @@ export const JOURNAL_SOURCE_DEFINITIONS: Record<
       | "RECEIPT"
       | "DISBURSEMENT"
       | "TEMPORARY_RECEIPT"
-      | "TEMPORARY_RECEIPT_CLEARING";
+      | "TEMPORARY_RECEIPT_CLEARING"
+      | "TEMPORARY_PAYMENT"
+      | "TEMPORARY_PAYMENT_CLEARING";
     label: string;
   }
 > = {
@@ -55,6 +60,12 @@ export const JOURNAL_SOURCE_DEFINITIONS: Record<
     sourceType: "cash_receipt_link",
     eventType: "TEMPORARY_RECEIPT_CLEARING",
     label: "仮受の振替(単体入金の紐づけ)",
+  },
+  cash_disbursement: { sourceType: "cash_disbursement", eventType: "TEMPORARY_PAYMENT", label: "仮払(単体支払)" },
+  cash_disbursement_link: {
+    sourceType: "cash_disbursement_link",
+    eventType: "TEMPORARY_PAYMENT_CLEARING",
+    label: "仮払の振替(単体支払の紐づけ)",
   },
 };
 
@@ -347,6 +358,8 @@ export async function listUnpostedJournalSources(
           sql`${schema.paymentDisbursements.amount} > 0`,
           // REQ-018: 承認済みの支払だけ
           eq(schema.paymentDisbursements.approvalStatus, "APPROVED"),
+          // REQ-030 手順3b: 単体支払の紐づけで作った支払消込は、現金を単体支払の時点で仮払金にしているため除外する
+          isNull(schema.paymentDisbursements.cashDisbursementId),
           query.partnerId ? eq(schema.paymentHeaders.partnerId, query.partnerId) : undefined,
           notYetPosted(kind, schema.paymentDisbursements.id),
           ...dateRange(schema.paymentDisbursements.paidDate, query),
@@ -407,6 +420,80 @@ export async function listUnpostedJournalSources(
     }));
   }
 
+  if (kind === "cash_disbursement_link") {
+    // REQ-030 手順3b: 単体支払の紐づけで作った支払消込(承認済み)のうち、振替の仕訳がまだのもの
+    const rows = await mainDb
+      .select({
+        id: schema.paymentDisbursements.id,
+        date: schema.paymentDisbursements.reconciledAt,
+        amount: schema.paymentDisbursements.amount,
+        cashDisbursementId: schema.paymentDisbursements.cashDisbursementId,
+        paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        partnerId: schema.paymentHeaders.partnerId,
+        partnerName: schema.partners.name,
+      })
+      .from(schema.paymentDisbursements)
+      .innerJoin(schema.paymentHeaders, eq(schema.paymentHeaders.id, schema.paymentDisbursements.paymentHeaderId))
+      .innerJoin(schema.partners, eq(schema.partners.id, schema.paymentHeaders.partnerId))
+      .where(
+        and(
+          isNotNull(schema.paymentDisbursements.cashDisbursementId),
+          sql`${schema.paymentDisbursements.amount} > 0`,
+          eq(schema.paymentDisbursements.approvalStatus, "APPROVED"),
+          query.partnerId ? eq(schema.paymentHeaders.partnerId, query.partnerId) : undefined,
+          notYetPosted(kind, schema.paymentDisbursements.id),
+          ...dateRange(schema.paymentDisbursements.reconciledAt, query),
+        ),
+      )
+      .orderBy(asc(schema.paymentDisbursements.reconciledAt), asc(schema.paymentDisbursements.id))
+      .limit(limit);
+    return rows.map((r) => ({
+      kind,
+      sourceRefId: r.id,
+      eventType: def.eventType,
+      date: r.date,
+      partnerId: r.partnerId,
+      partnerName: r.partnerName,
+      amount: r.amount,
+      description: cashDisbursementLinkDescription(r.partnerName, r.cashDisbursementId, r.paymentHeaderId),
+    }));
+  }
+
+  if (kind === "cash_disbursement") {
+    // REQ-030 手順3b: 単体支払は、紐づけの有無にかかわらず支払の時点で仮払金として仕訳する
+    const rows = await mainDb
+      .select({
+        id: schema.cashDisbursements.id,
+        date: schema.cashDisbursements.disbursementDate,
+        amount: schema.cashDisbursements.amount,
+        partnerId: schema.cashDisbursements.partnerId,
+        partnerName: schema.partners.name,
+      })
+      .from(schema.cashDisbursements)
+      .innerJoin(schema.partners, eq(schema.partners.id, schema.cashDisbursements.partnerId))
+      .where(
+        and(
+          sql`${schema.cashDisbursements.amount} > 0`,
+          eq(schema.cashDisbursements.approvalStatus, "APPROVED"),
+          query.partnerId ? eq(schema.cashDisbursements.partnerId, query.partnerId) : undefined,
+          notYetPosted(kind, schema.cashDisbursements.id),
+          ...dateRange(schema.cashDisbursements.disbursementDate, query),
+        ),
+      )
+      .orderBy(asc(schema.cashDisbursements.disbursementDate), asc(schema.cashDisbursements.id))
+      .limit(limit);
+    return rows.map((r) => ({
+      kind,
+      sourceRefId: r.id,
+      eventType: def.eventType,
+      date: r.date,
+      partnerId: r.partnerId,
+      partnerName: r.partnerName,
+      amount: r.amount,
+      description: `仮払 ${r.partnerName} 単体支払[${r.id}]`,
+    }));
+  }
+
   // cash_receipt: 単体入金は、紐づけの有無にかかわらず入金の時点で仮受金として仕訳する(REQ-030 手順3。以前は前受金)
   const rows = await mainDb
     .select({
@@ -444,6 +531,10 @@ export async function listUnpostedJournalSources(
 
 function cashReceiptLinkDescription(partnerName: string, cashReceiptId: string | null, billingHeaderId: string) {
   return `仮受の振替 ${partnerName} 単体入金[${cashReceiptId ?? ""}] → 請求[${billingHeaderId}]`;
+}
+
+function cashDisbursementLinkDescription(partnerName: string, cashDisbursementId: string | null, paymentHeaderId: string) {
+  return `仮払の振替 ${partnerName} 単体支払[${cashDisbursementId ?? ""}] → 支払[${paymentHeaderId}]`;
 }
 
 export type PostJournalSourceResult =
@@ -604,6 +695,7 @@ async function findSourceForPosting(
         amount: schema.paymentDisbursements.amount,
         paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
         approvalStatus: schema.paymentDisbursements.approvalStatus,
+        cashDisbursementId: schema.paymentDisbursements.cashDisbursementId,
         partnerName: schema.partners.name,
       })
       .from(schema.paymentDisbursements)
@@ -617,6 +709,57 @@ async function findSourceForPosting(
       date: r.date,
       amount: r.amount,
       description: `支払 ${r.partnerName} 支払[${r.paymentHeaderId}]`,
+      excludedReason: r.cashDisbursementId
+        ? `この支払消込は単体支払[${r.cashDisbursementId}]の紐づけで作られたもので、現金は単体支払の時点で仕訳し、紐づけは「仮払の振替」で仕訳します`
+        : notApprovedReason(r.approvalStatus, "支払"),
+    };
+  }
+
+  if (kind === "cash_disbursement_link") {
+    const rows = await mainDb
+      .select({
+        date: schema.paymentDisbursements.reconciledAt,
+        amount: schema.paymentDisbursements.amount,
+        cashDisbursementId: schema.paymentDisbursements.cashDisbursementId,
+        paymentHeaderId: schema.paymentDisbursements.paymentHeaderId,
+        approvalStatus: schema.paymentDisbursements.approvalStatus,
+        partnerName: schema.partners.name,
+      })
+      .from(schema.paymentDisbursements)
+      .innerJoin(schema.paymentHeaders, eq(schema.paymentHeaders.id, schema.paymentDisbursements.paymentHeaderId))
+      .innerJoin(schema.partners, eq(schema.partners.id, schema.paymentHeaders.partnerId))
+      .where(eq(schema.paymentDisbursements.id, id))
+      .limit(1);
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      date: r.date,
+      amount: r.amount,
+      description: cashDisbursementLinkDescription(r.partnerName, r.cashDisbursementId, r.paymentHeaderId),
+      excludedReason: !r.cashDisbursementId
+        ? "単体支払の紐づけで作った支払消込ではありません"
+        : notApprovedReason(r.approvalStatus, "支払"),
+    };
+  }
+
+  if (kind === "cash_disbursement") {
+    const rows = await mainDb
+      .select({
+        date: schema.cashDisbursements.disbursementDate,
+        amount: schema.cashDisbursements.amount,
+        approvalStatus: schema.cashDisbursements.approvalStatus,
+        partnerName: schema.partners.name,
+      })
+      .from(schema.cashDisbursements)
+      .innerJoin(schema.partners, eq(schema.partners.id, schema.cashDisbursements.partnerId))
+      .where(eq(schema.cashDisbursements.id, id))
+      .limit(1);
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      date: r.date,
+      amount: r.amount,
+      description: `仮払 ${r.partnerName} 単体支払[${id}]`,
       excludedReason: notApprovedReason(r.approvalStatus, "支払"),
     };
   }

@@ -589,6 +589,8 @@ export const paymentDisbursements = sqliteTable("payment_disbursements", {
   reconciledAt: integer("reconciled_at", { mode: "timestamp" }).notNull(),
   // REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
   // 既定は承認済(承認機能が OFF の時・今あるデータはそのまま有効)
+  // REQ-030 手順3b: 単体支払の紐づけで作った支払消込なら、その単体支払(現金は単体支払の時点で仮払金として仕訳するため、「支払」の仕訳の対象にしない)
+  cashDisbursementId: text("cash_disbursement_id").references((): AnySQLiteColumn => cashDisbursements.id),
   approvalStatus: text("approval_status").notNull().default("APPROVED"),
 });
 
@@ -1432,6 +1434,27 @@ export const cashReceipts = sqliteTable("cash_receipts", {
   linkedAt: integer("linked_at", { mode: "timestamp" }),
   // REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
   // 既定は承認済(承認機能が OFF の時・今あるデータはそのまま有効)
+  approvalStatus: text("approval_status").notNull().default("APPROVED"),
+  ...withAuditColumns(),
+});
+
+// REQ-030 手順3b: 単体支払。何の支払か決まっていない支払の記録(単体入金と対)。登録すると「仮払金 / 現金預金」の仕訳を自動で起こし、
+// 支払に紐づけると支払消込(payment_disbursements.cash_disbursement_id 有)を作り、「買掛金 / 仮払金」の振替の仕訳を自動で起こす。
+// status: UNLINKED(未紐づけ) / LINKED(支払に紐づけ済み)。承認は「支払消込の承認」に従う
+export const cashDisbursements = sqliteTable("cash_disbursements", {
+  id: text("id").primaryKey(),
+  partnerId: text("partner_id")
+    .notNull()
+    .references(() => partners.id),
+  disbursementDate: integer("disbursement_date", { mode: "timestamp" }).notNull(),
+  amount: integer("amount").notNull(),
+  // BANK_TRANSFER / CASH / OTHER(payment_disbursements と同じ)
+  method: text("method").notNull().default("BANK_TRANSFER"),
+  memo: text("memo"),
+  status: text("status").notNull().default("UNLINKED"),
+  paymentHeaderId: text("payment_header_id").references(() => paymentHeaders.id),
+  linkedAt: integer("linked_at", { mode: "timestamp" }),
+  // 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。既定は承認済(承認機能が OFF の時)
   approvalStatus: text("approval_status").notNull().default("APPROVED"),
   ...withAuditColumns(),
 });

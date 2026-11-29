@@ -104,7 +104,7 @@ export function useCashReceipts(enabled: boolean) {
     setMessage("");
     try {
       const amount = Number(registerForm.amount);
-      const res = await apiFetch<{ id: string }>("/api/sales-cash-receipts/register", {
+      const res = await apiFetch<{ id: string; message?: string }>("/api/sales-cash-receipts/register", {
         method: "POST",
         json: {
           partnerId: registerForm.partnerId,
@@ -115,7 +115,8 @@ export function useCashReceipts(enabled: boolean) {
         },
         defaultErrorMessage: "入金の登録に失敗しました",
       });
-      setMessage(`入金[${res.id}]を登録しました`);
+      // REQ-030 手順3: 仕訳を作れたかどうかも伝えるため、サーバーの文言を出す
+      setMessage(res.message ? `入金[${res.id}]: ${res.message}` : `入金[${res.id}]を登録しました`);
       setShowRegister(false);
       await load();
     } catch (err) {

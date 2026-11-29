@@ -23,7 +23,9 @@ export type TwoLineEventType =
   | "RECEIPT"
   | "DISBURSEMENT"
   | "TEMPORARY_RECEIPT"
-  | "TEMPORARY_RECEIPT_CLEARING";
+  | "TEMPORARY_RECEIPT_CLEARING"
+  | "TEMPORARY_PAYMENT"
+  | "TEMPORARY_PAYMENT_CLEARING";
 
 type PostingRule = typeof schema.journalPostingRules.$inferSelect;
 

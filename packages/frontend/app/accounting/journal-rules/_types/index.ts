@@ -7,7 +7,10 @@ export type JournalEventType =
   | "DISBURSEMENT"
   // REQ-030 手順3: 単体入金(現金預金 / 仮受金)と、単体入金を請求へ紐づけた時の振替(仮受金 / 売掛金)
   | "TEMPORARY_RECEIPT"
-  | "TEMPORARY_RECEIPT_CLEARING";
+  | "TEMPORARY_RECEIPT_CLEARING"
+  // REQ-030 手順3b: 単体支払(仮払金 / 現金預金)と、単体支払を支払へ紐づけた時の振替(買掛金 / 仮払金)
+  | "TEMPORARY_PAYMENT"
+  | "TEMPORARY_PAYMENT_CLEARING";
 
 export type VariableAccountPriority = "ITEM_MASTER_FIRST" | "HEADER_FIRST";
 

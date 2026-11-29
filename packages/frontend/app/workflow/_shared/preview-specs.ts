@@ -327,6 +327,26 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
     },
   },
 
+  // REQ-030 手順3b: 単体支払(purchase/payment の単体支払タブ)
+  purchase_cash_disbursements: {
+    table: "cashDisbursements",
+    header: {
+      id: { label: "単体支払の番号" },
+      partnerId: { label: "取引先", ref: "partner" },
+      disbursementDate: { label: "支払日", format: "date" },
+      amount: { label: "支払額", format: "currency" },
+      method: { label: "支払方法", options: { BANK_TRANSFER: "銀行振込", CASH: "現金", OTHER: "その他" } },
+      memo: { label: "摘要", format: "multiline" },
+    },
+    hidden: {
+      ...AUDIT_HIDDEN,
+      status: "支払への紐づけの状況(承認の後に紐づける)",
+      paymentHeaderId: "紐づけた支払(承認の後に紐づける)",
+      linkedAt: "紐づけた日時(承認の後に紐づける)",
+      approvalStatus: "承認の状態(申請の状態として別に出す)",
+    },
+  },
+
   // REQ-018: 支払の消込(purchase/payment)
   purchase_payment_disbursements: {
     table: "paymentDisbursements",
@@ -343,6 +363,7 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
     },
     hidden: {
       id: "支払の消込の内部番号",
+      cashDisbursementId: "単体支払の紐づけで作った時の単体支払(REQ-030 手順3b)",
       approvalStatus: "承認の状態(申請の状態として別に出す)",
     },
   },

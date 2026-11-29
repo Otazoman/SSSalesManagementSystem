@@ -54,13 +54,13 @@ async function putRule(eventType: string, body: Record<string, unknown>) {
 }
 
 describe("GET /", () => {
-  it("未設定でも固定8件(PREPAYMENT/PURCHASE/ADVANCE_RECEIPT/SALES/RECEIPT/DISBURSEMENT/TEMPORARY_RECEIPT/TEMPORARY_RECEIPT_CLEARING)を返し、既定でenabled=falseになる", async () => {
+  it("未設定でも固定10件(前払・仕入・前受・売上・入金・支払と、REQ-030 手順3 の仮受・仮受の振替・仮払・仮払の振替)を返し、既定でenabled=falseになる", async () => {
     const ctx = createExecutionContext();
     const res = await journalPostingRulesRouter.request("/", {}, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(200);
     const body = (await res.json()) as any[];
-    expect(body).toHaveLength(8);
+    expect(body).toHaveLength(10);
     expect(body.map((r) => r.eventType).sort()).toEqual(
       [
         "ADVANCE_RECEIPT",
@@ -72,6 +72,8 @@ describe("GET /", () => {
         // REQ-030 手順3
         "TEMPORARY_RECEIPT",
         "TEMPORARY_RECEIPT_CLEARING",
+        "TEMPORARY_PAYMENT",
+        "TEMPORARY_PAYMENT_CLEARING",
       ].sort(),
     );
     expect(body.every((r) => r.enabled === false)).toBe(true);

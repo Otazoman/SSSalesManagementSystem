@@ -39,6 +39,8 @@ export const APPROVAL_TARGET_SCREENS: Record<string, string | readonly string[]>
   purchase_recognitions: "purchase_receipts",
   purchase_payment: "purchase_payment",
   purchase_payment_disbursements: "purchase_payment",
+  // REQ-030 手順3b: 単体支払は支払管理の画面から使う
+  purchase_cash_disbursements: "purchase_payment",
   // BUG-111: 一時保管は在庫・棚卸管理の権限で判定する
   inventory_temporary_holdings: "inventory_audit",
   // 出庫・入庫、出荷指示・入荷指示(出荷・入荷のどちらの画面からも申請する)

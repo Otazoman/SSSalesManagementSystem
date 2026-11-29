@@ -13,6 +13,8 @@ export const RECONCILIATION_TARGET_TYPES = {
   paymentReceipt: "sales_payment_receipts",
   cashReceipt: "sales_cash_receipts",
   paymentDisbursement: "purchase_payment_disbursements",
+  // REQ-030 手順3b: 単体支払(承認は「支払消込の承認」)
+  cashDisbursement: "purchase_cash_disbursements",
 } as const;
 
 export { RECONCILIATION_COUNTED_STATUSES } from "./reconciliation-statuses";

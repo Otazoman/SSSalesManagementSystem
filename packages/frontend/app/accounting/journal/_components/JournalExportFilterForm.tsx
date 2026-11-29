@@ -28,6 +28,8 @@ const EVENT_TYPE_OPTIONS = [
   { value: "DISBURSEMENT", label: "支払" },
   { value: "TEMPORARY_RECEIPT", label: "仮受" },
   { value: "TEMPORARY_RECEIPT_CLEARING", label: "仮受の振替" },
+  { value: "TEMPORARY_PAYMENT", label: "仮払" },
+  { value: "TEMPORARY_PAYMENT_CLEARING", label: "仮払の振替" },
 ];
 
 export function JournalExportFilterForm({

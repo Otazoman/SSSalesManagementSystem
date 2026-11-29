@@ -53,6 +53,9 @@ export const POSTING_PATTERN_SLOTS: PostingPatternSlot[] = [
   // REQ-030 手順3: 仮受金(単体入金)。役割別の科目(V-5より前の設定方法)は無いため、組の借方・貸方を仕訳ルールの画面で設定する
   { eventType: "TEMPORARY_RECEIPT", documentType: "DEFAULT", lineKind: "BODY", itemSide: null },
   { eventType: "TEMPORARY_RECEIPT_CLEARING", documentType: "DEFAULT", lineKind: "BODY", itemSide: null },
+  // REQ-030 手順3b: 仮払金(単体支払)
+  { eventType: "TEMPORARY_PAYMENT", documentType: "DEFAULT", lineKind: "BODY", itemSide: null },
+  { eventType: "TEMPORARY_PAYMENT_CLEARING", documentType: "DEFAULT", lineKind: "BODY", itemSide: null },
   ...ITEM_LINKED_SLOTS("SALES", "SALE"),
   ...ITEM_LINKED_SLOTS("PURCHASE", "PURCHASE"),
 ];
@@ -99,6 +102,10 @@ export function derivePatternFromRule(slot: PostingPatternSlot, rule: PostingRul
       return pattern(slot, code("cashAccountCode"), null);
     case "TEMPORARY_RECEIPT_CLEARING": // 仮受金 / 売掛金(借方は組で設定する)
       return pattern(slot, null, code("receivableAccountCode"));
+    case "TEMPORARY_PAYMENT": // 仮払金 / 現金預金(借方は組で設定する)
+      return pattern(slot, null, code("cashAccountCode"));
+    case "TEMPORARY_PAYMENT_CLEARING": // 買掛金 / 仮払金(貸方は組で設定する)
+      return pattern(slot, code("payableAccountCode"), null);
   }
 
   const isSales = slot.eventType === "SALES";

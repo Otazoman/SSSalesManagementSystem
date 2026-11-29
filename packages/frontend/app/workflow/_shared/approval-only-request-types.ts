@@ -5,6 +5,8 @@ export const APPROVAL_ONLY_REQUEST_TYPES: Array<{ resource: string; name: string
   { resource: "sales_payment_receipts", name: "入金(請求への入金)", category: "daily_work" },
   { resource: "sales_cash_receipts", name: "入金(単体入金)", category: "daily_work" },
   { resource: "purchase_payment_disbursements", name: "支払の消込", category: "daily_work" },
+  // REQ-030 手順3b: 単体支払(承認フローは「支払管理」のものを使う。分岐条件 documentKind = CASH_DISBURSEMENT)
+  { resource: "purchase_cash_disbursements", name: "支払(単体支払)", category: "daily_work" },
   { resource: "inventory_stock", name: "入出庫・品質区分変更・廃棄・返品", category: "daily_work" },
   { resource: "inventory_instructions", name: "入荷指示・出荷指示", category: "daily_work" },
   { resource: "purchase_recognitions", name: "仕入", category: "daily_work" },
