@@ -47,7 +47,7 @@
 | 25 | `billing_import_sample.csv` | 請求 | 請求済みの売上を束ねる |
 | 26 | `billing_payment_receipts_import_sample.csv` | 請求の入金(消込) | 入金の記録を追加する取込。**同じファイルを2回取り込むとエラー**(既存と同じ入金・CSV内の重複・存在しない請求・不正な日付/金額があれば、1件も登録しない) |
 | 27 | `purchase_requisitions_import_sample.csv` | 購買申請 | 通常・前払 |
-| 28 | `purchase_orders_import_sample.csv` | 発注 | 購買申請経由・直接・前払・下書き。明細の希望納期・回答納期あり(受注・購買申請とのつながりの列は空欄) |
+| 28 | `purchase_orders_import_sample.csv` | 発注 | 購買申請経由・直接・下書き。明細の希望納期・回答納期あり(購買申請経由の発注は購買申請の番号の列あり。受注とのつながりの列は空欄)。取引区分(`transactionType`)の列は無く、すべて「通常」で取り込む。`isPaid` の列は取り込まない(前払済は前払の支払の支払消込で自動で付く) |
 | 29 | `purchase_recognitions_import_sample.csv` | 仕入 | 通常・返品(赤伝)・下書き |
 | 30 | `purchase_payments_import_sample.csv` | 支払 | 仕入を束ねる |
 | 31 | `purchase_payment_disbursements_import_sample.csv` | 支払の消込 | 支払消込の記録を追加する取込。**同じファイルを2回取り込むとエラー**(入金消込と同じ検証) |
