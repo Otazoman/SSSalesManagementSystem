@@ -129,6 +129,8 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
     paymentTerms: header.paymentTerms ?? null,
     isPaid: header.isPaid ?? undefined,
     paidAt: header.paidAt ? new Date(header.paidAt) : undefined,
+    // REQ-030 手順5: 取引区分(申請内容に無ければ変えない)
+    transactionType: header.transactionType ?? undefined,
     totalAmount: totals.totalAmount || 0,
     taxAmount: totals.taxAmount || 0,
     memo: header.memo ?? null,

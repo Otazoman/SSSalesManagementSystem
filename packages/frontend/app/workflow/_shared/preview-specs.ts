@@ -144,6 +144,8 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
       deliveryPlace: { label: "納品場所" },
       deliveryDestinationId: { label: "納品先(登録済みの納品先)" },
       paymentTerms: { label: "支払条件" },
+      // REQ-030 手順5
+      transactionType: { label: "取引区分", options: { NORMAL: "通常", ADVANCE: "前受" } },
       isPrepaid: { label: "前受(入金済みで受注)", format: "boolean" },
       terms: { label: "取引条件", format: "multiline" },
       totalAmount: { label: "合計金額(税込)", format: "currency" },
@@ -509,6 +511,8 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
       isDirectShipment: { label: "直送", format: "boolean" },
       directSalesOrderId: { label: "直送する受注番号" },
       paymentTerms: { label: "支払条件" },
+      // REQ-030 手順5
+      transactionType: { label: "取引区分", options: { NORMAL: "通常", ADVANCE: "前払" } },
       totalAmount: { label: "合計金額(税込)", format: "currency" },
       taxAmount: { label: "消費税額", format: "currency" },
       memo: { label: "備考", format: "multiline" },

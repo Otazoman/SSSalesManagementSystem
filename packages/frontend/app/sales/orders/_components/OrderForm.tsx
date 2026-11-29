@@ -19,6 +19,7 @@ import { OrderStatusAndActions } from "./OrderStatusAndActions";
 import { OrderShipmentProgress } from "./OrderShipmentProgress";
 import { OrderMailModal } from "./OrderMailModal";
 import type { ApplicantDepartmentOption } from "../../../types";
+import { AdvanceTransactionField } from "../../../_shared/ui/AdvanceTransactionField";
 
 interface OrderFormProps {
   editingId: string | null;
@@ -135,6 +136,8 @@ export function OrderForm({
     setIsPrepaid,
     prepaidAt,
     setPrepaidAt,
+    transactionType,
+    setTransactionType,
     items,
     attachments,
     recipientEmail,
@@ -283,31 +286,18 @@ export function OrderForm({
             onExternalUrlChange={handleAttachmentExternalUrlChange}
           />
 
-          <div className="flex items-center gap-2 bg-amber-50/60 border border-amber-200 rounded-lg px-3 py-2">
-            <input
-              id="so-is-prepaid"
-              type="checkbox"
-              checked={isPrepaid}
-              onChange={(e) => setIsPrepaid(e.target.checked)}
-              disabled={isLocked}
-              className="cursor-pointer"
-            />
-            <label
-              htmlFor="so-is-prepaid"
-              className="text-xs font-bold text-slate-700 cursor-pointer"
-            >
-              前受: 入金完了済み
-            </label>
-            {isPrepaid && (
-              <input
-                type="date"
-                className="border border-slate-300 rounded px-2 py-1 text-base sm:text-xs bg-white text-slate-900 w-40"
-                value={prepaidAt}
-                onChange={(e) => setPrepaidAt(e.target.value)}
-                disabled={isLocked}
-              />
-            )}
-          </div>
+          <AdvanceTransactionField
+            idPrefix="so"
+            advanceLabel="前受"
+            markLabel="前受: 入金完了済み"
+            transactionType={transactionType}
+            onTransactionTypeChange={setTransactionType}
+            marked={isPrepaid}
+            onMarkedChange={setIsPrepaid}
+            markedAt={prepaidAt}
+            onMarkedAtChange={setPrepaidAt}
+            disabled={isLocked}
+          />
         </fieldset>
 
         <OrderStatusAndActions

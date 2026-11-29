@@ -785,6 +785,8 @@ export class SalesOrderRepository {
           terms: data.terms,
           salesPersonEmployeeNumber: data.salesPersonEmployeeNumber,
           inputPersonEmployeeNumber: data.inputPersonEmployeeNumber,
+          // REQ-030 手順5: CSV に取引区分の列が無い時は今のまま
+          ...(data.transactionType ? { transactionType: data.transactionType } : {}),
           updatedBy: data.updatedBy,
           updatedAt: data.updatedAt,
         },

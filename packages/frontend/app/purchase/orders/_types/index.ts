@@ -80,6 +80,8 @@ export interface PurchaseOrderRecord {
   // Item9設計確定: 前払の最小対応(支払完了を先に記録するためのマーカーのみ)
   isPaid?: boolean;
   paidAt?: string | null;
+  // REQ-030 手順5: 取引区分(通常/前払)。前払の印は前払の発注にだけ付けられる
+  transactionType?: "NORMAL" | "ADVANCE";
   createdAt?: string;
   updatedAt?: string;
   items?: PurchaseOrderItemRecord[];
@@ -155,6 +157,8 @@ export interface SourceRequisitionSummary {
   totalAmount: number;
   partnerId?: string | null;
   projectId?: string | null;
+  // REQ-030 手順5: 前払申請(PREPAYMENT)から作る発注は取引区分を前払にする
+  requestType?: string;
 }
 
 export interface SourceRequisitionItem {
@@ -187,4 +191,6 @@ export interface PurchaseOrderPrefillData {
   deliveryPlace?: string | null;
   // REQ-009: 納品場所の所在地(deliveryPlace は納品場所名)
   deliveryPlaceAddress?: string | null;
+  // REQ-030 手順5: 取引区分(前払申請から作る時は前払)
+  transactionType?: "NORMAL" | "ADVANCE";
 }

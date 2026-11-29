@@ -180,6 +180,7 @@ describe("前受(isPrepaid/prepaidAt)の最小対応", () => {
       title: "前受確認",
       totalAmount: 50000,
       items: [],
+      transactionType: "ADVANCE",
       isPrepaid: true,
       prepaidAt: "2026-01-05",
     });
@@ -213,6 +214,7 @@ describe("前受(isPrepaid/prepaidAt)の最小対応", () => {
       title: "前受更新",
       totalAmount: 10000,
       items: [],
+      transactionType: "ADVANCE",
       isPrepaid: true,
       prepaidAt: "2026-01-10",
     });
@@ -288,6 +290,7 @@ describe("前受(isPrepaid)の自動仕訳連携", () => {
       orderDate: "2026-01-01",
       totalAmount: 30000,
       items: [],
+      transactionType: "ADVANCE",
       isPrepaid: true,
       prepaidAt: "2026-01-10",
     });
@@ -339,6 +342,7 @@ describe("前受(isPrepaid)の自動仕訳連携", () => {
       orderDate: "2026-01-01",
       totalAmount: 15000,
       items: [],
+      transactionType: "ADVANCE",
       isPrepaid: true,
     });
 
@@ -347,6 +351,7 @@ describe("前受(isPrepaid)の自動仕訳連携", () => {
       orderDate: "2026-01-01",
       totalAmount: 15000,
       items: [],
+      transactionType: "ADVANCE",
       isPrepaid: true,
     });
 
@@ -369,6 +374,7 @@ describe("前受(isPrepaid)の自動仕訳連携", () => {
       orderDate: "2026-01-01",
       totalAmount: 15000,
       items: [],
+      transactionType: "ADVANCE",
       isPrepaid: true,
     });
     expect(res.status).toBe(200);

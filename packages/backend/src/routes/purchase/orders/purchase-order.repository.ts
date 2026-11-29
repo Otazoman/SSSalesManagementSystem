@@ -548,6 +548,8 @@ export class PurchaseOrderRepository {
           inputPersonEmployeeNumber: data.inputPersonEmployeeNumber,
           isPaid: data.isPaid,
           paidAt: data.paidAt,
+          // REQ-030 手順5: CSV に取引区分の列が無い時は今のまま
+          ...(data.transactionType ? { transactionType: data.transactionType } : {}),
           updatedBy: data.updatedBy,
           updatedAt: data.updatedAt,
         },

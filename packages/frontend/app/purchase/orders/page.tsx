@@ -119,6 +119,8 @@ export default function PurchaseOrdersPage() {
     setIsPaid,
     paidAt,
     setPaidAt,
+    transactionType,
+    setTransactionType,
     attachments,
     handleAddAttachmentRow,
     handleRemoveAttachmentRow,
@@ -508,6 +510,8 @@ export default function PurchaseOrdersPage() {
             setIsPaid={setIsPaid}
             paidAt={paidAt}
             setPaidAt={setPaidAt}
+            transactionType={transactionType}
+            setTransactionType={setTransactionType}
             userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}

@@ -785,6 +785,13 @@
       "when": 1795928735971,
       "tag": "0111_disbursement_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "6",
+      "when": 1795930223698,
+      "tag": "0112_transaction_type",
+      "breakpoints": true
     }
   ]
 }

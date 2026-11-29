@@ -169,6 +169,8 @@ export const PurchaseOrderPayloadSchema = v.looseObject({
   // 前払の最小対応(Item9追加設計確定)
   isPaid: v.optional(v.boolean()),
   paidAt: optionalString,
+  // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前払)。省略時は、新規なら購買申請の購買区分が前払なら前払・それ以外は通常、更新なら今のまま
+  transactionType: v.optional(v.picklist(["NORMAL", "ADVANCE"], "取引区分は 通常 か 前払 です")),
   historyComment: optionalString,
   // 新規要望(2026-10-18): 回答納期を紐づく受注明細の納期へ反映するか(保存時の一時指定、DBには保存しない)
   deliveryDateReflection: v.optional(v.nullable(DeliveryDateReflectionSchema)),

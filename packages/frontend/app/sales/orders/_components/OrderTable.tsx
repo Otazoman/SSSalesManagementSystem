@@ -261,6 +261,11 @@ export function OrderTable({
                     </td>
                     <td className="px-3 py-3 font-mono font-bold text-indigo-600 whitespace-nowrap">
                       {order.id}
+                      {order.transactionType === "ADVANCE" && (
+                        <span className="ml-1.5 font-sans text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                          前受
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3 font-semibold font-mono text-slate-600 min-w-[8rem]">
                       {partners.find((p) => p.id === order.partnerId)?.name ||

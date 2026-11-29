@@ -147,6 +147,8 @@ export const SalesOrderPayloadSchema = v.looseObject({
   // Item9: 前受の最小対応(発注のisPaid/paidAtと対称の設計、支払完了/入金完了を先に記録するためのマーカーのみ)
   isPrepaid: v.optional(v.boolean()),
   prepaidAt: optionalString,
+  // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前受)。省略時は新規なら通常、更新なら今のまま
+  transactionType: v.optional(v.picklist(["NORMAL", "ADVANCE"], "取引区分は 通常 か 前受 です")),
   updatedBy: optionalString,
   historyComment: optionalString,
   items: v.optional(v.array(SalesOrderItemSchema)),

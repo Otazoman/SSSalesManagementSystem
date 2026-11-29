@@ -203,6 +203,7 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 55000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
       paidAt: now.toISOString(),
     });
@@ -256,6 +257,7 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 20000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
     });
 
@@ -265,6 +267,7 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 20000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
     });
 
@@ -298,6 +301,7 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 20000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
     });
     expect(res.status).toBe(200);
@@ -323,6 +327,7 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 20000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
     });
     expect(res.status).toBe(200);

@@ -23,6 +23,7 @@ import {
   DeliveryDateReflection,
 } from "../_types";
 import { selectablePartners } from "../../../_shared/partner-options";
+import { AdvanceTransactionField } from "../../../_shared/ui/AdvanceTransactionField";
 
 interface PurchaseOrderFormProps {
   editingId: string | null;
@@ -88,6 +89,8 @@ interface PurchaseOrderFormProps {
   setIsPaid: (v: boolean) => void;
   paidAt: string;
   setPaidAt: (v: string) => void;
+  transactionType: "NORMAL" | "ADVANCE";
+  setTransactionType: (v: "NORMAL" | "ADVANCE") => void;
   userMaster: UserOption[];
   units: UnitLookup[];
   taxCategories: TaxCategoryLookup[];
@@ -193,6 +196,8 @@ export function PurchaseOrderForm({
   setIsPaid,
   paidAt,
   setPaidAt,
+  transactionType,
+  setTransactionType,
   userMaster,
   units,
   taxCategories,
@@ -524,31 +529,18 @@ export function PurchaseOrderForm({
           </div>
         </details>
 
-        <div className="flex items-center gap-2 bg-amber-50/60 border border-amber-200 rounded-lg px-3 py-2">
-          <input
-            id="po-is-paid"
-            type="checkbox"
-            checked={isPaid}
-            onChange={(e) => setIsPaid(e.target.checked)}
-            disabled={isLocked}
-            className="cursor-pointer"
-          />
-          <label
-            htmlFor="po-is-paid"
-            className="text-xs font-bold text-slate-700 cursor-pointer"
-          >
-            前払: 支払完了済み
-          </label>
-          {isPaid && (
-            <input
-              type="date"
-              className={`${formFieldInputClass} w-40`}
-              value={paidAt}
-              onChange={(e) => setPaidAt(e.target.value)}
-              disabled={isLocked}
-            />
-          )}
-        </div>
+        <AdvanceTransactionField
+          idPrefix="po"
+          advanceLabel="前払"
+          markLabel="前払: 支払完了済み"
+          transactionType={transactionType}
+          onTransactionTypeChange={setTransactionType}
+          marked={isPaid}
+          onMarkedChange={setIsPaid}
+          markedAt={paidAt}
+          onMarkedAtChange={setPaidAt}
+          disabled={isLocked}
+        />
 
         <FormField label="社内備考・メモ">
           <textarea

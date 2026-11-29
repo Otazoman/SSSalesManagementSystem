@@ -1,4 +1,5 @@
 import { BadRequestError } from "../../../platform/http/http-error";
+import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
 import { Context } from "hono";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
@@ -52,6 +53,8 @@ export class PurchaseOrderCsvService {
       "purchasePersonEmployeeNumber",
       "inputPersonEmployeeNumber",
       "isPaid",
+      // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前払)
+      "transactionType",
       // 明細ID。仕入のCSV(sourceOrderItemId)から発注明細を指すために使う。取り込み直しても同じIDになる
       "lineId",
       "itemId",
@@ -98,6 +101,7 @@ export class PurchaseOrderCsvService {
         csvField(`${o.purchasePersonEmployeeNumber || ""}`),
         csvField(`${o.inputPersonEmployeeNumber || ""}`),
         o.isPaid ? "TRUE" : "FALSE",
+        csvField(o.transactionType),
         csvField(item?.id),
         csvField(`${item?.itemId || ""}`),
         csvField(item?.itemName),
@@ -161,6 +165,8 @@ export class PurchaseOrderCsvService {
     ]);
     const idxInputPerson = getIdx(["inputpersonemployeenumber", "input_person_employee_number"]);
     const idxIsPaid = getIdx(["ispaid", "is_paid"]);
+    // REQ-030 手順5: 取引区分の列は任意(列が無ければ、新規は通常・既存は今のまま)
+    const idxTransactionType = getIdx(["transactiontype", "transaction_type"]);
     const idxLineId = getIdx(["lineid", "line_id"]);
     const idxItemId = getIdx(["itemid", "item_id"]);
     const idxItemName = getIdx(["itemname", "item_name"]);
@@ -275,6 +281,7 @@ export class PurchaseOrderCsvService {
           purchasePersonEmployeeNumber: getCellVal(idxPurchasePerson) || opId,
           inputPersonEmployeeNumber: getCellVal(idxInputPerson) || opId,
           isPaid: rawIsPaid ? rawIsPaid.toUpperCase() === "TRUE" : false,
+          transactionType: parseCsvTransactionType(getCellVal(idxTransactionType), id),
           paidAt: null,
           createdBy: opId,
           createdAt: new Date(),

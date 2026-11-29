@@ -155,6 +155,8 @@ const headerData = {
     ...(header.projectId !== undefined ? { projectId: header.projectId || null } : {}),
     isPrepaid: header.isPrepaid ?? undefined,
     prepaidAt: header.prepaidAt ? new Date(header.prepaidAt) : undefined,
+    // REQ-030 手順5: 取引区分(申請内容に無ければ変えない)
+    transactionType: header.transactionType ?? undefined,
     updatedBy: approverEmployeeNumber,
     updatedAt: now,
   };

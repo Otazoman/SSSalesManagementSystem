@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
@@ -43,6 +44,8 @@ export class SalesOrderCsvService {
       "terms",
       "updatedBy",
       "inputPersonEmployeeNumber",
+      // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前受)
+      "transactionType",
       // 明細ID。売上のCSV(sourceOrderItemId)から受注明細を指すために使う。取り込み直しても同じIDになる
       "lineId",
       "itemId",
@@ -82,6 +85,7 @@ export class SalesOrderCsvService {
         csvField(o.terms),
         csvField(employeeNoVal),
         csvField(inputPersonVal),
+        csvField(o.transactionType),
         csvField(item?.id),
         csvField(`${itemIdVal}`),
         csvField(item?.itemName),
@@ -130,6 +134,8 @@ export class SalesOrderCsvService {
     const idxTerms = getIdx(["terms"]);
     const idxUpdatedBy = getIdx(["updatedby", "updated_by"]);
     const idxInputPerson = getIdx(["inputpersonemployeenumber", "input_person_employee_number"]);
+    // REQ-030 手順5: 取引区分の列は任意(列が無ければ、新規は通常・既存は今のまま)
+    const idxTransactionType = getIdx(["transactiontype", "transaction_type"]);
     const idxLineId = getIdx(["lineid", "line_id"]);
     const idxItemId = getIdx(["itemid", "item_id"]);
     const idxItemName = getIdx(["itemname", "item_name"]);
@@ -235,6 +241,7 @@ export class SalesOrderCsvService {
           taxAmount: rawTax ? Number(rawTax) : 0,
           memo: getCellVal(idxMemo),
           terms: getCellVal(idxTerms),
+          transactionType: parseCsvTransactionType(getCellVal(idxTransactionType), id),
           salesPersonEmployeeNumber,
           inputPersonEmployeeNumber,
           createdBy: opId,

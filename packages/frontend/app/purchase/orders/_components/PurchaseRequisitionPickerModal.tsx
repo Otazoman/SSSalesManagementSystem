@@ -174,6 +174,7 @@ export function PurchaseRequisitionPickerModal({
       directSalesOrderId,
       deliveryPlace,
       deliveryPlaceAddress,
+      transactionType: selectedRequisition.requestType === "PREPAYMENT" ? "ADVANCE" : "NORMAL",
     });
     onClose();
   };

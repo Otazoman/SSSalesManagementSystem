@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { assertAdvanceMarkAllowed } from "../../../platform/documents/transaction-type";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { PurchaseOrderPayload, UpdateDeliveryDatesInput } from "./purchase-order.schema";
 import {
@@ -172,14 +173,18 @@ export class PurchaseOrderCrudService {
         "参照先の購買申請が承認済みではないため、発注を作成できません",
       );
     }
+    return requisition;
   }
 
   async createOrder(c: Context, formData: FormData, body: PurchaseOrderPayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId);
     const opId = await this.repo.getFallbackOperatorId(c);
 
-    await this.validateRequestReference(c, body);
+    const requisition = await this.validateRequestReference(c, body);
     const directShipment = await resolveDirectShipment(c.env.DB, body);
+    // REQ-030 手順5: 購買申請の購買区分が前払なら、発注は前払を引き継ぐ(指定があればそれを使う)
+    const transactionType = body.transactionType ?? (requisition?.requestType === "PREPAYMENT" ? "ADVANCE" : "NORMAL");
+    assertAdvanceMarkAllowed({ transactionType, marked: !!body.isPaid, wasMarked: false, label: "前払" });
 
     let orderId = body.id;
     if (!orderId) {
@@ -228,6 +233,7 @@ export class PurchaseOrderCrudService {
       inputPersonEmployeeNumber: body.inputPersonEmployeeNumber || opId,
       isPaid: body.isPaid || false,
       paidAt: body.paidAt ? new Date(body.paidAt) : null,
+      transactionType,
       createdBy: opId,
       updatedBy: opId,
       createdAt: new Date(),
@@ -315,6 +321,14 @@ export class PurchaseOrderCrudService {
       }
     }
 
+    // REQ-030 手順5: 通常の取引に、新しく前払の印を付けることはできない(以前から付いている印は残す)
+    assertAdvanceMarkAllowed({
+      transactionType: body.transactionType ?? oldSnapshot.transactionType ?? "NORMAL",
+      marked: body.isPaid ?? oldSnapshot.isPaid,
+      wasMarked: oldSnapshot.isPaid,
+      label: "前払",
+    });
+
     const { totalAmount, taxAmount } = await calcAmounts(
       this.repo,
       body.items,
@@ -354,6 +368,7 @@ export class PurchaseOrderCrudService {
         body.inputPersonEmployeeNumber || oldSnapshot.inputPersonEmployeeNumber || opId,
       isPaid: body.isPaid ?? oldSnapshot.isPaid,
       paidAt: body.paidAt ? new Date(body.paidAt) : oldSnapshot.paidAt,
+      transactionType: body.transactionType ?? oldSnapshot.transactionType ?? "NORMAL",
       updatedBy: opId,
       updatedAt: new Date(),
     });

@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { assertAdvanceMarkAllowed } from "../../../platform/documents/transaction-type";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { assertQuoteNotLost } from "../quotes/quote-lost.service";
 import { SalesOrderPayload } from "./sales-order.schema";
@@ -202,6 +203,8 @@ export class SalesOrderCrudService {
   }
 
   async createOrder(c: Context, formData: FormData, body: SalesOrderPayload) {
+    // REQ-030 手順5: 通常の取引には前受の印を付けられない
+    assertAdvanceMarkAllowed({ transactionType: body.transactionType ?? "NORMAL", marked: !!body.isPrepaid, wasMarked: false, label: "前受" });
     await assertPartnerNotSuspended(c.env.DB, body.partnerId);
     // REQ-015: 失注の見積からは受注を作れない
     if (body.sourceQuoteId) {
@@ -275,6 +278,7 @@ export class SalesOrderCrudService {
       projectId: body.projectId || null,
       isPrepaid: body.isPrepaid || false,
       prepaidAt: body.prepaidAt ? new Date(body.prepaidAt) : null,
+      transactionType: body.transactionType ?? "NORMAL",
       createdBy: fallbackId,
       updatedBy: fallbackId,
       createdAt: new Date(),
@@ -373,6 +377,13 @@ export class SalesOrderCrudService {
     // (上のガードはwfEnabled時のみ)。その場合、明細を差し替えても在庫引当が再計算されないまま
     // 放置される不整合があったため、更新後の状態がAPPROVEDになる場合は引当を再実行する
     const resolvedStatus = body.status || oldSnapshot?.status || "DRAFT";
+    // REQ-030 手順5: 通常の取引に、新しく前受の印を付けることはできない(以前から付いている印は残す)
+    assertAdvanceMarkAllowed({
+      transactionType: body.transactionType ?? oldSnapshot?.transactionType ?? "NORMAL",
+      marked: body.isPrepaid ?? oldSnapshot?.isPrepaid ?? false,
+      wasMarked: oldSnapshot?.isPrepaid ?? false,
+      label: "前受",
+    });
 
     // BUG-049: ここから commit() までの DB への書き込み(明細の削除に伴う引当の解放を含む)は記録だけして、1回の batch で書き込む
     const tx = recordWritesForBatch(this.repo);
@@ -401,6 +412,7 @@ export class SalesOrderCrudService {
       projectId: body.projectId ?? oldSnapshot?.projectId ?? null,
       isPrepaid: body.isPrepaid ?? oldSnapshot?.isPrepaid ?? false,
       prepaidAt: body.prepaidAt ? new Date(body.prepaidAt) : oldSnapshot?.prepaidAt || null,
+      transactionType: body.transactionType ?? oldSnapshot?.transactionType ?? "NORMAL",
       updatedBy: fallbackId,
       updatedAt: new Date(),
     });
@@ -721,6 +733,13 @@ export class SalesOrderCrudService {
     if (order.status !== "APPROVED") {
       throw new BadRequestError("確定済みの受注のみ変更申請できます");
     }
+    // REQ-030 手順5: 変更の申請でも、通常の取引に新しく前受の印を付けることはできない
+    assertAdvanceMarkAllowed({
+      transactionType: body.header.transactionType ?? order.transactionType ?? "NORMAL",
+      marked: body.header.isPrepaid ?? order.isPrepaid ?? false,
+      wasMarked: order.isPrepaid ?? false,
+      label: "前受",
+    });
 
     const db = createDb(c.env.DB);
     const activeRequest = await WorkflowTasksRepository.getActiveMasterApprovalRequest(

@@ -153,6 +153,8 @@ export interface OrderRecord {
   // Item9: 前受の最小対応(発注のisPaid/paidAtと対称)
   isPrepaid?: boolean;
   prepaidAt?: string | null;
+  // REQ-030 手順5: 取引区分(通常/前受)。前受の印は前受の受注にだけ付けられる
+  transactionType?: "NORMAL" | "ADVANCE";
 }
 
 export interface PartnerMaster {

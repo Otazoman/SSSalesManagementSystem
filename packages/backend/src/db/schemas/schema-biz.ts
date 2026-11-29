@@ -169,6 +169,8 @@ export const salesOrders = sqliteTable("sales_orders", {
   // 出荷・売上計上を待つ運用のマーカー。仕訳転記(前受金/売上への充当)の起点になる
   prepaidAt: integer("prepaid_at", { mode: "timestamp" }),
   isPrepaid: integer("is_prepaid", { mode: "boolean" }).notNull().default(false),
+  // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前受)。前受の受注は、手順6で前受請求書を出し、手順7で入金消込の完了で前受済みにする
+  transactionType: text("transaction_type").notNull().default("NORMAL"),
   // 追加要望(2026-09-16ユーザー確認済み): 見積からそのまま引き継ぎ、売上計上まで伝播させる
   projectId: text("project_id").references(() => projects.id),
   ...withAuditColumns(),
@@ -749,6 +751,8 @@ export const orders = sqliteTable("orders", {
   // (本格的な支払管理・仕訳連携はItem10/11のスコープ)
   paidAt: integer("paid_at", { mode: "timestamp" }),
   isPaid: integer("is_paid", { mode: "boolean" }).notNull().default(false),
+  // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前払)。購買申請の購買区分が前払なら、発注は前払を引き継ぐ
+  transactionType: text("transaction_type").notNull().default("NORMAL"),
   // Phase5: sales_orders/purchase_requestsと同じ項目整合
   title: text("title"),
   totalAmount: integer("total_amount").notNull().default(0),
