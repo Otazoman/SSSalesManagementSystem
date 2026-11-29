@@ -58,7 +58,7 @@ journalPostingRulesRouter.put(
     const parsedEventType = v.safeParse(JournalEventTypeSchema, c.req.param("eventType"));
     if (!parsedEventType.success) {
       return c.json(
-        { success: false, message: "eventTypeはPREPAYMENT/PURCHASE/ADVANCE_RECEIPT/SALESのいずれかです" },
+        { success: false, message: "eventTypeが正しくありません(仕訳ルールの会計事象のいずれかを指定してください)" },
         400,
       );
     }

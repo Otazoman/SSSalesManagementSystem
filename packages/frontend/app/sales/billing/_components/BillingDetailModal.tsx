@@ -112,11 +112,11 @@ export function BillingDetailModal({
   const handleSubmitReceipt = async () => {
     const amountNumber = Number(amount);
     if (!amountNumber || amountNumber <= 0 || isDraft) return;
-    // BUG-051: 未消込額を超える分は、サーバー側で前受金(入金(単体入金))として登録される
+    // BUG-051: 未消込額を超える分は、サーバー側で仮受金(入金(単体入金))として登録される(REQ-030 手順3。以前は前受金)
     if (
       amountNumber > remaining &&
       !(await confirm(
-        `入金額 ¥${amountNumber.toLocaleString()} は未消込額 ¥${remaining.toLocaleString()} を超えています。\n超えた ¥${(amountNumber - remaining).toLocaleString()} は前受金(入金(単体入金))として登録します。よろしいですか？`,
+        `入金額 ¥${amountNumber.toLocaleString()} は未消込額 ¥${remaining.toLocaleString()} を超えています。\n超えた ¥${(amountNumber - remaining).toLocaleString()} は仮受金(入金(単体入金))として登録します。よろしいですか？`,
       ))
     ) {
       return;

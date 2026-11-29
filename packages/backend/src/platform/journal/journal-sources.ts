@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { and, asc, eq, gte, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { postJournalBatch, type PostJournalBatchInput, type PostJournalBatchResult } from "./post-journal-batch";
 import { buildTwoLineJournalLines, resolveProjectName, type TwoLineEventType } from "./build-journal-lines";
@@ -21,6 +21,8 @@ export const JOURNAL_SOURCE_KINDS = [
   "payment_receipt",
   "payment_disbursement",
   "cash_receipt",
+  // REQ-030 手順3: 単体入金を請求へ紐づけた時の振替(仮受金 / 売掛金)。紐づけた時に自動で起こし、起こせなかった時だけここから作る
+  "cash_receipt_link",
 ] as const;
 export type JournalSourceKind = (typeof JOURNAL_SOURCE_KINDS)[number];
 
@@ -29,7 +31,15 @@ export const JOURNAL_SOURCE_DEFINITIONS: Record<
   JournalSourceKind,
   {
     sourceType: string;
-    eventType: "PREPAYMENT" | "ADVANCE_RECEIPT" | "SALES" | "PURCHASE" | "RECEIPT" | "DISBURSEMENT";
+    eventType:
+      | "PREPAYMENT"
+      | "ADVANCE_RECEIPT"
+      | "SALES"
+      | "PURCHASE"
+      | "RECEIPT"
+      | "DISBURSEMENT"
+      | "TEMPORARY_RECEIPT"
+      | "TEMPORARY_RECEIPT_CLEARING";
     label: string;
   }
 > = {
@@ -39,7 +49,13 @@ export const JOURNAL_SOURCE_DEFINITIONS: Record<
   purchase_recognition: { sourceType: "purchase_recognition", eventType: "PURCHASE", label: "仕入" },
   payment_receipt: { sourceType: "payment_receipt", eventType: "RECEIPT", label: "入金(入金消込)" },
   payment_disbursement: { sourceType: "payment_disbursement", eventType: "DISBURSEMENT", label: "支払(支払消込)" },
-  cash_receipt: { sourceType: "cash_receipt", eventType: "ADVANCE_RECEIPT", label: "前受(単体入金)" },
+  // REQ-030 手順3: 単体入金は仮受金で計上する(以前は前受金。既に前受金で作った仕訳はそのまま)
+  cash_receipt: { sourceType: "cash_receipt", eventType: "TEMPORARY_RECEIPT", label: "仮受(単体入金)" },
+  cash_receipt_link: {
+    sourceType: "cash_receipt_link",
+    eventType: "TEMPORARY_RECEIPT_CLEARING",
+    label: "仮受の振替(単体入金の紐づけ)",
+  },
 };
 
 export interface JournalSourceCandidate {
@@ -94,6 +110,10 @@ function dateRange(column: Parameters<typeof gte>[0], query: ListJournalSourcesQ
 // この伝票の仕訳(起票イベント)がまだ無い、という条件
 function notYetPosted(kind: JournalSourceKind, idColumn: Parameters<typeof eq>[0]): SQL {
   const def = JOURNAL_SOURCE_DEFINITIONS[kind];
+  // REQ-030 手順3: 単体入金は、以前の前受金(ADVANCE_RECEIPT)で仕訳済みのものも仕訳済みとして扱う(会計事象を問わない)
+  if (kind === "cash_receipt") {
+    return sql`NOT EXISTS (SELECT 1 FROM ${schema.journalPostingEvents} WHERE ${schema.journalPostingEvents.sourceType} = ${def.sourceType} AND ${schema.journalPostingEvents.sourceRefId} = ${idColumn})`;
+  }
   return sql`NOT EXISTS (SELECT 1 FROM ${schema.journalPostingEvents} WHERE ${schema.journalPostingEvents.sourceType} = ${def.sourceType} AND ${schema.journalPostingEvents.sourceRefId} = ${idColumn} AND ${schema.journalPostingEvents.eventType} = ${def.eventType})`;
 }
 
@@ -110,7 +130,8 @@ export async function isJournalSourcePosted(db: any, kind: JournalSourceKind, so
       and(
         eq(schema.journalPostingEvents.sourceType, def.sourceType),
         eq(schema.journalPostingEvents.sourceRefId, sourceRefId),
-        eq(schema.journalPostingEvents.eventType, def.eventType),
+        // 単体入金は会計事象を問わない(notYetPosted と同じ)
+        kind === "cash_receipt" ? undefined : eq(schema.journalPostingEvents.eventType, def.eventType),
       ),
     )
     .limit(1);
@@ -345,7 +366,48 @@ export async function listUnpostedJournalSources(
     }));
   }
 
-  // cash_receipt: 単体入金は、紐づけの有無にかかわらず入金の時点で前受金として仕訳する
+  if (kind === "cash_receipt_link") {
+    // 単体入金の紐づけで作った入金消込(承認済み)のうち、振替の仕訳がまだのもの。
+    // 以前の前受金(ADVANCE_RECEIPT)で仕訳した単体入金は、売上の仕訳で充当する以前の作りのため対象にしない(二重に計上しない)
+    const rows = await mainDb
+      .select({
+        id: schema.paymentReceipts.id,
+        date: schema.paymentReceipts.reconciledAt,
+        amount: schema.paymentReceipts.amount,
+        cashReceiptId: schema.paymentReceipts.cashReceiptId,
+        billingHeaderId: schema.paymentReceipts.billingHeaderId,
+        partnerId: schema.billingHeaders.partnerId,
+        partnerName: schema.partners.name,
+      })
+      .from(schema.paymentReceipts)
+      .innerJoin(schema.billingHeaders, eq(schema.billingHeaders.id, schema.paymentReceipts.billingHeaderId))
+      .innerJoin(schema.partners, eq(schema.partners.id, schema.billingHeaders.partnerId))
+      .where(
+        and(
+          isNotNull(schema.paymentReceipts.cashReceiptId),
+          sql`${schema.paymentReceipts.amount} > 0`,
+          eq(schema.paymentReceipts.approvalStatus, "APPROVED"),
+          query.partnerId ? eq(schema.billingHeaders.partnerId, query.partnerId) : undefined,
+          notYetPosted(kind, schema.paymentReceipts.id),
+          sql`NOT EXISTS (SELECT 1 FROM ${schema.journalPostingEvents} WHERE ${schema.journalPostingEvents.sourceType} = 'cash_receipt' AND ${schema.journalPostingEvents.sourceRefId} = ${schema.paymentReceipts.cashReceiptId} AND ${schema.journalPostingEvents.eventType} = 'ADVANCE_RECEIPT')`,
+          ...dateRange(schema.paymentReceipts.reconciledAt, query),
+        ),
+      )
+      .orderBy(asc(schema.paymentReceipts.reconciledAt), asc(schema.paymentReceipts.id))
+      .limit(limit);
+    return rows.map((r) => ({
+      kind,
+      sourceRefId: r.id,
+      eventType: def.eventType,
+      date: r.date,
+      partnerId: r.partnerId,
+      partnerName: r.partnerName,
+      amount: r.amount,
+      description: cashReceiptLinkDescription(r.partnerName, r.cashReceiptId, r.billingHeaderId),
+    }));
+  }
+
+  // cash_receipt: 単体入金は、紐づけの有無にかかわらず入金の時点で仮受金として仕訳する(REQ-030 手順3。以前は前受金)
   const rows = await mainDb
     .select({
       id: schema.cashReceipts.id,
@@ -376,8 +438,12 @@ export async function listUnpostedJournalSources(
     partnerId: r.partnerId,
     partnerName: r.partnerName,
     amount: r.amount,
-    description: `前受 ${r.partnerName} 単体入金[${r.id}]`,
+    description: `仮受 ${r.partnerName} 単体入金[${r.id}]`,
   }));
+}
+
+function cashReceiptLinkDescription(partnerName: string, cashReceiptId: string | null, billingHeaderId: string) {
+  return `仮受の振替 ${partnerName} 単体入金[${cashReceiptId ?? ""}] → 請求[${billingHeaderId}]`;
 }
 
 export type PostJournalSourceResult =
@@ -526,7 +592,7 @@ async function findSourceForPosting(
       amount: r.amount,
       description: `入金 ${r.partnerName} 請求[${r.billingHeaderId}]`,
       excludedReason: r.cashReceiptId
-        ? `この入金消込は単体入金[${r.cashReceiptId}]の紐づけで作られたもので、現金は単体入金の時点で前受金として仕訳します`
+        ? `この入金消込は単体入金[${r.cashReceiptId}]の紐づけで作られたもので、現金は単体入金の時点で仕訳し、紐づけは「仮受の振替」で仕訳します`
         : notApprovedReason(r.approvalStatus, "入金"),
     };
   }
@@ -555,6 +621,48 @@ async function findSourceForPosting(
     };
   }
 
+  if (kind === "cash_receipt_link") {
+    const rows = await mainDb
+      .select({
+        date: schema.paymentReceipts.reconciledAt,
+        amount: schema.paymentReceipts.amount,
+        cashReceiptId: schema.paymentReceipts.cashReceiptId,
+        billingHeaderId: schema.paymentReceipts.billingHeaderId,
+        approvalStatus: schema.paymentReceipts.approvalStatus,
+        partnerName: schema.partners.name,
+      })
+      .from(schema.paymentReceipts)
+      .innerJoin(schema.billingHeaders, eq(schema.billingHeaders.id, schema.paymentReceipts.billingHeaderId))
+      .innerJoin(schema.partners, eq(schema.partners.id, schema.billingHeaders.partnerId))
+      .where(eq(schema.paymentReceipts.id, id))
+      .limit(1);
+    const r = rows[0];
+    if (!r) return null;
+    const oldStyle =
+      r.cashReceiptId &&
+      (await mainDb
+        .select({ id: schema.journalPostingEvents.id })
+        .from(schema.journalPostingEvents)
+        .where(
+          and(
+            eq(schema.journalPostingEvents.sourceType, "cash_receipt"),
+            eq(schema.journalPostingEvents.sourceRefId, r.cashReceiptId),
+            eq(schema.journalPostingEvents.eventType, "ADVANCE_RECEIPT"),
+          ),
+        )
+        .limit(1)).length > 0;
+    return {
+      date: r.date,
+      amount: r.amount,
+      description: cashReceiptLinkDescription(r.partnerName, r.cashReceiptId, r.billingHeaderId),
+      excludedReason: !r.cashReceiptId
+        ? "単体入金の紐づけで作った入金消込ではありません"
+        : oldStyle
+          ? "この単体入金は以前の作り(前受金)で仕訳済みのため、振替の仕訳は作りません(売上の仕訳で充当済み、または会計ソフトで整理してください)"
+          : notApprovedReason(r.approvalStatus, "入金"),
+    };
+  }
+
   const rows = await mainDb
     .select({
       date: schema.cashReceipts.receiptDate,
@@ -571,7 +679,7 @@ async function findSourceForPosting(
   return {
     date: r.date,
     amount: r.amount,
-    description: `前受 ${r.partnerName} 単体入金[${id}]`,
+    description: `仮受 ${r.partnerName} 単体入金[${id}]`,
     excludedReason: notApprovedReason(r.approvalStatus, "入金"),
   };
 }

@@ -17,7 +17,13 @@ export type BuildJournalLinesResult =
   | { ok: false; kind: "RULE_UNAVAILABLE" | "ACCOUNT_UNRESOLVED"; reason: string };
 
 // 品目に連動しない、借方1行・貸方1行の仕訳
-export type TwoLineEventType = "PREPAYMENT" | "ADVANCE_RECEIPT" | "RECEIPT" | "DISBURSEMENT";
+export type TwoLineEventType =
+  | "PREPAYMENT"
+  | "ADVANCE_RECEIPT"
+  | "RECEIPT"
+  | "DISBURSEMENT"
+  | "TEMPORARY_RECEIPT"
+  | "TEMPORARY_RECEIPT_CLEARING";
 
 type PostingRule = typeof schema.journalPostingRules.$inferSelect;
 

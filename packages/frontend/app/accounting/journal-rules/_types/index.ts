@@ -4,7 +4,10 @@ export type JournalEventType =
   | "ADVANCE_RECEIPT"
   | "SALES"
   | "RECEIPT"
-  | "DISBURSEMENT";
+  | "DISBURSEMENT"
+  // REQ-030 手順3: 単体入金(現金預金 / 仮受金)と、単体入金を請求へ紐づけた時の振替(仮受金 / 売掛金)
+  | "TEMPORARY_RECEIPT"
+  | "TEMPORARY_RECEIPT_CLEARING";
 
 export type VariableAccountPriority = "ITEM_MASTER_FIRST" | "HEADER_FIRST";
 

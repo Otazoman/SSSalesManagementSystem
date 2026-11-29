@@ -3,7 +3,6 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { JournalSourcesService } from "./journal-sources.service";
 import {
-  listAdvanceCandidatesQuerySchema,
   listJournalSourcesQuerySchema,
   postJournalSourceSchema,
 } from "./journal-sources.schema";
@@ -30,21 +29,6 @@ journalSourcesRouter.get(
   async (c) => {
     const query = v.parse(listJournalSourcesQuerySchema, c.req.query());
     return c.json(await new JournalSourcesService(c).listUnposted(query));
-  },
-);
-
-// 売上の前受金として充当できる単体入金の一覧(前受金として仕訳済みで、未充当残がある入金)
-journalSourcesRouter.get(
-  "/advance-candidates",
-  describeApiRoute({
-    summary: "前受金として充当できる単体入金の一覧",
-    tags: ["journal-sources"],
-    query: listAdvanceCandidatesQuerySchema,
-    responses: { 200: { description: "単体入金と未充当残の配列" }, 400: { description: "入力不備" } },
-  }),
-  async (c) => {
-    const query = v.parse(listAdvanceCandidatesQuerySchema, c.req.query());
-    return c.json(await new JournalSourcesService(c).listAdvanceCandidates(query.partnerId));
   },
 );
 

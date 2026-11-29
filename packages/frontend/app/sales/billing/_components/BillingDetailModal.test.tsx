@@ -103,7 +103,7 @@ describe("BillingDetailModal: BUG-051 未発行の請求・請求額を超える
     expect(screen.getByRole("button", { name: "入金を記録する" })).toBeDisabled();
   });
 
-  it("未消込額を超える入金は、超えた分を前受金として登録することを確認し、キャンセルなら記録しない", async () => {
+  it("未消込額を超える入金は、超えた分を仮受金(REQ-030 手順3。以前は前受金)として登録することを確認し、キャンセルなら記録しない", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     const onRecord = renderWith({ ...DETAIL, status: "ISSUED", reconciledAmount: 1000 });
 
@@ -111,11 +111,11 @@ describe("BillingDetailModal: BUG-051 未発行の請求・請求額を超える
     fireEvent.click(screen.getByRole("button", { name: "入金を記録する" }));
     await flush();
 
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("¥5,000 は前受金"));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("¥5,000 は仮受金"));
     expect(onRecord).not.toHaveBeenCalled();
   });
 
-  it("確認で続けると、入力した金額のまま記録する(超過分の前受金はサーバー側で登録する)", async () => {
+  it("確認で続けると、入力した金額のまま記録する(超過分の仮受金はサーバー側で登録する)", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const onRecord = renderWith({ ...DETAIL, status: "ISSUED" });
 

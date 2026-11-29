@@ -11,6 +11,8 @@ const EVENT_TYPES: JournalEventType[] = [
   "SALES",
   "RECEIPT",
   "DISBURSEMENT",
+  "TEMPORARY_RECEIPT",
+  "TEMPORARY_RECEIPT_CLEARING",
 ];
 
 export function useJournalPostingRules(enabled: boolean = true) {

@@ -14,6 +14,8 @@ import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
+import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
 
 export const RESOURCE_KEY = "sales_cash_receipts";
 
@@ -90,11 +92,18 @@ export class CashReceiptsService {
         approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
       }),
     );
-    return {
-      success: true,
-      id,
-      message: approvalEnabled ? "入金を登録し、承認を申請しました(承認されると請求へ紐づけできます)" : "入金を登録しました",
-    };
+    if (approvalEnabled) {
+      return { success: true, id, message: "入金を登録し、承認を申請しました(承認されると仕訳を作り、請求へ紐づけできます)" };
+    }
+    // REQ-030 手順3: 仮受金(現金預金 / 仮受金)の仕訳を自動で起こす
+    const journal = await autoPostJournal({
+      db: c.env.DB,
+      dbJournal: c.env.DB_JOURNAL,
+      kind: "cash_receipt",
+      sourceRefId: id,
+      performedById: operator,
+    });
+    return { success: true, id, message: `入金を登録しました(${journal.note})`, journalPosted: journal.posted };
   }
 
   // 請求へ紐づけて消込する。①未紐づけの場合のみ紐づけ済みにする(二重紐づけ防止)→②既存の入金消込を実行。
@@ -132,13 +141,21 @@ export class CashReceiptsService {
           reconciliationStatus: result.reconciliationStatus,
         }),
       );
-      return {
-        ...result,
-        message:
-          "approvalPending" in result && result.approvalPending
-            ? "入金を請求へ紐づけ、承認を申請しました(承認されると消込に反映します)"
-            : "入金を請求へ紐づけて消込しました",
-      };
+      if ("approvalPending" in result && result.approvalPending) {
+        return { ...result, message: "入金を請求へ紐づけ、承認を申請しました(承認されると消込に反映し、仕訳を作ります)" };
+      }
+      // REQ-030 手順3: 仮受金の振替(仮受金 / 売掛金)の仕訳を自動で起こす
+      const linked = await billingRepo.findPaymentReceiptByCashReceiptId(id);
+      const journal = linked
+        ? await autoPostJournal({
+            db: c.env.DB,
+            dbJournal: c.env.DB_JOURNAL,
+            kind: "cash_receipt_link",
+            sourceRefId: linked.id,
+            performedById: operator,
+          })
+        : { posted: false, note: "仕訳を作れませんでした" };
+      return { ...result, message: `入金を請求へ紐づけて消込しました(${journal.note})`, journalPosted: journal.posted };
     } catch (err) {
       await this.repo.revertLinked(id, operator);
       throw err;
@@ -194,6 +211,10 @@ export class CashReceiptsService {
     // REQ-018: 承認申請中の入金は、申請を取り下げてから削除する
     if (receipt.approvalStatus === "PENDING") {
       throw new BadRequestError("承認申請中の入金は削除できません(申請を取り下げてから削除してください)");
+    }
+    // REQ-030 手順3: 仕訳を作った入金は削除できない(仕訳を反対仕訳で戻してから)
+    if (await isJournalSourcePosted(createDb(c.env.DB), "cash_receipt", id)) {
+      throw new BadRequestError("この入金は既に仕訳になっているため削除できません。仕訳を反対仕訳で戻してから削除してください");
     }
     await this.repo.delete(id);
     if (receipt.approvalStatus === "REMANDED") {

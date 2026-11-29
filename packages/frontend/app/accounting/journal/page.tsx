@@ -36,6 +36,9 @@ const EVENT_TYPE_LABEL: Record<string, string> = {
   SALES: "売上計上",
   RECEIPT: "入金",
   DISBURSEMENT: "支払",
+  // REQ-030 手順3
+  TEMPORARY_RECEIPT: "仮受",
+  TEMPORARY_RECEIPT_CLEARING: "仮受の振替",
 };
 
 export default function JournalPostingEventsPage() {

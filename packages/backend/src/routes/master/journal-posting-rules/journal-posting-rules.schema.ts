@@ -9,6 +9,9 @@ export const JOURNAL_EVENT_TYPES = [
   "SALES",
   "RECEIPT",
   "DISBURSEMENT",
+  // REQ-030 手順3: 単体入金(現金預金 / 仮受金)と、単体入金を請求へ紐づけた時の振替(仮受金 / 売掛金)
+  "TEMPORARY_RECEIPT",
+  "TEMPORARY_RECEIPT_CLEARING",
 ] as const;
 export type JournalEventType = (typeof JOURNAL_EVENT_TYPES)[number];
 

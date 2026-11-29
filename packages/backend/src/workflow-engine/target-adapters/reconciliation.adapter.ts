@@ -16,6 +16,7 @@ import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallbac
 import { BadRequestError, NotFoundError } from "../../platform/http/http-error";
 import { isJournalSourcePosted } from "../../platform/journal/journal-sources";
 import { RECONCILIATION_COUNTED_STATUSES } from "../reconciliation-statuses";
+import { autoPostJournal } from "../../platform/journal/auto-post-journal";
 import type {
   TargetAdapter,
   ApplyApprovedParams,
@@ -89,7 +90,7 @@ export const paymentReceiptsAdapter: TargetAdapter = {
     if (!receipt) throw new NotFoundError("対象の入金が存在しません");
     return Number(receipt.amount || 0);
   },
-  async applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams) {
+  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
     const receipt = await findPaymentReceipt(db, reqParent.targetId);
     if (!receipt) throw new NotFoundError("対象の入金が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
@@ -97,6 +98,9 @@ export const paymentReceiptsAdapter: TargetAdapter = {
       // REQ-030 手順2: 入金消込の取消の承認
       if (await isJournalSourcePosted(db, "payment_receipt", receipt.id)) {
         throw new BadRequestError("この入金は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+      }
+      if (receipt.cashReceiptId && (await isJournalSourcePosted(db, "cash_receipt_link", receipt.id))) {
+        throw new BadRequestError("この紐づけは既に仕訳(仮受金の振替)になっているため解除できません");
       }
       await db.delete(schema.paymentReceipts).where(eq(schema.paymentReceipts.id, receipt.id));
       if (receipt.cashReceiptId) {
@@ -113,6 +117,16 @@ export const paymentReceiptsAdapter: TargetAdapter = {
       .set({ approvalStatus: "APPROVED" })
       .where(eq(schema.paymentReceipts.id, receipt.id));
     await recalcBilling(db, receipt.billingHeaderId, operator, now);
+    // REQ-030 手順3: 単体入金の紐づけが承認されたら、仮受金の振替(仮受金 / 売掛金)の仕訳を自動で起こす
+    if (c && receipt.cashReceiptId) {
+      await autoPostJournal({
+        db: c.env.DB,
+        dbJournal: c.env.DB_JOURNAL,
+        kind: "cash_receipt_link",
+        sourceRefId: receipt.id,
+        performedById: operator,
+      });
+    }
   },
   async applyRemanded({ db, reqParent, now }: ApplyApprovedParams) {
     const receipt = await findPaymentReceipt(db, reqParent.targetId);
@@ -174,9 +188,20 @@ export const cashReceiptsAdapter: TargetAdapter = {
     if (!receipt) throw new NotFoundError("対象の入金が存在しません");
     return Number(receipt.amount || 0);
   },
-  async applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams) {
+  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
     if (!(await findCashReceipt(db, reqParent.targetId))) throw new NotFoundError("対象の入金が存在しません");
-    await setCashReceiptApproval(db, reqParent.targetId, "APPROVED", now, await resolveEmployeeNumberByUserId(db, userId));
+    const operator = await resolveEmployeeNumberByUserId(db, userId);
+    await setCashReceiptApproval(db, reqParent.targetId, "APPROVED", now, operator);
+    // REQ-030 手順3: 承認された単体入金は、仮受金(現金預金 / 仮受金)の仕訳を自動で起こす(作れなくても承認は取り消さない)
+    if (c) {
+      await autoPostJournal({
+        db: c.env.DB,
+        dbJournal: c.env.DB_JOURNAL,
+        kind: "cash_receipt",
+        sourceRefId: reqParent.targetId,
+        performedById: operator,
+      });
+    }
   },
   async applyRemanded({ db, reqParent, now }: ApplyApprovedParams) {
     if (!(await findCashReceipt(db, reqParent.targetId))) return;

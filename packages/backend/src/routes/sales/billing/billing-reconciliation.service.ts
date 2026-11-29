@@ -12,6 +12,7 @@ import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
+import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 
 // Item8 Phase4: 手動消込(入金記録)を担当する。銀行データCSV自動取込・全銀形式対応は別フェーズのため
 // 対象外(画面からの手入力のみ)
@@ -150,11 +151,21 @@ export class BillingReconciliationService {
       }),
     );
 
+    // REQ-030 手順3: 超えた分で作った単体入金は、仮受金の仕訳を自動で起こす
+    const advanceJournal = advanceCashReceiptId
+      ? await autoPostJournal({
+          db: c.env.DB,
+          dbJournal: c.env.DB_JOURNAL,
+          kind: "cash_receipt",
+          sourceRefId: advanceCashReceiptId,
+          performedById: opId,
+        })
+      : null;
     return {
       success: true,
       message:
         advanceAmount > 0
-          ? `入金消込を記録しました(請求額を超えた ¥${advanceAmount.toLocaleString()} は前受金(入金 ${advanceCashReceiptId})として登録しました)`
+          ? `入金消込を記録しました(請求額を超えた ¥${advanceAmount.toLocaleString()} は仮受金(単体入金 ${advanceCashReceiptId})として登録しました。${advanceJournal?.note ?? ""})`
           : "入金消込を記録しました",
       reconciledAmount,
       reconciliationStatus,
@@ -266,6 +277,10 @@ export class BillingReconciliationService {
 
     if (await isJournalSourcePosted(createDb(c.env.DB), "payment_receipt", receipt.id)) {
       throw new BadRequestError("この入金は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+    }
+    // REQ-030 手順3: 単体入金の紐づけの仕訳(仮受金の振替)を作った後は、紐づけを解除できない
+    if (receipt.cashReceiptId && (await isJournalSourcePosted(createDb(c.env.DB), "cash_receipt_link", receipt.id))) {
+      throw new BadRequestError("この紐づけは既に仕訳(仮受金の振替)になっているため解除できません");
     }
 
     if (await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {

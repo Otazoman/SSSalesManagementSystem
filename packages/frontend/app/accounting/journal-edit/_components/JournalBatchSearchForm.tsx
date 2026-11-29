@@ -30,6 +30,8 @@ const EVENT_TYPE_OPTIONS = [
   { value: "SALES", label: "売上計上" },
   { value: "RECEIPT", label: "入金" },
   { value: "DISBURSEMENT", label: "支払" },
+  { value: "TEMPORARY_RECEIPT", label: "仮受" },
+  { value: "TEMPORARY_RECEIPT_CLEARING", label: "仮受の振替" },
 ];
 
 export function JournalBatchSearchForm({

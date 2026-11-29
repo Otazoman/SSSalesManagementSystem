@@ -26,6 +26,8 @@ const EVENT_TYPE_LABEL: Record<JournalEventType, string> = {
   SALES: "売上計上",
   RECEIPT: "入金",
   DISBURSEMENT: "支払",
+  TEMPORARY_RECEIPT: "仮受(単体入金)",
+  TEMPORARY_RECEIPT_CLEARING: "仮受の振替(単体入金の紐づけ)",
 };
 
 type PostingRule = typeof schema.journalPostingRules.$inferSelect;

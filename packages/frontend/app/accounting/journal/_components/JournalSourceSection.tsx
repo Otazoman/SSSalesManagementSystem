@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
@@ -33,7 +33,6 @@ interface JournalSourceSectionProps {
 
 /**
  * 伝票を選んで仕訳を作る(V-4)。種別を選び、まだ仕訳にしていない伝票を複数選んで作成する。
- * 売上は、前受金として仕訳済みの単体入金を充当できる(売掛金で計上し、充当分を 前受金/売掛金 で振り替える)。
  */
 export function JournalSourceSection({
   enabled,
@@ -41,12 +40,10 @@ export function JournalSourceSection({
   onPosted,
 }: JournalSourceSectionProps) {
   const s = useJournalSources(enabled, onPosted);
-  // 前受金の充当を編集中の売上
-  const [advanceOpenId, setAdvanceOpenId] = useState<string | null>(null);
 
   const allSelected = s.rows.length > 0 && s.selected.size === s.rows.length;
-  // 展開行(前受金の充当・仕訳の確認)で表の全列にまたがるための列数
-  const columnCount = s.kind === "sales_invoice" ? 7 : 6;
+  // 展開行(仕訳の確認)で表の全列にまたがるための列数
+  const columnCount = 6;
 
   return (
     <section className="space-y-3">
@@ -152,26 +149,11 @@ export function JournalSourceSection({
               { key: "partner", label: "取引先" },
               { key: "doc", label: "伝票" },
               { key: "amount", label: "金額", align: "right" },
-              ...(s.kind === "sales_invoice"
-                ? [{ key: "advance", label: "前受金の充当" }]
-                : []),
               { key: "preview", label: "借方・貸方", align: "center" },
             ]}
             data={s.rows}
             emptyMessage="仕訳にしていない伝票はありません。"
             renderRow={(r) => {
-              const draft = s.advanceDrafts[r.sourceRefId] ?? {};
-              const draftTotal = Object.values(draft).reduce(
-                (sum, a) => sum + a,
-                0,
-              );
-              const canApply =
-                s.kind === "sales_invoice" &&
-                r.documentType === "SALE" &&
-                !!r.partnerId;
-              const candidates = r.partnerId
-                ? s.advanceCandidates[r.partnerId]
-                : undefined;
               return (
                 <Fragment key={r.sourceRefId}>
                   <tr className="hover:bg-slate-50 text-xs text-slate-800">
@@ -203,31 +185,6 @@ export function JournalSourceSection({
                     <td className="px-4 py-2 text-right font-bold whitespace-nowrap">
                       {yen(r.amount)}
                     </td>
-                    {s.kind === "sales_invoice" && (
-                      <td className="px-4 py-2 whitespace-nowrap">
-                        {canApply ? (
-                          <button
-                            type="button"
-                            disabled={s.posting}
-                            onClick={() => {
-                              if (advanceOpenId === r.sourceRefId) {
-                                setAdvanceOpenId(null);
-                              } else {
-                                setAdvanceOpenId(r.sourceRefId);
-                                void s.loadAdvanceCandidates(r.partnerId!);
-                              }
-                            }}
-                            className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            {draftTotal > 0
-                              ? `充当 ${yen(draftTotal)}`
-                              : "充当する"}
-                          </button>
-                        ) : (
-                          <span className="text-slate-600">-</span>
-                        )}
-                      </td>
-                    )}
                     <td className="px-4 py-2 text-center whitespace-nowrap">
                       <Button
                         size="sm"
@@ -253,56 +210,6 @@ export function JournalSourceSection({
                               作成される仕訳({r.description})
                             </p>
                             <JournalPairTable pairs={s.previews[r.sourceRefId].pairs ?? []} />
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  )}
-                  {advanceOpenId === r.sourceRefId && (
-                    <tr className="bg-slate-50">
-                      <td colSpan={columnCount} className="px-4 py-3 space-y-2">
-                        <p className="text-xs font-bold text-slate-800">
-                          前受金として仕訳済みの単体入金から、この売上へ充当する金額を入力します
-                          (売上は売掛金で計上し、充当分を「借方 前受金/貸方 売掛金」で振り替えます)
-                        </p>
-                        {!candidates ? (
-                          <p className="text-xs text-slate-600">
-                            読み込み中...
-                          </p>
-                        ) : candidates.length === 0 ? (
-                          <p className="text-xs text-slate-700">
-                            充当できる単体入金がありません。先に「前受(単体入金)」を仕訳にしてください。
-                          </p>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {candidates.map((c) => (
-                              <div
-                                key={c.cashReceiptId}
-                                className="flex flex-wrap items-center gap-3 text-xs text-slate-800"
-                              >
-                                <span className="font-mono">
-                                  {c.cashReceiptId}
-                                </span>
-                                <span>{formatDate(c.receiptDate)}</span>
-                                <span>未充当残 {yen(c.remainingAmount)}</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={c.remainingAmount}
-                                  aria-label={`${c.cashReceiptId}の充当額`}
-                                  className="w-32 text-right border border-slate-300 rounded px-2 py-1 bg-white text-slate-900 font-bold"
-                                  value={draft[c.cashReceiptId] ?? ""}
-                                  placeholder="0"
-                                  onChange={(e) =>
-                                    s.setAdvanceAmount(
-                                      r.sourceRefId,
-                                      c.cashReceiptId,
-                                      Number(e.target.value) || 0,
-                                    )
-                                  }
-                                />
-                              </div>
-                            ))}
                           </div>
                         )}
                       </td>

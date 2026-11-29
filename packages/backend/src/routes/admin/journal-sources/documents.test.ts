@@ -231,88 +231,23 @@ describe("売上(sales_invoice)", () => {
   });
 });
 
-describe("単体入金の前受金の充当", () => {
-  beforeEach(async () => {
-    await mainDb.insert(schema.cashReceipts).values([
-      { id: "CR-1", partnerId: "P-1", receiptDate: new Date("2026-09-01"), amount: 3000, ...audit },
-      { id: "CR-2", partnerId: "P-2", receiptDate: new Date("2026-09-01"), amount: 3000, ...audit },
-    ]);
-  });
-
-  const apply = (cashReceiptId: string, amount: number) => ({ cashReceiptId, amount });
-
-  it("前受金として仕訳済みの単体入金だけが、充当できる候補として未充当残つきで出る", async () => {
-    expect((await getJson("/advance-candidates?partnerId=P-1")).body).toEqual([]);
-    await post({ kind: "cash_receipt", sourceRefId: "CR-1" });
-    const { body } = await getJson("/advance-candidates?partnerId=P-1");
-    expect(body).toHaveLength(1);
-    expect(body[0]).toMatchObject({ cashReceiptId: "CR-1", amount: 3000, appliedAmount: 0, remainingAmount: 3000 });
-    expect((await getJson("/advance-candidates?partnerId=P-2")).body).toEqual([]);
-  });
-
-  it("一部を充当すると、前受金/売掛金 の組(充当分)が付き、充当が記録され、未充当残が減る", async () => {
-    await post({ kind: "cash_receipt", sourceRefId: "CR-1" });
+// REQ-030 手順3: 単体入金の前受金の充当(V-5)はやめた(単体入金は仮受金で計上し、請求へ紐づけた時に売掛金へ振り替える)
+describe("単体入金の前受金の充当(廃止)", () => {
+  it("売上の仕訳に充当を付けると 400 で、仕訳も充当も記録しない", async () => {
     await seedSalesInvoice("SI-1");
-    const { body } = await post({ kind: "sales_invoice", sourceRefId: "SI-1", advanceApplications: [apply("CR-1", 800)] });
-    expect(body.status).toBe("POSTED");
-    expect((await lineSummary("SI-1")).pairs).toEqual([
-      ["1131", "4101", 1000],
-      ["1131", "2301", 100],
-      ["2201", "1131", 800],
-    ]);
-    const applications = await mainDb.select().from(schema.cashReceiptAdvanceApplications);
-    expect(applications).toHaveLength(1);
-    expect(applications[0]).toMatchObject({ cashReceiptId: "CR-1", salesInvoiceId: "SI-1", amount: 800 });
-    expect((await getJson("/advance-candidates?partnerId=P-1")).body[0]).toMatchObject({ appliedAmount: 800, remainingAmount: 2200 });
-  });
-
-  it("売上の税込金額と同額を充当すると、全額を 前受金/売掛金 で振り替える", async () => {
-    await post({ kind: "cash_receipt", sourceRefId: "CR-1" });
-    await seedSalesInvoice("SI-1");
-    await post({ kind: "sales_invoice", sourceRefId: "SI-1", advanceApplications: [apply("CR-1", 1100)] });
-    expect((await lineSummary("SI-1")).pairs.at(-1)).toEqual(["2201", "1131", 1100]);
-  });
-
-  it("未充当残を超える充当・売上金額を超える充当・仕訳済みでない/他の取引先の単体入金は400で、何も記録しない", async () => {
-    await post({ kind: "cash_receipt", sourceRefId: "CR-1" });
-    await post({ kind: "cash_receipt", sourceRefId: "CR-2" });
-    await seedSalesInvoice("SI-1");
-    await seedSalesInvoice("SI-2", { totalAmount: 5500, taxAmount: 500 });
-
-    // 売上金額(1100円)を超える
-    expect((await post({ kind: "sales_invoice", sourceRefId: "SI-1", advanceApplications: [apply("CR-1", 1200)] })).res.status).toBe(400);
-    // 他の取引先の単体入金
-    expect((await post({ kind: "sales_invoice", sourceRefId: "SI-1", advanceApplications: [apply("CR-2", 100)] })).res.status).toBe(400);
-    // 存在しない(前受金として仕訳済みでない)単体入金
-    expect((await post({ kind: "sales_invoice", sourceRefId: "SI-1", advanceApplications: [apply("NOPE", 100)] })).res.status).toBe(400);
-    // 未充当残(3000円)を超える
-    expect((await post({ kind: "sales_invoice", sourceRefId: "SI-2", advanceApplications: [apply("CR-1", 3500)] })).res.status).toBe(400);
+    const { res, body } = await post({
+      kind: "sales_invoice",
+      sourceRefId: "SI-1",
+      advanceApplications: [{ cashReceiptId: "CR-1", amount: 100 }],
+    });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(body)).toContain("単体入金の前受金の充当はできなくなりました");
     expect(await mainDb.select().from(schema.cashReceiptAdvanceApplications)).toHaveLength(0);
-    expect(await journalDb.select().from(journalSchema.journalBatches)).toHaveLength(2); // 単体入金の前受2件だけ
+    expect(await journalDb.select().from(journalSchema.journalBatches)).toHaveLength(0);
   });
 
-  it("同じ単体入金を2回指定した場合は合算して検証し、返品・値引・赤伝や売上以外では充当できない", async () => {
-    await post({ kind: "cash_receipt", sourceRefId: "CR-1" });
-    await seedSalesInvoice("SI-1");
-    await seedSalesInvoice("SI-R", { documentType: "RETURN" });
-    expect(
-      (await post({ kind: "sales_invoice", sourceRefId: "SI-R", advanceApplications: [apply("CR-1", 100)] })).res.status,
-    ).toBe(400);
-    expect(
-      (await post({ kind: "sales_order", sourceRefId: "SI-1", advanceApplications: [apply("CR-1", 100)] })).res.status,
-    ).toBe(400);
-    await post({ kind: "sales_invoice", sourceRefId: "SI-1", advanceApplications: [apply("CR-1", 300), apply("CR-1", 200)] });
-    const applications = await mainDb.select().from(schema.cashReceiptAdvanceApplications);
-    expect(applications.map((a) => a.amount)).toEqual([500]);
-  });
-
-  it("既に仕訳済みの売上へ、もう一度充当を付けて呼んでも充当は記録されない", async () => {
-    await post({ kind: "cash_receipt", sourceRefId: "CR-1" });
-    await seedSalesInvoice("SI-1");
-    await post({ kind: "sales_invoice", sourceRefId: "SI-1" });
-    const again = await post({ kind: "sales_invoice", sourceRefId: "SI-1", advanceApplications: [apply("CR-1", 500)] });
-    expect(again.body.status).toBe("ALREADY_POSTED");
-    expect(await mainDb.select().from(schema.cashReceiptAdvanceApplications)).toHaveLength(0);
+  it("充当できる単体入金の一覧(/advance-candidates)は無くなった", async () => {
+    expect((await request("/advance-candidates?partnerId=P-1")).status).toBe(404);
   });
 });
 

@@ -15,6 +15,8 @@ const EVENT_TYPE_LABEL: Record<JournalEventType, string> = {
   SALES: "売上計上(出荷確定時)",
   RECEIPT: "入金(入金消込)",
   DISBURSEMENT: "支払(支払消込)",
+  TEMPORARY_RECEIPT: "仮受(単体入金の登録時)",
+  TEMPORARY_RECEIPT_CLEARING: "仮受の振替(単体入金を請求へ紐づけた時)",
 };
 
 const DOCUMENT_TYPE_LABEL: Record<string, string> = {
