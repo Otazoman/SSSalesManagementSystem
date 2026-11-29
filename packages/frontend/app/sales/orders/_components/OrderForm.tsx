@@ -58,6 +58,9 @@ interface OrderFormProps {
   isMailSending?: boolean;
   // Item7残課題: 入力担当者欄の新規作成時の既定値(ログインユーザー)
   currentUserEmployeeNumber?: string;
+  // TSK-020: 画面の権限。編集中は更新の権限、新規は登録の権限が無いと参照だけの表示にする(サーバーも 403 で止める)
+  canCreate?: boolean;
+  canUpdate?: boolean;
 }
 
 export function OrderForm({
@@ -88,6 +91,8 @@ export function OrderForm({
   mailError,
   isMailSending = false,
   currentUserEmployeeNumber,
+  canCreate = true,
+  canUpdate = true,
 }: OrderFormProps) {
   const {
     orderTitle,
@@ -180,6 +185,8 @@ export function OrderForm({
   const isLocked =
     isSalesOrderWfEnabled &&
     (status === "PENDING_APPROVAL" || status === "PENDING_DELETION");
+  // TSK-020: 権限が無い時は参照だけの表示にする(入力欄を無効にし、保存・申請などのボタンを出さない)
+  const isReadOnly = editingId ? !canUpdate : !canCreate;
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-6">
@@ -191,6 +198,7 @@ export function OrderForm({
           isMailSending={isMailSending}
           onOpenMailModal={() => setShowMailModal(true)}
           onGeneratePDF={onGeneratePDF}
+          canSendMail={canUpdate}
         />
 
         {/* 進捗確認(閲覧専用)に表示される完了/進行中の手動設定。この画面の更新権限がある場合のみ変更できる */}
@@ -199,7 +207,7 @@ export function OrderForm({
           documentId={editingId}
         />
 
-        <fieldset disabled={isLocked} className="space-y-4 min-w-0">
+        <fieldset disabled={isLocked || isReadOnly} className="space-y-4 min-w-0">
           <OrderCompanyAndTermsFields
             companyName={companyName}
             setCompanyName={setCompanyName}
@@ -310,6 +318,7 @@ export function OrderForm({
           isSalesOrderWfEnabled={isSalesOrderWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}
+          isReadOnly={isReadOnly}
           applicantDepartments={applicantDepartments}
           applicantDepartmentSurrogateId={applicantDepartmentSurrogateId}
           setApplicantDepartmentSurrogateId={setApplicantDepartmentSurrogateId}

@@ -38,7 +38,8 @@ interface ReturnHistoryPanelProps {
 }
 
 export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
-  const { isReturnWfEnabled } = usePagePermissions();
+  // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
+  const { isReturnWfEnabled, canCreate, canUpdate } = usePagePermissions();
   const { paginationEnabled } = usePaginationSetting();
   const history = useReturnHistory(paginationEnabled, true);
   const csvInputRef = useRef<HTMLInputElement>(null);
@@ -223,11 +224,13 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            disabled={importing || isReturnWfEnabled}
+            disabled={importing || isReturnWfEnabled || !canCreate}
             title={
               isReturnWfEnabled
                 ? "承認機能有効時はCSVインポートを利用できません"
-                : undefined
+                : !canCreate
+                  ? "登録する権限が無いため、CSVインポートは利用できません"
+                  : undefined
             }
             className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
@@ -238,7 +241,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             type="file"
             accept=".csv"
             className="hidden"
-            disabled={importing || isReturnWfEnabled}
+            disabled={importing || isReturnWfEnabled || !canCreate}
             onChange={handleCsvImportChange}
           />
           <button
@@ -301,7 +304,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             </td>
             <td className="px-4 py-2 text-slate-700">{displayUserName(history.users, r.createdBy)}</td>
             <td className="px-4 py-2 text-right">
-              {r.status === "REMANDED" && onEdit && (
+              {r.status === "REMANDED" && onEdit && canUpdate && (
                 <Button
                   variant="success"
                   size="sm"

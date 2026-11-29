@@ -314,6 +314,8 @@ export default function SalesInvoicesPage() {
         <div className="contents" {...guard.scopeProps}>
           <SalesInvoiceForm
             editingId={editingId}
+            canCreate={canCreate}
+            canUpdate={canUpdate}
             invoiceId={invoiceId}
             partners={partners}
             products={products}

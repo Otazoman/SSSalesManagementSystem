@@ -20,9 +20,11 @@ import { StockTransferDetailModal } from "./StockTransferDetailModal";
 interface Props {
   mode: "ship" | "receive";
   canCreate: boolean;
+  // TSK-020: 輸送中の物の入庫・差異での完了は入荷の更新の権限(サーバーの /:id/receive・/:id/close と同じ。以前は登録の権限で出していた)
+  canUpdate?: boolean;
 }
 
-export function StockTransferPanel({ mode, canCreate }: Props) {
+export function StockTransferPanel({ mode, canCreate, canUpdate = false }: Props) {
   const list = useStockTransfers(true);
   const [message, setMessage] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -121,6 +123,7 @@ export function StockTransferPanel({ mode, canCreate }: Props) {
               <td className="px-3 py-2 whitespace-nowrap">
                 <Button variant="secondary" onClick={() => setOpenedId(t.id)}>
                   {mode === "receive" &&
+                  canUpdate &&
                   ["IN_TRANSIT", "PARTIALLY_RECEIVED"].includes(t.status) &&
                   !t.receiptInstructionId
                     ? "入庫する"
@@ -147,7 +150,7 @@ export function StockTransferPanel({ mode, canCreate }: Props) {
       {openedId && (
         <StockTransferDetailModal
           transferId={openedId}
-          canReceive={mode === "receive" && canCreate}
+          canReceive={mode === "receive" && canUpdate}
           locations={list.locations}
           warehouseName={list.warehouseName}
           productName={list.productName}

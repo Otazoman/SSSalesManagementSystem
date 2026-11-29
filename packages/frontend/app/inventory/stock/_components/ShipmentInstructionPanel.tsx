@@ -60,7 +60,8 @@ export function ShipmentInstructionPanel({
   createPrefill,
 }: ShipmentInstructionPanelProps) {
   const confirm = useConfirm();
-  const { isShippingInstructionWfEnabled, departments } = usePagePermissions();
+  // TSK-020: 新規の発行は登録の権限、修正して再申請・取消・PDF の発行・メール送信は更新の権限で確かめる(サーバーと同じ)
+  const { isShippingInstructionWfEnabled, departments, canCreate, canUpdate } = usePagePermissions();
   const { paginationEnabled } = usePaginationSetting();
   const [message, setMessageState] = useState<{
     message?: string;
@@ -68,6 +69,7 @@ export function ShipmentInstructionPanel({
   }>({});
   const [editTarget, setEditTarget] =
     useState<ShipmentInstructionEditTarget | null>(initialEditTarget || null);
+  const canSubmitForm = editTarget ? canUpdate : canCreate;
 
   const history = useShipmentInstructionHistory(paginationEnabled, true);
   const form = useShipmentInstructionForm(
@@ -482,9 +484,9 @@ export function ShipmentInstructionPanel({
         <button
           type="button"
           onClick={() => void form.submit()}
-          disabled={form.submitting || form.lines.length === 0}
+          disabled={form.submitting || form.lines.length === 0 || !canSubmitForm}
           className={`w-full text-base text-white px-4 py-3 rounded font-bold disabled:bg-slate-300 disabled:cursor-not-allowed ${
-            form.submitting || form.lines.length === 0
+            form.submitting || form.lines.length === 0 || !canSubmitForm
               ? ""
               : isShippingInstructionWfEnabled
                 ? "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 cursor-pointer"
@@ -503,6 +505,11 @@ export function ShipmentInstructionPanel({
                 ? `✨ 出荷指示の承認を申請する(${form.lines.length}件)`
                 : `出荷指示を発行(${form.lines.length}件)`}
         </button>
+        {!canSubmitForm && (
+          <p className="text-xs font-bold text-slate-700">
+            {editTarget ? "出荷指示を変更する権限が無いため、修正して再申請できません。" : "出荷指示を登録する権限が無いため、発行できません。"}
+          </p>
+        )}
       </div>
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
@@ -594,14 +601,14 @@ export function ShipmentInstructionPanel({
             <button
               type="button"
               onClick={() => setSelectedIds(new Set())}
-              className="text-xs font-bold text-slate-500 hover:text-slate-700 cursor-pointer underline"
+              className="text-xs font-bold text-slate-700 hover:text-slate-900 cursor-pointer underline"
             >
               選択解除
             </button>
             <button
               type="button"
               onClick={() => void handleBulkSend()}
-              disabled={bulkSending}
+              disabled={bulkSending || !canUpdate}
               className="text-sm bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white px-4 py-2 rounded font-bold cursor-pointer disabled:cursor-not-allowed"
             >
               {bulkSending
@@ -659,7 +666,7 @@ export function ShipmentInstructionPanel({
                     {expandedId === i.id ? "▲ 消込状況を閉じる" : "📋 消込状況"}
                   </Button>
                 )}
-                {i.status === "REMANDED" && (
+                {i.status === "REMANDED" && canUpdate && (
                   <Button
                     variant="success"
                     size="sm"
@@ -683,7 +690,7 @@ export function ShipmentInstructionPanel({
                   </Button>
                 )}
                 {/* REQ-012: 案内メールは PDF の発行と同時に送らず、この操作で送る */}
-                {i.instructionDocumentR2Path && (
+                {i.instructionDocumentR2Path && canUpdate && (
                   <InstructionMailButton
                     kind="shipment"
                     instructionId={i.id}
@@ -701,7 +708,8 @@ export function ShipmentInstructionPanel({
                 >
                   📊 指示データCSV
                 </Button>
-                {(i.status === "APPROVED" ||
+                {canUpdate &&
+                  (i.status === "APPROVED" ||
                   i.status === "PARTIALLY_FULFILLED" ||
                   i.status === "FULFILLED") && (
                   <button
@@ -717,7 +725,8 @@ export function ShipmentInstructionPanel({
                         : "📄 指示書PDF発行"}
                   </button>
                 )}
-                {(i.status === "APPROVED" ||
+                {canUpdate &&
+                  (i.status === "APPROVED" ||
                   i.status === "PARTIALLY_FULFILLED" ||
                   i.status === "REMANDED") && (
                   <Button
@@ -740,11 +749,11 @@ export function ShipmentInstructionPanel({
                     documentId={i.id}
                   />
                   {expandLoading ? (
-                    <p className="text-xs text-slate-500">読み込み中...</p>
+                    <p className="text-xs text-slate-600">読み込み中...</p>
                   ) : (
                     <table className="w-full text-xs">
                       <thead>
-                        <tr className="text-slate-500">
+                        <tr className="text-slate-700">
                           <th className="text-left py-1 font-bold">品目</th>
                           <th className="text-left py-1 font-bold">ロット</th>
                           <th className="text-right py-1 font-bold">

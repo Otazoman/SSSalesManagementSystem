@@ -186,3 +186,25 @@ describe("PurchaseOrderForm: BUG-063 取引停止の仕入先", () => {
     expect(screen.getByRole("option", { name: /SUPP-5/ })).toBeInTheDocument();
   });
 });
+
+// TSK-020: 更新の権限が無い時は参照だけの表示にする(入力欄を無効にし、保存・申請・メール送信を出さない/押せない)
+describe("PurchaseOrderForm: 画面の権限", () => {
+  it("更新の権限が無い時は、入力欄を無効にし、保存・承認の申請を出さず、一覧へ戻れる", () => {
+    render(
+      <PurchaseOrderForm
+        {...baseProps({ editingId: "PO-1", editingStatus: "DRAFT", isPurchaseOrderWfEnabled: true, isReadOnly: true, canUpdate: false })}
+      />,
+    );
+    expect(screen.getByText("発注を変更する権限が無いため、参照だけの表示です。")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /承認を申請する/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /一覧画面へ戻る/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /メール送信/ })).toBeDisabled();
+    expect(screen.queryByText(/承認処理中のため/)).not.toBeInTheDocument();
+  });
+
+  it("権限がある時は、今までどおり保存できる", () => {
+    render(<PurchaseOrderForm {...baseProps({ editingId: "PO-1", editingStatus: "DRAFT" })} />);
+    expect(screen.getByRole("button", { name: "保存" })).toBeInTheDocument();
+  });
+});

@@ -57,7 +57,8 @@ export function ReceiptInstructionPanel({
   createPrefill,
 }: ReceiptInstructionPanelProps) {
   const confirm = useConfirm();
-  const { isReceivingInstructionWfEnabled, departments } = usePagePermissions();
+  // TSK-020: 新規の発行は登録の権限、修正して再申請・取消・PDF の発行・メール送信は更新の権限で確かめる(サーバーと同じ)
+  const { isReceivingInstructionWfEnabled, departments, canCreate, canUpdate } = usePagePermissions();
   const { paginationEnabled } = usePaginationSetting();
   const [message, setMessageState] = useState<{
     message?: string;
@@ -65,6 +66,7 @@ export function ReceiptInstructionPanel({
   }>({});
   const [editTarget, setEditTarget] =
     useState<ReceiptInstructionEditTarget | null>(initialEditTarget || null);
+  const canSubmitForm = editTarget ? canUpdate : canCreate;
 
   const history = useReceiptInstructionHistory(paginationEnabled, true);
   const form = useReceiptInstructionForm(
@@ -465,9 +467,9 @@ export function ReceiptInstructionPanel({
         <button
           type="button"
           onClick={() => void form.submit()}
-          disabled={form.submitting || form.lines.length === 0}
+          disabled={form.submitting || form.lines.length === 0 || !canSubmitForm}
           className={`w-full text-base text-white px-4 py-3 rounded font-bold disabled:bg-slate-300 disabled:cursor-not-allowed ${
-            form.submitting || form.lines.length === 0
+            form.submitting || form.lines.length === 0 || !canSubmitForm
               ? ""
               : isReceivingInstructionWfEnabled
                 ? "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 cursor-pointer"
@@ -486,6 +488,11 @@ export function ReceiptInstructionPanel({
                 ? `✨ 入荷指示の承認を申請する(${form.lines.length}件)`
                 : `入荷指示を発行(${form.lines.length}件)`}
         </button>
+        {!canSubmitForm && (
+          <p className="text-xs font-bold text-slate-700">
+            {editTarget ? "入荷指示を変更する権限が無いため、修正して再申請できません。" : "入荷指示を登録する権限が無いため、発行できません。"}
+          </p>
+        )}
       </div>
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
@@ -584,7 +591,7 @@ export function ReceiptInstructionPanel({
             <button
               type="button"
               onClick={() => void handleBulkSend()}
-              disabled={bulkSending}
+              disabled={bulkSending || !canUpdate}
               className="text-sm bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white px-4 py-2 rounded font-bold cursor-pointer disabled:cursor-not-allowed"
             >
               {bulkSending
@@ -642,7 +649,7 @@ export function ReceiptInstructionPanel({
                     {expandedId === i.id ? "▲ 消込状況を閉じる" : "📋 消込状況"}
                   </Button>
                 )}
-                {i.status === "REMANDED" && (
+                {i.status === "REMANDED" && canUpdate && (
                   <Button
                     variant="success"
                     size="sm"
@@ -666,7 +673,7 @@ export function ReceiptInstructionPanel({
                   </Button>
                 )}
                 {/* REQ-012: 案内メールは PDF の発行と同時に送らず、この操作で送る */}
-                {i.instructionDocumentR2Path && (
+                {i.instructionDocumentR2Path && canUpdate && (
                   <InstructionMailButton
                     kind="receipt"
                     instructionId={i.id}
@@ -684,7 +691,8 @@ export function ReceiptInstructionPanel({
                 >
                   📊 指示データCSV
                 </Button>
-                {(i.status === "APPROVED" ||
+                {canUpdate &&
+                  (i.status === "APPROVED" ||
                   i.status === "PARTIALLY_FULFILLED" ||
                   i.status === "FULFILLED") && (
                   <button
@@ -700,7 +708,8 @@ export function ReceiptInstructionPanel({
                         : "📄 指示書PDF発行"}
                   </button>
                 )}
-                {(i.status === "APPROVED" ||
+                {canUpdate &&
+                  (i.status === "APPROVED" ||
                   i.status === "PARTIALLY_FULFILLED" ||
                   i.status === "REMANDED") && (
                   <Button

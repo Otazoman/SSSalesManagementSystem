@@ -81,6 +81,8 @@ export function useAuthAndMenu(isAuthPage: boolean) {
           isItemReorderSettingWfEnabled: profileData.isItemReorderSettingWfEnabled || false,
           isBillingWfEnabled: profileData.isBillingWfEnabled || false,
           isPaymentWfEnabled: profileData.isPaymentWfEnabled || false,
+          isCashReceiptWfEnabled: profileData.isCashReceiptWfEnabled || false,
+          isPaymentDisbursementWfEnabled: profileData.isPaymentDisbursementWfEnabled || false,
           isLocationWfEnabled: profileData.isLocationWfEnabled || false,
           isProductPriceWfEnabled:
             profileData.isProductPriceWfEnabled || false,

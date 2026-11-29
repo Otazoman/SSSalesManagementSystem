@@ -111,6 +111,8 @@ interface PurchaseRequisitionFormProps {
   isPurchaseRequisitionWfEnabled: boolean;
   isApprovedEdit: boolean;
   isLocked: boolean;
+  // TSK-020: 画面の権限が無い時は参照だけの表示にする(編集中は更新、新規は登録の権限。サーバーも 403 で止める)
+  isReadOnly?: boolean;
   applicantDepartments: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId: string | null;
   setApplicantDepartmentSurrogateId: (v: string) => void;
@@ -177,7 +179,8 @@ export function PurchaseRequisitionForm({
   orgDepartments,
   isPurchaseRequisitionWfEnabled,
   isApprovedEdit,
-  isLocked,
+  isLocked: isLockedByApproval,
+  isReadOnly = false,
   applicantDepartments,
   applicantDepartmentSurrogateId,
   setApplicantDepartmentSurrogateId,
@@ -186,6 +189,8 @@ export function PurchaseRequisitionForm({
   onSubmitForApproval,
   onCancel,
 }: PurchaseRequisitionFormProps) {
+  // 承認処理中のロックと、権限が無い時の参照だけの表示を、入力欄・ボタンでは同じに扱う
+  const isLocked = isLockedByApproval || isReadOnly;
   const badge = editingStatus
     ? getDocumentLifecycleStatus(editingStatus, { approvalEnabled: isPurchaseRequisitionWfEnabled })
     : null;
@@ -211,9 +216,15 @@ export function PurchaseRequisitionForm({
           documentId={editingId}
         />
 
-        {isLocked && (
+        {isLockedByApproval && (
           <div className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             承認処理中のため、この購買申請は編集できません。承認完了後に再度お試しください。
+          </div>
+        )}
+
+        {isReadOnly && !isLockedByApproval && (
+          <div className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+            {editingId ? "購買申請を変更する権限が無いため、参照だけの表示です。" : "購買申請を登録する権限がありません。"}
           </div>
         )}
 
@@ -453,7 +464,19 @@ export function PurchaseRequisitionForm({
             <button
               type="button"
               onClick={onCancel}
-              className="px-4 py-2.5 border border-slate-300 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50"
+              className="px-4 py-2.5 border border-slate-300 bg-white text-slate-800 text-xs font-bold rounded-lg hover:bg-slate-50"
+            >
+              ↩ 一覧画面へ戻る
+            </button>
+          </div>
+        )}
+
+        {isReadOnly && !isLockedByApproval && (
+          <div className="flex pt-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-4 py-2.5 border border-slate-300 bg-white text-slate-800 text-xs font-bold rounded-lg hover:bg-slate-50"
             >
               ↩ 一覧画面へ戻る
             </button>

@@ -41,6 +41,9 @@ interface BillingDetailModalProps {
   // BUG-120(BUG-114 の調べで見つけたもの): 発行・送信・入金の記録の結果を詳細画面の中に出す(以前は裏の一覧の上にしか出なかった)
   message?: string;
   error?: string;
+  // TSK-020: 入金消込の記録は請求の登録の権限、請求書の送信は更新の権限で確かめる(サーバーと同じ)
+  canRecordReceipt?: boolean;
+  canSendMail?: boolean;
 }
 
 // Item8 Phase4: 請求内容の確認・PDF発行・手動消込入力を行う詳細モーダル
@@ -63,6 +66,8 @@ export function BillingDetailModal({
   isMailSending,
   message = "",
   error = "",
+  canRecordReceipt = true,
+  canSendMail = true,
 }: BillingDetailModalProps) {
   const [receivedDate, setReceivedDate] = useState(
     todayJst(),
@@ -343,13 +348,18 @@ export function BillingDetailModal({
               ? "請求書PDFを再発行する"
               : "請求書PDFを発行する"}
           </button>
-          <Button onClick={() => setShowMailModal(true)} disabled={awaitingApproval}>
+          <Button
+            onClick={() => setShowMailModal(true)}
+            disabled={awaitingApproval || !canSendMail}
+            title={!canSendMail ? "請求を変更する権限が無いため、送信はできません" : undefined}
+          >
             {/* 追加要望: PDF未発行の場合も送信時にサーバー側で自動生成されるため、
                 ISSUED状態を問わず常に送信ボタンを表示する(初回送信・再送付を区別しない) */}
             📧 {detail.status === "ISSUED" ? "請求書を再送付" : "請求書を送信"}
           </Button>
         </div>
 
+        {canRecordReceipt && (
         <div className="border border-slate-200 rounded-lg p-3.5 space-y-3">
           <h4 className="text-xs font-bold text-slate-700">
             💰 入金消込を記録する
@@ -426,6 +436,7 @@ export function BillingDetailModal({
             </Button>
           </div>
         </div>
+        )}
 
         {detail.paymentReceipts.length > 0 && (
           <div className="border border-slate-200 rounded-lg overflow-hidden">

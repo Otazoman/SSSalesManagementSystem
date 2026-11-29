@@ -61,6 +61,7 @@ const CREATE_REQUIRED_TABS: Tab[] = ["instruction", "receipt", "actual"];
 export default function InventoryReceivingPage() {
   const {
     canCreate,
+    canUpdate,
     canRead,
     isDamageWfEnabled,
     isReturnWfEnabled,
@@ -140,7 +141,8 @@ export default function InventoryReceivingPage() {
   }, [urlFromPurchaseOrderId, canCreate]);
 
   useEffect(() => {
-    if (!urlEditId || !canCreate) return;
+    // TSK-020: 差戻しの修正(PUT)は更新の権限で確かめる
+    if (!urlEditId || !canUpdate) return;
     void (async () => {
       try {
         const receiptInstructionDetail = await apiFetch<{
@@ -212,7 +214,7 @@ export default function InventoryReceivingPage() {
         window.history.replaceState({}, "", url.pathname);
       }
     })();
-  }, [urlEditId, canCreate]);
+  }, [urlEditId, canUpdate]);
 
   // 進捗確認など他画面からの`?openId=xxx&openKind=instruction|receipt`で、該当タブに参照カードを開く。
   // 既存の`editId`(差戻しの修正フォームを開く)とは別の入口で、ステータスを問わず内容を表示するだけ。
@@ -272,7 +274,8 @@ export default function InventoryReceivingPage() {
         ))}
       </div>
 
-      {!canCreate && CREATE_REQUIRED_TABS.includes(tab) && (
+      {/* TSK-020: 指示・登録のタブは、登録か更新のどちらかの権限で開ける(ボタンは部品の中でそれぞれの権限で出し分ける) */}
+      {!canCreate && !canUpdate && CREATE_REQUIRED_TABS.includes(tab) && (
         <AccessDeniedInline
           title="🔒 登録する権限がありません"
           description="入庫入荷実績履歴・在庫照会の閲覧のみ利用できます。"
@@ -281,7 +284,7 @@ export default function InventoryReceivingPage() {
 
       {openedDocument &&
         ((openedDocument.kind === "receipt_instruction" &&
-          canCreate &&
+          (canCreate || canUpdate) &&
           tab === "instruction") ||
           (openedDocument.kind === "receipt" && tab === "history")) && (
           <OpenedStockDocumentCard
@@ -291,17 +294,19 @@ export default function InventoryReceivingPage() {
           />
         )}
 
-      {canCreate && tab === "instruction" && (
+      {(canCreate || canUpdate) && tab === "instruction" && (
         <div className="space-y-3">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setShowOrderPicker(true)}
-              className="text-xs border border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-700 px-2.5 py-1.5 rounded font-bold cursor-pointer"
-            >
-              📦 発注から選ぶ
-            </button>
-          </div>
+          {canCreate && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowOrderPicker(true)}
+                className="text-xs border border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-700 px-2.5 py-1.5 rounded font-bold cursor-pointer"
+              >
+                📦 発注から選ぶ
+              </button>
+            </div>
+          )}
           <ReceiptInstructionPanel
             initialEditTarget={receiptInstructionEditTarget}
             onEditConsumed={() => setReceiptInstructionEditTarget(null)}
@@ -319,7 +324,7 @@ export default function InventoryReceivingPage() {
         />
       )}
 
-      {canCreate && tab === "receipt" && (
+      {(canCreate || canUpdate) && tab === "receipt" && (
         <ReceiptScanPanel
           onSuccess={(msg) => {
             setMessage(msg);
@@ -331,7 +336,7 @@ export default function InventoryReceivingPage() {
         />
       )}
 
-      {canCreate && tab === "actual" && (
+      {(canCreate || canUpdate) && tab === "actual" && (
         <ReceiptScanPanel
           onSuccess={(msg) => {
             setMessage(msg);
@@ -383,7 +388,7 @@ export default function InventoryReceivingPage() {
       )}
 
       {tab === "acceptance" && <AcceptanceInspectionPanel />}
-      {tab === "transfer" && <StockTransferPanel mode="receive" canCreate={canCreate} />}
+      {tab === "transfer" && <StockTransferPanel mode="receive" canCreate={canCreate} canUpdate={canUpdate} />}
     </div>
   );
 }

@@ -295,6 +295,8 @@ export default function PurchaseRecognitionsPage() {
         <div className="contents" {...guard.scopeProps}>
           <PurchaseRecognitionForm
             editingId={editingId}
+            canCreate={canCreate}
+            canUpdate={canUpdate}
             recognitionId={recognitionId}
             partners={partners}
             products={products}

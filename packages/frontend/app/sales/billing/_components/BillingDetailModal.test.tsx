@@ -344,3 +344,30 @@ describe("BillingDetailModal: 結果の表示(BUG-120)", () => {
     expect(screen.getAllByText(/メール送信に失敗しました/).length).toBeGreaterThanOrEqual(2);
   });
 });
+
+// TSK-020: 入金消込の記録の欄は請求の登録の権限、請求書の送信は更新の権限がある時だけ使える(サーバーも 403 で止める)
+describe("BillingDetailModal: 画面の権限", () => {
+  it("登録・更新の権限が無い時は、入金消込を記録する欄を出さず、送信も押せない", () => {
+    render(
+      <BillingDetailModal
+        detail={{ ...DETAIL, status: "ISSUED" }}
+        onClose={vi.fn()}
+        onGeneratePDF={vi.fn()}
+        onRecordPaymentReceipt={vi.fn(async () => true)}
+        showMailModal={false}
+        setShowMailModal={vi.fn()}
+        recipientEmail=""
+        setRecipientEmail={vi.fn()}
+        partnerContacts={[]}
+        selectedContactId=""
+        onContactSelect={vi.fn()}
+        onSendEmail={vi.fn()}
+        isMailSending={false}
+        canRecordReceipt={false}
+        canSendMail={false}
+      />,
+    );
+    expect(screen.queryByText(/入金消込を記録する/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /請求書を再送付/ })).toBeDisabled();
+  });
+});

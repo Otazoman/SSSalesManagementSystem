@@ -41,6 +41,12 @@ vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
   issueReportPdf: (...args: unknown[]) => issueReportPdf(...args),
 }));
 
+// TSK-020: PDF の作成・送信は更新の権限で出す(この画面の更新の権限がある人として表示する)
+const mockUsePagePermissions = vi.fn(() => ({ canUpdate: true }));
+vi.mock("../../../hooks/use-page-permission", () => ({
+  usePagePermissions: () => mockUsePagePermissions(),
+}));
+
 vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
   usePaginationSetting: () => ({ paginationEnabled: false }),
 }));
@@ -64,6 +70,7 @@ function header(overrides: Partial<ShipmentHeaderRecord>): ShipmentHeaderRecord 
 beforeEach(() => {
   headers = [];
   refetch.mockClear();
+  mockUsePagePermissions.mockReturnValue({ canUpdate: true });
 });
 
 afterEach(() => {
@@ -138,5 +145,14 @@ describe("DeliveryNotePanel(納品書PDFの作成 BUG-030)", () => {
     expect(link).toHaveAttribute("href", "/sales/orders?editId=SO-9");
     expect(link).toHaveAttribute("target", "_blank");
     expect(screen.getAllByRole("link").filter((a) => a.textContent?.includes("🔗"))).toHaveLength(1);
+  });
+
+  it("TSK-020: 更新の権限が無い時は、PDF の作成・選択・送信を押せない", () => {
+    mockUsePagePermissions.mockReturnValue({ canUpdate: false });
+    headers = [header({})];
+    render(<DeliveryNotePanel />);
+    expect(screen.getByText("📄 納品書PDFを作成").closest("button")).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "" })).toBeDisabled();
+    expect(screen.getByText("✉️ 送信").closest("button")).toBeDisabled();
   });
 });

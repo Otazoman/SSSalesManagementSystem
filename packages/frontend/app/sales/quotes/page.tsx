@@ -339,6 +339,8 @@ export default function QuotesPage() {
         <div className="contents" {...guard.scopeProps}>
           <QuoteForm
             editingId={editingId}
+            canCreate={canCreate}
+            canUpdate={canUpdate}
             quoteId={quoteId}
             partners={partners}
             products={products}

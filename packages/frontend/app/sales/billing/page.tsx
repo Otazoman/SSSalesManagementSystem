@@ -27,6 +27,7 @@ export default function SalesBillingPage() {
     canDelete,
     loading: permsLoading,
     isBillingWfEnabled,
+    isCashReceiptWfEnabled,
   } = usePagePermissions();
   // 請求一覧 / 入金(単体入金)。入金管理は請求管理の中の機能(専用メニューは持たない)
   const [tab, setTab] = useState<"billing" | "receipts">("billing");
@@ -217,7 +218,8 @@ export default function SalesBillingPage() {
                       .getElementById("billing-csv-import-hidden-input")
                       ?.click()
                   }
-                  disabled={!canCreate || isSubmitting}
+                  disabled={!canCreate || isSubmitting || !!isBillingWfEnabled}
+                  title={isBillingWfEnabled ? "承認機能有効時はCSVインポートを利用できません" : undefined}
                   className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 CSVインポート
@@ -227,7 +229,7 @@ export default function SalesBillingPage() {
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={!canCreate || isSubmitting}
+                  disabled={!canCreate || isSubmitting || !!isBillingWfEnabled}
                   onChange={handleCSVImportChange}
                 />
                 {/* BUG-060: 入金消込(入金の記録)のCSV取込 */}
@@ -238,8 +240,12 @@ export default function SalesBillingPage() {
                       .getElementById("billing-payment-receipts-csv-import-hidden-input")
                       ?.click()
                   }
-                  disabled={!canCreate || isSubmitting}
-                  title="列: billingHeaderId,receivedDate,amount,method,memo"
+                  disabled={!canCreate || isSubmitting || !!isCashReceiptWfEnabled}
+                  title={
+                    isCashReceiptWfEnabled
+                      ? "入金の承認機能有効時はCSVインポートを利用できません"
+                      : "列: billingHeaderId,receivedDate,amount,method,memo"
+                  }
                   className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 入金消込CSVインポート
@@ -249,7 +255,7 @@ export default function SalesBillingPage() {
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={!canCreate || isSubmitting}
+                  disabled={!canCreate || isSubmitting || !!isCashReceiptWfEnabled}
                   onChange={handlePaymentReceiptsCSVImportChange}
                 />
                 <Button
@@ -321,6 +327,8 @@ export default function SalesBillingPage() {
         approvalEnabled={isBillingWfEnabled}
         onSubmitForApproval={canUpdate ? handleSubmitForApproval : undefined}
         onRecordPaymentReceipt={handleRecordPaymentReceipt}
+        canRecordReceipt={canCreate}
+        canSendMail={canUpdate}
         showMailModal={showMailModal}
         setShowMailModal={setShowMailModal}
         recipientEmail={recipientEmail}

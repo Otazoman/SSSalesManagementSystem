@@ -360,6 +360,8 @@ export default function SalesOrdersPage() {
         <div className="contents" {...guard.scopeProps}>
           <OrderForm
             editingId={editingId}
+            canCreate={canCreate}
+            canUpdate={canUpdate}
             orderId={orderId}
             partners={partners}
             products={products}

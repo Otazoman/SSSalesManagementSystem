@@ -10,6 +10,8 @@ interface PurchaseOrderFormHeaderProps {
   onOpenMailModal: (orderId: string) => void;
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
+  // TSK-020: メール送信は更新の権限で確かめる(サーバーの send-email と同じ)
+  canSendMail?: boolean;
 }
 
 // J-2-b: sales/quotes/_components/QuoteFormHeader.tsx・sales/orders/_components/OrderFormHeader.tsxと
@@ -22,6 +24,7 @@ export function PurchaseOrderFormHeader({
   onGeneratePdf,
   onOpenMailModal,
   approvalEnabled,
+  canSendMail = true,
 }: PurchaseOrderFormHeaderProps) {
   const badge = editingStatus ? getDocumentLifecycleStatus(editingStatus, { approvalEnabled }) : null;
   const isApproved = editingStatus === "APPROVED";
@@ -38,11 +41,17 @@ export function PurchaseOrderFormHeader({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={!isApproved || isSubmitting}
+            disabled={!isApproved || isSubmitting || !canSendMail}
             onClick={() => onOpenMailModal(editingId)}
-            title={!isApproved ? "ステータスが承認済み・確定の場合のみメール送信が可能です" : ""}
+            title={
+              !canSendMail
+                ? "発注を変更する権限が無いため、メール送信はできません"
+                : !isApproved
+                  ? "ステータスが承認済み・確定の場合のみメール送信が可能です"
+                  : ""
+            }
             className={`font-bold text-xs px-3 py-2 rounded-lg shadow transition-colors ${
-              isApproved
+              isApproved && canSendMail
                 ? "bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
                 : "bg-slate-200 text-slate-600 cursor-not-allowed shadow-none"
             }`}

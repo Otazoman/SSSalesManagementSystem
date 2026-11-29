@@ -233,7 +233,8 @@ describe("REQ-026: 支払の承認", () => {
     );
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(400);
-    expect(JSON.stringify(await res.json())).toContain("承認申請中・承認済みの支払は CSV で変更できません");
+    // TSK-023: 承認が ON の間は、承認済みかどうかに関係なく CSV の取込そのものを断る
+    expect(JSON.stringify(await res.json())).toContain("支払の承認機能が有効なため、CSV からは取り込めません");
     expect(await statusOf("PM-1")).toBe("APPROVED");
   });
 });

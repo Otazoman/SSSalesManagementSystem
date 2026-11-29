@@ -118,6 +118,10 @@ interface PurchaseOrderFormProps {
   isPurchaseOrderWfEnabled: boolean;
   isApprovedEdit: boolean;
   isLocked: boolean;
+  // TSK-020: 画面の権限が無い時は参照だけの表示にする(編集中は更新、新規は登録の権限。サーバーも 403 で止める)
+  isReadOnly?: boolean;
+  // TSK-020: メール送信・直送完了は更新の権限で確かめる(サーバーと同じ)
+  canUpdate?: boolean;
   isSubmitting: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onSubmitForApproval: () => void;
@@ -211,7 +215,9 @@ export function PurchaseOrderForm({
   projects,
   isPurchaseOrderWfEnabled,
   isApprovedEdit,
-  isLocked,
+  isLocked: isLockedByApproval,
+  isReadOnly = false,
+  canUpdate = true,
   isSubmitting,
   onSubmit,
   onSubmitForApproval,
@@ -222,6 +228,8 @@ export function PurchaseOrderForm({
   onOpenMailModal,
   onCancel,
 }: PurchaseOrderFormProps) {
+  // 承認処理中のロックと、権限が無い時の参照だけの表示を、入力欄・ボタンでは同じに扱う
+  const isLocked = isLockedByApproval || isReadOnly;
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
@@ -232,6 +240,7 @@ export function PurchaseOrderForm({
           onGeneratePdf={onGeneratePdf}
           onOpenMailModal={onOpenMailModal}
           approvalEnabled={isPurchaseOrderWfEnabled}
+          canSendMail={canUpdate}
         />
 
         {/* 進捗確認(閲覧専用)に表示される完了/進行中の手動設定。この画面の更新権限がある場合のみ変更できる */}
@@ -247,9 +256,15 @@ export function PurchaseOrderForm({
           </div>
         )}
 
-        {isLocked && (
+        {isLockedByApproval && (
           <div className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             承認処理中のため、この発注は編集できません。承認完了後に再度お試しください。
+          </div>
+        )}
+
+        {isReadOnly && !isLockedByApproval && (
+          <div className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+            {editingId ? "発注を変更する権限が無いため、参照だけの表示です。" : "発注を登録する権限がありません。"}
           </div>
         )}
 
@@ -593,6 +608,7 @@ export function PurchaseOrderForm({
         {editingId && editingStatus === "APPROVED" && (
           <PurchaseOrderReceiptProgress
             orderId={editingId}
+            canCompleteDirectShipment={canUpdate}
             directSalesOrderId={isDirectShipment ? directSalesOrderId : null}
             directLinkedOrderItemIds={items
               .filter((item) => item.id && item.salesOrderItemId)
@@ -644,7 +660,19 @@ export function PurchaseOrderForm({
             <button
               type="button"
               onClick={onCancel}
-              className="px-4 py-2.5 border border-slate-300 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50"
+              className="px-4 py-2.5 border border-slate-300 bg-white text-slate-800 text-xs font-bold rounded-lg hover:bg-slate-50"
+            >
+              ↩ 一覧画面へ戻る
+            </button>
+          </div>
+        )}
+
+        {isReadOnly && !isLockedByApproval && (
+          <div className="flex pt-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-4 py-2.5 border border-slate-300 bg-white text-slate-800 text-xs font-bold rounded-lg hover:bg-slate-50"
             >
               ↩ 一覧画面へ戻る
             </button>

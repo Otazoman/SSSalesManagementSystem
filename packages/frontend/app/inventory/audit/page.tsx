@@ -39,6 +39,7 @@ export default function InventoryAuditPage() {
   const {
     canCreate,
     canRead,
+    canUpdate,
     canDelete,
     isDamageWfEnabled,
     isDisposalWfEnabled,
@@ -80,7 +81,8 @@ export default function InventoryAuditPage() {
   const urlEditId = urlSearchParams.get("editId");
 
   useEffect(() => {
-    if (!urlEditId || !canCreate) return;
+    // TSK-020: 差戻しの修正(PUT)は更新の権限で確かめる
+    if (!urlEditId || !canUpdate) return;
     void (async () => {
       try {
         const audit = await apiFetch<AuditRecord>(
@@ -159,7 +161,7 @@ export default function InventoryAuditPage() {
         window.history.replaceState({}, "", url.pathname);
       }
     })();
-  }, [urlEditId, canCreate]);
+  }, [urlEditId, canUpdate]);
 
   // REQ-016: 承認のプレビューなど他画面からの`?openId=xxx(&openKind=audit|reclassification|disposal|return)`で、
   // 参照カードを開く。editId(差戻しの修正フォーム)とは別の入口で、状態を問わず内容を表示するだけ(閲覧権限のみで開ける)
@@ -246,6 +248,7 @@ export default function InventoryAuditPage() {
       </div>
 
       {!canCreate &&
+        !canUpdate &&
         tab !== "stocks" &&
         tab !== "returns" &&
         tab !== "disposals" &&
@@ -257,7 +260,7 @@ export default function InventoryAuditPage() {
           />
         )}
 
-      {canCreate && tab === "count" && (
+      {(canCreate || canUpdate) && tab === "count" && (
         <AuditScanPanel
           onSuccess={(msg) => {
             setMessage(msg);
@@ -288,6 +291,7 @@ export default function InventoryAuditPage() {
       {tab === "holdings" && canReadHoldings && (
         <TemporaryHoldingsPanel
           canCreate={canCreate}
+          canUpdate={canUpdate}
           canDelete={canDelete}
           initialReceiveSource={holdingReceiveSource}
           releaseTarget={holdingReleaseTarget}
@@ -298,7 +302,7 @@ export default function InventoryAuditPage() {
       {tab === "history" && (
         <AuditHistoryPanel
           onEdit={
-            canCreate
+            canUpdate
               ? (auditId, audit) => {
                   setEditTarget({ auditId, audit });
                   setTab("count");

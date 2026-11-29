@@ -80,6 +80,11 @@ export class PaymentCsvService {
   }
 
   async bulkImportCsv(c: Context, file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
+    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
+    if (await isPaymentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      throw new BadRequestError("支払の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const text = await file.text();
 

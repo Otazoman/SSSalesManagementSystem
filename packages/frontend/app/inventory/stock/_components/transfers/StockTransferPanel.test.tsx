@@ -51,7 +51,8 @@ describe("StockTransferPanel(REQ-006)", () => {
   it("入荷の画面では、輸送中の残りを数量とロケーションを選んで入庫する", async () => {
     const posted: Array<{ url: string; body: unknown }> = [];
     stubFetch(posted);
-    render(<StockTransferPanel mode="receive" canCreate />);
+    // TSK-020: 入庫・完了は入荷の更新の権限で出す
+    render(<StockTransferPanel mode="receive" canCreate canUpdate />);
     await waitFor(() => expect(screen.getByRole("button", { name: "入庫する" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /倉庫間移動を作る/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "入庫する" }));
@@ -64,5 +65,12 @@ describe("StockTransferPanel(REQ-006)", () => {
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0].url).toContain("/api/stock-transfers/TF-1/receive");
     expect(posted[0].body).toMatchObject({ items: [{ transferItemId: "TI-1", locationId: "LOC-B", quantity: 6 }] });
+  });
+
+  it("TSK-020: 入荷の更新の権限が無い時は、入庫するを出さず詳細だけ見られる", async () => {
+    stubFetch([]);
+    render(<StockTransferPanel mode="receive" canCreate canUpdate={false} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "詳細" })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "入庫する" })).not.toBeInTheDocument();
   });
 });

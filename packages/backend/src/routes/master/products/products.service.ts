@@ -208,6 +208,11 @@ export class ProductsService {
   }
 
   async importCsv(c: Context<{ Bindings: Env }>) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
+    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
+    if ((await determineProductInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+      throw new BadRequestError("品目の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
     let csvData = "";

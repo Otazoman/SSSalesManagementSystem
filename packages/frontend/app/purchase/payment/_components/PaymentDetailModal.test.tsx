@@ -219,3 +219,19 @@ describe("PaymentDetailModal(支払の承認)", () => {
     expect(screen.queryByRole("button", { name: /承認を申請する/ })).not.toBeInTheDocument();
   });
 });
+
+// TSK-020: 支払消込の記録の欄は、支払の登録の権限がある時だけ出す(サーバーも 403 で止める)
+describe("PaymentDetailModal: 画面の権限", () => {
+  it("登録の権限が無い時は、支払消込を記録する欄を出さない", () => {
+    render(
+      <PaymentDetailModal
+        detail={DETAIL}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        canRecordDisbursement={false}
+      />,
+    );
+    expect(screen.queryByText(/支払消込を記録する/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "支払を記録する" })).not.toBeInTheDocument();
+  });
+});

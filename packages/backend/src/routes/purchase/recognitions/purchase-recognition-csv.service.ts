@@ -8,6 +8,8 @@ import { parseCsv } from "../../../platform/csv/csv-parser";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
+import { BadRequestError } from "../../../platform/http/http-error";
+import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 
 // Item10: sales-invoice-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseRecognitionCsvService {
@@ -93,6 +95,11 @@ export class PurchaseRecognitionCsvService {
   }
 
   async bulkImportCsv(c: Context, file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
+    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
+    if (await isPurchaseRecognitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      throw new BadRequestError("仕入の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const text = await file.text();
 

@@ -30,7 +30,9 @@ export function ReceiptScanPanel({
   onCancelEdit,
   warehouseType = "INTERNAL",
 }: ReceiptScanPanelProps) {
-  const { isReceivingWfEnabled, departments } = usePagePermissions();
+  // TSK-020: 新規の登録は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
+  const { isReceivingWfEnabled, departments, canCreate, canUpdate } = usePagePermissions();
+  const canSubmitForm = editTarget ? canUpdate : canCreate;
   const form = useStockReceiptForm(
     onSuccess,
     editTarget,
@@ -408,9 +410,9 @@ export function ReceiptScanPanel({
       <button
         type="button"
         onClick={form.submit}
-        disabled={form.submitting || form.lines.length === 0}
+        disabled={form.submitting || form.lines.length === 0 || !canSubmitForm}
         className={`w-full text-base text-white px-4 py-3 rounded font-bold disabled:bg-slate-300 disabled:cursor-not-allowed ${
-          form.submitting || form.lines.length === 0
+          form.submitting || form.lines.length === 0 || !canSubmitForm
             ? ""
             : isReceivingWfEnabled
               ? "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 cursor-pointer"
@@ -429,6 +431,11 @@ export function ReceiptScanPanel({
               ? `✨ 入庫の承認を申請する(${form.lines.length}件)`
               : `入庫確定(${form.lines.length}件)`}
       </button>
+      {!canSubmitForm && (
+        <p className="text-xs font-bold text-slate-700">
+          {editTarget ? "入庫を変更する権限が無いため、修正して再申請できません。" : "入庫を登録する権限が無いため、登録できません。"}
+        </p>
+      )}
     </div>
   );
 }

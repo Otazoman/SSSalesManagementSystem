@@ -37,7 +37,8 @@ describe("PartnerDeliveryDestinationsModal", () => {
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
-        canUpdate
+        canCreate
+        canDelete
         onClose={vi.fn()}
       />,
     );
@@ -84,7 +85,8 @@ describe("PartnerDeliveryDestinationsModal", () => {
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
-        canUpdate
+        canCreate
+        canDelete
         onClose={vi.fn()}
       />,
     );
@@ -108,7 +110,8 @@ describe("PartnerDeliveryDestinationsModal", () => {
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
-        canUpdate
+        canCreate
+        canDelete
         onClose={onClose}
       />,
     );
@@ -139,12 +142,33 @@ describe("PartnerDeliveryDestinationsModal: 承認待ちの納品先", () => {
       ),
     );
     render(
-      <PartnerDeliveryDestinationsModal partnerId="PARTNER-1" partnerName="取引先1" canUpdate onClose={vi.fn()} />,
+      <PartnerDeliveryDestinationsModal partnerId="PARTNER-1" partnerName="取引先1" canCreate canDelete onClose={vi.fn()} />,
     );
 
     expect(await screen.findByText("申請中の支店")).toBeInTheDocument();
     expect(screen.getByText("承認待ち")).toBeInTheDocument();
     expect(screen.queryByText("無効化")).not.toBeInTheDocument();
     expect(screen.queryByText("完全に削除")).not.toBeInTheDocument();
+  });
+});
+
+// TSK-020: 追加は登録、無効化・削除は削除の権限で出す
+describe("PartnerDeliveryDestinationsModal: 画面の権限", () => {
+  it("登録・削除の権限が無い時は、追加の欄と無効化のボタンを出さない", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify([{ id: "DD-1", partnerId: "PARTNER-1", name: "東京支店", postalCode: null, address: null, phone: null, status: "active" }]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+    render(
+      <PartnerDeliveryDestinationsModal partnerId="PARTNER-1" partnerName="取引先1" canCreate={false} canDelete={false} onClose={vi.fn()} />,
+    );
+    expect(await screen.findByText("東京支店")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /納品先を追加/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "無効化" })).not.toBeInTheDocument();
   });
 });

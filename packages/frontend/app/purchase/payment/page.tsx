@@ -18,7 +18,8 @@ import { PaymentDetailModal } from "./_components/PaymentDetailModal";
 import { FirmBankingExportModal } from "./_components/FirmBankingExportModal";
 
 export default function PurchasePaymentPage() {
-  const { canCreate, canRead, canUpdate, isPaymentWfEnabled, loading: permsLoading } = usePagePermissions();
+  const { canCreate, canRead, canUpdate, isPaymentWfEnabled, isPaymentDisbursementWfEnabled, loading: permsLoading } =
+    usePagePermissions();
 
   const {
     payments,
@@ -173,7 +174,8 @@ export default function PurchasePaymentPage() {
                     .getElementById("payment-csv-import-hidden-input")
                     ?.click()
                 }
-                disabled={!canCreate || isSubmitting}
+                disabled={!canCreate || isSubmitting || !!isPaymentWfEnabled}
+                title={isPaymentWfEnabled ? "承認機能有効時はCSVインポートを利用できません" : undefined}
                 className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
               >
                 📤 CSVインポート
@@ -183,7 +185,7 @@ export default function PurchasePaymentPage() {
                 type="file"
                 accept=".csv"
                 className="hidden"
-                disabled={!canCreate || isSubmitting}
+                disabled={!canCreate || isSubmitting || !!isPaymentWfEnabled}
                 onChange={handleCSVImportChange}
               />
               {/* BUG-060: 支払消込(支払の記録)のCSV取込 */}
@@ -194,8 +196,12 @@ export default function PurchasePaymentPage() {
                     .getElementById("payment-disbursements-csv-import-hidden-input")
                     ?.click()
                 }
-                disabled={!canCreate || isSubmitting}
-                title="列: paymentHeaderId,paidDate,amount,method,memo"
+                disabled={!canCreate || isSubmitting || !!isPaymentDisbursementWfEnabled}
+                title={
+                  isPaymentDisbursementWfEnabled
+                    ? "支払消込の承認機能有効時はCSVインポートを利用できません"
+                    : "列: paymentHeaderId,paidDate,amount,method,memo"
+                }
                 className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
               >
                 📤 支払消込CSVインポート
@@ -205,7 +211,7 @@ export default function PurchasePaymentPage() {
                 type="file"
                 accept=".csv"
                 className="hidden"
-                disabled={!canCreate || isSubmitting}
+                disabled={!canCreate || isSubmitting || !!isPaymentDisbursementWfEnabled}
                 onChange={handleDisbursementsCSVImportChange}
               />
               <button
@@ -273,6 +279,7 @@ export default function PurchasePaymentPage() {
         detail={detail}
         onClose={handleCloseDetail}
         onRecordDisbursement={handleRecordDisbursement}
+        canRecordDisbursement={canCreate}
         approvalEnabled={isPaymentWfEnabled}
         onSubmitForApproval={canUpdate ? handleSubmitForApproval : undefined}
       />

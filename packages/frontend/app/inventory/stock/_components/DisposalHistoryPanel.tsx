@@ -40,7 +40,8 @@ interface DisposalHistoryPanelProps {
 }
 
 export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
-  const { isDisposalWfEnabled } = usePagePermissions();
+  // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
+  const { isDisposalWfEnabled, canCreate, canUpdate } = usePagePermissions();
   const { paginationEnabled } = usePaginationSetting();
   const history = useDisposalHistory(paginationEnabled, true);
   const csvInputRef = useRef<HTMLInputElement>(null);
@@ -213,11 +214,13 @@ export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            disabled={importing || isDisposalWfEnabled}
+            disabled={importing || isDisposalWfEnabled || !canCreate}
             title={
               isDisposalWfEnabled
                 ? "承認機能有効時はCSVインポートを利用できません"
-                : undefined
+                : !canCreate
+                  ? "登録する権限が無いため、CSVインポートは利用できません"
+                  : undefined
             }
             className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
@@ -228,7 +231,7 @@ export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
             type="file"
             accept=".csv"
             className="hidden"
-            disabled={importing || isDisposalWfEnabled}
+            disabled={importing || isDisposalWfEnabled || !canCreate}
             onChange={handleCsvImportChange}
           />
           <button
@@ -287,7 +290,7 @@ export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
             </td>
             <td className="px-4 py-2 text-slate-700">{displayUserName(history.users, d.createdBy)}</td>
             <td className="px-4 py-2 text-right">
-              {d.status === "REMANDED" && onEdit && (
+              {d.status === "REMANDED" && onEdit && canUpdate && (
                 <Button
                   variant="success"
                   size="sm"

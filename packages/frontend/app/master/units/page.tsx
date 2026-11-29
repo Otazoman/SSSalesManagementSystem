@@ -229,6 +229,8 @@ export default function AdminUnitsPage() {
         editingUnit={editingUnit}
         canUpdate={canUpdate}
         canDelete={canDelete}
+        // TSK-020: 承認機能が有効な時の無効化は、本体の書き込み(PUT)と申請(削除の権限)の両方を呼ぶ
+        canSuspend={canDelete && (!isUnitWfEnabled || canUpdate)}
         isSubmitting={isSubmitting}
         onStartEdit={onSelectRow}
         onDelete={handleDelete}

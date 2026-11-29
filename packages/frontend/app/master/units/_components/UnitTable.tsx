@@ -8,6 +8,8 @@ interface UnitTableProps {
   editingUnit: UnitRecord | null;
   canUpdate: boolean;
   canDelete: boolean;
+  // TSK-020: 無効化のボタンの権限(承認機能が有効な時は、本体の書き込みと削除の両方の権限が要る)。省略時は削除の権限
+  canSuspend?: boolean;
   isSubmitting?: boolean;
   onStartEdit: (u: UnitRecord) => void;
   onDelete: (u: UnitRecord) => void;
@@ -23,6 +25,7 @@ export function UnitTable({
   editingUnit,
   canUpdate,
   canDelete,
+  canSuspend = canDelete,
   isSubmitting = false,
   onStartEdit,
   onDelete,
@@ -93,9 +96,9 @@ export function UnitTable({
                   <button
                     type="button"
                     onClick={() => onSuspend(u)}
-                    disabled={!canDelete || isSubmitting}
+                    disabled={!canSuspend || isSubmitting}
                     className={`font-bold ${
-                      canDelete && !isSubmitting
+                      canSuspend && !isSubmitting
                         ? "text-amber-600 hover:underline cursor-pointer"
                         : "text-slate-500 opacity-60 no-underline cursor-not-allowed"
                     }`}

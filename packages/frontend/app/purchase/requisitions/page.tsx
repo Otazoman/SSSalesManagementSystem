@@ -428,6 +428,7 @@ export default function PurchaseRequisitionsPage() {
             isPurchaseRequisitionWfEnabled={isPurchaseRequisitionWfEnabled}
             isApprovedEdit={isApprovedEdit}
             isLocked={isLocked}
+            isReadOnly={editingId ? !canUpdate : !canCreate}
             applicantDepartments={departments}
             applicantDepartmentSurrogateId={applicantDepartmentSurrogateId}
             setApplicantDepartmentSurrogateId={

@@ -14,6 +14,8 @@ interface OrderStatusAndActionsProps {
   isSalesOrderWfEnabled: boolean;
   isSubmitting: boolean;
   editingId: string | null;
+  // TSK-020: 権限が無い時は参照だけの表示にする(再引当も更新の権限で確かめる)
+  isReadOnly?: boolean;
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
   setApplicantDepartmentSurrogateId?: (value: string) => void;
@@ -36,6 +38,7 @@ export function OrderStatusAndActions({
   isSalesOrderWfEnabled,
   isSubmitting,
   editingId,
+  isReadOnly = false,
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
   setApplicantDepartmentSurrogateId = () => {},
@@ -50,13 +53,13 @@ export function OrderStatusAndActions({
   const isApprovedEdit = status === "APPROVED" && isSalesOrderWfEnabled;
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する
   const badge = getDocumentLifecycleStatus(status, { approvalEnabled: isSalesOrderWfEnabled });
-  const canEditStatusDirectly = !isSalesOrderWfEnabled && !isLocked;
+  const canEditStatusDirectly = !isSalesOrderWfEnabled && !isLocked && !isReadOnly;
 
   return (
     <>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-1">
+          <label className="block text-[10px] font-bold text-slate-800 mb-1">
             社内備考・メモ
           </label>
           <textarea
@@ -64,11 +67,11 @@ export function OrderStatusAndActions({
             placeholder="審査時の注意点など"
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
-            disabled={isLocked}
+            disabled={isLocked || isReadOnly}
           />
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-1">
+          <label className="block text-[10px] font-bold text-slate-800 mb-1">
             取引ステータス
           </label>
           {canEditStatusDirectly ? (
@@ -95,7 +98,7 @@ export function OrderStatusAndActions({
       </div>
 
       {canEditStatusDirectly && (
-        <p className="text-[10px] text-slate-500 -mt-2">
+        <p className="text-[10px] text-slate-600 -mt-2">
           承認機能が無効なため、ステータスはこの画面から直接変更できます。
         </p>
       )}
@@ -106,6 +109,11 @@ export function OrderStatusAndActions({
         </div>
       )}
 
+      {isReadOnly && !isLocked && (
+        <div className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          {editingId ? "受注を変更する権限が無いため、参照だけの表示です。" : "受注を登録する権限がありません。"}
+        </div>
+      )}
       {status === "APPROVED" && hasBackorder && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
           <span>
@@ -116,7 +124,7 @@ export function OrderStatusAndActions({
             variant="success"
             size="sm"
             className="shrink-0"
-            disabled={isSubmitting}
+            disabled={isSubmitting || isReadOnly}
             onClick={onRetryBackorder}
           >
             🔁 再引当を試みる
@@ -124,13 +132,13 @@ export function OrderStatusAndActions({
         </div>
       )}
 
-      {isApprovedEdit && !isLocked && (
+      {isApprovedEdit && !isLocked && !isReadOnly && (
         <div className="text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
           承認済みの受注です。内容を変更すると「変更申請」として申請され、承認されるまで現在の内容がそのまま有効です(添付ファイルの変更はこの申請には反映されません)。
         </div>
       )}
 
-      {isSalesOrderWfEnabled && !isLocked && (
+      {isSalesOrderWfEnabled && !isLocked && !isReadOnly && (
         <ApplicantDepartmentSelect
           departments={applicantDepartments}
           value={applicantDepartmentSurrogateId}
@@ -138,7 +146,7 @@ export function OrderStatusAndActions({
         />
       )}
 
-      {!isLocked && (
+      {!isLocked && !isReadOnly && (
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
           {isApprovedEdit ? (
             <Button

@@ -78,11 +78,14 @@ export function InventoryHistoryPanel({
   onEdit,
   lockedType,
 }: InventoryHistoryPanelProps) {
+  // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
   const {
     isReceivingWfEnabled,
     isShippingWfEnabled,
     isReceivingResultWfEnabled,
     isShippingResultWfEnabled,
+    canCreate,
+    canUpdate,
   } = usePagePermissions();
   const { paginationEnabled } = usePaginationSetting();
   const history = useInventoryHistory(
@@ -324,11 +327,13 @@ export function InventoryHistoryPanel({
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            disabled={importing || wfEnabled}
+            disabled={importing || wfEnabled || !canCreate}
             title={
               wfEnabled
                 ? "承認機能有効時はCSVインポートを利用できません"
-                : undefined
+                : !canCreate
+                  ? "登録する権限が無いため、CSVインポートは利用できません"
+                  : undefined
             }
             className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
@@ -339,7 +344,7 @@ export function InventoryHistoryPanel({
             type="file"
             accept=".csv"
             className="hidden"
-            disabled={importing || wfEnabled}
+            disabled={importing || wfEnabled || !canCreate}
             onChange={handleCsvImportChange}
           />
           <button
@@ -525,7 +530,7 @@ export function InventoryHistoryPanel({
                           </button>
                         </div>
                       )}
-                    {detail && h.status === "REMANDED" && onEdit && (
+                    {detail && h.status === "REMANDED" && onEdit && canUpdate && (
                       <div className="mt-3">
                         <Button
                           variant="success"

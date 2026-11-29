@@ -203,6 +203,8 @@ export default function AdminProductPricesPage() {
         editingId={form.editingId}
         canUpdate={canUpdate}
         canDelete={canDelete}
+        // TSK-020: 品目単価の無効化は、承認機能の有無にかかわらず POST /register(登録の権限)で書き込む
+        canSuspend={canDelete && canCreate}
         onEditSelect={handleSelectPrice}
         onDeletePrice={form.handleDeletePrice}
         onSuspendPrice={form.handleSuspendPrice}

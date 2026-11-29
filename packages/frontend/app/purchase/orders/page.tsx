@@ -531,6 +531,8 @@ export default function PurchaseOrdersPage() {
             isPurchaseOrderWfEnabled={isPurchaseOrderWfEnabled}
             isApprovedEdit={isApprovedEdit}
             isLocked={isLocked}
+            isReadOnly={editingId ? !canUpdate : !canCreate}
+            canUpdate={canUpdate}
             isSubmitting={isSubmitting}
             onSubmit={handleSubmit}
             onSubmitForApproval={handleSubmitForApproval}

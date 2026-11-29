@@ -45,6 +45,9 @@ interface PurchaseRecognitionFormProps {
   // 追加要望L-2-a: 元の仕入から「赤伝を起票」する場合の元伝票(新規フォームへプレフィルする)
   redSlipSource?: any;
   currentUserEmployeeNumber?: string;
+  // TSK-020: 画面の権限。編集中は更新の権限、新規は登録の権限が無いと参照だけの表示にする(サーバーも 403 で止める)
+  canCreate?: boolean;
+  canUpdate?: boolean;
 }
 
 export function PurchaseRecognitionForm({
@@ -70,6 +73,8 @@ export function PurchaseRecognitionForm({
   initialData,
   redSlipSource,
   currentUserEmployeeNumber,
+  canCreate = true,
+  canUpdate = true,
 }: PurchaseRecognitionFormProps) {
   const {
     recognitionTitle,
@@ -151,6 +156,8 @@ export function PurchaseRecognitionForm({
   const isLocked =
     isPurchaseRecognitionWfEnabled &&
     (status === "PENDING_APPROVAL" || status === "PENDING_DELETION");
+  // TSK-020: 権限が無い時は参照だけの表示にする(入力欄を無効にし、保存・申請などのボタンを出さない)
+  const isReadOnly = editingId ? !canUpdate : !canCreate;
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-6">
@@ -165,7 +172,7 @@ export function PurchaseRecognitionForm({
         {/* 進捗確認(閲覧専用)に表示される完了/進行中の手動設定。この画面の更新権限がある場合のみ変更できる */}
         <DocumentCompletionControl stageKey="purchase_recognition" documentId={editingId} />
 
-        <fieldset disabled={isLocked} className="space-y-4 min-w-0">
+        <fieldset disabled={isLocked || isReadOnly} className="space-y-4 min-w-0">
           <PurchaseRecognitionCompanyAndTermsFields
             companyName={companyName}
             setCompanyName={setCompanyName}
@@ -256,6 +263,7 @@ export function PurchaseRecognitionForm({
           isPurchaseRecognitionWfEnabled={isPurchaseRecognitionWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}
+          isReadOnly={isReadOnly}
           applicantDepartments={applicantDepartments}
           applicantDepartmentSurrogateId={applicantDepartmentSurrogateId}
           setApplicantDepartmentSurrogateId={setApplicantDepartmentSurrogateId}

@@ -32,7 +32,8 @@ interface AuditHistoryPanelProps {
 }
 
 export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
-  const { isInventoryWfEnabled } = usePagePermissions();
+  // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
+  const { isInventoryWfEnabled, canCreate, canUpdate } = usePagePermissions();
   const { paginationEnabled } = usePaginationSetting();
   const history = useAuditHistory(paginationEnabled, true);
   const csvInputRef = useRef<HTMLInputElement>(null);
@@ -190,11 +191,13 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            disabled={importing || isInventoryWfEnabled}
+            disabled={importing || isInventoryWfEnabled || !canCreate}
             title={
               isInventoryWfEnabled
                 ? "承認機能有効時はCSVインポートを利用できません"
-                : undefined
+                : !canCreate
+                  ? "登録する権限が無いため、CSVインポートは利用できません"
+                  : undefined
             }
             className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
@@ -205,7 +208,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             type="file"
             accept=".csv"
             className="hidden"
-            disabled={importing || isInventoryWfEnabled}
+            disabled={importing || isInventoryWfEnabled || !canCreate}
             onChange={handleCsvImportChange}
           />
           <button
@@ -292,7 +295,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             </td>
             <td className="px-4 py-2 text-slate-600">{a.createdBy}</td>
             <td className="px-4 py-2 text-right">
-              {a.status === "REMANDED" && onEdit && (
+              {a.status === "REMANDED" && onEdit && canUpdate && (
                 <Button
                   variant="success"
                   size="sm"

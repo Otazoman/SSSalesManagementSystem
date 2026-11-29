@@ -9,6 +9,8 @@ interface SalesInvoiceFormHeaderProps {
   isMailSending?: boolean;
   onOpenMailModal?: () => void;
   onGeneratePDF: (id: string) => void;
+  // TSK-020: メール送信は更新の権限で確かめる(サーバーの send-email と同じ)
+  canSendMail?: boolean;
 }
 
 export function SalesInvoiceFormHeader({
@@ -18,7 +20,9 @@ export function SalesInvoiceFormHeader({
   isMailSending = false,
   onOpenMailModal,
   onGeneratePDF,
+  canSendMail = true,
 }: SalesInvoiceFormHeaderProps) {
+  const canOpenMail = status === "APPROVED" && canSendMail;
   return (
     <div className="flex justify-between items-center border-b pb-3">
       <h3 className="text-sm font-black text-slate-900">
@@ -30,15 +34,17 @@ export function SalesInvoiceFormHeader({
         {editingId && onOpenMailModal && (
           <button
             type="button"
-            disabled={status !== "APPROVED" || isMailSending}
+            disabled={!canOpenMail || isMailSending}
             onClick={onOpenMailModal}
             title={
-              status !== "APPROVED"
-                ? "ステータスが承認済み・確定の場合のみメール送信が可能です"
-                : ""
+              !canSendMail
+                ? "売上を変更する権限が無いため、メール送信はできません"
+                : status !== "APPROVED"
+                  ? "ステータスが承認済み・確定の場合のみメール送信が可能です"
+                  : ""
             }
             className={`font-bold text-xs px-3 py-2 rounded-lg shadow transition-colors ${
-              status === "APPROVED"
+              canOpenMail
                 ? "bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
                 : "bg-slate-200 text-slate-600 cursor-not-allowed shadow-none"
             }`}

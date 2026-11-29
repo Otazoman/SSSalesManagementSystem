@@ -194,6 +194,8 @@ export default function AdminProductsPage() {
 
   // 無効化。取引先・単位等と同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspend = async (item: ItemRecord) => {
+    // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は本体の書き込みと削除の両方の権限、無効な時は削除の権限)
+    if (!(canDelete && (!isProductWfEnabled || canUpdate))) return;
     if (!(await confirm(`「${item.name}」の利用を停止(無効化)しますか？`))) return;
 
     try {
@@ -411,6 +413,8 @@ export default function AdminProductsPage() {
         taxCategories={taxCategories}
         canUpdate={canUpdate}
         canDelete={canDelete}
+        // TSK-020: 承認機能が有効な時の無効化は、本体の書き込み(PUT)と申請(削除の権限)の両方を呼ぶ
+        canSuspend={canDelete && (!isProductWfEnabled || canUpdate)}
         onEdit={handleEditInit}
         onSuspend={handleSuspend}
         onPurge={handlePurge}

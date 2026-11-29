@@ -18,6 +18,7 @@ import {
   DeliveryNoteContactOption,
 } from "./DeliveryNoteMailModal";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { usePagePermissions } from "../../../hooks/use-page-permission";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 const STATUS_OPTIONS = [
@@ -50,6 +51,8 @@ const COLUMNS: DataTableColumn[] = [
  */
 export function DeliveryNotePanel() {
   const confirm = useConfirm();
+  // TSK-020: PDF の発行・送信・一括送信は更新の権限で確かめる(サーバーの /:id/pdf・send-email と同じ)
+  const { canUpdate } = usePagePermissions();
   const { paginationEnabled } = usePaginationSetting();
   const history = useInventoryHistory(paginationEnabled, true, "shipment");
   const [csvError, setCsvError] = useState("");
@@ -289,7 +292,7 @@ export function DeliveryNotePanel() {
           <Button
             size="sm"
             onClick={() => void handleBulkSend()}
-            disabled={selectedIds.length === 0 || isMailSending}
+            disabled={selectedIds.length === 0 || isMailSending || !canUpdate}
           >
             {isMailSending
               ? "送信中..."
@@ -320,7 +323,7 @@ export function DeliveryNotePanel() {
               <td className="px-4 py-3 text-center">
                 <input
                   type="checkbox"
-                  disabled={!canSendMail}
+                  disabled={!canSendMail || !canUpdate}
                   checked={selectedIds.includes(h.id)}
                   onChange={() => toggleSelect(h.id)}
                   className="disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
@@ -349,7 +352,7 @@ export function DeliveryNotePanel() {
                     <Button
                       size="sm"
                       variant="secondary"
-                      disabled={generatingId === h.id}
+                      disabled={generatingId === h.id || !canUpdate}
                       onClick={() => void handleGeneratePdf(h)}
                     >
                       {generatingId === h.id
@@ -386,6 +389,7 @@ export function DeliveryNotePanel() {
                     </button>
                     <Button
                       size="sm"
+                      disabled={!canUpdate}
                       onClick={() => void handleOpenMailModal(h)}
                     >
                       ✉️ 送信

@@ -223,6 +223,8 @@ export default function AdminPartnerContactsPage() {
         users={users}
         canUpdate={canUpdate}
         canDelete={canDelete}
+        // TSK-020: 承認機能が有効な時の無効化は、本体の書き込み(PUT)と申請(削除の権限)の両方を呼ぶ
+        canSuspend={canDelete && (!isPartnerContactWfEnabled || canUpdate)}
         onEditClick={handleEditInit}
         onDeleteClick={handleDeleteContact}
         onSuspendClick={handleSuspendContact}

@@ -229,6 +229,11 @@ export class PartnerContactsService {
   }
 
   async bulkRegister(file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
+    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
+    if ((await determinePartnerContactInitialStatus(this.c.env.COMPANY_SETTINGS)) === "temporary") {
+      throw new BadRequestError("取引先担当者の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(this.c);
     const now = new Date();
 
