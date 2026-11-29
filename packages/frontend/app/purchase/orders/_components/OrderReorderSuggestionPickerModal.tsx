@@ -174,7 +174,7 @@ export function OrderReorderSuggestionPickerModal({
                     </td>
                     <td className="p-2">
                       <input
-                        type="number"
+                        type="number" step="any"
                         disabled={!selections[c.id]?.checked}
                         value={
                           selections[c.id]?.quantity ?? c.suggestedQuantity

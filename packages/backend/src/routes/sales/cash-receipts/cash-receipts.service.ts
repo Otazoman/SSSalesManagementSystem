@@ -13,6 +13,12 @@ import { isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/s
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
+import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
+import { RefundsRepository } from "../refunds/refunds.repository";
+import * as schema from "../../../db/schema";
+import { and, eq, inArray, sum } from "drizzle-orm";
 
 export const RESOURCE_KEY = "sales_cash_receipts";
 
@@ -27,8 +33,24 @@ export class CashReceiptsService {
     this.repo = repo;
   }
 
-  list(query: SearchCashReceiptsQuery) {
-    return this.repo.findMany(query);
+  // REQ-030 手順4a: 返金した額(承認済み・承認申請中)を添える(返していない残りだけ請求へ紐づけ・返金できる)
+  async list(query: SearchCashReceiptsQuery, d1?: D1Database) {
+    const rows = await this.repo.findMany(query);
+    if (!d1 || rows.length === 0) return rows;
+    const db = createDb(d1);
+    const refunded = await db
+      .select({ sourceId: schema.refunds.sourceId, total: sum(schema.refunds.amount) })
+      .from(schema.refunds)
+      .where(
+        and(
+          eq(schema.refunds.sourceType, "CASH_RECEIPT"),
+          inArray(schema.refunds.sourceId, rows.map((r) => r.id)),
+          inArray(schema.refunds.approvalStatus, ["APPROVED", "PENDING"]),
+        ),
+      )
+      .groupBy(schema.refunds.sourceId);
+    const byId = new Map(refunded.map((r) => [r.sourceId, Number(r.total || 0)]));
+    return rows.map((r) => ({ ...r, refundedAmount: byId.get(r.id) ?? 0 }));
   }
 
   async getById(id: string) {
@@ -50,7 +72,9 @@ export class CashReceiptsService {
     const now = new Date();
     // REQ-018: 入金の承認が ON の時は「申請中」で登録し、承認の申請を作る(承認されるまで請求への紐づけ・仕訳はできない)
     const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
-    await this.repo.insert({
+    // TSK-017: 承認の申請を作る時は、入金と申請の書き込みを1回の batch で行う
+    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).insert({
       id,
       approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
       partnerId: body.partnerId,
@@ -76,7 +100,7 @@ export class CashReceiptsService {
           amount: body.amount,
           comment: `単体入金[${id}] ¥${body.amount.toLocaleString()} の承認申請`,
         },
-        () => this.repo.delete(id),
+        workflowTx!,
       );
     }
 
@@ -87,11 +111,18 @@ export class CashReceiptsService {
         approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
       }),
     );
-    return {
-      success: true,
-      id,
-      message: approvalEnabled ? "入金を登録し、承認を申請しました(承認されると請求へ紐づけできます)" : "入金を登録しました",
-    };
+    if (approvalEnabled) {
+      return { success: true, id, message: "入金を登録し、承認を申請しました(承認されると仕訳を作り、請求へ紐づけできます)" };
+    }
+    // REQ-030 手順3: 仮受金(現金預金 / 仮受金)の仕訳を自動で起こす
+    const journal = await autoPostJournal({
+      db: c.env.DB,
+      dbJournal: c.env.DB_JOURNAL,
+      kind: "cash_receipt",
+      sourceRefId: id,
+      performedById: operator,
+    });
+    return { success: true, id, message: `入金を登録しました(${journal.note})`, journalPosted: journal.posted };
   }
 
   // 請求へ紐づけて消込する。①未紐づけの場合のみ紐づけ済みにする(二重紐づけ防止)→②既存の入金消込を実行。
@@ -111,6 +142,11 @@ export class CashReceiptsService {
       throw new BadRequestError("入金の取引先と請求の取引先が一致しません");
     }
 
+    // REQ-030 手順4a: 返金した分(承認申請中を含む)を引いた残りだけを紐づける
+    const refunded = await new RefundsRepository(c.env.DB).sumBySource("CASH_RECEIPT", id);
+    const linkAmount = receipt.amount - refunded;
+    if (linkAmount <= 0) throw new BadRequestError("全額を返金した入金は、請求へ紐づけできません");
+
     const operator = await this.repo.getFallbackOperatorId(c);
     if (!(await this.repo.markLinked(id, body.billingHeaderId, operator))) {
       throw new BadRequestError("この入金は既に請求へ紐づけ済みです");
@@ -119,7 +155,7 @@ export class CashReceiptsService {
     try {
       const result = await new BillingReconciliationService(billingRepo).recordPaymentReceipt(c, body.billingHeaderId, {
         receivedDate: receipt.receiptDate.toISOString(),
-        amount: receipt.amount,
+        amount: linkAmount,
         method: receipt.method as "BANK_TRANSFER" | "CASH" | "OTHER",
         memo: `単体入金[${id}]${receipt.memo ? ` ${receipt.memo}` : ""}`,
       }, id);
@@ -129,17 +165,65 @@ export class CashReceiptsService {
           reconciliationStatus: result.reconciliationStatus,
         }),
       );
-      return {
-        ...result,
-        message:
-          "approvalPending" in result && result.approvalPending
-            ? "入金を請求へ紐づけ、承認を申請しました(承認されると消込に反映します)"
-            : "入金を請求へ紐づけて消込しました",
-      };
+      if ("approvalPending" in result && result.approvalPending) {
+        return { ...result, message: "入金を請求へ紐づけ、承認を申請しました(承認されると消込に反映し、仕訳を作ります)" };
+      }
+      // REQ-030 手順3: 仮受金の振替(仮受金 / 売掛金)の仕訳を自動で起こす
+      const linked = await billingRepo.findPaymentReceiptByCashReceiptId(id);
+      const journal = linked
+        ? await autoPostJournal({
+            db: c.env.DB,
+            dbJournal: c.env.DB_JOURNAL,
+            kind: "cash_receipt_link",
+            sourceRefId: linked.id,
+            performedById: operator,
+          })
+        : { posted: false, note: "仕訳を作れませんでした" };
+      return { ...result, message: `入金を請求へ紐づけて消込しました(${journal.note})`, journalPosted: journal.posted };
     } catch (err) {
       await this.repo.revertLinked(id, operator);
       throw err;
     }
+  }
+
+  /**
+   * REQ-030 手順2: 単体入金の紐づけの解除。紐づけで作った請求への入金を取り消し(承認機能が有効なら取消の承認を申請し)、
+   * 単体入金を未紐づけに戻す(請求の入金消込の取消と同じ処理を使う)。単体入金そのものの仕訳(前受金)はそのまま残る
+   */
+  async unlink(c: Context<{ Bindings: Env }>, id: string) {
+    const receipt = await this.getById(id);
+    if (receipt.status !== "LINKED" || !receipt.billingHeaderId) {
+      throw new BadRequestError("この入金は請求へ紐づけられていません");
+    }
+    const billingRepo = new BillingRepository(c.env.DB);
+    const paymentReceipt = await billingRepo.findPaymentReceiptByCashReceiptId(id);
+    if (!paymentReceipt) {
+      // 紐づけの入金が無い(差戻しで既に戻っている等)時は、単体入金だけ未紐づけに戻す
+      const operator = await this.repo.getFallbackOperatorId(c);
+      await this.repo.revertLinked(id, operator);
+      c.executionCtx.waitUntil(logAuditEvent(c, "UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, { billingHeaderId: receipt.billingHeaderId }));
+      return { success: true, message: "入金の紐づけを解除しました" };
+    }
+    const result = await new BillingReconciliationService(billingRepo).cancelPaymentReceipt(
+      c,
+      paymentReceipt.billingHeaderId,
+      paymentReceipt.id,
+      { viaCashReceipt: true },
+    );
+    c.executionCtx.waitUntil(
+      logAuditEvent(c, "UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, {
+        billingHeaderId: paymentReceipt.billingHeaderId,
+        paymentReceiptId: paymentReceipt.id,
+        approvalPending: "approvalPending" in result ? result.approvalPending : false,
+      }),
+    );
+    return {
+      ...result,
+      message:
+        "approvalPending" in result && result.approvalPending
+          ? "紐づけの解除を申請しました(承認されると解除します)"
+          : "入金の紐づけを解除しました",
+    };
   }
 
   // 未紐づけの入金のみ削除できる(紐づけ済みは請求の消込に反映済みのため削除不可)
@@ -151,6 +235,14 @@ export class CashReceiptsService {
     // REQ-018: 承認申請中の入金は、申請を取り下げてから削除する
     if (receipt.approvalStatus === "PENDING") {
       throw new BadRequestError("承認申請中の入金は削除できません(申請を取り下げてから削除してください)");
+    }
+    // REQ-030 手順4a: 返金がある入金は削除できない(返金を先に削除する)
+    if ((await new RefundsRepository(c.env.DB).sumBySource("CASH_RECEIPT", id, ["APPROVED", "PENDING", "REMANDED"])) > 0) {
+      throw new BadRequestError("返金を登録した入金は削除できません(返金を削除してから削除してください)");
+    }
+    // REQ-030 手順3: 仕訳を作った入金は削除できない(仕訳を反対仕訳で戻してから)
+    if (await isJournalSourcePosted(createDb(c.env.DB), "cash_receipt", id)) {
+      throw new BadRequestError("この入金は既に仕訳になっているため削除できません。仕訳を反対仕訳で戻してから削除してください");
     }
     await this.repo.delete(id);
     if (receipt.approvalStatus === "REMANDED") {

@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // Item8 Phase4: sales-invoice.schema.tsと同じヘルパー方針
 const optionalString = v.optional(v.nullable(v.string()));
@@ -19,10 +20,13 @@ export const SearchBillingQuerySchema = v.object({
 // K-4-3: 完全手動入力の明細行(売上計上を介さない請求)
 export const ManualBillingItemSchema = v.object({
   itemName: v.pipe(v.string(), v.minLength(1, "品目名は必須です")),
-  quantity: v.union([
-    v.number(),
-    v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
-  ]),
+  quantity: v.pipe(
+    v.union([
+      v.number(),
+      v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
+    ]),
+    quantityDecimals(),
+  ),
   unitPrice: v.union([
     v.number(),
     v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
@@ -58,6 +62,14 @@ export const PaymentReceiptPayloadSchema = v.object({
   ]),
   method: v.optional(v.picklist(["BANK_TRANSFER", "CASH", "OTHER"])),
   memo: optionalString,
+  // REQ-030 手順4a: 入金が未消込額より少ない時、差額を理由つきで消込に含めて消込済みにする(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。
+  // 差額(税込)は「未消込額 − 入金額」と同じにする
+  adjustment: v.optional(
+    v.object({
+      reason: v.picklist(["FEE", "DISCOUNT", "OTHER"], "差額の理由は 振込手数料・値引・その他 のいずれかです"),
+      amount: v.pipe(v.number("差額は数値で指定してください"), v.integer("差額は整数で指定してください"), v.minValue(1, "差額は1円以上で指定してください")),
+    }),
+  ),
 });
 
 // K-4-4: 請求書の再送付(個別送信、quote.schema.tsのSingleSendEmailSchemaと同型)

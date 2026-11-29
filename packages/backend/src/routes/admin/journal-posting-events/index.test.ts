@@ -4,7 +4,11 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
-import { journalPostingEventsRouter } from "./index";
+import { journalPostingEventsRouter as journalPostingEventsRouterBase } from "./index";
+import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、会計の画面の権限を持つユーザーとして呼ぶ
+const journalPostingEventsRouter = asUserWithScreenPermissions(journalPostingEventsRouterBase, ACCOUNTING_SCREEN_RESOURCES);
 
 const db = drizzle(env.DB, { schema });
 const journalDb = drizzle(env.DB_JOURNAL, { schema: journalSchema });

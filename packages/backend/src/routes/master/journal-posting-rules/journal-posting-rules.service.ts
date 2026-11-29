@@ -26,6 +26,14 @@ const EVENT_TYPE_LABEL: Record<JournalEventType, string> = {
   SALES: "売上計上",
   RECEIPT: "入金",
   DISBURSEMENT: "支払",
+  TEMPORARY_RECEIPT: "仮受(単体入金)",
+  TEMPORARY_RECEIPT_CLEARING: "仮受の振替(単体入金の紐づけ)",
+  TEMPORARY_PAYMENT: "仮払(単体支払)",
+  TEMPORARY_PAYMENT_CLEARING: "仮払の振替(単体支払の紐づけ)",
+  RECEIPT_ADJUSTMENT: "入金の差額",
+  REFUND_TO_CUSTOMER: "返金(得意先へ)",
+  DISBURSEMENT_ADJUSTMENT: "支払の差額",
+  REFUND_FROM_SUPPLIER: "返金(仕入先から)",
 };
 
 type PostingRule = typeof schema.journalPostingRules.$inferSelect;
@@ -99,6 +107,7 @@ export class JournalPostingRulesService {
         debitAccountCode: given.debitAccountCode || null,
         creditFromItem: given.creditFromItem,
         creditAccountCode: given.creditAccountCode || null,
+        taxCategoryCode: given.taxCategoryCode || null,
       };
     });
   }
@@ -127,7 +136,17 @@ export class JournalPostingRulesService {
         // 前受・前渡の充当は、充当があるときだけ使うため任意(未設定のまま充当すると、仕訳の作成時にエラーにする)。
         // 品目の科目を使う側も、品目に科目が無い明細の受け皿として科目の設定を必須にする
         // (未設定の品目が1件でもあれば仕訳を作れなくなるため)
-        if (p.lineKind !== "ADVANCE" && (!p.debitAccountCode || !p.creditAccountCode)) {
+        // REQ-030 手順4a: 入金の差額の消費税の組は、税の区分が課税の時だけ使うため任意(使う時に未設定なら仕訳の作成時にエラーにする)
+        if (p.taxCategoryCode && !(await this.repo.findTaxCategoryByCode(p.taxCategoryCode))) {
+          throw new BadRequestError(`${label}の税の区分 [${p.taxCategoryCode}] は存在しません`);
+        }
+        // REQ-030 手順6: 前受請求・前払の支払の組(ADVANCE・ADVANCE_理由)は、前受・前払の取引があるときだけ使うため任意
+        const optional =
+          p.lineKind === "ADVANCE" ||
+          p.documentType === "ADVANCE" ||
+          p.documentType.startsWith("ADVANCE_") ||
+          ((eventType === "RECEIPT_ADJUSTMENT" || eventType === "DISBURSEMENT_ADJUSTMENT") && p.lineKind === "TAX");
+        if (!optional && (!p.debitAccountCode || !p.creditAccountCode)) {
           const itemNote = p.debitFromItem || p.creditFromItem ? "(品目の科目を使う側は、品目に科目が無い場合の既定科目)" : "";
           throw new BadRequestError(
             `${label}を有効化するには、${label}の借方・貸方の両方の勘定科目が必要です${itemNote}`,

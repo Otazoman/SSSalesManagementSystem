@@ -89,10 +89,14 @@ async function getHistoryPreview({
   };
 }
 
+
+/** 棚卸の承認フローのメニューと伝票の種類(TSK-017: 伝票の書き込みと同じ batch で申請を作る時に、呼び出し元が startWorkflow に渡す) */
+export const INVENTORY_AUDIT_FLOW_TARGET = { requestType: "inventory_audit", documentKind: "AUDIT" } as const;
+
 export const inventoryAuditAdapter: TargetAdapter = {
   // BUG-103: 棚卸は「在庫・棚卸管理」の承認フロー(品質区分変更・廃棄・返品と同じメニュー。documentKind で分けられる)
   async resolveFlowTarget() {
-    return { requestType: "inventory_audit", documentKind: "AUDIT" };
+    return INVENTORY_AUDIT_FLOW_TARGET;
   },
   // BUG-049: 書き込みの結果を使う処理(書き込み直後の再集計など)や R2 の後始末を含むため、承認の書き込みとはまとめず、先に実行する
   requiresImmediateWrites: true,

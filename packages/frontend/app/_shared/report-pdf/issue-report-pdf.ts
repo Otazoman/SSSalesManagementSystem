@@ -7,6 +7,7 @@
 // 応答は generate-pdf と同じ形のため、呼び出し元は apiFetch(generate-pdf) をこの関数に置き換えるだけでよい。
 import type { ReportPdfAssets, ReportPdfSource } from "report-renderer";
 import { apiFetch } from "../hooks/use-api-fetch";
+import { sendIdsInChunks, documentBulkSendMessage, type BulkSendResult } from "../bulk-send-chunks";
 
 const ASSET_CACHE_NAME = "report-assets-v1";
 
@@ -142,21 +143,17 @@ export async function sendWithIssuedPdf<T>(
   return send();
 }
 
-type BulkSendResult = {
-  message?: string;
-  results?: Array<{ id: string; status: string; error?: string }>;
-};
-
 /**
  * 一括のメール送信。PDF が未発行で送れなかった伝票だけを、ブラウザで発行してから送り直す。
- * 応答は一括送信と同じ形にし、件数のメッセージは2回分を合わせたものにする
+ * 応答は一括送信と同じ形にし、件数のメッセージは2回分を合わせたものにする。
+ * TSK-016: サーバーへは数件ずつに分けて送る(sendIdsInChunks)
  */
 export async function bulkSendWithIssuedPdf<R extends BulkSendResult>(
   apiBase: string,
   ids: string[],
   send: (ids: string[]) => Promise<R>,
 ): Promise<R> {
-  const first = await send(ids);
+  const first = await sendIdsInChunks(ids, send);
   const notIssued = (first.results ?? [])
     .filter((r) => r.status === "FAILED" && r.error === PDF_NOT_ISSUED_MESSAGE)
     .map((r) => r.id);
@@ -173,13 +170,12 @@ export async function bulkSendWithIssuedPdf<R extends BulkSendResult>(
   }
   if (issued.length === 0) return first;
 
-  const second = await send(issued);
+  const second = await sendIdsInChunks(issued, send);
   const retried = new Map((second.results ?? []).map((r) => [r.id, r]));
   const results = (first.results ?? []).map((r) => retried.get(r.id) ?? r);
-  const failed = results.filter((r) => r.status === "FAILED").length;
   return {
     ...second,
     results,
-    message: `メールの一括送信を予約しました。(予約: ${results.length - failed}件 / 失敗: ${failed}件)`,
+    message: documentBulkSendMessage(results),
   };
 }

@@ -247,7 +247,7 @@ export function PurchaseOrderReorderPickerModal({
                     </td>
                     <td className="p-2">
                       <input
-                        type="number"
+                        type="number" step="any"
                         disabled={!selections[item.id]?.checked}
                         value={selections[item.id]?.quantity ?? item.quantity}
                         onChange={(e) =>

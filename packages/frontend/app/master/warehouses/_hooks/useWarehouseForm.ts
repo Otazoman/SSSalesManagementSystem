@@ -35,6 +35,7 @@ export const initialWarehouseFormState = {
 interface UseWarehouseFormProps {
   canCreate: boolean;
   canUpdate: boolean;
+  canDelete?: boolean;
   isWarehouseWfEnabled?: boolean;
   departments?: ApplicantDepartmentOption[];
   onSuccess: (msg: string) => void;
@@ -45,6 +46,7 @@ interface UseWarehouseFormProps {
 export function useWarehouseForm({
   canCreate,
   canUpdate,
+  canDelete = false,
   isWarehouseWfEnabled = false,
   departments = [],
   onSuccess,
@@ -367,7 +369,8 @@ export function useWarehouseForm({
 
   // 無効化。取引先・単位等と同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspend = async (w: WarehouseRecord) => {
-    if (!canUpdate || isSubmitting) return;
+    // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は本体の書き込みと削除の両方の権限、無効な時は削除の権限)
+    if (!(canDelete && (!isWarehouseWfEnabled || canUpdate)) || isSubmitting) return;
     if (!(await confirm(`倉庫[${w.id}: ${w.name}]を無効化しますか？`))) return;
 
     onError("");

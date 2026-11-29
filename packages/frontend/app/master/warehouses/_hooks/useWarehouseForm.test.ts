@@ -11,7 +11,8 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 function defaultProps() {
-  return { canCreate: true, canUpdate: true, onSuccess: vi.fn(), onError: vi.fn() };
+  // TSK-020: 無効化(/suspend)は削除の権限で確かめるため、全部の権限を持つ人として呼ぶ
+  return { canCreate: true, canUpdate: true, canDelete: true, onSuccess: vi.fn(), onError: vi.fn() };
 }
 
 const existingWarehouse: WarehouseRecord = {
@@ -265,6 +266,18 @@ describe("useWarehouseForm", () => {
 
     expect(calledUrls.some((u) => u.includes("/api/warehouses/WH-1/suspend"))).toBe(true);
     expect(onSuccess).toHaveBeenCalledWith("倉庫を無効化しました");
+  });
+
+  it("TSK-020: 削除の権限が無い時は、無効化を呼ばない", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useWarehouseForm({ ...defaultProps(), canDelete: false }));
+
+    await act(async () => {
+      await result.current.handleSuspend(existingWarehouse);
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("無効化確認でキャンセルした場合はfetchしない", async () => {

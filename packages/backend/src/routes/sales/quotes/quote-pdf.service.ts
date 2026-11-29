@@ -117,7 +117,7 @@ export class QuotePdfService {
       documentType: "sales_quote",
       customLayout,
       fallback: { kind: "document", data: pdfData },
-      // REQ-002: ご発注書は、カスタムの Excel テンプレートを使っている場合も固定レイアウト(reportLayouts.json の CUSTOMER_ORDER_FORM)。
+      // REQ-002: ご発注書は、カスタムの Excel テンプレートを使っている場合も固定レイアウト(report-layouts.json(report-renderer) の CUSTOMER_ORDER_FORM)。
       // 宛先は自社(発行元の会社名)、右上はお客様の記入・押印欄にし、明細・金額・条件は見積書と同じにする
       appendDocuments: options.includeOrderForm
         ? [

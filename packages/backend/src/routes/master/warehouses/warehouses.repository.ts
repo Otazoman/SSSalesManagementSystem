@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count, ne } from "drizzle-orm";
+import { eq, and, count, ne, inArray } from "drizzle-orm";
 import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "../../../platform/inventory/direct-shipment-warehouse";
 import { Context } from "hono";
 import * as schema from "../../../db/schema";
@@ -10,7 +10,8 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
-import { assertWarehouseIdNotUsedByPartner, syncWarehousePartner } from "../../../platform/partners/warehouse-partner";
+import { assertWarehouseIdNotUsedByPartner, assertWarehouseIdNotUsedByKnownPartner, syncWarehousePartner } from "../../../platform/partners/warehouse-partner";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 type WarehouseSearchParams = { id?: string; name?: string; status?: string; includeDirect?: string };
 
@@ -336,11 +337,23 @@ export class WarehousesRepository {
       .where(combineConditions(this.buildConditions(searchParams)));
   }
 
+  // TSK-016: CSV の取込で、倉庫と同じ番号の取引先をまとめて読む(IN 句は80件ずつ)
+  async findPartnersByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.partners).where(inArray(schema.partners.id, chunk)));
+  }
+
   // 一括Upsert（CSV）
-  async upsertWarehouseFromCsv(row: any, operatorId: string) {
+  // TSK-016: options.knownPartner(倉庫と同じ番号の取引先。まとめて読んだもの。無ければ null)を渡すと、取引先を DB から読まない。
+  // options.skipPartnerSync は、倉庫の取引先を合わせる処理を呼び出し元が後で行う時(直送の倉庫の取引先を消す時。消せなければ停止にするため、batch に入れられない)
+  async upsertWarehouseFromCsv(
+    row: any,
+    operatorId: string,
+    options?: { knownPartner?: { type: string | null; name: string } | null; skipPartnerSync?: boolean },
+  ) {
     const now = new Date();
     // REQ-006: 倉庫コードと同じ番号の普通の取引先があれば取り込まない
-    await assertWarehouseIdNotUsedByPartner(this.db, row.id);
+    if (options?.knownPartner !== undefined) assertWarehouseIdNotUsedByKnownPartner(row.id, options.knownPartner);
+    else await assertWarehouseIdNotUsedByPartner(this.db, row.id);
     await this.db
       .insert(schema.warehouses)
       .values({
@@ -382,14 +395,22 @@ export class WarehousesRepository {
         },
       });
     // REQ-006: 倉庫の取引先を作る・合わせる
-    await syncWarehousePartner(this.db, row.id, operatorId, now, {
-      name: row.name,
-      postalCode: row.postalCode,
-      address: row.address,
-      phoneNumber: row.phoneNumber,
-      faxNumber: row.faxNumber,
-      status: row.status || "temporary",
-      warehouseType: row.warehouseType || "INTERNAL",
-    });
+    if (options?.skipPartnerSync) return;
+    await syncWarehousePartner(
+      this.db,
+      row.id,
+      operatorId,
+      now,
+      {
+        name: row.name,
+        postalCode: row.postalCode,
+        address: row.address,
+        phoneNumber: row.phoneNumber,
+        faxNumber: row.faxNumber,
+        status: row.status || "temporary",
+        warehouseType: row.warehouseType || "INTERNAL",
+      },
+      options?.knownPartner,
+    );
   }
 }

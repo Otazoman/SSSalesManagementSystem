@@ -7,6 +7,8 @@ import { AcceptanceInspectionPdfService } from "./acceptance-inspection-pdf.serv
 import { AcceptanceInspectionDownloadService } from "./acceptance-inspection-download.service";
 import { AcceptanceInspectionMailService } from "./acceptance-inspection-mail.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { receivingPermission } from "../inventory-permissions";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -82,10 +84,11 @@ stockReceiptsRouter.get(
 stockReceiptsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: receivingPermission.create,
     summary: "入庫CSVインポート",
     tags: ["stock-receipts"],
-    successDescription: "登録成功(承認機能ONの場合は承認を申請)",
-    errors: [{ status: 400, description: "入力データ検証エラー" }],
+    successDescription: "登録成功(CSV の伝票ごとに登録する。画面は伝票ごとに分けて1件ずつ送る)",
+    errors: [{ status: 400, description: "入力データ検証エラー、または承認機能が有効なため取り込めない" }],
   }),
   async (c) => {
     try {
@@ -129,6 +132,7 @@ stockReceiptsRouter.get(
 stockReceiptsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: receivingPermission.create,
     summary: "自社倉庫の入庫確定",
     tags: ["stock-receipts"],
     json: createReceiptSchema,
@@ -154,6 +158,7 @@ stockReceiptsRouter.post(
 stockReceiptsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: receivingPermission.update,
     summary: "入庫の修正・再申請",
     tags: ["stock-receipts"],
     json: createReceiptSchema,
@@ -317,6 +322,7 @@ stockReceiptsRouter.post(
 stockReceiptsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: receivingPermission.update,
     summary: "承認済み入庫(検収書)の一括メール送信",
     tags: ["stock-receipts"],
     json: BulkSendAcceptanceInspectionEmailSchema,
@@ -348,6 +354,7 @@ stockReceiptsRouter.post(
 stockReceiptsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: receivingPermission.update,
     summary: "個別入庫(検収書)の個別メール送信",
     tags: ["stock-receipts"],
     json: SingleSendAcceptanceInspectionEmailSchema,

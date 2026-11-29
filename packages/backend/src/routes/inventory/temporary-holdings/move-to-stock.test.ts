@@ -8,6 +8,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { temporaryHoldingsRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
+import { grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // REQ-011(3): 一時保管の自社品を、品目マスタの品目として在庫へ移す(残りの数量で入庫を作り、入庫が確定したら「在庫へ移行済」)
 
@@ -16,6 +17,8 @@ const now = new Date();
 const audit = { createdBy: "user-1", createdAt: now, updatedBy: "user-1", updatedAt: now };
 
 async function cookieOf(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロール(ロールの付いた申請者はそのロール)に在庫の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", INVENTORY_SCREEN_RESOURCES);
   const token = await signSessionToken(
     { userId, employeeNumber: userId, name: "テスト", role: "user", deptName: "部署", companyName: "会社", isAuditEnabled: true },
     await env.SESSION_SECRET.get(),

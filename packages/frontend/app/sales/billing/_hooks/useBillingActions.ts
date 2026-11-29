@@ -4,6 +4,8 @@ import { BillingDetail, UnbilledSalesInvoice } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { deleteRefund, registerRefund } from "./refund-api";
+import type { AdjustmentReason, RefundPayload } from "../_types";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 interface UseBillingActionsProps {
@@ -251,7 +253,7 @@ export function useBillingActions({
     }
     try {
       const data = await apiFetch<UnbilledSalesInvoice[]>(
-        `/api/sales-invoices?partnerId=${partnerId}&status=APPROVED&billingStatus=UNBILLED`,
+        `/api/sales-invoices?partnerId=${partnerId}&status=APPROVED&billingStatus=UNBILLED&billable=true`,
       );
       setCandidateInvoices(data);
     } catch (err) {
@@ -402,7 +404,14 @@ export function useBillingActions({
 
   const handleRecordPaymentReceipt = async (
     billingHeaderId: string,
-    payload: { receivedDate: string; amount: number; method: string; memo?: string },
+    payload: {
+      receivedDate: string;
+      amount: number;
+      method: string;
+      memo?: string;
+      // REQ-030 手順4a: 不足を差額として消込に含める
+      adjustment?: { reason: AdjustmentReason; amount: number };
+    },
   ) => {
     setError("");
     setMessage("");
@@ -416,6 +425,68 @@ export function useBillingActions({
         },
       );
       setMessage(data.message || "入金消込を記録しました");
+      void handleOpenDetail(billingHeaderId);
+      void syncBillings({
+        ...filters,
+        mode: filterMode === "all" ? "" : filterMode,
+        reconciliationStatus: filterReconciliationStatus === "all" ? "" : filterReconciliationStatus,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+      return false;
+    }
+  };
+
+  // REQ-030 手順4a: 合計がマイナスの請求への返金
+  const handleRegisterRefund = async (payload: RefundPayload) => {
+    setError("");
+    setMessage("");
+    try {
+      setMessage(await registerRefund(payload));
+      if (payload.sourceType === "BILLING") void handleOpenDetail(payload.sourceId);
+      void syncBillings({
+        ...filters,
+        mode: filterMode === "all" ? "" : filterMode,
+        reconciliationStatus: filterReconciliationStatus === "all" ? "" : filterReconciliationStatus,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+      return false;
+    }
+  };
+
+  const handleDeleteRefund = async (billingHeaderId: string, refundId: string) => {
+    if (!(await confirm(`返金[${refundId}]を削除しますか？`))) return false;
+    setError("");
+    setMessage("");
+    try {
+      setMessage(await deleteRefund(refundId));
+      void handleOpenDetail(billingHeaderId);
+      void syncBillings({
+        ...filters,
+        mode: filterMode === "all" ? "" : filterMode,
+        reconciliationStatus: filterReconciliationStatus === "all" ? "" : filterReconciliationStatus,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+      return false;
+    }
+  };
+
+  // REQ-030 手順2: 入金消込の取消(承認機能が有効な時は取消の承認の申請になる)
+  const handleCancelPaymentReceipt = async (billingHeaderId: string, receiptId: string) => {
+    if (!(await confirm("この入金消込を取り消しますか？\n(入金の承認が有効な時は、取消の承認を申請します)"))) return false;
+    setError("");
+    setMessage("");
+    try {
+      const data = await apiFetch<{ message?: string }>(
+        `/api/sales-billing/${billingHeaderId}/payment-receipts/${encodeURIComponent(receiptId)}`,
+        { method: "DELETE", defaultErrorMessage: "入金消込の取消に失敗しました" },
+      );
+      setMessage(data.message || "入金消込を取り消しました");
       void handleOpenDetail(billingHeaderId);
       void syncBillings({
         ...filters,
@@ -506,6 +577,9 @@ export function useBillingActions({
     handleGeneratePDF,
     handleSubmitForApproval,
     handleRecordPaymentReceipt,
+    handleCancelPaymentReceipt,
+    handleRegisterRefund,
+    handleDeleteRefund,
     handleCSVImportChange,
     showMailModal,
     setShowMailModal,

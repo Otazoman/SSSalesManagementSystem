@@ -18,11 +18,12 @@ function toPositiveInt(value: unknown, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-/** 会社設定の otp_digit_count・otp_expiry_minutes・otp_max_attempts。未設定・不正な値は既定値(4桁・10分・5回) */
+/** 会社設定の otp_digit_count・otp_expiry_minutes・otp_max_attempts。未設定・不正な値は既定値(4桁・10分・5回)。桁数は 4〜8 桁 */
 export function readDownloadOtpSettings(config: object | null | undefined): DownloadOtpSettings {
   const values = (config ?? {}) as Record<string, unknown>;
   return {
-    digitCount: toPositiveInt(values.otp_digit_count, 4),
+    // BUG-122: 桁数は 4〜8 桁に収める(9桁以上は乱数(32bit)が足りず、桁数ほど組み合わせが増えないため)
+    digitCount: Math.min(Math.max(toPositiveInt(values.otp_digit_count, 4), 4), 8),
     expiryMinutes: toPositiveInt(values.otp_expiry_minutes, 10),
     maxAttempts: toPositiveInt(values.otp_max_attempts, 5),
   };

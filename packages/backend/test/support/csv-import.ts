@@ -2,6 +2,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { Hono } from "hono";
 import * as routers from "../../src/routes";
 import type { Env } from "../../src/types/env";
+import { grantScreenPermissionsToRole, sessionCookieOf, BUSINESS_SCREEN_RESOURCES } from "./screen-permission";
 
 /**
  * リポジトリ直下の sampledata/ の取込用CSVを、本番と同じ取込API(実ルーター)で投入するテスト用ヘルパー。
@@ -78,8 +79,11 @@ function getApp() {
   return app;
 }
 
-/** CSV本文を、指定URLの取込APIへ送る(ステータスと応答を返す。失敗しても例外にしない) */
-export async function postCsv(url: string, csv: string, asJson: boolean) {
+/**
+ * CSV本文を、指定URLの取込APIへ送る(ステータスと応答を返す。失敗しても例外にしない)。
+ * requestEnv: D1 を使う回数を数える時など、別の env で送る時に渡す(test/support/query-counter.ts)
+ */
+export async function postCsv(url: string, csv: string, asJson: boolean, requestEnv: unknown = env) {
   const ctx = createExecutionContext();
   let init: RequestInit;
   if (asJson) {
@@ -89,7 +93,10 @@ export async function postCsv(url: string, csv: string, asJson: boolean) {
     form.append("file", new File([csv], "sample.csv", { type: "text/csv" }));
     init = { method: "POST", body: form };
   }
-  const res = await getApp().request(url, init, env, ctx);
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、業務の画面の権限を持つユーザーとして送る
+  await grantScreenPermissionsToRole("general_user", BUSINESS_SCREEN_RESOURCES);
+  init.headers = { ...(init.headers as Record<string, string> | undefined), Cookie: await sessionCookieOf("csv-import-test") };
+  const res = await getApp().request(url, init, requestEnv, ctx);
   await waitOnExecutionContext(ctx);
   const text = await res.text();
   let body: unknown = text;

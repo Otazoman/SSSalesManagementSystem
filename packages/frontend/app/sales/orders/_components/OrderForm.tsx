@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   PartnerMaster,
   ProductMaster,
@@ -19,6 +19,9 @@ import { OrderStatusAndActions } from "./OrderStatusAndActions";
 import { OrderShipmentProgress } from "./OrderShipmentProgress";
 import { OrderMailModal } from "./OrderMailModal";
 import type { ApplicantDepartmentOption } from "../../../types";
+import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
+import { useHasPermission } from "../../../hooks/use-page-permission";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 
 interface OrderFormProps {
   editingId: string | null;
@@ -49,6 +52,8 @@ interface OrderFormProps {
     quantity: number,
   ) => Promise<number | null>;
   initialData?: any;
+  // メール送信に失敗した理由(画面の error)。送信のモーダルの中に表示する
+  mailError?: string;
   handleSingleMailSend?: (params: {
     orderId: string;
     recipientEmail: string;
@@ -56,6 +61,9 @@ interface OrderFormProps {
   isMailSending?: boolean;
   // Item7残課題: 入力担当者欄の新規作成時の既定値(ログインユーザー)
   currentUserEmployeeNumber?: string;
+  // TSK-020: 画面の権限。編集中は更新の権限、新規は登録の権限が無いと参照だけの表示にする(サーバーも 403 で止める)
+  canCreate?: boolean;
+  canUpdate?: boolean;
 }
 
 export function OrderForm({
@@ -83,8 +91,11 @@ export function OrderForm({
   fetchSpecialPrice,
   initialData,
   handleSingleMailSend,
+  mailError,
   isMailSending = false,
   currentUserEmployeeNumber,
+  canCreate = true,
+  canUpdate = true,
 }: OrderFormProps) {
   const {
     orderTitle,
@@ -124,9 +135,9 @@ export function OrderForm({
     paymentTerms,
     setPaymentTerms,
     isPrepaid,
-    setIsPrepaid,
     prepaidAt,
-    setPrepaidAt,
+    transactionType,
+    setTransactionType,
     items,
     attachments,
     recipientEmail,
@@ -177,6 +188,38 @@ export function OrderForm({
   const isLocked =
     isSalesOrderWfEnabled &&
     (status === "PENDING_APPROVAL" || status === "PENDING_DELETION");
+  // TSK-020: 権限が無い時は参照だけの表示にする(入力欄を無効にし、保存・申請などのボタンを出さない)
+  const isReadOnly = editingId ? !canUpdate : !canCreate;
+
+  // REQ-030 手順6: 前受請求(作った直後は画面の値、それ以外は受注の詳細の値)
+  const canCreateBilling = useHasPermission("sales_billing", "create");
+  const [createdAdvanceBilling, setCreatedAdvanceBilling] = useState<AdvanceDocumentSummary | null>(null);
+  const advanceBilling: AdvanceDocumentSummary | null = createdAdvanceBilling ?? initialData?.advanceBilling ?? null;
+  const [isCreatingAdvanceBilling, setIsCreatingAdvanceBilling] = useState(false);
+  const [advanceBillingMessage, setAdvanceBillingMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const handleCreateAdvanceBilling = async () => {
+    if (!editingId) return;
+    setIsCreatingAdvanceBilling(true);
+    setAdvanceBillingMessage(null);
+    try {
+      const res = await apiFetch<{ id: string; message: string }>(`/api/sales-orders/${editingId}/advance-billing`, {
+        method: "POST",
+        defaultErrorMessage: "前受請求の作成に失敗しました",
+      });
+      setCreatedAdvanceBilling({
+        id: res.id,
+        status: "DRAFT",
+        totalAmount: Number(initialData?.totalAmount ?? 0),
+        reconciledAmount: 0,
+        reconciliationStatus: "UNRECONCILED",
+      });
+      setAdvanceBillingMessage({ type: "success", text: `${res.message}。請求管理で承認・発行し、入金を記録してください` });
+    } catch (err) {
+      setAdvanceBillingMessage({ type: "error", text: err instanceof Error ? err.message : "前受請求の作成に失敗しました" });
+    } finally {
+      setIsCreatingAdvanceBilling(false);
+    }
+  };
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-6">
@@ -188,6 +231,7 @@ export function OrderForm({
           isMailSending={isMailSending}
           onOpenMailModal={() => setShowMailModal(true)}
           onGeneratePDF={onGeneratePDF}
+          canSendMail={canUpdate}
         />
 
         {/* 進捗確認(閲覧専用)に表示される完了/進行中の手動設定。この画面の更新権限がある場合のみ変更できる */}
@@ -196,7 +240,7 @@ export function OrderForm({
           documentId={editingId}
         />
 
-        <fieldset disabled={isLocked} className="space-y-4 min-w-0">
+        <fieldset disabled={isLocked || isReadOnly} className="space-y-4 min-w-0">
           <OrderCompanyAndTermsFields
             companyName={companyName}
             setCompanyName={setCompanyName}
@@ -272,31 +316,28 @@ export function OrderForm({
             onExternalUrlChange={handleAttachmentExternalUrlChange}
           />
 
-          <div className="flex items-center gap-2 bg-amber-50/60 border border-amber-200 rounded-lg px-3 py-2">
-            <input
-              id="so-is-prepaid"
-              type="checkbox"
-              checked={isPrepaid}
-              onChange={(e) => setIsPrepaid(e.target.checked)}
-              disabled={isLocked}
-              className="cursor-pointer"
-            />
-            <label
-              htmlFor="so-is-prepaid"
-              className="text-xs font-bold text-slate-700 cursor-pointer"
-            >
-              前受: 入金完了済み
-            </label>
-            {isPrepaid && (
-              <input
-                type="date"
-                className="border border-slate-300 rounded px-2 py-1 text-base sm:text-xs bg-white text-slate-900 w-40"
-                value={prepaidAt}
-                onChange={(e) => setPrepaidAt(e.target.value)}
-                disabled={isLocked}
-              />
-            )}
-          </div>
+          <AdvanceTransactionField
+            idPrefix="so"
+            advanceLabel="前受"
+            documentLabel="前受請求"
+            settlementLabel="入金"
+            transactionType={transactionType}
+            onTransactionTypeChange={setTransactionType}
+            settled={isPrepaid}
+            settledAt={prepaidAt}
+            advanceDocument={advanceBilling}
+            // 保存済みの前受の受注だけ、前受請求を作れる(請求管理の登録の権限。サーバーでも確かめる)
+            onCreateDocument={editingId && initialData?.transactionType === "ADVANCE" ? handleCreateAdvanceBilling : undefined}
+            canCreateDocument={canCreateBilling}
+            isCreatingDocument={isCreatingAdvanceBilling}
+            documentHref="/sales/billing"
+            disabled={isLocked}
+          />
+          {advanceBillingMessage && (
+            <p className={`text-xs font-bold ${advanceBillingMessage.type === "error" ? "text-red-700" : "text-emerald-800"}`}>
+              {advanceBillingMessage.text}
+            </p>
+          )}
         </fieldset>
 
         <OrderStatusAndActions
@@ -307,6 +348,7 @@ export function OrderForm({
           isSalesOrderWfEnabled={isSalesOrderWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}
+          isReadOnly={isReadOnly}
           applicantDepartments={applicantDepartments}
           applicantDepartmentSurrogateId={applicantDepartmentSurrogateId}
           setApplicantDepartmentSurrogateId={setApplicantDepartmentSurrogateId}
@@ -340,6 +382,7 @@ export function OrderForm({
           onClose={() => setShowMailModal(false)}
           onSend={handleSingleMailSendAction}
           isMailSending={isMailSending}
+          error={mailError}
         />
       )}
     </form>

@@ -14,6 +14,8 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { buildSalesOrderItemInsertRow, SalesOrderItemInput } from "./sales-order-item-mapper";
+import { roundQuantity } from "../../../platform/quantity/quantity";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 type SalesOrderItemRow = ReturnType<typeof buildSalesOrderItemInsertRow> & { backorderedQuantity?: number };
 
@@ -68,6 +70,12 @@ export class SalesOrderRepository {
       conditions.push(eq(schema.salesOrders.status, params.status));
     if (params.sourceQuoteId)
       conditions.push(eq(schema.salesOrders.sourceQuoteId, params.sourceQuoteId));
+    // REQ-030 手順7: 前受の絞り込み
+    if (params.advanceStatus) {
+      conditions.push(eq(schema.salesOrders.transactionType, "ADVANCE"));
+      if (params.advanceStatus === "UNSETTLED") conditions.push(eq(schema.salesOrders.isPrepaid, false));
+      if (params.advanceStatus === "SETTLED") conditions.push(eq(schema.salesOrders.isPrepaid, true));
+    }
 
     if (params.startDate) {
       const startTimestamp = Math.floor(
@@ -271,7 +279,7 @@ export class SalesOrderRepository {
         ),
       )
       .groupBy(schema.itemShipmentItems.salesOrderItemId);
-    return rows.map((r) => ({ salesOrderItemId: r.salesOrderItemId, shippedQuantity: Number(r.shippedQuantity || 0) }));
+    return rows.map((r) => ({ salesOrderItemId: r.salesOrderItemId, shippedQuantity: roundQuantity(r.shippedQuantity) }));
   }
 
   async updateShipmentStatus(orderId: string, shipmentStatus: string): Promise<void> {
@@ -330,6 +338,63 @@ export class SalesOrderRepository {
   // 元は出荷指示/出庫のみを見ていたが、sales_invoice_items(売上計上済み明細)を見落としており
   // 実際にはそちらのFK制約でも同じ例外が発生していたため、あわせてチェックするよう拡張した
   // CSV取込の明細ID(lineId)の検証用: その明細IDを持つ受注のID(無ければnull)
+  // TSK-016: CSV の取込で、明細ID → 受注ID をまとめて読む(findOrderIdOfItem の代わり。IN 句は80件ずつ)
+  async findOrderIdsOfItems(salesOrderItemIds: string[]): Promise<Map<string, string>> {
+    const rows = await fetchInChunks(salesOrderItemIds, (chunk) =>
+      this.db
+        .select({ id: schema.salesOrderItems.id, salesOrderId: schema.salesOrderItems.salesOrderId })
+        .from(schema.salesOrderItems)
+        .where(inArray(schema.salesOrderItems.id, chunk)),
+    );
+    return new Map(rows.map((row) => [row.id, row.salesOrderId]));
+  }
+
+  // TSK-016: CSV の取込で、受注の明細をまとめて読む
+  async findOrderItemsByOrderIds(salesOrderIds: string[]) {
+    return fetchInChunks(salesOrderIds, (chunk) =>
+      this.db.select().from(schema.salesOrderItems).where(inArray(schema.salesOrderItems.salesOrderId, chunk)),
+    );
+  }
+
+  // TSK-016: CSV の取込で、出庫・出荷指示・売上から参照されている受注明細の ID をまとめて読む(hasDownstreamItemReferences と同じ条件)
+  async findDownstreamReferencedItemIds(salesOrderItemIds: string[]): Promise<Set<string>> {
+    const [shipmentRows, instructionRows, invoiceRows] = await Promise.all([
+      fetchInChunks(salesOrderItemIds, (chunk) =>
+        this.db
+          .select({ id: schema.itemShipmentItems.salesOrderItemId })
+          .from(schema.itemShipmentItems)
+          .where(inArray(schema.itemShipmentItems.salesOrderItemId, chunk)),
+      ),
+      fetchInChunks(salesOrderItemIds, (chunk) =>
+        this.db
+          .select({ id: schema.itemShipmentInstructionItems.salesOrderItemId })
+          .from(schema.itemShipmentInstructionItems)
+          .where(inArray(schema.itemShipmentInstructionItems.salesOrderItemId, chunk)),
+      ),
+      fetchInChunks(salesOrderItemIds, (chunk) =>
+        this.db
+          .select({ id: schema.salesInvoiceItems.sourceOrderItemId })
+          .from(schema.salesInvoiceItems)
+          .where(inArray(schema.salesInvoiceItems.sourceOrderItemId, chunk)),
+      ),
+    ]);
+    return new Set([...shipmentRows, ...instructionRows, ...invoiceRows].map((row) => row.id).filter((id): id is string => !!id));
+  }
+
+  // TSK-016: CSV の取込で、受注明細の引当をまとめて読む(deleteOrderItems の引当の解放で使う)
+  async findReservationsByOrderItemIds(salesOrderItemIds: string[]) {
+    return fetchInChunks(salesOrderItemIds, (chunk) =>
+      this.db
+        .select({
+          salesOrderItemId: schema.salesOrderItemReservations.salesOrderItemId,
+          warehouseId: schema.salesOrderItemReservations.warehouseId,
+          reservedQuantity: schema.salesOrderItemReservations.reservedQuantity,
+        })
+        .from(schema.salesOrderItemReservations)
+        .where(inArray(schema.salesOrderItemReservations.salesOrderItemId, chunk)),
+    );
+  }
+
   async findOrderIdOfItem(salesOrderItemId: string): Promise<string | null> {
     const rows = await this.db
       .select({ salesOrderId: schema.salesOrderItems.salesOrderId })
@@ -361,23 +426,37 @@ export class SalesOrderRepository {
     return shipmentRows.length > 0 || instructionRows.length > 0 || invoiceRows.length > 0;
   }
 
-  async deleteOrderItems(salesOrderId: string, options?: { skipReservationRelease?: boolean }) {
-    const targetItems = await this.db
-      .select({ id: schema.salesOrderItems.id, itemId: schema.salesOrderItems.itemId })
-      .from(schema.salesOrderItems)
-      .where(eq(schema.salesOrderItems.salesOrderId, salesOrderId));
+  // TSK-016: prefetched(この受注の明細と、その引当。まとめて読んだもの)を渡すと、DB から読まない
+  async deleteOrderItems(
+    salesOrderId: string,
+    options?: {
+      skipReservationRelease?: boolean;
+      prefetched?: {
+        items: Array<{ id: string; itemId: string | null }>;
+        reservations: Array<{ salesOrderItemId: string; warehouseId: string; reservedQuantity: number }>;
+      };
+    },
+  ) {
+    const targetItems =
+      options?.prefetched?.items ??
+      (await this.db
+        .select({ id: schema.salesOrderItems.id, itemId: schema.salesOrderItems.itemId })
+        .from(schema.salesOrderItems)
+        .where(eq(schema.salesOrderItems.salesOrderId, salesOrderId)));
     const targetIds = targetItems.map((row) => row.id);
     const itemIdByOrderItemId = new Map(targetItems.map((row) => [row.id, row.itemId]));
 
     if (targetIds.length > 0 && !options?.skipReservationRelease) {
-      const reservations = await this.db
-        .select({
-          salesOrderItemId: schema.salesOrderItemReservations.salesOrderItemId,
-          warehouseId: schema.salesOrderItemReservations.warehouseId,
-          reservedQuantity: schema.salesOrderItemReservations.reservedQuantity,
-        })
-        .from(schema.salesOrderItemReservations)
-        .where(inArray(schema.salesOrderItemReservations.salesOrderItemId, targetIds));
+      const reservations =
+        options?.prefetched?.reservations ??
+        (await this.db
+          .select({
+            salesOrderItemId: schema.salesOrderItemReservations.salesOrderItemId,
+            warehouseId: schema.salesOrderItemReservations.warehouseId,
+            reservedQuantity: schema.salesOrderItemReservations.reservedQuantity,
+          })
+          .from(schema.salesOrderItemReservations)
+          .where(inArray(schema.salesOrderItemReservations.salesOrderItemId, targetIds)));
 
       const now = new Date();
       for (const r of reservations) {
@@ -386,7 +465,7 @@ export class SalesOrderRepository {
         await this.db
           .update(schema.warehouseStockReservations)
           .set({
-            reservedQuantity: sql`MAX(${schema.warehouseStockReservations.reservedQuantity} - ${r.reservedQuantity}, 0)`,
+            reservedQuantity: sql`MAX(ROUND(${schema.warehouseStockReservations.reservedQuantity} - ${roundQuantity(r.reservedQuantity)}, 3), 0)`,
             updatedAt: now,
           })
           .where(
@@ -485,7 +564,7 @@ export class SalesOrderRepository {
             this.db
               .update(schema.warehouseStockReservations)
               .set({
-                reservedQuantity: sql`MAX(${schema.warehouseStockReservations.reservedQuantity} - ${r.reservedQuantity}, 0)`,
+                reservedQuantity: sql`MAX(ROUND(${schema.warehouseStockReservations.reservedQuantity} - ${roundQuantity(r.reservedQuantity)}, 3), 0)`,
                 updatedAt: now,
               })
               .where(
@@ -712,6 +791,8 @@ export class SalesOrderRepository {
           terms: data.terms,
           salesPersonEmployeeNumber: data.salesPersonEmployeeNumber,
           inputPersonEmployeeNumber: data.inputPersonEmployeeNumber,
+          // REQ-030 手順5: CSV に取引区分の列が無い時は今のまま
+          ...(data.transactionType ? { transactionType: data.transactionType } : {}),
           updatedBy: data.updatedBy,
           updatedAt: data.updatedAt,
         },
@@ -749,7 +830,7 @@ export class SalesOrderRepository {
       .where(inArray(schema.salesOrderItems.sourceQuoteItemId, quoteItemIds))
       .groupBy(schema.salesOrderItems.sourceQuoteItemId);
     for (const r of rows) {
-      if (r.quoteItemId) result.set(r.quoteItemId, Number(r.orderedQuantity || 0));
+      if (r.quoteItemId) result.set(r.quoteItemId, roundQuantity(r.orderedQuantity));
     }
     return result;
   }

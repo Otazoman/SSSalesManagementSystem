@@ -103,7 +103,7 @@ describe("BillingDetailModal: BUG-051 未発行の請求・請求額を超える
     expect(screen.getByRole("button", { name: "入金を記録する" })).toBeDisabled();
   });
 
-  it("未消込額を超える入金は、超えた分を前受金として登録することを確認し、キャンセルなら記録しない", async () => {
+  it("未消込額を超える入金は、超えた分を仮受金(REQ-030 手順3。以前は前受金)として登録することを確認し、キャンセルなら記録しない", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     const onRecord = renderWith({ ...DETAIL, status: "ISSUED", reconciledAmount: 1000 });
 
@@ -111,11 +111,11 @@ describe("BillingDetailModal: BUG-051 未発行の請求・請求額を超える
     fireEvent.click(screen.getByRole("button", { name: "入金を記録する" }));
     await flush();
 
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("¥5,000 は前受金"));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("¥5,000 は仮受金"));
     expect(onRecord).not.toHaveBeenCalled();
   });
 
-  it("確認で続けると、入力した金額のまま記録する(超過分の前受金はサーバー側で登録する)", async () => {
+  it("確認で続けると、入力した金額のまま記録する(超過分の仮受金はサーバー側で登録する)", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const onRecord = renderWith({ ...DETAIL, status: "ISSUED" });
 
@@ -342,5 +342,158 @@ describe("BillingDetailModal: 結果の表示(BUG-120)", () => {
   it("送信のエラーを、送信モーダルの中にも出す", () => {
     render(<BillingDetailModal {...props} showMailModal error="メール送信に失敗しました" />);
     expect(screen.getAllByText(/メール送信に失敗しました/).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+// TSK-020: 入金消込の記録の欄は請求の登録の権限、請求書の送信は更新の権限がある時だけ使える(サーバーも 403 で止める)
+describe("BillingDetailModal: 画面の権限", () => {
+  it("登録・更新の権限が無い時は、入金消込を記録する欄を出さず、送信も押せない", () => {
+    render(
+      <BillingDetailModal
+        detail={{ ...DETAIL, status: "ISSUED" }}
+        onClose={vi.fn()}
+        onGeneratePDF={vi.fn()}
+        onRecordPaymentReceipt={vi.fn(async () => true)}
+        showMailModal={false}
+        setShowMailModal={vi.fn()}
+        recipientEmail=""
+        setRecipientEmail={vi.fn()}
+        partnerContacts={[]}
+        selectedContactId=""
+        onContactSelect={vi.fn()}
+        onSendEmail={vi.fn()}
+        isMailSending={false}
+        canRecordReceipt={false}
+        canSendMail={false}
+      />,
+    );
+    expect(screen.queryByText(/入金消込を記録する/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /請求書を再送付/ })).toBeDisabled();
+  });
+});
+
+// REQ-030 手順2: 入金消込の取消。削除の権限がある時だけ出す。単体入金から作った入金は、単体入金の一覧で紐づけを解除する
+describe("BillingDetailModal: 入金消込の取消", () => {
+  const receipt = (overrides: Record<string, unknown>) => ({
+    id: "PR-1", billingHeaderId: "BL-1", receivedDate: "2026-09-10T00:00:00.000Z", amount: 3000, method: "BANK_TRANSFER" as const,
+    reconciledById: "EMP001", reconciledAt: "2026-09-10T00:00:00.000Z", approvalStatus: "APPROVED" as const, ...overrides,
+  });
+  function renderWith(paymentReceipts: ReturnType<typeof receipt>[], onCancel?: (b: string, r: string) => Promise<boolean>) {
+    render(
+      <BillingDetailModal
+        detail={{ ...DETAIL, status: "ISSUED", paymentReceipts }}
+        onClose={vi.fn()}
+        onGeneratePDF={vi.fn()}
+        onRecordPaymentReceipt={vi.fn(async () => true)}
+        showMailModal={false}
+        setShowMailModal={vi.fn()}
+        recipientEmail=""
+        setRecipientEmail={vi.fn()}
+        partnerContacts={[]}
+        selectedContactId=""
+        onContactSelect={vi.fn()}
+        onSendEmail={vi.fn()}
+        isMailSending={false}
+        onCancelPaymentReceipt={onCancel}
+      />,
+    );
+  }
+
+  it("承認済みの入金に取消を出し、押すと請求と入金の番号で取り消す", () => {
+    const onCancel = vi.fn(async () => true);
+    renderWith([receipt({})], onCancel);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(onCancel).toHaveBeenCalledWith("BL-1", "PR-1");
+  });
+
+  it("承認待ち・取消申請中の入金には取消を出さず、取消申請中と表示する", () => {
+    renderWith([receipt({ id: "PR-1", approvalStatus: "PENDING" }), receipt({ id: "PR-2", approvalStatus: "PENDING_DELETION" })], vi.fn());
+    expect(screen.queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
+    expect(screen.getByText("🟠 取消申請中")).toBeInTheDocument();
+  });
+
+  it("単体入金から作った入金は取消を出さず、単体入金の番号を出す", () => {
+    renderWith([receipt({ cashReceiptId: "CR-1" })], vi.fn());
+    expect(screen.queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
+    expect(screen.getByText("単体入金[CR-1]")).toBeInTheDocument();
+  });
+
+  it("削除の権限が無い(取消の処理を渡さない)時は、取消を出さない", () => {
+    renderWith([receipt({})]);
+    expect(screen.queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
+  });
+});
+
+// REQ-030 手順4a: 入金の不足を差額として消込に含める・合計がマイナスの請求の返金
+describe("BillingDetailModal: 入金の差額・返金", () => {
+  function renderWith(
+    detail: Partial<typeof DETAIL> & Record<string, unknown>,
+    props: Partial<Parameters<typeof BillingDetailModal>[0]> = {},
+  ) {
+    const onRecordPaymentReceipt = vi.fn(async () => true);
+    render(
+      <BillingDetailModal
+        detail={{ ...DETAIL, status: "ISSUED", ...detail } as never}
+        onClose={vi.fn()}
+        onGeneratePDF={vi.fn()}
+        onRecordPaymentReceipt={onRecordPaymentReceipt}
+        showMailModal={false}
+        setShowMailModal={vi.fn()}
+        recipientEmail=""
+        setRecipientEmail={vi.fn()}
+        partnerContacts={[]}
+        selectedContactId=""
+        onContactSelect={vi.fn()}
+        onSendEmail={vi.fn()}
+        isMailSending={false}
+        {...props}
+      />,
+    );
+    return onRecordPaymentReceipt;
+  }
+
+  it("未消込額より少ない入金は、差額を理由つきで消込に含めて記録できる", async () => {
+    const onRecord = renderWith({});
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "10340" } });
+    fireEvent.click(screen.getByLabelText(/不足の ¥660 を差額として消込に含め/));
+    fireEvent.change(screen.getByLabelText("差額の理由"), { target: { value: "DISCOUNT" } });
+    fireEvent.click(screen.getByRole("button", { name: "入金を記録する" }));
+    await flush();
+    expect(onRecord).toHaveBeenCalledWith(
+      "BL-1",
+      expect.objectContaining({ amount: 10340, adjustment: { reason: "DISCOUNT", amount: 660 } }),
+    );
+  });
+
+  it("差額を含めない時は、差額を送らない(一部消込のまま)", async () => {
+    const onRecord = renderWith({});
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "5000" } });
+    fireEvent.click(screen.getByRole("button", { name: "入金を記録する" }));
+    await flush();
+    expect(onRecord).toHaveBeenCalledWith("BL-1", expect.not.objectContaining({ adjustment: expect.anything() }));
+  });
+
+  it("差額を含めた入金は、履歴に差額と理由を出す", () => {
+    renderWith({
+      paymentReceipts: [
+        {
+          id: "PR-1", billingHeaderId: "BL-1", receivedDate: "2026-09-10T00:00:00.000Z", amount: 10340, method: "BANK_TRANSFER",
+          reconciledById: "EMP001", reconciledAt: "2026-09-10T00:00:00.000Z", approvalStatus: "APPROVED", adjustmentAmount: 660, adjustmentReason: "FEE",
+        },
+      ],
+    });
+    expect(screen.getByText(/差額 ¥660/)).toBeInTheDocument();
+    expect(screen.getByText(/振込手数料/)).toBeInTheDocument();
+  });
+
+  it("合計がマイナスの請求は、0円で完了にせず、返金できる残りを出して返金を登録できる", () => {
+    renderWith(
+      { totalAmount: -1000, reconciledAmount: 0, refunds: [] },
+      { onRegisterRefund: vi.fn(async () => true) },
+    );
+    expect(screen.queryByRole("button", { name: /0円で消込を完了する/ })).not.toBeInTheDocument();
+    expect(screen.getByText("¥1,000")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返金を登録" }));
+    expect(screen.getByLabelText("返金額")).toHaveValue(1000);
   });
 });

@@ -13,6 +13,8 @@ interface LocationTableProps {
   onSuspend?: (l: LocationRecord) => void;
   canUpdate: boolean;
   canDelete: boolean;
+  // TSK-020: 無効化のボタンの権限(承認機能が有効な時は、本体の書き込みと削除の両方の権限が要る)。省略時は削除の権限
+  canSuspend?: boolean;
   sortBy?: string | null;
   sortDirection?: "asc" | "desc";
   sortKeys?: { key: string; direction: "asc" | "desc" }[];
@@ -27,6 +29,7 @@ export function LocationTable({
   onSuspend,
   canUpdate,
   canDelete,
+  canSuspend = canDelete,
   sortBy,
   sortDirection,
   sortKeys,
@@ -102,14 +105,14 @@ export function LocationTable({
                   変更
                 </button>
               ) : (
-                <span className="text-slate-600 font-bold cursor-not-allowed select-none">
+                <span className="text-slate-600 opacity-60 font-bold cursor-not-allowed select-none">
                   変更
                 </span>
               )}
 
               {l.status !== "suspended"
                 ? onSuspend &&
-                  (canDelete ? (
+                  (canSuspend ? (
                     <button
                       onClick={() => onSuspend(l)}
                       className="text-amber-600 font-bold hover:underline cursor-pointer"
@@ -117,7 +120,7 @@ export function LocationTable({
                       無効化
                     </button>
                   ) : (
-                    <span className="text-slate-600 font-bold cursor-not-allowed select-none">
+                    <span className="text-slate-600 opacity-60 font-bold cursor-not-allowed select-none">
                       無効化
                     </span>
                   ))
@@ -129,7 +132,7 @@ export function LocationTable({
                       完全に削除 🗑️
                     </button>
                   ) : (
-                    <span className="text-slate-600 font-bold cursor-not-allowed select-none">
+                    <span className="text-slate-600 opacity-60 font-bold cursor-not-allowed select-none">
                       完全に削除 🗑️
                     </span>
                   ))}

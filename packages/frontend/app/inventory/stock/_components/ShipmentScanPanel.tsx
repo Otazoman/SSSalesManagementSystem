@@ -30,7 +30,9 @@ export function ShipmentScanPanel({
   onCancelEdit,
   warehouseType = "INTERNAL",
 }: ShipmentScanPanelProps) {
-  const { isShippingWfEnabled, departments } = usePagePermissions();
+  // TSK-020: 新規の登録は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
+  const { isShippingWfEnabled, departments, canCreate, canUpdate } = usePagePermissions();
+  const canSubmitForm = editTarget ? canUpdate : canCreate;
   const form = useStockShipmentForm(
     onSuccess,
     editTarget,
@@ -336,7 +338,7 @@ export function ShipmentScanPanel({
         <div className="col-span-2 md:col-span-1">
           <label className="text-sm text-slate-600 block mb-1">数量</label>
           <input
-            type="number"
+            type="number" step="any"
             value={form.quantity}
             onChange={(e) => form.setQuantity(e.target.value)}
             className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
@@ -365,7 +367,7 @@ export function ShipmentScanPanel({
               </td>
               <td className="px-4 py-2 text-right">
                 <input
-                  type="number"
+                  type="number" step="any"
                   value={l.quantity}
                   onChange={(e) =>
                     form.updateLineQuantity(l.key, Number(e.target.value))
@@ -398,9 +400,9 @@ export function ShipmentScanPanel({
       <button
         type="button"
         onClick={form.submit}
-        disabled={form.submitting || form.lines.length === 0}
+        disabled={form.submitting || form.lines.length === 0 || !canSubmitForm}
         className={`w-full text-base text-white px-4 py-3 rounded font-bold disabled:bg-slate-300 disabled:cursor-not-allowed ${
-          form.submitting || form.lines.length === 0
+          form.submitting || form.lines.length === 0 || !canSubmitForm
             ? ""
             : isShippingWfEnabled
               ? "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 cursor-pointer"
@@ -419,6 +421,11 @@ export function ShipmentScanPanel({
               ? `✨ 出庫の承認を申請する(${form.lines.length}件)`
               : `出庫確定(${form.lines.length}件)`}
       </button>
+      {!canSubmitForm && (
+        <p className="text-xs font-bold text-slate-700">
+          {editTarget ? "出庫を変更する権限が無いため、修正して再申請できません。" : "出庫を登録する権限が無いため、登録できません。"}
+        </p>
+      )}
     </div>
   );
 }

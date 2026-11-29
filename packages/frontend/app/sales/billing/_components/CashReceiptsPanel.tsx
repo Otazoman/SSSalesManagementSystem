@@ -10,6 +10,7 @@ import { FormActions } from "../../../_shared/ui/FormActions";
 import { buttonClass } from "../../../_shared/ui/Button";
 import { selectablePartners } from "../../../_shared/partner-options";
 import { ReconciliationApprovalBadge } from "../../../_shared/ui/ReconciliationApprovalBadge";
+import { RefundRegisterModal } from "../../../_shared/ui/RefundRegisterModal";
 
 const INPUT_CLASS =
   "border border-slate-400 rounded px-2 py-1.5 bg-white text-slate-900 placeholder-slate-500 text-base sm:text-xs";
@@ -43,8 +44,9 @@ export function CashReceiptsPanel({
       <div className="border-b pb-3 border-slate-200">
         <h2 className="text-lg font-black text-slate-900">💰 入金(単体入金)</h2>
         <p className="text-xs text-slate-700 mt-1">
-          請求書を作成していなくても、取引先・入金日・金額を指定して入金を登録できます。登録後は、同じ取引先の請求に「紐づけ」て消込します
-          (消込は請求画面の入金消込と同じ処理で、請求の消込状況に反映されます)。紐づけ前の入金は削除できます。
+          何の入金か決まっていない入金を、取引先・入金日・金額を指定して登録します。登録すると「現金預金 / 仮受金」の仕訳を自動で作ります
+          (入金の承認が有効な時は、承認された時に作ります)。請求が決まったら、同じ取引先の請求に「紐づけ」て消込します。紐づけると「仮受金 / 売掛金」の仕訳を自動で作ります。
+          仕訳を作った入金は削除できず、紐づけの仕訳を作った後は紐づけを解除できません(仕訳を作れなかった時は、仕訳ルールを確かめて「伝票を選んで仕訳を作る」画面から作れます)。
         </p>
       </div>
 
@@ -174,6 +176,12 @@ export function CashReceiptsPanel({
                   </td>
                   <td className="px-3 py-2 font-mono font-bold text-right whitespace-nowrap">
                     ¥{r.amount.toLocaleString()}
+                    {/* REQ-030 手順4a: 返金した額 */}
+                    {(r.refundedAmount ?? 0) > 0 && (
+                      <span className="block text-[11px] font-bold text-slate-700">
+                        返金 ¥{(r.refundedAmount ?? 0).toLocaleString()}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     {METHOD_LABELS[r.method]}
@@ -200,6 +208,27 @@ export function CashReceiptsPanel({
                         className="px-2 py-0.5 mr-1 border border-indigo-600 text-indigo-800 rounded bg-white hover:bg-indigo-50 font-semibold"
                       >
                         請求へ紐づけ
+                      </button>
+                    )}
+                    {/* REQ-030 手順4a: 返していない残りがある未紐づけの入金は、返金できる(登録の権限) */}
+                    {r.status === "UNLINKED" &&
+                      (r.approvalStatus ?? "APPROVED") === "APPROVED" &&
+                      canCreate &&
+                      r.amount - (r.refundedAmount ?? 0) > 0 && (
+                        <button
+                          onClick={() => c.setRefundTarget(r)}
+                          className="px-2 py-0.5 mr-1 border border-slate-600 text-slate-900 rounded bg-white hover:bg-slate-50 font-semibold"
+                        >
+                          返金
+                        </button>
+                      )}
+                    {/* REQ-030 手順2: 紐づけの解除は請求の削除の権限(サーバーと同じ) */}
+                    {r.status === "LINKED" && canDelete && (
+                      <button
+                        onClick={() => void c.unlink(r)}
+                        className="px-2 py-0.5 mr-1 border border-amber-700 text-amber-900 rounded bg-white hover:bg-amber-50 font-semibold"
+                      >
+                        紐づけを解除
                       </button>
                     )}
                     {r.status === "UNLINKED" && r.approvalStatus !== "PENDING" && canDelete && (
@@ -317,6 +346,15 @@ export function CashReceiptsPanel({
         </Modal>
       )}
 
+      {c.refundTarget && (
+        <RefundRegisterModal
+          sourceType="CASH_RECEIPT"
+          sourceId={c.refundTarget.id}
+          maxAmount={c.refundTarget.amount - (c.refundTarget.refundedAmount ?? 0)}
+          onClose={() => c.setRefundTarget(null)}
+          onSubmit={c.submitRefund}
+        />
+      )}
       {c.linkTarget && (
         <Modal
           title={

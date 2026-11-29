@@ -184,7 +184,7 @@ export function SalesInvoiceItemsTable({
                     </td>
                     <td className="p-2">
                       <input
-                        type="number"
+                        type="number" step="any"
                         required
                         className={inputClass}
                         value={item.quantity}

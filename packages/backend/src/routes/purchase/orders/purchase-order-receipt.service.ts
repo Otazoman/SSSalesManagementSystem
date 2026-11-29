@@ -2,6 +2,7 @@ import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { ReceiptsRepository } from "../../inventory/receipts/receipts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { isOutsideInventoryLine } from "../../../platform/inventory/service-items";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 export interface ReceiptProgressItem {
   orderItemId: string;
@@ -44,7 +45,7 @@ export class PurchaseOrderReceiptService {
         inputType: item.inputType,
         quantity: item.quantity,
         receivedQuantity,
-        remainingQuantity: Math.max(item.quantity - receivedQuantity, 0),
+        remainingQuantity: Math.max(roundQuantity(item.quantity - receivedQuantity), 0),
       };
     });
   }
@@ -66,7 +67,8 @@ export class PurchaseOrderReceiptService {
     }
     const receivedRows = await this.receiptsRepo.getReceivedQuantitiesByOrderItemIds([orderItemId]);
     const receivedQuantity = receivedRows[0]?.receivedQuantity || 0;
-    const remaining = orderItems.quantity - receivedQuantity;
+    // TSK-015: 残数量は小数3桁に丸めて比べる
+    const remaining = roundQuantity(orderItems.quantity - receivedQuantity);
     if (requestedQuantity > remaining) {
       throw new BadRequestError(
         `発注明細[${orderItemId}]の残数量(${remaining})を超えています(指定数量: ${requestedQuantity})`,

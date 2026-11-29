@@ -51,6 +51,11 @@ export class BillingService {
     return this.crud.createBilling(c, body);
   }
 
+  // REQ-030 手順6
+  createAdvanceBilling(c: Context, salesOrderId: string) {
+    return this.crud.createAdvanceBilling(c, salesOrderId);
+  }
+
   deleteBilling(c: Context, id: string) {
     return this.crud.deleteBilling(c, id);
   }
@@ -58,6 +63,11 @@ export class BillingService {
   // --- 消込 ---
   recordPaymentReceipt(c: Context, billingHeaderId: string, body: PaymentReceiptPayload) {
     return this.reconciliation.recordPaymentReceipt(c, billingHeaderId, body);
+  }
+
+  // REQ-030 手順2
+  cancelPaymentReceipt(c: Context, billingHeaderId: string, receiptId: string) {
+    return this.reconciliation.cancelPaymentReceipt(c, billingHeaderId, receiptId);
   }
 
   // --- CSV入出力 ---

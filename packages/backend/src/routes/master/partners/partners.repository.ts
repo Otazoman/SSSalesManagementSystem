@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count } from "drizzle-orm";
+import { eq, and, count, inArray } from "drizzle-orm";
 import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
@@ -15,6 +15,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PARTNERS_SORT_COLUMNS = {
@@ -118,6 +119,13 @@ export class PartnersRepository {
       .where(eq(schema.partners.id, id))
       .limit(1);
     return result[0] || null;
+  }
+
+  // TSK-016: CSV の取込で、既存の取引先を行ごとではなくまとめて読む(IN 句は80件ずつ)
+  async findByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db.select().from(schema.partners).where(inArray(schema.partners.id, chunk)),
+    );
   }
 
   // ➕ 添付ファイル取得ヘルパー

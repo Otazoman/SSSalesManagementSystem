@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { assertAdvanceDocumentUnchanged, findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { PurchaseOrderPayload, UpdateDeliveryDatesInput } from "./purchase-order.schema";
 import {
@@ -33,6 +34,7 @@ import { DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "../../../platfo
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
+import { assertPurchaseOrderDeletable } from "../../../platform/documents/deletion-guards";
 
 // purchase-requisition-crud.service.tsと同じ方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // ファイル構成はsales-order-crud.service.tsをテンプレートにしつつ、発注に存在しない概念
@@ -127,7 +129,18 @@ export class PurchaseOrderCrudService {
           : null),
     }));
 
-    return { ...header, items, attachments };
+    // REQ-030 手順6: 前払の支払(作っていれば、番号・状態・消込の状況)
+    const advance = await findAdvancePaymentOfOrder(c.env.DB, id);
+    const advancePayment = advance
+      ? {
+          id: advance.id,
+          status: advance.status,
+          totalAmount: advance.totalAmount,
+          reconciledAmount: advance.reconciledAmount,
+          reconciliationStatus: advance.reconciliationStatus,
+        }
+      : null;
+    return { ...header, items, attachments, advancePayment };
   }
 
   // Item9 Phase5: 購買申請から発注を作成する場合、body.itemsが未指定ならbody.requestIdの
@@ -171,14 +184,17 @@ export class PurchaseOrderCrudService {
         "参照先の購買申請が承認済みではないため、発注を作成できません",
       );
     }
+    return requisition;
   }
 
   async createOrder(c: Context, formData: FormData, body: PurchaseOrderPayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId);
     const opId = await this.repo.getFallbackOperatorId(c);
 
-    await this.validateRequestReference(c, body);
+    const requisition = await this.validateRequestReference(c, body);
     const directShipment = await resolveDirectShipment(c.env.DB, body);
+    // REQ-030 手順5: 購買申請の購買区分が前払なら、発注は前払を引き継ぐ(指定があればそれを使う)
+    const transactionType = body.transactionType ?? (requisition?.requestType === "PREPAYMENT" ? "ADVANCE" : "NORMAL");
 
     let orderId = body.id;
     if (!orderId) {
@@ -225,8 +241,10 @@ export class PurchaseOrderCrudService {
       paymentTerms: body.paymentTerms || null,
       purchasePersonEmployeeNumber: body.purchasePersonEmployeeNumber || opId,
       inputPersonEmployeeNumber: body.inputPersonEmployeeNumber || opId,
-      isPaid: body.isPaid || false,
-      paidAt: body.paidAt ? new Date(body.paidAt) : null,
+      // REQ-030 手順7: 前払済は前払の支払の支払消込の完了で自動で付ける(画面・API から送られた値は使わない)
+      isPaid: false,
+      paidAt: null,
+      transactionType,
       createdBy: opId,
       updatedBy: opId,
       createdAt: new Date(),
@@ -323,6 +341,13 @@ export class PurchaseOrderCrudService {
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
+    // REQ-030 手順6: 前払の支払を作った後は、金額・明細・取引区分を変えられない
+    assertAdvanceDocumentUnchanged({
+      documentId: (await findAdvancePaymentOfOrder(c.env.DB, id))?.id ?? null,
+      label: "前払の支払",
+      old: oldSnapshot,
+      next: { totalAmount, taxAmount, transactionType: body.transactionType ?? oldSnapshot.transactionType },
+    });
     const tx = recordWritesForBatch(this.repo);
     await tx.repo.updateOrder(id, {
       requestId: body.requestId || oldSnapshot.requestId || null,
@@ -351,8 +376,10 @@ export class PurchaseOrderCrudService {
         body.purchasePersonEmployeeNumber || oldSnapshot.purchasePersonEmployeeNumber || opId,
       inputPersonEmployeeNumber:
         body.inputPersonEmployeeNumber || oldSnapshot.inputPersonEmployeeNumber || opId,
-      isPaid: body.isPaid ?? oldSnapshot.isPaid,
-      paidAt: body.paidAt ? new Date(body.paidAt) : oldSnapshot.paidAt,
+      // REQ-030 手順7: 前払済は自動で付けるため、今の値のまま
+      isPaid: oldSnapshot.isPaid,
+      paidAt: oldSnapshot.paidAt,
+      transactionType: body.transactionType ?? oldSnapshot.transactionType ?? "NORMAL",
       updatedBy: opId,
       updatedAt: new Date(),
     });
@@ -506,6 +533,8 @@ export class PurchaseOrderCrudService {
   // deleteOrder(直接削除)・requestOrderDeletion(承認不要時)・
   // purchase-orders.adapter.ts(DELETE承認確定時)から呼ばれる
   async performOrderDeletion(c: Context, id: string, knownSnapshot?: any) {
+    // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
+    await assertPurchaseOrderDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findOrderById(id));
     const associatedAttachments = await this.repo.findOrderAttachments(id);
 
@@ -564,7 +593,9 @@ export class PurchaseOrderCrudService {
       return { success: true, message: "承認機能が無効のため、発注を確定しました" };
     }
 
-    await this.repo.updateOrder(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateOrder(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -578,7 +609,7 @@ export class PurchaseOrderCrudService {
 
     const db = createDb(c.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "purchase_orders",
         targetId: id,
@@ -591,14 +622,8 @@ export class PurchaseOrderCrudService {
       c,
     );
 
-    if (!wfResult.success) {
-      await this.repo.updateOrder(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -639,7 +664,11 @@ export class PurchaseOrderCrudService {
       );
     }
 
-    await this.repo.updateOrder(id, {
+    // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
+    await assertPurchaseOrderDeletable(c.env, id);
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateOrder(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -653,7 +682,7 @@ export class PurchaseOrderCrudService {
 
     const db = createDb(c.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "purchase_orders",
         targetId: id,
@@ -665,14 +694,8 @@ export class PurchaseOrderCrudService {
       c,
     );
 
-    if (!wfResult.success) {
-      await this.repo.updateOrder(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

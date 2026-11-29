@@ -1,6 +1,6 @@
 import { Context } from "hono";
 import { RolesRepository } from "./roles.repository";
-import { writeAuditLog } from "../../../utils/logger";
+import { writeAuditLogs } from "../../../utils/logger";
 import { checkAuditLogEnabled } from "../../../utils/auditcheck";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { Env } from "../../../types/env";
@@ -15,6 +15,7 @@ import {
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "admin_roles";
 
@@ -160,30 +161,34 @@ export class RolesService {
     let successCount = 0;
     const isAuditEnabled = await checkAuditLogEnabled(c.env.COMPANY_SETTINGS);
 
+    // TSK-016: ロールの書き込みは記録だけして最後に1回の batch で、監査ログもまとめて1回の batch で書き込む
+    // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const tx = recordWritesForBatch(this.repo);
+    const auditEntries: Parameters<typeof writeAuditLogs>[1][number][] = [];
     for (const columns of dataRows) {
       const [id, name, description] = columns;
       if (!id || !name) continue;
 
       const cleanId = id.trim().toLowerCase();
 
-      await this.repo.upsertRole({
+      await tx.repo.upsertRole({
         id: cleanId,
         name: name.trim(),
         description: description?.trim() || null,
         createdAt: new Date(),
       });
 
-      await writeAuditLog(
-        c,
-        "IMPORT_ROLE",
-        RESOURCE_KEY,
-        cleanId,
-        null,
-        { id: cleanId, name, description },
-        isAuditEnabled,
-      );
+      auditEntries.push({
+        action: "IMPORT_ROLE",
+        tableName: RESOURCE_KEY,
+        recordId: cleanId,
+        oldValues: null,
+        newValues: { id: cleanId, name, description },
+      });
       successCount++;
     }
+    await tx.commit();
+    await writeAuditLogs(c, auditEntries, isAuditEnabled);
 
     return {
       success: true,

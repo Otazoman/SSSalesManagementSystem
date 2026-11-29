@@ -9,7 +9,7 @@ import { MessageBanner } from "../../_shared/ui/MessageBanner";
 
 export default function JournalPostingRulesPage() {
   const { canRead, canUpdate, loading: permsLoading } = usePagePermissions();
-  const { eventTypes, rules, accounts, loading, savingEventType, message, errors, updateRule, updatePattern, saveRule } =
+  const { eventTypes, rules, accounts, taxCategories, loading, savingEventType, message, errors, updateRule, updatePattern, saveRule } =
     useJournalPostingRules(!permsLoading && canRead);
 
   if (permsLoading) return <LoadingGate />;
@@ -49,6 +49,7 @@ export default function JournalPostingRulesPage() {
               eventType={eventType}
               rule={rules[eventType]}
               accounts={accounts}
+              taxCategories={taxCategories}
               saving={savingEventType === eventType}
               error={errors[eventType]}
               disabled={!canUpdate}

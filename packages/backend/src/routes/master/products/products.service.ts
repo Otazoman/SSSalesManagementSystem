@@ -25,6 +25,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineProductInitialStatus } from "../../../workflow-engine/settings";
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "master_products";
 
@@ -207,6 +208,11 @@ export class ProductsService {
   }
 
   async importCsv(c: Context<{ Bindings: Env }>) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
+    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
+    if ((await determineProductInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+      throw new BadRequestError("品目の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
     let csvData = "";
@@ -254,8 +260,16 @@ export class ProductsService {
 
     let count = 0;
     let currentProcessingId = "UNKNOWN";
+    let missingReference = false;
 
     try {
+      // TSK-016: 仕入先の取引先はまとめて読み、書き込みは記録だけして最後に1回の batch で書き込む
+      // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+      const supplierIds =
+        idxSupplier === -1 ? [] : allRows.slice(1).map((cols) => cols[idxSupplier]).filter((id): id is string => !!id);
+      const existingPartnerIds = await this.repo.findExistingPartnerIds(supplierIds);
+      const tx = recordWritesForBatch(this.repo);
+      const rowsToImport = [];
       for (const cols of allRows.slice(1)) {
         const rawId = cols[idxId];
         const rawName = cols[idxName];
@@ -310,16 +324,33 @@ export class ProductsService {
               : 0,
         };
 
-        await this.repo.importProductRow(row, opId, now);
+        rowsToImport.push(row);
+      }
+
+      // まとめて書き込むと、失敗してもどの行かは分からないため、基本単位・勘定科目が登録されているかを書き込む前に確かめ、
+      // 登録されていない行は、以前(1行ずつ書き込んで外部キーの制約で失敗した時)と同じ案内文で止める
+      const existingUnitCodes = await this.repo.findExistingUnitCodes(rowsToImport.map((row) => row.baseUnitCode));
+      const existingAccountCodes = await this.repo.findExistingAccountCodes(
+        rowsToImport.map((row) => row.accountCode).filter((code): code is string => !!code),
+      );
+      for (const row of rowsToImport) {
+        currentProcessingId = row.id;
+        if (!existingUnitCodes.has(row.baseUnitCode) || (row.accountCode && !existingAccountCodes.has(row.accountCode))) {
+          missingReference = true;
+          throw new Error("参照先のマスタが登録されていません");
+        }
+        await tx.repo.importProductRow(row, opId, now, existingPartnerIds);
         count++;
       }
+      currentProcessingId = "UNKNOWN";
+      await tx.commit();
     } catch (err) {
       // 仕入先コードが無いなど、理由が分かっている業務エラーはそのまま画面に伝える
       if (isHttpError(err)) throw err;
       console.error("D1 SQLite Database Error Details:", err);
       const errStr = String(err).toLowerCase();
       let friendlyMessage = `インポート失敗(対象コード: ${currentProcessingId}): データの形式が正しくないか、パースに失敗しました。`;
-      if (isForeignKeyConstraintError(err) || errStr.includes("no such table")) {
+      if (missingReference || isForeignKeyConstraintError(err) || errStr.includes("no such table")) {
         friendlyMessage = `【マスタ同期エラー】品目コード [${currentProcessingId}] の登録でエラーが発生しました。DBスキーマの同期を確認するか、CSVで指定されている「基本単位(baseUnitCode)」「消費税区分(taxCategoryCode)」「勘定科目(accountCode)」または「仕入先コード(supplierId)」が登録されているか確認してください。`;
       }
       throw new BadRequestError(friendlyMessage);

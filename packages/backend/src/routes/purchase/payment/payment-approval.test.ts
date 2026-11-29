@@ -8,6 +8,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { paymentRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // REQ-026: 支払の作成の承認。会社設定 is_payment_approval_enabled が ON の時は、承認済みの支払だけ支払の記録・総合振込データの対象にできる。
 // OFF の時は今までと同じ。ヘルパーは billing-approval.test.ts(REQ-017)と同じ形(複製)
@@ -24,6 +25,8 @@ function buildWorkflowTestApp() {
 }
 
 async function cookieOf(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,
@@ -230,7 +233,8 @@ describe("REQ-026: 支払の承認", () => {
     );
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(400);
-    expect(JSON.stringify(await res.json())).toContain("承認申請中・承認済みの支払は CSV で変更できません");
+    // TSK-023: 承認が ON の間は、承認済みかどうかに関係なく CSV の取込そのものを断る
+    expect(JSON.stringify(await res.json())).toContain("支払の承認機能が有効なため、CSV からは取り込めません");
     expect(await statusOf("PM-1")).toBe("APPROVED");
   });
 });

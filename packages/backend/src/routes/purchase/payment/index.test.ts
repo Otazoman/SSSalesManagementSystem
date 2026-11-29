@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { paymentRouter } from "./index";
+import { paymentRouter as paymentRouterBase } from "./index";
+import { asUserWithScreenPermissions, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、購買の画面の権限を持つユーザーとして呼ぶ
+const paymentRouter = asUserWithScreenPermissions(paymentRouterBase, PURCHASE_SCREEN_RESOURCES);
 
 /**
  * sales/billing/index.test.tsと同じ方針のキャラクタリゼーションテスト。

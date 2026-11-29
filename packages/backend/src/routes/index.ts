@@ -57,6 +57,12 @@ export { salesOrdersRouter as salesOrders } from "./sales/orders";
 export { salesInvoicesRouter as salesInvoices } from "./sales/invoices";
 export { billingRouter as salesBilling } from "./sales/billing";
 export { cashReceiptsRouter as salesCashReceipts } from "./sales/cash-receipts";
+// REQ-030 手順3b: 単体支払
+export { cashDisbursementsRouter as purchaseCashDisbursements } from "./purchase/cash-disbursements";
+// REQ-030 手順4a: 得意先への返金
+export { refundsRouter as salesRefunds } from "./sales/refunds";
+// REQ-030 手順4b: 仕入先からの返金
+export { purchaseRefundsRouter as purchaseRefunds } from "./purchase/refunds";
 export { dealsRouter as salesDeals } from "./sales/deals";
 export { rolesRouter as roles } from "./admin/roles";
 export { unitsRouter as units } from "./master/units";

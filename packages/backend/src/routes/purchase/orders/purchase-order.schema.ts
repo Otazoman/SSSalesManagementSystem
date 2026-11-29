@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // Helper: null, undefined, 空文字を安全に受容して文字列を返す(quote.schema.tsと同じ方針)
 const optionalString = v.optional(v.nullable(v.string()));
@@ -47,6 +48,8 @@ export const SearchOrdersQuerySchema = v.object({
   partnerId: v.optional(v.string()),
   status: v.optional(v.string()),
   requestId: v.optional(v.string()),
+  // REQ-030 手順7: 前受・前払の絞り込み(ADVANCE=前受・前払の取引すべて、UNSETTLED=まだ前受済・前払済でない、SETTLED=前受済・前払済)
+  advanceStatus: v.optional(v.picklist(["ADVANCE", "UNSETTLED", "SETTLED"])),
   // 追加要望: 含まれる商品・自社担当者での絞り込み検索
   itemKeyword: v.optional(v.string()),
   personEmployeeNumber: v.optional(v.string()),
@@ -62,10 +65,13 @@ export const PurchaseOrderItemSchema = v.looseObject({
   itemId: v.string(),
   itemName: optionalString,
   inputType: v.optional(v.picklist(["MASTER", "DIRECT"]), "MASTER"),
-  quantity: v.union([
-    v.number(),
-    v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
-  ]),
+  quantity: v.pipe(
+    v.union([
+      v.number(),
+      v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
+    ]),
+    quantityDecimals(),
+  ),
   unitPrice: v.union([
     v.number(),
     v.pipe(v.string(), v.transform((val) => Number(val) || 0)),
@@ -111,7 +117,7 @@ export const DirectShipmentCompletionSchema = v.object({
   items: v.array(
     v.object({
       orderItemId: v.string(),
-      quantity: v.pipe(v.number(), v.minValue(0, "数量は0以上で入力してください")),
+      quantity: v.pipe(v.number(), v.minValue(0, "数量は0以上で入力してください"), quantityDecimals()),
     }),
   ),
   memo: optionalString,
@@ -165,6 +171,8 @@ export const PurchaseOrderPayloadSchema = v.looseObject({
   // 前払の最小対応(Item9追加設計確定)
   isPaid: v.optional(v.boolean()),
   paidAt: optionalString,
+  // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前払)。省略時は、新規なら購買申請の購買区分が前払なら前払・それ以外は通常、更新なら今のまま
+  transactionType: v.optional(v.picklist(["NORMAL", "ADVANCE"], "取引区分は 通常 か 前払 です")),
   historyComment: optionalString,
   // 新規要望(2026-10-18): 回答納期を紐づく受注明細の納期へ反映するか(保存時の一時指定、DBには保存しない)
   deliveryDateReflection: v.optional(v.nullable(DeliveryDateReflectionSchema)),
@@ -177,7 +185,7 @@ export const PurchaseOrderPayloadSchema = v.looseObject({
     v.array(
       v.looseObject({
         requisitionItemId: v.string(),
-        quantity: optionalNumber,
+        quantity: v.pipe(optionalNumber, quantityDecimals()),
       }),
     ),
   ),

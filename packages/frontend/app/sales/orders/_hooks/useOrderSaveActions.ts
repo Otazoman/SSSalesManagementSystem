@@ -117,6 +117,7 @@ export function useOrderSaveActions({
       projectId: payload.projectId || null,
       isPrepaid: payload.isPrepaid || false,
       prepaidAt: payload.prepaidAt || null,
+      transactionType: payload.transactionType || "NORMAL",
     };
 
     const formData = new FormData();
@@ -197,6 +198,7 @@ export function useOrderSaveActions({
       projectId: payload.projectId || null,
       isPrepaid: payload.isPrepaid || false,
       prepaidAt: payload.prepaidAt || null,
+      transactionType: payload.transactionType || "NORMAL",
     };
 
     const items = payload.items.map((item: any) => ({

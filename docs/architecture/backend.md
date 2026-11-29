@@ -14,7 +14,8 @@ API の一覧・リクエスト・レスポンスの形式は、Swagger UI で�
 
 - 見るには、ローカルで Backend・Frontend を起動し(README の3章)、**ログインした状態で**上の URL を開きます。
 - `packages/backend/.dev.vars` に `ENABLE_API_DOCS=true` がある時だけ表示されます。Staging・本番には設定しないので、表示されません(404)。
-- API ドキュメントに載るのは、ルートに `describe〇〇Route()`(`platform/openapi/describe-route.ts`)を付けた API だけです。未対応の API も順次追加しています。
+- API ドキュメントに載るのは、ルートに `describe〇〇Route()`(`platform/openapi/describe-route.ts`)を付けた API だけです。今は全ての API に付いています(TSK-008 段階8)。
+- API を足す時は、必ず `describe〇〇Route()` を付けます。付け忘れると `src/index.test.ts` の「全ての API が仕様に載っている」のテストが失敗します。
 
 ## 2. ディレクトリ構成
 
@@ -152,7 +153,39 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - サービスの catch で別のエラーに包み直す場合は、業務エラー(`isHttpError`)はそのまま投げ直し、理由を消さないようにします。
 - 一括処理(一括メール送信など)の結果の一覧に含まれる `error`(1件ごとの失敗の理由)は、エラーの応答ではなく処理の結果なので、この形の対象外です。
 
-> **権限チェックについて**: Backend では、画面・操作ごとの権限チェックは一部を除き行っていません(画面権限は主に Frontend で制御しています)。詳しくは [全体設計の4-2](overview.md#4-2-権限画面権限) を参照してください。
+### 画面の権限の確認(TSK-008)
+
+書き込みの API(POST・PUT・PATCH・DELETE)は、画面の権限(画面・権限マスタ)をサーバーでも確かめます。読み取り(GET)は確かめません
+(画面がほかの画面のデータを読むため)。どの API にどの権限が要るかは [API の権限の対応表](../development/api-permission-map.md) にまとめています。
+
+- ルーターごとに画面を1回だけ書き、API ごとには `describeApiRoute` の `permission` で操作だけを指定します。権限の確認と API ドキュメント(必要な権限・401・403)は、この1つの宣言から作られます。
+  API ごとに `hasScreenPermission` を呼んだり、403 の応答を書いたりしません。
+
+  ```ts
+  const permission = screenPermissions("sales_orders"); // constants/screens.ts の resource
+
+  router.post(
+    "/register",
+    describeApiRoute({ summary: "受注の登録", tags: ["sales-orders"], responses: { 200: { description: "登録した" } }, permission: permission.create }),
+    async (c) => { /* 権限は確認済み */ },
+  );
+  ```
+
+- 操作の割り当て: 登録・CSV の取込は `create`、更新・承認の申請・メール送信・取消・帳票 PDF は `update`、削除・無効化・削除の申請は `delete`。
+- 複数の画面から使う操作は、`permission` に配列を渡すと、どれか1つの権限があれば通します(例: 在庫の照会のタブの振替・返品・廃棄の登録。`routes/inventory/inventory-permissions.ts`)。同じ画面の登録か更新のどちらかで可とする時も使います(例: マスタの添付ファイルのアップロード)。
+  `describeMutationRoute`・`describeDeleteRoute`・`describeCsvImportRoute` にも `permission` を渡せます。
+- 本文・パスで必要な画面が変わる API は、`permission` に `{ resolve, description }` を渡します。`resolve` はリクエストから必要な権限を返します(決まらない時は `{ invalid }` で 400、入力の形が不正な時は undefined で処理側の 400 に任せる)。
+  例: 変更の申請(`routes/workflow/approvals/approval-permission.ts`)、完了の手動設定(`routes/document-completion/index.ts`)。
+- 権限の判断は `hasScreenPermission`(`platform/auth/screen-permission.ts`)。付与された全ロールの権限を合わせて判断し、`admin` は全て可。
+  ログインしていなければ 401、権限が無ければ 403(`{ success: false, message: "この操作をする権限がありません" }`。`permission` の `message` で文言を変えられる)。
+- 対象外: 管理者専用の API(`platform/auth/guard-admin-apis.ts` で確認)、本人の操作(ログイン・プロフィール・表示設定)、
+  承認する側(承認者かどうかを `assertCanDecideTask` で確認)、社外向けの OTP ダウンロード(ログイン前)。
+- テストでは `test/support/screen-permission.ts` の `seedUserWithScreenPermissions` で、権限を持つ(持たない)ユーザーのログインの cookie を作ります。
+  権限の確認そのものではない業務のテストは、`asUserWithScreenPermissions(router, 画面)`(権限を持つユーザーとして呼ぶ)や
+  `grantScreenPermissionsToRole(ロール, 画面)`(cookie のロールに権限を付ける。KV のキャッシュに書くため、DB のロールの行は増やさない)を使います。
+  画面の一覧は `SALES_SCREEN_RESOURCES`・`PURCHASE_SCREEN_RESOURCES`・`INVENTORY_SCREEN_RESOURCES`・`MASTER_SCREEN_RESOURCES`・`ACCOUNTING_SCREEN_RESOURCES`・`OTHER_SCREEN_RESOURCES`、業務をまたぐテスト・sampledata の取込は `BUSINESS_SCREEN_RESOURCES`(段階を進めたら足す)。
+- 対応表どおりに確かめているかは、`test/support/screen-permission-map.ts` の `describeScreenPermissionMap` で、業務ごとに固定します(`routes/<業務>/screen-permission.test.ts`)。
+- 2026-11-28 時点: 共通の仕組み・帳票 PDF・販売(見積・受注・売上・請求・入金・商談)・購買(購買申請・発注・仕入・支払)・在庫(出荷・入荷・棚卸など)・マスタ・会計(仕訳)・進捗確認・変更の申請・完了の手動設定が対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
 
 ## 5. 共通処理(platform)
 

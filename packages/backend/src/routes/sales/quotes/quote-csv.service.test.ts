@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { quotesRouter } from "./index";
+import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々1233行あったquote.service.test.tsから、Item4-d(自社担当者(salesPersonEmployeeNumber)・
 // inputTypeの保存とCSVダウンロード/インポートへの反映)の部分を分割したもの。ロジック変更なし。
@@ -18,6 +19,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに販売の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", SALES_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,
@@ -265,6 +268,29 @@ describe("Item4-d: 自社担当者(salesPersonEmployeeNumber)とinputTypeの保�
       .where(eq(schema.quoteItems.quoteId, "Q-CSV-1"));
     expect(items).toHaveLength(1);
     expect(items[0].inputType).toBe("MASTER");
+  });
+
+  // TSK-015: 数量は小数3桁まで。4桁以上の行があれば取込全体を 400 で止め、何も書き込まない
+  it("CSVインポートで数量が小数4桁以上なら 400 で止め、見積を書き込まない", async () => {
+    const csvHeader =
+      "id,partnerId,companyDepartment,quoteDate,validUntil,status,totalAmount,taxAmount,memo,terms,updatedBy,itemId,itemName,inputType,quantity,unitPrice";
+    const csvRow =
+      "Q-CSV-DEC,partner-1,,2026-01-01,,DRAFT,1000,100,,,applicant-1,ITEM-100,テスト品目,MASTER,1.2345,1000";
+    const formData = new FormData();
+    formData.append("file", new File([`${csvHeader}\n${csvRow}\n`], "quotes.csv", { type: "text/csv" }));
+
+    const ctx = createExecutionContext();
+    const res = await quotesRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { Cookie: await buildSessionCookieHeader("editor-importer") }, body: formData },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.message).toBe("数量は小数3桁までで入力してください(1.2345)");
+    expect(await findQuote("Q-CSV-DEC")).toBeFalsy();
   });
 
   it("件名(title)がCSVダウンロードに出力される", async () => {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { AccountLookup, JournalEventType, JournalPostingPattern, JournalPostingRuleRecord } from "../_types";
+import { AccountLookup, JournalEventType, JournalPostingPattern, JournalPostingRuleRecord, TaxCategoryLookup } from "../_types";
 
 const EVENT_TYPES: JournalEventType[] = [
   "PREPAYMENT",
@@ -11,11 +11,21 @@ const EVENT_TYPES: JournalEventType[] = [
   "SALES",
   "RECEIPT",
   "DISBURSEMENT",
+  "TEMPORARY_RECEIPT",
+  "TEMPORARY_RECEIPT_CLEARING",
+  "TEMPORARY_PAYMENT",
+  "TEMPORARY_PAYMENT_CLEARING",
+  "RECEIPT_ADJUSTMENT",
+  "REFUND_TO_CUSTOMER",
+  "DISBURSEMENT_ADJUSTMENT",
+  "REFUND_FROM_SUPPLIER",
 ];
 
 export function useJournalPostingRules(enabled: boolean = true) {
   const [rules, setRules] = useState<Record<JournalEventType, JournalPostingRuleRecord> | null>(null);
   const [accounts, setAccounts] = useState<AccountLookup[]>([]);
+  // REQ-030 手順4a: 入金の差額の税の区分の選択肢
+  const [taxCategories, setTaxCategories] = useState<TaxCategoryLookup[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingEventType, setSavingEventType] = useState<JournalEventType | null>(null);
   const [message, setMessage] = useState("");
@@ -34,6 +44,11 @@ export function useJournalPostingRules(enabled: boolean = true) {
       }
       setRules(byEventType);
       setAccounts(accountList);
+      try {
+        setTaxCategories(await apiFetch<TaxCategoryLookup[]>("/api/tax-categories"));
+      } catch {
+        setTaxCategories([]);
+      }
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "仕訳ルールの取得に失敗しました");
     } finally {
@@ -114,6 +129,7 @@ export function useJournalPostingRules(enabled: boolean = true) {
     eventTypes: EVENT_TYPES.filter((t) => rules?.[t]),
     rules,
     accounts,
+    taxCategories,
     loading,
     savingEventType,
     message,

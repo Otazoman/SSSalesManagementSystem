@@ -3,7 +3,10 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SalesOrderService } from "./sales-order.service";
+import { BillingService } from "../billing/billing.service";
+import { BillingRepository } from "../billing/billing.repository";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -28,6 +31,10 @@ type Variables = {
 };
 
 const salesOrdersRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("sales_orders");
+const billingPermission = screenPermissions("sales_billing");
 
 salesOrdersRouter.use("*", async (c, next) => {
   const repo = new SalesOrderRepository(c.env.DB);
@@ -90,10 +97,11 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "受注CSVインポート",
     tags: ["sales-orders"],
     responses: {
-      200: { description: "インポート成功" },
+      200: { description: "インポート成功。承認済みで取り込んだ受注は在庫を引き当てずに引当不足として登録し、その受注の ID を reservationPendingOrderIds で返す(続けて受注ごとに /:id/retry-backorder を呼ぶ)" },
       400: { description: "CSVファイル未添付" },
     },
   }),
@@ -156,6 +164,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "受注新規登録",
     tags: ["sales-orders"],
     responses: {
@@ -196,6 +205,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.put(
   "/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "受注修正",
     tags: ["sales-orders"],
     responses: {
@@ -234,6 +244,7 @@ salesOrdersRouter.put(
 salesOrdersRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "受注削除",
     tags: ["sales-orders"],
     responses: { 200: { description: "削除成功" } },
@@ -246,11 +257,33 @@ salesOrdersRouter.delete(
 );
 
 // ==========================================
+// REQ-030 手順6: 前受の受注から前受請求を作る(請求を作るため、請求管理の登録の権限で確かめる)
+// ==========================================
+salesOrdersRouter.post(
+  "/:id/advance-billing",
+  describeApiRoute({
+    permission: billingPermission.create,
+    summary: "前受の受注から前受請求を作成",
+    tags: ["sales-orders"],
+    responses: {
+      200: { description: "作成成功(id は作った請求の番号)" },
+      400: { description: "前受の受注でない、承認済みでない、明細が無い、または既に前受請求がある" },
+      404: { description: "対象の受注が見つからない" },
+    },
+  }),
+  async (c) => {
+    const service = new BillingService(new BillingRepository(c.env.DB));
+    return c.json(await service.createAdvanceBilling(c, c.req.param("id")));
+  },
+);
+
+// ==========================================
 // 承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFF時は直接APPROVED。ON時は与信確認を実施)
 // ==========================================
 salesOrdersRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "受注の承認申請(与信確認込み)",
     tags: ["sales-orders"],
     responses: {
@@ -277,6 +310,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/submit-update",
   describeApiRoute({
+    permission: permission.update,
     summary: "承認済み受注への変更申請(申請時点で在庫を確保する)",
     tags: ["sales-orders"],
     responses: {
@@ -374,6 +408,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/:id/retry-backorder",
   describeApiRoute({
+    permission: permission.update,
     summary: "受注のバックオーダー(引当不足分)の再引当を試みる",
     tags: ["sales-orders"],
     responses: {
@@ -395,6 +430,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    permission: permission.delete,
     summary: "受注の削除申請(または未申請DRAFTの直接削除)",
     tags: ["sales-orders"],
     responses: {
@@ -544,6 +580,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "承認済み注文請書の一括メール送信",
     tags: ["sales-orders"],
     json: BulkSendEmailSchema,
@@ -605,6 +642,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/bulk-shipment-execute",
   describeApiRoute({
+    permission: permission.update,
     summary: "選択受注から出荷指示/出庫をまとめて作成する(1受注1ヘッダー、部分失敗は個別に記録)",
     tags: ["sales-orders"],
     json: BulkShipmentPlanSchema,
@@ -635,6 +673,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "個別注文請書の個別メール送信",
     tags: ["sales-orders"],
     json: SingleSendEmailSchema,

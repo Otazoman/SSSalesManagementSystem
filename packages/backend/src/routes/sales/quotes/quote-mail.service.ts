@@ -8,6 +8,7 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 // Item4-c: 見積書メールの本文へOTPダウンロードリンクを差し込む。
 // テンプレートに{download_link}が記載されていればそこへ置換し、無ければ本文末尾に追記する
@@ -18,10 +19,7 @@ export function appendOrInjectDownloadLink(
   quoteId: string,
   attachmentId: string,
 ): string {
-  const siteUrl = String(systemConfig.site_url || "http://localhost:3000").replace(
-    /\/$/,
-    "",
-  );
+  const siteUrl = requireSiteUrl(systemConfig);
   const downloadLink = `${siteUrl}/quote-download?quoteId=${encodeURIComponent(quoteId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
 
   if (body.includes("{download_link}")) {

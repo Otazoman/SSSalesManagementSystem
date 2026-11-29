@@ -5,12 +5,17 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as otpSchema from "../../../db/otp-schema";
 import * as auditSchema from "../../../db/audit-schema";
-import { stockReceiptsRouter } from "./index";
+import { stockReceiptsRouter as stockReceiptsRouterBase } from "./index";
 import { Hono } from "hono";
 import type { Env } from "../../../types/env";
 import { AcceptanceInspectionPdfService } from "./acceptance-inspection-pdf.service";
 import { ReceiptsRepository } from "./receipts.repository";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
+import { latestDownloadOtpCodeFromMail } from "../../../../test/support/otp-mail";
+import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ
+const stockReceiptsRouter = asUserWithScreenPermissions(stockReceiptsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 /**
  * 検収書発行(Item9、発注書と同じ方式): OTPダウンロード(発注書と同じメールアドレス入力型)と
@@ -187,15 +192,9 @@ async function findMailLogs(documentId: string) {
     .where(eq(auditSchema.mailDeliveryLogs.documentId, documentId));
 }
 
+// BUG-122: コードは DB にハッシュで保存するため、送ったメールの本文から読む
 async function getLatestOtpCode(documentId: string): Promise<string> {
-  const dbOtp = drizzle(env.DB_OTP, { schema: otpSchema });
-  const rows = await dbOtp
-    .select()
-    .from(otpSchema.otpChallenges)
-    .where(eq(otpSchema.otpChallenges.documentId, documentId));
-  const latest = rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-  if (!latest) throw new Error("OTP challenge not found");
-  return latest.otpCode;
+  return latestDownloadOtpCodeFromMail({ documentId: documentId });
 }
 
 describe("検収書OTPダウンロード(発注書と同じメールアドレス入力型)", () => {

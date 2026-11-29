@@ -7,6 +7,8 @@ import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { BillingCandidate, CashReceipt, CashReceiptFilters, PartnerLookup } from "../_types/cash-receipts";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { registerRefund } from "./refund-api";
+import type { RefundPayload } from "../_types";
 
 const INITIAL_FILTERS: CashReceiptFilters = { partnerId: "", status: "all", startDate: "", endDate: "" };
 
@@ -104,7 +106,7 @@ export function useCashReceipts(enabled: boolean) {
     setMessage("");
     try {
       const amount = Number(registerForm.amount);
-      const res = await apiFetch<{ id: string }>("/api/sales-cash-receipts/register", {
+      const res = await apiFetch<{ id: string; message?: string }>("/api/sales-cash-receipts/register", {
         method: "POST",
         json: {
           partnerId: registerForm.partnerId,
@@ -115,7 +117,8 @@ export function useCashReceipts(enabled: boolean) {
         },
         defaultErrorMessage: "入金の登録に失敗しました",
       });
-      setMessage(`入金[${res.id}]を登録しました`);
+      // REQ-030 手順3: 仕訳を作れたかどうかも伝えるため、サーバーの文言を出す
+      setMessage(res.message ? `入金[${res.id}]: ${res.message}` : `入金[${res.id}]を登録しました`);
       setShowRegister(false);
       await load();
     } catch (err) {
@@ -177,7 +180,48 @@ export function useCashReceipts(enabled: boolean) {
     }
   };
 
+  // REQ-030 手順4a: 単体入金の返金(返していない残りまで。仮受金 / 現金預金 の仕訳を自動で作る)
+  const [refundTarget, setRefundTarget] = useState<CashReceipt | null>(null);
+  const submitRefund = async (payload: RefundPayload) => {
+    setError("");
+    setMessage("");
+    try {
+      setMessage(await registerRefund(payload));
+      await load();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "返金の登録に失敗しました");
+      return false;
+    }
+  };
+
+  // REQ-030 手順2: 請求への紐づけの解除(入金の承認が有効な時は、紐づけで作った入金の取消の承認を申請する)
+  const unlink = async (receipt: CashReceipt) => {
+    if (
+      !(await confirm(
+        `入金[${receipt.id}]の請求[${receipt.billingHeaderId ?? ""}]への紐づけを解除します。よろしいですか？\n(入金の承認が有効な時は、解除の承認を申請します)`,
+      ))
+    )
+      return;
+    setError("");
+    setMessage("");
+    try {
+      const data = await apiFetch<{ message?: string }>(`/api/sales-cash-receipts/${encodeURIComponent(receipt.id)}/unlink`, {
+        method: "POST",
+        defaultErrorMessage: "紐づけの解除に失敗しました",
+      });
+      setMessage(data.message || "紐づけを解除しました");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "紐づけの解除に失敗しました");
+    }
+  };
+
   return {
+    refundTarget,
+    setRefundTarget,
+    submitRefund,
+    unlink,
     rows,
     partners,
     draft,

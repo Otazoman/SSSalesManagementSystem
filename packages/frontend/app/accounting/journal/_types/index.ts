@@ -17,6 +17,13 @@ export type JournalSourceKind =
   | "purchase_order"
   | "sales_order"
   | "cash_receipt"
+  | "cash_receipt_link"
+  | "cash_disbursement"
+  | "cash_disbursement_link"
+  | "payment_receipt_adjustment"
+  | "refund_to_customer"
+  | "payment_disbursement_adjustment"
+  | "refund_from_supplier"
   | "sales_invoice"
   | "purchase_recognition"
   | "payment_receipt"
@@ -34,16 +41,6 @@ export interface JournalSourceCandidate {
   description: string;
   // 売上・仕入のみ(SALE/RETURN/DISCOUNT/CORRECTION、PURCHASE/…)
   documentType?: string;
-}
-
-// 売上の前受金として充当できる単体入金
-export interface AdvanceCandidate {
-  cashReceiptId: string;
-  receiptDate: string;
-  amount: number;
-  appliedAmount: number;
-  remainingAmount: number;
-  memo: string | null;
 }
 
 export interface JournalSourcePostResult {

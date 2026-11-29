@@ -18,6 +18,8 @@ import { BillingTable } from "./_components/BillingTable";
 import { CreateBillingModal } from "./_components/CreateBillingModal";
 import { BillingDetailModal } from "./_components/BillingDetailModal";
 import { CashReceiptsPanel } from "./_components/CashReceiptsPanel";
+import { RefundsPanel } from "../../_shared/ui/RefundsPanel";
+import { deleteRefund, listRefunds } from "./_hooks/refund-api";
 
 export default function SalesBillingPage() {
   const {
@@ -27,9 +29,10 @@ export default function SalesBillingPage() {
     canDelete,
     loading: permsLoading,
     isBillingWfEnabled,
+    isCashReceiptWfEnabled,
   } = usePagePermissions();
   // 請求一覧 / 入金(単体入金)。入金管理は請求管理の中の機能(専用メニューは持たない)
-  const [tab, setTab] = useState<"billing" | "receipts">("billing");
+  const [tab, setTab] = useState<"billing" | "receipts" | "refunds">("billing");
 
   const {
     billings,
@@ -82,6 +85,9 @@ export default function SalesBillingPage() {
     handleGeneratePDF,
     handleSubmitForApproval,
     handleRecordPaymentReceipt,
+    handleCancelPaymentReceipt,
+    handleRegisterRefund,
+    handleDeleteRefund,
     handleCSVImportChange,
     handlePaymentReceiptsCSVImportChange,
     showMailModal,
@@ -144,6 +150,8 @@ export default function SalesBillingPage() {
           [
             { key: "billing", label: "🧮 請求一覧" },
             { key: "receipts", label: "💰 入金(単体入金)" },
+            // REQ-030 手順4a
+            { key: "refunds", label: "💴 返金" },
           ] as const
         ).map((t) => (
           <button
@@ -160,6 +168,16 @@ export default function SalesBillingPage() {
           </button>
         ))}
       </div>
+
+      {tab === "refunds" && (
+        <RefundsPanel
+          canDelete={canDelete}
+          title="💴 返金(得意先へ)"
+          description="受け取りすぎた入金の返金です。単体入金の返金は「入金(単体入金)」タブの一覧から、合計がマイナスの請求の返金は請求の詳細から登録します。登録すると仕訳(単体入金は「仮受金 / 現金預金」、請求は「売掛金 / 現金預金」)を自動で作ります。仕訳にした返金は削除できません。"
+          listRefunds={listRefunds}
+          deleteRefund={deleteRefund}
+        />
+      )}
 
       {tab === "receipts" && (
         <CashReceiptsPanel
@@ -217,7 +235,8 @@ export default function SalesBillingPage() {
                       .getElementById("billing-csv-import-hidden-input")
                       ?.click()
                   }
-                  disabled={!canCreate || isSubmitting}
+                  disabled={!canCreate || isSubmitting || !!isBillingWfEnabled}
+                  title={isBillingWfEnabled ? "承認機能有効時はCSVインポートを利用できません" : undefined}
                   className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 CSVインポート
@@ -227,7 +246,7 @@ export default function SalesBillingPage() {
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={!canCreate || isSubmitting}
+                  disabled={!canCreate || isSubmitting || !!isBillingWfEnabled}
                   onChange={handleCSVImportChange}
                 />
                 {/* BUG-060: 入金消込(入金の記録)のCSV取込 */}
@@ -238,8 +257,12 @@ export default function SalesBillingPage() {
                       .getElementById("billing-payment-receipts-csv-import-hidden-input")
                       ?.click()
                   }
-                  disabled={!canCreate || isSubmitting}
-                  title="列: billingHeaderId,receivedDate,amount,method,memo"
+                  disabled={!canCreate || isSubmitting || !!isCashReceiptWfEnabled}
+                  title={
+                    isCashReceiptWfEnabled
+                      ? "入金の承認機能有効時はCSVインポートを利用できません"
+                      : "列: billingHeaderId,receivedDate,amount,method,memo"
+                  }
                   className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 入金消込CSVインポート
@@ -249,13 +272,13 @@ export default function SalesBillingPage() {
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={!canCreate || isSubmitting}
+                  disabled={!canCreate || isSubmitting || !!isCashReceiptWfEnabled}
                   onChange={handlePaymentReceiptsCSVImportChange}
                 />
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
-                  disabled={selectedBillingIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedBillingIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."
@@ -321,6 +344,13 @@ export default function SalesBillingPage() {
         approvalEnabled={isBillingWfEnabled}
         onSubmitForApproval={canUpdate ? handleSubmitForApproval : undefined}
         onRecordPaymentReceipt={handleRecordPaymentReceipt}
+        // REQ-030 手順2: 入金消込の取消は請求の削除の権限(サーバーと同じ)
+        onCancelPaymentReceipt={canDelete ? handleCancelPaymentReceipt : undefined}
+        // REQ-030 手順4a: 合計がマイナスの請求への返金(登録は登録の権限、削除は削除の権限。サーバーと同じ)
+        onRegisterRefund={canCreate ? handleRegisterRefund : undefined}
+        onDeleteRefund={canDelete ? handleDeleteRefund : undefined}
+        canRecordReceipt={canCreate}
+        canSendMail={canUpdate}
         showMailModal={showMailModal}
         setShowMailModal={setShowMailModal}
         recipientEmail={recipientEmail}

@@ -4,6 +4,8 @@ import { Env } from "../../../types/env";
 import { TemporaryHoldingsRepository } from "./temporary-holdings.repository";
 import { TemporaryHoldingsService } from "./temporary-holdings.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { auditPermission } from "../inventory-permissions";
 import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { todayJst } from "../../../platform/date/format-jst-date";
 import {
@@ -62,6 +64,7 @@ temporaryHoldingsRouter.get(
 temporaryHoldingsRouter.post(
   "/receive",
   describeApiRoute({
+    permission: auditPermission.create,
     summary: "一時保管への受入(承認フローがあれば申請)",
     tags: ["temporary-holdings"],
     json: ReceiveTemporaryHoldingSchema,
@@ -77,6 +80,7 @@ temporaryHoldingsRouter.post(
 temporaryHoldingsRouter.post(
   "/:id/release",
   describeApiRoute({
+    permission: auditPermission.update,
     summary: "一時保管からの払出(承認フローがあれば申請)",
     tags: ["temporary-holdings"],
     json: ReleaseTemporaryHoldingSchema,
@@ -92,6 +96,7 @@ temporaryHoldingsRouter.post(
 temporaryHoldingsRouter.post(
   "/:id/adjust",
   describeApiRoute({
+    permission: auditPermission.update,
     summary: "一時保管の数量の調整(承認フローがあれば申請)",
     tags: ["temporary-holdings"],
     json: AdjustTemporaryHoldingSchema,
@@ -107,6 +112,7 @@ temporaryHoldingsRouter.post(
 temporaryHoldingsRouter.post(
   "/:id/move-to-stock",
   describeApiRoute({
+    permission: auditPermission.update,
     summary: "一時保管の自社品を品目マスタの品目として在庫へ移す(残りの数量で入庫を作る)",
     tags: ["temporary-holdings"],
     json: MoveTemporaryHoldingToStockSchema,
@@ -122,6 +128,7 @@ temporaryHoldingsRouter.post(
 temporaryHoldingsRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: auditPermission.delete,
     summary: "一時保管の削除(確定した動きが無い行だけ)",
     tags: ["temporary-holdings"],
     responses: { 200: { description: "削除成功" }, 400: { description: "確定・承認待ちの動きがある" }, 404: { description: "見つからない" } },

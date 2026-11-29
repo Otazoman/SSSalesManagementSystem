@@ -8,6 +8,7 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -20,7 +21,7 @@ export function appendOrInjectDownloadLink(
   systemConfig: Record<string, unknown>,
   shipmentHeaderId: string,
 ): string {
-  const siteUrl = String(systemConfig.site_url || "http://localhost:3000").replace(/\/$/, "");
+  const siteUrl = requireSiteUrl(systemConfig);
   const downloadLink = `${siteUrl}/delivery-note-download?instructionId=${encodeURIComponent(shipmentHeaderId)}&attachmentId=${encodeURIComponent(shipmentHeaderId)}`;
 
   if (body.includes("{download_link}")) {

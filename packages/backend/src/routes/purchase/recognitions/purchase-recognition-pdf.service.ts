@@ -13,7 +13,7 @@ import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
 
 // Item10: sales-invoice-pdf.service.tsと同じ方針。仕入側には適格請求書要件(登録番号・税率別内訳)が
 // 不要なため、標準では税率別内訳を持たないシンプルな固定レイアウト
-// (reportLayouts.jsonの"PURCHASE_RECOGNITION"、仕入計上書)で生成する。
+// (report-layouts.json(report-renderer)の"PURCHASE_RECOGNITION"、仕入計上書)で生成する。
 // 帳票テンプレート(mail-settingsのid"purchase_recognition"、Excel)が登録・コンパイル済みであれば
 // そのテンプレートで描画する(税率別内訳・自社の登録番号も差し込める)。未登録・失敗時は標準レイアウトへ戻る
 export class PurchaseRecognitionPdfService {

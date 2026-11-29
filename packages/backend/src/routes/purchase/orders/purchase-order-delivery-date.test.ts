@@ -8,6 +8,7 @@ import { purchaseOrdersRouter } from "./index";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { addDaysToIsoDate, computeReflectedDeliveryDate } from "./purchase-order-delivery-date.service";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // 新規要望(2026-10-18): 発注明細の希望納期・回答納期と、回答納期の受注明細納期への反映のテスト。
 // ヘルパー関数は既存の慣習(purchase-order-crud.service.test.ts等)にならい、このファイルに複製している
@@ -16,6 +17,8 @@ const db = drizzle(env.DB, { schema });
 const now = new Date();
 
 async function buildSessionCookieHeader(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

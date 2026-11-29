@@ -14,6 +14,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineBusinessLocationInitialStatus } from "../../../workflow-engine/settings";
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "master_business_locations";
 
@@ -162,6 +163,11 @@ export class BusinessLocationsService {
   }
 
   async bulkRegisterCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
+    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
+    if ((await determineBusinessLocationInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+      throw new BadRequestError("営業拠点の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const operatorId = await this.repo.getFallbackOperatorId(c);
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
@@ -186,6 +192,8 @@ export class BusinessLocationsService {
     let currentProcessingId = "UNKNOWN";
 
     try {
+      // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+      const tx = recordWritesForBatch(this.repo);
       for (const cols of allRows.slice(1)) {
         const rawId = cols[idxId];
         const rawName = cols[idxName];
@@ -205,9 +213,12 @@ export class BusinessLocationsService {
           memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
         };
 
-        await this.repo.upsertBusinessLocationFromCsv(row, operatorId);
+        await tx.repo.upsertBusinessLocationFromCsv(row, operatorId);
         count++;
       }
+      // まとめて書き込むため、失敗してもどの行かは分からない(対象コードは UNKNOWN になる)
+      currentProcessingId = "UNKNOWN";
+      await tx.commit();
 
       try {
         c.executionCtx.waitUntil(

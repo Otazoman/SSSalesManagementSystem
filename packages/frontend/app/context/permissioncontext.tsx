@@ -28,6 +28,9 @@ interface UserState {
   isBillingWfEnabled?: boolean;
   // REQ-026
   isPaymentWfEnabled?: boolean;
+  // TSK-023: 入金消込・支払消込の承認(有効な間は CSV で取り込めない。サーバーのプロフィールの応答に既に含まれる)
+  isCashReceiptWfEnabled?: boolean;
+  isPaymentDisbursementWfEnabled?: boolean;
   isLocationWfEnabled: boolean;
   isProductPriceWfEnabled: boolean;
   isProductWfEnabled: boolean;

@@ -2,9 +2,13 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { itemReorderSettingsRouter } from "./index";
+import { itemReorderSettingsRouter as itemReorderSettingsRouterBase } from "./index";
 import { eq } from "drizzle-orm";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const itemReorderSettingsRouter = asUserWithScreenPermissions(itemReorderSettingsRouterBase, MASTER_SCREEN_RESOURCES);
 
 /**
  * Item9 Phase7: 発注点/安全在庫マスタ(item_reorder_settings)のCRUD・CSV往復・

@@ -20,6 +20,7 @@ export const initialBusinessLocationFormState = {
 interface UseBusinessLocationFormProps {
   canCreate: boolean;
   canUpdate: boolean;
+  canDelete?: boolean;
   isBusinessLocationWfEnabled?: boolean;
   departments?: ApplicantDepartmentOption[];
   onSuccess: (msg: string) => void;
@@ -30,6 +31,7 @@ interface UseBusinessLocationFormProps {
 export function useBusinessLocationForm({
   canCreate,
   canUpdate,
+  canDelete = false,
   isBusinessLocationWfEnabled = false,
   departments = [],
   onSuccess,
@@ -224,7 +226,8 @@ export function useBusinessLocationForm({
 
   // 無効化。取引先・倉庫等と同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspend = async (loc: BusinessLocationRecord) => {
-    if (!canUpdate || isSubmitting) return;
+    // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は本体の書き込みと削除の両方の権限、無効な時は削除の権限)
+    if (!(canDelete && (!isBusinessLocationWfEnabled || canUpdate)) || isSubmitting) return;
     if (!(await confirm(`営業拠点[${loc.id}: ${loc.name}]を無効化しますか？`))) return;
 
     onError("");

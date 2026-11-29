@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, or, sql, count, gt, lt, lte, gte, isNull, isNotNull } from "drizzle-orm";
+import { eq, and, or, sql, count, gt, lt, lte, gte, isNull, isNotNull, inArray } from "drizzle-orm";
 import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
@@ -9,6 +9,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const ITEM_STRUCTURES_SORT_COLUMNS = {
@@ -172,6 +173,25 @@ export class ItemStructuresRepository {
       )
       .where(combineConditions(this.buildConditions(query)));
     return result[0]?.value || 0;
+  }
+
+  // TSK-016: CSV の取込で、品目をまとめて読む(IN 句は80件ずつ)
+  async findItemsByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.items).where(inArray(schema.items.id, chunk)));
+  }
+
+  // TSK-016: CSV の取込で、番号(id)の構成をまとめて読む(番号が既に使われていないかの確認)
+  async findByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db.select().from(schema.itemStructures).where(inArray(schema.itemStructures.id, chunk)),
+    );
+  }
+
+  // TSK-016: CSV の取込で、親品目の構成をまとめて読む(findByParentChildRev の代わりに、読んだ中から探す)
+  async findByParentItemIds(parentItemIds: string[]) {
+    return fetchInChunks(parentItemIds, (chunk) =>
+      this.db.select().from(schema.itemStructures).where(inArray(schema.itemStructures.parentItemId, chunk)),
+    );
   }
 
   async findByParentChildRev(

@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { PurchaseRequisitionRepository } from "./purchase-requisition.repository";
 import { PurchaseRequisitionService } from "./purchase-requisition.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeApiRoute,
@@ -21,6 +22,9 @@ type Variables = {
 };
 
 const purchaseRequisitionsRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(purchase_requisitions)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("purchase_requisitions");
 
 purchaseRequisitionsRouter.use("*", async (c, next) => {
   const repo = new PurchaseRequisitionRepository(c.env.DB);
@@ -89,6 +93,7 @@ purchaseRequisitionsRouter.get(
 purchaseRequisitionsRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "購買申請CSVインポート",
     tags: ["purchase-requisitions"],
     responses: {
@@ -143,6 +148,7 @@ purchaseRequisitionsRouter.get(
 purchaseRequisitionsRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "購買申請新規登録",
     tags: ["purchase-requisitions"],
     responses: {
@@ -183,6 +189,7 @@ purchaseRequisitionsRouter.post(
 purchaseRequisitionsRouter.put(
   "/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "購買申請修正",
     tags: ["purchase-requisitions"],
     responses: {
@@ -221,6 +228,7 @@ purchaseRequisitionsRouter.put(
 purchaseRequisitionsRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "購買申請削除",
     tags: ["purchase-requisitions"],
     responses: { 200: { description: "削除成功" } },
@@ -238,6 +246,7 @@ purchaseRequisitionsRouter.delete(
 purchaseRequisitionsRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "購買申請の承認申請",
     tags: ["purchase-requisitions"],
     responses: {
@@ -264,6 +273,7 @@ purchaseRequisitionsRouter.post(
 purchaseRequisitionsRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    permission: permission.delete,
     summary: "購買申請の削除申請(または未申請DRAFTの直接削除)",
     tags: ["purchase-requisitions"],
     responses: {

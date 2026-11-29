@@ -4,6 +4,8 @@ import { Env } from "../../../types/env";
 import { ReturnsRepository } from "./returns.repository";
 import { ReturnsService } from "./returns.service";
 import { respondError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeMutationRoute,
@@ -68,10 +70,11 @@ stockReturnsRouter.get(
 stockReturnsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: auditPermission.create,
     summary: "返品CSVインポート",
     tags: ["stock-returns"],
-    successDescription: "登録成功(承認機能ONの場合は承認を申請)",
-    errors: [{ status: 400, description: "入力データ検証エラー" }],
+    successDescription: "登録成功(CSV の伝票ごとに登録する。画面は伝票ごとに分けて1件ずつ送る)",
+    errors: [{ status: 400, description: "入力データ検証エラー、または承認機能が有効なため取り込めない" }],
   }),
   async (c) => {
     try {
@@ -116,6 +119,7 @@ stockReturnsRouter.get(
 stockReturnsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: stockAdjustmentFromInquiryPermission,
     summary: "在庫の返品登録",
     tags: ["stock-returns"],
     json: createReturnSchema,
@@ -141,6 +145,7 @@ stockReturnsRouter.post(
 stockReturnsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: auditPermission.update,
     summary: "返品の修正・再申請",
     tags: ["stock-returns"],
     json: createReturnSchema,

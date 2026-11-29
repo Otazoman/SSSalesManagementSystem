@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // ロケーション・商品コード・ロット・品質区分の4項目で出庫対象のstocks行を一意に特定する。
 // (itemIdを省略してロケーションだけから自動推定する設計は、複数ロット/品質区分が
@@ -6,7 +7,7 @@ import * as v from "valibot";
 export const shipmentItemInputSchema = v.object({
   locationId: v.string("ロケーションIDは必須です"),
   itemId: v.string("品目IDは必須です"),
-  quantity: v.pipe(v.number("数量は数値で指定してください"), v.minValue(0.001, "数量は0より大きい値を指定してください")),
+  quantity: v.pipe(v.number("数量は数値で指定してください"), v.minValue(0.001, "数量は0より大きい値を指定してください"), quantityDecimals()),
   lotNumber: v.optional(v.nullable(v.string())),
   qualityStatus: v.optional(v.nullable(v.string())),
   // Item7残課題6: この明細がどの受注明細の消込対象かを示す(任意、受注に紐づかない出庫ではnull)

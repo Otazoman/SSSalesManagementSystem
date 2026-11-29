@@ -6,6 +6,11 @@ import { DiscardCancelButton } from "../../../_shared/ui/DiscardGuard";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { BulkPlanOrderResult } from "../_types";
+import {
+  fetchBulkShipmentPlanOneByOne,
+  executeBulkShipmentOneByOne,
+  type BulkExecuteOrderResult,
+} from "./bulk-shipment-one-by-one";
 
 interface BulkShipmentPlanModalProps {
   orderIds: string[];
@@ -32,20 +37,21 @@ export function BulkShipmentPlanModal({
   const [plan, setPlan] = useState<BulkPlanOrderResult[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [executing, setExecuting] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<{ results: BulkPlanOrderResult[] }>(
-      "/api/sales-orders/bulk-shipment-plan",
-      {
+    // TSK-016: 受注を1件ずつ送って計算する(まとめて送ると D1 を使える回数の上限を超える)
+    fetchBulkShipmentPlanOneByOne(orderIds, (ids) =>
+      apiFetch<{ results: BulkPlanOrderResult[] }>("/api/sales-orders/bulk-shipment-plan", {
         method: "POST",
-        json: { orderIds },
+        json: { orderIds: ids },
         defaultErrorMessage: "出荷プランの計算に失敗しました",
-      },
+      }),
     )
-      .then((data) => {
-        if (!cancelled) setPlan(data.results);
+      .then((results) => {
+        if (!cancelled) setPlan(results);
       })
       .catch((err) => {
         if (!cancelled)
@@ -68,17 +74,21 @@ export function BulkShipmentPlanModal({
 
   const submit = async () => {
     setExecuting(true);
+    setProgress("");
     setError("");
     try {
-      const data = await apiFetch<{ message: string }>(
-        "/api/sales-orders/bulk-shipment-execute",
-        {
-          method: "POST",
-          json: { orderIds },
-          defaultErrorMessage: "出荷指示/出庫の一括作成に失敗しました",
-        },
+      // TSK-016: 受注を1件ずつ送って作成する(まとめて送ると D1 を使える回数の上限を超える)
+      const message = await executeBulkShipmentOneByOne(
+        orderIds,
+        (ids) =>
+          apiFetch<{ results: BulkExecuteOrderResult[] }>("/api/sales-orders/bulk-shipment-execute", {
+            method: "POST",
+            json: { orderIds: ids },
+            defaultErrorMessage: "出荷指示/出庫の一括作成に失敗しました",
+          }),
+        (done, total) => setProgress(`${done}/${total}件`),
       );
-      onSuccess(data.message);
+      onSuccess(message);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "一括作成に失敗しました");
@@ -202,7 +212,7 @@ export function BulkShipmentPlanModal({
           disabled={loading || executing || !hasAnyCreatable}
           className="flex-1 text-sm text-white px-3 py-2 rounded font-bold cursor-pointer disabled:bg-slate-300 disabled:cursor-not-allowed bg-gradient-to-r from-indigo-600 to-indigo-800 hover:from-indigo-700 hover:to-indigo-900"
         >
-          {executing ? "作成中..." : "この内容で作成する"}
+          {executing ? `作成中${progress ? `(${progress})` : ""}...` : "この内容で作成する"}
         </button>
         <DiscardCancelButton
           onCancel={onClose}

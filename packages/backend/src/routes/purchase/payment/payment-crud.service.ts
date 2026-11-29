@@ -16,6 +16,14 @@ import { signedAmount } from "../../../platform/documents/red-slip";
 import type { TaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { RefundsRepository } from "../../sales/refunds/refunds.repository";
+import { WorkflowEngine } from "../../../workflow-engine/engine";
+import { createDb } from "../../../platform/db/create-db";
+import { eq } from "drizzle-orm";
+import * as schema from "../../../db/schema";
+import { findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
+import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 
 // Item10 Phase5: 既にAPPROVED確定済みのpurchase_recognitionsを束ねて支払(payment_headers)を
 // 確定する。billing-crud.service.tsと対称。承認ワークフローは持たない(束ねる対象自体が承認済みのため)
@@ -77,6 +85,8 @@ export class PaymentCrudService {
 
     const itemRows = await this.repo.findItemsWithReferenceDetail(id);
     const disbursements = await this.repo.findDisbursementsByHeaderId(id);
+    // REQ-030 手順4b: この支払(合計がマイナス)への仕入先からの返金
+    const refunds = await new RefundsRepository(c.env.DB).findMany("FROM_SUPPLIER", { sourceType: "PAYMENT", sourceId: id });
 
     return {
       ...header,
@@ -89,6 +99,7 @@ export class PaymentCrudService {
         advanceOrder: row.advanceOrder?.isPaid ? row.advanceOrder : null,
       })),
       disbursements,
+      refunds,
     };
   }
 
@@ -385,6 +396,74 @@ export class PaymentCrudService {
     );
   }
 
+  /**
+   * REQ-030 手順6: 前払の発注から前払の支払を作る(発注1件に1つ)。明細は発注の全額の1行(税込・消費税は発注の値)。
+   * 承認・支払消込・総合振込データは今の支払と同じ
+   */
+  async createAdvancePayment(c: Context, orderId: string) {
+    const db = createDb(c.env.DB);
+    const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
+    if (!order) throw new NotFoundError("対象の発注が見つかりません");
+    if (order.transactionType !== "ADVANCE") {
+      throw new BadRequestError("取引区分が「前払」の発注だけ、前払の支払を作れます");
+    }
+    if ((await isPurchaseOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) && order.status !== "APPROVED") {
+      throw new BadRequestError("発注が承認済みではないため、前払の支払を作れません");
+    }
+    if (!order.partnerId) throw new BadRequestError("仕入先が設定されていない発注からは、前払の支払を作れません");
+    if (order.totalAmount <= 0) throw new BadRequestError("金額が0円以下の発注からは、前払の支払を作れません");
+    const existing = await findAdvancePaymentOfOrder(c.env.DB, orderId);
+    if (existing) throw new BadRequestError(`この発注には既に前払の支払[${existing.id}]があります`);
+    await assertPartnerNotSuspended(c.env.DB, order.partnerId);
+
+    const opId = await this.repo.getFallbackOperatorId(c);
+    const paymentId = await resolveConfiguredDocumentId(c, "payment", (id) => this.repo.existsHeader(id), null);
+    const now = new Date();
+    const tx = recordWritesForBatch(this.repo);
+    await tx.repo.insertHeader({
+      id: paymentId,
+      partnerId: order.partnerId,
+      title: order.title ? `${order.title}(前払)` : `発注[${order.id}]の前払`,
+      paymentDate: now,
+      mode: "PER_TRANSACTION",
+      periodStart: null,
+      periodEnd: null,
+      status: "DRAFT",
+      totalAmount: order.totalAmount,
+      taxAmount: order.taxAmount ?? 0,
+      reconciledAmount: 0,
+      reconciliationStatus: "UNRECONCILED",
+      memo: null,
+      paymentType: "ADVANCE",
+      orderId,
+      createdBy: opId,
+      updatedBy: opId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await tx.repo.insertItem({
+      id: crypto.randomUUID(),
+      paymentHeaderId: paymentId,
+      purchaseRecognitionId: null,
+      itemReceiptId: null,
+      itemName: `発注[${order.id}]の前払${order.title ? ` ${order.title}` : ""}`,
+      amount: order.totalAmount,
+      taxAmount: order.taxAmount ?? 0,
+      sortOrder: 0,
+    });
+    await tx.commit();
+
+    c.executionCtx.waitUntil(
+      logAuditEvent(c, "CREATE_ADVANCE_PAYMENT", RESOURCE_KEY, paymentId, null, {
+        id: paymentId,
+        orderId,
+        partnerId: order.partnerId,
+        totalAmount: order.totalAmount,
+      }),
+    );
+    return { success: true, message: `前払の支払[${paymentId}]を作成しました`, id: paymentId };
+  }
+
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧。未払・承認済みの仕入計上を返し、
   // 紐づく発注が前払済み(isPaid=true)の場合はisAdvancePrepaid=trueを添える(この場合、実際に
   // 支払対象へ選択すると金額¥0の明細が作成される。createPaymentのrecognitionLines算出と同じ判定)
@@ -427,5 +506,37 @@ export class PaymentCrudService {
         advancePaidAt: advanceOrder?.paidAt ?? null,
       };
     });
+  }
+
+  /**
+   * REQ-030 手順2: 支払の削除。下書きで、支払消込(申請中・差戻しを含む)が1件も無い支払だけ削除できる。
+   * 明細・支払消込は外部キーの cascade で消える。つないでいた仕入は未払に戻す(支払を作る時に支払済みにしているため)
+   */
+  async deletePayment(c: Context, id: string) {
+    const header = await this.repo.findHeaderById(id);
+    if (!header) throw new NotFoundError("対象の支払データが見つかりません");
+    if (header.status !== "DRAFT") {
+      throw new BadRequestError("下書きの支払だけ削除できます(承認申請中・承認済みの支払は削除できません)");
+    }
+    const disbursements = await this.repo.findDisbursementsByHeaderId(id);
+    if (disbursements.length > 0) {
+      throw new BadRequestError("支払消込が記録されているため削除できません。支払消込を取り消してから削除してください");
+    }
+    const items = await this.repo.findItemsByHeaderId(id);
+    const recognitionIds = [
+      ...new Set(items.map((item) => item.purchaseRecognitionId).filter((rid): rid is string => !!rid)),
+    ];
+
+    const tx = recordWritesForBatch(this.repo);
+    await tx.repo.markRecognitionsAsUnpaid(recognitionIds);
+    await tx.repo.deleteHeader(id);
+    await tx.commit();
+    // 差し戻された支払の申請が残っていれば閉じる(他の伝票の削除と同じ)
+    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), "purchase_payment", id);
+
+    c.executionCtx.waitUntil(
+      logAuditEvent(c, "DELETE_PAYMENT", RESOURCE_KEY, id, header, { id, purchaseRecognitionIds: recognitionIds }),
+    );
+    return { success: true, message: "支払を削除しました" };
   }
 }

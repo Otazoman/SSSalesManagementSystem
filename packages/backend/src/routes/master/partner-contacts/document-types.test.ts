@@ -3,8 +3,12 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { partnerContactsRouter } from "./index";
+import { partnerContactsRouter as partnerContactsRouterBase } from "./index";
 import { PARTNER_CONTACT_DOCUMENT_TYPES } from "../../../constants/contact-document-types";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const partnerContactsRouter = asUserWithScreenPermissions(partnerContactsRouterBase, MASTER_SCREEN_RESOURCES);
 
 /**
  * V-5: 取引先担当者の「メールで送る帳票」(documentTypes)の登録・更新・一覧・CSV。

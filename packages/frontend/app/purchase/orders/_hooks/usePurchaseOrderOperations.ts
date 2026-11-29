@@ -1,3 +1,4 @@
+import type { AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
 import {
@@ -138,6 +139,11 @@ export function usePurchaseOrderOperations({
   const [deliveryWarehouseId, setDeliveryWarehouseId] = useState("");
   const [paymentTerms, setPaymentTerms] = useState("");
   const [isPaid, setIsPaid] = useState(false);
+  // REQ-030 手順5: 取引区分(通常/前払)
+  const [transactionType, setTransactionType] = useState<"NORMAL" | "ADVANCE">("NORMAL");
+  // REQ-030 手順6: 保存済みの取引区分と、前払の支払(発注の詳細の値)
+  const [savedTransactionType, setSavedTransactionType] = useState<"NORMAL" | "ADVANCE" | null>(null);
+  const [advancePayment, setAdvancePayment] = useState<AdvanceDocumentSummary | null>(null);
   const [paidAt, setPaidAt] = useState("");
   // 新規要望(2026-10-18): 回答納期の受注納期への反映方法(保存のたびに指定、既定は「反映しない」)
   const [deliveryDateReflection, setDeliveryDateReflection] = useState<DeliveryDateReflection>({
@@ -305,6 +311,9 @@ export function usePurchaseOrderOperations({
     setPaymentTerms("");
     setIsPaid(false);
     setPaidAt("");
+    setTransactionType("NORMAL");
+    setSavedTransactionType(null);
+    setAdvancePayment(null);
     setDeliveryDateReflection({ mode: "NONE", addDays: 0 });
     setAttachments([]);
     setSelectedFiles({});
@@ -370,6 +379,9 @@ export function usePurchaseOrderOperations({
     setDeliveryWarehouseId(detail.deliveryWarehouseId || "");
     setPaymentTerms(detail.paymentTerms || "");
     setIsPaid(detail.isPaid || false);
+    setTransactionType(detail.transactionType === "ADVANCE" ? "ADVANCE" : "NORMAL");
+    setSavedTransactionType(detail.transactionType === "ADVANCE" ? "ADVANCE" : "NORMAL");
+    setAdvancePayment(detail.advancePayment ?? null);
     setPaidAt(detail.paidAt ? detail.paidAt.split("T")[0] : "");
     setDeliveryDateReflection({ mode: "NONE", addDays: 0 });
     setAttachments(detail.attachments || []);
@@ -427,6 +439,8 @@ export function usePurchaseOrderOperations({
       setDeliveryLocationId(detail.deliveryLocationId || "");
       setDeliveryWarehouseId(detail.deliveryWarehouseId || "");
       setPaymentTerms(detail.paymentTerms || "");
+      // REQ-030 手順5: 取引区分は複写する(前払の印は複写しない)
+      setTransactionType(detail.transactionType === "ADVANCE" ? "ADVANCE" : "NORMAL");
       setViewMode("FORM");
       setMessage(`発注[${detail.id}]を複写しました。内容を確認して保存してください`);
     },
@@ -452,6 +466,7 @@ export function usePurchaseOrderOperations({
       setDirectSalesOrderId(data.isDirectShipment ? data.directSalesOrderId || null : null);
       if (data.deliveryPlace) setDeliveryPlace(data.deliveryPlace);
       if (data.deliveryPlaceAddress) setDeliveryPlaceAddress(data.deliveryPlaceAddress);
+      setTransactionType(data.transactionType === "ADVANCE" ? "ADVANCE" : "NORMAL");
       setViewMode("FORM");
     },
     [handleClearForm],
@@ -711,6 +726,7 @@ export function usePurchaseOrderOperations({
     paymentTerms: paymentTerms || null,
     isPaid,
     paidAt: paidAt || null,
+    transactionType,
     totalAmount,
     taxAmount,
     memo: memo.trim() === "" ? null : memo,
@@ -798,6 +814,7 @@ export function usePurchaseOrderOperations({
                 paymentTerms: paymentTerms || null,
                 isPaid,
                 paidAt: paidAt || null,
+                transactionType,
                 totalAmount,
                 taxAmount,
                 memo: memo.trim() === "" ? null : memo,
@@ -1172,6 +1189,11 @@ export function usePurchaseOrderOperations({
     setIsPaid,
     paidAt,
     setPaidAt,
+    transactionType,
+    setTransactionType,
+    savedTransactionType,
+    advancePayment,
+    setAdvancePayment,
     attachments,
     handleAddAttachmentRow,
     handleRemoveAttachmentRow,

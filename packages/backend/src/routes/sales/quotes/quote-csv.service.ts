@@ -7,6 +7,9 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { parseCsvQuantity } from "../../../platform/quantity/quantity";
+import { BadRequestError } from "../../../platform/http/http-error";
+import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 
 // Item4-f: quote.service.tsから分割。CSVエクスポート・インポートを担当
 export class QuoteCsvService {
@@ -108,6 +111,11 @@ export class QuoteCsvService {
 
   // 3. CSV インポート
   async bulkImportCsv(c: Context, file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
+    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
+    if (await isQuoteWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      throw new BadRequestError("見積の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const text = await file.text();
 
@@ -159,7 +167,22 @@ export class QuoteCsvService {
     const clearedQuoteIds = new Set<string>();
     // 受注から明細を参照されている見積は、明細を入れ替えない(受注との明細のつながりを保つ)
     const itemsLockedQuoteIds = new Set<string>();
-    const checkLineId = createLineIdChecker("見積", (lineId) => this.repo.findQuoteIdOfItem(lineId));
+    // TSK-016: 既存の明細・明細の参照・明細ID(lineId)の使い先は、伝票ごと・行ごとではなく最初にまとめて読む
+    // (D1 を使う回数を行数によらず一定にする。書き込みは今までどおり最後の1回の batch)
+    const csvCellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? "" : (cols[idx] || "").trim());
+    const csvDocumentIds = [...new Set(allLines.slice(1).map((cols) => csvCellOf(cols, idxId)).filter((v) => v !== ""))];
+    const existingItemsByDocumentId = new Map<string, Awaited<ReturnType<typeof this.repo.findQuoteItemsByQuoteIds>>>();
+    for (const item of await this.repo.findQuoteItemsByQuoteIds(csvDocumentIds)) {
+      const key = item.quoteId as string;
+      existingItemsByDocumentId.set(key, [...(existingItemsByDocumentId.get(key) ?? []), item]);
+    }
+    const referencedItemIds = await this.repo.findDownstreamReferencedItemIds(
+      [...existingItemsByDocumentId.values()].flat().map((item) => item.id),
+    );
+    const documentIdOfLineId = await this.repo.findQuoteIdsOfItems(
+      allLines.slice(1).map((cols) => csvCellOf(cols, idxLineId)).filter((v) => v !== ""),
+    );
+    const checkLineId = createLineIdChecker("見積", async (lineId) => documentIdOfLineId.get(lineId) ?? null);
     const quoteSortOrders = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
@@ -180,11 +203,14 @@ export class QuoteCsvService {
       };
 
       if (!clearedQuoteIds.has(id)) {
-        const existingItems = await this.repo.findQuoteItems(id);
-        if (await this.repo.hasDownstreamItemReferences(existingItems.map((item: { id: string }) => item.id))) {
+        const existingItems = existingItemsByDocumentId.get(id) ?? [];
+        if (existingItems.some((item) => referencedItemIds.has(item.id))) {
           itemsLockedQuoteIds.add(id);
         } else {
-          await tx.repo.deleteQuoteItems(id);
+          await tx.repo.deleteQuoteItems(
+            id,
+            existingItems.map((item) => item.id),
+          );
         }
         clearedQuoteIds.add(id);
         quoteSortOrders.set(id, 0);
@@ -230,7 +256,7 @@ export class QuoteCsvService {
         const currentSortOrder = quoteSortOrders.get(id) || 0;
         const rawQty = getCellVal(idxQuantity);
         const rawPrice = getCellVal(idxUnitPrice);
-        const qQty = rawQty ? Number(rawQty) : 1;
+        const qQty = parseCsvQuantity(rawQty, 1);
         const qPrice = rawPrice ? Number(rawPrice) : 0;
 
         // Item4-d: MASTER/DIRECTの判定はitemIdの文字列推測ではなく、CSVのinputType列を

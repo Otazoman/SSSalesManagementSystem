@@ -14,6 +14,8 @@ interface WarehouseTableProps {
   onManageContacts?: (w: WarehouseRecord) => void;
   canUpdate: boolean;
   canDelete: boolean;
+  // TSK-020: 無効化のボタンの権限(承認機能が有効な時は、本体の書き込みと削除の両方の権限が要る)。省略時は削除の権限
+  canSuspend?: boolean;
   isSubmitting?: boolean;
   sortBy?: string | null;
   sortDirection?: "asc" | "desc";
@@ -30,6 +32,7 @@ export function WarehouseTable({
   onManageContacts,
   canUpdate,
   canDelete,
+  canSuspend = canDelete,
   isSubmitting = false,
   sortBy,
   sortDirection,
@@ -202,9 +205,9 @@ export function WarehouseTable({
                   <button
                     type="button"
                     onClick={() => onSuspend(w)}
-                    disabled={!canDelete || isSubmitting}
+                    disabled={!canSuspend || isSubmitting}
                     className={`font-bold ${
-                      canDelete && !isSubmitting
+                      canSuspend && !isSubmitting
                         ? "text-amber-600 hover:underline cursor-pointer"
                         : "text-slate-500 opacity-60 no-underline cursor-not-allowed"
                     }`}

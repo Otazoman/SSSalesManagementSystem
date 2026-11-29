@@ -12,6 +12,8 @@ interface QuoteFormHeaderProps {
   onOpenMailModal: () => void;
   // REQ-002: includeOrderForm が true なら、見積書の後ろにご発注書を付ける
   onGeneratePDF: (id: string, options?: { includeOrderForm?: boolean }) => void;
+  // TSK-020: メール送信は更新の権限で確かめる(サーバーの send-email と同じ)
+  canSendMail?: boolean;
 }
 
 export function QuoteFormHeader({
@@ -23,6 +25,7 @@ export function QuoteFormHeader({
   onOpenEditForm,
   onOpenMailModal,
   onGeneratePDF,
+  canSendMail = true,
 }: QuoteFormHeaderProps) {
   const [includeOrderForm, setIncludeOrderForm] = useState(false);
   const isApproved = status === "APPROVED";
@@ -59,12 +62,14 @@ export function QuoteFormHeader({
             {/* メール送信ボタン(単独送信スイッチ) */}
             <Button
               size="sm"
-              disabled={!isApproved || isMailSending}
+              disabled={!isApproved || isMailSending || !canSendMail}
               onClick={onOpenMailModal}
               title={
-                !isApproved
-                  ? "ステータスが承認済み・確定の場合のみメール送信が可能です"
-                  : ""
+                !canSendMail
+                  ? "見積を変更する権限が無いため、メール送信はできません"
+                  : !isApproved
+                    ? "ステータスが承認済み・確定の場合のみメール送信が可能です"
+                    : ""
               }
             >
               {isMailSending ? "送信中..." : "📧 見積書をメール送信"}

@@ -1,3 +1,4 @@
+import { assertPurchaseOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches } from "./purchase-recognition-source-partner";
@@ -29,6 +30,8 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import { allocateDocumentTaxToLines, DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
+import { roundQuantity } from "../../../platform/quantity/quantity";
+import { assertPurchaseRecognitionDeletable } from "../../../platform/documents/deletion-guards";
 
 const NON_PURCHASE_DOCUMENT_TYPES = ["RETURN", "DISCOUNT", "CORRECTION"];
 const DEFAULT_TAX_RATE = 0.1;
@@ -151,7 +154,7 @@ export class PurchaseRecognitionCrudService {
         accountCode: item.accountCode,
         basisQuantity,
         recognizedQuantity,
-        remainingQuantity: Math.max(basisQuantity - recognizedQuantity, 0),
+        remainingQuantity: Math.max(roundQuantity(basisQuantity - recognizedQuantity), 0),
         basis: usesFulfilled ? "RECEIVED" : "ORDERED",
       };
     });
@@ -232,7 +235,8 @@ export class PurchaseRecognitionCrudService {
         ? receivedByOrderItem.get(orderItemId) || 0
         : orderItem.quantity;
       const alreadyRecognized = recognizedByOrderItem.get(orderItemId) || 0;
-      const remaining = basisQuantity - alreadyRecognized;
+      // TSK-015: 残数量は小数3桁に丸めて比べる
+      const remaining = roundQuantity(basisQuantity - alreadyRecognized);
 
       if (item.quantity > remaining) {
         const basisLabel = usesFulfilled ? "入荷済数量" : "発注数量";
@@ -273,6 +277,8 @@ export class PurchaseRecognitionCrudService {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validateDocumentType(body);
+    // REQ-030 手順7: 前払の発注で支払が済んでいない間は、仕入を作れない(返品・値引・赤伝は作れる)
+    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(c.env.DB, body.orderId, "仕入を登録");
     const items = (body.items || []) as PurchaseRecognitionItemInput[];
     await this.validateRemainingQuantities(c, documentType, items);
     await assertPurchaseOrderPartnerMatches(
@@ -417,6 +423,8 @@ export class PurchaseRecognitionCrudService {
     }
 
     const documentType = this.validateDocumentType(body);
+    // REQ-030 手順7: 前払の発注で支払が済んでいない間は、仕入を作れない(返品・値引・赤伝は作れる)
+    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(c.env.DB, body.orderId, "仕入を登録");
     const items = (body.items || []) as PurchaseRecognitionItemInput[];
     await this.validateRemainingQuantities(c, documentType, items);
     await assertPurchaseOrderPartnerMatches(
@@ -543,6 +551,8 @@ export class PurchaseRecognitionCrudService {
   }
 
   async performRecognitionDeletion(c: Context, id: string, knownSnapshot?: any) {
+    // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
+    await assertPurchaseRecognitionDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findRecognitionById(id));
     const associatedAttachments = await this.repo.findRecognitionAttachments(id);
 
@@ -622,8 +632,9 @@ export class PurchaseRecognitionCrudService {
 
     // 発注がisPaid=trueの場合、前渡金充当額として今回の仕入金額(税込)全額を渡す
     // (前渡金額の内訳管理は本Phaseのスコープ外のため、全額前渡済みの発注を前提とした簡易対応)
+    // BUG-128: 充当は仕入(PURCHASE)のときだけ。返品・値引・赤伝(訂正)は仕入を戻すだけにし、前渡金には戻さない
     let advanceAppliedAmount = 0;
-    if (recognition.orderId) {
+    if (recognition.orderId && !isReverse) {
       const order = await this.repo.findOrderById(recognition.orderId);
       if (order?.isPaid) {
         advanceAppliedAmount = recognition.totalAmount; // BUG-047: totalAmount は税込
@@ -661,7 +672,9 @@ export class PurchaseRecognitionCrudService {
       return { success: true, message: "承認機能が無効のため、仕入を確定しました" };
     }
 
-    await this.repo.updateRecognition(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateRecognition(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -675,7 +688,7 @@ export class PurchaseRecognitionCrudService {
 
     const db = createDb(c.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "purchase_recognitions",
         targetId: id,
@@ -688,14 +701,8 @@ export class PurchaseRecognitionCrudService {
       c,
     );
 
-    if (!wfResult.success) {
-      await this.repo.updateRecognition(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -735,7 +742,11 @@ export class PurchaseRecognitionCrudService {
       );
     }
 
-    await this.repo.updateRecognition(id, {
+    // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
+    await assertPurchaseRecognitionDeletable(c.env, id);
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateRecognition(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -749,7 +760,7 @@ export class PurchaseRecognitionCrudService {
 
     const db = createDb(c.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "purchase_recognitions",
         targetId: id,
@@ -761,14 +772,8 @@ export class PurchaseRecognitionCrudService {
       c,
     );
 
-    if (!wfResult.success) {
-      await this.repo.updateRecognition(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

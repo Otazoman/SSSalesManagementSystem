@@ -20,7 +20,13 @@ const WRITE_METHODS = new Set(["insert", "update", "delete"]);
 
 export function recordWritesForBatch<T extends object>(
   repo: T,
-): { repo: T; include: <U extends object>(other: U) => U; commit: () => Promise<void> } {
+): {
+  repo: T;
+  include: <U extends object>(other: U) => U;
+  /** TSK-017: 記録する db(repo と同じ D1)。リポジトリを通さない書き込み(承認の申請を作る WorkflowEngine.startWorkflow など)を同じ batch に加える */
+  db: AnyDb;
+  commit: () => Promise<void>;
+} {
   const realDb = (repo as unknown as { db: AnyDb }).db;
   if (!realDb) throw new Error("recordWritesForBatch: repository has no db");
   const statements: unknown[] = [];
@@ -75,6 +81,7 @@ export function recordWritesForBatch<T extends object>(
   return {
     repo: recordingRepoOf(repo),
     include: recordingRepoOf,
+    db: recordingDbOf(realDb),
     async commit() {
       if (statements.length === 0) return;
       await realDb.batch(statements as [unknown, ...unknown[]]);

@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "./service-items";
 import { sql, eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
+import { roundQuantity } from "../quantity/quantity";
 
 /**
  * Item7: 受注確定(APPROVED)時のハード在庫引当。品目単位の合計値のみを扱う
@@ -33,7 +34,9 @@ export class StockReservationRepository {
   // 指定品目の在庫を quantity 分だけ引き当てる(予約)。
   // 利用可能数量(SUM(stocks.quantity WHERE qualityStatus='NORMAL') - reservedQuantity)が
   // quantity未満の場合は何も更新せずfalseを返す(呼び出し元が在庫不足として扱う)。
-  async tryReserve(itemId: string, quantity: number, now: Date): Promise<boolean> {
+  async tryReserve(itemId: string, requested: number, now: Date): Promise<boolean> {
+    // TSK-015: 比べる値と足した結果を小数3桁に丸める(浮動小数の誤差で、足りる在庫を不足と判定しないため)
+    const quantity = roundQuantity(requested);
     if (quantity <= 0) return true;
 
     // 行が存在しない場合の初期化(冪等、競合しても実害なし)
@@ -45,16 +48,17 @@ export class StockReservationRepository {
     const result = await this.db
       .update(schema.itemStockReservations)
       .set({
-        reservedQuantity: sql`${schema.itemStockReservations.reservedQuantity} + ${quantity}`,
+        reservedQuantity: sql`ROUND(${schema.itemStockReservations.reservedQuantity} + ${quantity}, 3)`,
         updatedAt: now,
       })
       .where(
-        sql`${schema.itemStockReservations.itemId} = ${itemId} AND (
+        sql`${schema.itemStockReservations.itemId} = ${itemId} AND ROUND(
           COALESCE(
             (SELECT SUM(${schema.stocks.quantity}) FROM ${schema.stocks}
               WHERE ${schema.stocks.itemId} = ${itemId} AND ${schema.stocks.qualityStatus} = 'NORMAL'),
             0
-          ) - ${schema.itemStockReservations.reservedQuantity}
+          ) - ${schema.itemStockReservations.reservedQuantity},
+          3
         ) >= ${quantity}`,
       );
 
@@ -62,13 +66,14 @@ export class StockReservationRepository {
   }
 
   // 引当を解放する(出荷による消込の進行、または受注削除時)。マイナスにはならないよう下限0でクランプする
-  async release(itemId: string, quantity: number, now: Date): Promise<void> {
+  async release(itemId: string, requested: number, now: Date): Promise<void> {
+    const quantity = roundQuantity(requested);
     if (quantity <= 0) return;
 
     await this.db
       .update(schema.itemStockReservations)
       .set({
-        reservedQuantity: sql`MAX(${schema.itemStockReservations.reservedQuantity} - ${quantity}, 0)`,
+        reservedQuantity: sql`MAX(ROUND(${schema.itemStockReservations.reservedQuantity} - ${quantity}, 3), 0)`,
         updatedAt: now,
       })
       .where(eq(schema.itemStockReservations.itemId, itemId));
@@ -80,7 +85,7 @@ export class StockReservationRepository {
       .from(schema.itemStockReservations)
       .where(eq(schema.itemStockReservations.itemId, itemId))
       .limit(1);
-    return res[0]?.reservedQuantity ?? 0;
+    return roundQuantity(res[0]?.reservedQuantity ?? 0);
   }
 }
 
@@ -111,7 +116,7 @@ export async function reserveOrderItemsOrRollback(
   const serviceItemIds = await repo.findServiceItemIds(items.map((item) => item.itemId));
   for (const item of items) {
     if (!isReservableLine(item) || serviceItemIds.has(item.itemId)) continue;
-    totals.set(item.itemId, (totals.get(item.itemId) || 0) + item.quantity);
+    totals.set(item.itemId, roundQuantity((totals.get(item.itemId) || 0) + item.quantity));
   }
 
   const reserved: Array<{ itemId: string; quantity: number }> = [];

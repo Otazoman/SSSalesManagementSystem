@@ -14,6 +14,8 @@ interface SalesInvoiceStatusAndActionsProps {
   isSalesInvoiceWfEnabled: boolean;
   isSubmitting: boolean;
   editingId: string | null;
+  // TSK-020: 権限が無い時は参照だけの表示にする
+  isReadOnly?: boolean;
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
   setApplicantDepartmentSurrogateId?: (value: string) => void;
@@ -32,6 +34,7 @@ export function SalesInvoiceStatusAndActions({
   isSalesInvoiceWfEnabled,
   isSubmitting,
   editingId,
+  isReadOnly = false,
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
   setApplicantDepartmentSurrogateId = () => {},
@@ -44,13 +47,13 @@ export function SalesInvoiceStatusAndActions({
   const isApprovedEdit = status === "APPROVED" && isSalesInvoiceWfEnabled;
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する
   const badge = getDocumentLifecycleStatus(status, { approvalEnabled: isSalesInvoiceWfEnabled });
-  const canEditStatusDirectly = !isSalesInvoiceWfEnabled && !isLocked;
+  const canEditStatusDirectly = !isSalesInvoiceWfEnabled && !isLocked && !isReadOnly;
 
   return (
     <>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-1">
+          <label className="block text-[10px] font-bold text-slate-800 mb-1">
             社内備考・メモ
           </label>
           <textarea
@@ -58,11 +61,11 @@ export function SalesInvoiceStatusAndActions({
             placeholder="審査時の注意点など"
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
-            disabled={isLocked}
+            disabled={isLocked || isReadOnly}
           />
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-1">
+          <label className="block text-[10px] font-bold text-slate-800 mb-1">
             取引ステータス
           </label>
           {canEditStatusDirectly ? (
@@ -89,7 +92,7 @@ export function SalesInvoiceStatusAndActions({
       </div>
 
       {canEditStatusDirectly && (
-        <p className="text-[10px] text-slate-500 -mt-2">
+        <p className="text-[10px] text-slate-600 -mt-2">
           承認機能が無効なため、ステータスはこの画面から直接変更できます。
         </p>
       )}
@@ -100,13 +103,18 @@ export function SalesInvoiceStatusAndActions({
         </div>
       )}
 
-      {isApprovedEdit && !isLocked && (
+      {isReadOnly && !isLocked && (
+        <div className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          {editingId ? "売上を変更する権限が無いため、参照だけの表示です。" : "売上を登録する権限がありません。"}
+        </div>
+      )}
+      {isApprovedEdit && !isLocked && !isReadOnly && (
         <div className="text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
           承認済みの売上です。内容を変更すると「変更申請」として申請され、承認されるまで現在の内容がそのまま有効です(添付ファイルの変更はこの申請には反映されません)。
         </div>
       )}
 
-      {isSalesInvoiceWfEnabled && !isLocked && (
+      {isSalesInvoiceWfEnabled && !isLocked && !isReadOnly && (
         <ApplicantDepartmentSelect
           departments={applicantDepartments}
           value={applicantDepartmentSurrogateId}
@@ -114,7 +122,7 @@ export function SalesInvoiceStatusAndActions({
         />
       )}
 
-      {!isLocked && (
+      {!isLocked && !isReadOnly && (
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
           {isApprovedEdit ? (
             <Button

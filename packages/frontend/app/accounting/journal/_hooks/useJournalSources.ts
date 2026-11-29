@@ -5,7 +5,6 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import type { JournalPair } from "../../_components/JournalPairTable";
 import {
-  AdvanceCandidate,
   JournalSourceCandidate,
   JournalSourceKind,
   JournalSourcePostResult,
@@ -17,7 +16,18 @@ export const JOURNAL_SOURCE_KIND_OPTIONS: {
 }[] = [
   { value: "purchase_order", label: "前払(発注)" },
   { value: "sales_order", label: "前受(受注)" },
-  { value: "cash_receipt", label: "前受(単体入金)" },
+  // REQ-030 手順3: 単体入金は仮受金で計上し、請求へ紐づけた時に売掛金へ振り替える(どちらも自動で作り、作れなかった時だけここから作る)
+  { value: "cash_receipt", label: "仮受(単体入金)" },
+  { value: "cash_receipt_link", label: "仮受の振替(単体入金の紐づけ)" },
+  // REQ-030 手順3b: 単体支払(仮払金)と、支払へ紐づけた時の振替(買掛金 / 仮払金)
+  { value: "cash_disbursement", label: "仮払(単体支払)" },
+  { value: "cash_disbursement_link", label: "仮払の振替(単体支払の紐づけ)" },
+  // REQ-030 手順4a: 入金の差額と返金(得意先へ)。どちらも自動で作り、作れなかった時だけここから作る
+  { value: "payment_receipt_adjustment", label: "入金の差額" },
+  { value: "refund_to_customer", label: "返金(得意先へ)" },
+  // REQ-030 手順4b: 支払の差額と返金(仕入先から)
+  { value: "payment_disbursement_adjustment", label: "支払の差額" },
+  { value: "refund_from_supplier", label: "返金(仕入先から)" },
   { value: "sales_invoice", label: "売上" },
   { value: "purchase_recognition", label: "仕入" },
   { value: "payment_receipt", label: "入金(入金消込)" },
@@ -32,9 +42,6 @@ export interface JournalSourceFilters {
 
 const EMPTY_FILTERS: JournalSourceFilters = { from: "", to: "", partnerId: "" };
 
-// 選んだ売上へ充当する単体入金ごとの金額(単体入金ID→金額)
-export type AdvanceDraft = Record<string, number>;
-
 // 仕訳の確認(作成前のプレビュー)の状態
 export interface JournalPreviewState {
   loading: boolean;
@@ -42,15 +49,9 @@ export interface JournalPreviewState {
   pairs?: JournalPair[];
 }
 
-const toApplications = (draft: AdvanceDraft | undefined) =>
-  Object.entries(draft ?? {})
-    .filter(([, amount]) => amount > 0)
-    .map(([cashReceiptId, amount]) => ({ cashReceiptId, amount }));
-
 /**
  * 伝票を選んで仕訳を作る(V-4)。種別を選んで未転記の伝票を一覧し、複数を選んで1件ずつ仕訳にする
  * (1リクエスト=1件。無料プランのD1のクエリ数に収めるため、フロントが順に呼ぶ)。
- * 売上は、単体入金の前受金を充当できる。
  */
 export function useJournalSources(enabled: boolean, onPosted?: () => void) {
   const [kind, setKind] = useState<JournalSourceKind>("sales_invoice");
@@ -59,13 +60,6 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  // 売上ごとの前受金の充当(伝票ID→単体入金ごとの金額)
-  const [advanceDrafts, setAdvanceDrafts] = useState<
-    Record<string, AdvanceDraft>
-  >({});
-  const [advanceCandidates, setAdvanceCandidates] = useState<
-    Record<string, AdvanceCandidate[]>
-  >({});
   const [posting, setPosting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<JournalSourcePostResult[]>([]);
@@ -106,8 +100,6 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
       );
       setRows(data);
       setSelected(new Set());
-      setAdvanceDrafts({});
-      setAdvanceCandidates({});
       setPreviews({});
     } catch (err) {
       setRows([]);
@@ -151,45 +143,6 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     [rows],
   );
 
-  // 売上の前受金の充当: 充当できる単体入金を取引先ごとに1回だけ取得する
-  const loadAdvanceCandidates = useCallback(
-    async (partnerId: string) => {
-      if (advanceCandidates[partnerId]) return;
-      try {
-        const data = await apiFetch<AdvanceCandidate[]>(
-          `/api/journal-sources/advance-candidates?partnerId=${encodeURIComponent(partnerId)}`,
-          { defaultErrorMessage: "充当できる単体入金の取得に失敗しました" },
-        );
-        setAdvanceCandidates((prev) => ({ ...prev, [partnerId]: data }));
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "充当できる単体入金の取得に失敗しました",
-        );
-      }
-    },
-    [advanceCandidates],
-  );
-
-  const setAdvanceAmount = useCallback(
-    (sourceRefId: string, cashReceiptId: string, amount: number) => {
-      setAdvanceDrafts((prev) => {
-        const draft = { ...(prev[sourceRefId] ?? {}) };
-        if (amount > 0) draft[cashReceiptId] = amount;
-        else delete draft[cashReceiptId];
-        return { ...prev, [sourceRefId]: draft };
-      });
-      // 充当額が変わると仕訳も変わるため、確認中の内容は閉じる(もう一度「仕訳を確認」で取り直す)
-      setPreviews((prev) => {
-        const next = { ...prev };
-        delete next[sourceRefId];
-        return next;
-      });
-    },
-    [],
-  );
-
   // 仕訳を作る前に、借方・貸方の組を確認する(保存はしない)。開いている行をもう一度押すと閉じる
   const togglePreview = useCallback(
     async (sourceRefId: string) => {
@@ -202,15 +155,10 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
         return;
       }
       setPreviews((prev) => ({ ...prev, [sourceRefId]: { loading: true } }));
-      const advanceApplications = toApplications(advanceDrafts[sourceRefId]);
       try {
         const data = await apiFetch<{ pairs: JournalPair[] }>("/api/journal-sources/preview", {
           method: "POST",
-          json: {
-            kind,
-            sourceRefId,
-            ...(kind === "sales_invoice" && advanceApplications.length > 0 ? { advanceApplications } : {}),
-          },
+          json: { kind, sourceRefId },
           defaultErrorMessage: "仕訳の内容を確認できませんでした",
         });
         setPreviews((prev) => ({ ...prev, [sourceRefId]: { loading: false, pairs: data.pairs } }));
@@ -224,7 +172,7 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
         }));
       }
     },
-    [previews, advanceDrafts, kind],
+    [previews, kind],
   );
 
   const selectedRows = useMemo(
@@ -246,19 +194,12 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     setProgress({ done: 0, total: targets.length });
     const collected: JournalSourcePostResult[] = [];
     for (const target of targets) {
-      const advanceApplications = toApplications(advanceDrafts[target.sourceRefId]);
       try {
         const result = await apiFetch<{ success: boolean; message: string }>(
           "/api/journal-sources/post",
           {
             method: "POST",
-            json: {
-              kind,
-              sourceRefId: target.sourceRefId,
-              ...(kind === "sales_invoice" && advanceApplications.length > 0
-                ? { advanceApplications }
-                : {}),
-            },
+            json: { kind, sourceRefId: target.sourceRefId },
             defaultErrorMessage: "仕訳の作成に失敗しました",
           },
         );
@@ -281,7 +222,7 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     setPosting(false);
     await load();
     onPosted?.();
-  }, [rows, selected, advanceDrafts, kind, load, onPosted]);
+  }, [rows, selected, kind, load, onPosted]);
 
   return {
     kind,
@@ -298,10 +239,6 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     toggleAll,
     selectedRows,
     selectedTotal,
-    advanceDrafts,
-    advanceCandidates,
-    loadAdvanceCandidates,
-    setAdvanceAmount,
     previews,
     togglePreview,
     posting,

@@ -1,3 +1,4 @@
+import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoicePayload } from "./sales-invoice.schema";
@@ -29,6 +30,8 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import { allocateDocumentTaxToLines, DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
+import { roundQuantity } from "../../../platform/quantity/quantity";
+import { assertSalesInvoiceDeletable } from "../../../platform/documents/deletion-guards";
 
 const NON_SALE_DOCUMENT_TYPES = ["RETURN", "DISCOUNT", "CORRECTION"];
 const DEFAULT_TAX_RATE = 0.1;
@@ -136,7 +139,7 @@ export class SalesInvoiceCrudService {
         accountCode: item.accountCode,
         basisQuantity,
         invoicedQuantity,
-        remainingQuantity: Math.max(basisQuantity - invoicedQuantity, 0),
+        remainingQuantity: Math.max(roundQuantity(basisQuantity - invoicedQuantity), 0),
         basis: usesFulfilled ? "SHIPPED" : "ORDERED",
       };
     });
@@ -216,7 +219,8 @@ export class SalesInvoiceCrudService {
         ? shippedByOrderItem.get(orderItemId) || 0
         : orderItem.quantity;
       const alreadyInvoiced = invoicedByOrderItem.get(orderItemId) || 0;
-      const remaining = basisQuantity - alreadyInvoiced;
+      // TSK-015: 残数量は小数3桁に丸めて比べる
+      const remaining = roundQuantity(basisQuantity - alreadyInvoiced);
 
       if (item.quantity > remaining) {
         const basisLabel = usesFulfilled ? "出荷済数量" : "受注数量";
@@ -232,6 +236,8 @@ export class SalesInvoiceCrudService {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validateDocumentType(body);
+    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、売上を作れない(返品・値引・赤伝は作れる)
+    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(c.env.DB, body.salesOrderId, "売上を登録");
     const items = (body.items || []) as SalesInvoiceItemInput[];
     await this.validateRemainingQuantities(c, documentType, items);
     await assertSalesOrderPartnerMatches(
@@ -370,6 +376,8 @@ export class SalesInvoiceCrudService {
     }
 
     const documentType = this.validateDocumentType(body);
+    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、売上を作れない(返品・値引・赤伝は作れる)
+    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(c.env.DB, body.salesOrderId, "売上を登録");
     const items = (body.items || []) as SalesInvoiceItemInput[];
     await this.validateRemainingQuantities(c, documentType, items);
     await assertSalesOrderPartnerMatches(
@@ -485,6 +493,8 @@ export class SalesInvoiceCrudService {
   }
 
   async performInvoiceDeletion(c: Context, id: string, knownSnapshot?: any) {
+    // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
+    await assertSalesInvoiceDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findInvoiceById(id));
     const associatedAttachments = await this.repo.findInvoiceAttachments(id);
 
@@ -564,8 +574,9 @@ export class SalesInvoiceCrudService {
 
     // 受注がisPrepaid=trueの場合、前受金充当額として今回の売上金額(税込)全額を渡す
     // (前受金額の内訳管理は本Phaseのスコープ外のため、全額前受済みの受注を前提とした簡易対応)
+    // BUG-128: 充当は売上(SALE)のときだけ(単体入金の前受金と同じ)。返品・値引・赤伝(訂正)は売上を戻すだけにし、前受金には戻さない
     let orderAdvanceAppliedAmount = 0;
-    if (invoice.salesOrderId) {
+    if (invoice.salesOrderId && !isReverse) {
       const order = await this.repo.findSalesOrderById(invoice.salesOrderId);
       if (order?.isPrepaid) {
         orderAdvanceAppliedAmount = invoice.totalAmount; // BUG-047: totalAmount は税込
@@ -603,7 +614,9 @@ export class SalesInvoiceCrudService {
       return { success: true, message: "承認機能が無効のため、売上を確定しました" };
     }
 
-    await this.repo.updateInvoice(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateInvoice(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -617,7 +630,7 @@ export class SalesInvoiceCrudService {
 
     const db = createDb(c.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "sales_invoices",
         targetId: id,
@@ -630,14 +643,8 @@ export class SalesInvoiceCrudService {
       c,
     );
 
-    if (!wfResult.success) {
-      await this.repo.updateInvoice(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -677,7 +684,11 @@ export class SalesInvoiceCrudService {
       );
     }
 
-    await this.repo.updateInvoice(id, {
+    // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
+    await assertSalesInvoiceDeletable(c.env, id);
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateInvoice(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -691,7 +702,7 @@ export class SalesInvoiceCrudService {
 
     const db = createDb(c.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
-      db,
+      workflowTx.db,
       {
         targetType: "sales_invoices",
         targetId: id,
@@ -703,14 +714,8 @@ export class SalesInvoiceCrudService {
       c,
     );
 
-    if (!wfResult.success) {
-      await this.repo.updateInvoice(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

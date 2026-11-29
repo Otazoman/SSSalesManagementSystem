@@ -114,7 +114,7 @@ export function DirectShipmentCompletionModal({
                   <td className="p-2 text-right font-mono">{line.remainingQuantity}</td>
                   <td className="p-2">
                     <input
-                      type="number"
+                      type="number" step="any"
                       min={0}
                       max={line.remainingQuantity}
                       aria-label={`${line.itemName}の納品数量`}

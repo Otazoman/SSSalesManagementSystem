@@ -66,4 +66,31 @@ describe("UserForm", () => {
     render(<UserForm {...baseProps({ editingUserId: "u1" })} />);
     expect(screen.getByPlaceholderText("例: EMP202600")).toBeDisabled();
   });
+
+  it("BUG-129: 初期システム管理者の編集では、システム管理者のロールの行を変更・削除できない(ほかの行はできる)", () => {
+    const rootAdmin: UserRecord = {
+      id: "u-root",
+      employeeNumber: "admin",
+      name: "管理者",
+      email: "admin@example.com",
+      isActive: true,
+      relations: [
+        { departmentId: "", departmentName: "", roleId: "admin", roleName: "システム管理者" },
+        { departmentId: "d1", departmentName: "開発部", roleId: "general_user", roleName: "一般" },
+      ],
+    };
+    render(
+      <UserForm
+        {...baseProps({
+          editingUserId: "u-root",
+          users: [rootAdmin],
+          roles: [...roles, { id: "admin", name: "システム管理者", description: "" }],
+        })}
+      />,
+    );
+    const adminRoleSelect = screen.getAllByDisplayValue("システム管理者")[0];
+    expect(adminRoleSelect).toBeDisabled();
+    expect(screen.getByDisplayValue("一般")).not.toBeDisabled();
+    expect(screen.getAllByRole("button", { name: "✕" })).toHaveLength(1);
+  });
 });

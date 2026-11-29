@@ -47,12 +47,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderModal() {
+function renderModal(permissions: { canCreate?: boolean; canUpdate?: boolean; canDelete?: boolean } = {}) {
   render(
     <WarehouseContactsModal
       warehouseId="W-1"
       warehouseName="第一倉庫"
-      canUpdate
+      canUpdate={permissions.canUpdate ?? true}
+      canCreate={permissions.canCreate ?? true}
+      canDelete={permissions.canDelete ?? true}
       onClose={vi.fn()}
     />,
   );
@@ -113,5 +115,25 @@ describe("WarehouseContactsModal: メールで送る帳票(V-5)", () => {
       "receipt_instruction",
     ]);
     expect(put!.body.status).toBe("active");
+  });
+});
+
+// TSK-020: 追加は登録、帳票の変更は更新、無効化・削除は削除の権限で出す
+describe("WarehouseContactsModal: 画面の権限", () => {
+  it("更新の権限だけの時は、帳票の変更はできるが追加・無効化はできない", async () => {
+    stubFetch();
+    renderModal({ canCreate: false, canUpdate: true, canDelete: false });
+    await screen.findByText("倉庫担当A");
+    expect(screen.queryByPlaceholderText("メールアドレス")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "帳票を変更" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "無効化" })).not.toBeInTheDocument();
+  });
+
+  it("削除の権限だけの時は、無効化はできるが帳票の変更はできない", async () => {
+    stubFetch();
+    renderModal({ canCreate: false, canUpdate: false, canDelete: true });
+    await screen.findByText("倉庫担当A");
+    expect(screen.getByRole("button", { name: "無効化" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "帳票を変更" })).not.toBeInTheDocument();
   });
 });

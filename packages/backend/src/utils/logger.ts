@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
 import * as logSchema from "../db/audit-schema";
 import { getSession } from "../platform/auth/get-session";
+import { enqueueAuditLogRetry, type AuditLogRow } from "../queue/audit-log-retry";
 
 export async function writeAuditLog(
   c: any,
@@ -31,25 +32,58 @@ export async function writeAuditLog(
     return;
   }
 
+  // Item1: 実行者はusers.idではなくemployeeNumberで記録する(列名はuserIdのまま、値の意味だけ変更)
+  const userId = session?.employeeNumber || "SYSTEM";
+  const row: AuditLogRow = {
+    id: crypto.randomUUID(),
+    userId: userId,
+    action: action,
+    tableName: tableName,
+    recordId: recordId,
+    oldValues: oldValues ? JSON.stringify(oldValues) : null,
+    newValues: newValues ? JSON.stringify(newValues) : null,
+    performedAt: new Date(),
+  };
   try {
     const logDb = drizzle(c.env.DB_LOG, { schema: logSchema });
-    // Item1: 実行者はusers.idではなくemployeeNumberで記録する(列名はuserIdのまま、値の意味だけ変更)
-    const userId = session?.employeeNumber || "SYSTEM";
-
-    await logDb.insert(logSchema.auditLogs).values({
-      id: crypto.randomUUID(),
-      userId: userId,
-      action: action,
-      tableName: tableName,
-      recordId: recordId,
-      oldValues: oldValues ? JSON.stringify(oldValues) : null,
-      newValues: newValues ? JSON.stringify(newValues) : null,
-      performedAt: new Date(),
-    });
+    await logDb.insert(logSchema.auditLogs).values(row);
   } catch (err) {
-    console.error(
-      "⚠️ 監査ログ隔離データベースへの書き込みに失敗しました:",
-      err,
-    );
+    // TSK-017: 書き込みに失敗したら、やり直しのキューに入れる(処理は今までどおり止めない)
+    await enqueueAuditLogRetry(c.env, [row], err);
+  }
+}
+
+/**
+ * TSK-016: CSV の取込などで、行ごとの監査ログをまとめて1回の batch で書き込む(D1 を使う回数を行数によらず一定にする)。
+ * 記録する内容・記録するかどうかの判定・失敗した時の扱い(書き込みに失敗しても処理は止めない)は writeAuditLog と同じ
+ */
+export async function writeAuditLogs(
+  c: any,
+  entries: ReadonlyArray<{ action: string; tableName: string; recordId: string; oldValues?: any; newValues?: any }>,
+  forceAuditEnabled?: boolean,
+) {
+  if (entries.length === 0) return;
+  const session = await getSession(c);
+  const isAuditEnabled = forceAuditEnabled !== undefined ? forceAuditEnabled : session?.isAuditEnabled === true;
+  if (!isAuditEnabled) return;
+
+  const userId = session?.employeeNumber || "SYSTEM";
+  const rows: AuditLogRow[] = entries.map((entry) => ({
+    id: crypto.randomUUID(),
+    userId,
+    action: entry.action,
+    tableName: entry.tableName,
+    recordId: entry.recordId,
+    oldValues: entry.oldValues ? JSON.stringify(entry.oldValues) : null,
+    newValues: entry.newValues ? JSON.stringify(entry.newValues) : null,
+    performedAt: new Date(),
+  }));
+  try {
+    const logDb = drizzle(c.env.DB_LOG, { schema: logSchema });
+    const statements = rows.map((row) => logDb.insert(logSchema.auditLogs).values(row));
+    await logDb.batch(statements as [(typeof statements)[number], ...typeof statements]);
+  } catch (err) {
+    // TSK-017: 書き込みに失敗したら、やり直しのキューに入れる(処理は今までどおり止めない)
+    await enqueueAuditLogRetry(c.env, rows, err);
   }
 }

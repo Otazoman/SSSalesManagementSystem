@@ -90,6 +90,7 @@ export class BillingPdfService {
 
     const pdfData = {
       templateType: "INVOICE" as const,
+      // REQ-030 手順6: 前受請求も今の請求書の様式・表題(御請求書)のまま出す(2026-11-29 ユーザー確認)
       code: header.id,
       date: header.billingDate ? new Date(header.billingDate).toISOString().split("T")[0] : "",
       customerName: partner?.name || "ご担当者",

@@ -51,6 +51,8 @@ interface QuoteFormProps {
   initialData?: any;
   getSiblingVersions: () => QuoteRecord[];
   onOpenEditForm: (id: string) => void;
+  // メール送信に失敗した理由(画面の error)。送信のモーダルの中に表示する
+  mailError?: string;
   handleSingleMailSend?: (params: {
     quoteId: string;
     recipientEmail: string;
@@ -58,6 +60,9 @@ interface QuoteFormProps {
   isMailSending?: boolean;
   // Item7残課題(見積へも展開): 入力担当者欄の新規作成時の既定値(ログインユーザー)
   currentUserEmployeeNumber?: string;
+  // TSK-020: 画面の権限。編集中は更新の権限、新規は登録の権限が無いと参照だけの表示にする(サーバーも 403 で止める)
+  canCreate?: boolean;
+  canUpdate?: boolean;
 }
 
 export function QuoteForm({
@@ -86,8 +91,11 @@ export function QuoteForm({
   getSiblingVersions,
   onOpenEditForm,
   handleSingleMailSend,
+  mailError,
   isMailSending = false,
   currentUserEmployeeNumber,
+  canCreate = true,
+  canUpdate = true,
 }: QuoteFormProps) {
   const {
     quoteTitle,
@@ -178,6 +186,8 @@ export function QuoteForm({
   const isLocked =
     status === "LOST" ||
     (isQuoteWfEnabled && (status === "PENDING_APPROVAL" || status === "PENDING_DELETION"));
+  // TSK-020: 権限が無い時は参照だけの表示にする(入力欄を無効にし、保存・申請などのボタンを出さない)
+  const isReadOnly = editingId ? !canUpdate : !canCreate;
 
   return (
     <form onSubmit={(e) => handleFormSubmit(e, false)} className="space-y-6">
@@ -191,12 +201,13 @@ export function QuoteForm({
           onOpenEditForm={onOpenEditForm}
           onOpenMailModal={() => setShowMailModal(true)}
           onGeneratePDF={onGeneratePDF}
+          canSendMail={canUpdate}
         />
 
         {/* 進捗確認(閲覧専用)に表示される完了/進行中の手動設定。この画面の更新権限がある場合のみ変更できる */}
         <DocumentCompletionControl stageKey="quote" documentId={editingId} />
 
-        <fieldset disabled={isLocked} className="space-y-4 min-w-0">
+        <fieldset disabled={isLocked || isReadOnly} className="space-y-4 min-w-0">
         <QuoteCompanyAndTermsFields
           companyName={companyName}
           setCompanyName={setCompanyName}
@@ -279,6 +290,8 @@ export function QuoteForm({
           isQuoteWfEnabled={isQuoteWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}
+          isReadOnly={isReadOnly}
+          canRevisionUp={canCreate && canUpdate}
           applicantDepartments={applicantDepartments}
           applicantDepartmentSurrogateId={applicantDepartmentSurrogateId}
           setApplicantDepartmentSurrogateId={setApplicantDepartmentSurrogateId}
@@ -290,7 +303,7 @@ export function QuoteForm({
         />
 
         {/* REQ-015: 失注にする・失注を取り消す(保存済みの見積だけ) */}
-        {editingId && onLostChanged && (
+        {editingId && onLostChanged && canUpdate && (
           <QuoteLostControl
             quoteId={editingId}
             status={status}
@@ -313,6 +326,7 @@ export function QuoteForm({
           onClose={() => setShowMailModal(false)}
           onSend={handleSingleMailSendAction}
           isMailSending={isMailSending}
+          error={mailError}
         />
       )}
     </form>

@@ -77,7 +77,8 @@ export const TABLES = {
   billing_headers: { domain: "sales", label: "請求", description: "得意先への請求のヘッダー(締め期間・請求日・支払期限・請求金額・消込の状態)" },
   billing_items: { domain: "sales", label: "請求明細", description: "請求に含める売上の一覧" },
   payment_receipts: { domain: "sales", label: "入金(請求の消込)", description: "請求に対する入金の記録(手動の消込)" },
-  cash_receipts: { domain: "sales", label: "入金(単体)", description: "請求を介さない入金(前受金など)" },
+  cash_receipts: { domain: "sales", label: "入金(単体)", description: "請求を介さない入金(仮受金。請求へ紐づけられる)" },
+  refunds: { domain: "sales", label: "返金", description: "得意先への返金・仕入先からの返金(元の伝票とつなぐ)" },
   cash_receipt_advance_applications: { domain: "sales", label: "前受金の充当", description: "単体入金の前受金を、売上に充当した記録" },
 
   // ---- 購買
@@ -95,6 +96,7 @@ export const TABLES = {
   payment_headers: { domain: "purchase", label: "支払", description: "仕入先への支払のヘッダー(支払日・支払金額・消込の状態)" },
   payment_header_items: { domain: "purchase", label: "支払明細", description: "支払に含める仕入・検収記録の一覧" },
   payment_disbursements: { domain: "purchase", label: "支払実績(支払の消込)", description: "支払に対する実際の支払の記録(手動の消込)" },
+  cash_disbursements: { domain: "purchase", label: "支払(単体)", description: "支払を介さない支払(仮払金。支払へ紐づけられる)" },
 
   // ---- 在庫
   stocks: { domain: "inventory", label: "在庫", description: "商品 × 倉庫 × ロケーション × ロット × 品質区分ごとの在庫数" },

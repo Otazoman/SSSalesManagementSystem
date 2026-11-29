@@ -1,6 +1,6 @@
 # infra(Cloudflareのリソースをコードで管理する)
 
-D1・R2・KV を Terraform で作成し、その結果(ID・名前)を埋め込んだ `wrangler.jsonc` を、ひな形(`wrangler.jsonc.example`)から作ります。
+D1・R2・KV・Queues を Terraform で作成し、その結果(ID・名前)を埋め込んだ `wrangler.jsonc` を、ひな形(`wrangler.jsonc.example`)から作ります。
 Secrets Store は Cloudflare が自動作成し、アカウントに1つしか作れないため、Terraform では管理しません(下記参照)。
 Worker のコードは今までどおり wrangler でデプロイします(Terraform では Worker を作りません)。
 Staging/本番は、同一Cloudflareアカウント内で `wrangler.jsonc` の
@@ -11,7 +11,7 @@ Staging/本番は、同一Cloudflareアカウント内で `wrangler.jsonc` の
 ```
 infra/
 ├─ terraform/
-│  ├─ modules/cloudflare-resources/   リソースの定義(唯一の定義。D1×6・R2×15・KV×2)
+│  ├─ modules/cloudflare-resources/   リソースの定義(唯一の定義。D1×6・R2×15・KV×2・Queues×2)
 │  └─ environments/
 │     ├─ production/                  本番(既存と同じ名前: my-erp-db など)
 │     └─ staging/                     ステージング(名前の末尾に -staging: my-erp-db-staging など)
@@ -30,7 +30,7 @@ mise exec -- terraform version
 Cloudflare の**APIトークン**を作り、環境変数で渡します(ファイルには書かない・Gitに入れない)。
 
 - 作成場所: Cloudflare ダッシュボード → My Profile → API Tokens → Create Token → Custom token
-- 権限(Account の範囲): `D1: Edit` / `Workers R2 Storage: Edit` / `Workers KV Storage: Edit`
+- 権限(Account の範囲): `D1: Edit` / `Workers R2 Storage: Edit` / `Workers KV Storage: Edit` / `Queues: Edit`(TSK-017 の監査ログのやり直しのキュー)
 
 ```sh
 export CLOUDFLARE_API_TOKEN="(作ったトークン)"      # PowerShell: $env:CLOUDFLARE_API_TOKEN = "..."
@@ -44,7 +44,7 @@ export CLOUDFLARE_API_TOKEN="(作ったトークン)"      # PowerShell: $env:CL
 ```sh
 cd infra/terraform/environments/staging          # 本番は production
 mise exec -- terraform init
-mise exec -- terraform plan                      # 作られるもの(本番23件・staging19件)を確認
+mise exec -- terraform plan                      # 作られるもの(本番23件・staging19件。TSK-017 でキュー2件が増えた)を確認
 mise exec -- terraform apply                     # 確認して yes
 ```
 

@@ -1,4 +1,5 @@
 import { BadRequestError } from "../../../platform/http/http-error";
+import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
 import { Context } from "hono";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
@@ -9,6 +10,8 @@ import { parseCsv } from "../../../platform/csv/csv-parser";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { parseCsvQuantity } from "../../../platform/quantity/quantity";
+import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 
 // purchase-requisition-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseOrderCsvService {
@@ -50,6 +53,8 @@ export class PurchaseOrderCsvService {
       "purchasePersonEmployeeNumber",
       "inputPersonEmployeeNumber",
       "isPaid",
+      // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前払)
+      "transactionType",
       // 明細ID。仕入のCSV(sourceOrderItemId)から発注明細を指すために使う。取り込み直しても同じIDになる
       "lineId",
       "itemId",
@@ -96,6 +101,7 @@ export class PurchaseOrderCsvService {
         csvField(`${o.purchasePersonEmployeeNumber || ""}`),
         csvField(`${o.inputPersonEmployeeNumber || ""}`),
         o.isPaid ? "TRUE" : "FALSE",
+        csvField(o.transactionType),
         csvField(item?.id),
         csvField(`${item?.itemId || ""}`),
         csvField(item?.itemName),
@@ -116,6 +122,11 @@ export class PurchaseOrderCsvService {
   }
 
   async bulkImportCsv(c: Context, file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
+    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
+    if (await isPurchaseOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      throw new BadRequestError("発注の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const text = await file.text();
 
@@ -153,7 +164,8 @@ export class PurchaseOrderCsvService {
       "purchase_person_employee_number",
     ]);
     const idxInputPerson = getIdx(["inputpersonemployeenumber", "input_person_employee_number"]);
-    const idxIsPaid = getIdx(["ispaid", "is_paid"]);
+    // REQ-030 手順5: 取引区分の列は任意(列が無ければ、新規は通常・既存は今のまま)
+    const idxTransactionType = getIdx(["transactiontype", "transaction_type"]);
     const idxLineId = getIdx(["lineid", "line_id"]);
     const idxItemId = getIdx(["itemid", "item_id"]);
     const idxItemName = getIdx(["itemname", "item_name"]);
@@ -203,7 +215,22 @@ export class PurchaseOrderCsvService {
     const tx = recordWritesForBatch(this.repo);
     // 仕入・入庫などから明細を参照されている発注は、明細を入れ替えない(消すとFK制約で取込全体が失敗するため)
     const itemsLockedOrderIds = new Set<string>();
-    const checkLineId = createLineIdChecker("発注", (lineId) => this.repo.findOrderIdOfItem(lineId));
+    // TSK-016: 既存の明細・明細の参照・明細ID(lineId)の使い先は、伝票ごと・行ごとではなく最初にまとめて読む
+    // (D1 を使う回数を行数によらず一定にする。書き込みは今までどおり最後の1回の batch)
+    const csvCellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? "" : (cols[idx] || "").trim());
+    const csvDocumentIds = [...new Set(allLines.slice(1).map((cols) => csvCellOf(cols, idxId)).filter((v) => v !== ""))];
+    const existingItemsByDocumentId = new Map<string, Awaited<ReturnType<typeof this.repo.findOrderItemsByOrderIds>>>();
+    for (const item of await this.repo.findOrderItemsByOrderIds(csvDocumentIds)) {
+      const key = item.orderId as string;
+      existingItemsByDocumentId.set(key, [...(existingItemsByDocumentId.get(key) ?? []), item]);
+    }
+    const referencedItemIds = await this.repo.findDownstreamReferencedItemIds(
+      [...existingItemsByDocumentId.values()].flat().map((item) => item.id),
+    );
+    const documentIdOfLineId = await this.repo.findOrderIdsOfItems(
+      allLines.slice(1).map((cols) => csvCellOf(cols, idxLineId)).filter((v) => v !== ""),
+    );
+    const checkLineId = createLineIdChecker("発注", async (lineId) => documentIdOfLineId.get(lineId) ?? null);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
@@ -216,8 +243,8 @@ export class PurchaseOrderCsvService {
       };
 
       if (!clearedIds.has(id)) {
-        const existingItems = await this.repo.findOrderItems(id);
-        if (await this.repo.hasDownstreamItemReferences(existingItems.map((item: { id: string }) => item.id))) {
+        const existingItems = existingItemsByDocumentId.get(id) ?? [];
+        if (existingItems.some((item) => referencedItemIds.has(item.id))) {
           itemsLockedOrderIds.add(id);
         } else {
           await tx.repo.deleteOrderItems(id);
@@ -228,7 +255,6 @@ export class PurchaseOrderCsvService {
         const rawTax = getCellVal(idxTaxAmount);
         const rawStatus = getCellVal(idxStatus);
         const rawOrderDate = getCellVal(idxOrderDate);
-        const rawIsPaid = getCellVal(idxIsPaid);
 
         await tx.repo.upsertOrderFromCsv({
           id,
@@ -252,7 +278,9 @@ export class PurchaseOrderCsvService {
           paymentTerms: getCellVal(idxPaymentTerms),
           purchasePersonEmployeeNumber: getCellVal(idxPurchasePerson) || opId,
           inputPersonEmployeeNumber: getCellVal(idxInputPerson) || opId,
-          isPaid: rawIsPaid ? rawIsPaid.toUpperCase() === "TRUE" : false,
+          // REQ-030 手順7: 前払済は前払の支払の支払消込で自動で付けるため、CSV の isPaid の列は取り込まない(出力はする)
+          isPaid: false,
+          transactionType: parseCsvTransactionType(getCellVal(idxTransactionType), id),
           paidAt: null,
           createdBy: opId,
           createdAt: new Date(),
@@ -280,7 +308,7 @@ export class PurchaseOrderCsvService {
               itemId: itemId || "",
               itemName,
               inputType: rawInputType === "DIRECT" ? "DIRECT" : "MASTER",
-              quantity: rawQty ? Number(rawQty) : 1,
+              quantity: parseCsvQuantity(rawQty, 1),
               unitPrice: rawPrice ? Number(rawPrice) : 0,
               unitCode: getCellVal(idxUnitCode),
               taxCategoryCode: getCellVal(idxTaxCategoryCode),

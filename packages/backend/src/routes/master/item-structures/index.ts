@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { ItemStructuresRepository } from "./item-structures.repository";
 import { ItemStructuresService } from "./item-structures.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeApiRoute,
@@ -20,6 +21,9 @@ import {
 } from "./item-structures.schema";
 
 const itemStructuresRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_structures)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_structures");
 
 // DIヘルパー関数
 function getService(c: any) {
@@ -61,6 +65,7 @@ itemStructuresRouter.get(
 itemStructuresRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "品目構成(BOM)個別登録・更新",
     tags: ["item-structures"],
     json: RegisterItemStructureBodySchema,
@@ -87,6 +92,7 @@ itemStructuresRouter.post(
 itemStructuresRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "品目構成(BOM)個別削除",
     tags: ["item-structures"],
     successDescription: "削除成功",
@@ -109,6 +115,7 @@ itemStructuresRouter.delete(
 itemStructuresRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "品目構成(BOM)無効化",
     tags: ["item-structures"],
     successDescription: "無効化成功",
@@ -149,6 +156,7 @@ itemStructuresRouter.get(
 itemStructuresRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "品目構成(BOM)CSVインポート",
     tags: ["item-structures"],
     successDescription: "同期成功",

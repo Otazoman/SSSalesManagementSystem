@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 // Item6 Phase6-3-2: 入庫時検品(破損・不良品管理)。PASSED=良品/DAMAGED=破損/QUARANTINE=検品待ち。
 // stocks.qualityStatusとは別に管理する語彙のため、stockQualityStatusSchemaは流用せずここで独自定義する
@@ -10,7 +11,7 @@ export const receiptItemInputSchema = v.object({
   locationId: v.string("ロケーションIDは必須です"),
   lotNumber: v.optional(v.string(), "NONE"),
   accountCode: v.optional(v.nullable(v.string())),
-  quantity: v.pipe(v.number("数量は数値で指定してください"), v.minValue(0.001, "数量は0より大きい値を指定してください")),
+  quantity: v.pipe(v.number("数量は数値で指定してください"), v.minValue(0.001, "数量は0より大きい値を指定してください"), quantityDecimals()),
   inspectionStatus: v.optional(inspectionStatusSchema, "PASSED"),
   inspectionMemo: v.optional(v.nullable(v.string())),
   qrCodeKey: v.optional(v.nullable(v.string())),

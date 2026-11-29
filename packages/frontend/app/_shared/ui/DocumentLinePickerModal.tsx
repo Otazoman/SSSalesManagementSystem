@@ -239,7 +239,7 @@ export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine>({
                         <td className="p-2 text-right font-mono font-bold text-indigo-600">{rest}</td>
                         <td className="p-2 text-right">
                           <input
-                            type="number"
+                            type="number" step="any"
                             min={0}
                             max={rest}
                             disabled={rest <= 0}

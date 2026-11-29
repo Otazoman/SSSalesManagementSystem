@@ -8,7 +8,6 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { getDocumentNumberFormatConfig } from "../../../platform/id/resolve-document-id";
 import { generateFormattedCode } from "../../../platform/id/generate-short-code";
-import { MAX_WRITE_STATEMENTS, estimateWriteStatements } from "./deals-batch-budget";
 import { formatJstDate } from "../../../platform/date/format-jst-date";
 
 // 商談のCSV一括取込。1商談を複数行に展開する形式(同じgroupKeyの行を1商談にまとめる):
@@ -38,8 +37,8 @@ export const DEALS_CSV_HEADERS = [
   "taskIsDone",
 ] as const;
 
-// 1回に取り込める商談数・行数の上限。これとは別に、D1の書き込み文数の上限(deals-batch-budget.ts)でも制限される
-export const MAX_IMPORT_DEALS = 50;
+// 1回に取り込める行数の上限(TSK-016: 書き込みは1回の batch のため、D1 を使う回数は行数によらず一定。
+// 以前の商談数(50件)・書き込み文数(30本)の上限はやめた。deals-batch-budget.ts のコメントを参照)
 export const MAX_IMPORT_ROWS = 500;
 const MAX_REPORTED_ERRORS = 20;
 
@@ -275,9 +274,6 @@ export function parseDealsCsv(text: string): ParsedDealGroup[] {
   });
 
   if (errors.length > 0) throwErrors(errors, "CSVに不正な行があります。修正して再度取り込んでください");
-  if (groups.size > MAX_IMPORT_DEALS) {
-    throw new BadRequestError(`1回に取り込める商談数は${MAX_IMPORT_DEALS}件までです(${groups.size}件)`);
-  }
   return [...groups.values()];
 }
 
@@ -376,20 +372,6 @@ export class DealsCsvImportService {
       return { group, attendees };
     });
     if (errors.length > 0) throwErrors(errors, "CSVの内容に不正があるため、1件も取り込んでいません");
-
-    // --- 1回のWorker呼び出しで使えるD1クエリ数(無料プランは50本、batch内の各文も1本)に収まるか ---
-    const writeStatements = estimateWriteStatements({
-      deals: groups.length,
-      updates: groups.filter((g) => g.dealId).length,
-      attendees: resolved.reduce((n, r) => n + r.attendees.length, 0),
-      tasks: groups.reduce((n, g) => n + g.tasks.length, 0),
-      quotes: groups.reduce((n, g) => n + g.quoteIds.length, 0),
-    });
-    if (writeStatements > MAX_WRITE_STATEMENTS) {
-      throw new BadRequestError(
-        `1回に取り込める量を超えています(書き込み${writeStatements}件相当・上限${MAX_WRITE_STATEMENTS})。CSVを分けて取り込んでください`,
-      );
-    }
 
     // --- 新規商談の番号をまとめて採番(1ラウンド1クエリ。衝突分だけ末尾に-1,-2...を付けて再試行) ---
     const newCount = groups.filter((g) => !g.dealId).length;

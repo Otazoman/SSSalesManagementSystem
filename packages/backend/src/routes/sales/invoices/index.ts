@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoiceService } from "./sales-invoice.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
@@ -23,6 +24,9 @@ type Variables = {
 };
 
 const salesInvoicesRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(sales_invoices)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("sales_invoices");
 
 salesInvoicesRouter.use("*", async (c, next) => {
   const repo = new SalesInvoiceRepository(c.env.DB);
@@ -85,6 +89,7 @@ salesInvoicesRouter.get(
 salesInvoicesRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "売上CSVインポート",
     tags: ["sales-invoices"],
     responses: {
@@ -152,6 +157,7 @@ salesInvoicesRouter.get(
 salesInvoicesRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "売上新規登録",
     tags: ["sales-invoices"],
     responses: {
@@ -189,6 +195,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.put(
   "/:id",
   describeApiRoute({
+    permission: permission.update,
     summary: "売上修正",
     tags: ["sales-invoices"],
     responses: {
@@ -227,6 +234,7 @@ salesInvoicesRouter.put(
 salesInvoicesRouter.delete(
   "/:id",
   describeApiRoute({
+    permission: permission.delete,
     summary: "売上削除",
     tags: ["sales-invoices"],
     responses: { 200: { description: "削除成功" } },
@@ -244,6 +252,7 @@ salesInvoicesRouter.delete(
 salesInvoicesRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "売上の承認申請",
     tags: ["sales-invoices"],
     responses: {
@@ -270,6 +279,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    permission: permission.delete,
     summary: "売上の削除申請(または未申請DRAFTの直接削除)",
     tags: ["sales-invoices"],
     responses: {
@@ -426,6 +436,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "承認済み売上関連書類の一括メール送信",
     tags: ["sales-invoices"],
     json: BulkSendEmailSchema,
@@ -457,6 +468,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: permission.update,
     summary: "個別売上関連書類の個別メール送信",
     tags: ["sales-invoices"],
     json: SingleSendEmailSchema,

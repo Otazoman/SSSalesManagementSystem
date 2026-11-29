@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { purchaseOrdersRouter } from "./index";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // REQ-005: 発注の「直送」の指定(直送する受注)の保存のテスト。
 // ヘルパー関数は既存の慣習(purchase-order-delivery-date.test.ts等)にならい、このファイルに複製している
@@ -13,6 +14,8 @@ const db = drizzle(env.DB, { schema });
 const now = new Date();
 
 async function buildSessionCookieHeader(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

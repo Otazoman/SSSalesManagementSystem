@@ -11,6 +11,8 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 
 const PAYMENT_HEADERS_SORT_COLUMNS = {
   id: schema.paymentHeaders.id,
@@ -278,13 +280,64 @@ export class PaymentRepository {
       .where(eq(schema.paymentDisbursements.paymentHeaderId, paymentHeaderId));
   }
 
+  // TSK-016: CSV の取込で、支払の支払消込をまとめて読む(IN 句は80件ずつ)
+  async findDisbursementsByHeaderIds(paymentHeaderIds: string[]) {
+    return fetchInChunks(paymentHeaderIds, (chunk) =>
+      this.db.select().from(schema.paymentDisbursements).where(inArray(schema.paymentDisbursements.paymentHeaderId, chunk)),
+    );
+  }
+
   async insertDisbursement(data: typeof schema.paymentDisbursements.$inferInsert) {
     await this.db.insert(schema.paymentDisbursements).values(data);
   }
 
-  // REQ-018: 消込額は承認済みの支払だけを合計する(承認機能が OFF の時は全て承認済み)
+  // REQ-018: 消込額は承認済みの支払だけを合計する(承認機能が OFF の時は全て承認済み)。
+  // REQ-030 手順2: 取消申請中の支払も、取消が承認されるまで数える
+  // REQ-030 手順4b: 支払に差額(不足を消込に含めた分)を足し、この支払への返金(承認済み)を引く
   async sumReconciledAmount(paymentHeaderId: string): Promise<number> {
-    return this.sumDisbursementAmount(paymentHeaderId, "APPROVED");
+    const rows = await this.db
+      .select({ total: sql<number>`COALESCE(SUM(${schema.paymentDisbursements.amount} + ${schema.paymentDisbursements.adjustmentAmount}), 0)` })
+      .from(schema.paymentDisbursements)
+      .where(
+        and(
+          eq(schema.paymentDisbursements.paymentHeaderId, paymentHeaderId),
+          inArray(schema.paymentDisbursements.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
+        ),
+      );
+    return Number(rows[0]?.total || 0) - (await this.sumRefundedAmount(paymentHeaderId));
+  }
+
+  // REQ-030 手順4b: この支払(合計がマイナス)への返金(仕入先から)の合計
+  async sumRefundedAmount(paymentHeaderId: string, approvalStatus = "APPROVED"): Promise<number> {
+    const rows = await this.db
+      .select({ total: sum(schema.refunds.amount) })
+      .from(schema.refunds)
+      .where(
+        and(
+          eq(schema.refunds.sourceType, "PAYMENT"),
+          eq(schema.refunds.sourceId, paymentHeaderId),
+          eq(schema.refunds.approvalStatus, approvalStatus),
+        ),
+      );
+    return Number(rows[0]?.total || 0);
+  }
+
+  // REQ-030 手順4b: 複数の支払への承認済みの返金の合計(CSV の取込で、件数によらず D1 を使う回数を一定にするため、まとめて読む)
+  async sumRefundedAmountsByHeaderIds(paymentHeaderIds: string[]): Promise<Map<string, number>> {
+    const rows = await fetchInChunks(paymentHeaderIds, (chunk) =>
+      this.db
+        .select({ sourceId: schema.refunds.sourceId, total: sum(schema.refunds.amount) })
+        .from(schema.refunds)
+        .where(
+          and(
+            eq(schema.refunds.sourceType, "PAYMENT"),
+            inArray(schema.refunds.sourceId, chunk),
+            eq(schema.refunds.approvalStatus, "APPROVED"),
+          ),
+        )
+        .groupBy(schema.refunds.sourceId),
+    );
+    return new Map(rows.map((r) => [r.sourceId, Number(r.total || 0)]));
   }
 
   // REQ-018: 承認申請中の支払の合計(未消込額から引いて、二重に記録しないようにする)
@@ -293,8 +346,9 @@ export class PaymentRepository {
   }
 
   private async sumDisbursementAmount(paymentHeaderId: string, approvalStatus: string): Promise<number> {
+    // REQ-030 手順4b: 差額(不足を消込に含めた分)も数える
     const rows = await this.db
-      .select({ total: sum(schema.paymentDisbursements.amount) })
+      .select({ total: sql<number>`COALESCE(SUM(${schema.paymentDisbursements.amount} + ${schema.paymentDisbursements.adjustmentAmount}), 0)` })
       .from(schema.paymentDisbursements)
       .where(
         and(
@@ -305,7 +359,48 @@ export class PaymentRepository {
     return Number(rows[0]?.total || 0);
   }
 
-  // REQ-018: 承認の申請を作れなかった時に、記録した支払を取り消す
+  // REQ-030 手順2: 支払消込の取消・支払の削除で使う
+  async findDisbursementById(id: string) {
+    const [row] = await this.db
+      .select()
+      .from(schema.paymentDisbursements)
+      .where(eq(schema.paymentDisbursements.id, id))
+      .limit(1);
+    return row ?? null;
+  }
+
+  // REQ-030 手順3b: 単体支払の紐づけで作った支払消込
+  async findDisbursementByCashDisbursementId(cashDisbursementId: string) {
+    const [row] = await this.db
+      .select()
+      .from(schema.paymentDisbursements)
+      .where(eq(schema.paymentDisbursements.cashDisbursementId, cashDisbursementId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async updateDisbursementApprovalStatus(id: string, approvalStatus: string) {
+    await this.db
+      .update(schema.paymentDisbursements)
+      .set({ approvalStatus })
+      .where(eq(schema.paymentDisbursements.id, id));
+  }
+
+  // REQ-030 手順2: 支払の削除(明細・支払消込は外部キーの cascade で消える)
+  async deleteHeader(id: string) {
+    await this.db.delete(schema.paymentHeaders).where(eq(schema.paymentHeaders.id, id));
+  }
+
+  // REQ-030 手順2: 支払を削除した時、つないでいた仕入を未払に戻す
+  async markRecognitionsAsUnpaid(ids: string[]) {
+    if (ids.length === 0) return;
+    await this.db
+      .update(schema.purchaseRecognitions)
+      .set({ paymentStatus: "UNPAID" })
+      .where(inArray(schema.purchaseRecognitions.id, ids));
+  }
+
+  // REQ-018: 承認の申請を作れなかった時に、記録した支払を取り消す(REQ-030 手順2: 支払消込の取消でも使う)
   async deleteDisbursement(id: string) {
     await this.db.delete(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.id, id));
   }

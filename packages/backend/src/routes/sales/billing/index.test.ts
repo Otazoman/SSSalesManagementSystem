@@ -3,8 +3,12 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { billingRouter } from "./index";
+import { billingRouter as billingRouterBase } from "./index";
+import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
+const billingRouter = asUserWithScreenPermissions(billingRouterBase, SALES_SCREEN_RESOURCES);
 
 /**
  * sales-invoices/index.test.tsと同じ方針のキャラクタリゼーションテスト。
@@ -214,7 +218,7 @@ describe("PDF の発行(PERF-07)", () => {
 
   it("PDF を作るためのデータ(GET /:id/pdf-source)は、ログインしていなければ 401", async () => {
     const ctx = createExecutionContext();
-    const res = await billingRouter.request("/nope/pdf-source", {}, env, ctx);
+    const res = await billingRouterBase.request("/nope/pdf-source", {}, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(401);
   });
@@ -261,7 +265,7 @@ describe("POST /:id/send-email", () => {
   it("存在しない請求は404・{error}形状を返す", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -289,7 +293,7 @@ describe("POST /:id/send-email", () => {
   it("PDF未発行の場合は400", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -318,7 +322,7 @@ describe("POST /:id/send-email", () => {
   it("PDF発行済みなら送信を予約する", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -356,7 +360,7 @@ describe("追加要望: POST /bulk-send-email", () => {
   it("対象の請求データが1件も見つからない場合は404", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -384,7 +388,7 @@ describe("追加要望: POST /bulk-send-email", () => {
   it("PDF発行済み・登録済み連絡先ありなら送信を予約する", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",
@@ -435,7 +439,7 @@ describe("追加要望: POST /bulk-send-email", () => {
   it("PDF未発行かつ自動生成にも失敗する場合、その請求だけ失敗としてカウントされる(全体は200)", async () => {
     await env.COMPANY_SETTINGS.put(
       "config",
-      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587 }),
+      JSON.stringify({ smtp_host: "smtp.example.com", smtp_port: 587, site_url: "https://sms.example.com" }),
     );
     await db.insert(schema.mailTemplateSettings).values({
       id: "billing_invoice",

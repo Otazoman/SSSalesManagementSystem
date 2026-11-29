@@ -83,3 +83,17 @@ describe("AccountTable", () => {
     expect(screen.getByText("該当するデータはありません")).toBeInTheDocument();
   });
 });
+
+// TSK-020: 承認機能が有効な時の無効化は、本体の書き込み(更新)と削除の両方の権限が要る(画面は canSuspend で受け取る)
+describe("AccountTable: 無効化の権限", () => {
+  it("canSuspend が false の時は、削除の権限があっても無効化を押せない(完全に削除は押せる)", () => {
+    setup({ canSuspend: false });
+    for (const b of screen.getAllByRole("button", { name: "無効化" })) expect(b).toBeDisabled();
+    expect(screen.getByRole("button", { name: /削除/ })).toBeEnabled();
+  });
+
+  it("canSuspend を省略した時は、今までどおり削除の権限で無効化を押せる", () => {
+    setup();
+    for (const b of screen.getAllByRole("button", { name: "無効化" })) expect(b).toBeEnabled();
+  });
+});

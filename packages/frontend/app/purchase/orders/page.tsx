@@ -119,6 +119,11 @@ export default function PurchaseOrdersPage() {
     setIsPaid,
     paidAt,
     setPaidAt,
+    transactionType,
+    setTransactionType,
+    savedTransactionType,
+    advancePayment,
+    setAdvancePayment,
     attachments,
     handleAddAttachmentRow,
     handleRemoveAttachmentRow,
@@ -315,7 +320,7 @@ export default function PurchaseOrdersPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSend}
-                  disabled={selectedOrderIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedOrderIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."
@@ -508,6 +513,11 @@ export default function PurchaseOrdersPage() {
             setIsPaid={setIsPaid}
             paidAt={paidAt}
             setPaidAt={setPaidAt}
+            transactionType={transactionType}
+            setTransactionType={setTransactionType}
+            savedTransactionType={savedTransactionType}
+            advancePayment={advancePayment}
+            setAdvancePayment={setAdvancePayment}
             userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
@@ -531,6 +541,8 @@ export default function PurchaseOrdersPage() {
             isPurchaseOrderWfEnabled={isPurchaseOrderWfEnabled}
             isApprovedEdit={isApprovedEdit}
             isLocked={isLocked}
+            isReadOnly={editingId ? !canUpdate : !canCreate}
+            canUpdate={canUpdate}
             isSubmitting={isSubmitting}
             onSubmit={handleSubmit}
             onSubmitForApproval={handleSubmitForApproval}
@@ -588,6 +600,7 @@ export default function PurchaseOrdersPage() {
           onClose={() => setMailModalOrderId(null)}
           onSend={handleSendSingleMail}
           isMailSending={isMailSending}
+          error={error}
         />
       )}
       {/* REQ-008: 保存した後の確認(仕入の画面と同じ) */}

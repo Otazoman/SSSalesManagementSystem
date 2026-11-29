@@ -16,7 +16,11 @@ vi.mock("../../../workflow-engine/notifier", () => ({
   notifyApprovalRequestSubmitted: vi.fn(async () => {}),
 }));
 
-import { approvalsRouter } from "./index";
+import { approvalsRouter as approvalsRouterBase } from "./index";
+import { asUserWithScreenPermissions, BUSINESS_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008 段階9: 書き込みの API は画面の権限を確かめるため、業務の画面の権限を持つユーザーとして呼ぶ(対象の画面が本文・パスで変わるため全部)
+const approvalsRouter = asUserWithScreenPermissions(approvalsRouterBase, BUSINESS_SCREEN_RESOURCES);
 
 const db = drizzle(env.DB, { schema });
 const logDb = drizzle(env.DB_LOG, { schema: logSchema });

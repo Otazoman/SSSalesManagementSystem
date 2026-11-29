@@ -3,8 +3,13 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { shipmentInstructionsRouter } from "./index";
-import { stockShipmentsRouter } from "../shipments/index";
+import { shipmentInstructionsRouter as shipmentInstructionsRouterBase } from "./index";
+import { stockShipmentsRouter as stockShipmentsRouterBase } from "../shipments/index";
+import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ
+const shipmentInstructionsRouter = asUserWithScreenPermissions(shipmentInstructionsRouterBase, INVENTORY_SCREEN_RESOURCES);
+const stockShipmentsRouter = asUserWithScreenPermissions(stockShipmentsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 /**
  * Item6 Phase6-4: 出荷指示⇔出荷実績の消込(reconciliation)を検証する統合テスト。

@@ -13,6 +13,7 @@ import {
 import { roundTaxAmount } from "../../../_shared/tax-amounts";
 import { useTaxRoundingMode } from "../../../_shared/hooks/use-tax-rounding-mode";
 import { todayJst } from "../../../_shared/jst-date";
+import type { TransactionType } from "../../../_shared/transaction-type";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 
 export interface PartnerContactOption {
@@ -134,6 +135,8 @@ export function useOrderForm({
 
   // Item9: 前受の最小対応(発注のisPaid/paidAtと対称)
   const [isPrepaid, setIsPrepaid] = useState(false);
+  // REQ-030 手順5: 取引区分(通常/前受)
+  const [transactionType, setTransactionType] = useState<TransactionType>("NORMAL");
   const [prepaidAt, setPrepaidAt] = useState("");
 
   const [items, setItems] = useState<OrderItem[]>([]);
@@ -291,6 +294,7 @@ export function useOrderForm({
       setDeliveryDestinationId(initialData.deliveryDestinationId || "");
       setPaymentTerms(initialData.paymentTerms || "貴社お支払基準に準拠");
       setIsPrepaid(initialData.isPrepaid || false);
+      setTransactionType(initialData.transactionType === "ADVANCE" ? "ADVANCE" : "NORMAL");
       setPrepaidAt(initialData.prepaidAt ? initialData.prepaidAt.split("T")[0] : "");
 
       if (dbCompName.trim() === "" && dbCompAddr.trim() === "" && dbCompTel.trim() === "") {
@@ -674,6 +678,7 @@ export function useOrderForm({
     projectId,
     isPrepaid,
     prepaidAt,
+    transactionType,
     items,
     attachments,
     selectedFiles,
@@ -746,6 +751,8 @@ export function useOrderForm({
     setIsPrepaid,
     prepaidAt,
     setPrepaidAt,
+    transactionType,
+    setTransactionType,
     items,
     attachments,
     recipientEmail,

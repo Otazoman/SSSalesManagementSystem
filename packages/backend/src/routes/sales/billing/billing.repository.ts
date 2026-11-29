@@ -11,6 +11,8 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 
 const BILLING_HEADERS_SORT_COLUMNS = {
   id: schema.billingHeaders.id,
@@ -195,6 +197,16 @@ export class BillingRepository {
       .where(inArray(schema.salesInvoices.id, ids));
   }
 
+  // BUG-127: 指定した受注のうち、前受済みのものの id
+  async findPrepaidSalesOrderIds(orderIds: string[]): Promise<Set<string>> {
+    if (orderIds.length === 0) return new Set();
+    const rows = await this.db
+      .select({ id: schema.salesOrders.id })
+      .from(schema.salesOrders)
+      .where(and(inArray(schema.salesOrders.id, orderIds), eq(schema.salesOrders.isPrepaid, true)));
+    return new Set(rows.map((r) => r.id));
+  }
+
   async findSalesInvoiceItemsByInvoiceIds(invoiceIds: string[]) {
     if (invoiceIds.length === 0) return [];
     return await this.db
@@ -238,13 +250,64 @@ export class BillingRepository {
       .where(eq(schema.paymentReceipts.billingHeaderId, billingHeaderId));
   }
 
+  // TSK-016: CSV の取込で、請求の入金をまとめて読む(IN 句は80件ずつ)
+  async findPaymentReceiptsByHeaderIds(billingHeaderIds: string[]) {
+    return fetchInChunks(billingHeaderIds, (chunk) =>
+      this.db.select().from(schema.paymentReceipts).where(inArray(schema.paymentReceipts.billingHeaderId, chunk)),
+    );
+  }
+
   async insertPaymentReceipt(data: typeof schema.paymentReceipts.$inferInsert) {
     await this.db.insert(schema.paymentReceipts).values(data);
   }
 
-  // REQ-018: 消込額は承認済みの入金だけを合計する(承認機能が OFF の時は全て承認済み)
+  // REQ-018: 消込額は承認済みの入金だけを合計する(承認機能が OFF の時は全て承認済み)。
+  // REQ-030 手順2: 取消申請中の入金も、取消が承認されるまで数える
+  // REQ-030 手順4a: 入金に差額(不足を消込に含めた分)を足し、この請求への返金(承認済み)を引く
   async sumReconciledAmount(billingHeaderId: string): Promise<number> {
-    return this.sumReceiptAmount(billingHeaderId, "APPROVED");
+    const rows = await this.db
+      .select({ total: sql<number>`COALESCE(SUM(${schema.paymentReceipts.amount} + ${schema.paymentReceipts.adjustmentAmount}), 0)` })
+      .from(schema.paymentReceipts)
+      .where(
+        and(
+          eq(schema.paymentReceipts.billingHeaderId, billingHeaderId),
+          inArray(schema.paymentReceipts.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
+        ),
+      );
+    return Number(rows[0]?.total || 0) - (await this.sumRefundedAmount(billingHeaderId));
+  }
+
+  // REQ-030 手順4a: 複数の請求への承認済みの返金の合計(CSV の取込で、件数によらず D1 を使う回数を一定にするため、まとめて読む)
+  async sumRefundedAmountsByHeaderIds(billingHeaderIds: string[]): Promise<Map<string, number>> {
+    const rows = await fetchInChunks(billingHeaderIds, (chunk) =>
+      this.db
+        .select({ sourceId: schema.refunds.sourceId, total: sum(schema.refunds.amount) })
+        .from(schema.refunds)
+        .where(
+          and(
+            eq(schema.refunds.sourceType, "BILLING"),
+            inArray(schema.refunds.sourceId, chunk),
+            eq(schema.refunds.approvalStatus, "APPROVED"),
+          ),
+        )
+        .groupBy(schema.refunds.sourceId),
+    );
+    return new Map(rows.map((r) => [r.sourceId, Number(r.total || 0)]));
+  }
+
+  // REQ-030 手順4a: この請求(合計がマイナス)への承認済みの返金の合計
+  async sumRefundedAmount(billingHeaderId: string, approvalStatus = "APPROVED"): Promise<number> {
+    const rows = await this.db
+      .select({ total: sum(schema.refunds.amount) })
+      .from(schema.refunds)
+      .where(
+        and(
+          eq(schema.refunds.sourceType, "BILLING"),
+          eq(schema.refunds.sourceId, billingHeaderId),
+          eq(schema.refunds.approvalStatus, approvalStatus),
+        ),
+      );
+    return Number(rows[0]?.total || 0);
   }
 
   // REQ-018: 承認申請中の入金の合計(未消込額から引いて、二重に記録しないようにする)
@@ -253,8 +316,9 @@ export class BillingRepository {
   }
 
   private async sumReceiptAmount(billingHeaderId: string, approvalStatus: string): Promise<number> {
+    // REQ-030 手順4a: 差額(不足を消込に含めた分)も数える
     const rows = await this.db
-      .select({ total: sum(schema.paymentReceipts.amount) })
+      .select({ total: sql<number>`COALESCE(SUM(${schema.paymentReceipts.amount} + ${schema.paymentReceipts.adjustmentAmount}), 0)` })
       .from(schema.paymentReceipts)
       .where(
         and(
@@ -265,7 +329,26 @@ export class BillingRepository {
     return Number(rows[0]?.total || 0);
   }
 
-  // REQ-018: 承認の申請を作れなかった時に、記録した入金を取り消す
+  // REQ-030 手順2: 入金消込の取消・単体入金の紐づけの解除で使う
+  async findPaymentReceiptById(id: string) {
+    const [row] = await this.db.select().from(schema.paymentReceipts).where(eq(schema.paymentReceipts.id, id)).limit(1);
+    return row ?? null;
+  }
+
+  async findPaymentReceiptByCashReceiptId(cashReceiptId: string) {
+    const [row] = await this.db
+      .select()
+      .from(schema.paymentReceipts)
+      .where(eq(schema.paymentReceipts.cashReceiptId, cashReceiptId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async updatePaymentReceiptApprovalStatus(id: string, approvalStatus: string) {
+    await this.db.update(schema.paymentReceipts).set({ approvalStatus }).where(eq(schema.paymentReceipts.id, id));
+  }
+
+  // REQ-018: 承認の申請を作れなかった時に、記録した入金を取り消す(REQ-030 手順2: 入金消込の取消でも使う)
   async deletePaymentReceipt(id: string) {
     await this.db.delete(schema.paymentReceipts).where(eq(schema.paymentReceipts.id, id));
   }

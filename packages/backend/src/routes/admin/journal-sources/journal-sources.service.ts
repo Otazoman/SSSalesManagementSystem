@@ -12,7 +12,6 @@ import {
   prepareJournalFromSource,
 } from "../../../platform/journal/journal-sources";
 import { pairJournalLines } from "../../../platform/journal/pair-journal-lines";
-import { listAdvanceBalances } from "../../../platform/journal/advance-balances";
 import {
   postPurchaseRecognitionJournal,
   postSalesInvoiceJournal,
@@ -32,21 +31,22 @@ export class JournalSourcesService {
     return rows.map((r) => ({ ...r, kindLabel: JOURNAL_SOURCE_DEFINITIONS[r.kind].label }));
   }
 
-  // 売上の前受金として充当できる単体入金(前受金として仕訳済みで、未充当残があるもの)
-  async listAdvanceCandidates(partnerId: string) {
-    const balances = await listAdvanceBalances(this.c.env.DB, { partnerId });
-    return balances.filter((b) => b.remainingAmount > 0);
+  // REQ-030 手順3: 単体入金の前受金の充当(V-5)はやめた。単体入金は仮受金で計上し、請求へ紐づけた時に振り替える
+  private rejectAdvanceApplications(body: PostJournalSourceInput) {
+    if (body.advanceApplications?.length) {
+      throw new BadRequestError(
+        "単体入金の前受金の充当はできなくなりました(単体入金は仮受金で計上し、請求へ紐づけた時に売掛金へ振り替えます)",
+      );
+    }
   }
 
   // 仕訳にする前に、借方・貸方の組を確認する(保存はしない)
   async preview(body: PostJournalSourceInput) {
-    if (body.advanceApplications?.length && body.kind !== "sales_invoice") {
-      throw new BadRequestError("前受金の充当を指定できるのは売上だけです");
-    }
+    this.rejectAdvanceApplications(body);
     const common = { db: this.c.env.DB, sourceRefId: body.sourceRefId, companySettings: this.c.env.COMPANY_SETTINGS };
     const prepared =
       body.kind === "sales_invoice"
-        ? await prepareSalesInvoiceJournal({ ...common, advanceApplications: body.advanceApplications })
+        ? await prepareSalesInvoiceJournal(common)
         : body.kind === "purchase_recognition"
           ? await preparePurchaseRecognitionJournal(common)
           : await prepareJournalFromSource({ ...common, kind: body.kind });
@@ -73,12 +73,10 @@ export class JournalSourcesService {
       sourceRefId: body.sourceRefId,
       performedById,
     };
-    if (body.advanceApplications?.length && body.kind !== "sales_invoice") {
-      throw new BadRequestError("前受金の充当を指定できるのは売上だけです");
-    }
+    this.rejectAdvanceApplications(body);
     const outcome =
       body.kind === "sales_invoice"
-        ? await postSalesInvoiceJournal({ ...common, advanceApplications: body.advanceApplications })
+        ? await postSalesInvoiceJournal(common)
         : body.kind === "purchase_recognition"
           ? await postPurchaseRecognitionJournal(common)
           : await postJournalFromSource({ ...common, kind: body.kind });

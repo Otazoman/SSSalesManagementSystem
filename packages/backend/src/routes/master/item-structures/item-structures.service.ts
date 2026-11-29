@@ -17,6 +17,8 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineItemStructureInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
+import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "master_structures";
 
@@ -234,6 +236,11 @@ export class ItemStructuresService {
   }
 
   async bulkRegisterCsv(c: Context<{ Bindings: Env }>, fileText: string) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
+    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
+    if ((await determineItemStructureInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+      throw new BadRequestError("品目構成の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
     let lineIdx = 1;
@@ -241,9 +248,32 @@ export class ItemStructuresService {
 
     try {
       const allRows = parseCsv(fileText);
+      // TSK-015: 書き込みの前に数量の列(4列目)を全行確かめる
+      assertCsvQuantityColumn(allRows, 3);
+
+      // TSK-016: 品目と既存の構成は、行ごとではなく最初にまとめて読む。書き込みは記録だけして、最後に1回の batch で書き込む
+      // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+      const dataRows = allRows.slice(1);
+      const parentIds = dataRows.map((cols) => cols[1]).filter((id): id is string => !!id);
+      const childIds = dataRows.map((cols) => cols[2]).filter((id): id is string => !!id);
+      const itemById = new Map((await this.repo.findItemsByIds([...parentIds, ...childIds])).map((item) => [item.id, item]));
+      // 同じ親・子・版の構成(findByParentChildRev と同じ条件)。CSV の前の行で登録・更新した内容も入れ、後の行ではそれを使う
+      const structureKey = (parentItemId: string, childItemId: string, revision: string) =>
+        JSON.stringify([parentItemId, childItemId, revision]);
+      const structureByKey = new Map<string, { id: string; status: string }>();
+      for (const structure of await this.repo.findByParentItemIds(parentIds)) {
+        const key = structureKey(structure.parentItemId, structure.childItemId, structure.revision);
+        if (!structureByKey.has(key)) structureByKey.set(key, { id: structure.id, status: structure.status });
+      }
+      // まとめて書き込むと、失敗してもどの行かは分からないため、番号(id)が既に使われていないかを書き込む前に確かめ、
+      // 使われていれば、以前(1行ずつ書き込んで主キーの重複で失敗した時)と同じく、その行の番号付きで止める
+      const usedStructureIds = new Set(
+        (await this.repo.findByIds(dataRows.map((cols) => cols[0]).filter((id): id is string => !!id))).map((s) => s.id),
+      );
+      const tx = recordWritesForBatch(this.repo);
 
       let count = 0;
-      for (const cols of allRows.slice(1)) {
+      for (const cols of dataRows) {
         lineIdx++;
         const [
           id,
@@ -268,19 +298,17 @@ export class ItemStructuresService {
         const targetStatus =
           status === "active" || status === "suspended" ? status : "temporary";
 
-        const pCheck = await this.repo.findItemById(parentItemId);
-        const cCheck = await this.repo.findItemById(childItemId);
+        const pCheck = itemById.get(parentItemId);
+        const cCheck = itemById.get(childItemId);
 
         if (!pCheck || !cCheck || cCheck.status === "suspended") continue;
 
-        const checkEx = await this.repo.findByParentChildRev(
-          parentItemId,
-          childItemId,
-          targetRev,
-        );
+        const matchKey = structureKey(parentItemId, childItemId, targetRev);
+        const checkEx = structureByKey.get(matchKey);
 
         if (checkEx) {
-          await this.repo.update(checkEx.id, {
+          if (status) checkEx.status = targetStatus;
+          await tx.repo.update(checkEx.id, {
             quantityRequired: Number(quantityRequired || 1),
             validFrom: vFrom,
             validTo: vTo,
@@ -294,7 +322,10 @@ export class ItemStructuresService {
           const finalId =
             id ||
             `BOM-${parentItemId}-${childItemId}-${targetRev.replace(/\./g, "_")}-${Date.now()}`;
-          await this.repo.insert({
+          if (usedStructureIds.has(finalId)) throw new Error(`品目構成の番号[${finalId}]は既に使われています`);
+          usedStructureIds.add(finalId);
+          structureByKey.set(matchKey, { id: finalId, status: targetStatus });
+          await tx.repo.insert({
             id: finalId,
             parentItemId,
             childItemId,
@@ -312,6 +343,9 @@ export class ItemStructuresService {
         }
         count++;
       }
+      // まとめて書き込むため、失敗してもどの行かは分からない
+      currentId = "不明";
+      await tx.commit();
 
       c.executionCtx.waitUntil(
         logAuditEvent(c, "BULK_IMPORT_BOM_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
@@ -324,6 +358,7 @@ export class ItemStructuresService {
         message: `CSVから ${count} 件の品目構成(BOM)データを正常に同期しました`,
       };
     } catch (e) {
+      if (e instanceof BadRequestError && e.code === QUANTITY_DECIMALS_ERROR_CODE) throw e;
       throw new BadRequestError(
         `CSV解析エラー(${lineIdx}行目付近 [${currentId}]): データ構造を確認してください`,
       );

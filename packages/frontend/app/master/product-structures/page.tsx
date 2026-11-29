@@ -298,6 +298,8 @@ export default function AdminProductStructuresPage() {
         displayedStructures={displayedStructures}
         canUpdate={canUpdate}
         canDelete={canDelete}
+        // TSK-020: 承認機能が有効な時の無効化は、本体の登録(POST /register)と申請(削除の権限)の両方を呼ぶ
+        canSuspend={canDelete && (!isItemStructureWfEnabled || canCreate)}
         isSubmitting={isSubmitting}
         onSelectEdit={handleSelectEdit}
         onDeleteLink={handleDeleteLink}

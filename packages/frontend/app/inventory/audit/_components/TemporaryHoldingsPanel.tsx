@@ -16,6 +16,7 @@ import { SalesOrderLineTarget, TemporaryHoldingDetailModal } from "./TemporaryHo
 // REQ-011(2): 在庫・棚卸管理の「一時保管」タブ。品目マスタに無い物(自社品・預り品)の台帳(在庫数・棚卸・在庫評価には含めない)
 interface Props {
   canCreate: boolean;
+  canUpdate: boolean;
   canDelete: boolean;
   /** 発注の直接入力の明細から開いた時(受入の画面を開いて引き継ぐ) */
   initialReceiveSource?: PurchaseOrderLineSource | null;
@@ -25,7 +26,7 @@ interface Props {
 
 const STATUS_TONE = { HOLDING: "sky", RELEASED: "slate", MOVED_TO_STOCK: "emerald" } as const;
 
-export function TemporaryHoldingsPanel({ canCreate, canDelete, initialReceiveSource = null, releaseTarget = null }: Props) {
+export function TemporaryHoldingsPanel({ canCreate, canUpdate, canDelete, initialReceiveSource = null, releaseTarget = null }: Props) {
   const list = useTemporaryHoldings(true);
   const [message, setMessage] = useState("");
   const [showReceive, setShowReceive] = useState(!!initialReceiveSource);
@@ -172,7 +173,7 @@ export function TemporaryHoldingsPanel({ canCreate, canDelete, initialReceiveSou
       {openedId && (
         <TemporaryHoldingDetailModal
           holdingId={openedId}
-          canCreate={canCreate}
+          canUpdate={canUpdate}
           canDelete={canDelete}
           releaseTarget={releaseTarget}
           warehouseName={list.warehouseName}

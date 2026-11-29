@@ -1,4 +1,13 @@
 import { describeRoute } from "hono-openapi";
+import {
+  requireScreenPermission,
+  screenPermissionList,
+  isDynamicScreenPermission,
+  type ScreenPermission,
+  type ScreenPermissionRequirement,
+  type ScreenPermissionSpec,
+} from "../auth/screen-permission";
+import { SCREEN_MASTER } from "../../constants/screens";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import type { BaseSchema, BaseIssue } from "valibot";
@@ -32,6 +41,32 @@ interface DescribeApiRouteOptions {
   /** 既存の`vValidator("query", schema)`と同じスキーマをそのまま渡す */
   query?: AnySchema;
   responses: Record<number, ResponseDoc>;
+  /**
+   * TSK-008: この API に必要な画面の権限(screenPermissions(...) の値)。指定すると、
+   * (1) 実行の時にその権限を確かめ(ログインしていなければ 401、権限が無ければ 403)、
+   * (2) ドキュメントに必要な権限と 401・403 の応答を載せる。確認とドキュメントを同じ宣言から作るため、API ごとに個別の確認は書かない。
+   * 配列を渡すと、どれか1つの権限があれば可(複数の画面から使う操作)。
+   * { resolve, description } を渡すと、リクエストの中身で必要な権限を決める(段階9。本文・パスで画面が変わる API)
+   */
+  permission?: ScreenPermissionSpec;
+}
+
+const ACTION_LABEL = { create: "登録", read: "参照", update: "更新", delete: "削除" } as const;
+
+function screenPermissionLabel(permission: ScreenPermission): string {
+  const screenName = SCREEN_MASTER.find((s) => s.resource === permission.resource)?.name ?? permission.resource;
+  return `${screenName}の${ACTION_LABEL[permission.action]}(${permission.resource}:${permission.action})`;
+}
+
+/**
+ * ドキュメントに載せる、必要な画面の権限の説明(例: 「必要な画面の権限: 受注管理の登録(sales_orders:create)」)。
+ * 複数の時は「必要な画面の権限(どれか1つ): A・B」
+ */
+export function describeScreenPermission(permission: ScreenPermissionSpec): string {
+  if (isDynamicScreenPermission(permission)) return `必要な画面の権限: ${permission.description}`;
+  const list = screenPermissionList(permission);
+  if (list.length === 1) return `必要な画面の権限: ${screenPermissionLabel(list[0])}`;
+  return `必要な画面の権限(どれか1つ): ${list.map(screenPermissionLabel).join("・")}`;
 }
 
 /**
@@ -42,7 +77,13 @@ interface DescribeApiRouteOptions {
  */
 export function describeApiRoute(opts: DescribeApiRouteOptions) {
   const responses: Record<string, unknown> = {};
-  for (const [status, doc] of Object.entries(opts.responses)) {
+  const responseDocs: Record<number, ResponseDoc> = { ...opts.responses };
+  if (opts.permission) {
+    const permissionText = describeScreenPermission(opts.permission);
+    responseDocs[401] ??= { description: "未ログイン" };
+    responseDocs[403] = { description: `権限が無い(${permissionText})` };
+  }
+  for (const [status, doc] of Object.entries(responseDocs)) {
     responses[status] = {
       description: doc.description,
       ...(doc.schema
@@ -55,6 +96,7 @@ export function describeApiRoute(opts: DescribeApiRouteOptions) {
     summary: opts.summary,
     tags: opts.tags,
     responses,
+    ...(opts.permission ? { description: describeScreenPermission(opts.permission) } : {}),
   };
 
   if (opts.json) {
@@ -89,7 +131,11 @@ export function describeApiRoute(opts: DescribeApiRouteOptions) {
     );
   }
 
-  return describeRoute(spec);
+  const documentation = describeRoute(spec);
+  if (!opts.permission) return documentation;
+  // TSK-008: 権限を確かめるミドルウェアに、ドキュメントの印(hono-openapi が処理を見分けるシンボル)を写す。
+  // こうすると、1つの宣言でドキュメントと権限の確認の両方になる(describeRoute 自体は実行の時に何もしない)
+  return Object.assign(requireScreenPermission(opts.permission), documentation);
 }
 
 export interface ErrorResponseDoc {
@@ -131,6 +177,8 @@ export function describeMutationRoute(opts: {
   json?: AnySchema;
   successDescription?: string;
   errors?: ErrorResponseDoc[];
+  /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
+  permission?: ScreenPermissionRequirement;
 }) {
   const responses: Record<number, ResponseDoc> = {
     200: { description: opts.successDescription ?? "処理成功", schema: successMessageSchema },
@@ -143,6 +191,7 @@ export function describeMutationRoute(opts: {
     tags: opts.tags,
     json: opts.json,
     responses,
+    permission: opts.permission,
   });
 }
 
@@ -152,6 +201,8 @@ export function describeDeleteRoute(opts: {
   tags: string[];
   successDescription?: string;
   errors?: ErrorResponseDoc[];
+  /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
+  permission?: ScreenPermissionRequirement;
 }) {
   return describeMutationRoute({ ...opts, json: undefined });
 }
@@ -176,6 +227,8 @@ export function describeCsvImportRoute(opts: {
   tags: string[];
   successDescription?: string;
   errors?: ErrorResponseDoc[];
+  /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
+  permission?: ScreenPermissionRequirement;
 }) {
   const responses: Record<number, ResponseDoc> = {
     200: { description: opts.successDescription ?? "インポート成功", schema: successMessageSchema },
@@ -187,5 +240,6 @@ export function describeCsvImportRoute(opts: {
     summary: opts.summary,
     tags: opts.tags,
     responses,
+    permission: opts.permission,
   });
 }

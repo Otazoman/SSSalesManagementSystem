@@ -7,6 +7,8 @@ import * as otpSchema from "../../../db/otp-schema";
 import * as auditSchema from "../../../db/audit-schema";
 import { billingRouter } from "./index";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
+import { latestDownloadOtpCodeFromMail } from "../../../../test/support/otp-mail";
+import { hashLoginOtpCode } from "../../../platform/auth/login-otp";
 
 // 追加要望: sales/invoices/otp-download.test.tsと同型
 const PARTNER_ID = "P-BILL-OTP-TEST";
@@ -90,15 +92,9 @@ async function postJson(path: string, body: unknown) {
   );
 }
 
+// BUG-122: コードは DB にハッシュで保存するため、送ったメールの本文から読む
 async function getLatestOtpCode(email: string): Promise<string> {
-  const dbOtp = drizzle(env.DB_OTP, { schema: otpSchema });
-  const rows = await dbOtp
-    .select()
-    .from(otpSchema.otpChallenges)
-    .where(eq(otpSchema.otpChallenges.email, email));
-  const latest = rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-  if (!latest) throw new Error("OTP challenge not found");
-  return latest.otpCode;
+  return latestDownloadOtpCodeFromMail({ recipientTo: email });
 }
 
 describe("追加要望: 請求書OTPダウンロード", () => {
@@ -118,7 +114,9 @@ describe("追加要望: 請求書OTPダウンロード", () => {
       .from(otpSchema.otpChallenges)
       .where(eq(otpSchema.otpChallenges.email, REGISTERED_EMAIL));
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0].otpCode).toMatch(/^\d{4}$/);
+    // BUG-122: DB にはハッシュで保存し、メールで送るコードは4桁
+    expect(rows[0].otpCode).toMatch(/^[0-9a-f]{64}$/);
+    expect(await getLatestOtpCode(REGISTERED_EMAIL)).toMatch(/^\d{4}$/);
     expect(rows[0].documentType).toBe("billing_invoice");
   });
 
@@ -192,8 +190,9 @@ describe("追加要望: 請求書OTPダウンロード", () => {
     expect(first.status).toBe(200);
     const firstRows = await rowsOf();
     expect(firstRows.length).toBeGreaterThan(0);
-    // 1回の発行では、全員に同じコード
-    expect(new Set(firstRows.map((r) => r.otpCode)).size).toBe(1);
+    // 1回の発行では、全員に同じコード(BUG-122: DB は行ごとのハッシュのため、メールで送ったコードから計算して確かめる)
+    const sentCode = await latestDownloadOtpCodeFromMail({ documentId: BILLING_ID });
+    for (const r of firstRows) expect(r.otpCode).toBe(await hashLoginOtpCode(r.id, sentCode));
     expect(firstRows.some((r) => r.email === REGISTERED_EMAIL)).toBe(true);
 
     for (let i = 0; i < 10; i++) {

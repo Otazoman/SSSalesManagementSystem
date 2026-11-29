@@ -278,7 +278,7 @@ export default function SalesOrdersPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
-                  disabled={selectedOrderIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedOrderIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."
@@ -288,7 +288,7 @@ export default function SalesOrdersPage() {
                   variant="success"
                   size="sm"
                   onClick={handleOpenBulkShipmentModal}
-                  disabled={selectedOrderIds.length === 0}
+                  disabled={!canUpdate || selectedOrderIds.length === 0}
                 >
                   🚚📦 出荷指示/出庫を一括作成 ({selectedOrderIds.length}件)
                 </Button>
@@ -360,6 +360,8 @@ export default function SalesOrdersPage() {
         <div className="contents" {...guard.scopeProps}>
           <OrderForm
             editingId={editingId}
+            canCreate={canCreate}
+            canUpdate={canUpdate}
             orderId={orderId}
             partners={partners}
             products={products}
@@ -379,6 +381,7 @@ export default function SalesOrdersPage() {
             fetchSpecialPrice={fetchSpecialPrice}
             initialData={initialFormData}
             handleSingleMailSend={handleSingleMailSend}
+            mailError={error}
             isMailSending={isMailSending}
             currentUserEmployeeNumber={currentUser?.employeeNumber}
             departments={departments}

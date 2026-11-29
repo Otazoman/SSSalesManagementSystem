@@ -26,6 +26,14 @@ const EVENT_TYPE_OPTIONS = [
   { value: "SALES", label: "売上計上" },
   { value: "RECEIPT", label: "入金" },
   { value: "DISBURSEMENT", label: "支払" },
+  { value: "TEMPORARY_RECEIPT", label: "仮受" },
+  { value: "TEMPORARY_RECEIPT_CLEARING", label: "仮受の振替" },
+  { value: "TEMPORARY_PAYMENT", label: "仮払" },
+  { value: "TEMPORARY_PAYMENT_CLEARING", label: "仮払の振替" },
+  { value: "RECEIPT_ADJUSTMENT", label: "入金の差額" },
+  { value: "REFUND_TO_CUSTOMER", label: "返金(得意先へ)" },
+  { value: "DISBURSEMENT_ADJUSTMENT", label: "支払の差額" },
+  { value: "REFUND_FROM_SUPPLIER", label: "返金(仕入先から)" },
 ];
 
 export function JournalExportFilterForm({

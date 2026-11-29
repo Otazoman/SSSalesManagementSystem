@@ -21,7 +21,7 @@
 | 順 | ファイル | 取込先 | 内容・注意 |
 |---|---|---|---|
 | 1 | `units_import_sample.csv` | 単位マスタ | 個・KG・セットなど10件 |
-| 2 | `accounts_import_sample.csv` | 勘定科目マスタ | 17件(利用停止の科目を1件含む) |
+| 2 | `accounts_import_sample.csv` | 勘定科目マスタ | 23件(利用停止の科目を1件含む。7101〜7106 は前受・前払・単体入金・単体支払・入金と支払の差額で使う科目) |
 | 3 | `departments_import.csv` | 部署マスタ | 11件(親子関係、有効期間が終了した部署を1件含む) |
 | 4 | `roles_import.csv` | ロール管理 | 8件 |
 | 5 | `role_permissions_import_sample.csv` | 権限管理(ロール×権限) | ロールごとの権限。事前に標準権限枠が必要 |

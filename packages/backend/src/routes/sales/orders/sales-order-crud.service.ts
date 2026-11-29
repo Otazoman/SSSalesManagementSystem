@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { assertAdvanceDocumentUnchanged, findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { assertQuoteNotLost } from "../quotes/quote-lost.service";
 import { SalesOrderPayload } from "./sales-order.schema";
@@ -42,6 +43,7 @@ import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-document-totals";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
+import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 
 // Item7: quote-crud.service.tsと同じ分割方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // 受注固有の差分は「見積からの明細組み立て」(createOrder)と「与信確認」(下書き保存・確定の両方)の2点
@@ -183,7 +185,18 @@ export class SalesOrderCrudService {
       return { ...att, downloadUrl };
     });
 
-    return { ...header, items, attachments };
+    // REQ-030 手順6: 前受請求(作っていれば、番号・状態・消込の状況)
+    const advance = await findAdvanceBillingOfOrder(c.env.DB, id);
+    const advanceBilling = advance
+      ? {
+          id: advance.id,
+          status: advance.status,
+          totalAmount: advance.totalAmount,
+          reconciledAmount: advance.reconciledAmount,
+          reconciliationStatus: advance.reconciliationStatus,
+        }
+      : null;
+    return { ...header, items, attachments, advanceBilling };
   }
 
   // Item7: 見積から作成する場合、body.itemsが未指定ならbody.sourceQuoteIdの見積明細から
@@ -272,8 +285,10 @@ export class SalesOrderCrudService {
       deliveryDestinationId: body.deliveryDestinationId || null,
       paymentTerms: body.paymentTerms || null,
       projectId: body.projectId || null,
-      isPrepaid: body.isPrepaid || false,
-      prepaidAt: body.prepaidAt ? new Date(body.prepaidAt) : null,
+      // REQ-030 手順7: 前受済は前受請求の入金消込の完了で自動で付ける(画面・API から送られた値は使わない)
+      isPrepaid: false,
+      prepaidAt: null,
+      transactionType: body.transactionType ?? "NORMAL",
       createdBy: fallbackId,
       updatedBy: fallbackId,
       createdAt: new Date(),
@@ -372,6 +387,19 @@ export class SalesOrderCrudService {
     // (上のガードはwfEnabled時のみ)。その場合、明細を差し替えても在庫引当が再計算されないまま
     // 放置される不整合があったため、更新後の状態がAPPROVEDになる場合は引当を再実行する
     const resolvedStatus = body.status || oldSnapshot?.status || "DRAFT";
+    // REQ-030 手順6: 前受請求を作った後は、金額・明細・取引区分を変えられない
+    if (oldSnapshot) {
+      assertAdvanceDocumentUnchanged({
+        documentId: (await findAdvanceBillingOfOrder(c.env.DB, id))?.id ?? null,
+        label: "前受請求",
+        old: oldSnapshot,
+        next: {
+          totalAmount: body.totalAmount || 0,
+          taxAmount: body.taxAmount || 0,
+          transactionType: body.transactionType ?? oldSnapshot.transactionType,
+        },
+      });
+    }
 
     // BUG-049: ここから commit() までの DB への書き込み(明細の削除に伴う引当の解放を含む)は記録だけして、1回の batch で書き込む
     const tx = recordWritesForBatch(this.repo);
@@ -398,8 +426,10 @@ export class SalesOrderCrudService {
       deliveryDestinationId: body.deliveryDestinationId || null,
       paymentTerms: body.paymentTerms || null,
       projectId: body.projectId ?? oldSnapshot?.projectId ?? null,
-      isPrepaid: body.isPrepaid ?? oldSnapshot?.isPrepaid ?? false,
-      prepaidAt: body.prepaidAt ? new Date(body.prepaidAt) : oldSnapshot?.prepaidAt || null,
+      // REQ-030 手順7: 前受済は自動で付けるため、今の値のまま
+      isPrepaid: oldSnapshot?.isPrepaid ?? false,
+      prepaidAt: oldSnapshot?.prepaidAt ?? null,
+      transactionType: body.transactionType ?? oldSnapshot?.transactionType ?? "NORMAL",
       updatedBy: fallbackId,
       updatedAt: new Date(),
     });
@@ -628,6 +658,14 @@ export class SalesOrderCrudService {
       };
     }
 
+    // TSK-017: 申請者の確認は、在庫を引き当てる前に行う(以前は引き当てて申請中にした後に確かめていたため、
+    // 認証情報が無いと、引当と申請中のまま残った)
+    const session = await getSession(c);
+    const applicantUserId = session?.userId;
+    if (!applicantUserId) {
+      throw new BadRequestError("認証情報が確認できません");
+    }
+
     // Item7残課題2-5フォローアップ6: 承認フローON時も、在庫は「早い者勝ち」で他の受注に
     // 先に消費されうる資源のため、与信確認(承認確定時でよい)とは異なり申請提出時点で確保する
     // (ユーザー確認済み)。明細行は既にDRAFTとしてDB上に実在するため、通常の引当処理と同じ関数を
@@ -644,38 +682,32 @@ export class SalesOrderCrudService {
     }
     const backorderWarning = this.buildBackorderWarning(reservationResults);
 
-    await this.repo.updateOrder(id, {
+    // TSK-017: 申請中への変更と承認の申請の書き込みは1回の batch で行う。在庫の引当は読んでから書く作りのため
+    // batch にまとめられず先に書いているので、申請を作れない・途中で失敗した時(エラーを投げた時も)は、引当を解放する
+    // (以前は、申請の処理がエラーを投げると、引当と申請中のまま残った)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateOrder(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
     });
-
-    const session = await getSession(c);
-    const applicantUserId = session?.userId;
-    if (!applicantUserId) {
-      throw new BadRequestError("認証情報が確認できません");
-    }
-
-    const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
-      targetType: "sales_orders",
-      targetId: id,
-      applicantId: applicantUserId,
-      requestType: "REGISTER",
-      amount: order.totalAmount || 0,
-      comment: `受注[${id}]の承認申請`,
-      applicantDepartmentSurrogateId,
-    }, c);
-
-    if (!wfResult.success) {
-      // 承認フロー開始に失敗した場合、直前に確保した引当を解放してからDRAFTへ戻す
+    let wfResult: Awaited<ReturnType<typeof WorkflowEngine.startWorkflow>>;
+    try {
+      wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
+        targetType: "sales_orders",
+        targetId: id,
+        applicantId: applicantUserId,
+        requestType: "REGISTER",
+        amount: order.totalAmount || 0,
+        comment: `受注[${id}]の承認申請`,
+        applicantDepartmentSurrogateId,
+      }, c);
+      if (!wfResult.success) throw new BadRequestError(wfResult.message);
+      await workflowTx.commit();
+    } catch (err) {
+      // 申請中への変更は書いていないため、受注は DRAFT のまま。直前に確保した引当だけを解放する
       await releaseOrderItemsWarehouseAware(warehouseReservationRepo, orderItems, new Date());
-      await this.repo.updateOrder(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
+      throw err;
     }
 
     await notifyApprovalRequestSubmitted({
@@ -718,6 +750,25 @@ export class SalesOrderCrudService {
     if (order.status !== "APPROVED") {
       throw new BadRequestError("確定済みの受注のみ変更申請できます");
     }
+    // REQ-030 手順6: 前受請求を作った後は、変更の申請でも金額・明細・取引区分を変えられない
+    const advanceBilling = await findAdvanceBillingOfOrder(c.env.DB, id);
+    if (advanceBilling) {
+      const totals = await recalculateDocumentTotals(
+        c.env.COMPANY_SETTINGS,
+        { items: body.items, totalAmount: Number(body.header.totalAmount) || 0, taxAmount: Number(body.header.taxAmount) || 0 },
+        await this.repo.findTaxCategoryRates(),
+      );
+      assertAdvanceDocumentUnchanged({
+        documentId: advanceBilling.id,
+        label: "前受請求",
+        old: order,
+        next: {
+          totalAmount: totals.totalAmount || 0,
+          taxAmount: totals.taxAmount || 0,
+          transactionType: body.header.transactionType ?? order.transactionType,
+        },
+      });
+    }
 
     const db = createDb(c.env.DB);
     const activeRequest = await WorkflowTasksRepository.getActiveMasterApprovalRequest(
@@ -748,23 +799,30 @@ export class SalesOrderCrudService {
       now,
     );
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
-      targetType: "sales_orders",
-      targetId: id,
-      applicantId: applicantUserId,
-      requestType: "UPDATE",
-      amount: Number(body.header?.totalAmount) || 0,
-      comment: body.comment || `受注[${id}]の変更申請`,
-      applicantDepartmentSurrogateId: body.applicantDepartmentSurrogateId,
-      contextData: {
-        generalMemo: JSON.stringify({ header: body.header, items: newItems, reservationOutcome }),
-      },
-    }, c);
-
-    if (!wfResult.success) {
+    // TSK-017: 承認の申請の書き込みは記録だけして、申請を作れた時に書き込む。在庫の引当の調整は読んでから書く作りのため
+    // 先に書いているので、申請を作れない・途中で失敗した時(エラーを投げた時も)は、調整を元に戻す
+    // (以前は、申請の処理がエラーを投げると、引当を変えたまま残った)
+    const workflowTx = recordWritesForBatch(this.repo);
+    let wfResult: Awaited<ReturnType<typeof WorkflowEngine.startWorkflow>>;
+    try {
+      wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
+        targetType: "sales_orders",
+        targetId: id,
+        applicantId: applicantUserId,
+        requestType: "UPDATE",
+        amount: Number(body.header?.totalAmount) || 0,
+        comment: body.comment || `受注[${id}]の変更申請`,
+        applicantDepartmentSurrogateId: body.applicantDepartmentSurrogateId,
+        contextData: {
+          generalMemo: JSON.stringify({ header: body.header, items: newItems, reservationOutcome }),
+        },
+      }, c);
+      if (!wfResult.success) throw new BadRequestError(wfResult.message);
+      await workflowTx.commit();
+    } catch (err) {
       // 承認フロー開始に失敗した場合、直前に確保した引当調整を元に戻す
       await revertPendingUpdateReservationOutcome(warehouseReservationRepo, reservationOutcome, oldItems, now);
-      throw new BadRequestError(wfResult.message);
+      throw err;
     }
 
     await notifyApprovalRequestSubmitted({
@@ -816,8 +874,8 @@ export class SalesOrderCrudService {
     let stillBackorderedCount = 0;
     for (const item of backorderedItems) {
       const result = results.get(item.id);
-      const reservedNow = result ? result.reservations.reduce((sum, r) => sum + r.quantity, 0) : 0;
-      const newBackorder = Math.max((item.backorderedQuantity || 0) - reservedNow, 0);
+      const reservedNow = result ? sumQuantities(result.reservations.map((r) => r.quantity)) : 0;
+      const newBackorder = Math.max(roundQuantity((item.backorderedQuantity || 0) - reservedNow), 0);
       await this.repo.updateOrderItemBackorder(item.id, newBackorder);
       if (newBackorder <= 0) resolvedCount++;
       else stillBackorderedCount++;
@@ -861,7 +919,7 @@ export class SalesOrderCrudService {
         quoteItemId: item.id,
         quantity: item.quantity,
         orderedQuantity,
-        remainingQuantity: Math.max(item.quantity - orderedQuantity, 0),
+        remainingQuantity: Math.max(roundQuantity(item.quantity - orderedQuantity), 0),
       };
     });
   }
@@ -887,7 +945,9 @@ export class SalesOrderCrudService {
       );
     }
 
-    await this.repo.updateOrder(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateOrder(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -900,7 +960,7 @@ export class SalesOrderCrudService {
     }
 
     const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "sales_orders",
       targetId: id,
       applicantId: applicantUserId,
@@ -909,14 +969,8 @@ export class SalesOrderCrudService {
       comment: `受注[${id}]の削除申請`,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.updateOrder(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

@@ -21,6 +21,8 @@ interface ProductTableProps {
   taxCategories: TaxCategoryLookup[];
   canUpdate: boolean;
   canDelete: boolean;
+  // TSK-020: 無効化のボタンの権限(承認機能が有効な時は、本体の書き込みと削除の両方の権限が要る)。省略時は削除の権限
+  canSuspend?: boolean;
   onEdit: (item: ItemRecord) => void;
   onSuspend: (item: ItemRecord) => void;
   onPurge: (id: string, name: string) => void;
@@ -37,6 +39,7 @@ export function ProductTable({
   taxCategories,
   canUpdate,
   canDelete,
+  canSuspend = canDelete,
   onEdit,
   onSuspend,
   onPurge,
@@ -152,7 +155,7 @@ export function ProductTable({
               {i.status !== "suspended" ? (
                 <button
                   onClick={() => onSuspend(i)}
-                  disabled={!canDelete}
+                  disabled={!canSuspend}
                   className="text-amber-600 font-bold hover:underline cursor-pointer disabled:text-slate-500 disabled:opacity-60 disabled:no-underline disabled:cursor-not-allowed"
                 >
                   無効化

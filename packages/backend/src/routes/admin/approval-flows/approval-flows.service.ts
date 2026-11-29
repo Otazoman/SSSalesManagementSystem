@@ -277,6 +277,21 @@ export class ApprovalFlowsService {
     const flowIdMap = new Map<string, string>();
     const batchQueries: any[] = [];
 
+    // TSK-016: 既存のフローと部門は、行ごとではなく最初にまとめて読む(D1 を使う回数を行数によらず一定にする)
+    const csvNames = dataRows.filter((cols) => cols[0] && cols[1]).map((cols) => cols[0]);
+    const existingFlowByName = new Map<string, { id: string }>();
+    for (const flow of await this.repo.findFlowsByNames(csvNames)) {
+      if (!existingFlowByName.has(flow.name)) existingFlowByName.set(flow.name, flow);
+    }
+    const csvDeptIds = dataRows
+      .filter((cols) => cols[0] && cols[1] && cols[7])
+      .map((cols) => (cols[8] ?? "").trim())
+      .filter((id) => id !== "");
+    const matchedDeptById = new Map<string, { surrogateId: string }>();
+    for (const dept of await this.repo.findMatchedDepartments(csvDeptIds, new Date())) {
+      if (!matchedDeptById.has(dept.id)) matchedDeptById.set(dept.id, dept);
+    }
+
     for (const columns of dataRows) {
       const [
         name,
@@ -299,7 +314,7 @@ export class ApprovalFlowsService {
       if (flowIdMap.has(name)) {
         fid = flowIdMap.get(name)!;
       } else {
-        const existingFlow = await this.repo.findFlowByName(name);
+        const existingFlow = existingFlowByName.get(name);
 
         if (existingFlow) {
           fid = existingFlow.id;
@@ -345,13 +360,10 @@ export class ApprovalFlowsService {
         let deptSurrogateId: string | null = null;
         if (targetDepartmentId && targetDepartmentId.trim() !== "") {
           const cleanDeptId = targetDepartmentId.trim();
-          const matchedDepts = await this.repo.findMatchedDepartment(
-            cleanDeptId,
-            new Date(),
-          );
+          const matchedDept = matchedDeptById.get(cleanDeptId);
 
-          if (matchedDepts.length > 0) {
-            deptSurrogateId = matchedDepts[0].surrogateId;
+          if (matchedDept) {
+            deptSurrogateId = matchedDept.surrogateId;
           }
         }
 

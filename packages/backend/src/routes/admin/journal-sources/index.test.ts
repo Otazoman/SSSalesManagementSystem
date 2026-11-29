@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
-import { journalSourcesRouter } from "./index";
+import { journalSourcesRouter as journalSourcesRouterBase } from "./index";
 
 /**
  * V-4: 伝票を選んで仕訳を作る(入金消込・支払消込・単体入金)。
@@ -38,6 +38,13 @@ async function enableRules() {
     { eventType: "RECEIPT", cashAccountCode: "1111", receivableAccountCode: "1131", enabled: true },
     { eventType: "DISBURSEMENT", payableAccountCode: "2101", cashAccountCode: "1111", enabled: true },
     { eventType: "ADVANCE_RECEIPT", cashAccountCode: "1111", advanceReceivedAccountCode: "2201", enabled: true },
+    // REQ-030 手順3: 単体入金(現金預金 / 仮受金)と紐づけの振替(仮受金 / 売掛金)。仮受金の役割別の科目は無いため組で設定する
+    { eventType: "TEMPORARY_RECEIPT", enabled: true },
+    { eventType: "TEMPORARY_RECEIPT_CLEARING", enabled: true },
+  ]);
+  await mainDb.insert(schema.journalPostingPatterns).values([
+    { eventType: "TEMPORARY_RECEIPT", documentType: "DEFAULT", lineKind: "BODY", debitAccountCode: "1111", creditAccountCode: "2191" },
+    { eventType: "TEMPORARY_RECEIPT_CLEARING", documentType: "DEFAULT", lineKind: "BODY", debitAccountCode: "2191", creditAccountCode: "1131" },
   ]);
 }
 
@@ -45,6 +52,7 @@ beforeEach(async () => {
   await journalDb.delete(journalSchema.journalLines);
   await journalDb.delete(journalSchema.journalBatches);
   await mainDb.delete(schema.journalPostingEvents);
+  await mainDb.delete(schema.journalPostingPatterns);
   await mainDb.delete(schema.journalPostingRules);
   await mainDb.delete(schema.paymentReceipts);
   await mainDb.delete(schema.paymentDisbursements);
@@ -69,6 +77,7 @@ beforeEach(async () => {
       ["1131", "売掛金"],
       ["2101", "買掛金"],
       ["2201", "前受金"],
+      ["2191", "仮受金"],
     ].map(([code, name]) => ({ code, name, status: "active", ...audit })),
   );
   await mainDb.insert(schema.partners).values([
@@ -119,11 +128,23 @@ describe("GET /: 未転記の一覧", () => {
     expect(body[0]).toMatchObject({ partnerName: "得意先A", amount: 10000, eventType: "RECEIPT", kindLabel: "入金(入金消込)" });
   });
 
-  it("支払消込・単体入金(前受)も返す", async () => {
+  it("支払消込・単体入金(仮受)・単体入金の紐づけ(仮受の振替)も返す", async () => {
     expect((await getList("kind=payment_disbursement")).body.map((r: any) => r.sourceRefId)).toEqual(["PD-1"]);
     const cash = (await getList("kind=cash_receipt")).body;
     expect(cash).toHaveLength(1);
-    expect(cash[0]).toMatchObject({ sourceRefId: "CR-1", eventType: "ADVANCE_RECEIPT", amount: 3000 });
+    expect(cash[0]).toMatchObject({ sourceRefId: "CR-1", eventType: "TEMPORARY_RECEIPT", amount: 3000, kindLabel: "仮受(単体入金)" });
+    const links = (await getList("kind=cash_receipt_link")).body;
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ sourceRefId: "PR-3", eventType: "TEMPORARY_RECEIPT_CLEARING", amount: 3000 });
+  });
+
+  it("REQ-030 手順3: 以前の作り(前受金)で仕訳済みの単体入金は、単体入金・紐づけの振替のどちらにも出さない(二重に計上しない)", async () => {
+    await mainDb.insert(schema.journalPostingEvents).values({
+      id: "EV-OLD", sourceType: "cash_receipt", sourceRefId: "CR-1", eventType: "ADVANCE_RECEIPT", payload: "{}",
+      status: "POSTED", requestedById: "EMP001", requestedAt: now,
+    });
+    expect((await getList("kind=cash_receipt")).body).toHaveLength(0);
+    expect((await getList("kind=cash_receipt_link")).body).toHaveLength(0);
   });
 
   it("日付(当日を含む)と取引先で絞り込める", async () => {
@@ -192,16 +213,33 @@ describe("POST /post: 選んだ伝票を仕訳にする", () => {
     ]);
   });
 
-  it("単体入金: 借方=現金預金/貸方=前受金(前受として仕訳)", async () => {
+  it("単体入金: 借方=現金預金/貸方=仮受金(REQ-030 手順3。以前は前受金)", async () => {
     await enableRules();
     expect(((await (await post("cash_receipt", "CR-1")).json()) as any).status).toBe("POSTED");
     const batches = await journalDb.select().from(journalSchema.journalBatches);
-    expect(batches[0]).toMatchObject({ sourceType: "cash_receipt", eventType: "ADVANCE_RECEIPT" });
+    expect(batches[0]).toMatchObject({ sourceType: "cash_receipt", eventType: "TEMPORARY_RECEIPT" });
     const lines = await journalDb.select().from(journalSchema.journalLines);
     expect(lines.map((l) => [l.side, l.accountCode]).sort()).toEqual([
-      ["CREDIT", "2201"],
+      ["CREDIT", "2191"],
       ["DEBIT", "1111"],
     ]);
+  });
+
+  it("単体入金の紐づけ: 借方=仮受金/貸方=売掛金(仮受の振替)", async () => {
+    await enableRules();
+    expect(((await (await post("cash_receipt_link", "PR-3")).json()) as any).status).toBe("POSTED");
+    const batches = await journalDb.select().from(journalSchema.journalBatches);
+    expect(batches[0]).toMatchObject({ sourceType: "cash_receipt_link", sourceRefId: "PR-3", eventType: "TEMPORARY_RECEIPT_CLEARING" });
+    const lines = await journalDb.select().from(journalSchema.journalLines);
+    expect(lines.map((l) => [l.side, l.accountCode]).sort()).toEqual([
+      ["CREDIT", "1131"],
+      ["DEBIT", "2191"],
+    ]);
+  });
+
+  it("単体入金の紐づけで作っていない入金消込は、仮受の振替にできない(400)", async () => {
+    await enableRules();
+    expect((await post("cash_receipt_link", "PR-1")).status).toBe(400);
   });
 
   it("単体入金由来の入金消込は、現金を二重に計上しないよう400で断る", async () => {
@@ -230,6 +268,10 @@ describe("POST /post: 選んだ伝票を仕訳にする", () => {
 
 // migration 0088: 単体入金の紐づけで作られた既存の入金消込へ、cash_receipt_idを復元する
 import migration0088 from "../../../../drizzle/main/0088_curious_leech.sql?raw";
+import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、会計の画面の権限を持つユーザーとして呼ぶ
+const journalSourcesRouter = asUserWithScreenPermissions(journalSourcesRouterBase, ACCOUNTING_SCREEN_RESOURCES);
 
 describe("migration 0088: 既存の入金消込へのcash_receipt_idの復元", () => {
   it("memoの「単体入金[ID]」が実在する単体入金のものだけ復元し、それ以外は変えない", async () => {

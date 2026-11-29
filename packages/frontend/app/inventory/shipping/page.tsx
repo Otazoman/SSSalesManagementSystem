@@ -53,6 +53,7 @@ const CREATE_REQUIRED_TABS: Tab[] = ["instruction", "shipment", "actual"];
 export default function InventoryShippingPage() {
   const {
     canCreate,
+    canUpdate,
     canRead,
     isDamageWfEnabled,
     isReturnWfEnabled,
@@ -203,7 +204,8 @@ export default function InventoryShippingPage() {
   // どちらの種別かはURLだけでは判別できないため、出荷指示→出庫の順に試す
   // (stock/page.tsx・instructions/page.tsxの既存urlEditIdパターンを踏襲)
   useEffect(() => {
-    if (!urlEditId || !canCreate) return;
+    // TSK-020: 差戻しの修正(PUT)は更新の権限で確かめる
+    if (!urlEditId || !canUpdate) return;
     void (async () => {
       try {
         const shipmentInstructionDetail = await apiFetch<{
@@ -260,7 +262,7 @@ export default function InventoryShippingPage() {
         window.history.replaceState({}, "", url.pathname);
       }
     })();
-  }, [urlEditId, canCreate]);
+  }, [urlEditId, canUpdate]);
 
   // 進捗確認など他画面からの`?openId=xxx&openKind=instruction|shipment`で、該当タブに参照カードを開く。
   // 既存の`editId`(差戻しの修正フォームを開く)とは別の入口で、ステータスを問わず内容を表示するだけ。
@@ -320,7 +322,8 @@ export default function InventoryShippingPage() {
         ))}
       </div>
 
-      {!canCreate && CREATE_REQUIRED_TABS.includes(tab) && (
+      {/* TSK-020: 指示・登録のタブは、登録か更新のどちらかの権限で開ける(ボタンは部品の中でそれぞれの権限で出し分ける) */}
+      {!canCreate && !canUpdate && CREATE_REQUIRED_TABS.includes(tab) && (
         <AccessDeniedInline
           title="🔒 登録する権限がありません"
           description="出庫出荷実績履歴・在庫照会の閲覧のみ利用できます。"
@@ -329,7 +332,7 @@ export default function InventoryShippingPage() {
 
       {openedDocument &&
         ((openedDocument.kind === "shipment_instruction" &&
-          canCreate &&
+          (canCreate || canUpdate) &&
           tab === "instruction") ||
           (openedDocument.kind === "shipment" && tab === "history")) && (
           <OpenedStockDocumentCard
@@ -339,17 +342,19 @@ export default function InventoryShippingPage() {
           />
         )}
 
-      {canCreate && tab === "instruction" && (
+      {(canCreate || canUpdate) && tab === "instruction" && (
         <div className="space-y-3">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setShowOrderPicker(true)}
-              className="text-xs border border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-700 px-2.5 py-1.5 rounded font-bold cursor-pointer"
-            >
-              📋 受注から選ぶ
-            </button>
-          </div>
+          {canCreate && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowOrderPicker(true)}
+                className="text-xs border border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-700 px-2.5 py-1.5 rounded font-bold cursor-pointer"
+              >
+                📋 受注から選ぶ
+              </button>
+            </div>
+          )}
           <ShipmentInstructionPanel
             initialEditTarget={shipmentInstructionEditTarget}
             onEditConsumed={() => setShipmentInstructionEditTarget(null)}
@@ -369,7 +374,7 @@ export default function InventoryShippingPage() {
         />
       )}
 
-      {canCreate && tab === "shipment" && (
+      {(canCreate || canUpdate) && tab === "shipment" && (
         <ShipmentScanPanel
           onSuccess={(msg) => {
             setMessage(msg);
@@ -381,7 +386,7 @@ export default function InventoryShippingPage() {
         />
       )}
 
-      {canCreate && tab === "actual" && (
+      {(canCreate || canUpdate) && tab === "actual" && (
         <ShipmentScanPanel
           onSuccess={(msg) => {
             setMessage(msg);

@@ -24,6 +24,8 @@ interface PurchaseOrderReceiptProgressProps {
   directLinkedOrderItemIds?: string[];
   // REQ-011(1): 品目マスタに無い明細(直接入力)。入荷の対象外として表の下に灰色で出す
   outsideInventoryLines?: OutsideInventoryLine[];
+  // TSK-020: 直送完了は発注の更新の権限で確かめる(サーバーの direct-shipment-completion と同じ)
+  canCompleteDirectShipment?: boolean;
 }
 
 // Item9: 承認済み発注の入荷状況(明細ごとの入荷済/残数量)を表示し、残数量がある明細から
@@ -35,6 +37,7 @@ export function PurchaseOrderReceiptProgress({
   directSalesOrderId = null,
   directLinkedOrderItemIds = [],
   outsideInventoryLines = [],
+  canCompleteDirectShipment = true,
 }: PurchaseOrderReceiptProgressProps) {
   const router = useRouter();
   const [items, setItems] = useState<ReceiptProgressItem[]>([]);
@@ -137,7 +140,7 @@ export function PurchaseOrderReceiptProgress({
         </div>
       )}
 
-      {directSalesOrderId && directLines.length > 0 && (
+      {directSalesOrderId && directLines.length > 0 && canCompleteDirectShipment && (
         <Button variant="success" size="sm" fullWidth onClick={() => setShowDirectCompletion(true)}>
           🚚 直送完了にする(得意先への納品を記録)
         </Button>

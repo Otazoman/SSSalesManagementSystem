@@ -35,6 +35,11 @@ export class PaymentService {
     return this.crud.getPaymentDetail(c, id);
   }
 
+  // REQ-030 手順6
+  createAdvancePayment(c: Context, orderId: string) {
+    return this.crud.createAdvancePayment(c, orderId);
+  }
+
   createPayment(c: Context, body: CreatePaymentPayload) {
     return this.crud.createPayment(c, body);
   }
@@ -52,6 +57,15 @@ export class PaymentService {
   // --- 消込 ---
   recordDisbursement(c: Context, paymentHeaderId: string, body: PaymentDisbursementPayload) {
     return this.reconciliation.recordDisbursement(c, paymentHeaderId, body);
+  }
+
+  // REQ-030 手順2
+  cancelDisbursement(c: Context, paymentHeaderId: string, disbursementId: string) {
+    return this.reconciliation.cancelDisbursement(c, paymentHeaderId, disbursementId);
+  }
+
+  deletePayment(c: Context, id: string) {
+    return this.crud.deletePayment(c, id);
   }
 
   // --- CSV入出力 ---

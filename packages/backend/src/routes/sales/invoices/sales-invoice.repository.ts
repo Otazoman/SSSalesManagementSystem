@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
-import { sql, eq, and, asc, desc, inArray, sum } from "drizzle-orm";
+import { sql, eq, and, asc, desc, inArray, sum, not, isNotNull } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import { Context } from "hono";
 import * as schema from "../../../db/schema";
@@ -13,6 +13,8 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { roundQuantity } from "../../../platform/quantity/quantity";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
 const SALES_INVOICES_SORT_COLUMNS = {
@@ -69,6 +71,24 @@ export class SalesInvoiceRepository {
       conditions.push(eq(schema.salesInvoices.documentType, params.documentType));
     if (params.billingStatus)
       conditions.push(eq(schema.salesInvoices.billingStatus, params.billingStatus));
+    // BUG-127: 請求の候補から、前受済みの受注から作った売上(SALE)を除く(返品・値引・赤伝(訂正)は通常どおり請求で差し引く)
+    if (params.billable === "true") {
+      conditions.push(
+        not(
+          and(
+            eq(schema.salesInvoices.documentType, "SALE"),
+            isNotNull(schema.salesInvoices.salesOrderId),
+            inArray(
+              schema.salesInvoices.salesOrderId,
+              this.db
+                .select({ id: schema.salesOrders.id })
+                .from(schema.salesOrders)
+                .where(eq(schema.salesOrders.isPrepaid, true)),
+            ),
+          )!,
+        ),
+      );
+    }
 
     if (params.startDate) {
       const startTimestamp = Math.floor(
@@ -339,6 +359,15 @@ export class SalesInvoiceRepository {
       .orderBy(asc(schema.salesOrderItems.sortOrder));
   }
 
+  // TSK-016: CSV の取込で、明細・伝票をまとめて読む(IN 句は80件ずつ)
+  async findSalesOrderItemsByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.salesOrderItems).where(inArray(schema.salesOrderItems.id, chunk)));
+  }
+
+  async findSalesOrdersByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.salesOrders).where(inArray(schema.salesOrders.id, chunk)));
+  }
+
   async findSalesOrderItemById(id: string) {
     const res = await this.db
       .select()
@@ -372,7 +401,7 @@ export class SalesInvoiceRepository {
       .groupBy(schema.itemShipmentItems.salesOrderItemId);
     return rows.map((r) => ({
       salesOrderItemId: r.salesOrderItemId,
-      shippedQuantity: Number(r.shippedQuantity || 0),
+      shippedQuantity: roundQuantity(r.shippedQuantity),
     }));
   }
 
@@ -409,9 +438,10 @@ export class SalesInvoiceRepository {
       if (!row.sourceOrderItemId) continue;
       const qty = Number(row.quantity || 0);
       const signedQty = row.documentType === "RETURN" ? -qty : qty;
+      // TSK-015: 合計は小数3桁に丸める
       result.set(
         row.sourceOrderItemId,
-        (result.get(row.sourceOrderItemId) || 0) + signedQty,
+        roundQuantity((result.get(row.sourceOrderItemId) || 0) + signedQty),
       );
     }
     return result;

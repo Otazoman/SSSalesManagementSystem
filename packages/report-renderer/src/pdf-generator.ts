@@ -239,7 +239,7 @@ function drawPartnerAndConditionsBlock(
         borderColor: rgb(0.2, 0.2, 0.2),
       });
 
-      // BUG-077: 合計欄の見出しは帳票ごと(reportLayouts.json の totalBoxLabel)。以前は帳票に関係なく「見積金額(税込)」だった
+      // BUG-077: 合計欄の見出しは帳票ごと(report-layouts.json(report-renderer) の totalBoxLabel)。以前は帳票に関係なく「見積金額(税込)」だった
       drawTextOnPage(
         page,
         layoutConfig.totalBoxLabel || "合計金額(税込)",

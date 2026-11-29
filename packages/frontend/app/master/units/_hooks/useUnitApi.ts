@@ -291,7 +291,8 @@ export function useUnitApi({
   // 無効化。取引先マスタ(handleSuspendCustomer)と同じく、承認機能有効時は直接無効化せず、
   // 承認申請(status=suspendedを最終ステータスとするUPDATE申請)を経由する。
   const handleSuspend = async (u: UnitRecord) => {
-    if (!canDelete || isSubmitting) return;
+    // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は本体の書き込みと削除の両方の権限、無効な時は削除の権限)
+    if (!(canDelete && (!isUnitWfEnabled || canUpdate)) || isSubmitting) return;
     if (!(await confirm(`単位 [${u.code}: ${u.name}] を無効化しますか？`))) return;
 
     setError("");

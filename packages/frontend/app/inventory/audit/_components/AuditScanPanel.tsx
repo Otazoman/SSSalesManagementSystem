@@ -18,7 +18,9 @@ interface AuditScanPanelProps {
 type ScanTarget = "location" | "product";
 
 export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditScanPanelProps) {
-  const { isInventoryWfEnabled, departments } = usePagePermissions();
+  // TSK-020: 新規の登録は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
+  const { isInventoryWfEnabled, departments, canCreate, canUpdate } = usePagePermissions();
+  const canSubmitForm = editTarget ? canUpdate : canCreate;
   const form = useStockAuditForm(onSuccess, editTarget, departments);
   const [scanTarget, setScanTarget] = useState<ScanTarget>("location");
   const [scanMessage, setScanMessage] = useState("");
@@ -141,7 +143,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
         <div className="text-sm">
           <label className="text-slate-600 block mb-1">実棚数量</label>
           <input
-            type="number"
+            type="number" step="any"
             value={form.countedQuantity}
             onChange={(e) => form.setCountedQuantity(e.target.value)}
             className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
@@ -197,9 +199,9 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
       <button
         type="button"
         onClick={form.submit}
-        disabled={form.submitting}
+        disabled={form.submitting || !canSubmitForm}
         className={`w-full text-base text-white px-4 py-3 rounded font-bold disabled:bg-slate-300 disabled:cursor-not-allowed ${
-          form.submitting
+          form.submitting || !canSubmitForm
             ? ""
             : isInventoryWfEnabled
               ? "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 cursor-pointer"
@@ -218,6 +220,11 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
               ? "✨ 棚卸の承認を申請する"
               : "棚卸確定"}
       </button>
+      {!canSubmitForm && (
+        <p className="text-xs font-bold text-slate-700">
+          {editTarget ? "棚卸を変更する権限が無いため、修正して再申請できません。" : "棚卸を登録する権限が無いため、登録できません。"}
+        </p>
+      )}
     </div>
   );
 }

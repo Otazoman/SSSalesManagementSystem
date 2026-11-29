@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { stockQualityStatusSchema } from "../../../constants/stock-transaction-types";
+import { quantityDecimals } from "../../../platform/quantity/quantity";
 
 export const createDisposalSchema = v.object({
   itemId: v.string("品目IDは必須です"),
@@ -11,6 +12,7 @@ export const createDisposalSchema = v.object({
   quantity: v.pipe(
     v.number("数量は数値で指定してください"),
     v.minValue(0.001, "数量は0より大きい値を指定してください"),
+    quantityDecimals(),
   ),
   memo: v.optional(v.nullable(v.string())),
   // 追加要望F: 申請者が複数部門に所属する場合に選択した申請部門(任意)

@@ -3,7 +3,11 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { cashReceiptsRouter } from "./index";
+import { cashReceiptsRouter as cashReceiptsRouterBase } from "./index";
+import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
+const cashReceiptsRouter = asUserWithScreenPermissions(cashReceiptsRouterBase, SALES_SCREEN_RESOURCES);
 
 const db = drizzle(env.DB, { schema });
 const now = new Date("2026-09-10T00:00:00Z");

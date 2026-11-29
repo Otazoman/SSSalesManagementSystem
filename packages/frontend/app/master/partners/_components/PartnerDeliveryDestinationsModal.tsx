@@ -22,7 +22,9 @@ interface PartnerDeliveryDestinationRecord {
 interface PartnerDeliveryDestinationsModalProps {
   partnerId: string;
   partnerName: string;
-  canUpdate: boolean;
+  // TSK-020: 追加は登録、無効化・削除は削除の権限で出す(サーバーの /register・/:id/suspend・DELETE と同じ)
+  canCreate: boolean;
+  canDelete: boolean;
   onClose: () => void;
 }
 
@@ -31,7 +33,8 @@ interface PartnerDeliveryDestinationsModalProps {
 export function PartnerDeliveryDestinationsModal({
   partnerId,
   partnerName,
-  canUpdate,
+  canCreate,
+  canDelete,
   onClose,
 }: PartnerDeliveryDestinationsModalProps) {
   const confirm = useConfirm();
@@ -148,7 +151,7 @@ export function PartnerDeliveryDestinationsModal({
 
       <MessageBanner message={message} error={error} />
 
-      {canUpdate && (
+      {canCreate && (
         <form
           onSubmit={handleAdd}
           className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2"
@@ -221,7 +224,7 @@ export function PartnerDeliveryDestinationsModal({
                 </p>
                 {d.phone && <p className="text-slate-700 text-xs">TEL: {d.phone}</p>}
               </div>
-              {canUpdate && d.status !== "temporary" && (
+              {canDelete && d.status !== "temporary" && (
                 <div className="space-x-3 shrink-0">
                   {d.status !== "suspended" ? (
                     <button

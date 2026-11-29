@@ -3,7 +3,11 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { journalPostingRulesRouter } from "./index";
+import { journalPostingRulesRouter as journalPostingRulesRouterBase } from "./index";
+import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、会計の画面の権限を持つユーザーとして呼ぶ
+const journalPostingRulesRouter = asUserWithScreenPermissions(journalPostingRulesRouterBase, ACCOUNTING_SCREEN_RESOURCES);
 
 const db = drizzle(env.DB, { schema });
 
@@ -50,15 +54,33 @@ async function putRule(eventType: string, body: Record<string, unknown>) {
 }
 
 describe("GET /", () => {
-  it("未設定でも固定6件(PREPAYMENT/PURCHASE/ADVANCE_RECEIPT/SALES/RECEIPT/DISBURSEMENT)を返し、既定でenabled=falseになる", async () => {
+  it("未設定でも固定12件(前払・仕入・前受・売上・入金・支払と、REQ-030 手順3 の仮受・仮受の振替・仮払・仮払の振替、手順4a の入金の差額・返金(得意先へ)、手順4b の支払の差額・返金(仕入先から))を返し、既定でenabled=falseになる", async () => {
     const ctx = createExecutionContext();
     const res = await journalPostingRulesRouter.request("/", {}, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(200);
     const body = (await res.json()) as any[];
-    expect(body).toHaveLength(6);
+    expect(body).toHaveLength(14);
     expect(body.map((r) => r.eventType).sort()).toEqual(
-      ["ADVANCE_RECEIPT", "DISBURSEMENT", "PREPAYMENT", "PURCHASE", "RECEIPT", "SALES"].sort(),
+      [
+        "ADVANCE_RECEIPT",
+        "DISBURSEMENT",
+        "PREPAYMENT",
+        "PURCHASE",
+        "RECEIPT",
+        "SALES",
+        // REQ-030 手順3
+        "TEMPORARY_RECEIPT",
+        "TEMPORARY_RECEIPT_CLEARING",
+        "TEMPORARY_PAYMENT",
+        "TEMPORARY_PAYMENT_CLEARING",
+        // REQ-030 手順4a
+        "RECEIPT_ADJUSTMENT",
+        "REFUND_TO_CUSTOMER",
+        // REQ-030 手順4b
+        "DISBURSEMENT_ADJUSTMENT",
+        "REFUND_FROM_SUPPLIER",
+      ].sort(),
     );
     expect(body.every((r) => r.enabled === false)).toBe(true);
   });
@@ -87,6 +109,8 @@ describe("GET /", () => {
       debitAccountCode: "5101",
       creditFromItem: false,
       creditAccountCode: "2101",
+      // REQ-030 手順4a: 組の税の区分(入金の差額の組だけで使う。それ以外は null)
+      taxCategoryCode: null,
     });
     expect(purchase.patterns.find((p: any) => p.documentType === "RETURN" && p.lineKind === "TAX")).toMatchObject({
       debitAccountCode: "2101",
@@ -112,7 +136,8 @@ describe("GET /", () => {
       "CORRECTION:TAX",
     ]);
     expect(sales.patterns.every((p: any) => p.debitAccountCode === null && p.creditAccountCode === null)).toBe(true);
-    expect(body.find((r) => r.eventType === "RECEIPT").patterns).toHaveLength(1);
+    // REQ-030 手順6: 入金は通常(現金預金 / 売掛金)と前受請求(現金預金 / 前受金)の2組
+    expect(body.find((r) => r.eventType === "RECEIPT").patterns.map((p: any) => p.documentType)).toEqual(["DEFAULT", "ADVANCE"]);
   });
 });
 
@@ -275,7 +300,9 @@ describe("PUT /:eventType", () => {
       .where(eq(schema.journalPostingRules.eventType, "PREPAYMENT"));
     expect(row[0].enabled).toBe(true);
     expect(row[0].prepaidAccountCode).toBe("1151");
-    expect(row[0].updatedBy).toBe("user-001");
+    // TSK-008: ログインして呼ぶため、ログインしたユーザーの社員番号が記録される(以前はログインせずに呼んでいたため、
+    // 代わりの値(最初のユーザーの ID)が記録されていた)。社員番号は test/support/screen-permission.ts の cookie の値
+    expect(row[0].updatedBy).toBe("EMP-user-001");
   });
 
   it("enabled=false(無効)のままなら、科目が未設定でも保存できる(途中保存を許す)", async () => {

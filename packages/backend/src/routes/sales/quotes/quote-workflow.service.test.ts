@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
@@ -9,6 +9,7 @@ import type { Env } from "../../../types/env";
 import { quotesRouter } from "./index";
 import { approvalsRouter } from "../../workflow/approvals";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
+import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々1233行あったquote.service.test.tsから、承認ワークフロー(申請提出・削除申請・
 // 承認確定/差戻し確定/取り下げ確定によるquotes.adapter.tsの反映、フロー選定バグの回帰テスト)の
@@ -44,6 +45,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに販売の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", SALES_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,
@@ -233,6 +236,8 @@ async function seedUserRole(
   departmentSurrogateId: string | null = null,
 ) {
   await db.insert(schema.userRoles).values({ userId, roleId, departmentSurrogateId });
+  // TSK-008: ロールの付いたユーザーは、そのロールの権限で判断されるため、ロールにも販売の画面の権限を付ける
+  await grantScreenPermissionsToRole(roleId, SALES_SCREEN_RESOURCES);
 }
 
 async function seedDepartment(surrogateId: string, id: string, name: string) {
@@ -911,5 +916,32 @@ describe("金額帯の異なる複数フローが同一requestTypeに定義さ�
     });
     expect(finalApproveRes.status).toBe(200);
     expect((await findQuote("Q-1"))?.status).toBe("APPROVED");
+  });
+});
+
+// TSK-017: 伝票の書き込み(申請中への変更)と承認の申請の書き込みは、1回の batch で行う
+describe("TSK-017: 見積の承認の申請は、全部書けるか全部書けないか", () => {
+  it("申請の処理が途中でエラーを投げても、見積は下書きのまま・申請も残らない(以前は申請中のまま残った)", async () => {
+    await enableQuoteApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_quotes", [{ order: 1, roleId: "approver_role" }]);
+    await seedQuote("Q-1", { status: "DRAFT", totalAmount: 5000 });
+
+    const { WorkflowEngine } = await import("../../../workflow-engine/engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await callSubmitForApproval("Q-1", "applicant-1");
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await findQuote("Q-1"))?.status).toBe("DRAFT");
+    expect(await findPendingRequestByTarget("Q-1")).toHaveLength(0);
   });
 });

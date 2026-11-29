@@ -1,3 +1,4 @@
+import { assertAdvanceBillingNotConsumed, syncAdvanceFromBilling } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
@@ -5,10 +6,15 @@ import { PaymentReceiptPayload } from "./billing.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { CashReceiptsRepository } from "../cash-receipts/cash-receipts.repository";
 import { isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
+import { WorkflowEngine } from "../../../workflow-engine/engine";
+import { createDb } from "../../../platform/db/create-db";
+import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
+import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 
 // Item8 Phase4: 手動消込(入金記録)を担当する。銀行データCSV自動取込・全銀形式対応は別フェーズのため
 // 対象外(画面からの手入力のみ)
@@ -69,10 +75,28 @@ export class BillingReconciliationService {
       if (approvalEnabled && amount === 0 && pendingAmount > 0) {
         throw new BadRequestError("承認待ちの入金があるため、0円で完了にできません");
       }
+      // REQ-030 手順4a: 合計がマイナスの請求は、返金を登録すると消込済みになる(0円の入金では完了にしない)
+      if (amount === 0 && header.totalAmount < 0) {
+        throw new BadRequestError("合計がマイナスの請求は、入金ではなく返金を登録してください(返金で残りが0円になると消込済みになります)");
+      }
+    }
+
+    // REQ-030 手順4a: 入金の不足を、差額として消込に含める
+    const adjustment = body.adjustment ?? null;
+    if (adjustment) {
+      if (cashReceiptId) throw new BadRequestError("単体入金の紐づけでは、差額を指定できません");
+      if (amount <= 0 || amount >= remaining) {
+        throw new BadRequestError("差額を指定できるのは、入金額が未消込額より少ない時だけです");
+      }
+      if (adjustment.amount !== remaining - amount) {
+        throw new BadRequestError(
+          `差額は、未消込額(¥${remaining.toLocaleString()}${pendingAmount > 0 ? "、承認待ちを除く" : ""})と入金額の差の ¥${(remaining - amount).toLocaleString()} にしてください`,
+        );
+      }
     }
 
     if (approvalEnabled) {
-      return this.recordPendingPaymentReceipt(c, header, body, amount, cashReceiptId);
+      return this.recordPendingPaymentReceipt(c, header, body, amount, cashReceiptId, adjustment);
     }
     // BUG-051: 請求額を超える分は消込にせず、同じ取引先の単体入金(前受金)として登録する
     // (超過分まで消込にすると、入金の仕訳で売掛金がマイナスになるため)
@@ -87,13 +111,9 @@ export class BillingReconciliationService {
         ? await resolveConfiguredDocumentId(c, "cash_receipt", (id) => cashReceiptsRepo.existsId(id), null)
         : null;
 
-    const reconciledAmount = currentReconciled + reconcileAmount;
-    const reconciliationStatus =
-      reconciledAmount >= header.totalAmount
-        ? "RECONCILED"
-        : reconciledAmount > 0
-          ? "PARTIALLY_RECONCILED"
-          : "UNRECONCILED";
+    const adjustmentAmount = adjustment?.amount ?? 0;
+    const reconciledAmount = currentReconciled + reconcileAmount + adjustmentAmount;
+    const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
 
     // 入金消込・前受金・請求の集計を1回の batch で書き込む(途中で失敗した時に半端に残らないように)
     const tx = recordWritesForBatch(this.repo);
@@ -106,6 +126,8 @@ export class BillingReconciliationService {
         method: body.method || "BANK_TRANSFER",
         memo: body.memo || null,
         cashReceiptId: cashReceiptId ?? null,
+        adjustmentAmount,
+        adjustmentReason: adjustment?.reason ?? null,
         reconciledById: opId,
         reconciledAt: new Date(),
       });
@@ -135,11 +157,14 @@ export class BillingReconciliationService {
       updatedAt: new Date(),
     });
     await tx.commit();
+    // REQ-030 手順7: 前受請求・前払の支払なら、元の受注・発注の前受済・前払済を付け直す
+    await syncAdvanceFromBilling(c.env.DB, billingHeaderId);
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "RECORD_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, header, {
         receiptId,
         amount: body.amount,
+        adjustment,
         reconciledAmount,
         reconciliationStatus,
         advanceAmount,
@@ -147,12 +172,36 @@ export class BillingReconciliationService {
       }),
     );
 
+    // REQ-030 手順4a: 差額の仕訳(理由ごとの勘定 / 売掛金)を自動で起こす
+    const adjustmentJournal =
+      adjustmentAmount > 0
+        ? await autoPostJournal({
+            db: c.env.DB,
+            dbJournal: c.env.DB_JOURNAL,
+            kind: "payment_receipt_adjustment",
+            sourceRefId: receiptId,
+            performedById: opId,
+            companySettings: c.env.COMPANY_SETTINGS,
+          })
+        : null;
+    // REQ-030 手順3: 超えた分で作った単体入金は、仮受金の仕訳を自動で起こす
+    const advanceJournal = advanceCashReceiptId
+      ? await autoPostJournal({
+          db: c.env.DB,
+          dbJournal: c.env.DB_JOURNAL,
+          kind: "cash_receipt",
+          sourceRefId: advanceCashReceiptId,
+          performedById: opId,
+        })
+      : null;
     return {
       success: true,
       message:
         advanceAmount > 0
-          ? `入金消込を記録しました(請求額を超えた ¥${advanceAmount.toLocaleString()} は前受金(入金 ${advanceCashReceiptId})として登録しました)`
-          : "入金消込を記録しました",
+          ? `入金消込を記録しました(請求額を超えた ¥${advanceAmount.toLocaleString()} は仮受金(単体入金 ${advanceCashReceiptId})として登録しました。${advanceJournal?.note ?? ""})`
+          : adjustmentJournal
+            ? `入金消込を記録し、差額 ¥${adjustmentAmount.toLocaleString()} を消込に含めました(差額の${adjustmentJournal.note})`
+            : "入金消込を記録しました",
       reconciledAmount,
       reconciliationStatus,
       // BUG-051: 前受金として登録した金額と単体入金の番号(超過が無ければ 0 / null)
@@ -168,10 +217,12 @@ export class BillingReconciliationService {
     body: PaymentReceiptPayload,
     amount: number,
     cashReceiptId: string | undefined,
+    adjustment: { reason: "FEE" | "DISCOUNT" | "OTHER"; amount: number } | null = null,
   ) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const receiptId = crypto.randomUUID();
-    await this.repo.insertPaymentReceipt({
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.insertPaymentReceipt({
       id: receiptId,
       billingHeaderId: header.id,
       receivedDate: new Date(body.receivedDate),
@@ -179,6 +230,8 @@ export class BillingReconciliationService {
       method: body.method || "BANK_TRANSFER",
       memo: body.memo || null,
       cashReceiptId: cashReceiptId ?? null,
+      adjustmentAmount: adjustment?.amount ?? 0,
+      adjustmentReason: adjustment?.reason ?? null,
       reconciledById: opId,
       reconciledAt: new Date(),
       approvalStatus: "PENDING",
@@ -188,10 +241,10 @@ export class BillingReconciliationService {
       {
         targetType: RECONCILIATION_TARGET_TYPES.paymentReceipt,
         targetId: receiptId,
-        amount,
-        comment: `請求[${header.id}]への入金 ¥${amount.toLocaleString()} の承認申請`,
+        amount: amount + (adjustment?.amount ?? 0),
+        comment: `請求[${header.id}]への入金 ¥${amount.toLocaleString()}${adjustment ? `(差額 ¥${adjustment.amount.toLocaleString()} を含めて消込)` : ""} の承認申請`,
       },
-      () => this.repo.deletePaymentReceipt(receiptId),
+      workflowTx,
     );
 
     c.executionCtx.waitUntil(
@@ -210,5 +263,116 @@ export class BillingReconciliationService {
       advanceCashReceiptId: null,
       approvalPending: true,
     };
+  }
+
+  /**
+   * REQ-030 手順2: 入金消込の取消。承認機能(入金の承認)が有効なら取消の承認を申請し(申請中は取消申請中)、無効ならすぐに取り消す。
+   * 取り消すと入金の行を消し、請求の消込額・消込状態を計算し直す。既に仕訳にした入金は取り消せない。
+   * viaCashReceipt: 単体入金の紐づけの解除から呼ぶ時だけ true(単体入金から作った入金は、請求の画面からは取り消せない)
+   */
+  async cancelPaymentReceipt(
+    c: Context,
+    billingHeaderId: string,
+    receiptId: string,
+    options: { viaCashReceipt?: boolean } = {},
+  ) {
+    const header = await this.repo.findHeaderById(billingHeaderId);
+    if (!header) throw new NotFoundError("対象の請求データが見つかりません");
+    const receipt = await this.repo.findPaymentReceiptById(receiptId);
+    if (!receipt || receipt.billingHeaderId !== billingHeaderId) {
+      throw new NotFoundError("対象の入金が見つかりません");
+    }
+    if (receipt.cashReceiptId && !options.viaCashReceipt) {
+      throw new BadRequestError(
+        `この入金は単体入金[${receipt.cashReceiptId}]の紐づけで作られています。単体入金の一覧で紐づけを解除してください`,
+      );
+    }
+    if (receipt.approvalStatus === "PENDING") {
+      throw new BadRequestError("承認申請中の入金は取り消せません。入金の申請を取り下げてください");
+    }
+    if (receipt.approvalStatus === "PENDING_DELETION") {
+      throw new BadRequestError("この入金は既に取消を申請中です");
+    }
+
+    const opId = await this.repo.getFallbackOperatorId(c);
+    const cashReceiptsRepo = new CashReceiptsRepository(c.env.DB);
+
+    // 差し戻された入金(消込額に数えていない)は、そのまま消す。残っている差戻しの申請も閉じる
+    if (receipt.approvalStatus === "REMANDED") {
+      const tx = recordWritesForBatch(this.repo);
+      await tx.repo.deletePaymentReceipt(receipt.id);
+      await tx.commit();
+      await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(
+        createDb(c.env.DB),
+        RECONCILIATION_TARGET_TYPES.paymentReceipt,
+        receipt.id,
+      );
+      c.executionCtx.waitUntil(
+        logAuditEvent(c, "CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, { receiptId: receipt.id }),
+      );
+      return { success: true, message: "差し戻された入金を削除しました" };
+    }
+
+    // REQ-030 手順7: 前受請求の元の受注で売上を作った後は、入金を取り消せない(前受金を充当済みのため)
+    await assertAdvanceBillingNotConsumed(c.env.DB, billingHeaderId, "入金を取り消す");
+    if (await isJournalSourcePosted(createDb(c.env.DB), "payment_receipt", receipt.id)) {
+      throw new BadRequestError("この入金は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+    }
+    // REQ-030 手順4a: 差額の仕訳を作った入金は取り消せない
+    if (receipt.adjustmentAmount > 0 && (await isJournalSourcePosted(createDb(c.env.DB), "payment_receipt_adjustment", receipt.id))) {
+      throw new BadRequestError("この入金の差額は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
+    }
+    // REQ-030 手順3: 単体入金の紐づけの仕訳(仮受金の振替)を作った後は、紐づけを解除できない
+    if (receipt.cashReceiptId && (await isJournalSourcePosted(createDb(c.env.DB), "cash_receipt_link", receipt.id))) {
+      throw new BadRequestError("この紐づけは既に仕訳(仮受金の振替)になっているため解除できません");
+    }
+
+    if (await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      const workflowTx = recordWritesForBatch(this.repo);
+      await workflowTx.repo.updatePaymentReceiptApprovalStatus(receipt.id, "PENDING_DELETION");
+      await startReconciliationApproval(
+        c,
+        {
+          targetType: RECONCILIATION_TARGET_TYPES.paymentReceipt,
+          targetId: receipt.id,
+          amount: receipt.amount,
+          comment: `請求[${billingHeaderId}]への入金 ¥${receipt.amount.toLocaleString()} の取消の承認申請`,
+          requestType: "DELETE",
+        },
+        workflowTx,
+      );
+      c.executionCtx.waitUntil(
+        logAuditEvent(c, "REQUEST_CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {
+          receiptId: receipt.id,
+        }),
+      );
+      return {
+        success: true,
+        message: "入金の取消を申請しました(承認されると取り消します)",
+        approvalPending: true,
+      };
+    }
+
+    // REQ-030 手順4a: 差額も一緒に取り消す(合計がマイナスの請求もあるため、0 で切らない)
+    const reconciledAmount = (await this.repo.sumReconciledAmount(billingHeaderId)) - receipt.amount - receipt.adjustmentAmount;
+    const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
+    const tx = recordWritesForBatch(this.repo);
+    await tx.repo.deletePaymentReceipt(receipt.id);
+    if (receipt.cashReceiptId) {
+      await tx.include(cashReceiptsRepo).revertLinked(receipt.cashReceiptId, opId);
+    }
+    await tx.repo.updateHeader(billingHeaderId, { reconciledAmount, reconciliationStatus, updatedBy: opId, updatedAt: new Date() });
+    await tx.commit();
+    // REQ-030 手順7: 前受請求・前払の支払なら、元の受注・発注の前受済・前払済を付け直す
+    await syncAdvanceFromBilling(c.env.DB, billingHeaderId);
+
+    c.executionCtx.waitUntil(
+      logAuditEvent(c, "CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {
+        receiptId: receipt.id,
+        reconciledAmount,
+        reconciliationStatus,
+      }),
+    );
+    return { success: true, message: "入金消込を取り消しました", reconciledAmount, reconciliationStatus };
   }
 }

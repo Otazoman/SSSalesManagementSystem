@@ -4,9 +4,13 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as auditSchema from "../../../db/audit-schema";
-import { stockShipmentsRouter } from "./index";
+import { stockShipmentsRouter as stockShipmentsRouterBase } from "./index";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
+import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const stockShipmentsRouter = asUserWithScreenPermissions(stockShipmentsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 /**
  * 納品書メール送信(方式A、見積・受注・発注と同じ「選択して送信」パターンへの統一)。

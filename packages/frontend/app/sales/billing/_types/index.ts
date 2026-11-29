@@ -19,6 +19,9 @@ export interface BillingRecord {
   reconciliationStatus: ReconciliationStatus;
   invoicePdfR2Path?: string | null;
   memo?: string | null;
+  // REQ-030 手順6: 請求の種別(ADVANCE=前受請求)と、前受請求の元の受注
+  billingType?: "NORMAL" | "ADVANCE";
+  salesOrderId?: string | null;
 }
 
 // K-4-2: 消込画面で展開表示する売上明細行(sales_invoice_itemsの一部)
@@ -67,13 +70,28 @@ export interface PaymentReceiptRecord {
   memo?: string | null;
   reconciledById: string;
   reconciledAt: string;
-  // REQ-018: 承認の状態(承認済みだけが消込額に入る)
-  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
+  // REQ-018: 承認の状態(承認済みだけが消込額に入る)。REQ-030 手順2: PENDING_DELETION は取消申請中(取消が承認されるまで消込額に入る)
+  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED" | "PENDING_DELETION";
+  // 単体入金の紐づけで作った入金なら、その単体入金の番号(請求の画面からは取り消せない。単体入金の一覧で紐づけを解除する)
+  cashReceiptId?: string | null;
+  // REQ-030 手順4a: 不足を消込に含めた差額(税込)と理由
+  adjustmentAmount?: number;
+  adjustmentReason?: AdjustmentReason | null;
 }
+
+// REQ-030 手順4a・4b: 入金・支払の差額の理由は _shared/reconciliation-adjustment.ts(請求管理・支払管理の両方で使う)
+import type { AdjustmentReason } from "../../../_shared/reconciliation-adjustment";
+export { ADJUSTMENT_REASON_LABELS, type AdjustmentReason } from "../../../_shared/reconciliation-adjustment";
+
+// REQ-030 手順4a・4b: 返金の型は _shared/refunds.ts(請求管理・支払管理の両方で使う)
+import type { RefundRecord } from "../../../_shared/refunds";
+export type { RefundRecord, RefundPayload } from "../../../_shared/refunds";
 
 export interface BillingDetail extends BillingRecord {
   items: BillingItemDetail[];
   paymentReceipts: PaymentReceiptRecord[];
+  // REQ-030 手順4a: この請求(合計がマイナス)への返金
+  refunds?: RefundRecord[];
 }
 
 export interface UnbilledSalesInvoice {

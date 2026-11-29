@@ -94,7 +94,18 @@ export function PurchaseOrderTable({
               className="disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             />
           </td>
-          <td className="px-4 py-3 font-mono text-xs font-bold text-slate-900">{r.id}</td>
+          <td className="px-4 py-3 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
+            {r.id}
+            {r.transactionType === "ADVANCE" && (
+              <span
+                className={`ml-1.5 font-sans text-[11px] font-bold px-1.5 py-0.5 rounded border ${
+                  r.isPaid ? "text-emerald-800 bg-emerald-50 border-emerald-200" : "text-amber-800 bg-amber-50 border-amber-200"
+                }`}
+              >
+                {r.isPaid ? "前払済" : "前払 未払"}
+              </span>
+            )}
+          </td>
           <td className="px-4 py-3 font-semibold text-slate-900">{r.title || "-"}</td>
           <td className="px-4 py-3 text-xs text-slate-600">{partnerName(r.partnerId)}</td>
           <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">{userName(r.purchasePersonEmployeeNumber)}</td>

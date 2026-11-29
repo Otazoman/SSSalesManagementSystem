@@ -19,6 +19,7 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import { assertAdvanceDocumentUnchanged, findAdvancePaymentOfOrder } from "../../platform/documents/advance-settlement";
 import { reflectAnsweredDeliveryDatesToSalesOrders } from "../../routes/purchase/orders/purchase-order-delivery-date.service";
 
 interface PurchaseOrderUpdateSnapshot {
@@ -101,6 +102,22 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
         await repo.findTaxCategoryRates(),
       )
     : header;
+  // REQ-030 手順6: 前払の支払を作った後は、変更の申請でも金額・明細・取引区分を変えられない(承認の時に確かめる)
+  if (c) {
+    const current = await repo.findOrderById(reqParent.targetId);
+    if (current) {
+      assertAdvanceDocumentUnchanged({
+        documentId: (await findAdvancePaymentOfOrder(c.env.DB, reqParent.targetId))?.id ?? null,
+        label: "前払の支払",
+        old: current,
+        next: {
+          totalAmount: totals.totalAmount || 0,
+          taxAmount: totals.taxAmount || 0,
+          transactionType: header.transactionType ?? current.transactionType,
+        },
+      });
+    }
+  }
   const headerData = {
     title: header.title ?? undefined,
     partnerId: header.partnerId ?? undefined,
@@ -127,8 +144,9 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
           ? header.directSalesOrderId || null
           : null,
     paymentTerms: header.paymentTerms ?? null,
-    isPaid: header.isPaid ?? undefined,
-    paidAt: header.paidAt ? new Date(header.paidAt) : undefined,
+    // REQ-030 手順7: 前払済(isPaid / paidAt)は前払の支払の支払消込で自動で付けるため、変更の申請では変えない
+    // REQ-030 手順5: 取引区分(申請内容に無ければ変えない)
+    transactionType: header.transactionType ?? undefined,
     totalAmount: totals.totalAmount || 0,
     taxAmount: totals.taxAmount || 0,
     memo: header.memo ?? null,

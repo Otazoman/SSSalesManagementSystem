@@ -1,12 +1,16 @@
+import { assertPurchaseOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
-import { assertPurchaseOrderPartnerMatches } from "./purchase-recognition-source-partner";
+import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups } from "./purchase-recognition-source-partner";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
 import { buildPurchaseRecognitionItemInsertRow } from "./purchase-recognition-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { parseCsvQuantity } from "../../../platform/quantity/quantity";
+import { BadRequestError } from "../../../platform/http/http-error";
+import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 
 // Item10: sales-invoice-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseRecognitionCsvService {
@@ -92,6 +96,11 @@ export class PurchaseRecognitionCsvService {
   }
 
   async bulkImportCsv(c: Context, file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
+    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
+    if (await isPurchaseRecognitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      throw new BadRequestError("仕入の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const text = await file.text();
 
@@ -140,6 +149,22 @@ export class PurchaseRecognitionCsvService {
     const recognitionSortOrders = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
+    // TSK-016: 取引先と元の伝票の一致の確認で使う明細・伝票は、行ごとではなく最初にまとめて読む
+    const cellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? null : cols[idx].trim() || null);
+    const partnerLookups = await prefetchPurchaseOrderPartnerLookups(
+      this.repo,
+      allLines.slice(1).map((cols) => cellOf(cols, idxOrderId)),
+      allLines.slice(1).map((cols) => cellOf(cols, idxSourceOrderItemId)),
+    );
+    // REQ-030 手順7: 前払の発注で支払が済んでいない発注の仕入(PURCHASE)は取り込めない(参照する発注はまとめて1回で読む)
+    await assertPurchaseOrdersAdvanceSettled(
+      c.env.DB,
+      allLines
+        .slice(1)
+        .filter((cols) => (cellOf(cols, idxDocumentType) ?? "PURCHASE") === "PURCHASE")
+        .map((cols) => cellOf(cols, idxOrderId)),
+      "仕入を登録",
+    );
     const tx = recordWritesForBatch(this.repo);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
@@ -157,7 +182,7 @@ export class PurchaseRecognitionCsvService {
       // BUG-050: 行ごとに、取引先と元の発注の仕入先が一致することを確認する
       // (commit() より前に止めるため、1行でも異なれば1件も取り込まない)
       await assertPurchaseOrderPartnerMatches(
-        this.repo,
+        partnerLookups,
         partnerId,
         getCellVal(idxOrderId),
         [getCellVal(idxSourceOrderItemId)],
@@ -203,7 +228,7 @@ export class PurchaseRecognitionCsvService {
         const currentSortOrder = recognitionSortOrders.get(id) || 0;
         const rawQty = getCellVal(idxQuantity);
         const rawPrice = getCellVal(idxUnitPrice);
-        const qQty = rawQty ? Number(rawQty) : 1;
+        const qQty = parseCsvQuantity(rawQty, 1);
         const qPrice = rawPrice ? Number(rawPrice) : 0;
 
         const rawInputType = getCellVal(idxInputType);

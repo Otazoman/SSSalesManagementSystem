@@ -18,7 +18,7 @@ export function PurchaseOrderSearchForm({
   onClear,
 }: PurchaseOrderSearchFormProps) {
   const inputClass =
-    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
+    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
   const handleChange = (field: string, value: string) => {
     setFilters((prev) => ({ ...prev, [field]: value }));
@@ -31,7 +31,7 @@ export function PurchaseOrderSearchForm({
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             発注番号
           </label>
           <input
@@ -43,7 +43,7 @@ export function PurchaseOrderSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">件名</label>
+          <label className="text-[10px] font-bold text-slate-800">件名</label>
           <input
             type="text"
             className={inputClass}
@@ -53,7 +53,7 @@ export function PurchaseOrderSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">仕入先</label>
+          <label className="text-[10px] font-bold text-slate-800">仕入先</label>
           <select
             className={inputClass}
             value={filters.partnerId || ""}
@@ -68,7 +68,7 @@ export function PurchaseOrderSearchForm({
           </select>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             含まれる品目
           </label>
           <input
@@ -80,7 +80,7 @@ export function PurchaseOrderSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             作成日 (FROM)
           </label>
           <input
@@ -91,7 +91,7 @@ export function PurchaseOrderSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             作成日 (TO)
           </label>
           <input
@@ -102,7 +102,7 @@ export function PurchaseOrderSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             自社担当者
           </label>
           <select
@@ -120,8 +120,24 @@ export function PurchaseOrderSearchForm({
             ))}
           </select>
         </div>
+        <div className="flex flex-col space-y-1">
+          <label htmlFor="advance-status-filter" className="text-[10px] font-bold text-slate-800">
+            前払の取引(REQ-030)
+          </label>
+          <select
+            id="advance-status-filter"
+            className={inputClass}
+            value={filters.advanceStatus || ""}
+            onChange={(e) => handleChange("advanceStatus", e.target.value)}
+          >
+            <option value="">すべて</option>
+            <option value="ADVANCE">前払の取引だけ</option>
+            <option value="UNSETTLED">前払で未払のもの</option>
+            <option value="SETTLED">前払済のもの</option>
+          </select>
+        </div>
         <div className="flex flex-col space-y-1 justify-end">
-          <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 cursor-pointer pb-2">
+          <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-800 cursor-pointer pb-2">
             <input
               type="checkbox"
               checked={filters.hasUnrecognizedPurchase === "true"}

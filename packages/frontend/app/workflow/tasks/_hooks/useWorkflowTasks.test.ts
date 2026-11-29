@@ -190,9 +190,12 @@ describe("useWorkflowTasks", () => {
   });
 
   it("handleBulkAction成功時はselectedLogIds/bulkCommentをリセットする", async () => {
-    mockFetch((url) => {
+    // TSK-016: 1件ずつ送り、件数のメッセージは画面でまとめる(サーバーの応答は1件分)
+    const bulkBodies: unknown[] = [];
+    mockFetch((url, init) => {
       if (url.includes("/api/workflow-tasks/bulk-approve")) {
-        return jsonResponse({ message: "2件を一括承認しました" });
+        bulkBodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ success: true, message: "1 件を承認しました。", completedCount: 1, nextStepCount: 0, nextStepRoles: [] });
       }
       return jsonResponse([
         { logId: "L1", targetName: "A" },
@@ -211,7 +214,11 @@ describe("useWorkflowTasks", () => {
       await result.current.handleBulkAction("bulk-approve");
     });
 
-    expect(result.current.message).toBe("2件を一括承認しました");
+    expect(result.current.message).toBe("2 件を承認しました。");
+    expect(bulkBodies).toEqual([
+      { logIds: ["L1"], userId: expect.anything(), comment: "承認します" },
+      { logIds: ["L2"], userId: expect.anything(), comment: "承認します" },
+    ]);
     expect(result.current.selectedLogIds).toEqual([]);
     expect(result.current.bulkComment).toBe("");
   });

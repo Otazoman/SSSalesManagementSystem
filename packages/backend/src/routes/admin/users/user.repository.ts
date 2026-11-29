@@ -1,10 +1,11 @@
 // src/routes/admin/users/user.repository.ts
 import { D1Database } from "@cloudflare/workers-types";
 import { drizzle } from "drizzle-orm/d1";
-import { eq, count, and, lte, or, isNull, gte, like, sql } from "drizzle-orm";
+import { eq, count, and, lte, or, isNull, gte, like, sql, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 export class UserRepository {
   private db;
@@ -16,6 +17,32 @@ export class UserRepository {
   async countUsers(): Promise<number> {
     const result = await this.db.select({ value: count() }).from(schema.users);
     return result[0]?.value || 0;
+  }
+
+  // BUG-129: 指定したユーザーがシステム管理者(admin ロール)を持つか
+  async hasAdminRole(userId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ userId: schema.userRoles.userId })
+      .from(schema.userRoles)
+      .where(and(eq(schema.userRoles.userId, userId), eq(schema.userRoles.roleId, "admin")))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  // BUG-129: 指定したユーザー以外に、有効なシステム管理者(admin ロール)が何人いるか
+  async countOtherActiveAdmins(userId: string): Promise<number> {
+    const result = await this.db
+      .select({ value: sql<number>`count(distinct ${schema.userRoles.userId})` })
+      .from(schema.userRoles)
+      .innerJoin(schema.users, eq(schema.userRoles.userId, schema.users.id))
+      .where(
+        and(
+          eq(schema.userRoles.roleId, "admin"),
+          eq(schema.users.isActive, true),
+          sql`${schema.userRoles.userId} <> ${userId}`,
+        ),
+      );
+    return Number(result[0]?.value || 0);
   }
 
   async findById(id: string) {
@@ -99,6 +126,32 @@ export class UserRepository {
       );
   }
 
+  // TSK-016: CSV の取込で、社員番号のユーザーをまとめて読む(IN 句は80件ずつ)
+  async findByEmployeeNumbers(employeeNumbers: string[]) {
+    return fetchInChunks(employeeNumbers, (chunk) =>
+      this.db.select().from(schema.users).where(inArray(schema.users.employeeNumber, chunk)),
+    );
+  }
+
+  // TSK-016: CSV の取込で、今有効な部門をまとめて読む(findActiveDepartmentSurrogateId と同じ条件。部門の番号 → 内部ID)
+  async findActiveDepartmentSurrogateIds(deptIds: string[], now: Date): Promise<Map<string, string>> {
+    const rows = await fetchInChunks(deptIds, (chunk) =>
+      this.db
+        .select()
+        .from(schema.departments)
+        .where(
+          and(
+            inArray(schema.departments.id, chunk),
+            lte(schema.departments.validFrom, now),
+            or(isNull(schema.departments.validTo), gte(schema.departments.validTo, now)),
+          ),
+        ),
+    );
+    const result = new Map<string, string>();
+    for (const row of rows) if (!result.has(row.id)) result.set(row.id, row.surrogateId);
+    return result;
+  }
+
   async findActiveDepartmentSurrogateId(
     deptId: string,
     now: Date,
@@ -127,7 +180,8 @@ export class UserRepository {
     }
   }
 
-  async insertUserRelations(userId: string, relations: any[], now: Date) {
+  // TSK-016: activeDeptSurrogateIds(findActiveDepartmentSurrogateIds の結果)を渡すと、部門を DB から読まない
+  async insertUserRelations(userId: string, relations: any[], now: Date, activeDeptSurrogateIds?: Map<string, string>) {
     if (!relations || !Array.isArray(relations) || relations.length === 0)
       return;
 
@@ -138,10 +192,9 @@ export class UserRepository {
 
       // departmentIdが存在する場合のみ検索を実施（undefined対策）
       if (rel.roleId !== "admin" && rel.departmentId) {
-        deptSurrogateId = await this.findActiveDepartmentSurrogateId(
-          rel.departmentId,
-          now,
-        );
+        deptSurrogateId = activeDeptSurrogateIds
+          ? (activeDeptSurrogateIds.get(rel.departmentId) ?? null)
+          : await this.findActiveDepartmentSurrogateId(rel.departmentId, now);
       }
 
       await this.db
@@ -225,8 +278,10 @@ export class UserRepository {
     // 追加要望B: CSVにSlack列がある場合のみ渡す(旧形式CSVでは undefined = 既存の値を変更しない)。
     // REQ-004: OTP の列がある場合は loginOtpEnabled も渡す
     slack?: { slackUserId: string | null; notificationChannel: "email" | "slack"; loginOtpEnabled?: boolean },
+    // TSK-016: 既存のユーザー(まとめて読んだもの。無ければ null)を渡すと、DB から読まない
+    knownUser?: { id: string } | null,
   ): Promise<string> {
-    const existingUser = await this.findByEmployeeNumber(employeeNumber);
+    const existingUser = knownUser !== undefined ? knownUser : await this.findByEmployeeNumber(employeeNumber);
     let uid: string;
 
     if (existingUser) {

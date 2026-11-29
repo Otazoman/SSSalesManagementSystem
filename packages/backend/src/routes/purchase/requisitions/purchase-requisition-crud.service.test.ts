@@ -9,6 +9,7 @@ import type { Env } from "../../../types/env";
 import { purchaseRequisitionsRouter } from "./index";
 import { approvalsRouter } from "../../workflow/approvals";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 /**
  * Item9 Phase3(購買申請の基本形)。quote.service.test.tsと同じ「実D1 + 実Hono Context」方式を踏襲し、
@@ -42,6 +43,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,
@@ -229,6 +232,8 @@ async function seedUserRole(
   departmentSurrogateId: string | null = null,
 ) {
   await db.insert(schema.userRoles).values({ userId, roleId, departmentSurrogateId });
+  // TSK-008: ロールの付いたユーザーは、そのロールの権限で判断されるため、ロールにも購買の画面の権限を付ける
+  await grantScreenPermissionsToRole(roleId, PURCHASE_SCREEN_RESOURCES);
 }
 
 async function seedDepartment(surrogateId: string, id: string, name: string) {

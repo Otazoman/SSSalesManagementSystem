@@ -1,3 +1,4 @@
+import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
@@ -6,7 +7,6 @@ import { CreateShipmentInput, GetShipmentsQuery, createShipmentSchema } from "./
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
-import { StockRepository } from "../stocks/stocks.repository";
 import { StocksService } from "../stocks/stocks.service";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
@@ -22,6 +22,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { getSession } from "../../../platform/auth/get-session";
 import { createDb } from "../../../platform/db/create-db";
+import { loadWarehousesById, loadAvailableStocksByLocation } from "../../../platform/inventory/line-lookups";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import {
@@ -32,6 +33,9 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { recalculateTransfersOfShipment } from "../transfers/transfers.ledger";
+import { roundQuantity } from "../../../platform/quantity/quantity";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -156,6 +160,14 @@ export class ShipmentsService {
   // (ヘッダー項目は先頭明細行の値を使う)。既存のcreateShipment()をそのまま呼ぶことで、
   // ロケーションからの品目自動解決・承認要否判定・在庫反映等のロジックを再利用する
   async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
+    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
+    if (
+      (await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) ||
+      (await isShippingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))
+    ) {
+      throw new BadRequestError("出庫・出荷実績の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -235,7 +247,6 @@ export class ShipmentsService {
     salesOrderId: string | null;
   }> {
     const db = createDb(c.env.DB);
-    const stockRepo = StockRepository.fromDb(db);
     const warehousesRepo = new WarehousesRepository(c.env.DB);
     const salesOrderRepo = new SalesOrderRepository(c.env.DB);
     const salesOrderShipmentService = new SalesOrderShipmentService(salesOrderRepo);
@@ -280,11 +291,18 @@ export class ShipmentsService {
       }
     }
 
+    // TSK-016: ロケーションの在庫と倉庫は、明細ごとではなく全明細の分をまとめて読む(D1 を使う回数を明細の数によらず一定にする)
+    const findAvailableStocks = await loadAvailableStocksByLocation(db, input.items.map((item) => item.locationId));
+    const findWarehouse = await loadWarehousesById(
+      db,
+      input.items.flatMap((item) => findAvailableStocks(item.locationId).map((stock) => stock.warehouseId)),
+    );
+
     const resolvedItems: ResolvedShipmentItem[] = [];
     let warehouseType: string | null = null;
     let salesOrderId: string | null = null;
     for (const item of input.items) {
-      const candidates = await stockRepo.findAvailableStocksAtLocation(item.locationId);
+      const candidates = findAvailableStocks(item.locationId);
       let filtered = candidates.filter((s) => s.itemId === item.itemId);
       if (item.lotNumber) {
         filtered = filtered.filter((s) => s.lotNumber === item.lotNumber);
@@ -308,13 +326,13 @@ export class ShipmentsService {
       }
 
       const stock = filtered[0];
-      if (stock.quantity < item.quantity) {
+      if (roundQuantity(stock.quantity) < roundQuantity(item.quantity)) {
         throw new ConflictError(
           `出庫数量が在庫残数を超えています(ロケーション:${item.locationId} 在庫残数:${stock.quantity})`,
         );
       }
 
-      const warehouse = await warehousesRepo.findById(stock.warehouseId);
+      const warehouse = findWarehouse(stock.warehouseId);
       const stockWarehouseType = warehouse?.warehouseType || "INTERNAL";
       if (warehouseType === null) {
         warehouseType = stockWarehouseType;
@@ -357,6 +375,8 @@ export class ShipmentsService {
       throw new BadRequestError("移動先倉庫が出庫元倉庫と同じです");
     }
 
+    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、出庫を登録できない
+    await assertSalesOrderAdvanceSettled(c.env.DB, salesOrderId, "出庫を登録");
     return {
       resolvedItems,
       warehouseType: warehouseType || "INTERNAL",
@@ -416,7 +436,14 @@ export class ShipmentsService {
     );
     const now = new Date();
 
-    await this.repo.createShipment(
+    const wfEnabled =
+      warehouseType === "EXTERNAL"
+        ? await isShippingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
+        : await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
+    // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).createShipment(
       headerId,
       new Date(input.shippedDate),
       input.memo || null,
@@ -431,10 +458,6 @@ export class ShipmentsService {
     );
 
     const csv = this.buildCsv(headerId, resolvedItems);
-    const wfEnabled =
-      warehouseType === "EXTERNAL"
-        ? await isShippingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
-        : await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.updateHeaderStatus(headerId, "APPROVED");
@@ -469,7 +492,7 @@ export class ShipmentsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx!.db, {
       targetType: "inventory_stock",
       targetId: headerId,
       applicantId: applicantUserId,
@@ -477,12 +500,11 @@ export class ShipmentsService {
       amount: 0,
       comment: `出庫[${headerId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
+      flowTarget: INVENTORY_FLOW_TARGETS.SHIPMENT,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.deleteShipment(headerId);
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -565,7 +587,9 @@ export class ShipmentsService {
       };
     }
 
-    await this.repo.replaceShipmentItems(
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.replaceShipmentItems(
       headerId,
       new Date(input.shippedDate),
       input.memo || null,
@@ -582,7 +606,7 @@ export class ShipmentsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "inventory_stock",
       targetId: headerId,
       applicantId: applicantUserId,
@@ -592,9 +616,8 @@ export class ShipmentsService {
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
     }, c);
 
-    if (!wfResult.success) {
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

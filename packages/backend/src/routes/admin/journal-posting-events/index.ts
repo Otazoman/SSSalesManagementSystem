@@ -3,8 +3,12 @@ import { Env } from "../../../types/env";
 import { JournalPostingEventsService } from "./journal-posting-events.service";
 import { respondError } from "../../../platform/http/error-handler";
 import { describeListRoute, describeApiRoute } from "../../../platform/openapi/describe-route";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const journalPostingEventsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(accounting_journal)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("accounting_journal");
 
 journalPostingEventsRouter.onError((err, c) => respondError(c, err));
 
@@ -36,6 +40,7 @@ journalPostingEventsRouter.get(
 journalPostingEventsRouter.post(
   "/:id/retry",
   describeApiRoute({
+    permission: permission.update,
     summary: "仕訳の再転記(人による明示的な再試行)",
     tags: ["journal-posting-events"],
     responses: {

@@ -5,9 +5,9 @@ import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/setti
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 /**
  * REQ-026: 支払の作成の承認(請求の REQ-017 と同じ形)。会社設定 is_payment_approval_enabled が ON の時は、支払を作成 → 承認申請 →
@@ -56,10 +56,12 @@ export async function submitPaymentForApproval(
   if (!applicantUserId) throw new BadRequestError("認証情報が確認できません");
 
   const employeeNumber = await repo.getFallbackOperatorId(c);
-  await repo.updateHeader(id, { status: "PENDING_APPROVAL", updatedBy: employeeNumber, updatedAt: new Date() });
+  // TSK-017: 申請中への変更と承認の申請の書き込みは1回の batch で行う(申請を作れない・途中で失敗した時に、申請中のまま残らないように)
+  const workflowTx = recordWritesForBatch(repo);
+  await workflowTx.repo.updateHeader(id, { status: "PENDING_APPROVAL", updatedBy: employeeNumber, updatedAt: new Date() });
 
   const wfResult = await WorkflowEngine.startWorkflow(
-    createDb(c.env.DB),
+    workflowTx.db,
     {
       targetType: PAYMENT_TARGET_TYPE,
       targetId: id,
@@ -71,10 +73,8 @@ export async function submitPaymentForApproval(
     },
     c,
   );
-  if (!wfResult.success) {
-    await repo.updateHeader(id, { status: "DRAFT", updatedBy: employeeNumber, updatedAt: new Date() });
-    throw new BadRequestError(wfResult.message);
-  }
+  if (!wfResult.success) throw new BadRequestError(wfResult.message);
+  await workflowTx.commit();
 
   await notifyApprovalRequestSubmitted({
     c,

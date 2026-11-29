@@ -1,12 +1,16 @@
+import { assertSalesOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
-import { assertSalesOrderPartnerMatches } from "./sales-invoice-source-partner";
+import { assertSalesOrderPartnerMatches, prefetchSalesOrderPartnerLookups } from "./sales-invoice-source-partner";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import { buildSalesInvoiceItemInsertRow } from "./sales-invoice-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { parseCsvQuantity } from "../../../platform/quantity/quantity";
+import { BadRequestError } from "../../../platform/http/http-error";
+import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 
 // Item8: quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class SalesInvoiceCsvService {
@@ -92,6 +96,11 @@ export class SalesInvoiceCsvService {
   }
 
   async bulkImportCsv(c: Context, file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
+    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
+    if (await isSalesInvoiceWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      throw new BadRequestError("売上の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const text = await file.text();
 
@@ -140,6 +149,22 @@ export class SalesInvoiceCsvService {
     const invoiceSortOrders = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
+    // TSK-016: 取引先と元の伝票の一致の確認で使う明細・伝票は、行ごとではなく最初にまとめて読む
+    const cellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? null : cols[idx].trim() || null);
+    const partnerLookups = await prefetchSalesOrderPartnerLookups(
+      this.repo,
+      allLines.slice(1).map((cols) => cellOf(cols, idxSalesOrderId)),
+      allLines.slice(1).map((cols) => cellOf(cols, idxSourceOrderItemId)),
+    );
+    // REQ-030 手順7: 前受の受注で入金が済んでいない受注の売上(SALE)は取り込めない(参照する受注はまとめて1回で読む)
+    await assertSalesOrdersAdvanceSettled(
+      c.env.DB,
+      allLines
+        .slice(1)
+        .filter((cols) => (cellOf(cols, idxDocumentType) ?? "SALE") === "SALE")
+        .map((cols) => cellOf(cols, idxSalesOrderId)),
+      "売上を登録",
+    );
     const tx = recordWritesForBatch(this.repo);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
@@ -157,7 +182,7 @@ export class SalesInvoiceCsvService {
       // BUG-050: 行ごとに、取引先と元の受注の得意先が一致することを確認する
       // (commit() より前に止めるため、1行でも異なれば1件も取り込まない)
       await assertSalesOrderPartnerMatches(
-        this.repo,
+        partnerLookups,
         partnerId,
         getCellVal(idxSalesOrderId),
         [getCellVal(idxSourceOrderItemId)],
@@ -203,7 +228,7 @@ export class SalesInvoiceCsvService {
         const currentSortOrder = invoiceSortOrders.get(id) || 0;
         const rawQty = getCellVal(idxQuantity);
         const rawPrice = getCellVal(idxUnitPrice);
-        const qQty = rawQty ? Number(rawQty) : 1;
+        const qQty = parseCsvQuantity(rawQty, 1);
         const qPrice = rawPrice ? Number(rawPrice) : 0;
 
         const rawInputType = getCellVal(idxInputType);

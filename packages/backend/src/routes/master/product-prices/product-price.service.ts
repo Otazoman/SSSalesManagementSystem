@@ -14,6 +14,8 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineProductPriceInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
+import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "master_prices";
 
@@ -277,13 +279,34 @@ export class ProductPriceService {
   }
 
   async bulkRegisterCsv(c: Context<{ Bindings: Env }>, file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
+    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
+    if ((await determineProductPriceInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+      throw new BadRequestError("品目単価の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
 
     const text = await file.text();
     const allRows = parseCsv(text);
+    // TSK-015: 書き込みの前に数量の列(5列目)を全行確かめる
+    assertCsvQuantityColumn(allRows, 4);
 
-    const itemStatusCache = new Map<string, string>();
+    // TSK-016: 品目と既存の単価は、行ごとではなく最初にまとめて読む。書き込みは記録だけして、最後に1回の batch で書き込む
+    // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const csvItemIds = allRows.slice(1).map((cols) => cols[1]).filter((id): id is string => !!id);
+    const itemStatusCache = new Map<string, string>(
+      (await this.repo.findItemsByIds(csvItemIds)).map((item) => [item.id, item.status || "NOT_FOUND"]),
+    );
+    // 同じ品目・種類・最小数量・取引先の単価(findMatchingPrice と同じ条件)。CSV の前の行で登録した単価も入れ、後の行では更新にする
+    const priceKey = (itemId: string, priceType: string, minQuantity: number, partnerId: string | null) =>
+      JSON.stringify([itemId, priceType, minQuantity, partnerId]);
+    const priceIdByKey = new Map<string, string>();
+    for (const price of await this.repo.findPricesByItemIds(csvItemIds)) {
+      const key = priceKey(price.itemId, price.priceType, price.minQuantity, price.partnerId ?? null);
+      if (!priceIdByKey.has(key)) priceIdByKey.set(key, price.id);
+    }
+    const tx = recordWritesForBatch(this.repo);
     let count = 0;
     let skipCount = 0;
 
@@ -301,11 +324,7 @@ export class ProductPriceService {
 
       if (!itemId || !priceType) continue;
 
-      if (!itemStatusCache.has(itemId)) {
-        const itemRecord = await this.repo.findItemById(itemId);
-        itemStatusCache.set(itemId, itemRecord?.status || "NOT_FOUND");
-      }
-      if (itemStatusCache.get(itemId) !== "active") {
+      if ((itemStatusCache.get(itemId) ?? "NOT_FOUND") !== "active") {
         skipCount++;
         continue;
       }
@@ -320,15 +339,11 @@ export class ProductPriceService {
       const rowStatus: ItemPriceStatus =
         targetPartner === null ? "active" : parsedStatus;
 
-      const checkEx = await this.repo.findMatchingPrice(
-        itemId,
-        priceType,
-        targetQty,
-        targetPartner, // customerId -> partnerId
-      );
+      const matchKey = priceKey(itemId, priceType, targetQty, targetPartner);
+      const existingPriceId = priceIdByKey.get(matchKey);
 
-      if (checkEx) {
-        await this.repo.updatePrice(checkEx.id, {
+      if (existingPriceId) {
+        await tx.repo.updatePrice(existingPriceId, {
           unitPrice: Number(unitPrice || 0),
           unitCode: unitCode || "PCS",
           status: rowStatus,
@@ -340,7 +355,8 @@ export class ProductPriceService {
           id ||
           `PRC-PARTNER-${itemId}-${partnerId || "STD"}-${priceType}-${targetQty}-${Date.now()}`;
 
-        await this.repo.insertPrice({
+        priceIdByKey.set(matchKey, finalId);
+        await tx.repo.insertPrice({
           id: finalId,
           itemId,
           priceType: priceType as "SALES" | "PURCHASE",
@@ -358,6 +374,7 @@ export class ProductPriceService {
       }
       count++;
     }
+    await tx.commit();
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "BULK_IMPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {

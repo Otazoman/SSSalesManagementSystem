@@ -74,3 +74,41 @@ describe("PurchaseRequisitionPickerModal: 受注明細とのつながりを発�
     });
   });
 });
+
+// REQ-030 手順5: 前払申請(PREPAYMENT)の購買申請から作る発注は、取引区分を前払にする
+describe("PurchaseRequisitionPickerModal: 取引区分", () => {
+  async function pick(requestType: string) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = url.toString();
+        if (u.includes("/api/purchase-requisitions/PR-1")) {
+          return jsonResponse({
+            id: "PR-1",
+            isDirectShipment: false,
+            directSalesOrderId: null,
+            items: [{ id: "PRI-1", itemId: "ITEM-1", itemName: "品目", inputType: "MASTER", quantity: 1, estimatedUnitPrice: 1000, unitCode: "PCS", taxCategoryCode: "TAX_10" }],
+          });
+        }
+        if (u.includes("/api/purchase-requisitions")) {
+          return jsonResponse([{ id: "PR-1", title: "申請", partnerId: "SUP-1", totalAmount: 5000, projectId: null, requestType }]);
+        }
+        return jsonResponse([]);
+      }),
+    );
+    const onPrefill = vi.fn();
+    render(<PurchaseRequisitionPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    fireEvent.click(await screen.findByText("PR-1"));
+    fireEvent.click(await screen.findByText(/発注フォームへ内容をコピー/));
+    await waitFor(() => expect(onPrefill).toHaveBeenCalledTimes(1));
+    return onPrefill.mock.calls[0][0];
+  }
+
+  it("前払申請から作る時は取引区分を前払(ADVANCE)にする", async () => {
+    expect((await pick("PREPAYMENT")).transactionType).toBe("ADVANCE");
+  });
+
+  it("前払申請以外から作る時は取引区分を通常にする", async () => {
+    expect((await pick("CONSUMABLE")).transactionType).toBe("NORMAL");
+  });
+});

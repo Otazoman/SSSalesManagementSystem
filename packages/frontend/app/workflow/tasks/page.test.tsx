@@ -102,7 +102,7 @@ describe("WorkflowTasksPage", () => {
   it("チェックボックス選択後、一括承認を実行するとmy-pendingを再取得する", async () => {
     const fetchSpy = mockFetch((url) => {
       if (url.includes("/api/workflow-tasks/bulk-approve")) {
-        return jsonResponse({ message: "1件を一括承認しました" });
+        return jsonResponse({ success: true, message: "1 件を承認しました。", completedCount: 1, nextStepCount: 0, nextStepRoles: [] });
       }
       return jsonResponse([{ logId: "L1", targetName: "個", createdAt: "2026-01-01" }]);
     });
@@ -116,7 +116,7 @@ describe("WorkflowTasksPage", () => {
     await userEvent.click(rowCheckbox);
     await userEvent.click(screen.getByRole("button", { name: "🚀 一括承認する" }));
 
-    await waitFor(() => expect(screen.getByText("1件を一括承認しました")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("1 件を承認しました。")).toBeInTheDocument());
     expect(
       fetchSpy.mock.calls.filter((c) => c[0].toString().includes("/api/workflow-tasks/my-pending"))
         .length,

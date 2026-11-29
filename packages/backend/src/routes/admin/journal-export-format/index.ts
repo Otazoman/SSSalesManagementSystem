@@ -5,8 +5,12 @@ import { JournalExportFormatService } from "./journal-export-format.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
 import { JournalExportFormatSchema } from "./journal-export-format.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const journalExportFormatRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(accounting_journal_export_format)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("accounting_journal_export_format");
 
 journalExportFormatRouter.onError((err, c) => respondError(c, err));
 
@@ -28,6 +32,7 @@ journalExportFormatRouter.get(
 journalExportFormatRouter.put(
   "/",
   describeApiRoute({
+    permission: permission.update,
     summary: "仕訳CSV出力フォーマット設定の保存",
     tags: ["journal-export-format"],
     json: JournalExportFormatSchema,

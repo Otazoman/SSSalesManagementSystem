@@ -45,6 +45,8 @@ export const verifyLoginOtpSchema = v.object({
     v.regex(/^\d{4,8}$/, "確認コードは4〜8桁の数字で入力してください"),
   ),
 });
+// REQ-031: プロフィールでログイン時の OTP を有効にする時の、確認コードの確認(形はログインの確認と同じ)
+export const verifyProfileLoginOtpSchema = verifyLoginOtpSchema;
 export const resendLoginOtpSchema = v.object({
   challengeId: v.pipe(v.string(), v.nonEmpty("もう一度ログインしてください"), v.maxLength(64)),
 });
@@ -56,3 +58,4 @@ export type UpdateNotificationSettingsInput = v.InferOutput<
 >;
 export type VerifyLoginOtpInput = v.InferOutput<typeof verifyLoginOtpSchema>;
 export type ResendLoginOtpInput = v.InferOutput<typeof resendLoginOtpSchema>;
+export type VerifyProfileLoginOtpInput = v.InferOutput<typeof verifyProfileLoginOtpSchema>;

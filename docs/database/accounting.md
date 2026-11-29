@@ -42,6 +42,7 @@ erDiagram
     text line_kind PK
     text debit_account_code FK
     text credit_account_code FK
+    text tax_category_code FK
   }
   journal_posting_rules {
     text event_type PK
@@ -56,11 +57,15 @@ erDiagram
   accounts {
     text _other_domain
   }
+  tax_categories {
+    text _other_domain
+  }
   accounts ||--o{ journal_entries : "debit_account_code"
   accounts ||--o{ journal_entries : "credit_account_code"
   journal_batches ||--o{ journal_lines : "batch_id"
   accounts |o--o{ journal_posting_patterns : "debit_account_code"
   accounts |o--o{ journal_posting_patterns : "credit_account_code"
+  tax_categories |o--o{ journal_posting_patterns : "tax_category_code"
   accounts |o--o{ journal_posting_rules : "variable_account_fallback_code"
   accounts |o--o{ journal_posting_rules : "prepaid_account_code"
   accounts |o--o{ journal_posting_rules : "advance_received_account_code"
@@ -191,6 +196,7 @@ erDiagram
 | `debit_account_code` | 文字列 |  |  | [accounts](master.md#accounts).code | 借方の勘定科目 |
 | `credit_from_item` | 真偽値 | ○ | `false` |  | true の場合は品目マスタ(明細)の科目を使い、無い場合に creditAccountCode を使う |
 | `credit_account_code` | 文字列 |  |  | [accounts](master.md#accounts).code | 貸方の勘定科目 |
+| `tax_category_code` | 文字列 |  |  | [tax_categories](master.md#tax_categories).code | 消費税区分 |
 | `updated_by` | 文字列 |  |  |  | 更新者(従業員番号) |
 | `updated_at` | 日時 |  |  |  | 更新日時 |
 

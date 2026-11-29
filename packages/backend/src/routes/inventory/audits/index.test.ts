@@ -3,7 +3,11 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { stockAuditsRouter } from "./index";
+import { stockAuditsRouter as stockAuditsRouterBase } from "./index";
+import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ
+const stockAuditsRouter = asUserWithScreenPermissions(stockAuditsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 /**
  * Item6 Phase6-3: 棚卸確定API。承認機能OFF(COMPANY_SETTINGS未設定時のデフォルト)時の

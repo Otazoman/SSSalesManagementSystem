@@ -7,6 +7,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import { purchaseOrdersRouter } from "./index";
 import * as journalSchema from "../../../db/journal-schema";
 import { listUnpostedJournalSources, postJournalFromSource } from "../../../platform/journal/journal-sources";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々1189行あったpurchase-order.service.test.tsから、前払(isPaid)の仕訳(V-4: 自動転記は
 // 廃止し、伝票を選んで仕訳を作成する)の部分を分割したもの。ロジック変更なし。ヘルパー関数は
@@ -19,6 +20,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,
@@ -195,15 +198,9 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       items: [],
     });
 
-    const res = await callUpdateOrder("PO-PREPAY-1", "buyer-1", {
-      partnerId: "SUPP-1",
-      orderDate: now.toISOString(),
-      totalAmount: 55000,
-      items: [],
-      isPaid: true,
-      paidAt: now.toISOString(),
-    });
-    expect(res.status).toBe(200);
+    // REQ-030 手順7: 前払済の印は画面・API からは付けられない(前払の支払の支払消込で付く)。
+    // ここでは前払の支払を使わずに印が付いた発注(以前のデータ)として、DB に直接付ける
+    await db.update(schema.orders).set({ transactionType: "ADVANCE", isPaid: true, paidAt: now }).where(eq(schema.orders.id, "PO-PREPAY-1"));
 
     // 保存しただけでは仕訳にならない
     expect(await db.select().from(schema.journalPostingEvents)).toHaveLength(0);
@@ -253,6 +250,7 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 20000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
     });
 
@@ -262,6 +260,7 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 20000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
     });
 
@@ -295,6 +294,7 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 20000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
     });
     expect(res.status).toBe(200);
@@ -320,10 +320,12 @@ describe("前払(isPaid)の仕訳(V-4: 自動転記はせず、伝票を選ん�
       orderDate: now.toISOString(),
       totalAmount: 20000,
       items: [],
+      transactionType: "ADVANCE",
       isPaid: true,
     });
     expect(res.status).toBe(200);
-    expect((await findOrder("PO-PREPAY-4"))?.isPaid).toBe(true);
+    // REQ-030 手順7: 画面・API から送った前払の印は使わない(前払の支払の支払消込で付く)
+    expect((await findOrder("PO-PREPAY-4"))?.isPaid).toBe(false);
 
     const events = await db.select().from(schema.journalPostingEvents);
     expect(events).toHaveLength(0);

@@ -63,7 +63,24 @@ describe("PaymentDetailModal(編集キャンセル時の確認)", () => {
 });
 
 describe("PaymentDetailModal: BUG-051 支払額を超える支払", () => {
-  it("未消込額を超える金額では理由を表示し、支払を記録できない", () => {
+  // REQ-030 手順4b: 支払消込の承認が有効な時だけ、未消込額を超える支払を記録できない(無効なら超えた分を仮払金(単体支払)にする)
+  it("支払消込の承認が有効な時は、未消込額を超える金額では理由を表示し、支払を記録できない", () => {
+    render(
+      <PaymentDetailModal
+        detail={{ ...DETAIL, reconciledAmount: 1000 }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        disbursementApprovalEnabled
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "10001" } });
+
+    expect(screen.getByText(/未消込額\(¥10,000\)を超える金額は記録できません/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "支払を記録する" })).toBeDisabled();
+  });
+
+  it("REQ-030 手順4b: 支払消込の承認が無効な時は、未消込額を超えた分を仮払金(単体支払)にすると表示し、記録できる", () => {
     render(
       <PaymentDetailModal
         detail={{ ...DETAIL, reconciledAmount: 1000 }}
@@ -74,8 +91,8 @@ describe("PaymentDetailModal: BUG-051 支払額を超える支払", () => {
 
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "10001" } });
 
-    expect(screen.getByText(/未消込額\(¥10,000\)を超える金額は記録できません/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "支払を記録する" })).toBeDisabled();
+    expect(screen.getByText(/超えた分は、仮払金\(単体支払\)として登録します/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "支払を記録する" })).toBeEnabled();
   });
 
   it("未消込額ちょうどなら記録できる", () => {
@@ -175,6 +192,7 @@ describe("PaymentDetailModal: REQ-018 支払の消込の承認", () => {
         }}
         onClose={vi.fn()}
         onRecordDisbursement={vi.fn(async () => true)}
+        disbursementApprovalEnabled
       />,
     );
     expect(screen.getByText("承認待ち ¥6,000")).toBeInTheDocument();
@@ -217,5 +235,93 @@ describe("PaymentDetailModal(支払の承認)", () => {
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1000" } });
     expect(screen.getByRole("button", { name: "支払を記録する" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /承認を申請する/ })).not.toBeInTheDocument();
+  });
+});
+
+// TSK-020: 支払消込の記録の欄は、支払の登録の権限がある時だけ出す(サーバーも 403 で止める)
+describe("PaymentDetailModal: 画面の権限", () => {
+  it("登録の権限が無い時は、支払消込を記録する欄を出さない", () => {
+    render(
+      <PaymentDetailModal
+        detail={DETAIL}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        canRecordDisbursement={false}
+      />,
+    );
+    expect(screen.queryByText(/支払消込を記録する/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "支払を記録する" })).not.toBeInTheDocument();
+  });
+});
+
+// REQ-030 手順2: 支払消込の取消・支払の削除(削除の権限がある時だけ処理を渡す)
+describe("PaymentDetailModal: 支払消込の取消・支払の削除", () => {
+  const disbursement = {
+    id: "PD-1", paymentHeaderId: "PAY-1", paidDate: "2026-09-10T00:00:00.000Z", amount: 1000, method: "BANK_TRANSFER" as const,
+    reconciledById: "EMP001", reconciledAt: "2026-09-10T00:00:00.000Z", approvalStatus: "APPROVED" as const,
+  };
+
+  it("承認済みの支払消込に取消を出し、押すと支払と支払消込の番号で取り消す。支払消込がある支払は削除を出さない", () => {
+    const onCancel = vi.fn(async () => true);
+    render(
+      <PaymentDetailModal
+        detail={{ ...DETAIL, disbursements: [disbursement] }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onCancelDisbursement={onCancel}
+        onDeletePayment={vi.fn(async () => true)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(onCancel).toHaveBeenCalledWith("PAY-1", "PD-1");
+    expect(screen.queryByRole("button", { name: /この支払を削除する/ })).not.toBeInTheDocument();
+  });
+
+  it("下書きで支払消込が無い支払は削除でき、下書きでない支払は削除を出さない", () => {
+    const onDelete = vi.fn(async () => true);
+    const { unmount } = render(
+      <PaymentDetailModal detail={DETAIL} onClose={vi.fn()} onRecordDisbursement={vi.fn(async () => true)} onDeletePayment={onDelete} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /この支払を削除する/ }));
+    expect(onDelete).toHaveBeenCalledWith("PAY-1");
+    unmount();
+
+    render(
+      <PaymentDetailModal
+        detail={{ ...DETAIL, status: "APPROVED" }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onDeletePayment={onDelete}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /この支払を削除する/ })).not.toBeInTheDocument();
+  });
+});
+
+// REQ-030 手順4b: 支払の不足を差額として消込に含める・合計がマイナスの支払の返金
+describe("PaymentDetailModal: 支払の差額・返金", () => {
+  it("未消込額より少ない支払は、差額を理由つきで消込に含めて記録できる", async () => {
+    const onRecord = vi.fn(async () => true);
+    render(<PaymentDetailModal detail={{ ...DETAIL, status: "APPROVED" }} onClose={vi.fn()} onRecordDisbursement={onRecord} />);
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "10340" } });
+    fireEvent.click(screen.getByLabelText(/不足の ¥660 を差額として消込に含め/));
+    fireEvent.change(screen.getByLabelText("差額の理由"), { target: { value: "FEE" } });
+    fireEvent.click(screen.getByRole("button", { name: "支払を記録する" }));
+    await flush();
+    expect(onRecord).toHaveBeenCalledWith("PAY-1", expect.objectContaining({ amount: 10340, adjustment: { reason: "FEE", amount: 660 } }));
+  });
+
+  it("合計がマイナスの支払は、0円で完了にせず、返金を登録できる", () => {
+    render(
+      <PaymentDetailModal
+        detail={{ ...DETAIL, totalAmount: -1000, reconciledAmount: 0, refunds: [] }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onRegisterRefund={vi.fn(async () => true)}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /0円で消込を完了する/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返金を登録" }));
+    expect(screen.getByLabelText("返金額")).toHaveValue(1000);
   });
 });

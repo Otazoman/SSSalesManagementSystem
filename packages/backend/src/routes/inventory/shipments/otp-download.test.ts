@@ -10,6 +10,7 @@ import * as schema from "../../../db/schema";
 import * as otpSchema from "../../../db/otp-schema";
 import { stockShipmentsRouter } from "./index";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
+import { latestDownloadOtpCodeFromMail } from "../../../../test/support/otp-mail";
 
 /**
  * Item7残課題7: 納品書PDF/納品予定データCSVのOTPダウンロード。
@@ -221,15 +222,9 @@ async function postJson(path: string, body?: unknown) {
   );
 }
 
+// BUG-122: コードは DB にハッシュで保存するため、送ったメールの本文から読む
 async function getLatestOtpCode(documentId: string): Promise<string> {
-  const dbOtp = drizzle(env.DB_OTP, { schema: otpSchema });
-  const rows = await dbOtp
-    .select()
-    .from(otpSchema.otpChallenges)
-    .where(eq(otpSchema.otpChallenges.documentId, documentId));
-  const latest = rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-  if (!latest) throw new Error("OTP challenge not found");
-  return latest.otpCode;
+  return latestDownloadOtpCodeFromMail({ documentId: documentId });
 }
 
 describe("Item7残課題7: 納品書OTPダウンロード", () => {

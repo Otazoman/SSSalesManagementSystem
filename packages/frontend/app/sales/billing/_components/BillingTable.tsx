@@ -205,6 +205,11 @@ export function BillingTable({
                     )}
                     <td className="px-4 py-3 font-mono font-bold text-indigo-600 whitespace-nowrap">
                       {b.id}
+                      {b.billingType === "ADVANCE" && (
+                        <span className="ml-1.5 font-sans text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                          前受請求
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">

@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
 import { PurchaseOrderItemsTable } from "./PurchaseOrderItemsTable";
@@ -23,6 +26,8 @@ import {
   DeliveryDateReflection,
 } from "../_types";
 import { selectablePartners } from "../../../_shared/partner-options";
+import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
+import { useHasPermission } from "../../../hooks/use-page-permission";
 
 interface PurchaseOrderFormProps {
   editingId: string | null;
@@ -85,9 +90,16 @@ interface PurchaseOrderFormProps {
   paymentTerms: string;
   setPaymentTerms: (v: string) => void;
   isPaid: boolean;
-  setIsPaid: (v: boolean) => void;
+  // REQ-030 手順7: 前払済は前払の支払の支払消込で自動で付くため、画面では変えない(渡されても使わない)
+  setIsPaid?: (v: boolean) => void;
   paidAt: string;
-  setPaidAt: (v: string) => void;
+  setPaidAt?: (v: string) => void;
+  transactionType: "NORMAL" | "ADVANCE";
+  setTransactionType: (v: "NORMAL" | "ADVANCE") => void;
+  // REQ-030 手順6: 保存済みの取引区分と前払の支払
+  savedTransactionType?: "NORMAL" | "ADVANCE" | null;
+  advancePayment?: AdvanceDocumentSummary | null;
+  setAdvancePayment?: (v: AdvanceDocumentSummary | null) => void;
   userMaster: UserOption[];
   units: UnitLookup[];
   taxCategories: TaxCategoryLookup[];
@@ -118,6 +130,10 @@ interface PurchaseOrderFormProps {
   isPurchaseOrderWfEnabled: boolean;
   isApprovedEdit: boolean;
   isLocked: boolean;
+  // TSK-020: 画面の権限が無い時は参照だけの表示にする(編集中は更新、新規は登録の権限。サーバーも 403 で止める)
+  isReadOnly?: boolean;
+  // TSK-020: メール送信・直送完了は更新の権限で確かめる(サーバーと同じ)
+  canUpdate?: boolean;
   isSubmitting: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onSubmitForApproval: () => void;
@@ -186,9 +202,12 @@ export function PurchaseOrderForm({
   paymentTerms,
   setPaymentTerms,
   isPaid,
-  setIsPaid,
   paidAt,
-  setPaidAt,
+  transactionType,
+  setTransactionType,
+  savedTransactionType = null,
+  advancePayment = null,
+  setAdvancePayment,
   userMaster,
   units,
   taxCategories,
@@ -211,7 +230,9 @@ export function PurchaseOrderForm({
   projects,
   isPurchaseOrderWfEnabled,
   isApprovedEdit,
-  isLocked,
+  isLocked: isLockedByApproval,
+  isReadOnly = false,
+  canUpdate = true,
   isSubmitting,
   onSubmit,
   onSubmitForApproval,
@@ -222,6 +243,30 @@ export function PurchaseOrderForm({
   onOpenMailModal,
   onCancel,
 }: PurchaseOrderFormProps) {
+  // 承認処理中のロックと、権限が無い時の参照だけの表示を、入力欄・ボタンでは同じに扱う
+  const isLocked = isLockedByApproval || isReadOnly;
+
+  // REQ-030 手順6: 前払の支払を作る(支払管理の登録の権限)
+  const canCreatePayment = useHasPermission("purchase_payment", "create");
+  const [isCreatingAdvancePayment, setIsCreatingAdvancePayment] = useState(false);
+  const [advancePaymentMessage, setAdvancePaymentMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const handleCreateAdvancePayment = async () => {
+    if (!editingId) return;
+    setIsCreatingAdvancePayment(true);
+    setAdvancePaymentMessage(null);
+    try {
+      const res = await apiFetch<{ id: string; message: string }>(`/api/purchase-orders/${editingId}/advance-payment`, {
+        method: "POST",
+        defaultErrorMessage: "前払の支払の作成に失敗しました",
+      });
+      setAdvancePayment?.({ id: res.id, status: "DRAFT", totalAmount: calcTotal(), reconciledAmount: 0, reconciliationStatus: "UNRECONCILED" });
+      setAdvancePaymentMessage({ type: "success", text: `${res.message}。支払管理で支払を記録してください` });
+    } catch (err) {
+      setAdvancePaymentMessage({ type: "error", text: err instanceof Error ? err.message : "前払の支払の作成に失敗しました" });
+    } finally {
+      setIsCreatingAdvancePayment(false);
+    }
+  };
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
@@ -232,6 +277,7 @@ export function PurchaseOrderForm({
           onGeneratePdf={onGeneratePdf}
           onOpenMailModal={onOpenMailModal}
           approvalEnabled={isPurchaseOrderWfEnabled}
+          canSendMail={canUpdate}
         />
 
         {/* 進捗確認(閲覧専用)に表示される完了/進行中の手動設定。この画面の更新権限がある場合のみ変更できる */}
@@ -247,9 +293,15 @@ export function PurchaseOrderForm({
           </div>
         )}
 
-        {isLocked && (
+        {isLockedByApproval && (
           <div className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             承認処理中のため、この発注は編集できません。承認完了後に再度お試しください。
+          </div>
+        )}
+
+        {isReadOnly && !isLockedByApproval && (
+          <div className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+            {editingId ? "発注を変更する権限が無いため、参照だけの表示です。" : "発注を登録する権限がありません。"}
           </div>
         )}
 
@@ -509,31 +561,28 @@ export function PurchaseOrderForm({
           </div>
         </details>
 
-        <div className="flex items-center gap-2 bg-amber-50/60 border border-amber-200 rounded-lg px-3 py-2">
-          <input
-            id="po-is-paid"
-            type="checkbox"
-            checked={isPaid}
-            onChange={(e) => setIsPaid(e.target.checked)}
-            disabled={isLocked}
-            className="cursor-pointer"
-          />
-          <label
-            htmlFor="po-is-paid"
-            className="text-xs font-bold text-slate-700 cursor-pointer"
-          >
-            前払: 支払完了済み
-          </label>
-          {isPaid && (
-            <input
-              type="date"
-              className={`${formFieldInputClass} w-40`}
-              value={paidAt}
-              onChange={(e) => setPaidAt(e.target.value)}
-              disabled={isLocked}
-            />
-          )}
-        </div>
+        <AdvanceTransactionField
+          idPrefix="po"
+          advanceLabel="前払"
+          documentLabel="前払の支払"
+          settlementLabel="払"
+          transactionType={transactionType}
+          onTransactionTypeChange={setTransactionType}
+          settled={isPaid}
+          settledAt={paidAt}
+          advanceDocument={advancePayment}
+          // 保存済みの前払の発注だけ、前払の支払を作れる(支払管理の登録の権限。サーバーでも確かめる)
+          onCreateDocument={editingId && savedTransactionType === "ADVANCE" ? handleCreateAdvancePayment : undefined}
+          canCreateDocument={canCreatePayment}
+          isCreatingDocument={isCreatingAdvancePayment}
+          documentHref="/purchase/payment"
+          disabled={isLocked}
+        />
+        {advancePaymentMessage && (
+          <p className={`text-xs font-bold ${advancePaymentMessage.type === "error" ? "text-red-700" : "text-emerald-800"}`}>
+            {advancePaymentMessage.text}
+          </p>
+        )}
 
         <FormField label="社内備考・メモ">
           <textarea
@@ -593,6 +642,7 @@ export function PurchaseOrderForm({
         {editingId && editingStatus === "APPROVED" && (
           <PurchaseOrderReceiptProgress
             orderId={editingId}
+            canCompleteDirectShipment={canUpdate}
             directSalesOrderId={isDirectShipment ? directSalesOrderId : null}
             directLinkedOrderItemIds={items
               .filter((item) => item.id && item.salesOrderItemId)
@@ -644,7 +694,19 @@ export function PurchaseOrderForm({
             <button
               type="button"
               onClick={onCancel}
-              className="px-4 py-2.5 border border-slate-300 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50"
+              className="px-4 py-2.5 border border-slate-300 bg-white text-slate-800 text-xs font-bold rounded-lg hover:bg-slate-50"
+            >
+              ↩ 一覧画面へ戻る
+            </button>
+          </div>
+        )}
+
+        {isReadOnly && !isLockedByApproval && (
+          <div className="flex pt-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-4 py-2.5 border border-slate-300 bg-white text-slate-800 text-xs font-bold rounded-lg hover:bg-slate-50"
             >
               ↩ 一覧画面へ戻る
             </button>

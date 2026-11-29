@@ -17,8 +17,12 @@ import {
   createContactSchema,
   updateContactSchema,
 } from "./partner-contacts.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const partnerContactsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_contacts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_contacts");
 
 // DIヘルパー関数
 function getService(c: any) {
@@ -64,6 +68,7 @@ partnerContactsRouter.get(
 partnerContactsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "取引先担当者個別登録",
     tags: ["partner-contacts"],
     json: createContactSchema,
@@ -97,6 +102,7 @@ partnerContactsRouter.post(
 partnerContactsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "取引先担当者更新",
     tags: ["partner-contacts"],
     json: updateContactSchema,
@@ -120,6 +126,7 @@ partnerContactsRouter.put(
 partnerContactsRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "取引先担当者無効化",
     tags: ["partner-contacts"],
     successDescription: "無効化成功",
@@ -141,6 +148,7 @@ partnerContactsRouter.post(
 partnerContactsRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "取引先担当者削除",
     tags: ["partner-contacts"],
     successDescription: "削除成功",
@@ -195,6 +203,7 @@ partnerContactsRouter.get(
 partnerContactsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "取引先担当者CSV一括流し込み",
     tags: ["partner-contacts"],
     successDescription: "取り込み成功",

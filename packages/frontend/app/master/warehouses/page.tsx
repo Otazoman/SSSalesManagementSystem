@@ -75,6 +75,7 @@ export default function AdminWarehousesPage() {
   const form = useWarehouseForm({
     canCreate,
     canUpdate,
+    canDelete,
     isWarehouseWfEnabled,
     departments,
     onSuccess: handleSuccess,
@@ -325,6 +326,8 @@ export default function AdminWarehousesPage() {
         onManageContacts={(w) => setContactsModalTarget(w)}
         canUpdate={canUpdate}
         canDelete={canDelete}
+        // TSK-020: 承認機能が有効な時の無効化は、本体の書き込み(PUT)と申請(削除の権限)の両方を呼ぶ
+        canSuspend={canDelete && (!isWarehouseWfEnabled || canUpdate)}
         isSubmitting={form.isSubmitting}
         sortBy={sortBy}
         sortDirection={sortDirection}
@@ -337,6 +340,8 @@ export default function AdminWarehousesPage() {
           warehouseId={contactsModalTarget.id}
           warehouseName={contactsModalTarget.name}
           canUpdate={canUpdate}
+          canCreate={canCreate}
+          canDelete={canDelete}
           onClose={() => setContactsModalTarget(null)}
         />
       )}

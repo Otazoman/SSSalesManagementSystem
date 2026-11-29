@@ -28,6 +28,7 @@ import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode"
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { resolveDirectShipment } from "../../../platform/purchase/direct-shipment";
+import { assertPurchaseRequisitionDeletable } from "../../../platform/documents/deletion-guards";
 
 // Phase3フォローアップ: 見積との項目整合。quote-pdf.service.ts/resolve-quote-placeholders.tsと
 // 同じcomputeQuoteAmountBreakdown()を使い、明細のtaxCategoryCode別に消費税を算出する
@@ -360,6 +361,8 @@ export class PurchaseRequisitionCrudService {
   // deleteRequisition(直接削除)・requestRequisitionDeletion(承認不要時)・
   // purchase-requisitions.adapter.ts(DELETE承認確定時)から呼ばれる
   async performRequisitionDeletion(c: Context, id: string, knownSnapshot?: any) {
+    // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
+    await assertPurchaseRequisitionDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findRequisitionById(id));
     const associatedAttachments = await this.repo.findRequisitionAttachments(id);
 
@@ -431,7 +434,9 @@ export class PurchaseRequisitionCrudService {
       };
     }
 
-    await this.repo.updateRequisition(id, {
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateRequisition(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -446,7 +451,7 @@ export class PurchaseRequisitionCrudService {
     const db = createDb(c.env.DB);
     // Item9 Phase2で構築した汎用マッチ機構の実利用: matchField="requestType"のフローを
     // admin側で設定すれば、購買区分(都度/定期/前払)ごとに異なる承認ルートを組める
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "purchase_requisitions",
       targetId: id,
       applicantId: applicantUserId,
@@ -457,14 +462,8 @@ export class PurchaseRequisitionCrudService {
       applicantDepartmentSurrogateId,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.updateRequisition(id, {
-        status: "DRAFT",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -507,7 +506,11 @@ export class PurchaseRequisitionCrudService {
       );
     }
 
-    await this.repo.updateRequisition(id, {
+    // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
+    await assertPurchaseRequisitionDeletable(c.env, id);
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateRequisition(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,
       updatedAt: new Date(),
@@ -520,7 +523,7 @@ export class PurchaseRequisitionCrudService {
     }
 
     const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "purchase_requisitions",
       targetId: id,
       applicantId: applicantUserId,
@@ -530,14 +533,8 @@ export class PurchaseRequisitionCrudService {
       matchPayload: { requestType: requisition.requestType },
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.updateRequisition(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

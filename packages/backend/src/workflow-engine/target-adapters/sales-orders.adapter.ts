@@ -153,8 +153,9 @@ const headerData = {
     paymentTerms: header.paymentTerms ?? null,
     // BUG-074: 変更申請でプロジェクトを変えられるようにする(projectId を含まない以前の申請では変えない)
     ...(header.projectId !== undefined ? { projectId: header.projectId || null } : {}),
-    isPrepaid: header.isPrepaid ?? undefined,
-    prepaidAt: header.prepaidAt ? new Date(header.prepaidAt) : undefined,
+    // REQ-030 手順7: 前受済(isPrepaid / prepaidAt)は前受請求の入金消込で自動で付けるため、変更の申請では変えない
+    // REQ-030 手順5: 取引区分(申請内容に無ければ変えない)
+    transactionType: header.transactionType ?? undefined,
     updatedBy: approverEmployeeNumber,
     updatedAt: now,
   };

@@ -13,6 +13,8 @@ interface ContactTableProps {
   users: UserLookup[];
   canUpdate: boolean;
   canDelete: boolean;
+  // TSK-020: 無効化のボタンの権限(承認機能が有効な時は、本体の書き込みと削除の両方の権限が要る)。省略時は削除の権限
+  canSuspend?: boolean;
   onEditClick: (contact: ContactRecord) => void;
   onDeleteClick: (id: string) => void;
   onSuspendClick?: (id: string) => void;
@@ -28,6 +30,7 @@ export function ContactTable({
   users,
   canUpdate,
   canDelete,
+  canSuspend = canDelete,
   onEditClick,
   onDeleteClick,
   onSuspendClick,
@@ -142,7 +145,7 @@ export function ContactTable({
 
               {c.status !== "suspended"
                 ? onSuspendClick &&
-                  (canDelete ? (
+                  (canSuspend ? (
                     <button
                       onClick={() => onSuspendClick(c.id)}
                       className="text-amber-600 font-bold hover:underline cursor-pointer"

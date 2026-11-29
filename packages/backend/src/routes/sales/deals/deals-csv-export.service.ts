@@ -4,7 +4,7 @@ import { DealsRepository } from "./deals.repository";
 import type { SearchDealsQuery } from "./deals.schema";
 import { RESOURCE_KEY } from "./deals.service";
 import { DEALS_CSV_HEADERS } from "./deals-csv-import.service";
-import { MAX_WRITE_STATEMENTS, estimateWriteStatements } from "./deals-batch-budget";
+import { MAX_IMPORT_ROWS } from "./deals-csv-import.service";
 import { CRLF, csvField, withBom } from "../../../platform/csv/csv-writer";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { formatJstDate } from "../../../platform/date/format-jst-date";
@@ -50,19 +50,14 @@ export class DealsCsvExportService {
     const tasksBy = by(allTasks);
     const quotesBy = by(allQuoteLinks);
 
-    // 取込の書き込み上限に収まる先頭の商談まで(全件を「既存商談の置き換え」として数える)
-    const volume = { deals: 0, updates: 0, attendees: 0, tasks: 0, quotes: 0 };
+    // 取込の行数の上限(MAX_IMPORT_ROWS)に収まる先頭の商談まで(TSK-016: 以前は書き込み文数の上限で数えていた)。
+    // 1商談は、面談者・タスクの多い方の行数に展開される(下の rowCount と同じ)
+    let rowTotal = 0;
     const deals = [];
     for (const deal of matched) {
-      const next = {
-        deals: volume.deals + 1,
-        updates: volume.updates + 1,
-        attendees: volume.attendees + (attendeesBy.get(deal.id)?.length ?? 0),
-        tasks: volume.tasks + (tasksBy.get(deal.id)?.length ?? 0),
-        quotes: volume.quotes + (quotesBy.get(deal.id)?.length ?? 0),
-      };
-      if (estimateWriteStatements(next) > MAX_WRITE_STATEMENTS && deals.length > 0) break;
-      Object.assign(volume, next);
+      const rows = Math.max(1, attendeesBy.get(deal.id)?.length ?? 0, tasksBy.get(deal.id)?.length ?? 0);
+      if (rowTotal + rows > MAX_IMPORT_ROWS && deals.length > 0) break;
+      rowTotal += rows;
       deals.push(deal);
     }
 

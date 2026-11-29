@@ -8,6 +8,7 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 // sales-order-mail.service.ts/quote-mail.service.tsと同じ方針。メール本文へOTPダウンロードリンクを
 // 差し込む({download_link}があれば置換、無ければ末尾追記)
@@ -17,7 +18,7 @@ export function appendOrInjectDownloadLink(
   orderId: string,
   attachmentId: string,
 ): string {
-  const siteUrl = String(systemConfig.site_url || "http://localhost:3000").replace(/\/$/, "");
+  const siteUrl = requireSiteUrl(systemConfig);
   const downloadLink = `${siteUrl}/purchase-order-download?orderId=${encodeURIComponent(orderId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
 
   if (body.includes("{download_link}")) {

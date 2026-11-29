@@ -274,7 +274,7 @@ export default function QuotesPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
-                  disabled={selectedQuoteIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedQuoteIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."
@@ -339,6 +339,8 @@ export default function QuotesPage() {
         <div className="contents" {...guard.scopeProps}>
           <QuoteForm
             editingId={editingId}
+            canCreate={canCreate}
+            canUpdate={canUpdate}
             quoteId={quoteId}
             partners={partners}
             products={products}
@@ -359,6 +361,7 @@ export default function QuotesPage() {
             getSiblingVersions={getSiblingVersions}
             onOpenEditForm={handleOpenEditForm}
             handleSingleMailSend={handleSingleMailSend}
+            mailError={error}
             isMailSending={isMailSending}
             currentUserEmployeeNumber={currentUser?.employeeNumber}
             departments={departments}

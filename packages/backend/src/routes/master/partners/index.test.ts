@@ -6,7 +6,12 @@ import {
 } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { partnersRouter } from "./index";
+import { partnersRouter as partnersRouterBase } from "./index";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { queryCountingEnv } from "../../../../test/support/query-counter";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const partnersRouter = asUserWithScreenPermissions(partnersRouterBase, MASTER_SCREEN_RESOURCES);
 
 /**
  * 2-2(エラー処理統一)前の現状挙動を固定するキャラクタリゼーションテスト。
@@ -484,5 +489,57 @@ describe("追加要望L-4-a: 適格事業者番号・法人番号", () => {
     const text = await res.text();
     expect(text).toContain("qualifiedInvoiceNumber,corporateNumber");
     expect(text).toContain('"1234567890123"');
+  });
+});
+
+describe("TSK-016: CSV の取込で D1 を使う回数", () => {
+  const HEADER =
+    "id,name,type,postalCode,address,phone,fax,creditLimit,closingDay,paymentMonthOffset,paymentDay,paymentMethod,status,memo,qualifiedInvoiceNumber,corporateNumber";
+  const csvOf = (count: number) =>
+    [HEADER, ...Array.from({ length: count }, (_, i) => `P-${i + 1},取引先${i + 1},CUSTOMER,,,,,0,0,0,0,,active,,,`)].join("\n");
+
+  async function bulkCounted(csv: string) {
+    const counter = queryCountingEnv();
+    const formData = new FormData();
+    formData.set("file", new File([csv], "partners.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await partnersRouter.request("/bulk-register", { method: "POST", body: formData }, counter.env, ctx);
+    await waitOnExecutionContext(ctx);
+    return { status: res.status, count: counter.count };
+  }
+
+  it("行数を増やしても回数は変わらない(新規の登録も、既存の更新も)", async () => {
+    const small = await bulkCounted(csvOf(3));
+    await db.delete(schema.partners);
+    const large = await bulkCounted(csvOf(60));
+    expect(small.status).toBe(200);
+    expect(large.status).toBe(200);
+    expect(large.count).toBe(small.count);
+    expect(large.count).toBeLessThanOrEqual(10);
+    expect((await db.select().from(schema.partners)).length).toBe(60);
+
+    // 既存の更新だけの時は、倉庫の番号の確認(新しい番号だけを調べる)を読まない分、少ない
+    const update = await bulkCounted(csvOf(60));
+    expect(update.status).toBe(200);
+    expect(update.count).toBeLessThanOrEqual(large.count);
+  });
+
+  it("倉庫コードと同じ番号の新しい取引先があれば400で止め、他の行も保存しない", async () => {
+    const now = new Date();
+    await db.insert(schema.warehouses).values({ id: "P-2", name: "倉庫", createdBy: "system", createdAt: now, updatedBy: "system", updatedAt: now });
+    const res = await bulkCounted(csvOf(3));
+    expect(res.status).toBe(400);
+    expect((await db.select().from(schema.partners)).filter((p) => p.type !== "WAREHOUSE")).toEqual([]);
+    await db.delete(schema.warehouses);
+  });
+
+  it("既存の倉庫の取引先(種類 WAREHOUSE)と同じ番号の行は取り込まない", async () => {
+    const now = new Date();
+    await db.insert(schema.partners).values({ id: "P-1", name: "倉庫の取引先", type: "WAREHOUSE", createdBy: "system", createdAt: now, updatedBy: "system", updatedAt: now });
+    const res = await bulkCounted(csvOf(2));
+    expect(res.status).toBe(200);
+    const saved = await db.select().from(schema.partners);
+    expect(saved.find((p) => p.id === "P-1")).toMatchObject({ name: "倉庫の取引先", type: "WAREHOUSE" });
+    expect(saved.find((p) => p.id === "P-2")).toMatchObject({ name: "取引先2", type: "CUSTOMER" });
   });
 });

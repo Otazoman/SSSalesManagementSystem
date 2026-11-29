@@ -3,7 +3,11 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { receiptInstructionsRouter } from "./index";
+import { receiptInstructionsRouter as receiptInstructionsRouterBase } from "./index";
+import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ
+const receiptInstructionsRouter = asUserWithScreenPermissions(receiptInstructionsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 /**
  * Item6 Phase6-4: 外部倉庫向け入荷指示API。承認機能OFF(COMPANY_SETTINGS未設定時のデフォルト)時の
@@ -290,7 +294,7 @@ describe("PDF の発行(PERF-07)", () => {
 
   it("PDF を作るためのデータ(GET /:id/pdf-source)は、ログインしていなければ 401", async () => {
     const ctx = createExecutionContext();
-    const res = await receiptInstructionsRouter.request("/nope/pdf-source", {}, env, ctx);
+    const res = await receiptInstructionsRouterBase.request("/nope/pdf-source", {}, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(401);
   });

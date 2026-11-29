@@ -9,6 +9,8 @@ interface PartnerTableProps {
   partners: PartnerRecord[];
   canUpdate: boolean;
   canDelete: boolean;
+  // TSK-020: 無効化のボタンの権限(承認機能が有効な時は、本体の書き込みと削除の両方の権限が要る)。省略時は削除の権限
+  canSuspend?: boolean;
   isSubmitting: boolean;
   onSelectRow: (partner: PartnerRecord) => void;
   onSuspend: (id: string, name: string) => void;
@@ -24,6 +26,7 @@ export default function PartnerTable({
   partners,
   canUpdate,
   canDelete,
+  canSuspend = canDelete,
   isSubmitting,
   onSelectRow,
   onSuspend,
@@ -138,8 +141,8 @@ export default function PartnerTable({
             {c.status !== "suspended" ? (
               <button
                 onClick={() => onSuspend(c.id, c.name)}
-                disabled={!canDelete || isSubmitting}
-                className={`font-bold ${canDelete && !isSubmitting ? "text-amber-600 hover:underline cursor-pointer" : "text-slate-500 opacity-60 no-underline cursor-not-allowed"}`}
+                disabled={!canSuspend || isSubmitting}
+                className={`font-bold ${canSuspend && !isSubmitting ? "text-amber-600 hover:underline cursor-pointer" : "text-slate-500 opacity-60 no-underline cursor-not-allowed"}`}
               >
                 無効化
               </button>

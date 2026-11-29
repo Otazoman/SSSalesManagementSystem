@@ -3,8 +3,12 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
-import { progressRouter } from "./index";
+import { progressRouter as progressRouterBase } from "./index";
 import { computeNextStages, computeUnissuedStages } from "./progress-next-step";
+import { asUserWithScreenPermissions, OTHER_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、進捗確認の画面の権限を持つユーザーとして呼ぶ
+const progressRouter = asUserWithScreenPermissions(progressRouterBase, OTHER_SCREEN_RESOURCES);
 
 const db = drizzle(env.DB, { schema });
 const now = new Date("2026-09-01T00:00:00Z");

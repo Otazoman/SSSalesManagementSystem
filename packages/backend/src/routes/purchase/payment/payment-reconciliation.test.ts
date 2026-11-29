@@ -52,6 +52,8 @@ function getService(c: any): PaymentService {
 
 beforeEach(async () => {
   await db.delete(schema.paymentDisbursements);
+  // REQ-030 手順4b: 過払いで作る単体支払(取引先を消す前に消す)
+  await db.delete(schema.cashDisbursements);
   await db.delete(schema.paymentHeaderItems);
   await db.delete(schema.paymentHeaders);
   await db.delete(schema.purchaseRecognitionReceipts);
@@ -237,21 +239,24 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     ).rejects.toThrow("見つかりません");
   });
 
-  it("BUG-051: 支払額の未消込額を超える支払はBadRequestErrorで、記録されない", async () => {
+  // REQ-030 手順4b: 以前(BUG-051)は未消込額を超える支払を断っていた。承認機能が無効な時は、超えた分を仮払金(単体支払)として登録する
+  it("REQ-030 手順4b: 未消込額を超える支払は、未消込額まで消込にし、超えた分を単体支払(仮払金)として登録する", async () => {
     const paymentId = await createTestPayment();
     const [header] = await db.select().from(schema.paymentHeaders).where(eq(schema.paymentHeaders.id, paymentId));
 
-    await expect(
-      withContext((c) =>
-        getService(c).recordDisbursement(c, paymentId, {
-          paidDate: now.toISOString(),
-          amount: header.totalAmount + 1,
-          method: "BANK_TRANSFER",
-          memo: null,
-        }),
-      ),
-    ).rejects.toThrow(/未消込額/);
-    expect(await db.select().from(schema.paymentDisbursements)).toHaveLength(0);
+    const result = await withContext((c) =>
+      getService(c).recordDisbursement(c, paymentId, {
+        paidDate: now.toISOString(),
+        amount: header.totalAmount + 1,
+        method: "BANK_TRANSFER",
+        memo: null,
+      }),
+    );
+    expect(result).toMatchObject({ success: true, excessAmount: 1, reconciliationStatus: "RECONCILED" });
+    const [d] = await db.select().from(schema.paymentDisbursements);
+    expect(d.amount).toBe(header.totalAmount);
+    const [cash] = await db.select().from(schema.cashDisbursements);
+    expect(cash).toMatchObject({ partnerId: header.partnerId, amount: 1, status: "UNLINKED" });
   });
 
   // BUG-094: 支払額が0円(相殺・赤伝など)の支払は、0円の記録で完了にできる

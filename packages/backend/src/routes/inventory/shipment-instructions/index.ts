@@ -6,6 +6,8 @@ import { ShipmentInstructionsService } from "./shipment-instructions.service";
 import { ShipmentInstructionPdfService } from "./shipment-instruction-pdf.service";
 import { ShipmentInstructionDownloadService } from "./shipment-instruction-download.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { shippingPermission } from "../inventory-permissions";
 import { sendInstructionEmail, sendInstructionEmailsToRegisteredContacts } from "../instruction-mail.service";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -100,6 +102,7 @@ shipmentInstructionsRouter.get(
 shipmentInstructionsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: shippingPermission.create,
     summary: "外部倉庫向け出荷指示の作成",
     tags: ["shipment-instructions"],
     json: createShipmentInstructionSchema,
@@ -125,6 +128,7 @@ shipmentInstructionsRouter.post(
 shipmentInstructionsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: shippingPermission.update,
     summary: "出荷指示の修正・再申請",
     tags: ["shipment-instructions"],
     json: createShipmentInstructionSchema,
@@ -155,6 +159,7 @@ shipmentInstructionsRouter.put(
 shipmentInstructionsRouter.post(
   "/:id/cancel",
   describeMutationRoute({
+    permission: shippingPermission.update,
     summary: "出荷指示の取消",
     tags: ["shipment-instructions"],
     successDescription: "取消成功",
@@ -374,6 +379,7 @@ const SendInstructionEmailSchema = v.looseObject({
 shipmentInstructionsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    permission: shippingPermission.update,
     summary: "出荷指示書の案内メール送信",
     tags: ["shipment-instructions"],
     json: SendInstructionEmailSchema,
@@ -398,6 +404,7 @@ shipmentInstructionsRouter.post(
 shipmentInstructionsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    permission: shippingPermission.update,
     summary: "出荷指示書の案内メールの一括送信(倉庫の登録済みの担当者へ)",
     tags: ["shipment-instructions"],
     json: BulkSendInstructionEmailSchema,

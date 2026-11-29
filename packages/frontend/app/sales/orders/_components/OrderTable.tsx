@@ -261,6 +261,15 @@ export function OrderTable({
                     </td>
                     <td className="px-3 py-3 font-mono font-bold text-indigo-600 whitespace-nowrap">
                       {order.id}
+                      {order.transactionType === "ADVANCE" && (
+                        <span
+                          className={`ml-1.5 font-sans text-[11px] font-bold px-1.5 py-0.5 rounded border ${
+                            order.isPrepaid ? "text-emerald-800 bg-emerald-50 border-emerald-200" : "text-amber-800 bg-amber-50 border-amber-200"
+                          }`}
+                        >
+                          {order.isPrepaid ? "前受済" : "前受 未入金"}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3 font-semibold font-mono text-slate-600 min-w-[8rem]">
                       {partners.find((p) => p.id === order.partnerId)?.name ||

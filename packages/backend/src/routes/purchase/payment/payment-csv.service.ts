@@ -1,3 +1,4 @@
+import { syncAdvanceFromPayment } from "../../../platform/documents/advance-settlement";
 import { paymentApprovalBlockReason } from "./payment-approval.service";
 import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { Context } from "hono";
@@ -9,6 +10,9 @@ import { assertReconRowsAreNew, parseReconCells, reconKey, type ReconLimit, type
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // Item10 Phase5: billing-csv.service.tsと同じ方針。payment_headers+payment_header_items
 // (1行1明細のフラット形式)、および payment_disbursements(手動消込結果の一括登録用)の
@@ -78,6 +82,11 @@ export class PaymentCsvService {
   }
 
   async bulkImportCsv(c: Context, file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
+    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
+    if (await isPaymentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+      throw new BadRequestError("支払の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const opId = await this.repo.getFallbackOperatorId(c);
     const text = await file.text();
 
@@ -119,7 +128,7 @@ export class PaymentCsvService {
             .filter((id) => id && id !== "id"),
         ),
       ];
-      for (const header of csvIds.length > 0 ? await this.repo.findHeadersByIds(csvIds) : []) {
+      for (const header of await fetchInChunks(csvIds, (chunk) => this.repo.findHeadersByIds(chunk))) {
         existingStatusById.set(header.id, header.status);
       }
       const locked = [...existingStatusById].filter(([, status]) => status !== "DRAFT").map(([id]) => id);
@@ -134,6 +143,8 @@ export class PaymentCsvService {
     const clearedHeaderIds = new Set<string>();
     const headerSortOrders = new Map<string, number>();
 
+    // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const tx = recordWritesForBatch(this.repo);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
@@ -148,7 +159,7 @@ export class PaymentCsvService {
       };
 
       if (!clearedHeaderIds.has(id)) {
-        await this.repo.deleteItemsByHeaderId(id);
+        await tx.repo.deleteItemsByHeaderId(id);
         clearedHeaderIds.add(id);
         headerSortOrders.set(id, 0);
 
@@ -159,7 +170,7 @@ export class PaymentCsvService {
         const rawTax = getCellVal(idxTaxAmount);
         const rawReconciled = getCellVal(idxReconciledAmount);
 
-        await this.repo.upsertHeaderFromCsv({
+        await tx.repo.upsertHeaderFromCsv({
           id,
           title: getCellVal(idxTitle),
           partnerId,
@@ -184,7 +195,7 @@ export class PaymentCsvService {
       const purchaseRecognitionId = getCellVal(idxPurchaseRecognitionId);
       if (purchaseRecognitionId) {
         const currentSortOrder = headerSortOrders.get(id) || 0;
-        await this.repo.insertItem({
+        await tx.repo.insertItem({
           id: crypto.randomUUID(),
           paymentHeaderId: id,
           purchaseRecognitionId,
@@ -196,6 +207,7 @@ export class PaymentCsvService {
       }
       count++;
     }
+    await tx.commit();
 
     c.executionCtx.waitUntil(
       logAuditEvent(c, "BULK_IMPORT_PAYMENT_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
@@ -296,18 +308,28 @@ export class PaymentCsvService {
       if (row) rows.push(row);
     });
 
+    // TSK-016: 支払と既存の支払消込は、支払ごとではなく最初にまとめて読む(D1 を使う回数を件数によらず一定にする)
+    const csvHeaderIds = [...new Set(rows.map((r) => r.headerId))];
+    const headerById = new Map((await fetchInChunks(csvHeaderIds, (chunk) => this.repo.findHeadersByIds(chunk))).map((h) => [h.id, h]));
+    const disbursementsByHeaderId = new Map<string, Awaited<ReturnType<PaymentRepository["findDisbursementsByHeaderIds"]>>>();
+    for (const disbursement of await this.repo.findDisbursementsByHeaderIds(csvHeaderIds)) {
+      const list = disbursementsByHeaderId.get(disbursement.paymentHeaderId) ?? [];
+      list.push(disbursement);
+      disbursementsByHeaderId.set(disbursement.paymentHeaderId, list);
+    }
+
     const existingHeaderIds = new Set<string>();
     const existingKeys = new Set<string>();
     const limits = new Map<string, ReconLimit>();
-    for (const id of new Set(rows.map((r) => r.headerId))) {
-      const header = await this.repo.findHeaderById(id);
+    for (const id of csvHeaderIds) {
+      const header = headerById.get(id);
       if (!header) continue;
       // REQ-026: 支払の承認が ON の時は、承認済みの支払の消込だけ取り込む
       const blocked = await paymentApprovalBlockReason(c, header, "支払消込を取り込");
       if (blocked) parseErrors.push(blocked);
       existingHeaderIds.add(id);
       // REQ-018: 差し戻された行は数えない(消込額・重複の確認とも)
-      const existing = (await this.repo.findDisbursementsByHeaderId(id)).filter((r) => r.approvalStatus !== "REMANDED");
+      const existing = (disbursementsByHeaderId.get(id) ?? []).filter((r) => r.approvalStatus !== "REMANDED");
       limits.set(id, {
         totalAmount: header.totalAmount,
         reconciledAmount: existing.reduce((sum, r) => sum + r.amount, 0),
@@ -322,8 +344,12 @@ export class PaymentCsvService {
 
     let count = 0;
     const affectedHeaderIds = new Set<string>();
+    // TSK-016: 書き込み(支払消込の登録と支払の消込額の更新)は記録だけして、最後に1回の batch で書き込む
+    const tx = recordWritesForBatch(this.repo);
+    const importedAmountByHeaderId = new Map<string, number>();
     for (const row of rows) {
-      await this.repo.insertDisbursement({
+      importedAmountByHeaderId.set(row.headerId, (importedAmountByHeaderId.get(row.headerId) ?? 0) + row.amount);
+      await tx.repo.insertDisbursement({
         id: crypto.randomUUID(),
         paymentHeaderId: row.headerId,
         paidDate: row.date,
@@ -337,22 +363,31 @@ export class PaymentCsvService {
       count++;
     }
 
+    // REQ-030 手順4b: 返金の合計は、取り込んだ支払の分をまとめて1回で読む(件数によらず D1 を使う回数を一定にする。TSK-016)
+    const refundedByHeaderId = await this.repo.sumRefundedAmountsByHeaderIds([...affectedHeaderIds]);
     for (const paymentHeaderId of affectedHeaderIds) {
-      const header = await this.repo.findHeaderById(paymentHeaderId);
+      const header = headerById.get(paymentHeaderId);
       if (!header) continue;
-      const reconciledAmount = await this.repo.sumReconciledAmount(paymentHeaderId);
-      const reconciliationStatus =
-        reconciledAmount >= header.totalAmount
-          ? "RECONCILED"
-          : reconciledAmount > 0
-            ? "PARTIALLY_RECONCILED"
-            : "UNRECONCILED";
-      await this.repo.updateHeader(paymentHeaderId, {
+      // 消込額は承認済みの支払消込(+差額)の合計から返金を引いたもの(sumReconciledAmount と同じ)。取り込んだ支払消込は承認済みで登録される(列の既定値)
+      const reconciledAmount =
+        (disbursementsByHeaderId.get(paymentHeaderId) ?? [])
+          .filter((r) => r.approvalStatus === "APPROVED")
+          .reduce((sum, r) => sum + r.amount + (r.adjustmentAmount ?? 0), 0) +
+        (importedAmountByHeaderId.get(paymentHeaderId) ?? 0) -
+        (refundedByHeaderId.get(paymentHeaderId) ?? 0);
+      const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
+      await tx.repo.updateHeader(paymentHeaderId, {
         reconciledAmount,
         reconciliationStatus,
         updatedBy: opId,
         updatedAt: new Date(),
       });
+    }
+
+    await tx.commit();
+    // REQ-030 手順7: 取り込んだ支払消込で前払の支払の消込が変わったら、元の発注の前払済を付け直す(前払の支払の分だけ)
+    for (const paymentHeaderId of affectedHeaderIds) {
+      if (headerById.get(paymentHeaderId)?.paymentType === "ADVANCE") await syncAdvanceFromPayment(c.env.DB, paymentHeaderId);
     }
 
     c.executionCtx.waitUntil(

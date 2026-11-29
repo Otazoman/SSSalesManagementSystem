@@ -716,6 +716,34 @@ describe("申請履歴の問い合わせ回数(PERF-02)", () => {
     ]);
   });
 
+  it("BUG-125: 行の中身は、その1行だけを読んで判定する(申請者・承認者・管理者とも一覧と同じ内容。申請が増えても問い合わせ回数は同じ)", async () => {
+    const detailPrepares = async (requestCount: number) => {
+      await db.delete(schema.workflowLogs);
+      await db.delete(schema.masterApprovalRequests);
+      await db.delete(schema.approvalFlowSteps);
+      await db.delete(schema.approvalFlows);
+      await db.delete(schema.units);
+      await db.delete(schema.userRoles);
+      await db.delete(schema.roles);
+      await db.delete(schema.users);
+      await seedPerfUsers();
+      await seedUnitRequests(requestCount, "applicant-1");
+      const counts: Record<string, number> = {};
+      for (const userId of ["admin-1", "applicant-1", "approver-2"]) {
+        const full = await WorkflowTasksHistoryService.getHistory(db, { userId } as any);
+        const target = full.histories[0];
+        const { countedDb, counter } = countingDb();
+        const detail = await WorkflowTasksHistoryService.getHistoryDetail(countedDb, { userId } as any, target.logId);
+        expect(detail).toEqual(target);
+        counts[userId] = counter.prepares;
+      }
+      return counts;
+    };
+    const small = await detailPrepares(3);
+    const large = await detailPrepares(60);
+    expect(large).toEqual(small);
+  }, 60_000);
+
   it("見られない行の中身は返さない(404)", async () => {
     await seedPerfUsers();
     await seedUnitRequests(1, "applicant-1");

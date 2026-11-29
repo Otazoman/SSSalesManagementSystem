@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
@@ -12,6 +12,7 @@ import {
   previewStockShortage,
   WarehouseStockReservationRepository,
 } from "../../../platform/inventory/warehouse-stock-reservation.repository";
+import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々2401行あったsales-order.service.test.tsから、在庫引当(ハード引当)・バックオーダー・
 // 欠品自動提案・関連する受注一覧検索(バックオーダー有無・注残有無)の部分を分割したもの。
@@ -45,6 +46,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに販売の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", SALES_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,
@@ -1057,7 +1060,33 @@ describe("Item9 Phase6: 欠品自動提案①(受注紐付け方式、受注横�
   });
 });
 
+// TSK-016: 取込の時は引き当てず、明細を一旦すべて引当不足(バックオーダー)として登録し、取り込んだ受注の ID を返す。
+// 画面が続けて受注ごとに再引当(/:id/retry-backorder)を呼び、以前の取込時の引き当てと同じ結果になる
+async function importApprovedOrdersAndRetry(csv: string) {
+  const res = await callBulkImportCsv("applicant-1", csv);
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { reservationPendingOrderIds: string[] };
+  for (const id of body.reservationPendingOrderIds) {
+    expect((await callRetryBackorder(id, "applicant-1")).status).toBe(200);
+  }
+  return body;
+}
+
 describe("Item7残課題2-5フォローアップ: CSVインポートでstatus=APPROVEDを直接指定した受注も在庫引当・バックオーダー検知が行われる", () => {
+  it("TSK-016: 取込の時点では引き当てず、明細を全て引当不足として登録し、引き当てる受注の ID を返す", async () => {
+    await seedItemMasterAndStock("ITEM-1", 100);
+    const csv = [
+      "id,title,partnerId,orderDate,status,totalAmount,taxAmount,itemId,itemName,inputType,quantity,unitPrice",
+      '"O-csv-0","CSV受注","partner-1","2026-01-01","APPROVED",3000,0,"ITEM-1","テスト品目","MASTER",30,100',
+    ].join("\n");
+
+    const res = await callBulkImportCsv("applicant-1", csv);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { reservationPendingOrderIds: string[] }).reservationPendingOrderIds).toEqual(["O-csv-0"]);
+    expect(await findOrderItemBackorder("O-csv-0", "ITEM-1")).toBe(30);
+    expect(await findReservedQuantity("ITEM-1")).toBe(0);
+  });
+
   it("在庫が不足しているAPPROVED受注をCSVインポートすると、通常の承認申請と同じくbackorderedQuantityが記録され、検索でも抽出される", async () => {
     await seedItemMasterAndStock("ITEM-1", 10);
     const csv = [
@@ -1065,8 +1094,7 @@ describe("Item7残課題2-5フォローアップ: CSVインポートでstatus=AP
       '"O-csv-1","CSV受注","partner-1","2026-01-01","APPROVED",3000,0,"ITEM-1","テスト品目","MASTER",30,100',
     ].join("\n");
 
-    const res = await callBulkImportCsv("applicant-1", csv);
-    expect(res.status).toBe(200);
+    await importApprovedOrdersAndRetry(csv);
 
     expect(await findOrderItemBackorder("O-csv-1", "ITEM-1")).toBe(20);
     expect(await findReservedQuantity("ITEM-1")).toBe(10);
@@ -1083,8 +1111,7 @@ describe("Item7残課題2-5フォローアップ: CSVインポートでstatus=AP
       '"O-csv-2","CSV受注","partner-1","2026-01-01","APPROVED",1000,0,"ITEM-1","テスト品目","MASTER",10,100',
     ].join("\n");
 
-    const res = await callBulkImportCsv("applicant-1", csv);
-    expect(res.status).toBe(200);
+    await importApprovedOrdersAndRetry(csv);
     expect(await findOrderItemBackorder("O-csv-2", "ITEM-1")).toBe(0);
     expect(await findReservedQuantity("ITEM-1")).toBe(10);
   });
@@ -1601,5 +1628,35 @@ describe("受注の明細IDを保ったままの更新", () => {
     expect(await findLedgerTotal("SOI-1")).toBe(25);
     const poItems = await db.select().from(schema.orderItems).where(eq(schema.orderItems.id, "POI-LINK"));
     expect(poItems[0].salesOrderItemId).toBe("SOI-1");
+  });
+});
+
+// TSK-017: 受注の承認の申請は、在庫の引当を先に書くため、申請を作れない・途中で失敗した時(エラーを投げた時も)は引当を解放する
+describe("TSK-017: 受注の承認の申請が途中で失敗した時", () => {
+  it("申請の処理がエラーを投げても、受注は下書きのまま・引当は解放され・申請も残らない", async () => {
+    await seedItemMasterAndStock("ITEM-1", 100);
+    await enableSalesOrderApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_orders", [{ order: 1, roleId: "approver_role" }]);
+    await seedOrder("O-1", { status: "DRAFT" });
+    await seedOrderItem("O-1", { itemId: "ITEM-1", quantity: 25, inputType: "MASTER" });
+
+    const { WorkflowEngine } = await import("../../../workflow-engine/engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await callSubmitForApproval("O-1", "applicant-1");
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await findOrder("O-1"))?.status).toBe("DRAFT");
+    expect(await findReservedQuantity("ITEM-1")).toBe(0);
+    expect(await findPendingRequestByTarget("O-1")).toHaveLength(0);
   });
 });

@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, sql, isNull, count } from "drizzle-orm";
+import { eq, and, sql, isNull, count, inArray } from "drizzle-orm";
 import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
@@ -16,6 +16,7 @@ import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphane
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText, endsWithText, startsWithText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PRODUCTS_SORT_COLUMNS = {
@@ -370,15 +371,43 @@ export class ProductsRepository {
     return results[2].meta.changes;
   }
 
-  async importProductRow(row: any, opId: string, now: Date) {
+  // TSK-016: CSV の取込で、仕入先の取引先が有るかを行ごとではなくまとめて読む(IN 句は80件ずつ)
+  async findExistingPartnerIds(ids: string[]): Promise<Set<string>> {
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db.select({ id: schema.partners.id }).from(schema.partners).where(inArray(schema.partners.id, chunk)),
+    );
+    return new Set(rows.map((r) => r.id));
+  }
+
+  // TSK-016: CSV の取込で、基本単位・勘定科目が登録されているかをまとめて読む(IN 句は80件ずつ)
+  async findExistingUnitCodes(codes: string[]): Promise<Set<string>> {
+    const rows = await fetchInChunks(codes, (chunk) =>
+      this.db.select({ code: schema.units.code }).from(schema.units).where(inArray(schema.units.code, chunk)),
+    );
+    return new Set(rows.map((r) => r.code));
+  }
+
+  async findExistingAccountCodes(codes: string[]): Promise<Set<string>> {
+    const rows = await fetchInChunks(codes, (chunk) =>
+      this.db.select({ code: schema.accounts.code }).from(schema.accounts).where(inArray(schema.accounts.code, chunk)),
+    );
+    return new Set(rows.map((r) => r.code));
+  }
+
+  // TSK-016: existingPartnerIds(findExistingPartnerIds の結果)を渡すと、仕入先の確認で DB を読まない
+  async importProductRow(row: any, opId: string, now: Date, existingPartnerIds?: Set<string>) {
     let resolvedSupplierId: string | null = null;
 
     if (row.supplierId) {
-      const partner = await this.db
-        .select({ id: schema.partners.id })
-        .from(schema.partners)
-        .where(eq(schema.partners.id, row.supplierId))
-        .limit(1);
+      const partner = existingPartnerIds
+        ? existingPartnerIds.has(row.supplierId)
+          ? [{ id: row.supplierId as string }]
+          : []
+        : await this.db
+            .select({ id: schema.partners.id })
+            .from(schema.partners)
+            .where(eq(schema.partners.id, row.supplierId))
+            .limit(1);
 
       if (partner.length > 0) {
         resolvedSupplierId = partner[0].id;

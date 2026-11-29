@@ -30,6 +30,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { applyInMemorySort } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 const RESOURCE_KEY = "admin_users";
 
@@ -127,6 +128,14 @@ export class UserService {
     const matrixRels = await this.repo.fetchUserMatrixRelations(now);
     const myRels = matrixRels.filter((r) => r.userId === operatorUserId);
     return myRels.some((r) => r.roleId === "admin");
+  }
+
+  // BUG-129: システム管理者が1人も居なくなる操作を止める(居なくなるとユーザー管理を誰も操作できず、画面から戻せない)
+  private async assertNotLastAdmin(userId: string, message: string) {
+    if (!(await this.repo.hasAdminRole(userId))) return;
+    if ((await this.repo.countOtherActiveAdmins(userId)) === 0) {
+      throw new BadRequestError(message);
+    }
   }
 
   async getUserList(query: UserListQueryInput) {
@@ -230,6 +239,10 @@ export class UserService {
     }
     const loginOtpEnabled = input.loginOtpEnabled === true;
     if (loginOtpEnabled) await this.assertCanSendLoginOtp(input.email);
+    // BUG-126: アカウント開設のメールを送る場合、サイトURLが未設定なら、ユーザーを作る前に 400 で知らせる
+    const loginSiteUrl = input.sendEmail
+      ? requireSiteUrl((await getCompanySettings(this.env.COMPANY_SETTINGS)) || {}, "ログインのリンク")
+      : null;
     const now = new Date();
     const newUserId = crypto.randomUUID();
     // BUG-046: 管理者が入力したパスワードは、会社設定のルールを確かめずにそのまま使う。
@@ -265,7 +278,7 @@ export class UserService {
         });
 
         const systemConfig = (await getCompanySettings(companySettings)) || {};
-        const siteUrl = (systemConfig.site_url || "http://localhost:3000").replace(/\/$/, "");
+        const siteUrl = loginSiteUrl;
         const companyName = systemConfig.company_name || "販売管理システム";
 
         await enqueueNotification({
@@ -410,6 +423,24 @@ export class UserService {
     let successCount = 0;
     const clearedUserIds = new Set<string>();
 
+    // TSK-016: 既存のユーザーと部門は、行ごとではなく最初にまとめて読む。書き込みはファイル全体を1回の batch で書き込む
+    // (D1 を使う回数を行数によらず一定にする。BUG-049 の、役割を消した後に失敗して権限が無くなることがない点も変わらない)。
+    // 同じ社員が複数の行にある(兼務)時は、前の行で登録・更新したユーザーを後の行で使う(以前は DB から読み直していた)
+    const importRows = allRows
+      .slice(1)
+      .filter(([employeeNumber, name, email]) => employeeNumber && email && name && employeeNumber !== "admin");
+    const knownUserByEmployeeNumber = new Map<string, { id: string }>(
+      (await this.repo.findByEmployeeNumbers(importRows.map((columns) => columns[0]))).map((user) => [
+        user.employeeNumber,
+        { id: user.id },
+      ]),
+    );
+    const activeDeptSurrogateIds = await this.repo.findActiveDepartmentSurrogateIds(
+      importRows.filter((columns) => columns[4] && columns[4] !== "admin" && columns[3]).map((columns) => columns[3]),
+      now,
+    );
+    const tx = recordWritesForBatch(this.repo);
+
     for (const columns of allRows.slice(1)) {
       const [
         employeeNumber,
@@ -426,9 +457,6 @@ export class UserService {
       if (!employeeNumber || !email || !name || employeeNumber === "admin")
         continue;
 
-      // BUG-049: 1行ごとに、ユーザーの登録・更新と役割(権限)の削除・登録を1回の batch で書き込む
-      // (役割を消した後に失敗して、権限が無くなることがないように)。同じ社員が複数の行にあるため、ファイル全体ではまとめない
-      const tx = recordWritesForBatch(this.repo);
       const uid = await tx.repo.upsertUserForBulk(
         employeeNumber,
         email,
@@ -443,18 +471,21 @@ export class UserService {
               ...(hasOtpColumn ? { loginOtpEnabled: parseLoginOtp(loginOtpRaw, 0) } : {}),
             }
           : undefined,
+        knownUserByEmployeeNumber.get(employeeNumber) ?? null,
       );
+      knownUserByEmployeeNumber.set(employeeNumber, { id: uid });
 
       if (roleId) {
         await tx.repo.insertUserRelations(
           uid,
           [{ roleId, departmentId }],
           now,
+          activeDeptSurrogateIds,
         );
       }
-      await tx.commit();
       successCount++;
     }
+    await tx.commit();
 
     await logAuditEvent(c, "BULK_REGISTER_USERS", RESOURCE_KEY, "BATCH_PROCESS", null, {
       successCount,
@@ -484,6 +515,19 @@ export class UserService {
     if (current.employeeNumber === "admin" && input.isActive === false) {
       throw new BadRequestError(
         "初期システム管理者を無効化することはできません",
+      );
+    }
+    // BUG-129: 初期システム管理者からはシステム管理者のロールを外せない。ほかのユーザーも、最後のシステム管理者なら外せない・無効にできない
+    const nextHasAdminRole = (input.relations || []).some((r) => r?.roleId === "admin");
+    if (current.employeeNumber === "admin" && !nextHasAdminRole) {
+      throw new BadRequestError(
+        "初期システム管理者からシステム管理者のロールを外すことはできません",
+      );
+    }
+    if (!nextHasAdminRole || input.isActive === false) {
+      await this.assertNotLastAdmin(
+        id,
+        "システム管理者が1人も居なくなるため、このユーザーのシステム管理者のロールを外す・無効化することはできません",
       );
     }
 
@@ -559,6 +603,11 @@ export class UserService {
       throw new BadRequestError(
         "初期システム管理者を無効化することはできません",
       );
+    // BUG-129: 無効化するとロールも消えるため、最後のシステム管理者は無効化できない
+    await this.assertNotLastAdmin(
+      id,
+      "システム管理者が1人も居なくなるため、このユーザーを無効化することはできません",
+    );
 
     const oldSnapshot = { ...current, passwordHash: "[REDACTED]" };
     await this.repo.suspendUser(id);

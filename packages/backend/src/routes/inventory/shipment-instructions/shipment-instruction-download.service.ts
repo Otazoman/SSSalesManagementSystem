@@ -7,6 +7,7 @@ import { WarehouseContactsRepository } from "../../master/warehouse-contacts/war
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { OtpRepository } from "../../../platform/otp/otp-repository";
+import { verifyDocumentOtp } from "../../../platform/otp/document-otp";
 import { generateOtpCode } from "../../../platform/otp/generate-otp-code";
 import {
   OTP_REQUEST_RATE_LIMIT_WINDOW_MINUTES,
@@ -123,32 +124,8 @@ export class ShipmentInstructionDownloadService {
     const header = await this.repo.findHeaderById(instructionId);
     if (!header) throw new NotFoundError("指定された出荷指示が見つかりません");
 
-    const otpRepo = new OtpRepository(c.env.DB_OTP);
-    const now = new Date();
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const maxAttempts = readDownloadOtpSettings(systemConfig).maxAttempts;
-
-    const challenge = await otpRepo.findLatestActiveChallengeAny(
-      DOCUMENT_TYPE,
-      instructionId,
-      attachmentId,
-      now,
-    );
-    if (!challenge) {
-      throw new BadRequestError(
-        "確認コードが無効か期限切れです。お手数ですが再度コード送信をお試しください。",
-      );
-    }
-    if (challenge.attemptCount >= maxAttempts) {
-      throw new BadRequestError("試行回数の上限に達しました。お手数ですが再度コード送信をお試しください。");
-    }
-    if (challenge.otpCode !== otp.trim()) {
-      await otpRepo.incrementAttempt(challenge.id, challenge.attemptCount + 1);
-      const remaining = maxAttempts - challenge.attemptCount - 1;
-      throw new BadRequestError(`確認コードが正しくありません。(残り試行可能回数: ${remaining}回)`);
-    }
-
-    await otpRepo.markVerified(challenge.id, now);
+    // BUG-122: 照合は共通の verifyDocumentOtp で行う(回数は DB の中で増やす・比較の時間は一定。以前はここに同じ処理を持っていた)
+    await verifyDocumentOtp(c, { documentType: DOCUMENT_TYPE, documentId: instructionId, attachmentId, otp });
 
     const attachment = await this.repo.findAttachmentByIdAndInstructionId(attachmentId, instructionId);
     if (!attachment || !attachment.attachmentR2Path) {

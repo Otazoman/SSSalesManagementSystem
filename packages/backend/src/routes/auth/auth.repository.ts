@@ -98,10 +98,19 @@ export class AuthRepository {
       .select({
         slackUserId: schema.users.slackUserId,
         notificationChannel: schema.users.notificationChannel,
+        loginOtpEnabled: schema.users.loginOtpEnabled,
       })
       .from(schema.users)
       .where(eq(schema.users.id, userId))
       .limit(1);
     return result[0] || null;
+  }
+
+  // REQ-031: プロフィールで本人がログイン時の OTP を有効にする(無効にするのは管理者のユーザー管理だけ)
+  async enableLoginOtp(userId: string) {
+    await this.db
+      .update(schema.users)
+      .set({ loginOtpEnabled: true, updatedAt: new Date() })
+      .where(eq(schema.users.id, userId));
   }
 }

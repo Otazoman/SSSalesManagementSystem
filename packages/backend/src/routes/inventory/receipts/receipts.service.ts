@@ -1,3 +1,4 @@
+import { purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
 import { Context } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
@@ -8,12 +9,9 @@ import { parseCsv } from "../../../platform/csv/csv-parser";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { StocksService } from "../stocks/stocks.service";
-import { ProductsRepository } from "../../master/products/products.repository";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { ReceiptInstructionsRepository } from "../receipt-instructions/receipt-instructions.repository";
-import { LocationsRepository } from "../../master/locations/locations.repository";
-import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { PurchaseOrderRepository } from "../../purchase/orders/purchase-order.repository";
 import { PurchaseOrderReceiptService } from "../../purchase/orders/purchase-order-receipt.service";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
@@ -21,6 +19,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { getSession } from "../../../platform/auth/get-session";
 import { createDb } from "../../../platform/db/create-db";
+import { loadItemsById, loadWarehousesById, loadLocationsById, loadAccountsByCode } from "../../../platform/inventory/line-lookups";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -31,6 +30,8 @@ import {
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
 import { assertTransferReceiptLine, assignTransferItemsToReceiptLines, recalculateTransfersOfReceipt } from "../transfers/transfers.ledger";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -109,6 +110,14 @@ export class ReceiptsService {
   // (ヘッダー項目は先頭明細行の値を使う)。既存のcreateReceipt()をそのまま呼ぶことで、
   // 商品/倉庫/ロケーション検証・承認要否判定・在庫反映等のロジックを再利用する
   async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
+    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
+    if (
+      (await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) ||
+      (await isReceivingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))
+    ) {
+      throw new BadRequestError("入庫・入荷実績の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -192,10 +201,7 @@ export class ReceiptsService {
   // 参照する承認フラグ(自社入庫承認 or 外部倉庫入荷実績反映承認)を選べるようにする。
   // 1伝票内で倉庫種別が混在すると承認フラグの判定が一意にできないため、混在時はエラーとする。
   private async validateAndResolveItems(c: Context<{ Bindings: Env }>, input: CreateReceiptInput) {
-    const productsRepo = new ProductsRepository(c.env.DB);
     const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const locationsRepo = new LocationsRepository(c.env.DB);
-    const accountsRepo = new AccountsRepository(c.env.DB);
 
     if (input.partnerId) {
       const partnersRepo = new PartnersRepository(c.env.DB);
@@ -264,6 +270,16 @@ export class ReceiptsService {
       this.repo,
     );
 
+    // TSK-016: 品目・倉庫・ロケーション・勘定科目は、明細ごとではなく全明細の分をまとめて読む(D1 を使う回数を明細の数によらず一定にする)
+    const lookupDb = createDb(c.env.DB);
+    const findProduct = await loadItemsById(lookupDb, input.items.map((item) => item.itemId));
+    const findWarehouse = await loadWarehousesById(lookupDb, input.items.map((item) => item.warehouseId));
+    const findLocation = await loadLocationsById(lookupDb, input.items.map((item) => item.locationId));
+    const findAccount = await loadAccountsByCode(
+      lookupDb,
+      input.items.map((item) => item.accountCode || findProduct(item.itemId)?.accountCode || "").filter((code) => code !== ""),
+    );
+
     const resolvedItems: Array<{ id: string; accountCode: string }> = [];
     let warehouseType: string | null = null;
     for (const item of input.items) {
@@ -280,10 +296,10 @@ export class ReceiptsService {
         });
       }
 
-      const product = await productsRepo.findProductById(item.itemId);
+      const product = findProduct(item.itemId);
       if (!product) throw new NotFoundError(`品目が見つかりません: ${item.itemId}`);
 
-      const warehouse = await warehousesRepo.findById(item.warehouseId);
+      const warehouse = findWarehouse(item.warehouseId);
       if (!warehouse) throw new NotFoundError(`倉庫が見つかりません: ${item.warehouseId}`);
       if (warehouseType === null) {
         warehouseType = warehouse.warehouseType;
@@ -293,7 +309,7 @@ export class ReceiptsService {
         );
       }
 
-      const location = await locationsRepo.findById(item.locationId);
+      const location = findLocation(item.locationId);
       if (!location) throw new NotFoundError(`ロケーションが見つかりません: ${item.locationId}`);
 
       const accountCode = item.accountCode || product.accountCode;
@@ -302,7 +318,7 @@ export class ReceiptsService {
           `勘定科目コードを解決できません(品目:${item.itemId})。品目マスタに規定の勘定科目が未設定の場合は明示的に指定してください`,
         );
       }
-      const account = await accountsRepo.findByCode(accountCode);
+      const account = findAccount(accountCode);
       if (!account) throw new NotFoundError(`勘定科目が見つかりません: ${accountCode}`);
 
       resolvedItems.push({ id: crypto.randomUUID(), accountCode });
@@ -340,6 +356,8 @@ export class ReceiptsService {
       partnerId: effectivePartnerId,
       orderId: effectiveOrderId,
     };
+    // REQ-030 手順7: 前払の発注で支払が済んでいない時は、入庫は止めずに知らせる
+    const advanceWarning = await purchaseOrderAdvanceWarning(c.env.DB, effectiveOrderId);
 
     const operatorId = await resolveOperatorEmployeeNumber(c, db);
     const headerId = await resolveConfiguredDocumentId(
@@ -350,7 +368,14 @@ export class ReceiptsService {
     );
     const now = new Date();
 
-    await this.repo.createReceipt(
+    const wfEnabled =
+      warehouseType === "EXTERNAL"
+        ? await isReceivingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
+        : await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
+    // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).createReceipt(
       headerId,
       persistedInput,
       resolvedItems,
@@ -360,10 +385,6 @@ export class ReceiptsService {
     );
 
     const csv = this.buildCsv(headerId, input, resolvedItems);
-    const wfEnabled =
-      warehouseType === "EXTERNAL"
-        ? await isReceivingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
-        : await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.updateHeaderStatus(headerId, "APPROVED");
@@ -398,7 +419,7 @@ export class ReceiptsService {
 
       return {
         success: true,
-        message: "承認機能が無効のため、入庫を確定しました",
+        message: ["承認機能が無効のため、入庫を確定しました", advanceWarning].filter(Boolean).join(" / "),
         headerId,
         csv,
       };
@@ -410,7 +431,7 @@ export class ReceiptsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx!.db, {
       targetType: "inventory_stock",
       targetId: headerId,
       applicantId: applicantUserId,
@@ -418,12 +439,11 @@ export class ReceiptsService {
       amount: 0,
       comment: `入庫[${headerId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
+      flowTarget: INVENTORY_FLOW_TARGETS.RECEIPT,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.deleteReceipt(headerId);
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -441,7 +461,7 @@ export class ReceiptsService {
 
     return {
       success: true,
-      message: "入庫の承認を申請しました",
+      message: ["入庫の承認を申請しました", advanceWarning].filter(Boolean).join(" / "),
       headerId,
       csv,
     };
@@ -516,7 +536,9 @@ export class ReceiptsService {
       };
     }
 
-    await this.repo.replaceReceiptItems(headerId, persistedInput, resolvedItems, "UNAPPROVED");
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.replaceReceiptItems(headerId, persistedInput, resolvedItems, "UNAPPROVED");
 
     const session = await getSession(c);
     const applicantUserId = session?.userId;
@@ -524,7 +546,7 @@ export class ReceiptsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "inventory_stock",
       targetId: headerId,
       applicantId: applicantUserId,
@@ -534,9 +556,8 @@ export class ReceiptsService {
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
     }, c);
 
-    if (!wfResult.success) {
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

@@ -6,6 +6,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 export type ReceiptItemForStock = {
   itemId: string;
@@ -207,23 +208,25 @@ export class StocksService {
     // 先に全ての明細の在庫を確かめる(同じ在庫の行を複数の明細が使う場合は合計で比べる)。足りない明細があれば、何も書き込まない
     const required = new Map<string, number>();
     const targets: { item: ShipmentItemForStock; stockId: string }[] = [];
+    const keyOfItem = (item: ShipmentItemForStock): StockKey => ({
+      itemId: item.itemId,
+      warehouseId: item.warehouseId,
+      locationId: item.locationId,
+      lotNumber: item.lotNumber,
+      accountCode: item.accountCode,
+      qualityStatus: item.qualityStatus,
+    });
+    // TSK-016: 在庫は、明細ごとではなく全明細の分をまとめて読む(D1 を使う回数を明細の数によらず一定にする)
+    const findStock = await this.repo.loadStocksByKeys(items.map(keyOfItem));
     for (const item of items) {
-      const key: StockKey = {
-        itemId: item.itemId,
-        warehouseId: item.warehouseId,
-        locationId: item.locationId,
-        lotNumber: item.lotNumber,
-        accountCode: item.accountCode,
-        qualityStatus: item.qualityStatus,
-      };
-      const stockRow = await this.repo.findStockByKey(key);
+      const stockRow = findStock(keyOfItem(item));
       if (!stockRow) {
         throw new ConflictError(
           `出庫対象の在庫が見つかりません(品目:${item.itemId} ロケーション:${item.locationId})`,
         );
       }
-      const total = (required.get(stockRow.id) ?? 0) + item.shippedQuantity;
-      if (stockRow.quantity < total) {
+      const total = roundQuantity((required.get(stockRow.id) ?? 0) + item.shippedQuantity);
+      if (roundQuantity(stockRow.quantity) < total) {
         throw new ConflictError(
           `出庫数量が在庫残数を超えています、または他の処理と競合しました(品目:${item.itemId} ロケーション:${item.locationId})`,
         );
@@ -317,7 +320,7 @@ export class StocksService {
         `変更元の在庫が見つかりません(品目:${r.itemId} ロケーション:${r.locationId} 品質区分:${r.fromQualityStatus})`,
       );
     }
-    if (fromStock.quantity < r.quantity) {
+    if (roundQuantity(fromStock.quantity) < roundQuantity(r.quantity)) {
       throw new ConflictError(
         `変更元の在庫残数が不足しています、または他の処理と競合しました(品目:${r.itemId} ロケーション:${r.locationId})`,
       );
@@ -378,7 +381,7 @@ export class StocksService {
         `廃棄対象の在庫が見つかりません(品目:${d.itemId} ロケーション:${d.locationId})`,
       );
     }
-    if (stock.quantity < d.quantity) {
+    if (roundQuantity(stock.quantity) < roundQuantity(d.quantity)) {
       throw new ConflictError(
         `廃棄数量が在庫残数を超えています、または他の処理と競合しました(品目:${d.itemId} ロケーション:${d.locationId})`,
       );
@@ -425,7 +428,7 @@ export class StocksService {
           `返品対象の在庫が見つかりません(品目:${r.itemId} ロケーション:${r.locationId})`,
         );
       }
-      if (stock.quantity < r.quantity) {
+      if (roundQuantity(stock.quantity) < roundQuantity(r.quantity)) {
         throw new ConflictError(
           `返品数量が在庫残数を超えています、または他の処理と競合しました(品目:${r.itemId} ロケーション:${r.locationId})`,
         );

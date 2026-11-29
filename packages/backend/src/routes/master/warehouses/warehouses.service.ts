@@ -16,6 +16,9 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineWarehouseInitialStatus } from "../../../workflow-engine/settings";
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { syncWarehousePartner, WAREHOUSE_PARTNER_TYPE } from "../../../platform/partners/warehouse-partner";
+import { createDb } from "../../../platform/db/create-db";
 
 const RESOURCE_KEY = "master_warehouses";
 
@@ -199,6 +202,11 @@ export class WarehousesService {
   }
 
   async bulkRegisterCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
+    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
+    if ((await determineWarehouseInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+      throw new BadRequestError("倉庫の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const operatorId = await this.repo.getFallbackOperatorId(c);
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
@@ -228,6 +236,15 @@ export class WarehousesService {
     let currentProcessingId = "UNKNOWN";
 
     try {
+      // TSK-016: 倉庫と同じ番号の取引先は、行ごとではなく最初にまとめて読む。書き込みは記録だけして、最後に1回の batch で書き込む
+      // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)。
+      // 直送の倉庫の取引先を消す処理だけは、使われていて消せない時に停止にするため batch に入れられず、batch の後で1件ずつ行う
+      const csvIds = allRows.slice(1).map((cols) => cols[idxId]).filter((id): id is string => !!id);
+      const partnerById = new Map<string, { type: string | null; name: string }>(
+        (await this.repo.findPartnersByIds(csvIds)).map((p) => [p.id, p]),
+      );
+      const deferredDirectRows = new Map<string, any>();
+      const tx = recordWritesForBatch(this.repo);
       for (const cols of allRows.slice(1)) {
         const rawId = cols[idxId];
         const rawName = cols[idxName];
@@ -255,8 +272,32 @@ export class WarehousesService {
           memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
         };
 
-        await this.repo.upsertWarehouseFromCsv(row, operatorId);
+        const knownPartner = partnerById.get(rawId) ?? null;
+        const removesPartner = row.warehouseType === "DIRECT" && knownPartner !== null;
+        await tx.repo.upsertWarehouseFromCsv(row, operatorId, { knownPartner, skipPartnerSync: removesPartner });
+        if (removesPartner) {
+          deferredDirectRows.set(rawId, row);
+        } else {
+          deferredDirectRows.delete(rawId);
+          // 直送でなければ、この行で倉庫の取引先を作る・合わせる(CSV の後の行に同じ倉庫があれば、その取引先を合わせる)
+          if (row.warehouseType !== "DIRECT") partnerById.set(rawId, { type: WAREHOUSE_PARTNER_TYPE, name: row.name });
+        }
         count++;
+      }
+      // まとめて書き込むため、失敗してもどの行かは分からない(対象コードは UNKNOWN になる)
+      currentProcessingId = "UNKNOWN";
+      await tx.commit();
+      for (const [id, row] of deferredDirectRows) {
+        currentProcessingId = id;
+        await syncWarehousePartner(createDb(c.env.DB), id, operatorId, new Date(), {
+          name: row.name,
+          postalCode: row.postalCode,
+          address: row.address,
+          phoneNumber: row.phoneNumber,
+          faxNumber: row.faxNumber,
+          status: row.status || "temporary",
+          warehouseType: row.warehouseType || "INTERNAL",
+        });
       }
 
       try {

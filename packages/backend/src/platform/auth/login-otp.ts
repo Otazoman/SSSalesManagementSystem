@@ -43,6 +43,17 @@ export function timingSafeEqualHex(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/** REQ-031: 会社設定で、全員にログイン時の OTP を必須にしているか */
+export function isLoginOtpRequired(config: Record<string, unknown> | null | undefined): boolean {
+  const value = config?.login_otp_required;
+  return value === true || value === "true";
+}
+
+/** REQ-031: ログイン時に OTP を求めるか(本人の設定が有効、または会社設定で全員必須) */
+export function needsLoginOtp(user: { loginOtpEnabled: boolean | null }, config: Record<string, unknown> | null | undefined): boolean {
+  return Boolean(user.loginOtpEnabled) || isLoginOtpRequired(config);
+}
+
 /** メールで OTP を送れる状態か(ユーザーのメールアドレスと、会社設定の SMTP のユーザー名・パスワードがある) */
 export function canSendLoginOtpByEmail(config: Record<string, unknown>, email: string | null | undefined): boolean {
   return Boolean(

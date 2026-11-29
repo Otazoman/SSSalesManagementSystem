@@ -18,6 +18,9 @@ interface QuoteStatusAndActionsProps {
   isQuoteWfEnabled: boolean;
   isSubmitting: boolean;
   editingId: string | null;
+  // TSK-020: 権限が無い時は参照だけの表示にする / 改定登録(新版の登録)は登録と更新の両方の権限が要る
+  isReadOnly?: boolean;
+  canRevisionUp?: boolean;
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
   setApplicantDepartmentSurrogateId?: (value: string) => void;
@@ -36,6 +39,8 @@ export function QuoteStatusAndActions({
   isQuoteWfEnabled,
   isSubmitting,
   editingId,
+  isReadOnly = false,
+  canRevisionUp = true,
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
   setApplicantDepartmentSurrogateId = () => {},
@@ -55,7 +60,7 @@ export function QuoteStatusAndActions({
   // Item4-e: 承認機能が無効な場合はpartners(取引先マスタ)と同様、ステータスを画面から直接変更できる
   // (承認機能が有効な場合のみ、変更にワークフロー審査を必須とする)
   // BUG-058: 新規登録は必ず下書きで保存される(Backend)ため、ステータスを選べるのは編集時だけにする
-  const canEditStatusDirectly = !isQuoteWfEnabled && !isLocked && !!editingId;
+  const canEditStatusDirectly = !isQuoteWfEnabled && !isLocked && !isReadOnly && !!editingId;
 
   return (
     <>
@@ -70,7 +75,7 @@ export function QuoteStatusAndActions({
             placeholder="審査時の注意点など"
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
-            disabled={isLocked}
+            disabled={isLocked || isReadOnly}
           />
         </div>
         <div>
@@ -119,13 +124,19 @@ export function QuoteStatusAndActions({
         </div>
       )}
 
-      {isApprovedEdit && !isLocked && (
+      {isReadOnly && !isLocked && (
+        <div className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          {editingId ? "見積を変更する権限が無いため、参照だけの表示です。" : "見積を登録する権限がありません。"}
+        </div>
+      )}
+
+      {isApprovedEdit && !isLocked && !isReadOnly && (
         <div className="text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
           承認済みの見積です。内容を変更すると「変更申請」として申請され、承認されるまで現在の内容がそのまま有効です(添付ファイルの変更はこの申請には反映されません)。
         </div>
       )}
 
-      {isQuoteWfEnabled && !isLocked && (
+      {isQuoteWfEnabled && !isLocked && !isReadOnly && (
         <ApplicantDepartmentSelect
           departments={applicantDepartments}
           value={applicantDepartmentSurrogateId}
@@ -133,7 +144,7 @@ export function QuoteStatusAndActions({
         />
       )}
 
-      {!isLocked && (
+      {!isLocked && !isReadOnly && (
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
           {isApprovedEdit ? (
             <Button
@@ -166,7 +177,7 @@ export function QuoteStatusAndActions({
             </Button>
           )}
 
-          {editingId && (
+          {editingId && canRevisionUp && (
             <Button
               variant="secondary"
               className="flex-1"

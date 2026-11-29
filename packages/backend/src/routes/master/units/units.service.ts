@@ -14,6 +14,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { determineUnitInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 const RESOURCE_KEY = "master_units";
 
@@ -149,6 +150,11 @@ export class UnitsService {
   }
 
   async importCsv(c: Context<{ Bindings: Env }>) {
+    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
+    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
+    if ((await determineUnitInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+      throw new BadRequestError("単位の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const operatorId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
 
@@ -203,9 +209,11 @@ export class UnitsService {
     const initialStatus = await determineUnitInitialStatus(c.env.COMPANY_SETTINGS);
     let successCount = 0;
 
+    // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
+    const tx = recordWritesForBatch(this.repo);
     for (const row of parsedRows) {
       const isExisting = existingCodeSet.has(row.code);
-      await this.repo.upsertUnitFromCsv(
+      await tx.repo.upsertUnitFromCsv(
         { code: row.code, name: row.name, status: row.status ?? (isExisting ? null : initialStatus) },
         isExisting,
         operatorId,
@@ -213,6 +221,7 @@ export class UnitsService {
       );
       successCount++;
     }
+    await tx.commit();
 
     try {
       c.executionCtx.waitUntil(

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
@@ -11,6 +11,7 @@ import { cashReceiptsRouter } from "../../routes/sales/cash-receipts/index";
 import { paymentRouter } from "../../routes/purchase/payment/index";
 import { WorkflowTasksService } from "../../routes/workflow/workflow-tasks/workflow-tasks.service";
 import { listUnpostedJournalSources } from "../../platform/journal/journal-sources";
+import { grantScreenPermissionsToRole, BUSINESS_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
 
 // REQ-018: 入金(請求への入金・単体入金)と支払の消込の承認。ON の時は「申請中」で記録し、承認されるまで消込額・仕訳に入れない。
 // 差戻しでは入らないまま(履歴として残す)。OFF の時の動きは既存のテスト(billing・cash-receipts・payment・journal)で確かめている
@@ -19,6 +20,8 @@ const db = drizzle(env.DB, { schema });
 const now = new Date();
 
 async function cookieOf(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに業務の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", BUSINESS_SCREEN_RESOURCES);
   const token = await signSessionToken(
     { userId, employeeNumber: userId, name: "テスト", role: "user", deptName: "部署", companyName: "会社", isAuditEnabled: true },
     await env.SESSION_SECRET.get(),
@@ -148,6 +151,23 @@ describe("請求への入金の承認(sales_payment_receipts)", () => {
     expect((await receiptsOf("BL-1"))[0].approvalStatus).toBe("APPROVED");
     expect(await billingOf("BL-1")).toMatchObject({ reconciledAmount: 4000, reconciliationStatus: "PARTIALLY_RECONCILED" });
     expect(await journalIds("payment_receipt")).toContain(receipt.id);
+  });
+
+  it("TSK-017: 申請の処理が途中でエラーを投げても、入金も申請も残らない(以前は申請の無い申請中の入金が残った)", async () => {
+    const { WorkflowEngine } = await import("../engine");
+    const original = WorkflowEngine.startWorkflow.bind(WorkflowEngine);
+    const spy = vi.spyOn(WorkflowEngine, "startWorkflow").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("申請の処理の途中で失敗");
+    });
+    try {
+      const res = await post(billingRouter, "/BL-1/payment-receipts", { receivedDate: now.toISOString(), amount: 4000 });
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await receiptsOf("BL-1")).toHaveLength(0);
+    expect(await db.select().from(schema.masterApprovalRequests)).toHaveLength(0);
   });
 
   it("差し戻すと差戻しとして残り、消込額には入らないまま", async () => {

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as otpSchema from "../../../db/otp-schema";
 import { receiptInstructionsRouter } from "./index";
+import { latestDownloadOtpCodeFromMail } from "../../../../test/support/otp-mail";
 
 /**
  * Item6 Phase6-4: 入荷指示書のOTPダウンロード。
@@ -117,15 +118,9 @@ async function postJson(path: string, body?: unknown) {
   );
 }
 
+// BUG-122: コードは DB にハッシュで保存するため、送ったメールの本文から読む
 async function getLatestOtpCode(documentId: string): Promise<string> {
-  const dbOtp = drizzle(env.DB_OTP, { schema: otpSchema });
-  const rows = await dbOtp
-    .select()
-    .from(otpSchema.otpChallenges)
-    .where(eq(otpSchema.otpChallenges.documentId, documentId));
-  const latest = rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-  if (!latest) throw new Error("OTP challenge not found");
-  return latest.otpCode;
+  return latestDownloadOtpCodeFromMail({ documentId: documentId });
 }
 
 describe("Item6 Phase6-4: 入荷指示書OTPダウンロード", () => {

@@ -76,6 +76,7 @@ export interface SystemSettings {
   login_otp_expiry_minutes: string; // 有効期限(分。1〜60)
   login_otp_max_attempts: string; // 入力の試行回数の上限(1〜10)
   login_otp_resend_interval_seconds: string; // 再送の間隔(秒。0〜3600)
+  login_otp_required?: boolean; // REQ-031: 全員にログイン時の OTP を必須にする
   // BUG-046: パスワードのルール(本人が設定する時に確かめる。管理者がユーザー管理で設定する時は確かめない)
   password_min_length?: string;
   password_require_uppercase?: boolean;

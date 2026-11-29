@@ -29,7 +29,7 @@ interface MailSendModalProps {
   documentType?: string;
   selectedContactId: string;
   onContactSelect: (contactId: string) => void;
-  /** OTPダウンロード宛先制限(連絡先マスタからの選択のみ許可)が有効か */
+  /** メール設定「宛先を登録済み連絡先からの選択に限る」(連絡先マスタからの選択のみ許可)が有効か(BUG-130) */
   restrictToRegisteredContacts?: boolean;
   /** 連絡先が無い時の案内に入れる呼び名(例: 取引先 / 仕入先) */
   partnerWord?: string;
@@ -130,7 +130,7 @@ export function MailSendModal({
       {restrictToRegisteredContacts && !hasContacts && (
         <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold rounded-lg">
           ⚠️ この{partnerWord}
-          には、この帳票を送る設定の連絡先がありません。OTPダウンロード宛先制限が有効なため、取引先担当者マスタで担当者の「メールで送る帳票」を設定してから送信してください。
+          には、この帳票を送る設定の連絡先がありません。メール設定で宛先を登録済み連絡先に限っているため、取引先担当者マスタで担当者の「メールで送る帳票」を設定してから送信してください。
         </div>
       )}
 
@@ -138,7 +138,7 @@ export function MailSendModal({
         label="送信先メールアドレス *"
         hint={
           restrictToRegisteredContacts
-            ? "※OTPダウンロード宛先制限が有効なため、上の取引先担当者マスタからの選択のみで指定できます(手入力不可)。"
+            ? "※メール設定で宛先を登録済み連絡先に限っているため、上の連絡先からの選択のみで指定できます(手入力不可)。"
             : manualHint
         }
       >

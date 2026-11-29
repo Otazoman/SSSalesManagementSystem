@@ -22,6 +22,8 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
 // disposalsを追加済み)。新しい承認フロー設定を管理者に追加させないための設計判断。
@@ -86,6 +88,13 @@ export class DisposalsService {
   // createDisposal()をループ呼び出しすることで、品目/倉庫/ロケーション検証・承認要否判定・
   // 在庫反映等のロジックを再利用する
   async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
+    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
+    if (
+      await isDisposalWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
+    ) {
+      throw new BadRequestError("廃棄の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -193,9 +202,11 @@ export class DisposalsService {
     );
     const now = new Date();
 
-    await this.repo.createDisposal(disposalId, record, "UNAPPROVED", operatorId, now);
-
     const wfEnabled = await isDisposalWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
+    // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    await (workflowTx?.repo ?? this.repo).createDisposal(disposalId, record, "UNAPPROVED", operatorId, now);
 
     if (!wfEnabled) {
       await this.repo.updateStatus(disposalId, "APPROVED");
@@ -224,7 +235,7 @@ export class DisposalsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx!.db, {
       targetType: TARGET_TYPE,
       targetId: disposalId,
       applicantId: applicantUserId,
@@ -232,12 +243,11 @@ export class DisposalsService {
       amount: 0,
       comment: `廃棄[${disposalId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
+      flowTarget: INVENTORY_FLOW_TARGETS.DISPOSAL,
     }, c);
 
-    if (!wfResult.success) {
-      await this.repo.deleteDisposal(disposalId);
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
       c,
@@ -305,7 +315,9 @@ export class DisposalsService {
       };
     }
 
-    await this.repo.updateDisposal(disposalId, record, "UNAPPROVED");
+    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
+    const workflowTx = recordWritesForBatch(this.repo);
+    await workflowTx.repo.updateDisposal(disposalId, record, "UNAPPROVED");
 
     const session = await getSession(c);
     const applicantUserId = session?.userId;
@@ -313,7 +325,7 @@ export class DisposalsService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const wfResult = await WorkflowEngine.startWorkflow(db, {
+    const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: TARGET_TYPE,
       targetId: disposalId,
       applicantId: applicantUserId,
@@ -323,9 +335,8 @@ export class DisposalsService {
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
     }, c);
 
-    if (!wfResult.success) {
-      throw new BadRequestError(wfResult.message);
-    }
+    if (!wfResult.success) throw new BadRequestError(wfResult.message);
+    await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
       c,

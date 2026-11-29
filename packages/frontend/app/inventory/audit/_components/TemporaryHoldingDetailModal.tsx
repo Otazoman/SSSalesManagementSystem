@@ -25,7 +25,8 @@ export interface SalesOrderLineTarget {
 
 interface Props {
   holdingId: string;
-  canCreate: boolean;
+  // TSK-020: 払出・調整・在庫へ移すは更新の権限(サーバーの release・adjust・move-to-stock と同じ。以前は登録の権限で出していた)
+  canUpdate: boolean;
   canDelete: boolean;
   releaseTarget: SalesOrderLineTarget | null;
   warehouseName: (id: string | null) => string;
@@ -42,7 +43,7 @@ const APPROVAL_BADGE: Record<string, { label: string; tone: "amber" | "emerald" 
 
 export function TemporaryHoldingDetailModal({
   holdingId,
-  canCreate,
+  canUpdate,
   canDelete,
   releaseTarget,
   warehouseName,
@@ -128,9 +129,9 @@ export function TemporaryHoldingDetailModal({
     !!movementDate && quantity !== "" && quantityNumber !== 0 && (mode === "adjust" ? !!memo.trim() : quantityNumber > 0);
   // REQ-011(3): 在庫へ移す入庫の承認待ちの間は、払出・調整をしない
   const movingToStock = !!detail?.movements.some((m) => m.movementType === "MOVE_TO_STOCK" && m.approvalStatus === "PENDING");
-  const editable = canCreate && detail?.status !== "MOVED_TO_STOCK" && !movingToStock;
+  const editable = canUpdate && detail?.status !== "MOVED_TO_STOCK" && !movingToStock;
   const canMoveToStock =
-    canCreate &&
+    canUpdate &&
     detail?.category === "OWN" &&
     detail.status === "HOLDING" &&
     detail.quantity > 0 &&

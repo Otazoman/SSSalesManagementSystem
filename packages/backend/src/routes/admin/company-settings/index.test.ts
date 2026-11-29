@@ -173,3 +173,28 @@ describe("BUG-052: 承認機能の項目を送らずに保存した時", () => {
     expect(await isQuoteWorkflowGloballyEnabled(env.COMPANY_SETTINGS)).toBe(false);
   });
 });
+
+describe("REQ-031: 全員にログイン時の OTP を必須にする", () => {
+  const put = (body: Record<string, unknown>) =>
+    companySettingsRouter.request(
+      "/",
+      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      env,
+    );
+
+  it("メール送信(SMTP のユーザー名・パスワード)が未設定なら ON にできない(400で、保存しない)", async () => {
+    const res = await put({ login_otp_required: true });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toContain("メール送信(SMTPのユーザー名・パスワード)の設定が必要です");
+    expect(await env.COMPANY_SETTINGS.get("config")).toBeNull();
+  });
+
+  it("SMTP が設定済みなら ON で保存でき、GET にも返る。既定は OFF", async () => {
+    expect(((await (await companySettingsRouter.request("/", {}, env)).json()) as any).login_otp_required).toBe(false);
+    const res = await put({ login_otp_required: true, smtp_user: "user@example.com", smtp_pass: "pass-1" });
+    expect(res.status).toBe(200);
+    expect(((await (await companySettingsRouter.request("/", {}, env)).json()) as any).login_otp_required).toBe(true);
+    // 保存済みのパスワードは画面に返さないため、空欄のまま保存しても ON のままにできる
+    expect((await put({ login_otp_required: true, smtp_user: "user@example.com", smtp_pass: "" })).status).toBe(200);
+  });
+});

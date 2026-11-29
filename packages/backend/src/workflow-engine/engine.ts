@@ -4,7 +4,7 @@ import * as schema from "../db/schema";
 import { Env } from "../types/env";
 import { resolveEmployeeNumberByUserId } from "../platform/repository/fallback-operator";
 import { resolveConfiguredDocumentId } from "../platform/id/resolve-document-id";
-import { resolveFlowTarget } from "./target-adapters/registry";
+import { resolveFlowTarget, type FlowTarget } from "./target-adapters/registry";
 
 interface StartWorkflowParams {
   targetType: string;
@@ -20,6 +20,9 @@ interface StartWorkflowParams {
   // 申請者の実際の所属部門(user_roles)のいずれかと一致する場合のみ採用し、
   // masterApprovalRequests.applicantDepartmentSurrogateIdへ保存する。
   applicantDepartmentSurrogateId?: string | null;
+  // TSK-017: 申請に使う承認フローのメニューと伝票の種類。伝票の書き込みと同じ batch で申請を作る時(伝票がまだ DB に無いため読めない)に、
+  // 呼び出し元が渡す。未指定なら今までどおり伝票を読んで決める(resolveFlowTarget)
+  flowTarget?: FlowTarget;
   contextData?: {
     antiSocialCheckStatus?: string | null;
     antiSocialCheckMemo?: string | null;
@@ -79,7 +82,7 @@ export const WorkflowEngine = {
       );
 
     // BUG-103: 承認フローはメニュー単位。伝票を作るメニューのフローを探し、伝票の種類(documentKind)を分岐条件に渡す
-    const flowTarget = await resolveFlowTarget(db, params.targetType, params.targetId);
+    const flowTarget = params.flowTarget ?? (await resolveFlowTarget(db, params.targetType, params.targetId));
     const matchPayload = {
       ...(params.matchPayload ?? {}),
       ...(flowTarget.documentKind ? { documentKind: flowTarget.documentKind } : {}),

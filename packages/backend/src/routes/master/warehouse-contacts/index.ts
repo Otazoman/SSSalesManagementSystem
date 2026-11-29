@@ -14,8 +14,12 @@ import {
   createWarehouseContactSchema,
   updateWarehouseContactSchema,
 } from "./warehouse-contacts.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const warehouseContactsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_warehouses)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_warehouses");
 
 function getService(c: any) {
   return new WarehouseContactsService(c);
@@ -45,6 +49,7 @@ warehouseContactsRouter.get(
 warehouseContactsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "倉庫連絡先登録",
     tags: ["warehouse-contacts"],
     json: createWarehouseContactSchema,
@@ -73,6 +78,7 @@ warehouseContactsRouter.post(
 warehouseContactsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: permission.update,
     summary: "倉庫連絡先更新",
     tags: ["warehouse-contacts"],
     json: updateWarehouseContactSchema,
@@ -95,6 +101,7 @@ warehouseContactsRouter.put(
 warehouseContactsRouter.post(
   "/:id/suspend",
   describeMutationRoute({
+    permission: permission.delete,
     summary: "倉庫連絡先無効化",
     tags: ["warehouse-contacts"],
     successDescription: "無効化成功",
@@ -115,6 +122,7 @@ warehouseContactsRouter.post(
 warehouseContactsRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "倉庫連絡先削除",
     tags: ["warehouse-contacts"],
     successDescription: "削除成功",

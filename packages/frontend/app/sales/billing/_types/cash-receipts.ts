@@ -11,6 +11,8 @@ export interface CashReceipt {
   linkedAt: string | null;
   // REQ-018: 承認の状態(承認済みだけを請求へ紐づけられる)
   approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
+  // REQ-030 手順4a: 返金した額(承認申請中を含む)。返していない残りだけを請求へ紐づけ・返金できる
+  refundedAmount?: number;
 }
 
 export interface PartnerLookup {

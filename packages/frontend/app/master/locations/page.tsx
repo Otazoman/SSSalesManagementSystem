@@ -169,6 +169,8 @@ export default function AdminLocationsPage() {
   // 🚫 無効化
   // 無効化。取引先マスタと同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspendLocation = async (l: LocationRecord) => {
+    // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は本体の書き込みと削除の両方の権限、無効な時は削除の権限)
+    if (!(canDelete && (!isLocationWfEnabled || canUpdate))) return;
     if (!(await confirm(`ロケーション「${l.name}」を無効化しますか？`))) return;
     setError("");
     setMessage("");
@@ -371,6 +373,8 @@ export default function AdminLocationsPage() {
         onSuspend={handleSuspendLocation}
         canUpdate={canUpdate}
         canDelete={canDelete}
+        // TSK-020: 承認機能が有効な時の無効化は、本体の書き込み(PUT)と申請(削除の権限)の両方を呼ぶ
+        canSuspend={canDelete && (!isLocationWfEnabled || canUpdate)}
         sortBy={sortBy}
         sortDirection={sortDirection}
         sortKeys={sortKeys}

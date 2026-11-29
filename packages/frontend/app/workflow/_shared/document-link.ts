@@ -11,6 +11,9 @@ const ROW_ONLY_TARGET_TYPES = [
   "sales_payment_receipts",
   "sales_cash_receipts",
   "purchase_payment_disbursements",
+  "purchase_cash_disbursements",
+  "sales_refunds",
+  "purchase_refunds",
   "master_delivery_destinations",
 ];
 

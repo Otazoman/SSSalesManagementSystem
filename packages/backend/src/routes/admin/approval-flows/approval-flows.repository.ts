@@ -1,8 +1,9 @@
 import { drizzle } from "drizzle-orm/d1";
-import { and, or, gte, isNull, lte, eq, asc, count } from "drizzle-orm";
+import { and, or, gte, isNull, lte, eq, asc, count, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { WorkflowTasksRepository } from "../../workflow/workflow-tasks/workflow-tasks.repository";
@@ -119,6 +120,29 @@ export class ApprovalFlowsRepository {
         ),
       )
       .orderBy(schema.departments.validFrom);
+  }
+
+  // TSK-016: CSV の取込で、フローを名前でまとめて読む(IN 句は80件ずつ)
+  async findFlowsByNames(names: string[]) {
+    return fetchInChunks(names, (chunk) =>
+      this.db.select().from(schema.approvalFlows).where(inArray(schema.approvalFlows.name, chunk)),
+    );
+  }
+
+  // TSK-016: CSV の取込で、有効な部門をまとめて読む(findMatchedDepartment と同じ条件・順序)
+  async findMatchedDepartments(deptIds: string[], now: Date) {
+    return fetchInChunks(deptIds, (chunk) =>
+      this.db
+        .select()
+        .from(schema.departments)
+        .where(
+          and(
+            inArray(schema.departments.id, chunk),
+            or(isNull(schema.departments.validTo), gte(schema.departments.validTo, now)),
+          ),
+        )
+        .orderBy(schema.departments.validFrom),
+    );
   }
 
   // バッチクエリ実行

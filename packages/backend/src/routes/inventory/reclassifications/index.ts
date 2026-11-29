@@ -4,6 +4,8 @@ import { Env } from "../../../types/env";
 import { ReclassificationsRepository } from "./reclassifications.repository";
 import { ReclassificationsService } from "./reclassifications.service";
 import { respondError } from "../../../platform/http/error-handler";
+// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import {
   describeMutationRoute,
   describeApiRoute,
@@ -43,6 +45,7 @@ stockReclassificationsRouter.get(
 stockReclassificationsRouter.post(
   "/register",
   describeMutationRoute({
+    permission: stockAdjustmentFromInquiryPermission,
     summary: "在庫の品質区分変更(破損・不良品登録を含む)",
     tags: ["stock-reclassifications"],
     json: createReclassificationSchema,
@@ -68,6 +71,7 @@ stockReclassificationsRouter.post(
 stockReclassificationsRouter.put(
   "/:id",
   describeMutationRoute({
+    permission: auditPermission.update,
     summary: "品質区分変更の修正・再申請",
     tags: ["stock-reclassifications"],
     json: createReclassificationSchema,

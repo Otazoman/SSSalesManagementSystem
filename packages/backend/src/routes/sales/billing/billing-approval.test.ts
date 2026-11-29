@@ -8,6 +8,7 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { billingRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
+import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // REQ-017: 請求の承認。会社設定 is_billing_approval_enabled が ON の時は、承認済みの請求だけ PDF の発行・入金の記録ができる。
 // OFF の時は今までと同じ(下書きから PDF を発行できる)。ヘルパーは quote-workflow.service.test.ts と同じ形(複製)
@@ -24,6 +25,8 @@ function buildWorkflowTestApp() {
 }
 
 async function cookieOf(userId: string): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに販売の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", SALES_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

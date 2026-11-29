@@ -256,7 +256,7 @@ export default function SalesInvoicesPage() {
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
-                  disabled={selectedInvoiceIds.length === 0 || isMailSending}
+                  disabled={!canUpdate || selectedInvoiceIds.length === 0 || isMailSending}
                 >
                   {isMailSending
                     ? "SMTP送信中..."
@@ -314,6 +314,8 @@ export default function SalesInvoicesPage() {
         <div className="contents" {...guard.scopeProps}>
           <SalesInvoiceForm
             editingId={editingId}
+            canCreate={canCreate}
+            canUpdate={canUpdate}
             invoiceId={invoiceId}
             partners={partners}
             products={products}
@@ -333,6 +335,7 @@ export default function SalesInvoicesPage() {
             initialData={initialFormData}
             redSlipSource={redSlipSource}
             handleSingleMailSend={handleSingleMailSend}
+            mailError={error}
             isMailSending={isMailSending}
             currentUserEmployeeNumber={currentUser?.employeeNumber}
             departments={departments}

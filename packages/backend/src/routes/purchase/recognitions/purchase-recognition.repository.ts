@@ -12,6 +12,8 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { roundQuantity } from "../../../platform/quantity/quantity";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // ヘッダクリックソートの許可カラム(sales-invoice.repository.tsと同じ方針)
 const PURCHASE_RECOGNITIONS_SORT_COLUMNS = {
@@ -397,6 +399,15 @@ export class PurchaseRecognitionRepository {
       .orderBy(asc(schema.orderItems.sortOrder));
   }
 
+  // TSK-016: CSV の取込で、明細・伝票をまとめて読む(IN 句は80件ずつ)
+  async findOrderItemsByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.orderItems).where(inArray(schema.orderItems.id, chunk)));
+  }
+
+  async findOrdersByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) => this.db.select().from(schema.orders).where(inArray(schema.orders.id, chunk)));
+  }
+
   async findOrderItemById(id: string) {
     const res = await this.db
       .select()
@@ -430,7 +441,7 @@ export class PurchaseRecognitionRepository {
       .groupBy(schema.itemReceiptItems.orderItemId);
     return rows.map((r) => ({
       orderItemId: r.orderItemId,
-      receivedQuantity: Number(r.receivedQuantity || 0),
+      receivedQuantity: roundQuantity(r.receivedQuantity),
     }));
   }
 
@@ -467,9 +478,10 @@ export class PurchaseRecognitionRepository {
       if (!row.sourceOrderItemId) continue;
       const qty = Number(row.quantity || 0);
       const signedQty = row.documentType === "RETURN" ? -qty : qty;
+      // TSK-015: 合計は小数3桁に丸める
       result.set(
         row.sourceOrderItemId,
-        (result.get(row.sourceOrderItemId) || 0) + signedQty,
+        roundQuantity((result.get(row.sourceOrderItemId) || 0) + signedQty),
       );
     }
     return result;

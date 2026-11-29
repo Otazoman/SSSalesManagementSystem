@@ -3,8 +3,12 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { projectsRouter } from "./index";
+import { projectsRouter as projectsRouterBase } from "./index";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const projectsRouter = asUserWithScreenPermissions(projectsRouterBase, MASTER_SCREEN_RESOURCES);
 
 // BUG-097: プロジェクトマスタの承認(会社設定 is_project_approval_enabled)。手本は単位マスタ
 const db = drizzle(env.DB, { schema });

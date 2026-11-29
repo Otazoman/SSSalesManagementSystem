@@ -31,6 +31,15 @@ const EVENT_TYPE_LABEL: Record<string, string> = {
   SALES: "売上計上",
   RECEIPT: "入金",
   DISBURSEMENT: "支払",
+  // REQ-030 手順3
+  TEMPORARY_RECEIPT: "仮受",
+  TEMPORARY_RECEIPT_CLEARING: "仮受の振替",
+  TEMPORARY_PAYMENT: "仮払",
+  TEMPORARY_PAYMENT_CLEARING: "仮払の振替",
+  RECEIPT_ADJUSTMENT: "入金の差額",
+  REFUND_TO_CUSTOMER: "返金(得意先へ)",
+  DISBURSEMENT_ADJUSTMENT: "支払の差額",
+  REFUND_FROM_SUPPLIER: "返金(仕入先から)",
 };
 
 const TYPE_LABEL: Record<JournalBatchType, string> = {

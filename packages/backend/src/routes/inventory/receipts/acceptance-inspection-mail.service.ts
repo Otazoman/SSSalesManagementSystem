@@ -7,6 +7,7 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -18,7 +19,7 @@ export function appendOrInjectDownloadLink(
   receiptId: string,
   attachmentId: string,
 ): string {
-  const siteUrl = String(systemConfig.site_url || "http://localhost:3000").replace(/\/$/, "");
+  const siteUrl = requireSiteUrl(systemConfig);
   const downloadLink = `${siteUrl}/acceptance-inspection-download?receiptId=${encodeURIComponent(receiptId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
 
   if (body.includes("{download_link}")) {

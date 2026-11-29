@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { purchaseOrdersRouter } from "./index";
+import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // #14-2⑥: 元々1189行あったpurchase-order.service.test.tsから、基本CRUD(POST /register・PUT/DELETE
 // のステータスガード・明細行登録と合計金額の自動計算・消費税計算・仕入先選択・関連する発注一覧
@@ -18,6 +19,8 @@ async function buildSessionCookieHeader(
   userId: string,
   employeeNumber = userId,
 ): Promise<string> {
+  // TSK-008: 書き込みの API は画面の権限を確かめるため、cookie のロールに購買の画面の権限を付ける
+  await grantScreenPermissionsToRole("user", PURCHASE_SCREEN_RESOURCES);
   const token = await signSessionToken(
     {
       userId,

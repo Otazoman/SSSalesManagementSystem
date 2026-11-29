@@ -33,6 +33,9 @@ interface WarehouseContactsModalProps {
   warehouseId: string;
   warehouseName: string;
   canUpdate: boolean;
+  // TSK-020: 追加は登録、帳票の変更は更新、無効化・削除は削除の権限で出す(サーバーの /register・PUT・/:id/suspend・DELETE と同じ)
+  canCreate: boolean;
+  canDelete: boolean;
   onClose: () => void;
 }
 
@@ -45,6 +48,8 @@ export function WarehouseContactsModal({
   warehouseId,
   warehouseName,
   canUpdate,
+  canCreate,
+  canDelete,
   onClose,
 }: WarehouseContactsModalProps) {
   const confirm = useConfirm();
@@ -219,7 +224,7 @@ export function WarehouseContactsModal({
 
       <MessageBanner message={message} error={error} />
 
-      {canUpdate && (
+      {canCreate && (
         <form
           onSubmit={handleAdd}
           className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2"
@@ -316,10 +321,11 @@ export function WarehouseContactsModal({
                   )}
                 </p>
               </div>
-              {canUpdate && (
+              {(canUpdate || canDelete) && (
                 <div className="space-x-3 shrink-0">
                   {ct.status !== "suspended" ? (
                     <>
+                      {canUpdate && (
                       <button
                         type="button"
                         onClick={() => {
@@ -333,6 +339,8 @@ export function WarehouseContactsModal({
                       >
                         帳票を変更
                       </button>
+                      )}
+                      {canDelete && (
                       <button
                         type="button"
                         onClick={() => void handleSuspend(ct.id)}
@@ -340,8 +348,9 @@ export function WarehouseContactsModal({
                       >
                         無効化
                       </button>
+                      )}
                     </>
-                  ) : (
+                  ) : canDelete ? (
                     <button
                       type="button"
                       onClick={() => void handleDelete(ct.id)}
@@ -349,7 +358,7 @@ export function WarehouseContactsModal({
                     >
                       完全に削除
                     </button>
-                  )}
+                  ) : null}
                 </div>
               )}
             </div>

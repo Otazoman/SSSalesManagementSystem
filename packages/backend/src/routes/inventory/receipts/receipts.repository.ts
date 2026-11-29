@@ -6,6 +6,7 @@ import { CreateReceiptInput, GetReceiptsQuery } from "./receipts.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const RECEIPTS_SORT_COLUMNS = {
@@ -209,7 +210,7 @@ export class ReceiptsRepository {
       .groupBy(schema.itemReceiptItems.orderItemId);
     return rows.map((r) => ({
       orderItemId: r.orderItemId,
-      receivedQuantity: Number(r.receivedQuantity) || 0,
+      receivedQuantity: roundQuantity(r.receivedQuantity),
     }));
   }
 

@@ -3,7 +3,11 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
-import { journalBatchesRouter } from "./index";
+import { journalBatchesRouter as journalBatchesRouterBase } from "./index";
+import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、会計の画面の権限を持つユーザーとして呼ぶ
+const journalBatchesRouter = asUserWithScreenPermissions(journalBatchesRouterBase, ACCOUNTING_SCREEN_RESOURCES);
 
 const db = drizzle(env.DB, { schema });
 const journalDb = drizzle(env.DB_JOURNAL, { schema: journalSchema });

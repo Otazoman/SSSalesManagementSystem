@@ -380,7 +380,8 @@ export function usePriceOperations({
 
   // 無効化。取引先・単位等と同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspendPrice = async (p: PriceRecord) => {
-    if (!canDelete || isSubmitting) return;
+    // TSK-020: 無効化のボタンと同じ条件(品目単価の無効化は POST /register で書き込むため登録の権限も要る)
+    if (!(canDelete && canCreate) || isSubmitting) return;
     if (!(await confirm(`単価設定 [${p.id}] を無効化しますか？`))) return;
 
     setError("");

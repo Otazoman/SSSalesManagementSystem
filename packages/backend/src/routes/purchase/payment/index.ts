@@ -5,6 +5,7 @@ import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import { submitPaymentForApproval } from "./payment-approval.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import { describeApiRoute, describeListRoute, describeCsvDownloadRoute, describeMutationRoute } from "../../../platform/openapi/describe-route";
 import {
@@ -20,6 +21,9 @@ type Variables = {
 };
 
 const paymentRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+// TSK-008: 書き込みの API は画面(purchase_payment)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("purchase_payment");
 
 paymentRouter.use("*", async (c, next) => {
   const repo = new PaymentRepository(c.env.DB);
@@ -82,6 +86,7 @@ paymentRouter.get(
 paymentRouter.post(
   "/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "支払CSVインポート",
     tags: ["purchase-payment"],
     responses: {
@@ -118,6 +123,7 @@ paymentRouter.get(
 paymentRouter.post(
   "/disbursements/bulk-register",
   describeApiRoute({
+    permission: permission.create,
     summary: "支払消込CSVインポート",
     tags: ["purchase-payment"],
     responses: {
@@ -273,6 +279,7 @@ paymentRouter.get(
 paymentRouter.post(
   "/register",
   describeApiRoute({
+    permission: permission.create,
     summary: "支払新規登録(支払確定)",
     tags: ["purchase-payment"],
     json: CreatePaymentPayloadSchema,
@@ -304,6 +311,7 @@ paymentRouter.post(
 paymentRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    permission: permission.update,
     summary: "支払の承認申請",
     tags: ["purchase-payment"],
     responses: {
@@ -331,6 +339,7 @@ paymentRouter.post(
 paymentRouter.post(
   "/:id/disbursements",
   describeApiRoute({
+    permission: permission.create,
     summary: "支払消込記録",
     tags: ["purchase-payment"],
     json: PaymentDisbursementPayloadSchema,
@@ -354,6 +363,38 @@ paymentRouter.post(
     const result = await getService(c).recordDisbursement(c, id, parsed.output);
     return c.json(result);
   },
+);
+
+// REQ-030 手順2: 支払消込の取消(承認機能が有効なら取消の承認の申請)
+paymentRouter.delete(
+  "/:id/disbursements/:disbursementId",
+  describeApiRoute({
+    permission: permission.delete,
+    summary: "支払消込の取消",
+    tags: ["purchase-payment"],
+    responses: {
+      200: { description: "取消成功(承認機能が有効な時は取消の承認を申請)" },
+      400: { description: "承認申請中・取消申請中・仕訳済みの支払消込は取り消せない" },
+      404: { description: "対象の支払・支払消込が見つからない" },
+    },
+  }),
+  async (c) => c.json(await getService(c).cancelDisbursement(c, c.req.param("id"), c.req.param("disbursementId"))),
+);
+
+// REQ-030 手順2: 支払の削除(下書きで、支払消込が無い支払だけ)
+paymentRouter.delete(
+  "/:id",
+  describeApiRoute({
+    permission: permission.delete,
+    summary: "支払の削除",
+    tags: ["purchase-payment"],
+    responses: {
+      200: { description: "削除成功" },
+      400: { description: "下書きでない・支払消込がある支払は削除できない" },
+      404: { description: "対象の支払が見つからない" },
+    },
+  }),
+  async (c) => c.json(await getService(c).deletePayment(c, c.req.param("id"))),
 );
 
 export { paymentRouter };

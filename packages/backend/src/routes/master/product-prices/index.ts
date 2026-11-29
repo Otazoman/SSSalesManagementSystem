@@ -15,8 +15,12 @@ import {
   GetProductPricesQuerySchema,
   RegisterProductPriceSchema,
 } from "./product-price.schema";
+import { screenPermissions } from "../../../platform/auth/screen-permission";
 
 const productPricesRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(master_prices)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+const permission = screenPermissions("master_prices");
 
 // DIヘルパー関数
 function getService(c: any) {
@@ -67,6 +71,7 @@ productPricesRouter.get(
 productPricesRouter.post(
   "/register",
   describeMutationRoute({
+    permission: permission.create,
     summary: "特値マスタ個別登録・条件変更",
     tags: ["product-prices"],
     json: RegisterProductPriceSchema,
@@ -89,6 +94,7 @@ productPricesRouter.post(
 productPricesRouter.delete(
   "/:id",
   describeDeleteRoute({
+    permission: permission.delete,
     summary: "特値マスタ個別削除",
     tags: ["product-prices"],
     successDescription: "削除成功",
@@ -128,6 +134,7 @@ productPricesRouter.get(
 productPricesRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    permission: permission.create,
     summary: "特値マスタCSV一括インポート",
     tags: ["product-prices"],
     successDescription: "インポート成功",

@@ -137,6 +137,29 @@ export default function AdminProductsPage() {
     onError: () => setError("CSVダウンロードに失敗しました"),
   });
 
+  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // (以前は単位マスタ等に無く、差戻し修正が正しく該当レコードを開けない不具合があった。
+  // 商品マスタにも同じ処理が抜けていたため追加)
+  // BUG-124: Hook は早期 return(読み込み中・権限なし)より前で呼ぶ(呼ぶ Hook の数が変わると画面が落ちるため)。
+  // 編集フォームを開く処理は handleEditInit と同じ内容(handleEditInit は早期 return の後で定義しているため、ここでは直接書く)
+  const urlSearchParams = useSearchParams();
+  const urlEditId = urlSearchParams.get("editId");
+
+  useEffect(() => {
+    if (urlEditId && items.length > 0) {
+      const target = items.find((i) => i.id === urlEditId);
+      if (target) {
+        setActiveFormData(target);
+        setEditingId(target.id);
+        setShowForm(true);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("editId");
+        window.history.replaceState({}, "", url.pathname);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlEditId, items]);
+
   if (loading) {
     return <LoadingGate />;
   }
@@ -169,27 +192,10 @@ export default function AdminProductsPage() {
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
-  // (以前は単位マスタ等に無く、差戻し修正が正しく該当レコードを開けない不具合があった。
-  // 商品マスタにも同じ処理が抜けていたため追加)
-  const urlSearchParams = useSearchParams();
-  const urlEditId = urlSearchParams.get("editId");
-
-  useEffect(() => {
-    if (urlEditId && items.length > 0) {
-      const target = items.find((i) => i.id === urlEditId);
-      if (target) {
-        handleEditInit(target);
-        const url = new URL(window.location.href);
-        url.searchParams.delete("editId");
-        window.history.replaceState({}, "", url.pathname);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlEditId, items]);
-
   // 無効化。取引先・単位等と同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspend = async (item: ItemRecord) => {
+    // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は本体の書き込みと削除の両方の権限、無効な時は削除の権限)
+    if (!(canDelete && (!isProductWfEnabled || canUpdate))) return;
     if (!(await confirm(`「${item.name}」の利用を停止(無効化)しますか？`))) return;
 
     try {
@@ -407,6 +413,8 @@ export default function AdminProductsPage() {
         taxCategories={taxCategories}
         canUpdate={canUpdate}
         canDelete={canDelete}
+        // TSK-020: 承認機能が有効な時の無効化は、本体の書き込み(PUT)と申請(削除の権限)の両方を呼ぶ
+        canSuspend={canDelete && (!isProductWfEnabled || canUpdate)}
         onEdit={handleEditInit}
         onSuspend={handleSuspend}
         onPurge={handlePurge}

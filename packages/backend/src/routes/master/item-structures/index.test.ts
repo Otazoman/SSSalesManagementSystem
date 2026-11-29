@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { itemStructuresRouter } from "./index";
+import { itemStructuresRouter as itemStructuresRouterBase } from "./index";
+import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
+const itemStructuresRouter = asUserWithScreenPermissions(itemStructuresRouterBase, MASTER_SCREEN_RESOURCES);
 
 /**
  * 2-2(エラー処理統一)前の現状挙動を固定するキャラクタリゼーションテスト。
@@ -276,6 +280,31 @@ describe("POST /bulk-register", () => {
     expect(body.success).toBe(false);
     expect(body.message).toContain("CSV解析エラー");
     expect(body.message).toContain("親: ITEM-A -> 子: ITEM-C");
+  });
+
+  // TSK-015: 1行ずつ書き込むため、書き込みの前に全行の必要数を確かめ、小数4桁以上があれば何も書き込まない
+  it("必要数が小数4桁以上の行があれば、400・行番号入りの文言で止め、前の行も書き込まない", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    await seedItem("ITEM-C");
+    const csv = [
+      "id,parentItemId,childItemId,quantityRequired,revision,validFrom,validTo,memo",
+      ",ITEM-A,ITEM-B,1,1.0,,,",
+      ",ITEM-A,ITEM-C,0.0005,1.0,,,",
+    ].join("\n");
+    const formData = new FormData();
+    formData.set("file", new File([csv], "bom.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await itemStructuresRouter.request("/bulk-register", { method: "POST", body: formData }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.message).toBe("3行目: 数量は小数3桁までで入力してください(0.0005)");
+
+    const ctx2 = createExecutionContext();
+    const listRes = await itemStructuresRouter.request("/", {}, env, ctx2);
+    await waitOnExecutionContext(ctx2);
+    expect(await listRes.json()).toEqual([]);
   });
 
   it("正常なCSVは200・件数入りメッセージを返す", async () => {

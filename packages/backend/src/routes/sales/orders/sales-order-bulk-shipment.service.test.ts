@@ -3,8 +3,13 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { salesOrdersRouter } from "./index";
-import { stockShipmentsRouter } from "../../inventory/shipments/index";
+import { salesOrdersRouter as salesOrdersRouterBase } from "./index";
+import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { stockShipmentsRouter as stockShipmentsRouterBase } from "../../inventory/shipments/index";
+
+// TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
+const salesOrdersRouter = asUserWithScreenPermissions(salesOrdersRouterBase, SALES_SCREEN_RESOURCES);
+const stockShipmentsRouter = asUserWithScreenPermissions(stockShipmentsRouterBase, INVENTORY_SCREEN_RESOURCES);
 
 /**
  * 受注一覧からの一括出荷指示/出庫作成(computeBulkShipmentPlan/executeBulkShipmentPlan)の

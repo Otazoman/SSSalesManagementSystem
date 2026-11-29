@@ -1,9 +1,11 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, gt, sql, count, desc } from "drizzle-orm";
+import { eq, and, gt, sql, count, desc, inArray } from "drizzle-orm";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import * as schema from "../../../db/schema";
 import { GetStocksQuery } from "./stocks.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const STOCKS_SORT_COLUMNS = {
@@ -182,6 +184,21 @@ export class StockRepository {
     return res[0] || null;
   }
 
+  // TSK-016: findStockByKey を明細ごとに呼ぶ代わりに、全明細のロケーションの在庫をまとめて読み、在庫の単位(複合 UNIQUE)で探す
+  async loadStocksByKeys(keys: StockKey[]): Promise<(key: StockKey) => typeof schema.stocks.$inferSelect | null> {
+    const rows = await fetchInChunks(
+      keys.map((key) => key.locationId),
+      (chunk) => this.db.select().from(schema.stocks).where(inArray(schema.stocks.locationId, chunk)),
+    );
+    const keyOf = (k: StockKey) => JSON.stringify([k.itemId, k.warehouseId, k.locationId, k.lotNumber, k.accountCode, k.qualityStatus]);
+    const byKey = new Map<string, typeof schema.stocks.$inferSelect>();
+    for (const row of rows) {
+      const k = keyOf(row as StockKey);
+      if (!byKey.has(k)) byKey.set(k, row);
+    }
+    return (key) => byKey.get(keyOf(key)) ?? null;
+  }
+
   // 入庫: find-or-create + 数量加算(複合UNIQUE INDEXへのON CONFLICTで原子的に処理)
   async increaseQuantity(key: StockKey, delta: number, now: Date) {
     await this.db
@@ -194,7 +211,7 @@ export class StockRepository {
         lotNumber: key.lotNumber,
         accountCode: key.accountCode,
         qualityStatus: key.qualityStatus,
-        quantity: delta,
+        quantity: roundQuantity(delta),
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -207,7 +224,8 @@ export class StockRepository {
           schema.stocks.qualityStatus,
         ],
         set: {
-          quantity: sql`${schema.stocks.quantity} + ${delta}`,
+          // TSK-015: 小数の誤差を残さないよう、足した結果を小数3桁に丸める
+          quantity: sql`ROUND(${schema.stocks.quantity} + ${roundQuantity(delta)}, 3)`,
           updatedAt: now,
         },
       });
@@ -219,10 +237,12 @@ export class StockRepository {
   // (以前は0件更新の結果で判断していたため、複数の明細のうち途中の明細が足りないと、前の明細の分だけ減ったまま残っていた)。
   // SQLite の UPDATE の中でエラーを起こす方法が他に無いため、json() に JSON ではない文字列を渡してエラーにしている
   async decreaseQuantityOrFail(stockId: string, delta: number, now: Date): Promise<void> {
+    // TSK-015: 比べる前と引いた結果を小数3桁に丸める(0.30000000000000004 の在庫から 0.3 を引けないことなどを防ぐ)
+    const rounded = roundQuantity(delta);
     await this.db
       .update(schema.stocks)
       .set({
-        quantity: sql`CASE WHEN ${schema.stocks.quantity} >= ${delta} THEN ${schema.stocks.quantity} - ${delta} ELSE json('在庫不足') END`,
+        quantity: sql`CASE WHEN ROUND(${schema.stocks.quantity}, 3) >= ${rounded} THEN ROUND(${schema.stocks.quantity} - ${rounded}, 3) ELSE json('在庫不足') END`,
         updatedAt: now,
       })
       .where(eq(schema.stocks.id, stockId));

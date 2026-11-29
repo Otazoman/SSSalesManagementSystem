@@ -226,40 +226,28 @@ describe("JournalSourceSection: 伝票を選んで仕訳を作成", () => {
     ).toBeInTheDocument();
   });
 
-  it("売上へ単体入金の前受金を充当すると、充当額をadvanceApplicationsで送る(返品には充当欄が出ない)", async () => {
+  // REQ-030 手順3: 単体入金の前受金の充当(V-5)はやめた。単体入金は仮受金で計上し、請求へ紐づけた時に振り替える
+  it("売上に前受金の充当の欄を出さず、仕訳の作成は種別と伝票IDだけを送る", async () => {
     const calls = stubApi();
     renderSection();
     await screen.findByText("SI-1");
-
-    const buttons = screen.getAllByRole("button", { name: "充当する" });
-    expect(buttons).toHaveLength(1); // 売上(SALE)だけ。返品は対象外
-    await userEvent.click(buttons[0]);
-
-    const input = await screen.findByLabelText("CR-1の充当額");
-    expect(screen.getByText("未充当残 ¥3,000")).toBeInTheDocument();
-    await userEvent.type(input, "800");
-    expect(
-      screen.getByRole("button", { name: "充当 ¥800" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "充当する" })).not.toBeInTheDocument();
+    expect(screen.queryByText("前受金の充当")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByLabelText("SI-1を選択"));
-    await userEvent.click(
-      screen.getByRole("button", { name: "📝 選択した伝票の仕訳を作成(1件)" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "📝 選択した伝票の仕訳を作成(1件)" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/api/journal-sources/post"))).toBe(true));
+    const post = calls.find((c) => c.url.endsWith("/api/journal-sources/post"))!;
+    expect(post.body).toEqual({ kind: "sales_invoice", sourceRefId: "SI-1" });
+    expect(calls.some((c) => c.url.includes("/advance-candidates"))).toBe(false);
+  });
 
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.url.endsWith("/api/journal-sources/post")),
-      ).toBe(true),
-    );
-    const post = calls.find((c) =>
-      c.url.endsWith("/api/journal-sources/post"),
-    )!;
-    expect(post.body).toEqual({
-      kind: "sales_invoice",
-      sourceRefId: "SI-1",
-      advanceApplications: [{ cashReceiptId: "CR-1", amount: 800 }],
-    });
+  it("種別に「仮受(単体入金)」「仮受の振替(単体入金の紐づけ)」を選べる", async () => {
+    stubApi();
+    renderSection();
+    await screen.findByText("SI-1");
+    expect(screen.getByRole("button", { name: "仮受(単体入金)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "仮受の振替(単体入金の紐づけ)" })).toBeInTheDocument();
   });
 
   it("「仕訳を確認」で、作成される仕訳を借方・貸方の組で表示する(保存はしない)", async () => {

@@ -24,6 +24,7 @@ import {
 } from "./transfers.schema";
 import { receivedByTransferItem, recalculateTransfer } from "./transfers.ledger";
 import { requireWarehousePartner } from "../../../platform/partners/warehouse-partner";
+import { roundQuantity } from "../../../platform/quantity/quantity";
 
 export const RESOURCE_KEY = "inventory_stock_transfers";
 
@@ -112,7 +113,7 @@ export class StockTransfersService {
         destinationWarehouseId: transfer.destinationWarehouseId,
         itemId: item.itemId,
         lotNumber: item.lotNumber,
-        quantity: item.quantity - item.receivedQuantity - item.differenceQuantity,
+        quantity: roundQuantity(item.quantity - item.receivedQuantity - item.differenceQuantity),
       }))
       .filter((r) => r.quantity > 1e-9);
   }
@@ -139,6 +140,11 @@ export class StockTransfersService {
       throw new BadRequestError("移動元が自社倉庫の時は、明細ごとに移動元のロケーションを指定してください");
     }
 
+    // BUG-123: 指示書の宛先(相手の倉庫の取引先)の確認は、出庫・指示書を作る前にまとめて行う。
+    // 以前は出庫(出荷指示)を作った後に入荷指示の宛先を確かめていたため、ここで失敗すると出庫だけが残った
+    const shipmentInstructionPartnerId = sourceExternal ? await requireWarehousePartner(db, destination.id) : null;
+    const receiptInstructionPartnerId = destinationExternal ? await requireWarehousePartner(db, source.id) : null;
+
     const operator = await resolveOperatorEmployeeNumber(c, db);
     const id = await resolveConfiguredDocumentId(
       c,
@@ -164,13 +170,13 @@ export class StockTransfersService {
       updatedAt: now,
     });
 
+    let shipmentId: string | null = null;
+    let shipmentInstructionId: string | null = null;
+    let receiptInstructionId: string | null = null;
     try {
-      let shipmentId: string | null = null;
-      let shipmentInstructionId: string | null = null;
-      let receiptInstructionId: string | null = null;
       if (sourceExternal) {
         // 移動元が外部倉庫: 出荷指示(宛先は移動先の倉庫)。実績の取込で出庫が作られる
-        const partnerId = await requireWarehousePartner(db, destination.id);
+        const partnerId = shipmentInstructionPartnerId!;
         const result = await new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB)).createInstruction(c, {
           partnerId,
           warehouseId: source.id,
@@ -198,7 +204,7 @@ export class StockTransfersService {
       }
       if (destinationExternal) {
         // 移動先が外部倉庫: 入荷指示(送り主は移動元の倉庫)。実績の取込で作られた入庫を、移動の明細に消し込む
-        const partnerId = await requireWarehousePartner(db, source.id);
+        const partnerId = receiptInstructionPartnerId!;
         const result = await new ReceiptInstructionsService(new ReceiptInstructionsRepository(c.env.DB)).createInstruction(c, {
           partnerId,
           warehouseId: destination.id,
@@ -234,6 +240,13 @@ export class StockTransfersService {
     } catch (err) {
       // 出庫・指示書を作れなかった時は、移動の伝票も残さない
       await db.delete(schema.stockTransfers).where(eq(schema.stockTransfers.id, id));
+      // BUG-123: 先に作った出庫・指示書は承認の状態によって取り消し方が違うため、ここでは消さない。後で探せるように番号を残す
+      if (shipmentId || shipmentInstructionId || receiptInstructionId) {
+        console.error(
+          `[倉庫間移動] 登録に失敗したため移動[${id}]を削除しました。作成済みの出庫[${shipmentId ?? "-"}]・出荷指示[${shipmentInstructionId ?? "-"}]・入荷指示[${receiptInstructionId ?? "-"}]が残っています(メモに移動の番号が入っています)`,
+          err,
+        );
+      }
       throw err;
     }
 
@@ -298,7 +311,7 @@ export class StockTransfersService {
     const operator = await resolveOperatorEmployeeNumber(c, db);
     const now = new Date();
     for (const item of detail.items) {
-      const difference = Math.max(item.quantity - item.receivedQuantity, 0);
+      const difference = Math.max(roundQuantity(item.quantity - item.receivedQuantity), 0);
       await db.update(schema.stockTransferItems).set({ differenceQuantity: difference }).where(eq(schema.stockTransferItems.id, item.id));
     }
     await db
@@ -308,7 +321,7 @@ export class StockTransfersService {
     c.executionCtx.waitUntil(
       logAuditEvent(c, "CLOSE_STOCK_TRANSFER_WITH_DIFFERENCE", RESOURCE_KEY, id, detail, {
         reason: input.reason,
-        differences: detail.items.map((i) => ({ itemId: i.itemId, difference: Math.max(i.quantity - i.receivedQuantity, 0) })),
+        differences: detail.items.map((i) => ({ itemId: i.itemId, difference: Math.max(roundQuantity(i.quantity - i.receivedQuantity), 0) })),
       }),
     );
     return { success: true, message: "差異で完了しました(届かなかった数量を差異として記録しました)" };
