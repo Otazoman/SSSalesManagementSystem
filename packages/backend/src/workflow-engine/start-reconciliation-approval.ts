@@ -15,6 +15,8 @@ export const RECONCILIATION_TARGET_TYPES = {
   paymentDisbursement: "purchase_payment_disbursements",
   // REQ-030 手順3b: 単体支払(承認は「支払消込の承認」)
   cashDisbursement: "purchase_cash_disbursements",
+  // REQ-030 手順4a: 得意先への返金(承認は「入金の承認」)
+  customerRefund: "sales_refunds",
 } as const;
 
 export { RECONCILIATION_COUNTED_STATUSES } from "./reconciliation-statuses";

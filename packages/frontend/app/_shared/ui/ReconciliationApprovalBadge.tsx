@@ -12,6 +12,9 @@ export function ReconciliationApprovalBadge({ status }: { status?: string | null
 }
 
 /** 承認待ちの金額の合計(消込額とは別に「承認待ち ¥…」として出す) */
-export function pendingApprovalAmount(rows: Array<{ amount: number; approvalStatus?: string | null }>): number {
-  return rows.filter((r) => r.approvalStatus === "PENDING").reduce((sum, r) => sum + r.amount, 0);
+// REQ-030 手順4a: 不足を消込に含めた差額(adjustmentAmount)も、承認待ちの額に数える
+export function pendingApprovalAmount(
+  rows: Array<{ amount: number; adjustmentAmount?: number | null; approvalStatus?: string | null }>,
+): number {
+  return rows.filter((r) => r.approvalStatus === "PENDING").reduce((sum, r) => sum + r.amount + (r.adjustmentAmount ?? 0), 0);
 }

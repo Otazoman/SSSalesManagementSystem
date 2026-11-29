@@ -54,13 +54,13 @@ async function putRule(eventType: string, body: Record<string, unknown>) {
 }
 
 describe("GET /", () => {
-  it("未設定でも固定10件(前払・仕入・前受・売上・入金・支払と、REQ-030 手順3 の仮受・仮受の振替・仮払・仮払の振替)を返し、既定でenabled=falseになる", async () => {
+  it("未設定でも固定12件(前払・仕入・前受・売上・入金・支払と、REQ-030 手順3 の仮受・仮受の振替・仮払・仮払の振替、手順4a の入金の差額・返金(得意先へ))を返し、既定でenabled=falseになる", async () => {
     const ctx = createExecutionContext();
     const res = await journalPostingRulesRouter.request("/", {}, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(200);
     const body = (await res.json()) as any[];
-    expect(body).toHaveLength(10);
+    expect(body).toHaveLength(12);
     expect(body.map((r) => r.eventType).sort()).toEqual(
       [
         "ADVANCE_RECEIPT",
@@ -74,6 +74,9 @@ describe("GET /", () => {
         "TEMPORARY_RECEIPT_CLEARING",
         "TEMPORARY_PAYMENT",
         "TEMPORARY_PAYMENT_CLEARING",
+        // REQ-030 手順4a
+        "RECEIPT_ADJUSTMENT",
+        "REFUND_TO_CUSTOMER",
       ].sort(),
     );
     expect(body.every((r) => r.enabled === false)).toBe(true);
@@ -103,6 +106,8 @@ describe("GET /", () => {
       debitAccountCode: "5101",
       creditFromItem: false,
       creditAccountCode: "2101",
+      // REQ-030 手順4a: 組の税の区分(入金の差額の組だけで使う。それ以外は null)
+      taxCategoryCode: null,
     });
     expect(purchase.patterns.find((p: any) => p.documentType === "RETURN" && p.lineKind === "TAX")).toMatchObject({
       debitAccountCode: "2101",

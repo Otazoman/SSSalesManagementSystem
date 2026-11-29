@@ -87,3 +87,22 @@ describe("CashReceiptsPanel: 行の操作", () => {
     expect(screen.getAllByRole("button", { name: "削除" })).toHaveLength(1);
   });
 });
+
+// REQ-030 手順4a: 単体入金の返金(返していない残りがある未紐づけの入金だけ。登録の権限)
+describe("CashReceiptsPanel: 返金", () => {
+  it("返していない残りがある未紐づけの入金に「返金」を出し、返金した額を表示する。全額返金した入金には出さない", async () => {
+    stubFetch([receipt({ id: "CR-1", refundedAmount: 1000 }), receipt({ id: "CR-2", refundedAmount: 3000 })]);
+    render(<CashReceiptsPanel canCreate canUpdate canDelete />);
+    expect(await screen.findAllByRole("button", { name: "返金" })).toHaveLength(1);
+    expect(screen.getByText("返金 ¥1,000")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返金" }));
+    expect(screen.getByLabelText("返金額")).toHaveValue(2000);
+  });
+
+  it("登録の権限が無い時は「返金」を出さない", async () => {
+    stubFetch([receipt({ id: "CR-1" })]);
+    render(<CashReceiptsPanel canCreate={false} canUpdate canDelete />);
+    await screen.findByText("CR-1");
+    expect(screen.queryByRole("button", { name: "返金" })).not.toBeInTheDocument();
+  });
+});

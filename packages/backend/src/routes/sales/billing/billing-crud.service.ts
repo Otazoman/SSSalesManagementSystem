@@ -11,6 +11,7 @@ import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-docume
 import { SearchBillingQuery } from "./billing.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { signedAmount } from "../../../platform/documents/red-slip";
+import { RefundsRepository } from "../refunds/refunds.repository";
 import { computeDocumentTotals } from "../../../platform/report-templates/compute-quote-amount-breakdown";
 import { roundTaxAmount } from "../../../platform/tax/compute-tax-amounts";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
@@ -64,6 +65,8 @@ export class BillingCrudService {
 
     const itemRows = await this.repo.findItemsWithInvoiceDetail(id);
     const paymentReceipts = await this.repo.findPaymentReceiptsByHeaderId(id);
+    // REQ-030 手順4a: この請求(合計がマイナス)への返金
+    const refunds = await new RefundsRepository(c.env.DB).findMany("TO_CUSTOMER", { sourceType: "BILLING", sourceId: id });
 
     // K-4-2: 消込画面で対象請求に含まれる売上の明細(品目・数量・単価)まで参照できるよう、
     // billing-pdf.service.tsのPERIODICモードと同じ取得メソッドを流用して展開する。
@@ -89,6 +92,7 @@ export class BillingCrudService {
           : [],
       })),
       paymentReceipts,
+      refunds,
     };
   }
 

@@ -18,6 +18,7 @@ import { BillingTable } from "./_components/BillingTable";
 import { CreateBillingModal } from "./_components/CreateBillingModal";
 import { BillingDetailModal } from "./_components/BillingDetailModal";
 import { CashReceiptsPanel } from "./_components/CashReceiptsPanel";
+import { RefundsPanel } from "./_components/RefundsPanel";
 
 export default function SalesBillingPage() {
   const {
@@ -30,7 +31,7 @@ export default function SalesBillingPage() {
     isCashReceiptWfEnabled,
   } = usePagePermissions();
   // 請求一覧 / 入金(単体入金)。入金管理は請求管理の中の機能(専用メニューは持たない)
-  const [tab, setTab] = useState<"billing" | "receipts">("billing");
+  const [tab, setTab] = useState<"billing" | "receipts" | "refunds">("billing");
 
   const {
     billings,
@@ -84,6 +85,8 @@ export default function SalesBillingPage() {
     handleSubmitForApproval,
     handleRecordPaymentReceipt,
     handleCancelPaymentReceipt,
+    handleRegisterRefund,
+    handleDeleteRefund,
     handleCSVImportChange,
     handlePaymentReceiptsCSVImportChange,
     showMailModal,
@@ -146,6 +149,8 @@ export default function SalesBillingPage() {
           [
             { key: "billing", label: "🧮 請求一覧" },
             { key: "receipts", label: "💰 入金(単体入金)" },
+            // REQ-030 手順4a
+            { key: "refunds", label: "💴 返金" },
           ] as const
         ).map((t) => (
           <button
@@ -162,6 +167,8 @@ export default function SalesBillingPage() {
           </button>
         ))}
       </div>
+
+      {tab === "refunds" && <RefundsPanel canDelete={canDelete} />}
 
       {tab === "receipts" && (
         <CashReceiptsPanel
@@ -330,6 +337,9 @@ export default function SalesBillingPage() {
         onRecordPaymentReceipt={handleRecordPaymentReceipt}
         // REQ-030 手順2: 入金消込の取消は請求の削除の権限(サーバーと同じ)
         onCancelPaymentReceipt={canDelete ? handleCancelPaymentReceipt : undefined}
+        // REQ-030 手順4a: 合計がマイナスの請求への返金(登録は登録の権限、削除は削除の権限。サーバーと同じ)
+        onRegisterRefund={canCreate ? handleRegisterRefund : undefined}
+        onDeleteRefund={canDelete ? handleDeleteRefund : undefined}
         canRecordReceipt={canCreate}
         canSendMail={canUpdate}
         showMailModal={showMailModal}

@@ -423,3 +423,77 @@ describe("BillingDetailModal: 入金消込の取消", () => {
     expect(screen.queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
   });
 });
+
+// REQ-030 手順4a: 入金の不足を差額として消込に含める・合計がマイナスの請求の返金
+describe("BillingDetailModal: 入金の差額・返金", () => {
+  function renderWith(
+    detail: Partial<typeof DETAIL> & Record<string, unknown>,
+    props: Partial<Parameters<typeof BillingDetailModal>[0]> = {},
+  ) {
+    const onRecordPaymentReceipt = vi.fn(async () => true);
+    render(
+      <BillingDetailModal
+        detail={{ ...DETAIL, status: "ISSUED", ...detail } as never}
+        onClose={vi.fn()}
+        onGeneratePDF={vi.fn()}
+        onRecordPaymentReceipt={onRecordPaymentReceipt}
+        showMailModal={false}
+        setShowMailModal={vi.fn()}
+        recipientEmail=""
+        setRecipientEmail={vi.fn()}
+        partnerContacts={[]}
+        selectedContactId=""
+        onContactSelect={vi.fn()}
+        onSendEmail={vi.fn()}
+        isMailSending={false}
+        {...props}
+      />,
+    );
+    return onRecordPaymentReceipt;
+  }
+
+  it("未消込額より少ない入金は、差額を理由つきで消込に含めて記録できる", async () => {
+    const onRecord = renderWith({});
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "10340" } });
+    fireEvent.click(screen.getByLabelText(/不足の ¥660 を差額として消込に含め/));
+    fireEvent.change(screen.getByLabelText("差額の理由"), { target: { value: "DISCOUNT" } });
+    fireEvent.click(screen.getByRole("button", { name: "入金を記録する" }));
+    await flush();
+    expect(onRecord).toHaveBeenCalledWith(
+      "BL-1",
+      expect.objectContaining({ amount: 10340, adjustment: { reason: "DISCOUNT", amount: 660 } }),
+    );
+  });
+
+  it("差額を含めない時は、差額を送らない(一部消込のまま)", async () => {
+    const onRecord = renderWith({});
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "5000" } });
+    fireEvent.click(screen.getByRole("button", { name: "入金を記録する" }));
+    await flush();
+    expect(onRecord).toHaveBeenCalledWith("BL-1", expect.not.objectContaining({ adjustment: expect.anything() }));
+  });
+
+  it("差額を含めた入金は、履歴に差額と理由を出す", () => {
+    renderWith({
+      paymentReceipts: [
+        {
+          id: "PR-1", billingHeaderId: "BL-1", receivedDate: "2026-09-10T00:00:00.000Z", amount: 10340, method: "BANK_TRANSFER",
+          reconciledById: "EMP001", reconciledAt: "2026-09-10T00:00:00.000Z", approvalStatus: "APPROVED", adjustmentAmount: 660, adjustmentReason: "FEE",
+        },
+      ],
+    });
+    expect(screen.getByText(/差額 ¥660/)).toBeInTheDocument();
+    expect(screen.getByText(/振込手数料/)).toBeInTheDocument();
+  });
+
+  it("合計がマイナスの請求は、0円で完了にせず、返金できる残りを出して返金を登録できる", () => {
+    renderWith(
+      { totalAmount: -1000, reconciledAmount: 0, refunds: [] },
+      { onRegisterRefund: vi.fn(async () => true) },
+    );
+    expect(screen.queryByRole("button", { name: /0円で消込を完了する/ })).not.toBeInTheDocument();
+    expect(screen.getByText("¥1,000")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返金を登録" }));
+    expect(screen.getByLabelText("返金額")).toHaveValue(1000);
+  });
+});

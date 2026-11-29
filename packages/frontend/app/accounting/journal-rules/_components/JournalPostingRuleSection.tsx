@@ -5,6 +5,7 @@ import {
   JournalEventType,
   JournalPostingPattern,
   JournalPostingRuleRecord,
+  TaxCategoryLookup,
 } from "../_types";
 import { Button } from "../../../_shared/ui/Button";
 
@@ -19,6 +20,8 @@ const EVENT_TYPE_LABEL: Record<JournalEventType, string> = {
   TEMPORARY_RECEIPT_CLEARING: "仮受の振替(単体入金を請求へ紐づけた時)",
   TEMPORARY_PAYMENT: "仮払(単体支払の登録時)",
   TEMPORARY_PAYMENT_CLEARING: "仮払の振替(単体支払を支払へ紐づけた時)",
+  RECEIPT_ADJUSTMENT: "入金の差額(不足を消込に含めた時)",
+  REFUND_TO_CUSTOMER: "返金(得意先へ)",
 };
 
 const DOCUMENT_TYPE_LABEL: Record<string, string> = {
@@ -28,6 +31,11 @@ const DOCUMENT_TYPE_LABEL: Record<string, string> = {
   RETURN: "返品",
   DISCOUNT: "値引",
   CORRECTION: "赤伝(訂正)",
+  // REQ-030 手順4a
+  FEE: "振込手数料",
+  OTHER: "その他",
+  TEMPORARY: "単体入金の返金",
+  RECEIVABLE: "請求の返金",
 };
 
 // 組の説明(何の金額をこの借方・貸方で仕訳するか)
@@ -35,7 +43,7 @@ function lineKindLabel(eventType: JournalEventType, lineKind: JournalPostingPatt
   if (lineKind === "BODY") {
     return eventType === "SALES" || eventType === "PURCHASE" ? "本体(明細の税抜金額)" : "金額";
   }
-  if (lineKind === "TAX") return "消費税(明細ごと)";
+  if (lineKind === "TAX") return eventType === "RECEIPT_ADJUSTMENT" ? "消費税(税の区分が課税の時)" : "消費税(明細ごと)";
   return eventType === "SALES" ? "前受金の充当(任意)" : "前渡金の充当(任意)";
 }
 
@@ -46,6 +54,8 @@ interface JournalPostingRuleSectionProps {
   eventType: JournalEventType;
   rule: JournalPostingRuleRecord;
   accounts: AccountLookup[];
+  // REQ-030 手順4a: 入金の差額の本体の組で選ぶ税の区分
+  taxCategories?: TaxCategoryLookup[];
   saving: boolean;
   error?: string;
   // 更新権限が無い場合、全入力・保存ボタンを実際に操作不能にする(見た目だけの制限にしない)
@@ -63,6 +73,7 @@ export function JournalPostingRuleSection({
   eventType,
   rule,
   accounts,
+  taxCategories = [],
   saving,
   error,
   disabled = false,
@@ -169,6 +180,25 @@ export function JournalPostingRuleSection({
                       <span className="block font-black text-slate-900">{doc}</span>
                     )}
                     <span className="text-slate-800">{lineKindLabel(eventType, pattern.lineKind)}</span>
+                    {eventType === "RECEIPT_ADJUSTMENT" && pattern.lineKind === "BODY" && (
+                      <label className="block mt-1 text-[11px] font-bold text-slate-800">
+                        税の区分
+                        <select
+                          value={pattern.taxCategoryCode ?? ""}
+                          disabled={disabled}
+                          onChange={(e) => onPatternChange(index, { taxCategoryCode: e.target.value || null })}
+                          className={selectClass}
+                          aria-label={`${doc}の税の区分`}
+                        >
+                          <option value="">消費税を分けない</option>
+                          {taxCategories.map((t) => (
+                            <option key={t.code} value={t.code}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                   </td>
                   {sideCell(pattern, index, "debit")}
                   {sideCell(pattern, index, "credit")}

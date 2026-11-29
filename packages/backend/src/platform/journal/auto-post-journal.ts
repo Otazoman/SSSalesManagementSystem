@@ -9,9 +9,14 @@ import { postJournalFromSource, type JournalSourceKind } from "./journal-sources
 export async function autoPostJournal(params: {
   db: D1Database;
   dbJournal: D1Database;
-  kind: Extract<JournalSourceKind, "cash_receipt" | "cash_receipt_link" | "cash_disbursement" | "cash_disbursement_link">;
+  kind: Extract<
+    JournalSourceKind,
+    "cash_receipt" | "cash_receipt_link" | "cash_disbursement" | "cash_disbursement_link" | "payment_receipt_adjustment" | "refund_to_customer"
+  >;
   sourceRefId: string;
   performedById: string;
+  // 入金の差額の消費税の端数処理(会社設定)
+  companySettings?: KVNamespace;
 }): Promise<{ posted: boolean; note: string }> {
   try {
     const outcome = await postJournalFromSource(params);

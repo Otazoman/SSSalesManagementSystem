@@ -292,7 +292,7 @@ export const projects = sqliteTable("projects", {
 // 無いため、SALES/ADVANCE_RECEIPTでHEADER_FIRSTを選んでも実質ITEM_MASTER_FIRSTと同じに振る舞う
 export const journalPostingRules = sqliteTable("journal_posting_rules", {
   eventType: text("event_type", {
-    enum: ["PREPAYMENT", "PURCHASE", "ADVANCE_RECEIPT", "SALES", "RECEIPT", "DISBURSEMENT", "TEMPORARY_RECEIPT", "TEMPORARY_RECEIPT_CLEARING", "TEMPORARY_PAYMENT", "TEMPORARY_PAYMENT_CLEARING"],
+    enum: ["PREPAYMENT", "PURCHASE", "ADVANCE_RECEIPT", "SALES", "RECEIPT", "DISBURSEMENT", "TEMPORARY_RECEIPT", "TEMPORARY_RECEIPT_CLEARING", "TEMPORARY_PAYMENT", "TEMPORARY_PAYMENT_CLEARING", "RECEIPT_ADJUSTMENT", "REFUND_TO_CUSTOMER"],
   }).primaryKey(),
 
   // 品目に連動する変動科目(仕入高/売上高)の優先順位。PURCHASE/SALESでのみ使う
@@ -328,7 +328,7 @@ export const journalPostingPatterns = sqliteTable(
   "journal_posting_patterns",
   {
     eventType: text("event_type", {
-      enum: ["PREPAYMENT", "PURCHASE", "ADVANCE_RECEIPT", "SALES", "RECEIPT", "DISBURSEMENT", "TEMPORARY_RECEIPT", "TEMPORARY_RECEIPT_CLEARING", "TEMPORARY_PAYMENT", "TEMPORARY_PAYMENT_CLEARING"],
+      enum: ["PREPAYMENT", "PURCHASE", "ADVANCE_RECEIPT", "SALES", "RECEIPT", "DISBURSEMENT", "TEMPORARY_RECEIPT", "TEMPORARY_RECEIPT_CLEARING", "TEMPORARY_PAYMENT", "TEMPORARY_PAYMENT_CLEARING", "RECEIPT_ADJUSTMENT", "REFUND_TO_CUSTOMER"],
     }).notNull(),
     // 売上: SALE/RETURN/DISCOUNT/CORRECTION、仕入: PURCHASE/RETURN/DISCOUNT/CORRECTION、それ以外: DEFAULT
     documentType: text("document_type").notNull(),
@@ -340,6 +340,8 @@ export const journalPostingPatterns = sqliteTable(
     // true の場合は品目マスタ(明細)の科目を使い、無い場合に creditAccountCode を使う
     creditFromItem: integer("credit_from_item", { mode: "boolean" }).notNull().default(false),
     creditAccountCode: text("credit_account_code").references(() => accounts.code),
+    // REQ-030 手順4a: 消費税の区分(入金の差額など、税込の金額から消費税を分ける組だけで使う。それ以外は null)
+    taxCategoryCode: text("tax_category_code").references((): AnySQLiteColumn => taxCategories.code),
     updatedBy: text("updated_by"),
     updatedAt: integer("updated_at", { mode: "timestamp" }),
   },

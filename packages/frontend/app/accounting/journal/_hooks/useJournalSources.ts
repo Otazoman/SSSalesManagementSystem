@@ -22,6 +22,9 @@ export const JOURNAL_SOURCE_KIND_OPTIONS: {
   // REQ-030 手順3b: 単体支払(仮払金)と、支払へ紐づけた時の振替(買掛金 / 仮払金)
   { value: "cash_disbursement", label: "仮払(単体支払)" },
   { value: "cash_disbursement_link", label: "仮払の振替(単体支払の紐づけ)" },
+  // REQ-030 手順4a: 入金の差額と返金(得意先へ)。どちらも自動で作り、作れなかった時だけここから作る
+  { value: "payment_receipt_adjustment", label: "入金の差額" },
+  { value: "refund_to_customer", label: "返金(得意先へ)" },
   { value: "sales_invoice", label: "売上" },
   { value: "purchase_recognition", label: "仕入" },
   { value: "payment_receipt", label: "入金(入金消込)" },

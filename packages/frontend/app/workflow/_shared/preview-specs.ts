@@ -295,6 +295,9 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
       partnerId: { label: "取引先", ref: "partner" },
       receivedDate: { label: "入金日", format: "date" },
       amount: { label: "入金額", format: "currency" },
+      // REQ-030 手順4a: 不足を消込に含めた差額と理由
+      adjustmentAmount: { label: "差額(消込に含める)", format: "currency" },
+      adjustmentReason: { label: "差額の理由", options: { FEE: "振込手数料", DISCOUNT: "値引", OTHER: "その他" } },
       method: { label: "入金方法", options: { BANK_TRANSFER: "銀行振込", CASH: "現金", OTHER: "その他" } },
       memo: { label: "摘要", format: "multiline" },
       cashReceiptId: { label: "元の単体入金" },
@@ -323,6 +326,26 @@ export const PREVIEW_SPECS: Record<string, PreviewSpec> = {
       status: "請求への紐づけの状況(承認の後に紐づける)",
       billingHeaderId: "紐づけた請求(承認の後に紐づける)",
       linkedAt: "紐づけた日時(承認の後に紐づける)",
+      approvalStatus: "承認の状態(申請の状態として別に出す)",
+    },
+  },
+
+  // REQ-030 手順4a: 得意先への返金(sales/billing の返金タブ)
+  sales_refunds: {
+    table: "refunds",
+    header: {
+      id: { label: "返金番号" },
+      partnerId: { label: "取引先", ref: "partner" },
+      refundDate: { label: "返金日", format: "date" },
+      amount: { label: "返金額", format: "currency" },
+      method: { label: "返金方法", options: { BANK_TRANSFER: "銀行振込", CASH: "現金", OTHER: "その他" } },
+      sourceType: { label: "元の伝票の種類", options: { CASH_RECEIPT: "単体入金", BILLING: "請求", CASH_DISBURSEMENT: "単体支払", PAYMENT: "支払" } },
+      sourceId: { label: "元の伝票" },
+      memo: { label: "摘要", format: "multiline" },
+    },
+    hidden: {
+      ...AUDIT_HIDDEN,
+      direction: "返金の向き(得意先へ)",
       approvalStatus: "承認の状態(申請の状態として別に出す)",
     },
   },

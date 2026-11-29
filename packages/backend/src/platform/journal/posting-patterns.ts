@@ -25,6 +25,8 @@ export interface PostingPattern {
   debitAccountCode: string | null;
   creditFromItem: boolean;
   creditAccountCode: string | null;
+  // REQ-030 手順4a: 消費税の区分(入金の差額など、税込の金額から消費税を分ける事象の本体の組だけ。それ以外は null)
+  taxCategoryCode?: string | null;
 }
 
 const ITEM_LINKED_SLOTS = (
@@ -56,6 +58,14 @@ export const POSTING_PATTERN_SLOTS: PostingPatternSlot[] = [
   // REQ-030 手順3b: 仮払金(単体支払)
   { eventType: "TEMPORARY_PAYMENT", documentType: "DEFAULT", lineKind: "BODY", itemSide: null },
   { eventType: "TEMPORARY_PAYMENT_CLEARING", documentType: "DEFAULT", lineKind: "BODY", itemSide: null },
+  // REQ-030 手順4a: 入金の差額(理由ごと。本体=理由の勘定 / 売掛金、消費税=仮払消費税・仮受消費税 / 売掛金。本体の組で税の区分を持つ)
+  ...["FEE", "DISCOUNT", "OTHER"].flatMap((documentType): PostingPatternSlot[] => [
+    { eventType: "RECEIPT_ADJUSTMENT", documentType, lineKind: "BODY", itemSide: null },
+    { eventType: "RECEIPT_ADJUSTMENT", documentType, lineKind: "TAX", itemSide: null },
+  ]),
+  // REQ-030 手順4a: 返金(得意先へ)。TEMPORARY=単体入金の返金(仮受金 / 現金預金)、RECEIVABLE=請求の返金(売掛金 / 現金預金)
+  { eventType: "REFUND_TO_CUSTOMER", documentType: "TEMPORARY", lineKind: "BODY", itemSide: null },
+  { eventType: "REFUND_TO_CUSTOMER", documentType: "RECEIVABLE", lineKind: "BODY", itemSide: null },
   ...ITEM_LINKED_SLOTS("SALES", "SALE"),
   ...ITEM_LINKED_SLOTS("PURCHASE", "PURCHASE"),
 ];
@@ -106,6 +116,10 @@ export function derivePatternFromRule(slot: PostingPatternSlot, rule: PostingRul
       return pattern(slot, null, code("cashAccountCode"));
     case "TEMPORARY_PAYMENT_CLEARING": // 買掛金 / 仮払金(貸方は組で設定する)
       return pattern(slot, code("payableAccountCode"), null);
+    case "RECEIPT_ADJUSTMENT": // 理由の勘定(支払手数料・売上値引など) / 売掛金。借方は組で設定する(消費税の組の借方も)
+      return pattern(slot, null, code("receivableAccountCode"));
+    case "REFUND_TO_CUSTOMER": // 仮受金 / 現金預金(単体入金)、売掛金 / 現金預金(請求)
+      return pattern(slot, slot.documentType === "RECEIVABLE" ? code("receivableAccountCode") : null, code("cashAccountCode"));
   }
 
   const isSales = slot.eventType === "SALES";
@@ -146,6 +160,7 @@ export function mergePatterns(
       debitAccountCode: row.debitAccountCode,
       creditFromItem: row.creditFromItem,
       creditAccountCode: row.creditAccountCode,
+      taxCategoryCode: row.taxCategoryCode ?? null,
     };
   });
 }
@@ -165,6 +180,11 @@ export async function loadPatterns(
 
 export const PATTERN_DOCUMENT_TYPE_LABEL: Record<string, string> = {
   DEFAULT: "",
+  // REQ-030 手順4a
+  FEE: "振込手数料",
+  OTHER: "その他",
+  TEMPORARY: "単体入金の返金",
+  RECEIVABLE: "請求の返金",
   SALE: "売上",
   PURCHASE: "仕入",
   RETURN: "返品",

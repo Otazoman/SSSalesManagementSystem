@@ -59,6 +59,8 @@ export { billingRouter as salesBilling } from "./sales/billing";
 export { cashReceiptsRouter as salesCashReceipts } from "./sales/cash-receipts";
 // REQ-030 手順3b: 単体支払
 export { cashDisbursementsRouter as purchaseCashDisbursements } from "./purchase/cash-disbursements";
+// REQ-030 手順4a: 得意先への返金
+export { refundsRouter as salesRefunds } from "./sales/refunds";
 export { dealsRouter as salesDeals } from "./sales/deals";
 export { rolesRouter as roles } from "./admin/roles";
 export { unitsRouter as units } from "./master/units";

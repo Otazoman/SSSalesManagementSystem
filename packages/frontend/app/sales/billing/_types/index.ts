@@ -71,11 +71,47 @@ export interface PaymentReceiptRecord {
   approvalStatus?: "PENDING" | "APPROVED" | "REMANDED" | "PENDING_DELETION";
   // 単体入金の紐づけで作った入金なら、その単体入金の番号(請求の画面からは取り消せない。単体入金の一覧で紐づけを解除する)
   cashReceiptId?: string | null;
+  // REQ-030 手順4a: 不足を消込に含めた差額(税込)と理由
+  adjustmentAmount?: number;
+  adjustmentReason?: AdjustmentReason | null;
+}
+
+// REQ-030 手順4a: 入金の差額の理由(振込手数料・値引・その他)
+export type AdjustmentReason = "FEE" | "DISCOUNT" | "OTHER";
+export const ADJUSTMENT_REASON_LABELS: Record<AdjustmentReason, string> = {
+  FEE: "振込手数料",
+  DISCOUNT: "値引",
+  OTHER: "その他",
+};
+
+// REQ-030 手順4a: 得意先への返金(単体入金・合計がマイナスの請求とつなぐ)
+export interface RefundRecord {
+  id: string;
+  direction: "TO_CUSTOMER" | "FROM_SUPPLIER";
+  partnerId: string;
+  refundDate: string;
+  amount: number;
+  method: PaymentReceiptMethod;
+  memo?: string | null;
+  sourceType: "CASH_RECEIPT" | "BILLING";
+  sourceId: string;
+  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
+}
+
+export interface RefundPayload {
+  sourceType: "CASH_RECEIPT" | "BILLING";
+  sourceId: string;
+  refundDate: string;
+  amount: number;
+  method: string;
+  memo?: string;
 }
 
 export interface BillingDetail extends BillingRecord {
   items: BillingItemDetail[];
   paymentReceipts: PaymentReceiptRecord[];
+  // REQ-030 手順4a: この請求(合計がマイナス)への返金
+  refunds?: RefundRecord[];
 }
 
 export interface UnbilledSalesInvoice {

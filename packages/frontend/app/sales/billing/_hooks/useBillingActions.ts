@@ -4,6 +4,8 @@ import { BillingDetail, UnbilledSalesInvoice } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { deleteRefund, registerRefund } from "./refund-api";
+import type { AdjustmentReason, RefundPayload } from "../_types";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 interface UseBillingActionsProps {
@@ -402,7 +404,14 @@ export function useBillingActions({
 
   const handleRecordPaymentReceipt = async (
     billingHeaderId: string,
-    payload: { receivedDate: string; amount: number; method: string; memo?: string },
+    payload: {
+      receivedDate: string;
+      amount: number;
+      method: string;
+      memo?: string;
+      // REQ-030 手順4a: 不足を差額として消込に含める
+      adjustment?: { reason: AdjustmentReason; amount: number };
+    },
   ) => {
     setError("");
     setMessage("");
@@ -416,6 +425,44 @@ export function useBillingActions({
         },
       );
       setMessage(data.message || "入金消込を記録しました");
+      void handleOpenDetail(billingHeaderId);
+      void syncBillings({
+        ...filters,
+        mode: filterMode === "all" ? "" : filterMode,
+        reconciliationStatus: filterReconciliationStatus === "all" ? "" : filterReconciliationStatus,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+      return false;
+    }
+  };
+
+  // REQ-030 手順4a: 合計がマイナスの請求への返金
+  const handleRegisterRefund = async (payload: RefundPayload) => {
+    setError("");
+    setMessage("");
+    try {
+      setMessage(await registerRefund(payload));
+      if (payload.sourceType === "BILLING") void handleOpenDetail(payload.sourceId);
+      void syncBillings({
+        ...filters,
+        mode: filterMode === "all" ? "" : filterMode,
+        reconciliationStatus: filterReconciliationStatus === "all" ? "" : filterReconciliationStatus,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+      return false;
+    }
+  };
+
+  const handleDeleteRefund = async (billingHeaderId: string, refundId: string) => {
+    if (!(await confirm(`返金[${refundId}]を削除しますか？`))) return false;
+    setError("");
+    setMessage("");
+    try {
+      setMessage(await deleteRefund(refundId));
       void handleOpenDetail(billingHeaderId);
       void syncBillings({
         ...filters,
@@ -531,6 +578,8 @@ export function useBillingActions({
     handleSubmitForApproval,
     handleRecordPaymentReceipt,
     handleCancelPaymentReceipt,
+    handleRegisterRefund,
+    handleDeleteRefund,
     handleCSVImportChange,
     showMailModal,
     setShowMailModal,

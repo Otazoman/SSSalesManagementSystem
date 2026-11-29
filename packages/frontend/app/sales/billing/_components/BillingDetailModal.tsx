@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
-import { BillingDetail } from "../_types";
+import { ADJUSTMENT_REASON_LABELS, type AdjustmentReason, BillingDetail, type RefundPayload } from "../_types";
+import { RefundRegisterModal } from "./RefundRegisterModal";
 import { PartnerContactOption } from "../_hooks/useBillingActions";
 import { BillingMailModal } from "./BillingMailModal";
 import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletionControl";
@@ -25,6 +26,8 @@ interface BillingDetailModalProps {
       amount: number;
       method: string;
       memo?: string;
+      // REQ-030 手順4a: 不足を差額として消込に含める
+      adjustment?: { reason: AdjustmentReason; amount: number };
     },
   ) => Promise<boolean>;
   // K-4-4: 請求書の再発行(保存済みPDFの再ダウンロード・再送付)
@@ -45,6 +48,9 @@ interface BillingDetailModalProps {
   canRecordReceipt?: boolean;
   // REQ-030 手順2: 入金消込の取消(削除の権限がある時だけ渡す)。単体入金から作った入金は、単体入金の一覧で紐づけを解除する
   onCancelPaymentReceipt?: (billingHeaderId: string, receiptId: string) => Promise<boolean>;
+  // REQ-030 手順4a: 合計がマイナスの請求への返金(登録の権限がある時だけ渡す)と、その削除(削除の権限がある時だけ渡す)
+  onRegisterRefund?: (payload: RefundPayload) => Promise<boolean>;
+  onDeleteRefund?: (billingHeaderId: string, refundId: string) => Promise<boolean>;
   canSendMail?: boolean;
 }
 
@@ -71,6 +77,8 @@ export function BillingDetailModal({
   canRecordReceipt = true,
   canSendMail = true,
   onCancelPaymentReceipt,
+  onRegisterRefund,
+  onDeleteRefund,
 }: BillingDetailModalProps) {
   const [receivedDate, setReceivedDate] = useState(
     todayJst(),
@@ -78,6 +86,10 @@ export function BillingDetailModal({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("BANK_TRANSFER");
   const [memo, setMemo] = useState("");
+  // REQ-030 手順4a: 不足を差額として消込に含めるか、その理由
+  const [includeAdjustment, setIncludeAdjustment] = useState(false);
+  const [adjustmentReason, setAdjustmentReason] = useState<AdjustmentReason>("FEE");
+  const [showRefund, setShowRefund] = useState(false);
   // BUG-087: 記録に成功するたびに増やし、Modal の「未保存の編集」の印を消す(商談の BUG-081 と同じ形)
   const [savedVersion, setSavedVersion] = useState(0);
   // K-4-2: 対象売上明細の展開表示状態
@@ -97,8 +109,20 @@ export function BillingDetailModal({
   // REQ-017: 承認が ON の時、承認済み(または発行済み)になるまで PDF の発行・送信はできない
   const awaitingApproval = approvalEnabled && (detail.status === "DRAFT" || detail.status === "PENDING_APPROVAL");
   // BUG-094: 請求額が0円(相殺・赤伝など)で未完了の請求は、金額を入力せずに0円で完了にできる
+  // REQ-030 手順4a: 合計がマイナスの請求は、0円の入金ではなく返金で完了にする
   const canCompleteWithZero =
-    !isDraft && remaining === 0 && pendingAmount === 0 && detail.reconciliationStatus !== "RECONCILED";
+    !isDraft &&
+    detail.totalAmount >= 0 &&
+    remaining === 0 &&
+    pendingAmount === 0 &&
+    detail.reconciliationStatus !== "RECONCILED";
+  // REQ-030 手順4a: 入金が未消込額(承認待ちを除く)より少ない時は、差額を消込に含めて消込済みにできる
+  const recordable = Math.max(remaining - pendingAmount, 0);
+  const shortfall = Number(amount) > 0 && Number(amount) < recordable ? recordable - Number(amount) : 0;
+  // REQ-030 手順4a: 合計がマイナスの請求の、返金できる残り(受け取りすぎの額から承認待ちの返金を引く)
+  const refunds = detail.refunds ?? [];
+  const pendingRefund = refunds.filter((r) => r.approvalStatus === "PENDING").reduce((sum, r) => sum + r.amount, 0);
+  const refundable = detail.totalAmount < 0 ? Math.max(detail.reconciledAmount - detail.totalAmount - pendingRefund, 0) : 0;
 
   const toggleExpanded = (itemId: string) => {
     setExpandedInvoiceIds((prev) => {
@@ -126,10 +150,12 @@ export function BillingDetailModal({
       amount: amountNumber,
       method,
       memo: memo || undefined,
+      ...(includeAdjustment && shortfall > 0 ? { adjustment: { reason: adjustmentReason, amount: shortfall } } : {}),
     });
     if (success) {
       setAmount("");
       setMemo("");
+      setIncludeAdjustment(false);
       setSavedVersion((v) => v + 1);
     }
   };
@@ -419,6 +445,40 @@ export function BillingDetailModal({
               />
             </div>
           </div>
+          {shortfall > 0 && !isDraft && (
+            <div className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeAdjustment}
+                  onChange={(e) => setIncludeAdjustment(e.target.checked)}
+                  className="w-4 h-4"
+                />
+                不足の ¥{shortfall.toLocaleString()} を差額として消込に含め、消込済みにする
+              </label>
+              {includeAdjustment && (
+                <label className="flex items-center gap-2 text-xs text-slate-800">
+                  差額の理由
+                  <select
+                    value={adjustmentReason}
+                    onChange={(e) => setAdjustmentReason(e.target.value as AdjustmentReason)}
+                    className="border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
+                    aria-label="差額の理由"
+                  >
+                    {Object.entries(ADJUSTMENT_REASON_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-slate-700">(差額の仕訳は理由ごとの勘定で自動で作ります)</span>
+                </label>
+              )}
+              {!includeAdjustment && (
+                <p className="text-[11px] text-slate-700">残りが後で入る時は、チェックせずに記録します(一部消込のままになります)。</p>
+              )}
+            </div>
+          )}
           {isDraft && (
             <p className="text-[11px] font-bold text-amber-800">
               ⚠️ 請求書を発行してから入金を記録できます(未発行の請求には入金を記録できません)。
@@ -461,6 +521,12 @@ export function BillingDetailModal({
                   <span className="flex items-center gap-1.5 font-mono font-bold text-slate-800">
                     <ReconciliationApprovalBadge status={r.approvalStatus} />
                     ¥{r.amount.toLocaleString()}
+                    {(r.adjustmentAmount ?? 0) > 0 && (
+                      <span className="text-[11px] font-bold text-slate-700">
+                        + 差額 ¥{(r.adjustmentAmount ?? 0).toLocaleString()}(
+                        {ADJUSTMENT_REASON_LABELS[r.adjustmentReason ?? "OTHER"]})
+                      </span>
+                    )}
                   </span>
                   {onCancelPaymentReceipt &&
                     (r.cashReceiptId ? (
@@ -481,7 +547,56 @@ export function BillingDetailModal({
             </div>
           </div>
         )}
+        {/* REQ-030 手順4a: 合計がマイナスの請求は、返金で残りが0円になると消込済みになる */}
+        {detail.totalAmount < 0 && (
+          <div className="border border-slate-200 rounded-lg p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-slate-800">💴 返金(合計がマイナスの請求)</h4>
+              {onRegisterRefund && refundable > 0 && (
+                <Button size="sm" onClick={() => setShowRefund(true)}>
+                  返金を登録
+                </Button>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-700">
+              返金できる残り: <span className="font-mono font-bold">¥{refundable.toLocaleString()}</span>
+              (返金で残りが0円になると消込済みになります)
+            </p>
+            {refunds.length > 0 && (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded">
+                {refunds.map((r) => (
+                  <div key={r.id} className="flex justify-between items-center px-3 py-2 text-xs">
+                    <span className="font-mono text-slate-700">{r.id}</span>
+                    <span className="text-slate-700">{r.refundDate?.split("T")[0]}</span>
+                    <span className="flex items-center gap-1.5 font-mono font-bold text-slate-800">
+                      <ReconciliationApprovalBadge status={r.approvalStatus} />¥{r.amount.toLocaleString()}
+                    </span>
+                    {onDeleteRefund && r.approvalStatus !== "PENDING" && (
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteRefund(detail.id, r.id)}
+                        className="text-[11px] font-bold text-red-700 hover:underline cursor-pointer"
+                      >
+                        削除
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </Modal>
+
+      {showRefund && onRegisterRefund && (
+        <RefundRegisterModal
+          sourceType="BILLING"
+          sourceId={detail.id}
+          maxAmount={refundable}
+          onClose={() => setShowRefund(false)}
+          onSubmit={onRegisterRefund}
+        />
+      )}
 
       {showMailModal && (
         <BillingMailModal

@@ -263,14 +263,48 @@ export class BillingRepository {
 
   // REQ-018: 消込額は承認済みの入金だけを合計する(承認機能が OFF の時は全て承認済み)。
   // REQ-030 手順2: 取消申請中の入金も、取消が承認されるまで数える
+  // REQ-030 手順4a: 入金に差額(不足を消込に含めた分)を足し、この請求への返金(承認済み)を引く
   async sumReconciledAmount(billingHeaderId: string): Promise<number> {
     const rows = await this.db
-      .select({ total: sum(schema.paymentReceipts.amount) })
+      .select({ total: sql<number>`COALESCE(SUM(${schema.paymentReceipts.amount} + ${schema.paymentReceipts.adjustmentAmount}), 0)` })
       .from(schema.paymentReceipts)
       .where(
         and(
           eq(schema.paymentReceipts.billingHeaderId, billingHeaderId),
           inArray(schema.paymentReceipts.approvalStatus, [...RECONCILIATION_COUNTED_STATUSES]),
+        ),
+      );
+    return Number(rows[0]?.total || 0) - (await this.sumRefundedAmount(billingHeaderId));
+  }
+
+  // REQ-030 手順4a: 複数の請求への承認済みの返金の合計(CSV の取込で、件数によらず D1 を使う回数を一定にするため、まとめて読む)
+  async sumRefundedAmountsByHeaderIds(billingHeaderIds: string[]): Promise<Map<string, number>> {
+    const rows = await fetchInChunks(billingHeaderIds, (chunk) =>
+      this.db
+        .select({ sourceId: schema.refunds.sourceId, total: sum(schema.refunds.amount) })
+        .from(schema.refunds)
+        .where(
+          and(
+            eq(schema.refunds.sourceType, "BILLING"),
+            inArray(schema.refunds.sourceId, chunk),
+            eq(schema.refunds.approvalStatus, "APPROVED"),
+          ),
+        )
+        .groupBy(schema.refunds.sourceId),
+    );
+    return new Map(rows.map((r) => [r.sourceId, Number(r.total || 0)]));
+  }
+
+  // REQ-030 手順4a: この請求(合計がマイナス)への承認済みの返金の合計
+  async sumRefundedAmount(billingHeaderId: string, approvalStatus = "APPROVED"): Promise<number> {
+    const rows = await this.db
+      .select({ total: sum(schema.refunds.amount) })
+      .from(schema.refunds)
+      .where(
+        and(
+          eq(schema.refunds.sourceType, "BILLING"),
+          eq(schema.refunds.sourceId, billingHeaderId),
+          eq(schema.refunds.approvalStatus, approvalStatus),
         ),
       );
     return Number(rows[0]?.total || 0);
@@ -282,8 +316,9 @@ export class BillingRepository {
   }
 
   private async sumReceiptAmount(billingHeaderId: string, approvalStatus: string): Promise<number> {
+    // REQ-030 手順4a: 差額(不足を消込に含めた分)も数える
     const rows = await this.db
-      .select({ total: sum(schema.paymentReceipts.amount) })
+      .select({ total: sql<number>`COALESCE(SUM(${schema.paymentReceipts.amount} + ${schema.paymentReceipts.adjustmentAmount}), 0)` })
       .from(schema.paymentReceipts)
       .where(
         and(

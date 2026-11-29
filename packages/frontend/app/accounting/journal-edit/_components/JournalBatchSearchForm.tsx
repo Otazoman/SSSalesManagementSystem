@@ -34,6 +34,8 @@ const EVENT_TYPE_OPTIONS = [
   { value: "TEMPORARY_RECEIPT_CLEARING", label: "仮受の振替" },
   { value: "TEMPORARY_PAYMENT", label: "仮払" },
   { value: "TEMPORARY_PAYMENT_CLEARING", label: "仮払の振替" },
+  { value: "RECEIPT_ADJUSTMENT", label: "入金の差額" },
+  { value: "REFUND_TO_CUSTOMER", label: "返金(得意先へ)" },
 ];
 
 export function JournalBatchSearchForm({

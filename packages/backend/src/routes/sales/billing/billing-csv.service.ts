@@ -8,6 +8,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isBillingWorkflowGloballyEnabled, isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 
 // Item8 Phase4: quote-csv.service.tsと同じ方針。billing_headers+billing_items(1行1明細の
@@ -333,20 +334,19 @@ export class BillingCsvService {
       count++;
     }
 
+    // REQ-030 手順4a: 返金の合計は、取り込んだ請求の分をまとめて1回で読む(件数によらず D1 を使う回数を一定にする。TSK-016)
+    const refundedByHeaderId = await this.repo.sumRefundedAmountsByHeaderIds([...affectedHeaderIds]);
     for (const billingHeaderId of affectedHeaderIds) {
       const header = headerById.get(billingHeaderId);
       if (!header) continue;
-      // 消込額は承認済みの入金の合計(sumReconciledAmount と同じ)。取り込んだ入金は承認済みで登録される(承認機能が OFF の時だけ取り込める)
+      // 消込額は承認済みの入金(+差額)の合計から返金を引いたもの(sumReconciledAmount と同じ)。取り込んだ入金は承認済みで登録される(承認機能が OFF の時だけ取り込める)
       const reconciledAmount =
         (receiptsByHeaderId.get(billingHeaderId) ?? [])
           .filter((r) => r.approvalStatus === "APPROVED")
-          .reduce((sum, r) => sum + r.amount, 0) + (importedAmountByHeaderId.get(billingHeaderId) ?? 0);
-      const reconciliationStatus =
-        reconciledAmount >= header.totalAmount
-          ? "RECONCILED"
-          : reconciledAmount > 0
-            ? "PARTIALLY_RECONCILED"
-            : "UNRECONCILED";
+          .reduce((sum, r) => sum + r.amount + (r.adjustmentAmount ?? 0), 0) +
+        (importedAmountByHeaderId.get(billingHeaderId) ?? 0) -
+        (refundedByHeaderId.get(billingHeaderId) ?? 0);
+      const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
       await tx.repo.updateHeader(billingHeaderId, {
         reconciledAmount,
         reconciliationStatus,

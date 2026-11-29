@@ -79,6 +79,11 @@ export class JournalPostingRulesRepository {
   }
 
   // V-5: 保存済みの仕訳パターン(全事象分)
+  async findTaxCategoryByCode(code: string) {
+    const [row] = await this.db.select().from(schema.taxCategories).where(eq(schema.taxCategories.code, code)).limit(1);
+    return row ?? null;
+  }
+
   async findAllPatterns() {
     return await this.db.select().from(schema.journalPostingPatterns);
   }
@@ -102,6 +107,8 @@ export class JournalPostingRulesRepository {
         debitAccountCode: p.debitAccountCode || null,
         creditFromItem: p.creditFromItem,
         creditAccountCode: p.creditAccountCode || null,
+        // REQ-030 手順4a: 税込の金額から消費税を分ける組の税の区分
+        taxCategoryCode: p.taxCategoryCode || null,
         updatedBy: opId,
         updatedAt: now,
       };
@@ -118,6 +125,7 @@ export class JournalPostingRulesRepository {
             debitFromItem: values.debitFromItem,
             debitAccountCode: values.debitAccountCode,
             creditFromItem: values.creditFromItem,
+            taxCategoryCode: values.taxCategoryCode,
             creditAccountCode: values.creditAccountCode,
             updatedBy: opId,
             updatedAt: now,

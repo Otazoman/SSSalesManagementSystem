@@ -25,7 +25,8 @@ export type TwoLineEventType =
   | "TEMPORARY_RECEIPT"
   | "TEMPORARY_RECEIPT_CLEARING"
   | "TEMPORARY_PAYMENT"
-  | "TEMPORARY_PAYMENT_CLEARING";
+  | "TEMPORARY_PAYMENT_CLEARING"
+  | "REFUND_TO_CUSTOMER";
 
 type PostingRule = typeof schema.journalPostingRules.$inferSelect;
 
@@ -127,16 +128,18 @@ async function toJournalLines(db: D1Database, eventType: string, pairs: DraftPai
   return { ok: true, lines };
 }
 
+// documentType: 組の区分(既定は DEFAULT。REQ-030 手順4a の返金は TEMPORARY / RECEIVABLE)
 export async function buildTwoLineJournalLines(
   db: D1Database,
   eventType: TwoLineEventType,
   amount: number,
+  documentType = "DEFAULT",
 ): Promise<BuildJournalLinesResult> {
   const rule = await findEnabledRule(db, eventType);
   if (!rule) return RULE_UNAVAILABLE(eventType);
 
   const patterns = await loadPatterns(db, eventType, rule);
-  const body = patterns.find((p) => p.documentType === "DEFAULT" && p.lineKind === "BODY");
+  const body = patterns.find((p) => p.documentType === documentType && p.lineKind === "BODY");
   // ルール保存時にenabled=trueなら必要な科目が揃うことを検証しているが、念のため防御的にチェックする
   if (!body?.debitAccountCode || !body.creditAccountCode) {
     return { ok: false, kind: "RULE_UNAVAILABLE", reason: `仕訳ルール(${eventType})の勘定科目が未設定です` };
@@ -144,6 +147,59 @@ export async function buildTwoLineJournalLines(
   return toJournalLines(db, eventType, [
     { amount, debitCode: body.debitAccountCode, creditCode: body.creditAccountCode, taxSide: null },
   ]);
+}
+
+/**
+ * REQ-030 手順4a: 税込の金額から消費税を分けた仕訳(入金の差額など)。組の区分(理由)ごとに、本体の組の税の区分で
+ * 消費税 = 税込 × 税率 ÷ (1 + 税率)(端数は会社設定の端数処理)を求め、本体(税抜)と消費税の2組にする。
+ * 税の区分が無い・税率が0の時は、本体1組だけにする
+ */
+export async function buildTaxIncludedJournalLines(
+  db: D1Database,
+  eventType: "RECEIPT_ADJUSTMENT",
+  documentType: string,
+  amountIncludingTax: number,
+  roundingMode: "floor" | "round" | "ceil",
+): Promise<BuildJournalLinesResult> {
+  const rule = await findEnabledRule(db, eventType);
+  if (!rule) return RULE_UNAVAILABLE(eventType);
+  const patterns = await loadPatterns(db, eventType, rule);
+  const body = patterns.find((p) => p.documentType === documentType && p.lineKind === "BODY");
+  const taxPattern = patterns.find((p) => p.documentType === documentType && p.lineKind === "TAX");
+  if (!body?.debitAccountCode || !body.creditAccountCode) {
+    return PAIR_UNAVAILABLE(eventType, slotLabel({ documentType, lineKind: "BODY" }));
+  }
+  let taxRate = 0;
+  if (body.taxCategoryCode) {
+    const mainDb = drizzle(db, { schema });
+    const [category] = await mainDb
+      .select({ taxRate: schema.taxCategories.taxRate })
+      .from(schema.taxCategories)
+      .where(eq(schema.taxCategories.code, body.taxCategoryCode))
+      .limit(1);
+    taxRate = Number(category?.taxRate ?? 0);
+  }
+  // 浮動小数の誤差(例: 660 × 0.1 ÷ 1.1 = 59.999…)で端数処理がずれないよう、小数6桁で丸めてから端数処理する
+  const rawTax = Number(((amountIncludingTax * taxRate) / (1 + taxRate)).toFixed(6));
+  const tax = taxRate > 0 ? (roundingMode === "ceil" ? Math.ceil(rawTax) : roundingMode === "round" ? Math.round(rawTax) : Math.floor(rawTax)) : 0;
+  const pairs: DraftPair[] = [
+    {
+      amount: amountIncludingTax - tax,
+      debitCode: body.debitAccountCode,
+      creditCode: body.creditAccountCode,
+      // 理由の勘定(借方)に税の区分を持たせる
+      taxSide: "DEBIT",
+      taxCategoryCode: body.taxCategoryCode ?? null,
+      taxRate: body.taxCategoryCode ? taxRate : null,
+    },
+  ];
+  if (tax > 0) {
+    if (!taxPattern?.debitAccountCode || !taxPattern.creditAccountCode) {
+      return PAIR_UNAVAILABLE(eventType, slotLabel({ documentType, lineKind: "TAX" }));
+    }
+    pairs.push({ amount: tax, debitCode: taxPattern.debitAccountCode, creditCode: taxPattern.creditAccountCode, taxSide: null });
+  }
+  return toJournalLines(db, eventType, pairs);
 }
 
 // ---- 品目に連動する仕訳(売上・仕入) ----

@@ -30,7 +30,13 @@ import { itemReorderSettingsAdapter } from "./item-reorder-settings.adapter";
 import { billingAdapter } from "./billing.adapter";
 import { paymentsAdapter } from "./payments.adapter";
 import { temporaryHoldingsAdapter } from "./temporary-holdings.adapter";
-import { paymentReceiptsAdapter, cashReceiptsAdapter, paymentDisbursementsAdapter, cashDisbursementsAdapter } from "./reconciliation.adapter";
+import {
+  paymentReceiptsAdapter,
+  cashReceiptsAdapter,
+  paymentDisbursementsAdapter,
+  cashDisbursementsAdapter,
+  customerRefundsAdapter,
+} from "./reconciliation.adapter";
 import { locationsAdapter } from "./locations.adapter";
 import { productPricesAdapter } from "./product-prices.adapter";
 import { productsAdapter } from "./products.adapter";
@@ -162,6 +168,8 @@ const registry: Record<string, TargetAdapter> = {
   purchase_payment_disbursements: paymentDisbursementsAdapter,
   // REQ-030 手順3b
   purchase_cash_disbursements: cashDisbursementsAdapter,
+  // REQ-030 手順4a
+  sales_refunds: customerRefundsAdapter,
   // REQ-011(2)
   inventory_temporary_holdings: temporaryHoldingsAdapter,
   master_locations: locationsAdapter,

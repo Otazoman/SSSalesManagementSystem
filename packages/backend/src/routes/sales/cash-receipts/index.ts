@@ -36,7 +36,7 @@ cashReceiptsRouter.get(
   async (c) => {
     const parsed = v.safeParse(SearchCashReceiptsQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).list(parsed.output));
+    return c.json(await getService(c).list(parsed.output, c.env.DB));
   },
 );
 

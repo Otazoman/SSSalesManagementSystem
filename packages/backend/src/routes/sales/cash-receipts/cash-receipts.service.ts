@@ -16,6 +16,9 @@ import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
+import { RefundsRepository } from "../refunds/refunds.repository";
+import * as schema from "../../../db/schema";
+import { and, eq, inArray, sum } from "drizzle-orm";
 
 export const RESOURCE_KEY = "sales_cash_receipts";
 
@@ -30,8 +33,24 @@ export class CashReceiptsService {
     this.repo = repo;
   }
 
-  list(query: SearchCashReceiptsQuery) {
-    return this.repo.findMany(query);
+  // REQ-030 手順4a: 返金した額(承認済み・承認申請中)を添える(返していない残りだけ請求へ紐づけ・返金できる)
+  async list(query: SearchCashReceiptsQuery, d1?: D1Database) {
+    const rows = await this.repo.findMany(query);
+    if (!d1 || rows.length === 0) return rows;
+    const db = createDb(d1);
+    const refunded = await db
+      .select({ sourceId: schema.refunds.sourceId, total: sum(schema.refunds.amount) })
+      .from(schema.refunds)
+      .where(
+        and(
+          eq(schema.refunds.sourceType, "CASH_RECEIPT"),
+          inArray(schema.refunds.sourceId, rows.map((r) => r.id)),
+          inArray(schema.refunds.approvalStatus, ["APPROVED", "PENDING"]),
+        ),
+      )
+      .groupBy(schema.refunds.sourceId);
+    const byId = new Map(refunded.map((r) => [r.sourceId, Number(r.total || 0)]));
+    return rows.map((r) => ({ ...r, refundedAmount: byId.get(r.id) ?? 0 }));
   }
 
   async getById(id: string) {
@@ -123,6 +142,11 @@ export class CashReceiptsService {
       throw new BadRequestError("入金の取引先と請求の取引先が一致しません");
     }
 
+    // REQ-030 手順4a: 返金した分(承認申請中を含む)を引いた残りだけを紐づける
+    const refunded = await new RefundsRepository(c.env.DB).sumBySource("CASH_RECEIPT", id);
+    const linkAmount = receipt.amount - refunded;
+    if (linkAmount <= 0) throw new BadRequestError("全額を返金した入金は、請求へ紐づけできません");
+
     const operator = await this.repo.getFallbackOperatorId(c);
     if (!(await this.repo.markLinked(id, body.billingHeaderId, operator))) {
       throw new BadRequestError("この入金は既に請求へ紐づけ済みです");
@@ -131,7 +155,7 @@ export class CashReceiptsService {
     try {
       const result = await new BillingReconciliationService(billingRepo).recordPaymentReceipt(c, body.billingHeaderId, {
         receivedDate: receipt.receiptDate.toISOString(),
-        amount: receipt.amount,
+        amount: linkAmount,
         method: receipt.method as "BANK_TRANSFER" | "CASH" | "OTHER",
         memo: `単体入金[${id}]${receipt.memo ? ` ${receipt.memo}` : ""}`,
       }, id);
@@ -211,6 +235,10 @@ export class CashReceiptsService {
     // REQ-018: 承認申請中の入金は、申請を取り下げてから削除する
     if (receipt.approvalStatus === "PENDING") {
       throw new BadRequestError("承認申請中の入金は削除できません(申請を取り下げてから削除してください)");
+    }
+    // REQ-030 手順4a: 返金がある入金は削除できない(返金を先に削除する)
+    if ((await new RefundsRepository(c.env.DB).sumBySource("CASH_RECEIPT", id, ["APPROVED", "PENDING", "REMANDED"])) > 0) {
+      throw new BadRequestError("返金を登録した入金は削除できません(返金を削除してから削除してください)");
     }
     // REQ-030 手順3: 仕訳を作った入金は削除できない(仕訳を反対仕訳で戻してから)
     if (await isJournalSourcePosted(createDb(c.env.DB), "cash_receipt", id)) {

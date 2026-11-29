@@ -10,7 +10,10 @@ export type JournalEventType =
   | "TEMPORARY_RECEIPT_CLEARING"
   // REQ-030 手順3b: 単体支払(仮払金 / 現金預金)と、単体支払を支払へ紐づけた時の振替(買掛金 / 仮払金)
   | "TEMPORARY_PAYMENT"
-  | "TEMPORARY_PAYMENT_CLEARING";
+  | "TEMPORARY_PAYMENT_CLEARING"
+  // REQ-030 手順4a: 入金の差額(理由ごとの勘定 / 売掛金)と、返金(得意先へ)
+  | "RECEIPT_ADJUSTMENT"
+  | "REFUND_TO_CUSTOMER";
 
 export type VariableAccountPriority = "ITEM_MASTER_FIRST" | "HEADER_FIRST";
 
@@ -25,6 +28,14 @@ export interface JournalPostingPattern {
   debitAccountCode: string | null;
   creditFromItem: boolean;
   creditAccountCode: string | null;
+  // REQ-030 手順4a: 税込の金額から消費税を分ける組(入金の差額の本体)の税の区分
+  taxCategoryCode?: string | null;
+}
+
+export interface TaxCategoryLookup {
+  code: string;
+  name: string;
+  taxRate: number;
 }
 
 export interface JournalPostingRuleRecord {

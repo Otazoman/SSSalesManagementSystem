@@ -20,6 +20,8 @@ export type JournalSourceKind =
   | "cash_receipt_link"
   | "cash_disbursement"
   | "cash_disbursement_link"
+  | "payment_receipt_adjustment"
+  | "refund_to_customer"
   | "sales_invoice"
   | "purchase_recognition"
   | "payment_receipt"
