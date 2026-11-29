@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { apiFetch } from "../_shared/hooks/use-api-fetch";
 
 export const THEME_MODES = [
   { value: "system", label: "端末の設定に合わせる" },
@@ -151,16 +152,11 @@ export function ThemeProvider({
   }, [preferences]);
 
   const save = useCallback(async (next: ThemePreferences) => {
-    const res = await fetch("/api/user-preferences", {
+    await apiFetch("/api/user-preferences", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(next),
+      json: next,
+      defaultErrorMessage: "表示設定の保存に失敗しました",
     });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.message || "表示設定の保存に失敗しました");
-    }
     setPreferences(next);
   }, []);
 

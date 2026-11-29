@@ -30,21 +30,21 @@ export function ManualProductPicker({ products, onSelect }: ManualProductPickerP
         value={keyword}
         onChange={(e) => setKeyword(e.target.value)}
         placeholder="品目名・品目コードで検索"
-        className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+        className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
       />
       <div className="max-h-40 overflow-y-auto border border-slate-100 rounded divide-y divide-slate-100">
         {filtered.length === 0 && (
-          <p className="text-sm text-slate-500 p-2">該当する品目がありません</p>
+          <p className="text-sm text-slate-700 p-2">該当する品目がありません</p>
         )}
         {filtered.slice(0, 50).map((p) => (
           <button
             type="button"
             key={p.id}
             onClick={() => onSelect(p)}
-            className="w-full text-left text-sm px-2 py-2 hover:bg-indigo-50 cursor-pointer"
+            className="w-full text-left text-sm px-2 py-2 text-slate-800 hover:bg-indigo-50 cursor-pointer"
           >
             <span className="font-bold text-slate-800">{p.id}</span>{" "}
-            <span className="text-slate-600">{p.name}</span>
+            <span className="text-slate-700">{p.name}</span>
           </button>
         ))}
       </div>

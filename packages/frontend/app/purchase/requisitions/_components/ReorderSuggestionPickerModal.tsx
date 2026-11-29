@@ -122,7 +122,7 @@ export function ReorderSuggestionPickerModal({
       )}
 
       <div className="flex-1 overflow-y-auto space-y-3">
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[11px] text-slate-700">
           発注点を下回っている品目×倉庫の一覧です。選択した明細(数量は変更可能)を購買申請フォームへコピーします。まだ保存はされません。
         </p>
         {loading ? (
@@ -136,7 +136,7 @@ export function ReorderSuggestionPickerModal({
         ) : (
           <div className="border border-slate-200 rounded-lg overflow-hidden">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 border-b font-bold text-slate-500">
+              <thead className="bg-slate-50 border-b font-bold text-slate-800">
                 <tr>
                   <th className="p-2 w-10 text-center">選択</th>
                   <th className="p-2">品目</th>
@@ -195,7 +195,7 @@ export function ReorderSuggestionPickerModal({
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 border border-slate-300 text-slate-600 font-bold text-xs rounded hover:bg-slate-50"
+          className="px-3 py-1.5 border border-slate-300 bg-white text-slate-800 font-bold text-xs rounded hover:bg-slate-50"
         >
           キャンセル
         </button>

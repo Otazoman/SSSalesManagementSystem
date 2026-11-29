@@ -106,7 +106,7 @@ export function JournalExportFilterForm({
         <button
           type="button"
           onClick={onClear}
-          className="text-xs text-slate-500 hover:text-slate-700 font-bold"
+          className="text-xs bg-white text-slate-800 hover:text-slate-700 font-bold"
         >
           🔄 条件クリア
         </button>

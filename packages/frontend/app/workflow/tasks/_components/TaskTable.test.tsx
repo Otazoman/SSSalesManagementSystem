@@ -3,7 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TaskTable } from "./TaskTable";
 import { WorkflowTask } from "../_types";
-import { PermissionProvider } from "../../../context/permissioncontext";
+import { PermissionProvider } from "../../../context/permission-context";
 
 const mockApiFetch = vi.fn();
 vi.mock("../../../_shared/hooks/use-api-fetch", () => ({

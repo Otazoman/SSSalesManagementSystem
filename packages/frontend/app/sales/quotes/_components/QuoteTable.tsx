@@ -236,8 +236,11 @@ export function QuoteTable({
           <tbody className="divide-y divide-slate-200 text-slate-700">
             {totalGroupsCount > 0 ? (
               Object.keys(groups).map((baseId) => {
-                const groupItems = groups[baseId].sort((a, b) =>
-                  b.id.localeCompare(a.id),
+                // 版(枝番)は数値で比べる(文字列比較だと "-10" が "-9" より前に来るため)
+                const revNo = (id: string) =>
+                  parseInt(id.split("-").pop() ?? "", 10) || 0;
+                const groupItems = groups[baseId].sort(
+                  (a, b) => revNo(b.id) - revNo(a.id),
                 );
                 const mainQuote = groupItems[0];
                 const handlerUser = userMaster.find(

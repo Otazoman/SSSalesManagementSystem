@@ -60,7 +60,7 @@ export function AccountCsvImport({
         >
           {isSubmitting
             ? "処理中..."
-            : canCreate && !editingAccount
+            : !isImportDisabled
               ? "勘定科目CSVファイルを選択"
               : "インポート不可"}
         </span>

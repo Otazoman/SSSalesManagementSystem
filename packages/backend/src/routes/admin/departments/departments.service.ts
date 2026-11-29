@@ -7,7 +7,7 @@ import {
 } from "./departments.repository";
 import { getActiveDepartmentById } from "../../../utils/department";
 import { writeAuditLogs } from "../../../utils/logger";
-import { checkAuditLogEnabled } from "../../../utils/auditcheck";
+import { checkAuditLogEnabled } from "../../../utils/audit-check";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { Env } from "../../../types/env";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";

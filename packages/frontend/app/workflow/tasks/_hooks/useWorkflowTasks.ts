@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { usePagePermissions } from "../../../hooks/use-page-permission";
-import { usePermissionContext } from "../../../context/permissioncontext";
+import { usePermissionContext } from "../../../context/permission-context";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { runBulkActionOneByOne, type BulkActionResponse } from "./bulk-action-one-by-one";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";

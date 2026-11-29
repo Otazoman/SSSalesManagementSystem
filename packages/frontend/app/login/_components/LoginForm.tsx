@@ -165,7 +165,6 @@ export function LoginForm() {
           <button
             type="button"
             onClick={() => {
-              console.log("パスワード再設定画面へ遷移します");
               router.push("/forgot-password");
             }}
             className="text-xs sm:text-[11px] text-indigo-700 font-bold hover:underline cursor-pointer select-none inline-block py-2 sm:py-1"

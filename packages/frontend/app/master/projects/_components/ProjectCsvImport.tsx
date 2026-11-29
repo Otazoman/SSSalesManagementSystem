@@ -55,7 +55,7 @@ export function ProjectCsvImport({
         <span className={`text-xs font-bold ${!isImportDisabled ? "text-slate-700" : "text-slate-600"}`}>
           {isSubmitting
             ? "処理中..."
-            : canCreate && !editingProject
+            : !isImportDisabled
               ? "プロジェクトCSVファイルを選択"
               : "インポート不可"}
         </span>

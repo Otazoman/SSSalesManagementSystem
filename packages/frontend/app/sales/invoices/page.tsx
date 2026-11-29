@@ -9,7 +9,7 @@ import { Button } from "../../_shared/ui/Button";
 import { SavedSummaryModal } from "../../_shared/ui/SavedSummaryModal";
 import { useSearchParams } from "next/navigation";
 import { usePagePermissions } from "../../hooks/use-page-permission";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePermissionContext } from "../../context/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";

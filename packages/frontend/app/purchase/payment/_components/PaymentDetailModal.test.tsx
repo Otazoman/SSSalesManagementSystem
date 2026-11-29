@@ -325,3 +325,49 @@ describe("PaymentDetailModal: 支払の差額・返金", () => {
     expect(screen.getByLabelText("返金額")).toHaveValue(1000);
   });
 });
+
+// REQ-030 手順6: 前払の支払(ADVANCE)は、合計がプラスでも支払った前渡金を仕入先から返金してもらえる
+describe("PaymentDetailModal: REQ-030 手順6 前払の支払の返金", () => {
+  it("前払の支払は、合計がプラスでも返金の欄を出し、差額と承認待ちの返金を除いた返金できる残りを出して返金を登録できる", () => {
+    const onRegisterRefund = vi.fn(async () => true);
+    render(
+      <PaymentDetailModal
+        detail={{
+          ...DETAIL,
+          status: "APPROVED",
+          paymentType: "ADVANCE",
+          totalAmount: 10000,
+          reconciledAmount: 10000,
+          disbursements: [
+            { id: "D-1", paymentHeaderId: "PAY-1", paidDate: "2026-11-15", amount: 9000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", approvalStatus: "APPROVED", adjustmentAmount: 1000, adjustmentReason: "FEE" },
+          ],
+          refunds: [
+            { id: "RF-1", direction: "FROM_SUPPLIER", partnerId: "P-1", refundDate: "2026-11-20", amount: 2000, method: "BANK_TRANSFER", sourceType: "PAYMENT", sourceId: "PAY-1", approvalStatus: "PENDING" },
+          ],
+        }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onRegisterRefund={onRegisterRefund}
+      />,
+    );
+    expect(screen.getByText("💴 前渡金の返金(前払の支払)")).toBeInTheDocument();
+    // 支払 10,000 - 差額 1,000 - 承認待ちの返金 2,000 = 7,000
+    expect(screen.getByText("¥7,000")).toBeInTheDocument();
+    expect(screen.getByText(/返金を登録すると発注は前払済みでなくなります/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返金を登録" }));
+    expect(screen.getByLabelText("返金額")).toHaveValue(7000);
+  });
+
+  it("合計がプラスの通常の支払には、返金の欄を出さない", () => {
+    render(
+      <PaymentDetailModal
+        detail={{ ...DETAIL, status: "APPROVED", totalAmount: 10000, reconciledAmount: 10000 }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onRegisterRefund={vi.fn(async () => true)}
+      />,
+    );
+    expect(screen.queryByText(/返金/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "返金を登録" })).not.toBeInTheDocument();
+  });
+});

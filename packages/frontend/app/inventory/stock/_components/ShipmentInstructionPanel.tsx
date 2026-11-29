@@ -42,7 +42,7 @@ const STATUS_OPTIONS = [
 ];
 
 const inputClass =
-  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900";
+  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900";
 
 export interface ShipmentInstructionPanelProps {
   initialEditTarget?: ShipmentInstructionEditTarget | null;
@@ -288,7 +288,7 @@ export function ShipmentInstructionPanel({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {!editTarget && (
             <div>
-              <label className="text-sm text-slate-600 block mb-1">
+              <label className="text-sm text-slate-800 block mb-1">
                 管理番号(任意・未入力なら自動採番)
               </label>
               <input
@@ -301,7 +301,7 @@ export function ShipmentInstructionPanel({
             </div>
           )}
           <div>
-            <label className="text-sm text-slate-600 block mb-1">得意先</label>
+            <label className="text-sm text-slate-800 block mb-1">得意先</label>
             <select
               value={form.partnerId}
               onChange={(e) => form.setPartnerId(e.target.value)}
@@ -316,7 +316,7 @@ export function ShipmentInstructionPanel({
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">倉庫</label>
+            <label className="text-sm text-slate-800 block mb-1">倉庫</label>
             <select
               value={form.warehouseId}
               onChange={(e) => form.setWarehouseId(e.target.value)}
@@ -331,7 +331,7 @@ export function ShipmentInstructionPanel({
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               出荷予定日
             </label>
             <input
@@ -344,7 +344,7 @@ export function ShipmentInstructionPanel({
         </div>
 
         <div>
-          <label className="text-sm text-slate-600 block mb-1">
+          <label className="text-sm text-slate-800 block mb-1">
             備考(指示書全体・任意)
           </label>
           <textarea
@@ -382,7 +382,7 @@ export function ShipmentInstructionPanel({
 
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">
           <div className="text-sm">
-            <p className="text-slate-600">選択中品目</p>
+            <p className="text-slate-700">選択中品目</p>
             <p className="font-bold text-slate-900 text-base">
               {form.selectedProduct
                 ? `${form.selectedProduct.id} (${form.selectedProduct.name})`
@@ -390,7 +390,7 @@ export function ShipmentInstructionPanel({
             </p>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               ロット番号(任意)
             </label>
             <input
@@ -401,16 +401,16 @@ export function ShipmentInstructionPanel({
             />
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">数量</label>
+            <label className="text-sm text-slate-800 block mb-1">数量</label>
             <input
               type="number" step="any"
               value={form.quantity}
               onChange={(e) => form.setQuantity(e.target.value)}
-              className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
+              className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
             />
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               備考(明細・任意)
             </label>
             <input
@@ -448,7 +448,7 @@ export function ShipmentInstructionPanel({
                     onChange={(e) =>
                       form.updateLineQuantity(l.key, Number(e.target.value))
                     }
-                    className="w-24 text-right text-sm font-bold border border-slate-300 rounded px-2 py-1 bg-slate-50 text-slate-900"
+                    className="w-24 text-right text-sm font-bold border border-slate-300 rounded px-2 py-1 bg-white text-slate-900"
                   />
                 </td>
                 <td className="px-4 py-2">
@@ -456,7 +456,7 @@ export function ShipmentInstructionPanel({
                     type="text"
                     value={l.memo}
                     onChange={(e) => form.updateLineMemo(l.key, e.target.value)}
-                    className="w-full text-sm border border-slate-300 rounded px-2 py-1 bg-slate-50 text-slate-900"
+                    className="w-full text-sm border border-slate-300 rounded px-2 py-1 bg-white text-slate-900"
                   />
                 </td>
                 <td className="px-4 py-2 text-right">
@@ -515,7 +515,7 @@ export function ShipmentInstructionPanel({
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               日付(From)
             </label>
             <input
@@ -526,7 +526,7 @@ export function ShipmentInstructionPanel({
             />
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               日付(To)
             </label>
             <input
@@ -537,7 +537,7 @@ export function ShipmentInstructionPanel({
             />
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">作成者</label>
+            <label className="text-sm text-slate-800 block mb-1">作成者</label>
             <select
               value={history.createdBy}
               onChange={(e) => history.setCreatedBy(e.target.value)}
@@ -556,7 +556,7 @@ export function ShipmentInstructionPanel({
           <button
             type="button"
             onClick={history.clearFilters}
-            className="text-sm text-slate-600 hover:text-slate-800 font-bold cursor-pointer"
+            className="text-sm text-slate-800 hover:text-slate-900 font-bold cursor-pointer"
           >
             条件をクリア
           </button>
@@ -570,7 +570,7 @@ export function ShipmentInstructionPanel({
           onChange={history.setStatus}
         />
         <div className="flex items-center space-x-3 shrink-0">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             該当件数:{" "}
             <span className="font-black text-indigo-600">{history.total}</span>{" "}
             件
@@ -578,14 +578,14 @@ export function ShipmentInstructionPanel({
           <button
             type="button"
             onClick={() => void downloadCsv(history.csvDownloadUrl)}
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
           >
             📥 指示データCSVダウンロード
           </button>
           <button
             type="button"
             onClick={() => void history.refetch()}
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
           >
             {history.loading ? "更新中..." : "🔄 再読込"}
           </button>
@@ -749,7 +749,7 @@ export function ShipmentInstructionPanel({
                     documentId={i.id}
                   />
                   {expandLoading ? (
-                    <p className="text-xs text-slate-600">読み込み中...</p>
+                    <p className="text-xs text-slate-700">読み込み中...</p>
                   ) : (
                     <table className="w-full text-xs">
                       <thead>
@@ -773,7 +773,7 @@ export function ShipmentInstructionPanel({
                               (item.remainingQuantity ??
                                 item.instructedQuantity) > 0
                                 ? "text-amber-700 font-bold"
-                                : "text-slate-600"
+                                : "text-slate-700"
                             }
                           >
                             <td className="py-1">{item.itemId}</td>

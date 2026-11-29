@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePermissionContext } from "../../context/permission-context";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";

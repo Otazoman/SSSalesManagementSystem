@@ -68,7 +68,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
 
       <MessageBanner message={scanMessage} error={form.error} />
 
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-slate-700">
         ロケーションをスキャンすると、紐づく品目と理論在庫数が自動的に呼び出されます。
         未登録のロケーション(まだ一度も計上されていない在庫)の場合は、品目を手動で選択してください。
       </p>
@@ -83,7 +83,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
           className={`text-sm px-4 py-2 rounded font-bold cursor-pointer border ${
             scanTarget === "location"
               ? "bg-indigo-600 text-white border-indigo-600"
-              : "bg-white text-slate-700 border-slate-300"
+              : "bg-white text-slate-800 border-slate-300"
           }`}
         >
           ① ロケーションをスキャン
@@ -97,7 +97,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
           className={`text-sm px-4 py-2 rounded font-bold cursor-pointer border ${
             scanTarget === "product"
               ? "bg-indigo-600 text-white border-indigo-600"
-              : "bg-white text-slate-700 border-slate-300"
+              : "bg-white text-slate-800 border-slate-300"
           }`}
         >
           ② 品目をスキャン(未登録在庫の場合のみ)
@@ -124,7 +124,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">
         <div className="text-sm">
-          <p className="text-slate-600">選択中ロケーション</p>
+          <p className="text-slate-700">選択中ロケーション</p>
           <p className="font-bold text-slate-900 text-base">
             {form.selectedLocation
               ? `${form.selectedLocation.id} (${form.selectedLocation.name})`
@@ -132,25 +132,25 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
           </p>
         </div>
         <div className="text-sm">
-          <p className="text-slate-600">選択中品目</p>
+          <p className="text-slate-700">選択中品目</p>
           <p className="font-bold text-slate-900 text-base">
             {form.selectedProduct ? `${form.selectedProduct.id} (${form.selectedProduct.name})` : "未選択"}
           </p>
           {form.theoreticalQuantity !== null && (
-            <p className="text-slate-600 font-semibold">理論数量: {form.theoreticalQuantity}</p>
+            <p className="text-slate-700 font-semibold">理論数量: {form.theoreticalQuantity}</p>
           )}
         </div>
         <div className="text-sm">
-          <label className="text-slate-600 block mb-1">実棚数量</label>
+          <label className="text-slate-800 block mb-1">実棚数量</label>
           <input
             type="number" step="any"
             value={form.countedQuantity}
             onChange={(e) => form.setCountedQuantity(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
           />
         </div>
         <div className="text-sm">
-          <p className="text-slate-600">差異</p>
+          <p className="text-slate-700">差異</p>
           {form.differenceQuantity !== null ? (
             <p
               className={`font-bold text-base ${
@@ -171,7 +171,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
       </div>
 
       <div className="text-sm">
-        <label className="text-slate-600 block mb-1">
+        <label className="text-slate-800 block mb-1">
           差異理由・特記事項(任意)
           {form.differenceQuantity !== null && form.differenceQuantity !== 0 && (
             <span className="text-amber-700 font-bold ml-1">
@@ -184,7 +184,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
           onChange={(e) => form.setMemo(e.target.value)}
           rows={2}
           placeholder="例: 破損により廃棄予定、棚移動未反映、数え間違いの可能性 など"
-          className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+          className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
         />
       </div>
 

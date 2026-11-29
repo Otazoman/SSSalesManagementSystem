@@ -165,11 +165,11 @@ export function ReturnModal({
       onClose={onClose}
     >
       <div className="text-sm bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
-        <p className="text-slate-600">
+        <p className="text-slate-700">
           対象: <span className="font-bold text-slate-900">{itemLabel}</span>{" "}
           (ロケーション: {locationLabel} / ロット: {lotNumber})
         </p>
-        <p className="text-slate-600">
+        <p className="text-slate-700">
           品質区分:{" "}
           <span className="font-bold">
             {QUALITY_LABELS[qualityStatus] || qualityStatus}
@@ -186,13 +186,13 @@ export function ReturnModal({
 
       <div className="space-y-3">
         <div>
-          <label className="text-sm text-slate-600 block mb-1">返品方向</label>
+          <label className="text-sm text-slate-800 block mb-1">返品方向</label>
           <select
             value={direction}
             onChange={(e) =>
               setDirection(e.target.value as "OUTBOUND" | "INBOUND")
             }
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 cursor-pointer"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 cursor-pointer"
           >
             {(
               Object.keys(DIRECTION_LABELS) as Array<"OUTBOUND" | "INBOUND">
@@ -204,25 +204,25 @@ export function ReturnModal({
           </select>
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">数量</label>
+          <label className="text-sm text-slate-800 block mb-1">数量</label>
           <input
             type="number" step="any"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
           />
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">返品日</label>
+          <label className="text-sm text-slate-800 block mb-1">返品日</label>
           <input
             type="date"
             value={returnDate}
             onChange={(e) => setReturnDate(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
           />
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">
+          <label className="text-sm text-slate-800 block mb-1">
             返品理由(任意)
           </label>
           <input
@@ -230,18 +230,18 @@ export function ReturnModal({
             value={returnReason}
             onChange={(e) => setReturnReason(e.target.value)}
             placeholder="例: 数量誤発注、不良品交換"
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
           />
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">
+          <label className="text-sm text-slate-800 block mb-1">
             備考(任意)
           </label>
           <textarea
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
             rows={2}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
           />
         </div>
       </div>

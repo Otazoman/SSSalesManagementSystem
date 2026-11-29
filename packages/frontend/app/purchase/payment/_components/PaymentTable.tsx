@@ -85,7 +85,7 @@ export function PaymentTable({
         <span className="text-xs font-bold text-slate-700">
           📋 支払データ一覧
         </span>
-        <span className="text-xs font-semibold text-slate-500 bg-slate-200/60 px-2 py-0.5 rounded-full">
+        <span className="text-xs font-semibold text-slate-700 bg-slate-200/60 px-2 py-0.5 rounded-full">
           該当 {payments.length} 件
         </span>
       </div>

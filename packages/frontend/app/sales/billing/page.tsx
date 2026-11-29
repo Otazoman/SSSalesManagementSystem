@@ -88,6 +88,7 @@ export default function SalesBillingPage() {
     handleCancelPaymentReceipt,
     handleRegisterRefund,
     handleDeleteRefund,
+    handleDeleteBilling,
     handleCSVImportChange,
     handlePaymentReceiptsCSVImportChange,
     showMailModal,
@@ -349,6 +350,8 @@ export default function SalesBillingPage() {
         // REQ-030 手順4a: 合計がマイナスの請求への返金(登録は登録の権限、削除は削除の権限。サーバーと同じ)
         onRegisterRefund={canCreate ? handleRegisterRefund : undefined}
         onDeleteRefund={canDelete ? handleDeleteRefund : undefined}
+        // 請求の削除は請求の削除の権限(サーバーと同じ)
+        onDeleteBilling={canDelete ? handleDeleteBilling : undefined}
         canRecordReceipt={canCreate}
         canSendMail={canUpdate}
         showMailModal={showMailModal}

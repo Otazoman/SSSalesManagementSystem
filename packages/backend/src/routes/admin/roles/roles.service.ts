@@ -1,7 +1,7 @@
 import { Context } from "hono";
 import { RolesRepository } from "./roles.repository";
 import { writeAuditLogs } from "../../../utils/logger";
-import { checkAuditLogEnabled } from "../../../utils/auditcheck";
+import { checkAuditLogEnabled } from "../../../utils/audit-check";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { Env } from "../../../types/env";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";

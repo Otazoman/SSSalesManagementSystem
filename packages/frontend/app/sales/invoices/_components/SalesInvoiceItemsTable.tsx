@@ -38,7 +38,7 @@ interface SalesInvoiceItemsTableProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function SalesInvoiceItemsTable({
   items,
@@ -74,7 +74,7 @@ export function SalesInvoiceItemsTable({
         </div>
         <TableScroll minWidth={960}>
           <table className="w-full table-fixed text-xs text-left">
-            <thead className="bg-slate-50 border-b font-bold text-slate-500">
+            <thead className="bg-slate-50 border-b font-bold text-slate-700">
               <tr>
                 <th className="p-2 w-10 text-center">No</th>
                 <th className="p-2 w-10 text-center">並替</th>
@@ -101,7 +101,7 @@ export function SalesInvoiceItemsTable({
                           type="button"
                           disabled={idx === 0}
                           onClick={() => onMoveItemUp(idx)}
-                          className="text-slate-500 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                          className="text-slate-700 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                           title="上へ移動"
                         >
                           ▲
@@ -110,7 +110,7 @@ export function SalesInvoiceItemsTable({
                           type="button"
                           disabled={idx === items.length - 1}
                           onClick={() => onMoveItemDown(idx)}
-                          className="text-slate-500 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                          className="text-slate-700 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                           title="下へ移動"
                         >
                           ▼
@@ -310,7 +310,7 @@ export function SalesInvoiceItemsTable({
 
       <div className="flex justify-end pt-2">
         <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 w-full sm:w-72 space-y-1.5 text-xs">
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>小計 (値引き前・税抜):</span>
             <span className="font-mono">
               ¥{calcGrossSubTotal().toLocaleString()}
@@ -324,7 +324,7 @@ export function SalesInvoiceItemsTable({
               </span>
             </div>
           )}
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>税抜金額小計:</span>
             <span className="font-mono">
               ¥{calcSubTotal().toLocaleString()}
@@ -333,7 +333,7 @@ export function SalesInvoiceItemsTable({
           {taxBreakdown ? (
             <>
               {taxBreakdown.rate10.excl !== 0 && (
-                <div className="flex justify-between text-slate-500">
+                <div className="flex justify-between text-slate-700">
                   <span>消費税 (10%対象):</span>
                   <span className="font-mono">
                     ¥{taxBreakdown.rate10.tax.toLocaleString()}
@@ -341,7 +341,7 @@ export function SalesInvoiceItemsTable({
                 </div>
               )}
               {taxBreakdown.rate8.excl !== 0 && (
-                <div className="flex justify-between text-slate-500">
+                <div className="flex justify-between text-slate-700">
                   <span>消費税 (8%対象):</span>
                   <span className="font-mono">
                     ¥{taxBreakdown.rate8.tax.toLocaleString()}
@@ -349,7 +349,7 @@ export function SalesInvoiceItemsTable({
                 </div>
               )}
               {taxBreakdown.rate0.excl !== 0 && (
-                <div className="flex justify-between text-slate-500">
+                <div className="flex justify-between text-slate-700">
                   <span>非課税分:</span>
                   <span className="font-mono">
                     ¥{taxBreakdown.rate0.excl.toLocaleString()}
@@ -358,7 +358,7 @@ export function SalesInvoiceItemsTable({
               )}
             </>
           ) : (
-            <div className="flex justify-between text-slate-500">
+            <div className="flex justify-between text-slate-700">
               <span>消費税 (10%):</span>
               <span className="font-mono">¥{calcTax().toLocaleString()}</span>
             </div>

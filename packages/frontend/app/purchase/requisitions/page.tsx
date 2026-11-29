@@ -4,7 +4,7 @@ import { useDiscardGuard } from "../../_shared/ui/DiscardGuard";
 import { useState } from "react";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { usePagePermissions } from "../../hooks/use-page-permission";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePermissionContext } from "../../context/permission-context";
 import { usePurchaseRequisitionOperations } from "./_hooks/usePurchaseRequisitionOperations";
 import { PurchaseRequisitionForm } from "./_components/PurchaseRequisitionForm";
 import { PurchaseRequisitionTable } from "./_components/PurchaseRequisitionTable";

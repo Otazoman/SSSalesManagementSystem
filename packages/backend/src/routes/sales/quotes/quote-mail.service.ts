@@ -3,7 +3,7 @@ import { QuoteRepository } from "./quote.repository";
 import { BulkSendEmailInput } from "./quote.schema";
 import { RESOURCE_KEY } from "./quote-constants";
 import { QuotePdfService } from "./quote-pdf.service";
-import { writeMailDeliveryLog } from "../../../utils/mailLogger";
+import { writeMailDeliveryLog } from "../../../utils/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";

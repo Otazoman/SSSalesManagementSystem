@@ -3,7 +3,7 @@ import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { BulkSendEmailInput } from "./sales-invoice.schema";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import { SalesInvoicePdfService } from "./sales-invoice-pdf.service";
-import { writeMailDeliveryLog } from "../../../utils/mailLogger";
+import { writeMailDeliveryLog } from "../../../utils/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";

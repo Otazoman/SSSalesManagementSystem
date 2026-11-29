@@ -179,10 +179,10 @@ export function useQuoteListActions({
     try {
       await issueReportPdf("/api/quotes", id, { query: { includeOrderForm: String(options.includeOrderForm === true) }, defaultErrorMessage: "PDF生成に失敗しました" });
 
+      await handleOpenEditForm(id);
       setMessage(
         "✅ PDF見積書の生成に成功しました。添付ファイル欄をご確認ください。",
       );
-      void handleOpenEditForm(id);
       void syncQuotes({ ...filters, status: filterStatus });
     } catch (err) {
       setError(err instanceof Error ? err.message : "PDF生成に失敗しました");

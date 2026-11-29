@@ -1,0 +1,55 @@
+// TSK-019: UnitCsvImport のテスト(権限・編集中・承認ON時のCSV取込可否を確かめる)
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { UnitCsvImport } from "./UnitCsvImport";
+import { UnitRecord } from "../_types";
+
+const editingUnit: UnitRecord = { code: "PCS", name: "個", status: "active" };
+
+function getFileInput(container: HTMLElement) {
+  return container.querySelector("input[type=file]") as HTMLInputElement;
+}
+
+describe("UnitCsvImport", () => {
+  it("canCreate:trueかつ編集中でなければファイル選択可能になる", () => {
+    const { container } = render(<UnitCsvImport canCreate onImportCsv={vi.fn()} />);
+    expect(screen.getByText("単位CSVファイルを選択")).toBeInTheDocument();
+    expect(getFileInput(container)).toBeEnabled();
+  });
+
+  it("canCreate:falseの場合はインポート不可となりinputを無効化する", () => {
+    const { container } = render(<UnitCsvImport canCreate={false} onImportCsv={vi.fn()} />);
+    expect(screen.getByText("インポート不可")).toBeInTheDocument();
+    expect(getFileInput(container)).toBeDisabled();
+  });
+
+  it("編集中の場合は編集中の注記を表示しinputを無効化する", () => {
+    const { container } = render(
+      <UnitCsvImport canCreate editingUnit={editingUnit} onImportCsv={vi.fn()} />,
+    );
+    expect(screen.getByText("※編集中は利用できません")).toBeInTheDocument();
+    expect(getFileInput(container)).toBeDisabled();
+  });
+
+  it("承認機能が有効な間は注記を表示しinputを無効化する", () => {
+    const { container } = render(
+      <UnitCsvImport canCreate isUnitWfEnabled onImportCsv={vi.fn()} />,
+    );
+    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
+    expect(getFileInput(container)).toBeDisabled();
+  });
+
+  it("isSubmitting:trueの場合は処理中を表示する", () => {
+    render(<UnitCsvImport canCreate isSubmitting onImportCsv={vi.fn()} />);
+    expect(screen.getByText("処理中...")).toBeInTheDocument();
+  });
+
+  it("ファイル選択時にonImportCsvを呼ぶ", async () => {
+    const onImportCsv = vi.fn();
+    const { container } = render(<UnitCsvImport canCreate onImportCsv={onImportCsv} />);
+    const file = new File(["code,name"], "units.csv", { type: "text/csv" });
+    await userEvent.upload(getFileInput(container), file);
+    expect(onImportCsv).toHaveBeenCalledTimes(1);
+  });
+});

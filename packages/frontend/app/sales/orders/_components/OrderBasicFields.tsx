@@ -29,7 +29,7 @@ interface OrderBasicFieldsProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function OrderBasicFields({
   orderId,
@@ -68,7 +68,7 @@ export function OrderBasicFields({
         />
       </div>
       <div className="lg:col-span-2">
-        <label className="block text-[10px] font-bold text-slate-500 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           受注件名 / プロジェクト名
         </label>
         <input
@@ -80,7 +80,7 @@ export function OrderBasicFields({
         />
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-500 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           得意先 *
         </label>
         <select
@@ -100,7 +100,7 @@ export function OrderBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-500 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           受注日 *
         </label>
         <input
@@ -128,7 +128,7 @@ export function OrderBasicFields({
         </div>
       )}
       <div>
-        <label className="block text-[10px] font-bold text-slate-500 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           自社担当者 *
         </label>
         <select
@@ -148,7 +148,7 @@ export function OrderBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-500 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           担当者所属部署
         </label>
         <select
@@ -166,7 +166,7 @@ export function OrderBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-500 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           入力担当者{" "}
           <span className="font-normal text-slate-600">
             (実際にこの伝票を入力した担当者)
@@ -186,7 +186,7 @@ export function OrderBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-500 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           プロジェクト
         </label>
         <select

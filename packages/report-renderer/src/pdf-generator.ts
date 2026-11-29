@@ -1,4 +1,4 @@
-// utils/pdfGenerator.ts
+// utils/pdf-generator.ts
 import { PDFDocument, rgb, PDFPage, PDFFont } from "pdf-lib";
 import { fitTextToWidth, wrapTextToWidth } from "./fit-text";
 import fontkit from "@pdf-lib/fontkit";

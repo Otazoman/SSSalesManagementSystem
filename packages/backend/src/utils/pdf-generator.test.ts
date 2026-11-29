@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { env } from "cloudflare:test";
-import { appendPdfPages, generateDocumentPDF, PDFInvoiceData, resolveMemoBoxTopY } from "./pdfGenerator";
+import { appendPdfPages, generateDocumentPDF, PDFInvoiceData, resolveMemoBoxTopY } from "./pdf-generator";
 import { PDFDocument } from "pdf-lib";
 
 /**
- * 画面構成再編: 納品書PDFのレンダラーを注文請書と同じgenerateDocumentPDF(pdfGenerator.ts)へ
+ * 画面構成再編: 納品書PDFのレンダラーを注文請書と同じgenerateDocumentPDF(pdf-generator.ts)へ
  * 切り替えたための検証。既存の呼び出し元(見積/注文請書等、単価は常に数値・showTotals未指定)が
  * 今回の変更後も従来通り動作すること、および納品書(単価がnullの明細を含みうる、
  * showTotals:falseで小計/消費税/合計を表示しない)が例外なく生成できることを確認する。

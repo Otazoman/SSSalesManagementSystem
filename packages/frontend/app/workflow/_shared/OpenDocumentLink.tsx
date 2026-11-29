@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePermissionContext } from "../../context/permission-context";
 import { buildApprovalDocumentHref } from "./document-link";
 import { fetchTargetEditPath } from "./useWorkflowScreensAndUsers";
 

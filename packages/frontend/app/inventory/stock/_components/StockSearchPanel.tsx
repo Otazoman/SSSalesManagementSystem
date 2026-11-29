@@ -3,7 +3,7 @@
 import { LocationRecord, ProductRecord, WarehouseRecord } from "../_types";
 
 const selectClass =
-  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900";
+  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900";
 
 interface StockSearchPanelProps {
   warehouses: WarehouseRecord[];
@@ -34,7 +34,7 @@ export function StockSearchPanel({
     <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label className="text-sm text-slate-600 block mb-1">倉庫</label>
+          <label className="text-sm text-slate-800 block mb-1">倉庫</label>
           <select
             value={warehouseId}
             onChange={(e) => setWarehouseId(e.target.value)}
@@ -49,7 +49,7 @@ export function StockSearchPanel({
           </select>
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">ロケーション</label>
+          <label className="text-sm text-slate-800 block mb-1">ロケーション</label>
           <select
             value={locationId}
             onChange={(e) => setLocationId(e.target.value)}
@@ -64,7 +64,7 @@ export function StockSearchPanel({
           </select>
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">品目</label>
+          <label className="text-sm text-slate-800 block mb-1">品目</label>
           <select
             value={itemId}
             onChange={(e) => setItemId(e.target.value)}
@@ -83,7 +83,7 @@ export function StockSearchPanel({
         <button
           type="button"
           onClick={onClear}
-          className="text-sm text-slate-600 hover:text-slate-800 font-bold cursor-pointer"
+          className="text-sm text-slate-800 hover:text-slate-900 font-bold cursor-pointer"
         >
           条件をクリア
         </button>

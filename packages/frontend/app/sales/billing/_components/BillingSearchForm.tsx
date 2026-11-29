@@ -16,7 +16,7 @@ export function BillingSearchForm({
   onClear,
 }: BillingSearchFormProps) {
   const inputClass =
-    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
+    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
   const handleChange = (field: string, value: string) => {
     setFilters((prev: any) => ({ ...prev, [field]: value }));
@@ -29,7 +29,7 @@ export function BillingSearchForm({
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             請求管理コード
           </label>
           <input
@@ -41,7 +41,7 @@ export function BillingSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             請求件名
           </label>
           <input
@@ -53,7 +53,7 @@ export function BillingSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">請求先</label>
+          <label className="text-[10px] font-bold text-slate-800">請求先</label>
           <select
             className={inputClass}
             value={filters.partnerId || ""}
@@ -68,7 +68,7 @@ export function BillingSearchForm({
           </select>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             請求日 (FROM)
           </label>
           <input
@@ -79,7 +79,7 @@ export function BillingSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             請求日 (TO)
           </label>
           <input

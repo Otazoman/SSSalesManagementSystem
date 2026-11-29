@@ -12,7 +12,7 @@ import {
   ProspectContact,
 } from "../_types";
 import { todayJst } from "../../../_shared/jst-date";
-import { usePermissionContext } from "../../../context/permissioncontext";
+import { usePermissionContext } from "../../../context/permission-context";
 
 const BASE = "/api/sales-deals";
 

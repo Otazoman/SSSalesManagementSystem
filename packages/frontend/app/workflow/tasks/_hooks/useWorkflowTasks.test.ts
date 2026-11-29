@@ -8,7 +8,7 @@ vi.mock("../../../hooks/use-page-permission", () => ({
 }));
 
 const mockUsePermissionContext = vi.fn();
-vi.mock("../../../context/permissioncontext", () => ({
+vi.mock("../../../context/permission-context", () => ({
   usePermissionContext: () => mockUsePermissionContext(),
 }));
 

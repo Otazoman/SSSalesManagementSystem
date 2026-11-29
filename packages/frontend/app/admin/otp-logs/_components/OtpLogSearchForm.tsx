@@ -58,7 +58,8 @@ export function OtpLogSearchForm({
   onSubmit,
   onClear,
 }: OtpLogSearchFormProps) {
-  const inputClass = formFieldInputClass;
+  // CLAUDE.md §20: 入力欄は bg-white を明示する(共通クラスの bg-slate-50 を置き換える)
+  const inputClass = formFieldInputClass.replace("bg-slate-50", "bg-white");
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
@@ -69,7 +70,7 @@ export function OtpLogSearchForm({
         <button
           type="button"
           onClick={onClear}
-          className="text-[10px] text-slate-600 font-bold hover:text-slate-600 cursor-pointer transition-colors"
+          className="text-[10px] bg-white text-slate-800 font-bold hover:text-slate-900 cursor-pointer transition-colors"
         >
           条件をクリア
         </button>
@@ -79,7 +80,7 @@ export function OtpLogSearchForm({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
           {/* 1. 発行開始日時 */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               発行開始日時
             </label>
             <input
@@ -92,7 +93,7 @@ export function OtpLogSearchForm({
 
           {/* 2. 発行終了日時 */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               発行終了日時
             </label>
             <input
@@ -105,7 +106,7 @@ export function OtpLogSearchForm({
 
           {/* 3. 取引先 */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               取引先
             </label>
             <select
@@ -124,7 +125,7 @@ export function OtpLogSearchForm({
 
           {/* 4. メールアドレス */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               メールアドレス
             </label>
             <input
@@ -138,7 +139,7 @@ export function OtpLogSearchForm({
 
           {/* 5. 件名 */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">件名</label>
+            <label className="text-[10px] font-bold text-slate-800">件名</label>
             <input
               type="text"
               className={inputClass}
@@ -150,7 +151,7 @@ export function OtpLogSearchForm({
 
           {/* 6. 種別 */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">種別</label>
+            <label className="text-[10px] font-bold text-slate-800">種別</label>
             <select
               className={`${inputClass} cursor-pointer`}
               value={documentType}
@@ -166,7 +167,7 @@ export function OtpLogSearchForm({
 
           {/* 7. 倉庫 */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">倉庫</label>
+            <label className="text-[10px] font-bold text-slate-800">倉庫</label>
             <select
               className={`${inputClass} cursor-pointer`}
               value={warehouseId}

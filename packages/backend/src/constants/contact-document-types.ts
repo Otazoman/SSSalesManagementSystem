@@ -1,33 +1,26 @@
 /**
  * 担当者マスタで「メールで送る帳票」を選ぶ際の帳票種別(V-5)。
  * partner_contact_document_types / warehouse_contact_document_types の document_type の許容値。
- * DB側にCHECK制約は設けず(既存規約踏襲)、app層(このファイル)で型・valibot picklistを一元管理する。
+ * 帳票種別の定義元(source of truth)は packages/report-renderer/src/contact-document-types.ts。
+ * このファイルはそこから配列・型を再公開し、valibot picklist(入力検証)だけを定義する。
+ * DB側にCHECK制約は設けず(既存規約踏襲)。
  */
 import * as v from "valibot";
+import {
+  PARTNER_CONTACT_DOCUMENT_TYPES,
+  WAREHOUSE_CONTACT_DOCUMENT_TYPES,
+} from "report-renderer/contact-document-types";
+import type {
+  PartnerContactDocumentType,
+  WarehouseContactDocumentType,
+} from "report-renderer/contact-document-types";
 
-// 取引先担当者(partner_contacts)向け。売上関連書類は内訳(sales_invoices.document_type)ごとに分ける
-export const PARTNER_CONTACT_DOCUMENT_TYPES = [
-  "quote",
-  "sales_order",
-  "delivery_note",
-  "sales_invoice_sale",
-  "sales_invoice_return",
-  "sales_invoice_discount",
-  "sales_invoice_correction",
-  "billing",
-  "purchase_order",
-  "acceptance_inspection",
-] as const;
-
-export type PartnerContactDocumentType = (typeof PARTNER_CONTACT_DOCUMENT_TYPES)[number];
+export { PARTNER_CONTACT_DOCUMENT_TYPES, WAREHOUSE_CONTACT_DOCUMENT_TYPES };
+export type { PartnerContactDocumentType, WarehouseContactDocumentType };
 
 export const partnerContactDocumentTypeSchema = v.picklist(PARTNER_CONTACT_DOCUMENT_TYPES);
 
 // 倉庫担当者(warehouse_contacts)向け
-export const WAREHOUSE_CONTACT_DOCUMENT_TYPES = ["shipment_instruction", "receipt_instruction"] as const;
-
-export type WarehouseContactDocumentType = (typeof WAREHOUSE_CONTACT_DOCUMENT_TYPES)[number];
-
 export const warehouseContactDocumentTypeSchema = v.picklist(WAREHOUSE_CONTACT_DOCUMENT_TYPES);
 
 // 重複を除き、定義順(画面・CSVの表示順)に並べる。定義にないキーは除く

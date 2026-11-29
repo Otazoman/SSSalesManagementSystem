@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { PermissionProvider } from "../../context/permissioncontext";
+import { PermissionProvider } from "../../context/permission-context";
 import {
   WIDTHS,
   setWidth,

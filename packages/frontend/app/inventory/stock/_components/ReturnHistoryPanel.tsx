@@ -31,7 +31,7 @@ const DIRECTION_LABELS: Record<string, string> = {
 };
 
 const inputClass =
-  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900";
+  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900";
 
 interface ReturnHistoryPanelProps {
   onEdit?: (returnId: string, record: ReturnRecord) => void;
@@ -102,7 +102,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <label className="text-sm text-slate-600 block mb-1">方向</label>
+            <label className="text-sm text-slate-800 block mb-1">方向</label>
             <select
               value={history.direction}
               onChange={(e) => history.setDirection(e.target.value)}
@@ -114,7 +114,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               日付(From)
             </label>
             <input
@@ -125,7 +125,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               日付(To)
             </label>
             <input
@@ -136,7 +136,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">作成者</label>
+            <label className="text-sm text-slate-800 block mb-1">作成者</label>
             <select
               value={history.createdBy}
               onChange={(e) => history.setCreatedBy(e.target.value)}
@@ -151,7 +151,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">品目</label>
+            <label className="text-sm text-slate-800 block mb-1">品目</label>
             <select
               value={history.itemId}
               onChange={(e) => history.setItemId(e.target.value)}
@@ -166,7 +166,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">倉庫</label>
+            <label className="text-sm text-slate-800 block mb-1">倉庫</label>
             <select
               value={history.warehouseId}
               onChange={(e) => history.setWarehouseId(e.target.value)}
@@ -181,7 +181,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               ロケーション
             </label>
             <select
@@ -202,7 +202,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
           <button
             type="button"
             onClick={history.clearFilters}
-            className="text-sm text-slate-600 hover:text-slate-800 font-bold cursor-pointer"
+            className="text-sm text-slate-800 hover:text-slate-900 font-bold cursor-pointer"
           >
             条件をクリア
           </button>
@@ -216,7 +216,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
           onChange={history.setStatus}
         />
         <div className="flex items-center space-x-3 shrink-0">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             該当件数:{" "}
             <span className="font-black text-indigo-600">{history.total}</span>{" "}
             件
@@ -232,7 +232,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
                   ? "登録する権限が無いため、CSVインポートは利用できません"
                   : undefined
             }
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             {importing ? "インポート中..." : "📤 CSVインポート"}
           </button>
@@ -247,14 +247,14 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
           <button
             type="button"
             onClick={() => void downloadCsv(history.csvDownloadUrl)}
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
           >
             📥 CSVダウンロード
           </button>
           <button
             type="button"
             onClick={() => void history.refetch()}
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
           >
             {history.loading ? "更新中..." : "🔄 再読込"}
           </button>
@@ -294,7 +294,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
               {new Date(r.returnDate).toLocaleDateString("ja-JP")}
             </td>
             <td
-              className="px-4 py-2 text-slate-600 max-w-xs truncate"
+              className="px-4 py-2 text-slate-700 max-w-xs truncate"
               title={r.returnReason || undefined}
             >
               {r.returnReason || "-"}

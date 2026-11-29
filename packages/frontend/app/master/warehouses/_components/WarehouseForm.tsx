@@ -17,8 +17,9 @@ interface WarehouseFormProps {
   onSubmitSuccess: () => void;
 }
 
-const inputClass = formFieldInputClass;
-const selectClass = formFieldInputClass;
+// CLAUDE.md §20: 入力欄は bg-white を明示する(共通クラスの bg-slate-50 を置き換える)
+const inputClass = formFieldInputClass.replace("bg-slate-50", "bg-white");
+const selectClass = inputClass;
 
 export function WarehouseForm({
   form,
@@ -200,7 +201,7 @@ export function WarehouseForm({
         </span>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               業務開始時間
             </label>
             <input
@@ -214,7 +215,7 @@ export function WarehouseForm({
             />
           </div>
           <div>
-            <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               業務終了時間
             </label>
             <input
@@ -229,7 +230,7 @@ export function WarehouseForm({
           </div>
         </div>
         <div>
-          <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
             保管・制限車両制限事項
           </label>
           <input
@@ -243,7 +244,7 @@ export function WarehouseForm({
           />
         </div>
         <div>
-          <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
             統制ステータス *
           </label>
           <select

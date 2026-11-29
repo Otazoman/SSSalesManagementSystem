@@ -156,8 +156,8 @@ export function usePurchaseRecognitionListActions({
     try {
       await issueReportPdf("/api/purchase-recognitions", id, { defaultErrorMessage: "PDF生成に失敗しました" });
 
+      await handleOpenEditForm(id);
       setMessage("✅ 仕入計上書PDFの生成に成功しました。添付ファイル欄をご確認ください。");
-      void handleOpenEditForm(id);
       void syncRecognitions({ ...filters, status: filterStatus });
     } catch (err) {
       setError(err instanceof Error ? err.message : "PDF生成に失敗しました");

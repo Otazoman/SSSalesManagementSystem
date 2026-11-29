@@ -41,7 +41,7 @@ interface PurchaseOrderItemsTableProps {
 
 // PurchaseRequisitionItemsTable.tsxと同じ列構成。K-2-b: 明細単位の勘定科目(任意)を備考行に併設
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 const deliveryDateInputClass =
   "mt-0.5 w-full border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900 focus:border-indigo-600 focus:outline-none font-medium disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-70";

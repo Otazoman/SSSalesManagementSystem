@@ -1,0 +1,117 @@
+import { describe, it, expect, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { OrderTable } from "./OrderTable";
+
+// TSK-019: OrderTable のテスト(前受の印・承認済みだけ選択できる・権限による操作の出し分け・行クリック)
+
+// 一覧の行に必要な項目だけを持つ受注(型の全項目は要らないため、一覧に渡す時に合わせる)
+function order(overrides: Record<string, unknown> = {}): never {
+  return {
+    id: "SO-1",
+    title: "受注A",
+    partnerId: "P-1",
+    orderDate: "2026-09-02T00:00:00.000Z",
+    status: "APPROVED",
+    totalAmount: 8800,
+    transactionType: "NORMAL",
+    isPrepaid: false,
+    sourceQuoteId: null,
+    attachments: [],
+    salesPersonEmployeeNumber: "E-1",
+    inputPersonEmployeeNumber: "E-2",
+    ...overrides,
+  } as never;
+}
+
+const partners = [{ id: "P-1", name: "取引先1" }];
+const userMaster = [{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }];
+
+function renderTable(overrides: Partial<ComponentProps<typeof OrderTable>> = {}) {
+  const props = {
+    orders: [order()],
+    partners,
+    userMaster,
+    selectedOrderIds: [],
+    onSelectToggle: vi.fn(),
+    onOpenEditForm: vi.fn(),
+    onDeleteOrder: vi.fn(),
+    onOpenPreview: vi.fn(),
+    canUpdate: true,
+    canDelete: true,
+    ...overrides,
+  } as ComponentProps<typeof OrderTable>;
+  render(<OrderTable {...props} />);
+  return props;
+}
+
+describe("OrderTable: 表示", () => {
+  it("取引先名・営業担当の名前・合計金額を出し、担当が無ければ未設定と出す", () => {
+    renderTable({ orders: [order({ salesPersonEmployeeNumber: "E-9" })] });
+    expect(screen.getByText("取引先1")).toBeInTheDocument();
+    // 営業担当・入力担当とも一覧に無いため、どちらも未設定と出す
+    expect(screen.getAllByText("未設定")).toHaveLength(2);
+    expect(screen.getByText("¥8,800")).toBeInTheDocument();
+  });
+
+  it("前受の受注は、入金前なら「前受 未入金」と出す", () => {
+    renderTable({ orders: [order({ transactionType: "ADVANCE", isPrepaid: false })] });
+    expect(screen.getByText("前受 未入金")).toBeInTheDocument();
+  });
+
+  it("前受の受注は、入金済みなら「前受済」と出す", () => {
+    renderTable({ orders: [order({ transactionType: "ADVANCE", isPrepaid: true })] });
+    expect(screen.getByText("前受済")).toBeInTheDocument();
+  });
+
+  it("承認済みの受注だけ、選択のチェックボックスを押せる", () => {
+    renderTable({ orders: [order({ id: "SO-1", status: "APPROVED" }), order({ id: "SO-2", status: "DRAFT" })] });
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes[0]).toBeEnabled();
+    expect(boxes[1]).toBeDisabled();
+  });
+
+  it("受注が無い時は、レコードが見つからない旨を出す", () => {
+    renderTable({ orders: [] });
+    expect(screen.getByText("レコードが見つかりません。")).toBeInTheDocument();
+  });
+});
+
+describe("OrderTable: 権限による操作の出し分け", () => {
+  it("更新・削除の権限が無い時は、編集・削除を押せない", () => {
+    renderTable({ canUpdate: false, canDelete: false });
+    expect(screen.getByRole("button", { name: "編集" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "削除" })).toBeDisabled();
+  });
+
+  it("複写は、登録の権限が無い時は押せない", () => {
+    renderTable({ canCreate: false, onCopyOrder: vi.fn() });
+    expect(screen.getByRole("button", { name: "複写" })).toBeDisabled();
+  });
+
+  it("複写の口が渡されない時は、複写を出さない", () => {
+    renderTable();
+    expect(screen.queryByRole("button", { name: "複写" })).not.toBeInTheDocument();
+  });
+});
+
+describe("OrderTable: 操作", () => {
+  it("行をクリックすると編集画面を開く", () => {
+    const props = renderTable();
+    fireEvent.click(screen.getByText("取引先1"));
+    expect(props.onOpenEditForm).toHaveBeenCalledWith("SO-1");
+  });
+
+  it("確認を押すとプレビューを開き、編集画面は開かない", () => {
+    const props = renderTable();
+    fireEvent.click(screen.getByRole("button", { name: "確認" }));
+    expect(props.onOpenPreview).toHaveBeenCalledWith("SO-1");
+    expect(props.onOpenEditForm).not.toHaveBeenCalled();
+  });
+
+  it("削除を押すと、その受注の削除を呼ぶ", () => {
+    const props = renderTable();
+    fireEvent.click(screen.getByRole("button", { name: "削除" }));
+    expect(props.onDeleteOrder).toHaveBeenCalledWith("SO-1");
+  });
+});

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
+import { apiFetch, clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { Button } from "../../_shared/ui/Button";
 
 interface NotificationSettingsFormProps {
@@ -34,19 +34,14 @@ export function NotificationSettingsForm({
 
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/auth/profile/notification-settings", {
+      await apiFetch("/api/auth/profile/notification-settings", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        json: {
           slackUserId: slackUserId.trim() || null,
           notificationChannel,
-        }),
-        credentials: "include",
+        },
+        defaultErrorMessage: "通知設定の更新に失敗しました",
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "通知設定の更新に失敗しました");
-      }
       // PERF-06: プロフィールを取り直すようにする
       clearSharedApiCache("/api/auth/profile");
 

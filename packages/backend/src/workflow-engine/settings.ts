@@ -64,7 +64,7 @@ export function readWorkflowFlags(config: unknown): WorkflowFlags {
 // 1つのスイッチを KV から読む(is〜WorkflowGloballyEnabled の共通部分)。KV が無い・未設定・読めない・
 // JSON として壊れている時は false(失敗の時はスイッチごとの名前を付けてログに出す)
 async function readWorkflowFlagFromKv(
-  kv: any,
+  kv: KVNamespace,
   name: WorkflowFlagName,
   label: string,
 ): Promise<boolean> {
@@ -84,10 +84,10 @@ async function readWorkflowFlagFromKv(
  * (旧is_master_approval_enabled/isMasterWorkflowGloballyEnabled。Item5で他マスタが
  * 個別のフラグに分かれた後もこのフラグだけ汎用的な「master」名のまま取り残されており、
  * 実態は取引先専用のフラグだったため、実情に合わせてpartner名へ改名した)
- * 💡 修正点：引数の型を any にすることで、Hono内部とWorkers-types間の型の競合を完全に防ぎます
+ * 引数の型は KVNamespace(Workers の型)を使う
  */
 export async function isPartnerWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isPartnerWfEnabled", "取引先ワークフロー設定");
 }
@@ -98,7 +98,7 @@ export async function isPartnerWorkflowGloballyEnabled(
  * (旧is_document_approval_enabledという単一グローバルフラグを伝票種別ごとに置き換えたもの)。
  */
 export async function isQuoteWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isQuoteWfEnabled", "見積承認ワークフロー設定");
 }
@@ -107,7 +107,7 @@ export async function isQuoteWorkflowGloballyEnabled(
  * 承認機能の一括設定のON/OFFに応じて、新規登録時の初期ステータスを動的に決定する共通関数
  */
 export async function determineInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isPartnerWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
@@ -120,57 +120,57 @@ export async function determineInitialStatus(
  * (company-settings.schema.tsには既存定義済みだったが、これまでどこからも参照されていなかった)。
  */
 export async function isPartnerContactWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isPartnerContactWfEnabled", "取引先担当者承認ワークフロー設定");
 }
 
-export async function isUnitWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isUnitWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isUnitWfEnabled", "単位承認ワークフロー設定");
 }
 
 export async function isLocationWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isLocationWfEnabled", "ロケーション承認ワークフロー設定");
 }
 
 export async function determinePartnerContactInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isPartnerContactWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
 }
 
 export async function determineUnitInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isUnitWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
 }
 
 // BUG-097: プロジェクトマスタの承認
-export async function isProjectWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isProjectWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isProjectWfEnabled", "プロジェクト承認ワークフロー設定");
 }
 
 // BUG-098: 発注点/安全在庫マスタの承認
-export async function isItemReorderSettingWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isItemReorderSettingWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isItemReorderSettingWfEnabled", "発注点/安全在庫承認ワークフロー設定");
 }
 
 // BUG-097: プロジェクトマスタの新規登録の状態(承認 ON なら仮登録、OFF なら有効)
-export async function determineProjectInitialStatus(kv: any): Promise<"temporary" | "active"> {
+export async function determineProjectInitialStatus(kv: KVNamespace): Promise<"temporary" | "active"> {
   return (await isProjectWorkflowGloballyEnabled(kv)) ? "temporary" : "active";
 }
 
 // BUG-098: 発注点/安全在庫マスタの新規登録の状態(承認 ON なら仮登録、OFF なら有効)
-export async function determineItemReorderSettingInitialStatus(kv: any): Promise<"temporary" | "active"> {
+export async function determineItemReorderSettingInitialStatus(kv: KVNamespace): Promise<"temporary" | "active"> {
   return (await isItemReorderSettingWorkflowGloballyEnabled(kv)) ? "temporary" : "active";
 }
 
 export async function determineLocationInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isLocationWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
@@ -181,19 +181,19 @@ export async function determineLocationInitialStatus(
  * company-settings.schema.tsに既存プレースホルダーとして定義済みだったが、これまで
  * どこからも参照されていなかった。
  */
-export async function isProductWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isProductWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isProductWfEnabled", "品目承認ワークフロー設定");
 }
 
-export async function isProductPriceWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isProductPriceWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isProductPriceWfEnabled", "品目単価承認ワークフロー設定");
 }
 
-export async function isAccountWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isAccountWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isAccountWfEnabled", "勘定科目承認ワークフロー設定");
 }
 
-export async function isWarehouseWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isWarehouseWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isWarehouseWfEnabled", "倉庫承認ワークフロー設定");
 }
 
@@ -203,41 +203,41 @@ export async function isWarehouseWorkflowGloballyEnabled(kv: any): Promise<boole
  * どこからも参照されていなかった。
  */
 export async function isItemStructureWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isItemStructureWfEnabled", "品目構成承認ワークフロー設定");
 }
 
 export async function determineItemStructureInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isItemStructureWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
 }
 
 export async function determineProductInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isProductWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
 }
 
 export async function determineProductPriceInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isProductPriceWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
 }
 
 export async function determineAccountInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isAccountWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
 }
 
 export async function determineWarehouseInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isWarehouseWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
@@ -245,13 +245,13 @@ export async function determineWarehouseInitialStatus(
 
 // 新規要望: 営業拠点マスタ(2026-09-23新設)
 export async function isBusinessLocationWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isBusinessLocationWfEnabled", "営業拠点承認ワークフロー設定");
 }
 
 export async function determineBusinessLocationInitialStatus(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<"temporary" | "active"> {
   const isEnabled = await isBusinessLocationWorkflowGloballyEnabled(kv);
   return isEnabled ? "temporary" : "active";
@@ -266,19 +266,19 @@ export async function determineBusinessLocationInitialStatus(
  * このフラグを直接見てUNAPPROVED/APPROVEDを決定する)。
  */
 export async function isReceivingWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isReceivingWfEnabled", "入庫承認ワークフロー設定");
 }
 
 export async function isShippingWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isShippingWfEnabled", "出庫承認ワークフロー設定");
 }
 
 export async function isInventoryAdjustmentWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isInventoryWfEnabled", "棚卸調整承認ワークフロー設定");
 }
@@ -289,7 +289,7 @@ export async function isInventoryAdjustmentWorkflowGloballyEnabled(
  * targetTypeは入出庫と同じ"inventory_stock"を共有するため、承認フロー設定自体は
  * 別途追加不要(inventory-stock.adapter.tsのreclassifications probe参照)。
  */
-export async function isDamageWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isDamageWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isDamageWfEnabled", "品質区分変更承認ワークフロー設定");
 }
 
@@ -298,7 +298,7 @@ export async function isDamageWorkflowGloballyEnabled(kv: any): Promise<boolean>
  * targetTypeは入出庫と同じ"inventory_stock"を共有するため、承認フロー設定自体は
  * 別途追加不要(inventory-stock.adapter.tsのdisposals probe参照)。
  */
-export async function isDisposalWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isDisposalWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isDisposalWfEnabled", "廃棄決定承認ワークフロー設定");
 }
 
@@ -308,7 +308,7 @@ export async function isDisposalWorkflowGloballyEnabled(kv: any): Promise<boolea
  * "inventory_stock"を共有するため、承認フロー設定自体は別途追加不要
  * (inventory-stock.adapter.tsのreturns probe参照)。
  */
-export async function isReturnWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isReturnWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isReturnWfEnabled", "返品承認ワークフロー設定");
 }
 
@@ -316,7 +316,7 @@ export async function isReturnWorkflowGloballyEnabled(kv: any): Promise<boolean>
  * Item6 Phase6-4: 外部倉庫向け出荷指示の発行承認。in-app用にPENDING中は指示書PDFを
  * 発行させない(inventory-stock.adapter.tsのshipment instruction probe参照)。
  */
-export async function isShippingInstructionWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isShippingInstructionWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isShippingInstructionWfEnabled", "出荷指示発行承認ワークフロー設定");
 }
 
@@ -325,14 +325,14 @@ export async function isShippingInstructionWorkflowGloballyEnabled(kv: any): Pro
  * (isShippingWorkflowGloballyEnabled)とは別フラグで、warehouseType==="EXTERNAL"の
  * 場合にshipments.service.tsが参照する。
  */
-export async function isShippingResultWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isShippingResultWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isShippingResultWfEnabled", "出荷実績反映承認ワークフロー設定");
 }
 
 /**
  * Item6 Phase6-4: 外部倉庫向け入荷指示の発行承認。
  */
-export async function isReceivingInstructionWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isReceivingInstructionWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isReceivingInstructionWfEnabled", "入荷指示発行承認ワークフロー設定");
 }
 
@@ -341,7 +341,7 @@ export async function isReceivingInstructionWorkflowGloballyEnabled(kv: any): Pr
  * (isReceivingWorkflowGloballyEnabled)とは別フラグで、warehouseType==="EXTERNAL"の
  * 場合にreceipts.service.tsが参照する。
  */
-export async function isReceivingResultWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isReceivingResultWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isReceivingResultWfEnabled", "入荷実績反映承認ワークフロー設定");
 }
 
@@ -349,7 +349,7 @@ export async function isReceivingResultWorkflowGloballyEnabled(kv: any): Promise
  * Item7: 受注の承認ワークフローが会社設定で有効化されているかを判定する。
  * ON時のみsales-order-crud.service.tsのsubmitForApprovalが与信確認(creditLimitとの比較)を行う。
  */
-export async function isSalesOrderWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isSalesOrderWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isSalesOrderWfEnabled", "受注承認ワークフロー設定");
 }
 
@@ -358,7 +358,7 @@ export async function isSalesOrderWorkflowGloballyEnabled(kv: any): Promise<bool
  * is_purchase_order_approval_enabledはcompany-settings.schema.tsに既存プレースホルダーとして
  * 定義済みだったが、これまでどこからも参照されていなかった。
  */
-export async function isPurchaseOrderWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isPurchaseOrderWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isPurchaseOrderWfEnabled", "発注承認ワークフロー設定");
 }
 
@@ -368,7 +368,7 @@ export async function isPurchaseOrderWorkflowGloballyEnabled(kv: any): Promise<b
  * determineXxxInitialStatus(temporary/active方式)は持たない。
  */
 export async function isPurchaseRequisitionWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isPurchaseRequisitionWfEnabled", "購買申請承認ワークフロー設定");
 }
@@ -379,24 +379,24 @@ export async function isPurchaseRequisitionWorkflowGloballyEnabled(
  * 定義済みだったが、これまでどこからも参照されていなかった。
  */
 // REQ-017: 請求の承認
-export async function isBillingWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isBillingWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isBillingWfEnabled", "請求承認ワークフロー設定");
 }
 
-export async function isCashReceiptWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isCashReceiptWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isCashReceiptWfEnabled", "入金承認ワークフロー設定");
 }
 
-export async function isPaymentDisbursementWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isPaymentDisbursementWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isPaymentDisbursementWfEnabled", "支払消込承認ワークフロー設定");
 }
 
 // REQ-026: 支払の作成の承認
-export async function isPaymentWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isPaymentWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isPaymentWfEnabled", "支払承認ワークフロー設定");
 }
 
-export async function isSalesInvoiceWorkflowGloballyEnabled(kv: any): Promise<boolean> {
+export async function isSalesInvoiceWorkflowGloballyEnabled(kv: KVNamespace): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isSalesInvoiceWfEnabled", "売上承認ワークフロー設定");
 }
 
@@ -406,7 +406,7 @@ export async function isSalesInvoiceWorkflowGloballyEnabled(kv: any): Promise<bo
  * 定義済みだったが、これまでどこからも参照されていなかった。
  */
 export async function isPurchaseRecognitionWorkflowGloballyEnabled(
-  kv: any,
+  kv: KVNamespace,
 ): Promise<boolean> {
   return readWorkflowFlagFromKv(kv, "isPurchaseRecognitionWfEnabled", "仕入承認ワークフロー設定");
 }

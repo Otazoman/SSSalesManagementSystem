@@ -52,6 +52,8 @@ interface BillingDetailModalProps {
   onRegisterRefund?: (payload: RefundPayload) => Promise<boolean>;
   onDeleteRefund?: (billingHeaderId: string, refundId: string) => Promise<boolean>;
   canSendMail?: boolean;
+  // 請求の削除(削除の権限がある時だけ渡す)。削除できない請求では、渡されても削除ボタンは出さない
+  onDeleteBilling?: (id: string) => Promise<boolean>;
 }
 
 // Item8 Phase4: 請求内容の確認・PDF発行・手動消込入力を行う詳細モーダル
@@ -79,6 +81,7 @@ export function BillingDetailModal({
   onCancelPaymentReceipt,
   onRegisterRefund,
   onDeleteRefund,
+  onDeleteBilling,
 }: BillingDetailModalProps) {
   const [receivedDate, setReceivedDate] = useState(
     todayJst(),
@@ -122,7 +125,21 @@ export function BillingDetailModal({
   // REQ-030 手順4a: 合計がマイナスの請求の、返金できる残り(受け取りすぎの額から承認待ちの返金を引く)
   const refunds = detail.refunds ?? [];
   const pendingRefund = refunds.filter((r) => r.approvalStatus === "PENDING").reduce((sum, r) => sum + r.amount, 0);
-  const refundable = detail.totalAmount < 0 ? Math.max(detail.reconciledAmount - detail.totalAmount - pendingRefund, 0) : 0;
+  // 前受請求(ADVANCE)の返金: 受け取った前受金から、差額(adjustment)を除いた額に、承認待ちの返金を引いた額まで返せる
+  const isAdvance = detail.billingType === "ADVANCE";
+  const adjustedTotal = detail.paymentReceipts
+    .filter((r) => (r.approvalStatus ?? "APPROVED") === "APPROVED" || r.approvalStatus === "PENDING_DELETION")
+    .reduce((sum, r) => sum + (r.adjustmentAmount ?? 0), 0);
+  const refundable = isAdvance
+    ? Math.max(detail.reconciledAmount - adjustedTotal - pendingRefund, 0)
+    : detail.totalAmount < 0
+      ? Math.max(detail.reconciledAmount - detail.totalAmount - pendingRefund, 0)
+      : 0;
+  // 請求の削除: 承認申請中・入金消込が記録済み・承認申請中の入金がある請求は削除できない(サーバーの deleteBilling と同じ条件)
+  const isDeletable =
+    detail.status !== "PENDING_APPROVAL" &&
+    detail.reconciledAmount === 0 &&
+    !detail.paymentReceipts.some((r) => r.approvalStatus === "PENDING");
 
   const toggleExpanded = (itemId: string) => {
     setExpandedInvoiceIds((prev) => {
@@ -553,20 +570,30 @@ export function BillingDetailModal({
           </div>
         )}
         {/* REQ-030 手順4a: 合計がマイナスの請求は、返金で残りが0円になると消込済みになる */}
-        {detail.totalAmount < 0 && (
+        {/* REQ-030 手順6: 前受請求(ADVANCE)は、合計がプラスでも受け取った前受金を返金できる */}
+        {(detail.totalAmount < 0 || isAdvance) && (
           <div className="border border-slate-200 rounded-lg p-3.5 space-y-2">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-slate-800">💴 返金(合計がマイナスの請求)</h4>
+              <h4 className="text-xs font-bold text-slate-800">
+                {isAdvance ? "💴 前受金の返金(前受請求)" : "💴 返金(合計がマイナスの請求)"}
+              </h4>
               {onRegisterRefund && refundable > 0 && (
                 <Button size="sm" onClick={() => setShowRefund(true)}>
                   返金を登録
                 </Button>
               )}
             </div>
-            <p className="text-[11px] text-slate-700">
-              返金できる残り: <span className="font-mono font-bold">¥{refundable.toLocaleString()}</span>
-              (返金で残りが0円になると消込済みになります)
-            </p>
+            {isAdvance ? (
+              <p className="text-[11px] text-slate-700">
+                返金できる残り: <span className="font-mono font-bold">¥{refundable.toLocaleString()}</span>
+                (受け取った前受金から返金した額を引いたもの。返金すると受注は前受済でなくなります。元の受注で売上を作った後は返金できません)
+              </p>
+            ) : (
+              <p className="text-[11px] text-slate-700">
+                返金できる残り: <span className="font-mono font-bold">¥{refundable.toLocaleString()}</span>
+                (返金で残りが0円になると消込済みになります)
+              </p>
+            )}
             {refunds.length > 0 && (
               <div className="divide-y divide-slate-100 border border-slate-200 rounded">
                 {refunds.map((r) => (
@@ -589,6 +616,20 @@ export function BillingDetailModal({
                 ))}
               </div>
             )}
+          </div>
+        )}
+        {onDeleteBilling && isDeletable && (
+          <div className="border-t border-slate-200 pt-3 space-y-2">
+            {isAdvance && (
+              <p className="text-[11px] text-slate-700">
+                前受請求を削除すると、受注の金額・明細・取引区分を変えられるようになり、受注の画面から作り直せます
+              </p>
+            )}
+            <div className="flex justify-end">
+              <Button variant="danger" onClick={() => void onDeleteBilling(detail.id)}>
+                🗑️ この請求を削除する
+              </Button>
+            </div>
           </div>
         )}
       </Modal>

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { Env } from "../../types/env";
-import { checkAuditLogEnabled } from "../../utils/auditcheck";
+import { checkAuditLogEnabled } from "../../utils/audit-check";
 import { writeAuditLog } from "../../utils/logger";
 
 /**

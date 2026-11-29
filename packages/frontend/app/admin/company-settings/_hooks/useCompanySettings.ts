@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch, clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
 import { SystemSettings, UserProfile } from "../_types";
 
 export function useCompanySettings() {
@@ -104,17 +104,14 @@ export function useCompanySettings() {
   useEffect(() => {
     const initializePage = async () => {
       try {
-        const [profileRes, settingsRes] = await Promise.all([
-          fetch("/api/auth/profile", { credentials: "include" }),
-          fetch("/api/company-settings", { credentials: "include" }),
+        const [userProfile, currentSettings] = await Promise.all([
+          apiFetch<UserProfile>("/api/auth/profile", {
+            defaultErrorMessage: "必要なマスタデータの同期に失敗しました",
+          }),
+          apiFetch<SystemSettings>("/api/company-settings", {
+            defaultErrorMessage: "必要なマスタデータの同期に失敗しました",
+          }),
         ]);
-
-        if (!profileRes.ok || !settingsRes.ok) {
-          throw new Error("必要なマスタデータの同期に失敗しました");
-        }
-
-        const userProfile: UserProfile = await profileRes.json();
-        const currentSettings: SystemSettings = await settingsRes.json();
         setSettings(currentSettings);
 
         // 👑 権限判定ロジック
@@ -154,15 +151,11 @@ export function useCompanySettings() {
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/company-settings", {
+      await apiFetch("/api/company-settings", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-        credentials: "include",
+        json: settings,
+        defaultErrorMessage: "更新に失敗しました",
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "更新に失敗しました");
       // PERF-06: 会社設定と、それから決まるプロフィールの承認のスイッチを、各画面が取り直すようにする
       clearSharedApiCache();
 
@@ -181,14 +174,11 @@ export function useCompanySettings() {
     setTestMessage("");
     setSendingTest(true);
     try {
-      const res = await fetch("/api/company-settings/test-email", {
+      const data = await apiFetch<{ message: string }>("/api/company-settings/test-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ toEmail: testEmail, settings }),
-        credentials: "include",
+        json: { toEmail: testEmail, settings },
+        defaultErrorMessage: "送信に失敗しました",
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "送信に失敗しました");
       setTestMessage(data.message);
     } catch (err) {
       if (err instanceof Error) setTestError(err.message);

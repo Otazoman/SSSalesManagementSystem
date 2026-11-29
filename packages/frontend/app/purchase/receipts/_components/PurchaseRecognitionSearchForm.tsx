@@ -19,7 +19,7 @@ export function PurchaseRecognitionSearchForm({
   onClear,
 }: PurchaseRecognitionSearchFormProps) {
   const inputClass =
-    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
+    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
   const handleChange = (field: string, value: string) => {
     setFilters((prev: any) => ({ ...prev, [field]: value }));
@@ -32,7 +32,7 @@ export function PurchaseRecognitionSearchForm({
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             仕入管理コード
           </label>
           <input
@@ -44,7 +44,7 @@ export function PurchaseRecognitionSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             仕入件名
           </label>
           <input
@@ -56,7 +56,7 @@ export function PurchaseRecognitionSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">仕入先</label>
+          <label className="text-[10px] font-bold text-slate-800">仕入先</label>
           <select
             className={inputClass}
             value={filters.partnerId || ""}
@@ -71,7 +71,7 @@ export function PurchaseRecognitionSearchForm({
           </select>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             伝票種別
           </label>
           <select
@@ -87,7 +87,7 @@ export function PurchaseRecognitionSearchForm({
           </select>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             含まれる品目
           </label>
           <input
@@ -107,7 +107,7 @@ export function PurchaseRecognitionSearchForm({
           </datalist>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             作成日 (FROM)
           </label>
           <input
@@ -118,7 +118,7 @@ export function PurchaseRecognitionSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             作成日 (TO)
           </label>
           <input
@@ -129,7 +129,7 @@ export function PurchaseRecognitionSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             自社担当者
           </label>
           <select

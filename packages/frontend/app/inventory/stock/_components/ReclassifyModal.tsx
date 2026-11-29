@@ -145,11 +145,11 @@ export function ReclassifyModal({
       onClose={onClose}
     >
       <div className="text-sm bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
-        <p className="text-slate-600">
+        <p className="text-slate-700">
           対象: <span className="font-bold text-slate-900">{itemLabel}</span>{" "}
           (ロケーション: {locationLabel} / ロット: {lotNumber})
         </p>
-        <p className="text-slate-600">
+        <p className="text-slate-700">
           変更元:{" "}
           <span className="font-bold">{QUALITY_LABELS[fromQualityStatus]}</span>
           {residualQuantity !== null && <> (残数: {residualQuantity})</>}
@@ -164,13 +164,13 @@ export function ReclassifyModal({
 
       <div className="space-y-3">
         <div>
-          <label className="text-sm text-slate-600 block mb-1">
+          <label className="text-sm text-slate-800 block mb-1">
             変更先の品質区分
           </label>
           <select
             value={toQualityStatus}
             onChange={(e) => setToQualityStatus(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 cursor-pointer"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 cursor-pointer"
           >
             {QUALITY_OPTIONS.filter((q) => q !== fromQualityStatus).map((q) => (
               <option key={q} value={q}>
@@ -180,16 +180,16 @@ export function ReclassifyModal({
           </select>
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">数量</label>
+          <label className="text-sm text-slate-800 block mb-1">数量</label>
           <input
             type="number" step="any"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
           />
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">
+          <label className="text-sm text-slate-800 block mb-1">
             理由・特記事項(任意)
           </label>
           <textarea
@@ -197,7 +197,7 @@ export function ReclassifyModal({
             onChange={(e) => setMemo(e.target.value)}
             rows={2}
             placeholder="例: 保管中に外装破損を確認"
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
           />
         </div>
       </div>
@@ -227,7 +227,7 @@ export function ReclassifyModal({
         </button>
         <DiscardCancelButton
           onCancel={onClose}
-          className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded font-bold cursor-pointer"
+          className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-2 rounded font-bold cursor-pointer"
         />
       </div>
     </Modal>

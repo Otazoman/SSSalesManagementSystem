@@ -5,7 +5,7 @@ import React, { useState } from "react";
 import { clearSharedApiCache } from "./_shared/hooks/use-api-fetch";
 import { useRouter, usePathname } from "next/navigation";
 import "./globals.css";
-import { PermissionProvider } from "./context/permissioncontext";
+import { PermissionProvider } from "./context/permission-context";
 import { ScreenDescriptionProvider } from "./context/screen-descriptions";
 import { ThemeProvider, THEME_INIT_SCRIPT } from "./context/theme";
 import { ConfirmProvider } from "./_shared/ui/ConfirmDialog";

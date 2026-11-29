@@ -202,8 +202,8 @@ export function useOrderListActions({
     try {
       await issueReportPdf("/api/sales-orders", id, { defaultErrorMessage: "PDF生成に失敗しました" });
 
+      await handleOpenEditForm(id);
       setMessage("✅ 注文請書PDFの生成に成功しました。添付ファイル欄をご確認ください。");
-      void handleOpenEditForm(id);
       void syncOrders({ ...filters, status: filterStatus });
     } catch (err) {
       setError(err instanceof Error ? err.message : "PDF生成に失敗しました");
