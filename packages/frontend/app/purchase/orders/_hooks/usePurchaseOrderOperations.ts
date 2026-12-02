@@ -21,8 +21,15 @@ import {
 import { parseDeliveryDateText, applyDeliveryDateTextToItems } from "./parse-delivery-date-text";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
-import { roundTaxAmount } from "../../../_shared/tax-amounts";
 import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
+import { useDocumentAttachmentRows } from "../../../_shared/documents/use-document-attachment-rows";
+import { buildDocumentFormData } from "../../../_shared/documents/build-document-form-data";
+import {
+  computeDiscountTotal,
+  computeGrossSubTotal,
+  computeTaxBreakdown,
+  computeTaxTotal,
+} from "../../../_shared/documents/compute-document-amounts";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
@@ -150,8 +157,17 @@ export function usePurchaseOrderOperations({
     mode: "NONE",
     addDays: 0,
   });
-  const [attachments, setAttachments] = useState<PurchaseOrderAttachment[]>([]);
-  const [selectedFiles, setSelectedFiles] = useState<Record<string, File>>({});
+  const {
+    attachments,
+    setAttachments,
+    selectedFiles,
+    setSelectedFiles,
+    handleAddAttachmentRow,
+    handleRemoveAttachmentRow,
+    handleFileSelection,
+    handleAttachmentFileNameChange,
+    handleAttachmentExternalUrlChange,
+  } = useDocumentAttachmentRows<PurchaseOrderAttachment>();
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -318,7 +334,7 @@ export function usePurchaseOrderOperations({
     setAttachments([]);
     setSelectedFiles({});
     setError("");
-  }, [currentUserEmployeeNumber]);
+  }, [currentUserEmployeeNumber, setAttachments, setSelectedFiles]);
 
   // REQ-008: 保存に成功した時の要約(仕入の画面と同じ SavedSummaryModal で出す)。閉じると null
   const [savedSummary, setSavedSummary] = useState<{ id: string; title: string; partnerName: string; totalAmount: number } | null>(null);
@@ -387,7 +403,7 @@ export function usePurchaseOrderOperations({
     setAttachments(detail.attachments || []);
     setSelectedFiles({});
     setViewMode("FORM");
-  }, []);
+  }, [setAttachments, setSelectedFiles]);
 
   // 新規要望(2026-10-19): 過去の発注を複写して新規作成フォームを開く(受注の複写
   // sales/orders/_hooks/useOrderListActions.tsのhandleCopyToNewFormと同じ方針)。この時点ではDBに書き込まない。
@@ -603,83 +619,20 @@ export function usePurchaseOrderOperations({
     [items, fetchPurchasePrice],
   );
 
-  const handleAddAttachmentRow = useCallback((storageType: "R2" | "GOOGLE_DRIVE") => {
-    setAttachments((prev) => [...prev, { fileName: "", storageType, externalUrl: "" }]);
-  }, []);
-
-  const handleRemoveAttachmentRow = useCallback((index: number, fileName: string) => {
-    setAttachments((prev) => prev.filter((_, i) => i !== index));
-    setSelectedFiles((prev) => {
-      const next = { ...prev };
-      delete next[fileName];
-      return next;
-    });
-  }, []);
-
-  const handleFileSelection = useCallback((index: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setAttachments((prev) => prev.map((att, i) => (i === index ? { ...att, fileName: file.name } : att)));
-    setSelectedFiles((prev) => ({ ...prev, [file.name]: file }));
-  }, []);
-
-  const handleAttachmentFileNameChange = useCallback((index: number, value: string) => {
-    setAttachments((prev) => prev.map((att, i) => (i === index ? { ...att, fileName: value } : att)));
-  }, []);
-
-  const handleAttachmentExternalUrlChange = useCallback((index: number, value: string) => {
-    setAttachments((prev) => prev.map((att, i) => (i === index ? { ...att, externalUrl: value } : att)));
-  }, []);
-
-  // useQuoteForm.ts/usePurchaseRequisitionOperations.tsのcalcSubTotal/calcTaxBreakdown/calcTax/calcTotalと同じ
-  const calcDiscountTotal = useCallback(
-    () =>
-      items.reduce((sum, it) => {
-        const amount = (it.quantity || 0) * (it.unitPrice || 0);
-        return amount < 0 ? sum + amount : sum;
-      }, 0),
-    [items],
-  );
-
-  const calcGrossSubTotal = useCallback(
-    () =>
-      items.reduce((sum, it) => {
-        const amount = (it.quantity || 0) * (it.unitPrice || 0);
-        return amount >= 0 ? sum + amount : sum;
-      }, 0),
-    [items],
-  );
-
+  // 金額計算は _shared/documents/compute-document-amounts.ts(売上の各伝票と共通)
+  const calcDiscountTotal = useCallback(() => computeDiscountTotal(items), [items]);
+  const calcGrossSubTotal = useCallback(() => computeGrossSubTotal(items), [items]);
   const calcSubTotal = useCallback(() => calcGrossSubTotal() + calcDiscountTotal(), [calcGrossSubTotal, calcDiscountTotal]);
 
   // BUG-042: 消費税の端数処理(会社設定)
   const taxRoundingMode = useTaxRoundingMode();
 
-  const calcTaxBreakdown = useCallback(() => {
-    const buckets = {
-      rate10: { excl: 0, tax: 0 },
-      rate8: { excl: 0, tax: 0 },
-      rate0: { excl: 0, tax: 0 },
-    };
-    for (const it of items) {
-      const amount = (it.quantity || 0) * (it.unitPrice || 0);
-      const rate = it.taxCategoryCode
-        ? (taxCategories.find((t) => t.code === it.taxCategoryCode)?.taxRate ?? 0.1)
-        : 0.1;
-      const bucket = Math.abs(rate - 0.1) < 1e-9 ? "rate10" : Math.abs(rate - 0.08) < 1e-9 ? "rate8" : "rate0";
-      buckets[bucket].excl += amount;
-    }
-    // BUG-042: 税率ごとに1回、会社設定の方法で端数処理する(保存時の Backend の計算と同じ)
-    buckets.rate10.tax = roundTaxAmount(buckets.rate10.excl, 0.1, taxRoundingMode);
-    buckets.rate8.tax = roundTaxAmount(buckets.rate8.excl, 0.08, taxRoundingMode);
-    buckets.rate0.tax = 0;
-    return buckets;
-  }, [items, taxCategories, taxRoundingMode]);
+  const calcTaxBreakdown = useCallback(
+    () => computeTaxBreakdown(items, taxCategories, taxRoundingMode),
+    [items, taxCategories, taxRoundingMode],
+  );
 
-  const calcTax = useCallback(() => {
-    const b = calcTaxBreakdown();
-    return b.rate10.tax + b.rate8.tax + b.rate0.tax;
-  }, [calcTaxBreakdown]);
+  const calcTax = useCallback(() => computeTaxTotal(calcTaxBreakdown()), [calcTaxBreakdown]);
 
   const calcTotal = useCallback(() => calcSubTotal() + calcTax(), [calcSubTotal, calcTax]);
 
@@ -851,12 +804,7 @@ export function usePurchaseOrderOperations({
         return;
       }
 
-      const formData = new FormData();
-      formData.append("orderData", JSON.stringify(buildOrderJson()));
-      Object.keys(selectedFiles).forEach((key) => {
-        const file = selectedFiles[key];
-        if (file) formData.append(`files[${file.name}]`, file);
-      });
+      const formData = buildDocumentFormData("orderData", buildOrderJson(), selectedFiles);
 
       const url = editingId ? `/api/purchase-orders/${editingId}` : "/api/purchase-orders/register";
       const data = await apiFetch<{ id?: string; message?: string }>(url, {

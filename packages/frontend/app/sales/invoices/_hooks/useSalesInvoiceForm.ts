@@ -12,8 +12,14 @@ import {
   SalesInvoiceFormPayload,
   DepartmentMaster,
 } from "../_types";
-import { roundTaxAmount } from "../../../_shared/tax-amounts";
 import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
+import { sendDocumentMail } from "../../../_shared/documents/send-document-mail";
+import {
+  computeDiscountTotal,
+  computeGrossSubTotal,
+  computeTaxBreakdown,
+  computeTaxTotal,
+} from "../../../_shared/documents/compute-document-amounts";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 
@@ -480,46 +486,14 @@ export function useSalesInvoiceForm({
     setShowOrderPicker(false);
   };
 
-  const calcDiscountTotal = () =>
-    items.reduce((sum, item) => {
-      const amount = (item.quantity || 0) * (item.unitPrice || 0);
-      return amount < 0 ? sum + amount : sum;
-    }, 0);
-  const calcGrossSubTotal = () =>
-    items.reduce((sum, item) => {
-      const amount = (item.quantity || 0) * (item.unitPrice || 0);
-      return amount >= 0 ? sum + amount : sum;
-    }, 0);
+  const calcDiscountTotal = () => computeDiscountTotal(items);
+  const calcGrossSubTotal = () => computeGrossSubTotal(items);
   const calcSubTotal = () => calcGrossSubTotal() + calcDiscountTotal();
 
   // BUG-042: 消費税の端数処理(会社設定)
   const taxRoundingMode = useTaxRoundingMode();
-
-  const calcTaxBreakdown = () => {
-    const buckets = {
-      rate10: { excl: 0, tax: 0 },
-      rate8: { excl: 0, tax: 0 },
-      rate0: { excl: 0, tax: 0 },
-    };
-    for (const item of items) {
-      const amount = (item.quantity || 0) * (item.unitPrice || 0);
-      const rate = item.taxCategoryCode
-        ? (taxCategories.find((t) => t.code === item.taxCategoryCode)?.taxRate ?? 0.1)
-        : 0.1;
-      const bucket =
-        Math.abs(rate - 0.1) < 1e-9 ? "rate10" : Math.abs(rate - 0.08) < 1e-9 ? "rate8" : "rate0";
-      buckets[bucket].excl += amount;
-    }
-    // BUG-042: 税率ごとに1回、会社設定の方法で端数処理する(保存時の Backend の計算と同じ)
-    buckets.rate10.tax = roundTaxAmount(buckets.rate10.excl, 0.1, taxRoundingMode);
-    buckets.rate8.tax = roundTaxAmount(buckets.rate8.excl, 0.08, taxRoundingMode);
-    buckets.rate0.tax = 0;
-    return buckets;
-  };
-  const calcTax = () => {
-    const b = calcTaxBreakdown();
-    return b.rate10.tax + b.rate8.tax + b.rate0.tax;
-  };
+  const calcTaxBreakdown = () => computeTaxBreakdown(items, taxCategories, taxRoundingMode);
+  const calcTax = () => computeTaxTotal(calcTaxBreakdown());
   const calcTotal = () => calcSubTotal() + calcTax();
 
   const buildCurrentPayload = () => ({
@@ -564,23 +538,17 @@ export function useSalesInvoiceForm({
   };
 
   // K-4-1: 単独メール送信ハンドラー(useQuoteForm.tsと同型)
-  const handleSingleMailSendAction = async () => {
-    // 宛先が正しくない間は、送信モーダル(MailSendModal)の「送信」が押せない(BUG-037: 念のための確認)
-    if (!recipientEmail || !recipientEmail.includes("@")) return;
-
-    if (
-      !(await confirm(`売上関連書類 [ ${invoiceId} ] を以下の宛先へ送信しますか？\n送信先: ${recipientEmail}`))
-    ) {
-      return;
-    }
-
-    if (handleSingleMailSend) {
-      const success = await handleSingleMailSend({ invoiceId, recipientEmail });
-      if (success) {
-        setShowMailModal(false);
-      }
-    }
-  };
+  const handleSingleMailSendAction = () =>
+    sendDocumentMail({
+      documentLabel: "売上関連書類",
+      documentId: invoiceId,
+      recipientEmail,
+      confirm,
+      send: handleSingleMailSend
+        ? (email) => handleSingleMailSend({ invoiceId, recipientEmail: email })
+        : undefined,
+      closeModal: () => setShowMailModal(false),
+    });
 
 
   // 追加要望L-2-a: 元の売上から「赤伝を起票」したときのプレフィル(新規フォームのみ。保存するまで登録されない)。

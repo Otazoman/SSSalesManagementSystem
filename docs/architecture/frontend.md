@@ -93,6 +93,7 @@ app/_shared/app/*、PermissionGuard.tsx
 |---|---|
 | `_shared/ui/` | 画面の部品。`DataTable`(一覧表)、`FormField`・`FormGrid`・`FormActions`(入力フォーム)、`Modal`・`SidePanel`、`Button`、`MessageBanner`(メッセージ)、`StatusBadge`・`StatusTabs`・`StatusPillTabs`(状態の表示・絞り込み)、`Pagination`、`SearchPanelShell`・`ListToolbar`(検索・一覧の操作)、`PageHeader`、`TableScroll`(表の横スクロール)、`MailSendModal`・`OtpDownloadCard`(メール送信・OTP)、`ConfirmProvider`(削除などの確認。`useConfirm()` で使う)、`HtmlEditor`・`RichHtml`(リッチテキスト)、`DocumentCompletionControl`(伝票の完了/進行中)、`ApplicantDepartmentSelect`(申請部署)など |
 | `_shared/hooks/` | `use-api-fetch`(API 呼び出し)、`use-paginated-list`(ページング付きの一覧)、`use-csv-download`・`use-csv-import`(CSV)、`use-attachment-upload`(添付ファイル)、`use-otp-download`・`use-instruction-download`(OTP・指示書のダウンロード)、`use-deep-link-id`(URL の `?editId=` などで伝票を開く)、`use-pagination-setting`、`use-confirm`(確認。**ブラウザの `confirm`・`alert` は使わず**、`const confirm = useConfirm();` → `if (!(await confirm("削除しますか？"))) return;`。BUG-045) |
+| `_shared/documents/` | 伝票(見積・受注・売上・発注・購買申請)で共通の処理: 金額の計算(`compute-document-amounts`)・添付の行(`use-document-attachment-rows`)・保存用の FormData(`build-document-form-data`)・1件のメール送信の流れ(`send-document-mail`) |
 | `_shared/jst-date.ts` | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。**「今日」は必ずこれで作る**(`new Date().toISOString().slice(0, 10)` は UTC のため、朝9時前は前日になる。BUG-043) |
 | `_shared/tax-amounts.ts` | 消費税の端数処理(`roundTaxAmount`)。Backend の `platform/tax` と同じ計算(BUG-042) |
 | `_shared/password-policy.ts` | 会社設定のパスワードのルールの説明(`describePasswordPolicy`)。確かめるのは Backend の `platform/auth/password-policy.ts`。画面では `_shared/app/use-password-policy-description` で説明を出すだけ(BUG-046) |
@@ -147,6 +148,10 @@ await apiFetch("/api/units/register", {
 ### 7-3. 文言
 
 画面の用語・メッセージ・ボタンの書き方は [用語集](../glossary.md) に合わせます。
+
+### 7-4. ファイルの大きさと役割
+
+1ファイルの目安は500行・1ファイル1つの役割です。大きい hook は役割ごとの小さい hook に分け、元の hook は組み合わせ役として同じ値を返します(TSK-019 19-10)。
 
 ## 8. テスト
 
