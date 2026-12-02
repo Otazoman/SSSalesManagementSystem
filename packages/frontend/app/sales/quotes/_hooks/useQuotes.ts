@@ -64,11 +64,10 @@ const FALLBACK_PARTNERS: PartnerMaster[] = [
 ];
 
 // 得意先・兼用・見込み客(商談管理の対象)。BUG-067: 兼用を含める
-const QUOTE_PARTNER_TYPES = ["CUSTOMER", "BOTH", "PROSPECT"];
 const QUOTE_PARTNERS_KEY = "/api/partners?type=CUSTOMER&type=BOTH&type=PROSPECT";
 
 function fetchQuotePartners(): Promise<PartnerMaster[]> {
-  return fetchPartnersOfTypes<PartnerMaster>(QUOTE_PARTNER_TYPES).then((partnerList) =>
+  return fetchPartnersOfTypes<PartnerMaster>(["CUSTOMER", "BOTH", "PROSPECT"]).then((partnerList) =>
     partnerList.filter(
       (c) => !c.type || c.type === "CUSTOMER" || c.type === "BOTH" || c.type === "PROSPECT",
     ),
