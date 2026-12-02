@@ -251,17 +251,15 @@ Mac・Linux の場合は、`git clone` した後、方法A の手順2のコマ�
 
 ### 3-2. 依存パッケージをインストールする
 
+リポジトリのルート(`package.json` がある場所)で、1回だけ実行します。
+
 ```bash
-cd packages/report-renderer
-npm install
-cd ../backend
-npm install
-cd ../frontend
-npm install
+npm ci
 ```
 
-`packages/report-renderer` は、帳票 PDF の描画のコードを backend・frontend で共有するパッケージです(PERF-07)。backend・frontend から
-`file:../report-renderer` で参照しているため、先にここで `npm install` します。
+このリポジトリは npm workspaces で、`packages/backend`・`packages/frontend`・`packages/report-renderer` の依存をまとめて1つの `package-lock.json`(ルート)で管理しています。
+`packages/report-renderer` は、帳票 PDF の描画のコードを backend・frontend で共有するパッケージです(PERF-07)。
+個別のパッケージで `npm install` する必要はありません(依存を追加・変更したときは、ルートで `npm install <パッケージ> -w packages/<名前>` を実行します)。
 
 ### 3-3. ローカル用の設定ファイルを作る(wrangler.jsonc・.dev.vars)
 
@@ -745,14 +743,11 @@ npx wrangler r2 object put system/company/company_seal.png --file=company/compan
 ```bash
 git pull
 node infra/scripts/sync-wrangler.mjs --write    # wrangler.jsonc.example の変更を反映する
-cd packages/report-renderer
-npm install                                     # 帳票の描画の共有パッケージ(backend・frontend より先に)
-cd ../backend
-npm install
+npm ci                                          # リポジトリのルートで(workspaces の依存をまとめて入れる)
+cd packages/backend
 npx tsc --noEmit
 npm test
 cd ../frontend
-npm install
 npx tsc --noEmit
 npm test
 cd ../..

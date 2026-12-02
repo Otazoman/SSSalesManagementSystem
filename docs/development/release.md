@@ -53,10 +53,7 @@ node packages/backend/scripts/db-docs/generate-db-docs.mjs --check   # スキー
 ```bash
 git pull
 node infra/scripts/sync-wrangler.mjs --write     # wrangler.jsonc.example の変更を反映(実ID・ストアIDは引き継がれる)
-cd packages/report-renderer && npm install   # 帳票の描画の共有パッケージ(PERF-07)。backend・frontend より先に
-cd ../backend        && npm install
-cd ../frontend       && npm install
-cd ../..
+npm ci                                           # リポジトリのルートで1回(npm workspaces。backend・frontend・report-renderer の依存をまとめて入れる)
 ```
 
 ### 3-2. migration を確認・適用する
@@ -126,7 +123,7 @@ npx wrangler tail --env staging
 Staging と同じ手順を、`--env staging` を**付けずに**行います。
 
 ```bash
-# 3-1 と同じ(git pull・sync-wrangler・npm install)は済んでいる前提
+# 3-1 と同じ(git pull・sync-wrangler・npm ci)は済んでいる前提
 
 cd packages/backend
 for db in DB DB_LOG DB_OTP DB_JOURNAL DB_DEALS DB_UI; do

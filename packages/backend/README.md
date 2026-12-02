@@ -1,5 +1,5 @@
 ```txt
-npm install
+# 依存はリポジトリのルートで npm ci 済みの前提(README の 3-2 参照)
 npm run dev
 ```
 

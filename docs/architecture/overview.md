@@ -162,7 +162,7 @@ Backend Worker は公開していません(`workers_dev: false`・`preview_urls:
 - 見積書・注文請書・納品書・請求書・発注書・検収書などの PDF は、**ブラウザで生成します**(PERF-07。Backend で作ると無料プランの CPU 時間の上限を超えるため)。
   1. 画面が `GET /api/<帳票>/:id/pdf-source` で PDF を作るためのデータを受け取ります(Backend は伝票・会社設定・Excel テンプレートのレイアウトを組み立てるだけ)。
   2. フォント・ロゴ・印影を `GET /api/report-assets/font・logo・seal` で受け取ります(R2 の `SYSTEM_BUCKET` のまま流す。ブラウザの Cache Storage に保存し、ETag で変わっていないかを確かめる)。
-  3. 描画のコードは共有パッケージ `packages/report-renderer`(pdf-lib)で、Backend と Frontend の両方から `file:../report-renderer` で参照しています。
+  3. 描画のコードは共有パッケージ `packages/report-renderer`(pdf-lib)で、Backend と Frontend の両方から npm workspaces で参照しています(`"report-renderer": "0.1.0"`)。
   4. 画面が `POST /api/<帳票>/:id/pdf` で PDF を送り、Backend は検証(PDF か・5MB 以下・発行できる状態・画面の更新権限)して R2 に保存し、記録・監査ログを残します。
 - メール送信の時に PDF が無ければ、Backend は「先に PDF を発行してください」を返し、画面がブラウザで PDF を発行してから送り直します。納品書も、出庫の確定の時には自動で作りません(出荷の画面の「納品書PDFを作成」で発行する)。
 - 帳票テンプレートは Excel(xlsx)でアップロードでき、Cron で変換されます(`scheduled/process-report-template-compiles.ts`)。
