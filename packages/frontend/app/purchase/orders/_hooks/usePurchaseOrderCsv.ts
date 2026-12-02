@@ -1,5 +1,5 @@
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { useConfirm } from "../../../_shared/hooks/use-confirm";
 import type { PurchaseOrderForm } from "./usePurchaseOrderForm";
 import type { PurchaseOrderList } from "./usePurchaseOrderList";

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 export interface DirectShipmentCompletionLine {
   orderItemId: string;

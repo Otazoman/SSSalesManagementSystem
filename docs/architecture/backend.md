@@ -190,7 +190,7 @@ workflow-engine/engine.ts(対象の種類を知らない)
 
 | ディレクトリ | 内容 |
 |---|---|
-| `platform/auth` | セッション cookie の発行・検証(`get-session.ts`・`session-token.ts`)、パスワードのルールと初期パスワードの生成(`password-policy.ts`。会社設定 `password_*`。BUG-046)、パスワードのハッシュ(`crypto.ts`) |
+| `platform/auth` | セッション cookie の発行・検証(`get-session.ts`・`session-token.ts`)、パスワードのルールと初期パスワードの生成(`password-policy.ts`。会社設定 `password_*`。BUG-046。ルールの型・会社設定からの作成・説明は `packages/shared` の `shared/auth/password-policy` を再公開している)、パスワードのハッシュ(`crypto.ts`) |
 | `platform/http` | エラークラス・エラー処理・ページング(`pagination.ts`)・並び替え(`sort.ts`)・日付範囲・レスポンスの型 |
 | `platform/validation` | 入力チェックの共通部品(Valibot) |
 | `platform/db` | Drizzle の DB 接続の作成(`createDb()`) |
@@ -208,7 +208,8 @@ workflow-engine/engine.ts(対象の種類を知らない)
 | `platform/journal` | 仕訳の作成・計上・訂正、勘定科目の解決 |
 | `platform/inventory` | 在庫の引当 |
 | `platform/firm-banking` | 全銀形式の振込ファイルの作成 |
-| `platform/date` | 日本時間の日付(`todayJst`・`formatJstDate`)。Worker は UTC で動くため、**「今日」や日時からの日付は必ずこれで作る**(BUG-043) |
+| `packages/shared`(`shared/date/jst-date`) | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。Worker は UTC で動くため、**「今日」や日時からの日付は必ずこれで作る**(BUG-043)。Frontend と同じものを使う |
+| `packages/shared`(`shared/id/master-types`) | 採番のマスタの種類の一覧(`MASTER_TYPES`)。Frontend の会社設定の画面と同じもの。伝票の種類の一覧は Frontend と内容が違うため共有していない(`platform/id/document-types.ts`) |
 | `platform/tax` | 消費税の端数処理(会社設定 `tax_rounding_mode`)・保存時の合計の計算し直し・仕訳の明細への割り振り(5-2) |
 | `platform/html` | HTML の無害化(お知らせ・画面説明などのリッチテキスト) |
 | `platform/openapi` | API ドキュメント用のルート説明(`describe〇〇Route()`) |
@@ -238,7 +239,7 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 ### 5-2. 消費税の計算(BUG-042)
 
 - 端数処理は「1つの伝票(請求書)につき、税率ごとの合計に1回」。方法は会社設定の `tax_rounding_mode`(`floor` 切り捨て・`round` 四捨五入・`ceil` 切り上げ。初期値は切り捨て)。
-- 計算は `packages/report-renderer/src/compute-tax-amounts.ts`(`roundTaxAmount`)に1つだけ置く。backend は `report-renderer/compute-tax-amounts` を読み込む。画面側の `frontend/app/_shared/tax-amounts.ts` も同じ計算にする。
+- 計算は `packages/report-renderer/src/compute-tax-amounts.ts`(`roundTaxAmount`)に1つだけ置く。backend は `report-renderer/compute-tax-amounts` を読み込む。画面側の `frontend/app/_shared/tax-amounts.ts` は、この計算を読み込んで再公開するだけで、計算は持たない(`packages/shared` ではなく report-renderer に置いている理由は、帳票の描画と同じ計算を使うため)。
 - **保存する合計(税込)・消費税は Backend が明細から計算する**。見積・受注・売上・仕入計上は `recalculateDocumentTotals`、発注・購買申請は `calcAmounts`、
   承認済みの伝票の変更申請は、承認時に各アダプターで計算し直す。画面の計算は表示用。
 - 請求は、対象の売上の明細と手入力の明細の全てから、請求書として税率ごとに1回計算する(`billing-tax-lines.ts`。請求書 PDF の内訳も同じ)。

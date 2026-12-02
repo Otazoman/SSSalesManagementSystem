@@ -7,7 +7,7 @@ import { JournalExportFormatService } from "../journal-export-format/journal-exp
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { JournalExportQuerySchema } from "./journal-export.schema";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const journalExportRouter = new Hono<{ Bindings: Env }>();

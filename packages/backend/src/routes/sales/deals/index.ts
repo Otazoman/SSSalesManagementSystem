@@ -22,7 +22,7 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { DealsCsvImportService } from "./deals-csv-import.service";
 import { DealsCsvExportService } from "./deals-csv-export.service";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const dealsRouter = new Hono<{ Bindings: Env }>();

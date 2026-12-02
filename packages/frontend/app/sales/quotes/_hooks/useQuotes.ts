@@ -12,7 +12,7 @@ import {
   TaxCategoryLookup,
   ProjectLookup,
 } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";

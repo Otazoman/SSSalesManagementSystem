@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { OrderItem, ProductMaster } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 // BUG-075: ヘッダーの納期の文字が日付なら、明細の納期(YYYY-MM-DD)の形にする。日付でなければ null。
 // 年・月・日(2026-11-26・2026/11/26)のほか、年の無い月/日(11/26)も受け付ける。年の無い場合は今年とし、

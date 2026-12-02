@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 // ファームバンキング: 振込データ作成前の確認結果
 export interface FirmBankingPreviewResult {

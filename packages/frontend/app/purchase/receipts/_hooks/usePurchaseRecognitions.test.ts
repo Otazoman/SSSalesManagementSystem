@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { usePurchaseRecognitions } from "./usePurchaseRecognitions";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));

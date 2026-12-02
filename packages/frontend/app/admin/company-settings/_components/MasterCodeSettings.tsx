@@ -1,6 +1,7 @@
 "use client";
 
-import { SystemSettings, MASTER_TYPES, DocumentNumberFormat } from "../_types";
+import { MASTER_TYPES } from "shared/id/master-types";
+import { SystemSettings, DocumentNumberFormat } from "../_types";
 
 interface MasterCodeSettingsProps {
   settings: SystemSettings;

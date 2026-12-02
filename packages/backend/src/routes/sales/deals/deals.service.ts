@@ -13,7 +13,7 @@ import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-docume
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { formatJstDate } from "../../../platform/date/format-jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 export const RESOURCE_KEY = "sales_deals";

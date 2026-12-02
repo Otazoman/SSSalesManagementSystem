@@ -12,7 +12,7 @@ import { CreateShipmentInput } from "../../inventory/shipments/shipments.schema"
 import { createDb } from "../../../platform/db/create-db";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { RESOURCE_KEY } from "./sales-order-constants";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import type { AppContext } from "../../../platform/http/app-context";
 

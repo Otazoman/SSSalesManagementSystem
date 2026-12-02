@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { UnbilledSalesInvoice } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 // K-4-3: 完全手動入力の明細行(入力中は文字列で保持し、送信時に数値変換する)
 export interface ManualBillingItemForm {

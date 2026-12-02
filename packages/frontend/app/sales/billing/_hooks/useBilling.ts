@@ -3,7 +3,7 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import { BillingRecord, PartnerMaster, TaxCategoryLookup } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
 import useSWR, { useSWRConfig } from "swr";
 import { swrFetcher } from "../../../_shared/data/swr-provider";

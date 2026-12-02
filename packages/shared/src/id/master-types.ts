@@ -1,6 +1,6 @@
-// document-types.tsと同じ方針(会社設定でコードフォーマットを種別ごとに設定可能にする対象一覧)。
-// マスタは伝票と概念が異なる(種類が固定小数の伝票に対し、マスタは性質上ルール採番になじむものだけを
-// 対象に絞る、ユーザー確認済み)ため、document_number_formatsとは別のmaster_code_formatsキーで管理する。
+// 会社設定でコードフォーマットを種別ごとに設定できるマスタの一覧(backend の採番と、画面の会社設定で同じものを使う)。
+// 伝票の一覧(platform/id/document-types.ts)とは別。マスタは性質上ルール採番になじむものだけを対象にしている
+// (単位・勘定科目・税区分・部署・ロケーションは対象外。ユーザー確認済み)。
 export interface MasterTypeDefinition {
   key: string;
   label: string;

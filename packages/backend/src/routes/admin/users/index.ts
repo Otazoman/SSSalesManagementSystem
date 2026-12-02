@@ -26,7 +26,7 @@ import {
   resetPasswordViaTokenSchema,
   userIdParamSchema,
 } from "./user.schema";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const usersRouter = new Hono<{ Bindings: Env }>();

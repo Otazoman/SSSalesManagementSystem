@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook as rtlRenderHook, act, waitFor } from "@testing-library/react";
 import { useBilling } from "./useBilling";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 const renderHook: typeof rtlRenderHook = (callback, options) => rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });

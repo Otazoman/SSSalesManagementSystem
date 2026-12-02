@@ -4,7 +4,7 @@ import { Modal } from "../../../_shared/ui/Modal";
 import { PaymentDetail } from "../_types";
 import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletionControl";
 import { METHOD_LABELS } from "../../../_shared/payment-method-labels";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { ReconciliationApprovalBadge, pendingApprovalAmount } from "../../../_shared/ui/ReconciliationApprovalBadge";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { RefundRegisterModal } from "../../../_shared/ui/RefundRegisterModal";

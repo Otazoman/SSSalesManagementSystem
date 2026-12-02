@@ -8,7 +8,7 @@ import {
   SalesInvoiceItem,
   SalesInvoiceAttachment,
 } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { CompanySettingsResponse, SalesInvoiceCompany } from "./useSalesInvoiceCompany";
 import { SalesInvoiceFormHeader } from "./useSalesInvoiceFormHeader";
 import { SalesInvoiceFormItems } from "./useSalesInvoiceItems";

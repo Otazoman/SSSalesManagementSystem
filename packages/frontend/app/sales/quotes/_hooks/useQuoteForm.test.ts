@@ -9,7 +9,7 @@ function asQuote(q: QuoteFixture): QuoteRecord {
 }
 
 // 画面は「今日」を日本時間の日付で作る(BUG-043)。テストも同じ関数で作る(UTC の日付だと日本時間の 0時〜9時に1日ずれる)
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { PartnerMaster, ProductMaster, UserOption, QuoteItem } from "../_types";
 
 function jsonResponse(body: unknown, status = 200) {

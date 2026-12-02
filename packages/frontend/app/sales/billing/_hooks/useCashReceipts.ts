@@ -8,7 +8,7 @@ import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { BillingCandidate, CashReceipt, CashReceiptFilters, PartnerLookup } from "../_types/cash-receipts";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { registerRefund } from "./refund-api";
 import type { RefundPayload } from "../_types";

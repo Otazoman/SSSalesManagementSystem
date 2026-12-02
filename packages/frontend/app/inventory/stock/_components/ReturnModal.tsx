@@ -7,7 +7,7 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { ReturnRecord, StockRecord } from "../_types";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import type { ApplicantDepartmentOption } from "../../../types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 export interface ReturnEditTarget {
   returnId: string;

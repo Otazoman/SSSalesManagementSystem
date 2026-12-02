@@ -111,7 +111,8 @@ export interface DocumentTypeDefinition {
   defaultPrefix: string;
 }
 
-// backend/src/platform/id/document-types.tsと同じ一覧(表示用にフロント側にも複製)
+// 伝票番号の種類の一覧(表示用にフロント側にも複製)。backend/src/platform/id/document-types.ts とは内容が違う:
+// backend にあって、ここに無いもの: cash_disbursement・refund・temporary_holding・stock_transfer(未統一。別途判断)
 export const DOCUMENT_TYPES: DocumentTypeDefinition[] = [
   { key: "quote", label: "見積", defaultPrefix: "QT" },
   { key: "sales_order", label: "受注", defaultPrefix: "SO" },
@@ -133,17 +134,6 @@ export const DOCUMENT_TYPES: DocumentTypeDefinition[] = [
   { key: "cash_receipt", label: "入金(単体入金)", defaultPrefix: "RV" },
   // 追加要望M-1: 商談管理(backend/src/platform/id/document-types.tsと同じ)
   { key: "deal", label: "商談", defaultPrefix: "DL" },
-];
-
-// backend/src/platform/id/master-types.tsと同じ一覧(表示用にフロント側にも複製)。
-// 単位・勘定科目・税区分・部署・ロケーションは性質上ルール採番になじまないためユーザー確認のうえ対象外
-export const MASTER_TYPES: DocumentTypeDefinition[] = [
-  { key: "partners", label: "取引先", defaultPrefix: "PT" },
-  { key: "partner_contacts", label: "取引先担当者", defaultPrefix: "PC" },
-  { key: "products", label: "品目", defaultPrefix: "PRD" },
-  { key: "warehouses", label: "倉庫", defaultPrefix: "WH" },
-  { key: "projects", label: "プロジェクト", defaultPrefix: "PJ" },
-  { key: "business_locations", label: "営業拠点", defaultPrefix: "BL" },
 ];
 
 export interface UserProfile {

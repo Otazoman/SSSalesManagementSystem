@@ -4,7 +4,7 @@ import {
   UnpaidPurchaseRecognition,
   CandidateItemReceipt,
 } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 // K-5-1: 検収から選択した際の選択行(発注非依存の検収はamount/taxAmountを画面側で入力する)
 export interface ItemReceiptSelectionForm {

@@ -9,7 +9,7 @@ import {
   ShipmentInstructionItemRecord,
 } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import {
   PARTNERS_URL,
   PRODUCTS_URL,

@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 
 export interface Announcement {

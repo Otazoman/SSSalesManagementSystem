@@ -7,7 +7,7 @@ import { respondError, respondValidationError } from "../../../platform/http/err
 // TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
 import { auditPermission } from "../inventory-permissions";
 import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import {
   AdjustTemporaryHoldingSchema,
   MoveTemporaryHoldingToStockSchema,

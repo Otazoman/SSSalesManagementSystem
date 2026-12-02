@@ -12,7 +12,7 @@ import { StatusBadge } from "../../../../_shared/ui/StatusBadge";
 import { apiFetch } from "../../../../_shared/hooks/use-api-fetch";
 import { errorMessage, useDocumentRead, useReportLoadError } from "../../../_data/inventory-swr";
 import { useConfirm } from "../../../../_shared/hooks/use-confirm";
-import { todayJst } from "../../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { LocationRecord } from "../../_types";
 import { TableScroll } from "../../../../_shared/ui/TableScroll";
 import {

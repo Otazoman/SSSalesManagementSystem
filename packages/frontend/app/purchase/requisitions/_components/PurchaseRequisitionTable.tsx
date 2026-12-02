@@ -4,7 +4,7 @@ import { DataTable } from "../../../_shared/ui/DataTable";
 import { PurchaseRequisitionRecord, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getDocumentLifecycleStatus } from "../../../_shared/status/document-lifecycle-status";
-import { formatJstDate } from "../../../_shared/jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 
 const CATEGORY_LABEL: Record<string, string> = {
   ONE_TIME: "都度",

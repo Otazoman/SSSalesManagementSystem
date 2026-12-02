@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { PurchaseRecognitionRecord, PurchaseRecognitionItem } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { usePurchaseRecognitionFormState } from "./usePurchaseRecognitionFormState";
 
 // 追加要望L-2-a: 元の仕入から「赤伝を起票」する場合のプレフィル(新規フォームのみ)

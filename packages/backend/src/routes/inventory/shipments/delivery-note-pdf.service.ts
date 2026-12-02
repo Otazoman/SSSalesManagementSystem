@@ -11,7 +11,7 @@ import { type ReportPdfSource, type InstructionPdfData, type PDFInvoiceData } fr
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { resolveInstructionPlaceholders } from "../../../platform/report-templates/resolve-instruction-placeholders";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import type { AppContext } from "../../../platform/http/app-context";
 

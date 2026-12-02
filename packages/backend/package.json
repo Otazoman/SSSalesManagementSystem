@@ -45,6 +45,7 @@
     "pdf-lib": "^1.17.1",
     "report-renderer": "0.1.0",
     "sanitize-html": "^2.18.1",
+    "shared": "0.1.0",
     "valibot": "^1.4.2"
   },
   "devDependencies": {

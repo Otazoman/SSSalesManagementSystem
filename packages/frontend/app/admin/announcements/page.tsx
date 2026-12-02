@@ -11,7 +11,7 @@ import { MessageBanner } from "../../_shared/ui/MessageBanner";
 import { HtmlEditor } from "../../_shared/ui/HtmlEditor";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { ScreenDescriptionsManager } from "./_components/ScreenDescriptionsManager";
-import { todayJst } from "../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 const INPUT_CLASS =
   "border border-slate-400 rounded px-2 py-1.5 bg-white text-slate-900 placeholder-slate-500";

@@ -1,6 +1,6 @@
 import { getCompanySettings } from "../kv/company-settings-cache";
 import { generateFormattedCode, DocumentNumberFormatConfig } from "./generate-short-code";
-import { MASTER_TYPES } from "./master-types";
+import { MASTER_TYPES } from "shared/id/master-types";
 import type { AppContext } from "../http/app-context";
 
 // resolve-document-id.tsと同じ方針(会社設定master_code_formatsから、指定したマスタ種別の

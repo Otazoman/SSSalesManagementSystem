@@ -6,7 +6,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { getDocumentNumberFormatConfig } from "../../../platform/id/resolve-document-id";
 import { generateFormattedCode } from "../../../platform/id/generate-short-code";
-import { formatJstDate } from "../../../platform/date/format-jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // 商談のCSV一括取込。1商談を複数行に展開する形式(同じgroupKeyの行を1商談にまとめる):

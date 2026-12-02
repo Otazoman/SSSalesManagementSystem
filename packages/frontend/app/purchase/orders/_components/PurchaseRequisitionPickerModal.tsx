@@ -9,7 +9,7 @@ import {
   PurchaseOrderPrefillData,
 } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { fetchDirectShipmentPlace } from "../_hooks/direct-shipment-place";
 
 interface PurchaseRequisitionPickerModalProps {

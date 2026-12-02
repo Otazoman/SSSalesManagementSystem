@@ -19,7 +19,7 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
 import { createDb } from "../../../platform/db/create-db";
-import { formatJstDate } from "../../../platform/date/format-jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 import { ReceiptsService } from "../receipts/receipts.service";
 import { ReceiptsRepository } from "../receipts/receipts.repository";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";

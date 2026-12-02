@@ -21,7 +21,7 @@ import {
   RequestDownloadOtpSchema,
   VerifyDownloadOtpSchema,
 } from "./quote.schema";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 

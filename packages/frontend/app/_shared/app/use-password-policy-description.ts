@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { apiFetchShared } from "../hooks/use-api-fetch";
-import { describePasswordPolicy, toPasswordPolicy } from "../password-policy";
+import { describePasswordPolicy, toPasswordPolicy } from "shared/auth/password-policy";
 
 /**
  * BUG-046: 会社設定のパスワードのルールの説明(「12文字以上で、数字を含めてください」など)を取得する共通hook。

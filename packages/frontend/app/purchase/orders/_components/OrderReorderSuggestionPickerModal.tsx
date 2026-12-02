@@ -5,7 +5,7 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { PurchaseOrderPrefillData } from "../_types";
 // 購買申請側のReorderSuggestionPickerModal.tsxと同じ候補データ構造を再利用する(型の重複定義を避ける)
 import { ReorderSuggestionCandidate } from "../../requisitions/_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 interface OrderReorderSuggestionPickerModalProps {
   onClose: () => void;

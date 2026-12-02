@@ -8,7 +8,7 @@ import {
   OrderItem,
   OrderAttachment,
 } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { CompanySettingsResponse, OrderFormCompany } from "./useOrderFormCompany";
 import { OrderFormHeader } from "./useOrderFormHeader";
 import { OrderFormItems, toItemDeliveryDate } from "./useOrderFormItems";

@@ -20,7 +20,7 @@ import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
-import { todayJst } from "../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { useConfirm } from "../../_shared/hooks/use-confirm";
 
 export default function ItemReorderSettingsPage() {

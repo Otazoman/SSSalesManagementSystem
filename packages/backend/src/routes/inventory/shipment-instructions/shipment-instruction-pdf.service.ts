@@ -14,7 +14,7 @@ import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fall
 import { createDb } from "../../../platform/db/create-db";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_instructions";

@@ -9,7 +9,7 @@ import type {
   PurchaseRecognitionAttachment,
   DepartmentMaster,
 } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { resolveDepartmentId } from "./usePurchaseRecognitionPartnerPerson";
 import type { usePurchaseRecognitionFormState } from "./usePurchaseRecognitionFormState";
 

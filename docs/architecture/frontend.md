@@ -94,9 +94,10 @@ app/_shared/app/*、PermissionGuard.tsx
 | `_shared/ui/` | 画面の部品。`DataTable`(一覧表)、`FormField`・`FormGrid`・`FormActions`(入力フォーム)、`Modal`・`SidePanel`、`Button`、`MessageBanner`(メッセージ)、`StatusBadge`・`StatusTabs`・`StatusPillTabs`(状態の表示・絞り込み)、`Pagination`、`SearchPanelShell`・`ListToolbar`(検索・一覧の操作)、`PageHeader`、`TableScroll`(表の横スクロール)、`MailSendModal`・`OtpDownloadCard`(メール送信・OTP)、`ConfirmProvider`(削除などの確認。`useConfirm()` で使う)、`HtmlEditor`・`RichHtml`(リッチテキスト)、`DocumentCompletionControl`(伝票の完了/進行中)、`ApplicantDepartmentSelect`(申請部署)など |
 | `_shared/hooks/` | `use-api-fetch`(API 呼び出し)、`use-paginated-list`(ページング付きの一覧)、`use-csv-download`・`use-csv-import`(CSV)、`use-attachment-upload`(添付ファイル)、`use-otp-download`・`use-instruction-download`(OTP・指示書のダウンロード)、`use-deep-link-id`(URL の `?editId=` などで伝票を開く)、`use-pagination-setting`、`use-confirm`(確認。**ブラウザの `confirm`・`alert` は使わず**、`const confirm = useConfirm();` → `if (!(await confirm("削除しますか？"))) return;`。BUG-045) |
 | `_shared/documents/` | 伝票(見積・受注・売上・発注・購買申請)で共通の処理: 金額の計算(`compute-document-amounts`)・添付の行(`use-document-attachment-rows`)・保存用の FormData(`build-document-form-data`)・1件のメール送信の流れ(`send-document-mail`) |
-| `_shared/jst-date.ts` | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。**「今日」は必ずこれで作る**(`new Date().toISOString().slice(0, 10)` は UTC のため、朝9時前は前日になる。BUG-043) |
-| `_shared/tax-amounts.ts` | 消費税の端数処理(`roundTaxAmount`)。Backend の `platform/tax` と同じ計算(BUG-042) |
-| `_shared/password-policy.ts` | 会社設定のパスワードのルールの説明(`describePasswordPolicy`)。確かめるのは Backend の `platform/auth/password-policy.ts`。画面では `_shared/app/use-password-policy-description` で説明を出すだけ(BUG-046) |
+| `shared/date/jst-date`(`packages/shared`) | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。**「今日」は必ずこれで作る**(`new Date().toISOString().slice(0, 10)` は UTC のため、朝9時前は前日になる。BUG-043)。Backend と同じもの |
+| `_shared/tax-amounts.ts` | 消費税の端数処理の画面用の選択肢(`TAX_ROUNDING_MODE_OPTIONS`)。計算は `report-renderer/compute-tax-amounts` を再公開(Backend と同じ計算。BUG-042) |
+| `shared/auth/password-policy`(`packages/shared`) | 会社設定のパスワードのルールの説明(`describePasswordPolicy`)。確かめるのは Backend の `platform/auth/password-policy.ts`。画面では `_shared/app/use-password-policy-description` で説明を出すだけ(BUG-046) |
+| `shared/id/master-types`(`packages/shared`) | 採番のマスタの種類の一覧(会社設定の画面で使う)。Backend と同じもの |
 | `_shared/app/` | アプリ全体で1つだけの状態(ログインユーザー・メニュー・画面権限・テーマ・画面説明)と、アプリ全体の設定を読む hook(`use-tax-rounding-mode`(消費税の端数処理)・`use-password-policy-description`(パスワードの決まりの説明)) |
 | `_shared/status/` | 伝票・マスタ・承認・消込などの状態の表示名と色 |
 | `_shared/data/` | データの読み込み(SWR)の共通設定。`swr-provider.tsx`(読み込み関数・全体の設定)、`swr-presets.ts`(マスタ・伝票の設定と使い方の決まり)。5-2 参照 |

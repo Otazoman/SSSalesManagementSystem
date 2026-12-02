@@ -8,7 +8,7 @@ import {
   QuoteItem,
   QuoteAttachment,
 } from "../_types";
-import { todayJst, addMonthsToDate } from "../../../_shared/jst-date";
+import { todayJst, addMonthsToDate } from "shared/date/jst-date";
 import { CompanySettingsResponse, QuoteFormCompany } from "./useQuoteFormCompany";
 import { QuoteFormHeader } from "./useQuoteFormHeader";
 import { QuoteFormItems } from "./useQuoteFormItems";

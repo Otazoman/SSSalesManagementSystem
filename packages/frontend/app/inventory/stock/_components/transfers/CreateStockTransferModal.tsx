@@ -9,7 +9,7 @@ import {
 } from "../../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../../_shared/hooks/use-api-fetch";
-import { todayJst } from "../../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { errorMessage, useDocumentRead, useReportLoadError } from "../../../_data/inventory-swr";
 import { ProductRecord, StockRecord, WarehouseRecord } from "../../_types";
 

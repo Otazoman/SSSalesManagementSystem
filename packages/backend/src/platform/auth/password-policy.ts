@@ -1,71 +1,35 @@
 import { getCompanySettings } from "../kv/company-settings-cache";
+import {
+  DEFAULT_PASSWORD_POLICY,
+  PASSWORD_MIN_LENGTH_LOWER_BOUND,
+  PASSWORD_MIN_LENGTH_UPPER_BOUND,
+  describePasswordPolicy,
+  toPasswordPolicy,
+  type PasswordPolicy,
+} from "shared/auth/password-policy";
+
+// パスワードのルールの型・会社設定からの作成・説明は packages/shared(frontend と共通)にある。
+// ここから読めるように再公開する(既存の読み込み先を変えないため)
+export {
+  DEFAULT_PASSWORD_POLICY,
+  PASSWORD_MIN_LENGTH_LOWER_BOUND,
+  PASSWORD_MIN_LENGTH_UPPER_BOUND,
+  describePasswordPolicy,
+  toPasswordPolicy,
+  type PasswordPolicy,
+} from "shared/auth/password-policy";
 
 // BUG-046: パスワードのルール(会社設定)。本人が設定する時(パスワードの変更・忘れた時の再設定)に確かめる。
 // 管理者がユーザー管理で設定する時(登録・更新・CSV 取込)は確かめない。
 // 自動で作る初期パスワードは、このルールを満たすように暗号用の乱数で作る。
-export type PasswordPolicy = {
-  minLength: number;
-  requireUppercase: boolean;
-  requireLowercase: boolean;
-  requireDigit: boolean;
-  requireSymbol: boolean;
-};
-
-export const PASSWORD_MIN_LENGTH_LOWER_BOUND = 8;
-export const PASSWORD_MIN_LENGTH_UPPER_BOUND = 64;
-
-export const DEFAULT_PASSWORD_POLICY: PasswordPolicy = {
-  minLength: PASSWORD_MIN_LENGTH_LOWER_BOUND,
-  requireUppercase: false,
-  requireLowercase: false,
-  requireDigit: false,
-  requireSymbol: false,
-};
-
 const UPPERCASE = /[A-Z]/;
 const LOWERCASE = /[a-z]/;
 const DIGIT = /[0-9]/;
 // 記号は、英数字以外の半角の文字(空白を除く)
 const SYMBOL = /[!-/:-@[-`{-~]/;
 
-const isTrue = (value: unknown) => value === true || value === "true";
-
-// 会社設定の値からルールを作る。未設定・不正な値は初期値(8文字以上・文字の種類の指定なし)
-export function toPasswordPolicy(settings: Record<string, unknown> | null | undefined): PasswordPolicy {
-  const minLength = Number(settings?.password_min_length);
-  return {
-    minLength:
-      Number.isInteger(minLength) &&
-      minLength >= PASSWORD_MIN_LENGTH_LOWER_BOUND &&
-      minLength <= PASSWORD_MIN_LENGTH_UPPER_BOUND
-        ? minLength
-        : DEFAULT_PASSWORD_POLICY.minLength,
-    requireUppercase: isTrue(settings?.password_require_uppercase),
-    requireLowercase: isTrue(settings?.password_require_lowercase),
-    requireDigit: isTrue(settings?.password_require_digit),
-    requireSymbol: isTrue(settings?.password_require_symbol),
-  };
-}
-
 export async function getPasswordPolicy(kv: KVNamespace): Promise<PasswordPolicy> {
   return toPasswordPolicy(await getCompanySettings(kv));
-}
-
-function requiredKinds(policy: PasswordPolicy): string[] {
-  return [
-    policy.requireUppercase && "英大文字",
-    policy.requireLowercase && "英小文字",
-    policy.requireDigit && "数字",
-    policy.requireSymbol && "記号",
-  ].filter((kind): kind is string => !!kind);
-}
-
-// 例: 「12文字以上で、英大文字・数字を含めてください」
-export function describePasswordPolicy(policy: PasswordPolicy): string {
-  const kinds = requiredKinds(policy);
-  return kinds.length > 0
-    ? `${policy.minLength}文字以上で、${kinds.join("・")}を含めてください`
-    : `${policy.minLength}文字以上にしてください`;
 }
 
 // ルールを満たさない場合は、ルールの説明を含むエラーの文を返す。満たす場合は null

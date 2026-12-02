@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { ConfirmFn } from "../../../_shared/hooks/use-confirm";
 import type { usePurchaseRequisitionList } from "./usePurchaseRequisitionList";
 

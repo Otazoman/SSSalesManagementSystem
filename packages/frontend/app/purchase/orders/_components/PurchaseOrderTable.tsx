@@ -1,6 +1,6 @@
 "use client";
 
-import { formatJstDate } from "../../../_shared/jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { PurchaseOrderRecord, PartnerLookup, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";

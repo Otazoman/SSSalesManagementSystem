@@ -5,7 +5,7 @@ import { DEALS_CSV_HEADERS } from "./deals-csv-import.service";
 import { MAX_IMPORT_ROWS } from "./deals-csv-import.service";
 import { CRLF, csvField, withBom } from "../../../platform/csv/csv-writer";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { formatJstDate } from "../../../platform/date/format-jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // 出力の対象にする商談数の上限(検索条件に一致するものを新しい順に取得する)

@@ -9,7 +9,7 @@ import {
   DeliveryDateReflection,
 } from "../_types";
 import { useDocumentAttachmentRows } from "../../../_shared/documents/use-document-attachment-rows";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 export function usePurchaseOrderForm({
   currentUserEmployeeNumber,

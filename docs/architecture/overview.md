@@ -32,6 +32,10 @@ D1(データベース) / R2(ファイル) / KV(設定・キャッシュ) / Secre
 | Backend Worker | `packages/backend/src` | Cloudflare Workers / Hono / Drizzle ORM / Valibot |
 | データ | D1・R2・KV・Secrets Store | Cloudflare のサービス |
 | インフラ定義 | `infra/terraform` | Terraform(D1・R2・KV の作成のみ) |
+| 共有パッケージ | `packages/report-renderer`・`packages/shared` | npm workspaces(Backend・Frontend から `"<名前>": "0.1.0"` で参照) |
+
+- `packages/report-renderer` は帳票の PDF の描画(Backend と Frontend の両方で使う)。帳票のための共有は、今後もここに置きます。
+- `packages/shared` は、Backend と Frontend で同じ意味・同じ仕様の小さな処理を1つにまとめる場所です(日本時間の日付・パスワードのルールの説明・マスタの種類の一覧)。DB・Hono・React には依存しません。読み込みは `shared/date/jst-date` のように書きます(詳しくは各パッケージの章)。
 
 - Frontend と Backend は**別々の Worker** です。責務を統合しません(CLAUDE.md #17)。
 - デプロイは **Backend → Frontend の順**です(Frontend が Backend に直接つながるため)。
@@ -191,7 +195,7 @@ Backend Worker は公開していません(`workers_dev: false`・`preview_urls:
 ## 7. 設計ルール(共通)
 
 - **1つの機能 = 1つのディレクトリ**: Backend は `routes/{領域}/{機能}/`、Frontend は `app/{領域}/{機能}/` に、その機能のファイルをまとめます。
-- **共通の置き場は2種類だけ**: Backend は `platform/`(と承認の `workflow-engine/`)、Frontend は `app/_shared/`。「何でも入れる utils/common」は作りません。
+- **共通の置き場は2種類だけ**: Backend は `platform/`(と承認の `workflow-engine/`)、Frontend は `app/_shared/`。「何でも入れる utils/common」は作りません。Backend と Frontend の両方で同じ処理は `packages/shared` に1つだけ置きます。
 - **共通化は「同じ意味・同じ責務・同じ仕様」の時だけ**: 違う場合は重複を許して、各機能のディレクトリに置きます。
 - **依存の向き**: 機能 → 共通 の向きだけにします。共通(`platform/`・`_shared/`)から特定の機能を参照してはいけません。
 - **巨大な共通クラスを作らない**: 何でも対応する BaseService・CRUD Factory などは作りません。

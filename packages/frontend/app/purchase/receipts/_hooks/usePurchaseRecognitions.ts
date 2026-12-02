@@ -18,7 +18,7 @@ import {
   AccountLookup,
   ProjectLookup,
 } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
 
 interface RawUserRelation {

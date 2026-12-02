@@ -7,7 +7,7 @@ import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { LOCATIONS_URL, PRODUCTS_URL, useMasterRead } from "../../_data/inventory-swr";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { TemporaryHolding } from "../_types/temporary-holdings";
 
 // REQ-011(3): 自社品を、品目マスタの品目として在庫へ移す。残りの数量で入庫を作り(入庫の承認の流れを通る)、

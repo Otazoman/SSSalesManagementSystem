@@ -1,7 +1,7 @@
 "use client";
 
 import { SidePanel } from "../../../_shared/ui/SidePanel";
-import { formatJstDate } from "../../../_shared/jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 import { ItemMaster, PartnerLookup, PurchaseOrderRecord } from "../_types";
 
 // BUG-101: 一覧の「内容確認」で開く、発注の参照用パネル(見積の QuotePreview・購買申請の PurchaseRequisitionPreview と同じ形)

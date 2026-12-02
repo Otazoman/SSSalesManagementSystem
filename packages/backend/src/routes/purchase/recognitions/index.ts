@@ -13,7 +13,7 @@ import {
   PurchaseRecognitionPayloadSchema,
 } from "./purchase-recognition.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 
