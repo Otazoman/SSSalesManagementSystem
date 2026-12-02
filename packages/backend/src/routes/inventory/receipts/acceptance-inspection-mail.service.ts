@@ -6,36 +6,10 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
-
-// purchase-order-mail.service.tsと同じ方針。メール本文へOTPダウンロードリンクを差し込む
-// ({download_link}があれば置換、無ければ末尾追記)
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  receiptId: string,
-  attachmentId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/acceptance-inspection-download?receiptId=${encodeURIComponent(receiptId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "検収書のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
 
 // purchase-order-mail.service.tsと同じ方針(PDF未生成の入庫に対してその場でPDF自動生成を試みる)
 export class AcceptanceInspectionMailService {
@@ -126,7 +100,18 @@ export class AcceptanceInspectionMailService {
       let replacedBody = mailTemplate.bodyTemplate
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, receipt.id);
-      replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, receipt.id, pdfAttachment.id);
+      replacedBody = appendOrInjectDownloadLink(
+        replacedBody,
+        systemConfig,
+        {
+          path: "/acceptance-inspection-download",
+          query: [
+            ["receiptId", receipt.id],
+            ["attachmentId", pdfAttachment.id],
+          ],
+          documentLabel: "検収書",
+        },
+      );
 
       try {
         await enqueueNotification({
@@ -200,7 +185,18 @@ export class AcceptanceInspectionMailService {
     let replacedBody = mailTemplate.bodyTemplate
       .replace(/{company_name}/g, "御中")
       .replace(/{doc_id}/g, receipt.id);
-    replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, receipt.id, pdfAttachment.id);
+    replacedBody = appendOrInjectDownloadLink(
+      replacedBody,
+      systemConfig,
+      {
+        path: "/acceptance-inspection-download",
+        query: [
+          ["receiptId", receipt.id],
+          ["attachmentId", pdfAttachment.id],
+        ],
+        documentLabel: "検収書",
+      },
+    );
 
     await enqueueNotification({
       dbLog: c.env.DB_LOG,

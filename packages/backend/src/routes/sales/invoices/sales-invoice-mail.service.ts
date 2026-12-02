@@ -7,37 +7,12 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // K-4-1: mail_template_settingsのid"sales_invoice"は既に納品書(delivery-note-mail.service.ts)が
 // 使用済みのため、本機能(売上計上の個別/一括メール送信)は新規id"sales_recognition"を使う
 const MAIL_TEMPLATE_ID = "sales_recognition";
-
-// K-4-1: quote-mail.service.tsと同じ方針(DL本文へのOTPダウンロードリンク差し込み)
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  invoiceId: string,
-  attachmentId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/sales-invoice-download?invoiceId=${encodeURIComponent(invoiceId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "書類のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
 
 // K-4-1: quote-mail.service.tsと同じ方針。売上計上メールの一括送信・単独送信を担当。
 export class SalesInvoiceMailService {
@@ -126,7 +101,18 @@ export class SalesInvoiceMailService {
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, invoice.id)
         .replace(/{total_amount}/g, `${invoice.totalAmount.toLocaleString()}円`);
-      replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, invoice.id, pdfAttachment.id);
+      replacedBody = appendOrInjectDownloadLink(
+        replacedBody,
+        systemConfig,
+        {
+          path: "/sales-invoice-download",
+          query: [
+            ["invoiceId", invoice.id],
+            ["attachmentId", pdfAttachment.id],
+          ],
+          documentLabel: "書類",
+        },
+      );
 
       try {
         await enqueueNotification({
@@ -204,7 +190,18 @@ export class SalesInvoiceMailService {
       .replace(/{company_name}/g, samplePartnerName)
       .replace(/{doc_id}/g, invoice.id)
       .replace(/{total_amount}/g, `${invoice.totalAmount.toLocaleString()}円`);
-    replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, invoice.id, pdfAttachment.id);
+    replacedBody = appendOrInjectDownloadLink(
+      replacedBody,
+      systemConfig,
+      {
+        path: "/sales-invoice-download",
+        query: [
+          ["invoiceId", invoice.id],
+          ["attachmentId", pdfAttachment.id],
+        ],
+        documentLabel: "書類",
+      },
+    );
 
     await enqueueNotification({
       dbLog: c.env.DB_LOG,

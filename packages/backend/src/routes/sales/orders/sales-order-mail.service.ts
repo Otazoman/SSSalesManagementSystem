@@ -7,34 +7,8 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
 import type { AppContext } from "../../../platform/http/app-context";
-
-// Item7: quote-mail.service.tsのappendOrInjectDownloadLinkと同じ方針。
-// メール本文へOTPダウンロードリンクを差し込む({download_link}があれば置換、無ければ末尾追記)
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  orderId: string,
-  attachmentId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/order-download?orderId=${encodeURIComponent(orderId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "注文請書のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
 
 // Item7: quote-mail.service.tsと同じ方針(PDF未生成の受注に対してその場でPDF自動生成を試みる)
 export class SalesOrderMailService {
@@ -125,7 +99,18 @@ export class SalesOrderMailService {
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, order.id)
         .replace(/{total_amount}/g, `${order.totalAmount.toLocaleString()}円`);
-      replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, order.id, pdfAttachment.id);
+      replacedBody = appendOrInjectDownloadLink(
+        replacedBody,
+        systemConfig,
+        {
+          path: "/order-download",
+          query: [
+            ["orderId", order.id],
+            ["attachmentId", pdfAttachment.id],
+          ],
+          documentLabel: "注文請書",
+        },
+      );
 
       try {
         await enqueueNotification({
@@ -203,7 +188,18 @@ export class SalesOrderMailService {
       .replace(/{company_name}/g, samplePartnerName)
       .replace(/{doc_id}/g, order.id)
       .replace(/{total_amount}/g, `${order.totalAmount.toLocaleString()}円`);
-    replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, order.id, pdfAttachment.id);
+    replacedBody = appendOrInjectDownloadLink(
+      replacedBody,
+      systemConfig,
+      {
+        path: "/order-download",
+        query: [
+          ["orderId", order.id],
+          ["attachmentId", pdfAttachment.id],
+        ],
+        documentLabel: "注文請書",
+      },
+    );
 
     await enqueueNotification({
       dbLog: c.env.DB_LOG,

@@ -7,35 +7,8 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
 import type { AppContext } from "../../../platform/http/app-context";
-
-// Item4-c: 見積書メールの本文へOTPダウンロードリンクを差し込む。
-// テンプレートに{download_link}が記載されていればそこへ置換し、無ければ本文末尾に追記する
-// (既存テンプレートを編集しなくても必ずリンクが届くようにするためのフォールバック)。
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  quoteId: string,
-  attachmentId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/quote-download?quoteId=${encodeURIComponent(quoteId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "見積書のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
 
 // Item4-f: quote.service.tsから分割。見積書メールの一括送信・単独送信を担当。
 // bulkSendEmailはPDF未生成の見積に対してその場でPDF自動生成を試みるため、QuotePdfServiceに依存する
@@ -139,8 +112,14 @@ export class QuoteMailService {
       replacedBody = appendOrInjectDownloadLink(
         replacedBody,
         systemConfig,
-        quote.id,
-        pdfAttachment.id,
+        {
+          path: "/quote-download",
+          query: [
+            ["quoteId", quote.id],
+            ["attachmentId", pdfAttachment.id],
+          ],
+          documentLabel: "見積書",
+        },
       );
 
       // Item4-c: PDFをメール添付(base64)する方式から、OTP付きダウンロードリンクを本文に
@@ -231,8 +210,14 @@ export class QuoteMailService {
     replacedBody = appendOrInjectDownloadLink(
       replacedBody,
       systemConfig,
-      quote.id,
-      pdfAttachment.id,
+      {
+        path: "/quote-download",
+        query: [
+          ["quoteId", quote.id],
+          ["attachmentId", pdfAttachment.id],
+        ],
+        documentLabel: "見積書",
+      },
     );
 
     // Item4-c: PDFをメール添付(base64)する方式から、OTP付きダウンロードリンクを本文に

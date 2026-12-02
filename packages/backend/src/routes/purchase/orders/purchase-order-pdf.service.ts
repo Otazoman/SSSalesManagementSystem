@@ -1,7 +1,7 @@
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { RESOURCE_KEY } from "./purchase-order-constants";
 import { type ReportPdfSource } from "report-renderer";
-import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
+import { DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
 import { resolvePurchaseOrderPlaceholders } from "../../../platform/report-templates/resolve-purchase-order-placeholders";
 import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
@@ -11,6 +11,7 @@ import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import type { AppContext } from "../../../platform/http/app-context";
+import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
 
 // sales-order-pdf.service.ts/quote-pdf.service.tsと同じ方針(標準レイアウト・カスタムExcel
 // テンプレート両対応)。templateType: "ORDER"はreport-renderer/pdf-generator.tsのコメント通りItem9の
@@ -84,9 +85,7 @@ export class PurchaseOrderPdfService {
         ? String(systemConfig.company_invoice_registration_no)
         : "",
       items: items.map((i) => ({
-        itemName: i.itemName || DEFAULT_ITEM_NAME,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
+        ...buildPdfLineItem(i),
         // 新規要望(2026-10-18): 回答納期があればそれを、無ければ希望納期を印字する
         deliveryDate: i.answeredDeliveryDate || i.requestedDeliveryDate,
       })),

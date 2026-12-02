@@ -7,7 +7,7 @@ import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // K-4-4: 請求書の送信・再送付。sales-invoice-mail.service.tsと同じ方針。
@@ -20,30 +20,6 @@ import type { AppContext } from "../../../platform/http/app-context";
 // sales-invoice-mail.service.tsのbulkSendEmailと同じく、PDF未発行の場合は送信時に自動生成する
 // ように変更(個別送信・一括送信とも)。あわせて一覧からの一括送信にも対応した
 const MAIL_TEMPLATE_ID = "billing_invoice";
-
-// sales-invoice-mail.service.tsのappendOrInjectDownloadLinkと同じ方針
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  billingHeaderId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/billing-download?billingId=${encodeURIComponent(billingHeaderId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "請求書のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
 
 export class BillingMailService {
   private repo: BillingRepository;
@@ -94,7 +70,17 @@ export class BillingMailService {
       .replace(/{company_name}/g, samplePartnerName)
       .replace(/{doc_id}/g, header.id)
       .replace(/{total_amount}/g, `${header.totalAmount.toLocaleString()}円`);
-    replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, header.id);
+    replacedBody = appendOrInjectDownloadLink(
+      replacedBody,
+      systemConfig,
+      {
+        path: "/billing-download",
+        query: [
+          ["billingId", header.id],
+        ],
+        documentLabel: "請求書",
+      },
+    );
 
     await enqueueNotification({
       dbLog: c.env.DB_LOG,
@@ -201,7 +187,17 @@ export class BillingMailService {
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, target.id)
         .replace(/{total_amount}/g, `${target.totalAmount.toLocaleString()}円`);
-      replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, target.id);
+      replacedBody = appendOrInjectDownloadLink(
+        replacedBody,
+        systemConfig,
+        {
+          path: "/billing-download",
+          query: [
+            ["billingId", target.id],
+          ],
+          documentLabel: "請求書",
+        },
+      );
 
       try {
         await enqueueNotification({

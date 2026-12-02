@@ -1,7 +1,7 @@
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { type ReportPdfSource } from "report-renderer";
-import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
+import { DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
 import { resolveOrderPlaceholders } from "../../../platform/report-templates/resolve-order-placeholders";
 import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
@@ -11,6 +11,7 @@ import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import type { AppContext } from "../../../platform/http/app-context";
+import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
 
 // Item7: quote-pdf.service.tsと同じ方針(標準レイアウト・カスタムExcelテンプレート両対応)。
 // 受注は見積と同じく金額・税区分を持つため、Item6の指示書系(数量のみ)ではなくこちらの
@@ -76,9 +77,7 @@ export class SalesOrderPdfService {
         ? String(systemConfig.company_invoice_registration_no)
         : "",
       items: items.map((i) => ({
-        itemName: i.itemName || DEFAULT_ITEM_NAME,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
+        ...buildPdfLineItem(i),
         deliveryDate: i.deliveryDate,
       })),
       discountTotal,

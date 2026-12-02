@@ -7,37 +7,10 @@ import { enqueueNotification } from "../../../platform/notifications/enqueue-not
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
-
-// 納品書メール送信(方式A): sales-order-mail.service.tsのappendOrInjectDownloadLinkと同じ方針。
-// メール本文へOTPダウンロードリンクを差し込む({download_link}があれば置換、無ければ末尾追記)。
-// リンク自体はdelivery-note-pdf.service.tsが元々自動送信時に使っていたものと同じ形式
-// (shipmentHeaderIdをinstructionId/attachmentIdの両方に使い回す)を踏襲する。
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  shipmentHeaderId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/delivery-note-download?instructionId=${encodeURIComponent(shipmentHeaderId)}&attachmentId=${encodeURIComponent(shipmentHeaderId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "納品書のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
 
 // Item7残課題7フォローアップ: 見積・受注・発注と同じ「選択して送信(方式A)」を納品書にも導入。
 // 従来はdelivery-note-pdf.service.ts側で出庫確定時に登録済み連絡先全員へ自動一斉送信していたが、
@@ -139,7 +112,19 @@ export class DeliveryNoteMailService {
       let replacedBody = mailTemplate.bodyTemplate
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, header.id);
-      replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, header.id);
+      // リンクは納品書の既存の形式を踏襲する(shipmentHeaderId を instructionId と attachmentId の両方に使う)
+      replacedBody = appendOrInjectDownloadLink(
+        replacedBody,
+        systemConfig,
+        {
+          path: "/delivery-note-download",
+          query: [
+            ["instructionId", header.id],
+            ["attachmentId", header.id],
+          ],
+          documentLabel: "納品書",
+        },
+      );
 
       try {
         await enqueueNotification({
@@ -220,7 +205,19 @@ export class DeliveryNoteMailService {
     let replacedBody = mailTemplate.bodyTemplate
       .replace(/{company_name}/g, samplePartnerName)
       .replace(/{doc_id}/g, header.id);
-    replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, header.id);
+    // リンクは納品書の既存の形式を踏襲する(shipmentHeaderId を instructionId と attachmentId の両方に使う)
+    replacedBody = appendOrInjectDownloadLink(
+      replacedBody,
+      systemConfig,
+      {
+        path: "/delivery-note-download",
+        query: [
+          ["instructionId", header.id],
+          ["attachmentId", header.id],
+        ],
+        documentLabel: "納品書",
+      },
+    );
 
     await enqueueNotification({
       dbLog: c.env.DB_LOG,

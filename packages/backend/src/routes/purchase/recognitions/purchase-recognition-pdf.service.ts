@@ -1,7 +1,7 @@
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
 import { type ReportPdfSource } from "report-renderer";
-import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
+import { DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
 import { resolvePurchaseRecognitionPlaceholders } from "../../../platform/report-templates/resolve-document-placeholders";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
@@ -10,6 +10,7 @@ import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import type { AppContext } from "../../../platform/http/app-context";
+import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
 
 // Item10: sales-invoice-pdf.service.tsと同じ方針。仕入側には適格請求書要件(登録番号・税率別内訳)が
 // 不要なため、標準では税率別内訳を持たないシンプルな固定レイアウト
@@ -70,11 +71,7 @@ export class PurchaseRecognitionPdfService {
       customCompanyAddress: hData.companyAddress || systemConfig.company_address || "",
       customCompanyTel: hData.companyTel || systemConfig.company_tel || "",
       customCompanyFax: hData.companyFax || systemConfig.company_fax || "",
-      items: items.map((i) => ({
-        itemName: i.itemName || DEFAULT_ITEM_NAME,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-      })),
+      items: items.map(buildPdfLineItem),
     };
 
     const [taxCategoryRates, unitNames] = await Promise.all([

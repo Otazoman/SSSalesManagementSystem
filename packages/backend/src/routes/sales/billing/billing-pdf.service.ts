@@ -3,7 +3,7 @@ import { findUserName } from "../../../platform/repository/common-queries";
 import { createDb } from "../../../platform/db/create-db";
 import { RESOURCE_KEY } from "./billing-constants";
 import { type ReportPdfSource } from "report-renderer";
-import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
+import { DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
 import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { resolveBillingPlaceholders } from "../../../platform/report-templates/resolve-document-placeholders";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
@@ -15,6 +15,7 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { assertBillingApprovedIfRequired } from "./billing-approval.service";
 import type { AppContext } from "../../../platform/http/app-context";
+import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
 
 // Item8 Phase4: 対象のsales_invoice(群)の明細を1つのテーブルへ合算し、
 // computeQuoteAmountBreakdown()で税率区分別内訳を再計算した適格請求書PDFを生成する
@@ -109,11 +110,7 @@ export class BillingPdfService {
       companyInvoiceNo: systemConfig.company_invoice_registration_no
         ? String(systemConfig.company_invoice_registration_no)
         : "",
-      items: allLineItems.map((i) => ({
-        itemName: i.itemName || DEFAULT_ITEM_NAME,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-      })),
+      items: allLineItems.map(buildPdfLineItem),
       discountTotal,
       taxBreakdown,
     };

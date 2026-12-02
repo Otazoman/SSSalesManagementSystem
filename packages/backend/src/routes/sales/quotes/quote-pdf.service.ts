@@ -1,7 +1,7 @@
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
 import { type ReportPdfSource } from "report-renderer";
-import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
+import { DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
 import { resolveQuotePlaceholders } from "../../../platform/report-templates/resolve-quote-placeholders";
 import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
@@ -11,6 +11,7 @@ import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import type { AppContext } from "../../../platform/http/app-context";
+import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
 
 // Item4-f: quote.service.tsから分割。PDF生成(標準レイアウト・カスタムExcelテンプレート両対応)を担当
 export class QuotePdfService {
@@ -89,11 +90,7 @@ export class QuotePdfService {
       companyInvoiceNo: systemConfig.company_invoice_registration_no
         ? String(systemConfig.company_invoice_registration_no)
         : "",
-      items: items.map((i) => ({
-        itemName: i.itemName || DEFAULT_ITEM_NAME,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-      })),
+      items: items.map(buildPdfLineItem),
       discountTotal,
       taxBreakdown,
     };
