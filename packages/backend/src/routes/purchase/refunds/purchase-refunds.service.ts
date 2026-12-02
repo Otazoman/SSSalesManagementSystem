@@ -1,4 +1,3 @@
-import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 import { assertAdvancePaymentNotConsumed } from "../../../platform/documents/advance-settlement";
 import { RefundsRepository } from "../../sales/refunds/refunds.repository";
 import { RegisterPurchaseRefundPayload, SearchPurchaseRefundsQuery } from "./purchase-refunds.schema";
@@ -13,7 +12,14 @@ import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
-import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
+import {
+  assertRefundRemovable,
+  assertRefundWithinRefundable,
+  parseRefundDate,
+  refundableOfAdvance,
+  refundableOfOverpayment,
+  sumCountedAdjustmentAmount,
+} from "../../../platform/reconciliation/refund-amounts";
 import { recalcPayment } from "../../../workflow-engine/target-adapters/reconciliation.adapter";
 import type { AppContext } from "../../../platform/http/app-context";
 
@@ -58,32 +64,30 @@ export class PurchaseRefundsService {
     if (header.paymentType === "ADVANCE") {
       await assertAdvancePaymentNotConsumed(c.env.DB, sourceId, "前渡金の返金を登録");
       // 差額(振込手数料など)は支払っていないため、返してもらう額に入れない
-      const adjusted = (await paymentRepo.findDisbursementsByHeaderId(sourceId))
-        .filter((r) => RECONCILIATION_COUNTED_STATUSES.includes(r.approvalStatus as (typeof RECONCILIATION_COUNTED_STATUSES)[number]))
-        .reduce((total, r) => total + (r.adjustmentAmount ?? 0), 0);
-      const refundable =
-        (await paymentRepo.sumReconciledAmount(sourceId)) - adjusted - (await this.repo.sumBySource("PAYMENT", sourceId, ["PENDING"]));
+      const adjusted = sumCountedAdjustmentAmount(await paymentRepo.findDisbursementsByHeaderId(sourceId));
+      const refundable = refundableOfAdvance(
+        await paymentRepo.sumReconciledAmount(sourceId),
+        adjusted,
+        await this.repo.sumBySource("PAYMENT", sourceId, ["PENDING"]),
+      );
       return { partnerId: header.partnerId, refundable, label: `前払の支払[${sourceId}]` };
     }
     if (header.totalAmount >= 0) {
       throw new BadRequestError("返金を登録できるのは、合計がマイナスの支払だけです(払いすぎた支払は単体支払として返金を登録してください)");
     }
     // 払いすぎの額 = 消込額(返金済みを引いた額) − 合計。承認申請中の返金も引く
-    const over = (await paymentRepo.sumReconciledAmount(sourceId)) - header.totalAmount;
-    const refundable = over - (await this.repo.sumBySource("PAYMENT", sourceId, ["PENDING"]));
+    const refundable = refundableOfOverpayment(
+      await paymentRepo.sumReconciledAmount(sourceId),
+      header.totalAmount,
+      await this.repo.sumBySource("PAYMENT", sourceId, ["PENDING"]),
+    );
     return { partnerId: header.partnerId, refundable, label: `支払[${sourceId}]` };
   }
 
   async register(c: AppContext, body: RegisterPurchaseRefundPayload) {
-    const refundDate = new Date(body.refundDate);
-    if (Number.isNaN(refundDate.getTime())) throw new BadRequestError("返金日が不正です");
+    const refundDate = parseRefundDate(body.refundDate);
     const source = await this.resolveSource(c, body.sourceType, body.sourceId);
-    if (source.refundable <= 0) throw new BadRequestError(`${source.label}には返金できる残りがありません`);
-    if (body.amount > source.refundable) {
-      throw new BadRequestError(
-        `返金額(¥${body.amount.toLocaleString()})が、${source.label}の返金できる残り(¥${source.refundable.toLocaleString()})を超えています`,
-      );
-    }
+    assertRefundWithinRefundable({ label: source.label, amount: body.amount, refundable: source.refundable });
 
     const operator = await this.repo.getFallbackOperatorId(c);
     const id = await resolveConfiguredDocumentId(c, "refund", (candidate) => this.repo.existsId(candidate), null);
@@ -141,12 +145,12 @@ export class PurchaseRefundsService {
   // 仕訳にする前の返金だけ削除できる(承認申請中は申請を取り下げてから)
   async remove(c: AppContext, id: string) {
     const refund = await this.getById(id);
-    if (refund.approvalStatus === "PENDING") {
-      throw new BadRequestError("承認申請中の返金は削除できません(申請を取り下げてから削除してください)");
-    }
-    if (await isJournalSourcePosted(createDb(c.env.DB), "refund_from_supplier", id)) {
-      throw new BadRequestError("この返金は既に仕訳になっているため削除できません。仕訳を反対仕訳で戻してから削除してください");
-    }
+    await assertRefundRemovable({
+      db: createDb(c.env.DB),
+      refundId: id,
+      approvalStatus: refund.approvalStatus,
+      journalKind: "refund_from_supplier",
+    });
     await this.repo.delete(id);
     const operator = await this.repo.getFallbackOperatorId(c);
     if (refund.sourceType === "PAYMENT" && refund.approvalStatus === "APPROVED") {
