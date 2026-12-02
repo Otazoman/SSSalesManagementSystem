@@ -1,3 +1,4 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { usePartnerForm, initialFormState } from "./usePartnerForm";
@@ -13,9 +14,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function renderHookWithSwr<R>(callback: () => R) {
+  return renderHook(callback, { wrapper: SwrTestWrapper });
+}
+
 describe("usePartnerForm", () => {
   it("初期状態はinitialFormStateと一致する", () => {
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, false, true, true, vi.fn(), vi.fn()),
     );
     expect(result.current.formData).toEqual(initialFormState);
@@ -26,7 +31,7 @@ describe("usePartnerForm", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const onSuccess = vi.fn();
     const onClose = vi.fn();
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, false, true, true, onSuccess, onClose),
     );
 
@@ -64,7 +69,7 @@ describe("usePartnerForm", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
     const onSuccess = vi.fn();
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, true, true, true, onSuccess, vi.fn()),
     );
 
@@ -98,7 +103,7 @@ describe("usePartnerForm", () => {
       return jsonResponse({});
     });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, true, true, true, vi.fn(), vi.fn(), departments),
     );
     expect(result.current.applicantDepartmentSurrogateId).toBe("dept-a");
@@ -130,7 +135,7 @@ describe("usePartnerForm", () => {
       return jsonResponse({});
     });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, true, true, true, vi.fn(), vi.fn()),
     );
 
@@ -151,7 +156,7 @@ describe("usePartnerForm", () => {
   it("承認機能有効の編集申請では成功メッセージがロック文言になる", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({})));
     const onSuccess = vi.fn();
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm("CUST-001", true, true, true, onSuccess, vi.fn()),
     );
 
@@ -167,7 +172,7 @@ describe("usePartnerForm", () => {
   it("canCreate:falseの新規登録ではhandleSubmitが何もしない", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, false, false, true, vi.fn(), vi.fn()),
     );
 
@@ -183,7 +188,7 @@ describe("usePartnerForm", () => {
       "fetch",
       vi.fn(async () => jsonResponse({ message: "コードが重複しています" }, 400)),
     );
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, false, true, true, vi.fn(), vi.fn()),
     );
 
@@ -199,7 +204,7 @@ describe("usePartnerForm", () => {
       "fetch",
       vi.fn(async () => jsonResponse({ status: "PENDING" })),
     );
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm("CUST-001", true, true, true, vi.fn(), vi.fn()),
     );
 
@@ -211,7 +216,7 @@ describe("usePartnerForm", () => {
   });
 
   it("handleAddExternalLinkはURL/タイトル未入力の場合は追加しない", () => {
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, false, true, true, vi.fn(), vi.fn()),
     );
 
@@ -223,7 +228,7 @@ describe("usePartnerForm", () => {
   });
 
   it("handleAddExternalLinkは入力があればEXTERNAL_LINK添付を追加しinputをクリアする", () => {
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, false, true, true, vi.fn(), vi.fn()),
     );
 
@@ -248,7 +253,7 @@ describe("usePartnerForm", () => {
   });
 
   it("handleRemoveAttachmentは指定indexの添付を除去する", () => {
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       usePartnerForm(null, false, true, true, vi.fn(), vi.fn()),
     );
 

@@ -1,3 +1,4 @@
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { useEffect, useState } from "react";
 import { AttachmentItem, BankAccountItem, PartnerType } from "../_types";
 import { useAttachmentUpload } from "../../../_shared/hooks/use-attachment-upload";
@@ -63,7 +64,13 @@ export function usePartnerForm(
   const [extUrlInput, setExtUrlInput] = useState("");
   const [extTitleInput, setExtTitleInput] = useState("");
   const [error, setError] = useState("");
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingId && isPartnerWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}`
+      : null,
+    formData.status,
+  );
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
   // 空配列のことがある。useState初期値だけでは反映されないため、ロード完了後にuseEffectで
@@ -97,7 +104,6 @@ export function usePartnerForm(
     });
     setExtUrlInput("");
     setExtTitleInput("");
-    setWfStatus(null);
     onClose();
   };
 
@@ -328,25 +334,6 @@ export function usePartnerForm(
   };
 
   // 💡 取引先が選択されたら、その取引先の最新のワークフロー申請ステータスを裏で取得する
-  useEffect(() => {
-    if (!editingId || !isPartnerWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}`,
-        );
-        setWfStatus(data.status); // "PENDING" や "REMANDED" がセットされる
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-
-    void fetchWfStatus();
-  }, [editingId, isPartnerWfEnabled, formData.status]); // ステータス変更時にも再検証
 
   return {
     formData,
@@ -359,7 +346,6 @@ export function usePartnerForm(
     error,
     setError,
     isMasterCurrentlyLocked,
-    setWfStatus,
     applicantDepartmentSurrogateId,
     setApplicantDepartmentSurrogateId,
     handleInputChange,

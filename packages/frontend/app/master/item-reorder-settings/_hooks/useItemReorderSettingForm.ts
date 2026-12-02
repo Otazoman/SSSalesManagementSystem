@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { ItemReorderSettingRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useRequestStatus } from "../../_shared/use-request-status";
 
 // BUG-098: 会社設定の発注点/安全在庫の承認が ON の時は、単位マスタと同じ「仮登録 → 申請 → 承認で有効」
 export interface ReorderApprovalOptions {
@@ -39,18 +40,14 @@ export function useItemReorderSettingForm(
   }, [initialData]);
 
   // BUG-098: 編集中の設定の最新の申請の状態。承認待ち(PENDING)の間は編集できない(単位マスタと同じロック)
-  // 取得した状態は設定の番号と一緒に持ち、編集中の設定のものだけを使う
-  const [fetchedWfStatus, setFetchedWfStatus] = useState<{ id: string; status: string } | null>(null);
+  // 申請の状態は編集中の設定の番号ごとに読むため、別の設定の状態が混ざらない
   const editingId = initialData?.id ?? null;
-  useEffect(() => {
-    if (!editingId || !isWfEnabled) return;
-    void apiFetch<{ status: string }>(
-      `/api/workflow-tasks/request-status/${encodeURIComponent(editingId)}?targetType=master_item_reorder_settings`,
-    )
-      .then((data) => setFetchedWfStatus({ id: editingId, status: data.status }))
-      .catch((err) => console.error("最新の申請状態の取得に失敗しました", err));
-  }, [editingId, isWfEnabled]);
-  const wfStatus = isWfEnabled && initialData && fetchedWfStatus?.id === initialData.id ? fetchedWfStatus.status : null;
+  const wfStatus = useRequestStatus(
+    editingId && isWfEnabled
+      ? `/api/workflow-tasks/request-status/${encodeURIComponent(editingId)}?targetType=master_item_reorder_settings`
+      : null,
+    "",
+  );
   const isLocked = !!initialData && isWfEnabled && initialData.status === "temporary" && wfStatus === "PENDING";
 
   const handleSubmit = async (e: React.FormEvent) => {

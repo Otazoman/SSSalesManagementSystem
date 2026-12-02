@@ -1,3 +1,4 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useItemReorderSettingForm } from "./useItemReorderSettingForm";
@@ -37,11 +38,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function renderHookWithSwr<R>(callback: () => R) {
+  return renderHook(callback, { wrapper: SwrTestWrapper });
+}
+
 describe("useItemReorderSettingForm(BUG-098)", () => {
   it("承認 ON の新規登録: 仮登録してから、返った番号で新規登録(REGISTER)を申請する", async () => {
     const calls = stubFetch((c) => (c.url.includes("/register") ? { id: "RS-NEW", status: "temporary" } : {}));
     const onSuccess = vi.fn();
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useItemReorderSettingForm(null, true, true, onSuccess, vi.fn(), { isWfEnabled: true, applicantDepartmentSurrogateId: "dept-a" }),
     );
     act(() => {
@@ -66,7 +71,7 @@ describe("useItemReorderSettingForm(BUG-098)", () => {
 
   it("承認 ON の変更: 今の内容のまま temporary にロックし、変更後の内容で変更(UPDATE)を申請する", async () => {
     const calls = stubFetch((c) => (c.url.includes("request-status") ? { status: "APPROVED" } : {}));
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useItemReorderSettingForm(existing, true, true, vi.fn(), vi.fn(), { isWfEnabled: true }),
     );
     await waitFor(() => expect(result.current.reorderPoint).toBe(1));
@@ -83,7 +88,7 @@ describe("useItemReorderSettingForm(BUG-098)", () => {
   it("承認待ち(PENDING)の仮登録は編集できない", async () => {
     const calls = stubFetch((c) => (c.url.includes("request-status") ? { status: "PENDING" } : {}));
     const onError = vi.fn();
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useItemReorderSettingForm({ ...existing, status: "temporary" }, true, true, vi.fn(), onError, { isWfEnabled: true }),
     );
     await waitFor(() => expect(result.current.isLocked).toBe(true));

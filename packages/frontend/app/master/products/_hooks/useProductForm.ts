@@ -1,3 +1,4 @@
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { ItemRecord, ItemAttachment } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -57,7 +58,13 @@ export function useProductForm({
   const [stdSalesPrice, setStdSalesPrice] = useState<number>(0);
   const [stdPurchasePrice, setStdPurchasePrice] = useState<number>(0);
   const [newLink, setNewLink] = useState({ title: "", externalUrl: "" });
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingId && isProductWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_products`
+      : null,
+    itemStatus,
+  );
 
   // 💡 取引先マスタ等と同じロック機構: 編集中の商品が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
@@ -66,24 +73,6 @@ export function useProductForm({
     isProductWfEnabled &&
     itemStatus === "temporary" &&
     wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingId || !isProductWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_products`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-    void fetchWfStatus();
-  }, [editingId, isProductWfEnabled, itemStatus]);
 
   useEffect(() => {
     if (initialData) {

@@ -1,7 +1,8 @@
 // app/products/page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import useSWR from "swr";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
@@ -11,7 +12,6 @@ import {
   ItemRecord,
   AccountLookup,
   UnitLookup,
-  SupplierLookup,
   TaxCategoryLookup,
 } from "./_types";
 import { SearchPanel } from "./_components/SearchPanel";
@@ -28,12 +28,29 @@ import { MessageBanner } from "../../_shared/ui/MessageBanner";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useConfirm } from "../../_shared/hooks/use-confirm";
+import { swrFetcher } from "../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 
 interface PartnerLookup {
   id: string;
   name: string;
   type: "CUSTOMER" | "SUPPLIER" | "BOTH";
 }
+
+/** SWR の読み込み関数(apiFetch と同じ動き) */
+function fetchJson<T>(url: string): Promise<T> {
+  return swrFetcher(url) as Promise<T>;
+}
+
+// 選択肢のマスタは、以前の Promise.all と同じ読み込み先・同じエラーの記録。各マスタは独立して読む
+const LOOKUP_SWR_OPTIONS = {
+  ...MASTER_SWR_OPTIONS,
+  onError: (e: unknown) => console.error("マスタ取得エラー", e),
+};
+const NO_UNITS: UnitLookup[] = [];
+const NO_ACCOUNTS: AccountLookup[] = [];
+const NO_TAX_CATEGORIES: TaxCategoryLookup[] = [];
+const NO_PARTNERS: PartnerLookup[] = [];
 
 export default function AdminProductsPage() {
   const confirm = useConfirm();
@@ -49,10 +66,35 @@ export default function AdminProductsPage() {
 
   const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
-  const [accounts, setAccounts] = useState<AccountLookup[]>([]);
-  const [units, setUnits] = useState<UnitLookup[]>([]);
-  const [suppliers, setSuppliers] = useState<SupplierLookup[]>([]);
-  const [taxCategories, setTaxCategories] = useState<TaxCategoryLookup[]>([]);
+  // 初期マスタデータ（商品一覧以外の選択肢）。権限の確認が終わってから読む(MASTER: 5分キャッシュ)
+  const lookupsEnabled = !loading && canRead;
+  const { data: partnerLookups } = useSWR<PartnerLookup[]>(
+    lookupsEnabled ? "/api/partners?status=active" : null,
+    fetchJson<PartnerLookup[]>,
+    LOOKUP_SWR_OPTIONS,
+  );
+  const { data: unitLookups } = useSWR<UnitLookup[]>(
+    lookupsEnabled ? "/api/units" : null,
+    fetchJson<UnitLookup[]>,
+    LOOKUP_SWR_OPTIONS,
+  );
+  const { data: accountLookups } = useSWR<AccountLookup[]>(
+    lookupsEnabled ? "/api/accounts" : null,
+    fetchJson<AccountLookup[]>,
+    LOOKUP_SWR_OPTIONS,
+  );
+  const { data: taxLookups } = useSWR<TaxCategoryLookup[]>(
+    lookupsEnabled ? "/api/tax-categories" : null,
+    fetchJson<TaxCategoryLookup[]>,
+    LOOKUP_SWR_OPTIONS,
+  );
+  const suppliers = useMemo(
+    () => (partnerLookups ?? NO_PARTNERS).filter((c) => c.type === "SUPPLIER"),
+    [partnerLookups],
+  );
+  const units = unitLookups ?? NO_UNITS;
+  const accounts = accountLookups ?? NO_ACCOUNTS;
+  const taxCategories = taxLookups ?? NO_TAX_CATEGORIES;
 
   // 検索・フィルタリングState
   const [filterStatus, setFilterStatus] = useState<string>(
@@ -79,30 +121,6 @@ export default function AdminProductsPage() {
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
-  // 初期マスタデータ（商品一覧以外の選択肢）の並行フェッチ
-  useEffect(() => {
-    if (loading || !canRead) return;
-
-    async function loadLookups() {
-      try {
-        const [custData, unitData, accData, taxData] = await Promise.all([
-          apiFetch<PartnerLookup[]>("/api/partners?status=active"),
-          apiFetch<UnitLookup[]>("/api/units"),
-          apiFetch<AccountLookup[]>("/api/accounts"),
-          apiFetch<TaxCategoryLookup[]>("/api/tax-categories"),
-        ]);
-
-        setSuppliers(custData.filter((c) => c.type === "SUPPLIER"));
-        setUnits(unitData);
-        setAccounts(accData);
-        setTaxCategories(taxData);
-      } catch (e) {
-        console.error("マスタ取得エラー", e);
-      }
-    }
-    void loadLookups();
-  }, [loading, canRead]);
 
   // データ一覧のフェッチ＆同期
   const searchParams = new URLSearchParams();

@@ -1,3 +1,4 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useDepartmentSync } from "./useDepartmentSync";
@@ -13,12 +14,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function renderHookWithSwr<R>(callback: () => R) {
+  return renderHook(callback, { wrapper: SwrTestWrapper });
+}
+
 describe("useDepartmentSync", () => {
   it("loadingPermissions:trueの間はfetchしない", async () => {
     const fetchSpy = vi.fn(async () => jsonResponse([]));
     vi.stubGlobal("fetch", fetchSpy);
 
-    renderHook(() =>
+    renderHookWithSwr(() =>
       useDepartmentSync({
         filterStatus: "active",
         targetDate: "2026-09-01",
@@ -35,7 +40,7 @@ describe("useDepartmentSync", () => {
     const fetchSpy = vi.fn(async () => jsonResponse([]));
     vi.stubGlobal("fetch", fetchSpy);
 
-    renderHook(() =>
+    renderHookWithSwr(() =>
       useDepartmentSync({
         filterStatus: "active",
         targetDate: "2026-09-01",
@@ -54,7 +59,7 @@ describe("useDepartmentSync", () => {
     );
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useDepartmentSync({
         filterStatus: "active",
         targetDate: "2026-09-01",
@@ -75,7 +80,7 @@ describe("useDepartmentSync", () => {
     );
     vi.stubGlobal("fetch", fetchSpy);
 
-    renderHook(() =>
+    renderHookWithSwr(() =>
       useDepartmentSync({
         filterStatus: "all",
         targetDate: "",
@@ -95,7 +100,7 @@ describe("useDepartmentSync", () => {
       vi.fn(async () => new Response(null, { status: 500 })),
     );
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useDepartmentSync({
         filterStatus: "active",
         targetDate: "2026-09-01",

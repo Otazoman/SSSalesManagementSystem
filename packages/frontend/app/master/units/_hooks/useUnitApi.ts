@@ -1,3 +1,4 @@
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useCallback, useEffect } from "react";
 import { UnitRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -84,32 +85,18 @@ export function useUnitApi({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingUnit && isUnitWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingUnit.code}?targetType=master_units`
+      : null,
+    status,
+  );
 
   // 💡 取引先マスタと同じロック機構: 編集中の単位が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isUnitCurrentlyLocked =
     !!editingUnit && isUnitWfEnabled && status === "temporary" && wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingUnit || !isUnitWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingUnit.code}?targetType=master_units`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-
-    void fetchWfStatus();
-  }, [editingUnit, isUnitWfEnabled, status]);
 
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "units_export",
@@ -143,7 +130,6 @@ export function useUnitApi({
     setCode("");
     setName("");
     setStatus(isUnitWfEnabled ? "temporary" : "active");
-    setWfStatus(null);
   }, [isUnitWfEnabled]);
 
   // 編集モードを開始

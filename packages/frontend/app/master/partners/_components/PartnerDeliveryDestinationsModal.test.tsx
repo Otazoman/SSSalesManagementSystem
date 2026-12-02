@@ -1,3 +1,5 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,6 +16,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+function renderWithSwr(ui: ReactElement) {
+  return render(ui, { wrapper: SwrTestWrapper });
+}
 
 describe("PartnerDeliveryDestinationsModal", () => {
   it("マウント時に納品先一覧を取得して表示する", async () => {
@@ -33,7 +39,7 @@ describe("PartnerDeliveryDestinationsModal", () => {
     );
     vi.stubGlobal("fetch", fetchSpy);
 
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
@@ -81,7 +87,7 @@ describe("PartnerDeliveryDestinationsModal", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
@@ -106,7 +112,7 @@ describe("PartnerDeliveryDestinationsModal", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([])));
     const onClose = vi.fn();
 
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
@@ -141,7 +147,7 @@ describe("PartnerDeliveryDestinationsModal: 承認待ちの納品先", () => {
         ]),
       ),
     );
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal partnerId="PARTNER-1" partnerName="取引先1" canCreate canDelete onClose={vi.fn()} />,
     );
 
@@ -164,7 +170,7 @@ describe("PartnerDeliveryDestinationsModal: 画面の権限", () => {
         ),
       ),
     );
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal partnerId="PARTNER-1" partnerName="取引先1" canCreate={false} canDelete={false} onClose={vi.fn()} />,
     );
     expect(await screen.findByText("東京支店")).toBeInTheDocument();

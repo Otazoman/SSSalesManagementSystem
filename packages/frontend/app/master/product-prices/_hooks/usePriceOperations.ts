@@ -1,6 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import useSWR from "swr";
 import { PriceRecord, MasterItem, MasterPartner, UnitLookup } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
@@ -30,6 +34,10 @@ interface UsePriceOperationsProps {
   onClose?: () => void;
 }
 
+const NO_ITEMS: MasterItem[] = [];
+const NO_PARTNERS: MasterPartner[] = [];
+const NO_UNITS: UnitLookup[] = [];
+
 export function usePriceOperations({
   canCreate,
   canUpdate,
@@ -55,16 +63,37 @@ export function usePriceOperations({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  const [items, setItems] = useState<MasterItem[]>([]);
-  const [partners, setPartners] = useState<MasterPartner[]>([]);
-  const [units, setUnits] = useState<UnitLookup[]>([]);
+  // マスタデータ(単価の選択肢)。以前の Promise.all と同じ読み込み先。各マスタは独立して読む(MASTER: 5分キャッシュ)
+  const lookupOptions = {
+    ...MASTER_SWR_OPTIONS,
+    onError: (e: unknown) => console.error("マスタ取得エラー", e),
+  };
+  const { data: itemData } = useSWR<MasterItem[]>(
+    "/api/products?status=active",
+    (url: string) => swrFetcher(url) as Promise<MasterItem[]>,
+    lookupOptions,
+  );
+  const { data: partnerData } = useSWR<MasterPartner[]>(
+    "/api/partners?status=all",
+    (url: string) => swrFetcher(url) as Promise<MasterPartner[]>,
+    lookupOptions,
+  );
+  const { data: unitData } = useSWR<UnitLookup[]>(
+    "/api/units",
+    (url: string) => swrFetcher(url) as Promise<UnitLookup[]>,
+    lookupOptions,
+  );
+  const items = itemData ?? NO_ITEMS;
+  const partners = partnerData ?? NO_PARTNERS;
+  const units = unitData ?? NO_UNITS;
+  // 読み込んだ後、最初の1回だけ既定の品目・単位を入れる(以前の「マウント時の1回」と同じ)
+  const defaultsAppliedRef = useRef(false);
 
   // フォーム用統合State
   const [formData, setFormData] = useState(initialPriceFormState);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingRecord, setEditingRecord] = useState<PriceRecord | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
 
   // 検索用State
   const [searchItemId, setSearchItemId] = useState("");
@@ -75,6 +104,13 @@ export function usePriceOperations({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const wfStatus = useRequestStatus(
+    editingId && isProductPriceWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_prices`
+      : null,
+    formData.status,
+  );
+
   // 💡 取引先マスタ等と同じロック機構: 編集中の単価設定が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isPriceCurrentlyLocked =
@@ -82,24 +118,6 @@ export function usePriceOperations({
     isProductPriceWfEnabled &&
     formData.status === "temporary" &&
     wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingId || !isProductPriceWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_prices`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-    void fetchWfStatus();
-  }, [editingId, isProductPriceWfEnabled, formData.status]);
 
   // フィールド更新ハンドラー
   // 💡 itemId変更時は、選択された商品の基本単位(baseUnitCode)へunitCodeを自動追従させる
@@ -136,40 +154,24 @@ export function usePriceOperations({
     });
     setEditingId(null);
     setEditingRecord(null);
-    setWfStatus(null);
     if (onClose) onClose();
   }, [items, units, isProductPriceWfEnabled, onClose]);
 
-  // マスタデータロード
+  // マスタが読めたら、最初の1回だけ既定の品目・単位を入れる(以前の loadLookups と同じ内容)
   useEffect(() => {
-    async function loadLookups() {
-      try {
-        const [itemData, custData, unitData] = await Promise.all([
-          apiFetch<MasterItem[]>("/api/products?status=active"),
-          apiFetch<MasterPartner[]>("/api/partners?status=all"),
-          apiFetch<UnitLookup[]>("/api/units"),
-        ]);
-
-        setItems(itemData);
-        setPartners(custData);
-        setUnits(unitData);
-
-        if (itemData.length > 0) {
-          const defaultItem = itemData[0];
-          setFormData((prev) => ({
-            ...prev,
-            itemId: defaultItem.id,
-            unitCode: defaultItem.baseUnitCode || prev.unitCode,
-          }));
-        } else if (unitData.length > 0) {
-          setFormData((prev) => ({ ...prev, unitCode: unitData[0].code }));
-        }
-      } catch (e) {
-        console.error("マスタ取得エラー", e);
-      }
+    if (defaultsAppliedRef.current || !itemData || !unitData) return;
+    defaultsAppliedRef.current = true;
+    if (itemData.length > 0) {
+      const defaultItem = itemData[0];
+      setFormData((prev) => ({
+        ...prev,
+        itemId: defaultItem.id,
+        unitCode: defaultItem.baseUnitCode || prev.unitCode,
+      }));
+    } else if (unitData.length > 0) {
+      setFormData((prev) => ({ ...prev, unitCode: unitData[0].code }));
     }
-    void loadLookups();
-  }, []);
+  }, [itemData, unitData]);
 
   // 検索条件を反映した一覧取得
   const searchParams = new URLSearchParams();

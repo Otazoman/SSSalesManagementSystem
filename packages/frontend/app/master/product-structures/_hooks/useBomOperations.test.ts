@@ -1,3 +1,4 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useBomOperations, getPeriodStatus, formatToInputDate } from "./useBomOperations";
@@ -56,6 +57,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function renderHookWithSwr<R>(callback: () => R) {
+  return renderHook(callback, { wrapper: SwrTestWrapper });
+}
+
 describe("getPeriodStatus", () => {
   it("開始日が未来の場合はfutureを返す", () => {
     const status = getPeriodStatus("2999-01-01", null);
@@ -94,7 +99,7 @@ describe("useBomOperations", () => {
     mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
 
     await waitFor(() => expect(result.current.structures).toHaveLength(1));
     expect(result.current.allItems).toEqual([
@@ -112,7 +117,7 @@ describe("useBomOperations", () => {
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(2));
 
     expect(result.current.displayedStructures).toHaveLength(1);
@@ -133,7 +138,7 @@ describe("useBomOperations", () => {
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(2));
 
     act(() => {
@@ -165,7 +170,7 @@ describe("useBomOperations", () => {
     ];
     mockLookupsAndStructures(fetchSpy, { structures });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(2));
 
     act(() => {
@@ -189,7 +194,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -218,7 +223,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
 
     fetchSpy.mockClear();
@@ -241,7 +246,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true }),
     );
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
@@ -291,7 +296,7 @@ describe("useBomOperations", () => {
       { surrogateId: "dept-a", id: "D001", name: "営業統括部" },
       { surrogateId: "dept-b", id: "D002", name: "人事総務部" },
     ];
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true, departments }),
     );
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
@@ -330,7 +335,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(1));
 
     await act(async () => {
@@ -347,7 +352,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(1));
 
     const calledUrls: string[] = [];
@@ -371,7 +376,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
 
     act(() => {

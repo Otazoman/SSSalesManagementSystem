@@ -1,3 +1,4 @@
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { BusinessLocationRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -53,7 +54,13 @@ export function useBusinessLocationForm({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState(initialBusinessLocationFormState);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingId && isBusinessLocationWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_business_locations`
+      : null,
+    formData.status,
+  );
   const [editingRecord, setEditingRecord] =
     useState<BusinessLocationRecord | null>(null);
 
@@ -64,24 +71,6 @@ export function useBusinessLocationForm({
     isBusinessLocationWfEnabled &&
     formData.status === "temporary" &&
     wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingId || !isBusinessLocationWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_business_locations`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-    void fetchWfStatus();
-  }, [editingId, isBusinessLocationWfEnabled, formData.status]);
 
   const handleInputChange = (
     field: keyof typeof initialBusinessLocationFormState,
@@ -94,7 +83,6 @@ export function useBusinessLocationForm({
     setFormData(initialBusinessLocationFormState);
     setEditingId(null);
     setEditingRecord(null);
-    setWfStatus(null);
     if (onClose) onClose();
   };
 

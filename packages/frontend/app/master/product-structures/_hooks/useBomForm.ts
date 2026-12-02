@@ -1,6 +1,6 @@
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect, useCallback } from "react";
 import { StructureRecord } from "../_types";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { formatToInputDate } from "./bom-date";
 import type { BomPageState } from "./useBomPageState";
@@ -43,7 +43,13 @@ export function useBomForm({ isItemStructureWfEnabled, departments, page }: UseB
   const [status, setStatus] = useState<string>(
     isItemStructureWfEnabled ? "temporary" : "active",
   );
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingId && isItemStructureWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_structures`
+      : null,
+    status,
+  );
 
   // ワークフロー有効フラグを監視して、Stateの初期値を安全に合わせる(他マスタと同じパターン)
   useEffect(() => {
@@ -61,24 +67,6 @@ export function useBomForm({ isItemStructureWfEnabled, departments, page }: UseB
     status === "temporary" &&
     wfStatus === "PENDING";
 
-  useEffect(() => {
-    if (!editingId || !isItemStructureWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_structures`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-    void fetchWfStatus();
-  }, [editingId, isItemStructureWfEnabled, status]);
-
   const handleClearForm = useCallback(() => {
     setEditingId(null);
     setEditingRecord(null);
@@ -90,7 +78,6 @@ export function useBomForm({ isItemStructureWfEnabled, departments, page }: UseB
     setValidTo("");
     setMemo("");
     setStatus(isItemStructureWfEnabled ? "temporary" : "active");
-    setWfStatus(null);
   }, [isItemStructureWfEnabled]);
 
   const handleSelectEdit = useCallback((s: StructureRecord) => {

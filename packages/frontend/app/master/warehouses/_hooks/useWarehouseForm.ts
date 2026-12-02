@@ -1,3 +1,4 @@
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { WarehouseRecord, AttachmentRecord, WeekdayKey } from "../_types";
 import { useAttachmentUpload } from "../../../_shared/hooks/use-attachment-upload";
@@ -71,7 +72,13 @@ export function useWarehouseForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [extUrlInput, setExtUrlInput] = useState("");
   const [extNameInput, setExtNameInput] = useState("");
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingId && isWarehouseWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_warehouses`
+      : null,
+    formData.status,
+  );
   const { uploading, uploadFile } = useAttachmentUpload({
     uploadUrl: "/api/warehouses/upload",
     onError,
@@ -84,24 +91,6 @@ export function useWarehouseForm({
     isWarehouseWfEnabled &&
     formData.status === "temporary" &&
     wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingId || !isWarehouseWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_warehouses`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-    void fetchWfStatus();
-  }, [editingId, isWarehouseWfEnabled, formData.status]);
 
   // フィールド更新汎用ハンドラー（取引先形式）
   const handleInputChange = (
@@ -116,7 +105,6 @@ export function useWarehouseForm({
     setFormData(initialWarehouseFormState);
     setEditingId(null);
     setEditingRecord(null);
-    setWfStatus(null);
     setExtUrlInput("");
     setExtNameInput("");
     if (onClose) onClose();

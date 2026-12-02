@@ -1,4 +1,5 @@
 // TSK-019: useAnnouncements のテスト(お知らせ一覧の取得、編集開始、登録/更新、削除の確認と結果メッセージを確かめる)
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useAnnouncements, Announcement } from "./useAnnouncements";
@@ -56,17 +57,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function renderHookWithSwr<R>(callback: () => R) {
+  return renderHook(callback, { wrapper: SwrTestWrapper });
+}
+
 describe("useAnnouncements", () => {
   it("enabledがfalseの間は一覧を取得しない", () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useAnnouncements(false));
+    const { result } = renderHookWithSwr(() => useAnnouncements(false));
     expect(calls).toHaveLength(0);
     expect(result.current.loading).toBe(true);
   });
 
   it("enabledになると一覧を取得して表示用のitemsに入れる", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useAnnouncements(true));
+    const { result } = renderHookWithSwr(() => useAnnouncements(true));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(calls[0]).toMatchObject({ url: "/api/announcements", method: "GET" });
@@ -78,7 +83,7 @@ describe("useAnnouncements", () => {
       "fetch",
       vi.fn(async () => jsonResponse({ message: "取得不可" }, 500)),
     );
-    const { result } = renderHook(() => useAnnouncements(true));
+    const { result } = renderHookWithSwr(() => useAnnouncements(true));
 
     await waitFor(() => expect(result.current.error).toBe("取得不可"));
     expect(result.current.loading).toBe(false);
@@ -86,7 +91,7 @@ describe("useAnnouncements", () => {
 
   it("startEditで対象の内容をフォームに読み込み、終了日なしは空文字にする", async () => {
     stubFetch([{ ...announcement, endDate: null }]);
-    const { result } = renderHook(() => useAnnouncements(true));
+    const { result } = renderHookWithSwr(() => useAnnouncements(true));
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.startEdit({ ...announcement, endDate: null }));
@@ -101,7 +106,7 @@ describe("useAnnouncements", () => {
 
   it("新規登録は register へPOSTし、終了日が空ならnullで送って完了メッセージを出す", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useAnnouncements(true));
+    const { result } = renderHookWithSwr(() => useAnnouncements(true));
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.changeForm("title", "新着"));
@@ -119,7 +124,7 @@ describe("useAnnouncements", () => {
 
   it("編集中の保存はPUTで更新し、更新メッセージを出して編集を終了する", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useAnnouncements(true));
+    const { result } = renderHookWithSwr(() => useAnnouncements(true));
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.startEdit(announcement));
@@ -141,7 +146,7 @@ describe("useAnnouncements", () => {
         init?.method === "POST" ? jsonResponse({ message: "タイトル必須" }, 400) : jsonResponse([]),
       ),
     );
-    const { result } = renderHook(() => useAnnouncements(true));
+    const { result } = renderHookWithSwr(() => useAnnouncements(true));
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -155,7 +160,7 @@ describe("useAnnouncements", () => {
   it("確認でキャンセルした場合は削除しない", async () => {
     mockConfirm.mockResolvedValue(false);
     const calls = stubFetch();
-    const { result } = renderHook(() => useAnnouncements(true));
+    const { result } = renderHookWithSwr(() => useAnnouncements(true));
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -167,7 +172,7 @@ describe("useAnnouncements", () => {
 
   it("削除を確認すると DELETE を送り、編集中の対象なら編集を終了する", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useAnnouncements(true));
+    const { result } = renderHookWithSwr(() => useAnnouncements(true));
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.startEdit(announcement));
 

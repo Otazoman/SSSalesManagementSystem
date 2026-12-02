@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
@@ -10,6 +11,8 @@ import { UserForm } from "./_components/UserForm";
 import { CsvImportPanel } from "./_components/CsvImportPanel";
 import { UserTable } from "./_components/UserTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
@@ -19,6 +22,9 @@ import { MessageBanner } from "../../_shared/ui/MessageBanner";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useConfirm } from "../../_shared/hooks/use-confirm";
+
+const NO_DEPARTMENTS: DepartmentRecord[] = [];
+const NO_ROLES: RoleRecord[] = [];
 
 export default function AdminUsersPage() {
   const confirm = useConfirm();
@@ -32,8 +38,27 @@ export default function AdminUsersPage() {
 
   const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
-  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [roles, setRoles] = useState<RoleRecord[]>([]);
+  // 部署・ロールの選択肢マスタ(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
+  const lookupsEnabled = hasMenu && hasRead;
+  const todayStr = new Date().toLocaleDateString("sv-SE") + "T00:00:00.000Z";
+  const { data: departmentData } = useSWR<DepartmentRecord[]>(
+    lookupsEnabled ? `/api/departments?status=active&targetDate=${todayStr}` : null,
+    (key: string) => swrFetcher(key) as Promise<DepartmentRecord[]>,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => console.error("マスタ取得エラー", err),
+    },
+  );
+  const { data: roleData } = useSWR<RoleRecord[]>(
+    lookupsEnabled ? "/api/roles" : null,
+    (key: string) => swrFetcher(key) as Promise<RoleRecord[]>,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => console.error("マスタ取得エラー", err),
+    },
+  );
+  const departments = departmentData ?? NO_DEPARTMENTS;
+  const roles = roleData ?? NO_ROLES;
 
   const [filterStatus, setFilterStatus] = useState<
     "active" | "inactive" | "all"
@@ -69,28 +94,6 @@ export default function AdminUsersPage() {
     setSearchDeptId("");
     setSearchRoleId("");
   };
-
-  // 部署・ロールの選択肢マスタを取得
-  useEffect(() => {
-    if (!hasMenu || !hasRead) return;
-    async function loadLookups() {
-      try {
-        const todayStr =
-          new Date().toLocaleDateString("sv-SE") + "T00:00:00.000Z";
-        const [deptData, roleData] = await Promise.all([
-          apiFetch<DepartmentRecord[]>(
-            `/api/departments?status=active&targetDate=${todayStr}`,
-          ),
-          apiFetch<RoleRecord[]>("/api/roles"),
-        ]);
-        setDepartments(deptData);
-        setRoles(roleData);
-      } catch (err) {
-        console.error("マスタ取得エラー", err);
-      }
-    }
-    void loadLookups();
-  }, [hasMenu, hasRead]);
 
   const queryParams = new URLSearchParams({
     status: filterStatus,

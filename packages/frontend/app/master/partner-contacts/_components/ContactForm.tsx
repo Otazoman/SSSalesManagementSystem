@@ -1,3 +1,4 @@
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { ContactRecord, PartnerLookup, UserLookup } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -72,7 +73,13 @@ export function ContactForm({
   const [ctStatus, setCtStatus] = useState(
     isPartnerContactWfEnabled ? "temporary" : "active",
   );
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingId && isPartnerContactWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_contacts`
+      : null,
+    ctStatus,
+  );
 
   // 💡 取引先マスタと同じロック機構: 編集中の担当者が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
@@ -81,26 +88,6 @@ export function ContactForm({
     isPartnerContactWfEnabled &&
     ctStatus === "temporary" &&
     wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingId || !isPartnerContactWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_contacts`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-
-    void fetchWfStatus();
-  }, [editingId, isPartnerContactWfEnabled, ctStatus]);
 
   // 編集モード移行時の値セット
   useEffect(() => {

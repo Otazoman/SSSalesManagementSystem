@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { useDeepLinkId } from "../../_shared/hooks/use-deep-link-id";
 import { PageHeader } from "../../_shared/ui/PageHeader";
@@ -15,6 +15,7 @@ import { ItemReorderSettingForm } from "./_components/ItemReorderSettingForm";
 import { ItemReorderSettingCsvImport } from "./_components/ItemReorderSettingCsvImport";
 import { ItemReorderSettingTable } from "./_components/ItemReorderSettingTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { useMasterList } from "../_shared/use-master-list";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -31,8 +32,15 @@ export default function ItemReorderSettingsPage() {
   const applicantDepartmentSurrogateId = selectedDepartmentId ?? departments[0]?.surrogateId ?? null;
 
   const [showForm, setShowForm] = useState(false);
-  const [items, setItems] = useState<ItemLookup[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseLookup[]>([]);
+  // マスタ選択肢(品目・倉庫)は互いに独立して読む(MASTER: 5分キャッシュ)
+  const items = useMasterList<ItemLookup>(
+    !loading && canRead ? "/api/products" : null,
+    "品目マスタの取得に失敗しました",
+  );
+  const warehouses = useMasterList<WarehouseLookup>(
+    !loading && canRead ? "/api/warehouses" : null,
+    "倉庫マスタの取得に失敗しました",
+  );
   const [editingData, setEditingData] =
     useState<ItemReorderSettingRecord | null>(null);
   const [message, setMessage] = useState("");
@@ -53,17 +61,6 @@ export default function ItemReorderSettingsPage() {
     enabled: canRead && !loading,
     cachePreset: "master",
   });
-
-  useEffect(() => {
-    if (loading || !canRead) return;
-    // マスタ選択肢の取得(品目/倉庫)は互いに独立させ、一方の失敗が他方に影響しないようにする
-    apiFetch<ItemLookup[]>("/api/products")
-      .then(setItems)
-      .catch((err) => console.error("品目マスタの取得に失敗しました", err));
-    apiFetch<WarehouseLookup[]>("/api/warehouses")
-      .then(setWarehouses)
-      .catch((err) => console.error("倉庫マスタの取得に失敗しました", err));
-  }, [loading, canRead]);
 
   const onSelectRow = (s: ItemReorderSettingRecord) => {
     setEditingData(s);

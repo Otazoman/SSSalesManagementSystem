@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { ContactRecord, PartnerLookup, UserLookup } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useMasterList } from "../../_shared/use-master-list";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
@@ -38,8 +39,16 @@ export function useContactManagement({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  const [partners, setPartners] = useState<PartnerLookup[]>([]);
-  const [users, setUsers] = useState<UserLookup[]>([]);
+  // プルダウン用マスタ(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
+  const lookupsEnabled = !loading && canRead;
+  const partners = useMasterList<PartnerLookup>(
+    lookupsEnabled ? "/api/partners?status=all" : null,
+    "マスタ参照取得失敗",
+  );
+  const users = useMasterList<UserLookup>(
+    lookupsEnabled ? "/api/users" : null,
+    "マスタ参照取得失敗",
+  );
 
   // 🔎 検索用State（partnerId に統一）
   const [searchPartnerId, setSearchPartnerId] = useState("");
@@ -58,25 +67,6 @@ export function useContactManagement({
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
-  // プルダウン用マスタ取得
-  useEffect(() => {
-    if (loading || !canRead) return;
-
-    async function loadLookups() {
-      try {
-        const [custData, userData] = await Promise.all([
-          apiFetch<PartnerLookup[]>("/api/partners?status=all"),
-          apiFetch<UserLookup[]>("/api/users"),
-        ]);
-        setPartners(custData);
-        setUsers(userData);
-      } catch (err) {
-        console.error("マスタ参照取得失敗", err);
-      }
-    }
-    void loadLookups();
-  }, [loading, canRead]);
 
   // 一覧同期
   const searchParams = new URLSearchParams();

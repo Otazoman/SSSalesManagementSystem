@@ -1,3 +1,4 @@
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { AccountRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -45,7 +46,13 @@ export function useAccounts({
   const [editingAccount, setEditingAccount] = useState<AccountRecord | null>(
     null,
   );
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingAccount && isAccountWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingAccount.code}?targetType=master_accounts`
+      : null,
+    "",
+  );
 
   const [searchCode, setSearchCode] = useState("");
   const [searchName, setSearchName] = useState("");
@@ -70,24 +77,6 @@ export function useAccounts({
     isAccountWfEnabled &&
     editingAccount.status === "temporary" &&
     wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingAccount || !isAccountWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingAccount.code}?targetType=master_accounts`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-    void fetchWfStatus();
-  }, [editingAccount, isAccountWfEnabled]);
 
   const searchParams = new URLSearchParams({
     code: searchCode.trim(),

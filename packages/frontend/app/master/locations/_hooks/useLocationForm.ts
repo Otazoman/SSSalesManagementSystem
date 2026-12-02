@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { LocationRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useRequestStatus } from "../../_shared/use-request-status";
 import type { ApplicantDepartmentOption } from "../../../types";
 
 interface UseLocationFormProps {
@@ -40,7 +41,13 @@ export function useLocationForm({
   const [locStatus, setLocStatus] = useState(
     isLocationWfEnabled ? "temporary" : "active",
   );
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のロケーションの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingId && isLocationWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_locations`
+      : null,
+    locStatus,
+  );
 
   // 💡 取引先マスタと同じロック機構: 編集中のロケーションが承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
@@ -50,33 +57,12 @@ export function useLocationForm({
     locStatus === "temporary" &&
     wfStatus === "PENDING";
 
-  useEffect(() => {
-    if (!editingId || !isLocationWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_locations`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-
-    void fetchWfStatus();
-  }, [editingId, isLocationWfEnabled, locStatus]);
-
   const resetForm = () => {
     setLocId("");
     setLocWarehouseId("");
     setLocName("");
     setLocMemo("");
     setLocStatus(isLocationWfEnabled ? "temporary" : "active");
-    setWfStatus(null);
   };
 
   const selectLocationForEdit = (l: LocationRecord) => {

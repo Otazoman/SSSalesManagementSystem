@@ -1,6 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
+import useSWR from "swr";
 import { AuditLogRecord, ResourceOption } from "../_types/index";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
@@ -16,7 +18,22 @@ interface AuditLogSearchBody {
 export function useAuditLogs() {
   const { paginationEnabled } = usePaginationSetting();
 
-  const [resourceOptions, setResourceOptions] = useState<ResourceOption[]>([]);
+  // 画面の選択肢(MASTER: 5分キャッシュ)
+  const { data: resourceData } = useSWR<ResourceOption[]>(
+    "/api/audit-logs/resources",
+    (key: string) => swrFetcher(key) as Promise<ResourceOption[]>,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => console.error("マスタ選択肢の取得に失敗:", err),
+    },
+  );
+  const resourceOptions = useMemo<ResourceOption[]>(
+    () =>
+      resourceData
+        ? [{ key: "", label: "すべてのアプリケーション画面" }, ...resourceData]
+        : [],
+    [resourceData],
+  );
 
   // 検索条件 State
   const [startDate, setStartDate] = useState("");
@@ -26,20 +43,6 @@ export function useAuditLogs() {
   const [resourceKey, setResourceKey] = useState("");
 
   // アプリケーション画面マスタの取得
-  useEffect(() => {
-    const fetchOptions = async () => {
-      try {
-        const data = await apiFetch<ResourceOption[]>("/api/audit-logs/resources");
-        setResourceOptions([
-          { key: "", label: "すべてのアプリケーション画面" },
-          ...data,
-        ]);
-      } catch (err) {
-        console.error("マスタ選択肢の取得に失敗:", err);
-      }
-    };
-    void fetchOptions();
-  }, []);
 
   const {
     items: logs,

@@ -12,6 +12,7 @@ import { SearchPanel } from "./_components/SearchPanel";
 import { LocationForm } from "./_components/LocationForm";
 import { LocationTable } from "./_components/LocationTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { useMasterList } from "../_shared/use-master-list";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
@@ -37,7 +38,11 @@ export default function AdminLocationsPage() {
 
   const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
-  const [warehouses, setWarehouses] = useState<WarehouseSimple[]>([]);
+  // 倉庫一覧(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
+  const warehouses = useMasterList<WarehouseSimple>(
+    !loading && canRead ? "/api/warehouses" : null,
+    "倉庫一覧の取得に失敗しました",
+  );
 
   // フォーム開閉表示制御State
   const [showForm, setShowForm] = useState(false);
@@ -76,21 +81,6 @@ export default function AdminLocationsPage() {
     onSuccess: (msg) => setMessage(msg),
     onError: (msg) => setError(msg),
   });
-
-  // 倉庫一覧を取得
-  useEffect(() => {
-    if (loading || !canRead) return;
-
-    async function fetchWarehouses() {
-      try {
-        const data = await apiFetch<WarehouseSimple[]>("/api/warehouses");
-        setWarehouses(data);
-      } catch (err) {
-        console.error("倉庫一覧の取得に失敗しました", err);
-      }
-    }
-    void fetchWarehouses();
-  }, [loading, canRead]);
 
   // 🔄 リアルタイムデータ同期
   const searchParams = new URLSearchParams({

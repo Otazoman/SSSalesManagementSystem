@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ProjectRecord } from "../_types";
+import { useRequestStatus } from "../../_shared/use-request-status";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
@@ -49,18 +50,13 @@ export function useProjects({
 
   // BUG-097: 編集中のプロジェクトの最新の申請の状態。承認待ち(PENDING)の間は編集できない(単位マスタと同じロック)。
   // 取得した状態はプロジェクトのコードと一緒に持ち、編集中のプロジェクトのものだけを使う
-  const [fetchedWfStatus, setFetchedWfStatus] = useState<{ id: string; status: string } | null>(null);
   const editingId = editingProject?.id ?? null;
-  useEffect(() => {
-    if (!editingId || !isProjectWfEnabled) return;
-    void apiFetch<{ status: string }>(
-      `/api/workflow-tasks/request-status/${encodeURIComponent(editingId)}?targetType=master_projects`,
-    )
-      .then((data) => setFetchedWfStatus({ id: editingId, status: data.status }))
-      .catch((err) => console.error("最新の申請状態の取得に失敗しました", err));
-  }, [editingId, isProjectWfEnabled]);
-  const wfStatus =
-    isProjectWfEnabled && editingProject && fetchedWfStatus?.id === editingProject.id ? fetchedWfStatus.status : null;
+  const wfStatus = useRequestStatus(
+    editingId && isProjectWfEnabled
+      ? `/api/workflow-tasks/request-status/${encodeURIComponent(editingId)}?targetType=master_projects`
+      : null,
+    "",
+  );
   const isProjectCurrentlyLocked =
     !!editingProject && isProjectWfEnabled && editingProject.status === "temporary" && wfStatus === "PENDING";
 

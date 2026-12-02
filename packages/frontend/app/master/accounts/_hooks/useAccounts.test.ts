@@ -118,7 +118,15 @@ describe("useAccounts", () => {
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => useAccounts({ ...defaultProps(), canCreate: false }));
+    // 初期読み込み(会社設定 → 一覧)が終わるまで待つ。終わる前に mockClear すると、
+    // 後から届く一覧の読み込みを登録処理の fetch と取り違えるため
+    await waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([url]) => String(url).startsWith("/api/accounts?"))).toBe(
+        true,
+      ),
+    );
     await waitFor(() => expect(result.current.accounts).toEqual([]));
+    await act(async () => {});
 
     fetchSpy.mockClear();
     await act(async () => {
