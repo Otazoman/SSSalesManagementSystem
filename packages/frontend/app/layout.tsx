@@ -92,7 +92,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="bg-slate-50 h-dvh w-screen flex flex-col text-slate-900 overflow-hidden">
-        <SwrProvider>
+        {/* SWR のキャッシュは利用者ごとに分ける(利用者が変わったら空から読み直す。認証画面は "auth") */}
+        <SwrProvider scope={isAuthPage ? "auth" : (user?.id ?? "unknown")}>
         <PermissionProvider value={{ user, flatScreens, loading }}>
           <ConfirmProvider>
           <ThemeProvider enabled={!isAuthPage && !!user}>

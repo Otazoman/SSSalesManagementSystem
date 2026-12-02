@@ -24,7 +24,7 @@ export function useContactManagement({
   departments = [],
 }: UseContactManagementProps) {
   const confirm = useConfirm();
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
   // 空配列のことがある。useState初期値だけでは反映されないため、ロード完了後にuseEffectで
@@ -99,7 +99,11 @@ export function useContactManagement({
     setSort,
   } = usePaginatedList<ContactRecord>(
     `/api/partner-contacts?${searchParams.toString()}`,
-    { paginationEnabled, enabled: canRead && !loading },
+    {
+      paginationEnabled,
+      enabled: canRead && !loading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
   // 📥 CSVダウンロード

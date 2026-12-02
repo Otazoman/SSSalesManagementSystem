@@ -6,7 +6,7 @@ import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-sett
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 
 export function useRoles(canRead: boolean, loadingPermission: boolean) {
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -39,7 +39,8 @@ export function useRoles(canRead: boolean, loadingPermission: boolean) {
     setSort,
   } = usePaginatedList<RoleRecord>("/api/roles", {
     paginationEnabled,
-    enabled: canRead && !loadingPermission,
+    enabled: canRead && !loadingPermission && !paginationSettingLoading,
+    cachePreset: "master",
   });
 
   const createRole = async (id: string, name: string, description: string) => {

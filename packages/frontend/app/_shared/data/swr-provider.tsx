@@ -21,7 +21,15 @@ export const SWR_BASE_CONFIG: SWRConfiguration = {
   shouldRetryOnError: false,
 };
 
-/** app/layout.tsx で全体を包む。 */
-export function SwrProvider({ children }: { children: ReactNode }) {
-  return <SWRConfig value={SWR_BASE_CONFIG}>{children}</SWRConfig>;
+/**
+ * app/layout.tsx で全体を包む。
+ * キャッシュは利用者ごと(scope ごと)に分ける。scope が変わると SWRConfig を作り直し、空のキャッシュで描画する
+ * (前の利用者の一覧を見せない)。scope には、ログイン中の利用者の id・未確定の "unknown"・認証画面の "auth" を渡す。
+ */
+export function SwrProvider({ scope, children }: { scope: string; children: ReactNode }) {
+  return (
+    <SWRConfig key={scope} value={{ ...SWR_BASE_CONFIG, provider: () => new Map() }}>
+      {children}
+    </SWRConfig>
+  );
 }

@@ -41,7 +41,7 @@ export function usePriceOperations({
   onClose,
 }: UsePriceOperationsProps) {
   const confirm = useConfirm();
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、useState初期値だけでは
   // 反映されない場合がある。ロード完了後にuseEffectで未選択(null)の場合のみ先頭部門を
@@ -193,7 +193,11 @@ export function usePriceOperations({
     setSort,
   } = usePaginatedList<PriceRecord>(
     `/api/product-prices?${searchParams.toString()}`,
-    { paginationEnabled },
+    {
+      paginationEnabled,
+      enabled: !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
   const handleEditSelect = useCallback((p: PriceRecord) => {

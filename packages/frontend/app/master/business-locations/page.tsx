@@ -38,7 +38,7 @@ export default function AdminBusinessLocationsPage() {
     loading: permsLoading,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isBusinessLocationWfEnabled ? "temporary" : "active",
@@ -103,7 +103,11 @@ export default function AdminBusinessLocationsPage() {
     setSort,
   } = usePaginatedList<BusinessLocationRecord>(
     `/api/business-locations?${searchParams.toString()}`,
-    { paginationEnabled, enabled: canRead && !permsLoading },
+    {
+      paginationEnabled,
+      enabled: canRead && !permsLoading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
   // 📥 CSVダウンロード

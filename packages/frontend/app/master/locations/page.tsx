@@ -35,7 +35,7 @@ export default function AdminLocationsPage() {
     loading,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [warehouses, setWarehouses] = useState<WarehouseSimple[]>([]);
 
@@ -115,7 +115,11 @@ export default function AdminLocationsPage() {
     setSort,
   } = usePaginatedList<LocationRecord>(
     `/api/locations?${searchParams.toString()}`,
-    { paginationEnabled, enabled: canRead && !loading },
+    {
+      paginationEnabled,
+      enabled: canRead && !loading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
   // 📥 CSVダウンロード

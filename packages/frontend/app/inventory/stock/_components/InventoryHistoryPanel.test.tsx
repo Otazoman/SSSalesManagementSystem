@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { InventoryHistoryPanel } from "./InventoryHistoryPanel";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: InventoryHistoryPanel のテスト(入庫/出庫の切替と固定表示・行の明細展開・倉庫間移動の表示・差戻しの修正再申請の引数・承認機能有効時のCSVインポート無効化)
 // 権限・ページ設定・CSV・進捗確認の部品は差し替え、一覧と明細の取得(useInventoryHistory)は実物を使う

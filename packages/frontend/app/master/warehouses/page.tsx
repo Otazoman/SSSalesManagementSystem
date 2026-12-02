@@ -36,7 +36,7 @@ export default function AdminWarehousesPage() {
     loading: permsLoading,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isWarehouseWfEnabled ? "temporary" : "active",
@@ -107,7 +107,11 @@ export default function AdminWarehousesPage() {
     setSort,
   } = usePaginatedList<WarehouseRecord>(
     `/api/warehouses?${searchParams.toString()}`,
-    { paginationEnabled, enabled: canRead && !permsLoading },
+    {
+      paginationEnabled,
+      enabled: canRead && !permsLoading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
   // 📥 CSVダウンロード

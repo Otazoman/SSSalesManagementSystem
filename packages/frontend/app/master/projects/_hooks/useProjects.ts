@@ -32,7 +32,7 @@ export function useProjects({
   departments = [],
 }: UseProjectsProps) {
   const confirm = useConfirm();
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [editingProject, setEditingProject] = useState<ProjectRecord | null>(null);
   const [searchId, setSearchId] = useState("");
@@ -85,7 +85,8 @@ export function useProjects({
     setSort,
   } = usePaginatedList<ProjectRecord>(`/api/projects?${searchParams.toString()}`, {
     paginationEnabled,
-    enabled: canRead && !loading,
+    enabled: canRead && !loading && !paginationSettingLoading,
+    cachePreset: "master",
   });
 
   const handleClearSearch = () => {

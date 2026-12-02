@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { useAuditHistory } from "./useAuditHistory";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const renderHook = <P, R>(callback: (props: P) => R, options?: RenderHookOptions<P>) =>
+  rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: useAuditHistory のテスト(絞り込み条件のクエリ化・有効化前は一覧を取らない・マスタ取得失敗でも一覧は続行・条件クリア)
 function json(body: unknown, status = 200) {

@@ -126,10 +126,10 @@ await apiFetch("/api/units/register", {
 - データの種類で preset を選びます(`_shared/data/swr-presets.ts`)。
   - `MASTER_SWR_OPTIONS`: マスタ(単位・取引先など)。一度読んだ key は5分間、開き直しても読みません。
   - `DOCUMENT_SWR_OPTIONS`: 伝票(見積・受注など)。2秒以内の重複だけ防ぎます。
-- 保存・削除・承認・無効化の後は、変えた画面の key を `mutate()` で読み直します(5分のキャッシュを残さない)。単位マスタの例は `app/master/units/_hooks/useUnitList.ts` の `refetch` を参照してください。
+- 保存・削除・承認・無効化の後は、変えた画面の key を `mutate()` で読み直します(5分のキャッシュを残さない)。一覧の例は `app/_shared/hooks/use-paginated-list.ts` の `refetch` を参照してください。
 - 読み込みの決まり(preset の選び方・注意点)は `swr-presets.ts` の先頭にまとめています。
 - テストは `SwrTestWrapper`(`_shared/data/swr-test-wrapper.tsx`)で包みます。キャッシュはテストごとに空になり、重複の防止は 0 になります。
-- 現在 SWR を使っているのは単位マスタの一覧(`app/master/units/_hooks/useUnitList.ts`)だけです。他の画面は従来の `usePaginatedList` / `apiFetch` のままです。
+- 一覧は `usePaginatedList`(`_shared/hooks/use-paginated-list.ts`)が SWR で読みます。マスタの一覧は `cachePreset: "master"` を渡します(単位・商品・取引先など)。指定しない時は伝票と同じ `DOCUMENT` の preset です。`apiFetch` を直接使う画面は従来のままです。
 
 ## 6. ログイン・メニュー・画面権限
 

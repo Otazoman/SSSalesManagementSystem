@@ -30,7 +30,7 @@ export default function AdminUsersPage() {
     canDelete: hasDelete,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [roles, setRoles] = useState<RoleRecord[]>([]);
@@ -118,7 +118,8 @@ export default function AdminUsersPage() {
     setSort,
   } = usePaginatedList<UserRecord>(`/api/users?${queryParams.toString()}`, {
     paginationEnabled,
-    enabled: hasMenu && hasRead,
+    enabled: hasMenu && hasRead && !paginationSettingLoading,
+    cachePreset: "master",
   });
 
   const { download: downloadCsv } = useCsvDownload({

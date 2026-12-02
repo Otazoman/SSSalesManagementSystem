@@ -49,6 +49,7 @@ export default function TaxCategoriesPage() {
   } = usePaginatedList<TaxCategoryRecord>("/api/tax-categories", {
     paginationEnabled: false,
     enabled: canRead && !loading,
+    cachePreset: "master",
   });
 
   // BUG-039: 他のマスタと同じく、CSVダウンロード・CSVインポート・テンプレートを用意する

@@ -42,7 +42,7 @@ export default function PartnersPage() {
     departments,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isPartnerWfEnabled ? "temporary" : "active",
@@ -96,7 +96,11 @@ export default function PartnersPage() {
     setSort,
   } = usePaginatedList<PartnerRecord>(
     `/api/partners?${searchParams2.toString()}`,
-    { paginationEnabled, enabled: canRead && !loading },
+    {
+      paginationEnabled,
+      enabled: canRead && !loading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
   const handleClearSearch = () => {

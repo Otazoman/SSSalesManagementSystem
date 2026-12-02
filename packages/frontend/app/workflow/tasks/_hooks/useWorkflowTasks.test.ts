@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { useWorkflowTasks } from "./useWorkflowTasks";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const renderHook = <P, R>(callback: (props: P) => R, options?: RenderHookOptions<P>) =>
+  rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../../_shared/app/use-page-permission", () => ({

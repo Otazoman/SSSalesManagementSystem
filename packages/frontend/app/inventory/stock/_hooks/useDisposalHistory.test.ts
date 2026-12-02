@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { useDisposalHistory } from "./useDisposalHistory";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const renderHook = <P, R>(callback: (props: P) => R, options?: RenderHookOptions<P>) =>
+  rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: useDisposalHistory のテスト(有効化前は一覧を取らない・品目/倉庫の条件をクエリへ載せる・条件クリア・廃棄一覧の取り込み)
 function json(body: unknown, status = 200) {

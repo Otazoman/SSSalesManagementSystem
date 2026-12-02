@@ -6,7 +6,7 @@ import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
-import { useUnitList } from "./useUnitList";
+import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 
 interface UseUnitApiProps {
   canRead: boolean;
@@ -69,10 +69,10 @@ export function useUnitApi({
     sortDirection,
     sortKeys,
     setSort,
-  } = useUnitList({
-    status: filterStatus,
+  } = usePaginatedList<UnitRecord>(`/api/units?${new URLSearchParams({ status: filterStatus }).toString()}`, {
     paginationEnabled,
     enabled: canRead && !permsLoading && !paginationSettingLoading,
+    cachePreset: "master",
   });
 
   const [code, setCode] = useState("");

@@ -51,6 +51,7 @@ export default function ItemReorderSettingsPage() {
   } = usePaginatedList<ItemReorderSettingRecord>("/api/item-reorder-settings", {
     paginationEnabled: false,
     enabled: canRead && !loading,
+    cachePreset: "master",
   });
 
   useEffect(() => {

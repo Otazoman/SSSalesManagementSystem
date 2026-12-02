@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { useReceiptInstructionHistory } from "./useReceiptInstructionHistory";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const renderHook = <P, R>(callback: (props: P) => R, options?: RenderHookOptions<P>) =>
+  rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: useReceiptInstructionHistory のテスト(有効化前は一覧を取らない・状態/作成者の条件をクエリとCSVURLへ載せる・条件クリア・作成者候補の取得)
 function json(body: unknown, status = 200) {

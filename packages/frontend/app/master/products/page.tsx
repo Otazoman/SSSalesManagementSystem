@@ -47,7 +47,7 @@ export default function AdminProductsPage() {
     loading,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [accounts, setAccounts] = useState<AccountLookup[]>([]);
   const [units, setUnits] = useState<UnitLookup[]>([]);
@@ -129,7 +129,8 @@ export default function AdminProductsPage() {
     setSort,
   } = usePaginatedList<ItemRecord>(`/api/products?${searchParams.toString()}`, {
     paginationEnabled,
-    enabled: canRead && !loading,
+    enabled: canRead && !loading && !paginationSettingLoading,
+    cachePreset: "master",
   });
 
   const { download: downloadCsv } = useCsvDownload({
