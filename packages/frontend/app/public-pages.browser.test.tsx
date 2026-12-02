@@ -13,15 +13,15 @@ import SetupInitAdminPage from "./setup-init-admin/page";
 import ForgotPasswordPage from "./forgot-password/page";
 import ForcePasswordChangePage from "./force-password-change/page";
 import PasswordResetPage from "./password-reset/page";
-import QuoteDownloadPage from "./quote-download/page";
-import OrderDownloadPage from "./order-download/page";
-import PurchaseOrderDownloadPage from "./purchase-order-download/page";
-import AcceptanceInspectionDownloadPage from "./acceptance-inspection-download/page";
-import SalesInvoiceDownloadPage from "./sales-invoice-download/page";
-import BillingDownloadPage from "./billing-download/page";
-import ShipmentInstructionDownloadPage from "./shipment-instruction-download/page";
-import ReceiptInstructionDownloadPage from "./receipt-instruction-download/page";
-import DeliveryNoteDownloadPage from "./delivery-note-download/page";
+import QuoteDownloadPage from "./(public-download)/quote-download/page";
+import OrderDownloadPage from "./(public-download)/order-download/page";
+import PurchaseOrderDownloadPage from "./(public-download)/purchase-order-download/page";
+import AcceptanceInspectionDownloadPage from "./(public-download)/acceptance-inspection-download/page";
+import SalesInvoiceDownloadPage from "./(public-download)/sales-invoice-download/page";
+import BillingDownloadPage from "./(public-download)/billing-download/page";
+import ShipmentInstructionDownloadPage from "./(public-download)/shipment-instruction-download/page";
+import ReceiptInstructionDownloadPage from "./(public-download)/receipt-instruction-download/page";
+import DeliveryNoteDownloadPage from "./(public-download)/delivery-note-download/page";
 
 // 実ブラウザ: ログイン前に開く公開ページ(認証系5+ダウンロード系9)を、スマホ・タブレット・PCで実際に描画し、
 // 横にはみ出さない・カードの上端が切れない・入力欄は16px以上(スマホ)・送信ボタンは44px以上(スマホ)を確認する
