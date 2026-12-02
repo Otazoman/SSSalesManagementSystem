@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { apiFetchShared } from "./use-api-fetch";
+import { apiFetchShared } from "../hooks/use-api-fetch";
 import { describePasswordPolicy, toPasswordPolicy } from "../password-policy";
 
 /**

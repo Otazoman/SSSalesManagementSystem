@@ -10,7 +10,7 @@ const hook = vi.hoisted(() => ({ value: {} as Record<string, unknown>, canBillin
 vi.mock("../_hooks/useOrderForm", () => ({
   useOrderForm: () => hook.value,
 }));
-vi.mock("../../../hooks/use-page-permission", () => ({
+vi.mock("../../../_shared/app/use-page-permission", () => ({
   useHasPermission: () => hook.canBilling,
 }));
 vi.mock("../../../_shared/ui/DocumentCompletionControl", () => ({ DocumentCompletionControl: () => null }));

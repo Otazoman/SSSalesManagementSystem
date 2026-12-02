@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { UserRecord, DepartmentRecord, RoleRecord } from "./_types";
 import { SearchPanel } from "./_components/SearchPanel";
 import { UserForm } from "./_components/UserForm";

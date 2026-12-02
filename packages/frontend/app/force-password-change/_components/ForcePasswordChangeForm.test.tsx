@@ -8,7 +8,7 @@ vi.mock("../_hooks/useForcePasswordChange", () => ({
 }));
 
 const mockPasswordPolicy = vi.fn();
-vi.mock("../../_shared/hooks/use-password-policy-description", () => ({
+vi.mock("../../_shared/app/use-password-policy-description", () => ({
   usePasswordPolicyDescription: () => mockPasswordPolicy(),
 }));
 

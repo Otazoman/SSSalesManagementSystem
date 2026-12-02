@@ -10,7 +10,7 @@ import {
   TaxCategoryLookup,
 } from "../_types";
 import { roundTaxAmount } from "../../../_shared/tax-amounts";
-import { useTaxRoundingMode } from "../../../_shared/hooks/use-tax-rounding-mode";
+import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
 import { todayJst, addMonthsToDate } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 

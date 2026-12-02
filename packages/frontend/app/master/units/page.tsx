@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useUnitApi } from "./_hooks/useUnitApi";
 import { UnitForm } from "./_components/UnitForm";
 import { UnitCsvImport } from "./_components/UnitCsvImport";

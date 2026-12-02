@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { PROGRESS_STAGE_KEYS, ProgressRow, ProgressStageKey, ProgressStageStatus } from "./_types";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../hooks/use-page-permission", () => ({
+vi.mock("../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 

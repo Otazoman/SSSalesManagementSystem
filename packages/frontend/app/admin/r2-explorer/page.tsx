@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";

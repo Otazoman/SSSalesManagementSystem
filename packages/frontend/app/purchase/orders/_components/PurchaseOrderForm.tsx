@@ -27,7 +27,7 @@ import {
 } from "../_types";
 import { selectablePartners } from "../../../_shared/partner-options";
 import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
-import { useHasPermission } from "../../../hooks/use-page-permission";
+import { useHasPermission } from "../../../_shared/app/use-page-permission";
 
 interface PurchaseOrderFormProps {
   editingId: string | null;

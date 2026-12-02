@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 const mockUsePermissionContext = vi.fn();
-vi.mock("../../context/permission-context", () => ({
+vi.mock("../../_shared/app/permission-context", () => ({
   usePermissionContext: () => mockUsePermissionContext(),
 }));
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { TaxCategoryRecord } from "./_types";
 import { TaxCategoryForm } from "./_components/TaxCategoryForm";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";

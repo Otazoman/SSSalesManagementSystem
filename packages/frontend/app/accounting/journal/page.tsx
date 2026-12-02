@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useJournalPostingEvents } from "./_hooks/useJournalPostingEvents";
 import { useJournalExport } from "./_hooks/useJournalExport";
 import { JournalExportFilterForm } from "./_components/JournalExportFilterForm";

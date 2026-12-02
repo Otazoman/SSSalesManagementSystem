@@ -5,7 +5,7 @@ import { PasswordForm } from "./PasswordForm";
 
 type FetchMock = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-vi.mock("../../_shared/hooks/use-password-policy-description", () => ({
+vi.mock("../../_shared/app/use-password-policy-description", () => ({
   usePasswordPolicyDescription: () => "12文字以上で、数字を含めてください",
 }));
 

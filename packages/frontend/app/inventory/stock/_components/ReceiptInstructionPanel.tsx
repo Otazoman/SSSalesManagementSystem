@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import { InstructionMailButton } from "./InstructionMailButton";
 import { displayUserName } from "../../../_shared/user-name";
 import { Button } from "../../../_shared/ui/Button";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";

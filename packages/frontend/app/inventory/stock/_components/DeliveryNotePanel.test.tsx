@@ -43,7 +43,7 @@ vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
 
 // TSK-020: PDF の作成・送信は更新の権限で出す(この画面の更新の権限がある人として表示する)
 const mockUsePagePermissions = vi.fn(() => ({ canUpdate: true }));
-vi.mock("../../../hooks/use-page-permission", () => ({
+vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 

@@ -6,7 +6,7 @@ import {
   useTheme,
   type AccentColor,
   type ThemeMode,
-} from "../../context/theme";
+} from "../../_shared/app/theme";
 
 /** 画面の色(ダークモード・基調色)。ユーザーごとに保存され、次回ログイン時も引き継がれる */
 export function DisplaySettingsForm() {

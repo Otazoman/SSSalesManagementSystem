@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "../../_shared/ui/Button";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useMatrixState } from "./_hooks/useMatrixState";
 
 import { STANDARD_ACTIONS } from "./_types";

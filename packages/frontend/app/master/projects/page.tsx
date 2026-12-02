@@ -5,7 +5,7 @@ import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { useSearchParams } from "next/navigation";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useProjects } from "./_hooks/useProjects";
 import { ProjectForm } from "./_components/ProjectForm";
 import { ProjectCsvImport } from "./_components/ProjectCsvImport";

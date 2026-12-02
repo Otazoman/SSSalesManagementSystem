@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   detect: { current: null as null | ((text: string) => void) },
 }));
 
-vi.mock("../../../hooks/use-page-permission", () => ({
+vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => h.perms,
 }));
 vi.mock("../../stock/_components/BarcodeScanner", () => ({

@@ -3,12 +3,12 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { useWorkflowTasks } from "./useWorkflowTasks";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../../hooks/use-page-permission", () => ({
+vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
 const mockUsePermissionContext = vi.fn();
-vi.mock("../../../context/permission-context", () => ({
+vi.mock("../../../_shared/app/permission-context", () => ({
   usePermissionContext: () => mockUsePermissionContext(),
 }));
 

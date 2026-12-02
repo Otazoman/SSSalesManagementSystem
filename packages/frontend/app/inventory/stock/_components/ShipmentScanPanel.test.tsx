@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   scanText: "",
 }));
 
-vi.mock("../../../hooks/use-page-permission", () => ({
+vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => h.perms,
 }));
 vi.mock("../_hooks/useStockShipmentForm", () => ({

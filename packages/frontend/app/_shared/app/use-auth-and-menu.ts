@@ -1,8 +1,8 @@
 // hooks/use-auth-and-menu.ts
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { UserState, MenuItem, MenuSection } from "../types";
-import { apiFetchShared, ApiFetchError } from "../_shared/hooks/use-api-fetch";
+import { UserState, MenuItem, MenuSection } from "../../types";
+import { apiFetchShared, ApiFetchError } from "../hooks/use-api-fetch";
 
 // 以前の res.json() と同じ型(応答の中身をそのまま扱う)
 type ResponseJson = Awaited<ReturnType<Response["json"]>>;

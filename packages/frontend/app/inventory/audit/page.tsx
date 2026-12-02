@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";

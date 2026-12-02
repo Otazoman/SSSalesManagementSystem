@@ -1,6 +1,6 @@
 import { useForcePasswordChange } from "../_hooks/useForcePasswordChange";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
-import { usePasswordPolicyDescription } from "../../_shared/hooks/use-password-policy-description";
+import { usePasswordPolicyDescription } from "../../_shared/app/use-password-policy-description";
 import {
   PublicCard,
   PublicField,

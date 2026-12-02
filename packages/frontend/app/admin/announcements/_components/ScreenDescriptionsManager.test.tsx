@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ScreenDescriptionsManager } from "./ScreenDescriptionsManager";
-import { PermissionProvider } from "../../../context/permission-context";
-import { ScreenDescriptionProvider } from "../../../context/screen-descriptions";
+import { PermissionProvider } from "../../../_shared/app/permission-context";
+import { ScreenDescriptionProvider } from "../../../_shared/app/screen-descriptions";
 import { PageHeader } from "../../../_shared/ui/PageHeader";
 
 const fetchMock = vi.fn();

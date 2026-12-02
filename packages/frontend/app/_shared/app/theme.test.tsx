@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "./theme";
-import { DisplaySettingsForm } from "../profile/_components/DisplaySettingsForm";
+import { DisplaySettingsForm } from "../../profile/_components/DisplaySettingsForm";
 
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) =>

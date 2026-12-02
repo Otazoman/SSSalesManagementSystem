@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   confirm: vi.fn<(message: string) => Promise<boolean>>(async () => true),
 }));
 
-vi.mock("../../../hooks/use-page-permission", () => ({
+vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => h.perms,
 }));
 vi.mock("../_hooks/useInventoryHistory", () => ({

@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({
   download: vi.fn<(url: string) => Promise<void>>(async () => {}),
 }));
 
-vi.mock("../../../hooks/use-page-permission", () => ({
+vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => h.perms,
 }));
 vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({

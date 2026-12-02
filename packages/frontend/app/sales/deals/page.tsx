@@ -1,6 +1,6 @@
 "use client";
 
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useDeals } from "./_hooks/useDeals";
 import { useDealForm } from "./_hooks/useDealForm";
 import { DealFormModal } from "./_components/DealFormModal";

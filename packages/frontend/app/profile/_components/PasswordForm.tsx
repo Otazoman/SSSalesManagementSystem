@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "../../_shared/ui/Button";
-import { usePasswordPolicyDescription } from "../../_shared/hooks/use-password-policy-description";
+import { usePasswordPolicyDescription } from "../../_shared/app/use-password-policy-description";
 
 interface PasswordFormProps {
   userId: string;

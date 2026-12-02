@@ -18,7 +18,7 @@ import {
   DeliveryNoteContactOption,
 } from "./DeliveryNoteMailModal";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 const STATUS_OPTIONS = [

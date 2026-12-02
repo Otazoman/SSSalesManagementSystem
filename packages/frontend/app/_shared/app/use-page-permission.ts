@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { usePermissionContext } from "../context/permission-context";
+import { usePermissionContext } from "./permission-context";
 
 export function usePagePermissions() {
   const pathname = usePathname();

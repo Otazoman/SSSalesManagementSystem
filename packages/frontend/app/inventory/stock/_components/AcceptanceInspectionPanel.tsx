@@ -17,7 +17,7 @@ import {
   AcceptanceInspectionContactOption,
 } from "./AcceptanceInspectionMailModal";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 // 送信先メールアドレスの形式(_shared/ui/MailSendModal.tsx の判定と同じ。共通の定義は無いため複製している)

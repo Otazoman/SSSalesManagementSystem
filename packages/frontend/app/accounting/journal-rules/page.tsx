@@ -1,6 +1,6 @@
 "use client";
 
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useJournalPostingRules } from "./_hooks/useJournalPostingRules";
 import { JournalPostingRuleSection } from "./_components/JournalPostingRuleSection";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";

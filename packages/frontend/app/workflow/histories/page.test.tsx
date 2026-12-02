@@ -2,12 +2,12 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
 const mockUsePermissionContext = vi.fn();
-vi.mock("../../context/permission-context", () => ({
+vi.mock("../../_shared/app/permission-context", () => ({
   usePermissionContext: () => mockUsePermissionContext(),
 }));
 

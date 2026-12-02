@@ -5,7 +5,7 @@ import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { usePriceOperations } from "./_hooks/usePriceOperations";
 import { PriceForm } from "./_components/PriceForm";
 import { SearchPanel } from "./_components/SearchPanel";

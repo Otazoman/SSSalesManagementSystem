@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AuditEditTarget, useStockAuditForm } from "../_hooks/useStockAuditForm";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { BarcodeScanner } from "../../stock/_components/BarcodeScanner";
 import { ManualLocationPicker } from "../../stock/_components/ManualLocationPicker";
 import { ManualProductPicker } from "../../stock/_components/ManualProductPicker";

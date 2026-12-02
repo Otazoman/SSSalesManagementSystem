@@ -6,8 +6,8 @@ import { Button } from "../../../_shared/ui/Button";
 import { HtmlEditor } from "../../../_shared/ui/HtmlEditor";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
-import { usePermissionContext } from "../../../context/permission-context";
-import { useScreenDescriptions } from "../../../context/screen-descriptions";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
+import { useScreenDescriptions } from "../../../_shared/app/screen-descriptions";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 
 interface ScreenDescriptionsManagerProps {

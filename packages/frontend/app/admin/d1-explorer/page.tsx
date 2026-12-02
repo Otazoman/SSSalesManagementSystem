@@ -1,6 +1,6 @@
 "use client";
 
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useD1Explorer } from "./_hooks/useD1Explorer";

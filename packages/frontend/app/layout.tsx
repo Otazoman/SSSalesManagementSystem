@@ -5,14 +5,14 @@ import React, { useState } from "react";
 import { clearSharedApiCache } from "./_shared/hooks/use-api-fetch";
 import { useRouter, usePathname } from "next/navigation";
 import "./globals.css";
-import { PermissionProvider } from "./context/permission-context";
-import { ScreenDescriptionProvider } from "./context/screen-descriptions";
-import { ThemeProvider, THEME_INIT_SCRIPT } from "./context/theme";
+import { PermissionProvider } from "./_shared/app/permission-context";
+import { ScreenDescriptionProvider } from "./_shared/app/screen-descriptions";
+import { ThemeProvider, THEME_INIT_SCRIPT } from "./_shared/app/theme";
 import { ConfirmProvider } from "./_shared/ui/ConfirmDialog";
 import { ReportPdfIssuingNotice } from "./_shared/report-pdf/ReportPdfIssuingNotice";
 
 // 同一階層およびhooksから必要なパーツをインポート
-import { useAuthAndMenu } from "./hooks/use-auth-and-menu";
+import { useAuthAndMenu } from "./_shared/app/use-auth-and-menu";
 import { PermissionGuard } from "./PermissionGuard";
 import { SidebarNav } from "./_shared/ui/SidebarNav";
 import { MenuItem } from "./types";
@@ -60,7 +60,7 @@ export default function RootLayout({
     // 追加要望: 請求書OTPダウンロード公開ページ(取引先向け)
     pathname === "/billing-download";
 
-  // 💡 1. 状態管理とデータフェッチは hooks/use-auth-and-menu.ts に一任
+  // 💡 1. 状態管理とデータフェッチは _shared/app/use-auth-and-menu.ts に一任
   const { user, loading, menuSections, flatScreens } =
     useAuthAndMenu(isAuthPage);
 

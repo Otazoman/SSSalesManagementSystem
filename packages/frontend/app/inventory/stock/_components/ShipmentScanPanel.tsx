@@ -6,7 +6,7 @@ import {
   ShipmentEditTarget,
   useStockShipmentForm,
 } from "../_hooks/useStockShipmentForm";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { BarcodeScanner } from "./BarcodeScanner";
 import { ManualLocationPicker } from "./ManualLocationPicker";
 import { ManualProductPicker } from "./ManualProductPicker";

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useApprovalFlow } from "./_hooks/useApprovalFlow";
 import { FlowForm } from "./_components/FlowForm";
 import { FlowList } from "./_components/FlowList";

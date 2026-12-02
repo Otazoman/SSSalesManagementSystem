@@ -3,8 +3,8 @@
 
 import React from "react";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission"; // 環境に合わせて設定
-import { usePermissionContext } from "../../context/permission-context";
+import { usePagePermissions } from "../../_shared/app/use-page-permission"; // 環境に合わせて設定
+import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 

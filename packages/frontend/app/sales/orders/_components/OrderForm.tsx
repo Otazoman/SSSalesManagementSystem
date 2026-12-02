@@ -20,7 +20,7 @@ import { OrderShipmentProgress } from "./OrderShipmentProgress";
 import { OrderMailModal } from "./OrderMailModal";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
-import { useHasPermission } from "../../../hooks/use-page-permission";
+import { useHasPermission } from "../../../_shared/app/use-page-permission";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 
 interface OrderFormProps {

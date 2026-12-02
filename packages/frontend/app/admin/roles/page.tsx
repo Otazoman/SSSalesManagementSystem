@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useRoles } from "./_hooks/useRoles";
 import { RoleHeader } from "./_components/RoleHeader";
 import { RoleForm } from "./_components/RoleForm";

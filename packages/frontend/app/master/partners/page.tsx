@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { PartnerRecord } from "./_types";
 import { usePartnerForm } from "./_hooks/usePartnerForm";
 

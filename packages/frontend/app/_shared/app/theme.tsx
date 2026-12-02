@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { apiFetch } from "../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../hooks/use-api-fetch";
 
 export const THEME_MODES = [
   { value: "system", label: "端末の設定に合わせる" },

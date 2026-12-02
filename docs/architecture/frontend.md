@@ -22,10 +22,8 @@ packages/frontend/
    ├─ layout.tsx               全画面共通の枠(ヘッダー・サイドメニュー・スマホ用のドロワー)
    ├─ page.tsx                 トップ(初期設定済みかを確認して振り分ける)
    ├─ PermissionGuard.tsx      画面権限の確認(権限が無ければ AccessDenied を表示)
-   ├─ hooks/                   アプリ全体で1つだけのフック(ログインユーザー・メニュー・画面権限)
-   ├─ context/                 アプリ全体の状態(権限・テーマ・画面説明)
    ├─ types.ts                 アプリ全体の型
-   ├─ _shared/                 複数の機能で使う共通部品(下の5章)
+   ├─ _shared/                 複数の機能で使う共通部品(下の5章)。アプリ全体の状態は `_shared/app/`(ログインユーザー・メニュー・画面権限・テーマ・画面説明)
    │
    ├─ dashboard/ profile/ progress/                    ダッシュボード・プロフィール・進捗確認
    ├─ sales/                   販売(商談・見積・受注・売上・請求/入金)
@@ -59,11 +57,11 @@ app/sales/quotes/
 |---|---|---|
 | `page.tsx` | 画面の入口、`usePagePermissions()` の呼び出し、部品の配置 | `fetch` の直書き、複雑な業務ロジック(`_hooks` へ) |
 | `_components/` | その画面専用の部品 | 2つ以上の画面で使う見た目(`_shared/ui` へ) |
-| `_hooks/` | その画面専用の状態管理・API 呼び出し | アプリ全体で1つだけのもの(認証・メニュー・権限は `app/hooks`) |
+| `_hooks/` | その画面専用の状態管理・API 呼び出し | アプリ全体で1つだけのもの(認証・メニュー・権限は `_shared/app`) |
 | `_types/` | その画面だけで使う型 | 2つ以上の画面で同じ形の型(`_shared/types` へ) |
 | `_shared/ui/` | 状態を持たない、再利用できる表示部品 | API 呼び出し、業務ロジック |
 | `_shared/hooks/` | 2つ以上の画面で使う汎用ロジック(API・ページング・CSV など) | 特定の画面の業務ルール |
-| `app/hooks/`・`PermissionGuard.tsx`・`context/` | アプリ全体で1つだけの認証・権限・メニューの状態 | 特定の画面のロジック |
+| `_shared/app/`・`PermissionGuard.tsx` | アプリ全体で1つだけの認証・権限・メニューの状態 | 特定の画面のロジック |
 
 ### 3-2. 依存の向き
 
@@ -71,7 +69,7 @@ app/sales/quotes/
 app/{領域}/{機能}/page.tsx
   → _hooks/*      → app/_shared/hooks/*(API・ページング・CSV など)
   → _components/* → app/_shared/ui/*
-app/hooks/*、PermissionGuard.tsx、context/*
+app/_shared/app/*、PermissionGuard.tsx
   → すべての画面から使われる(画面側から書き換えない)
 ```
 
@@ -94,10 +92,11 @@ app/hooks/*、PermissionGuard.tsx、context/*
 | ディレクトリ | 内容 |
 |---|---|
 | `_shared/ui/` | 画面の部品。`DataTable`(一覧表)、`FormField`・`FormGrid`・`FormActions`(入力フォーム)、`Modal`・`SidePanel`、`Button`、`MessageBanner`(メッセージ)、`StatusBadge`・`StatusTabs`・`StatusPillTabs`(状態の表示・絞り込み)、`Pagination`、`SearchPanelShell`・`ListToolbar`(検索・一覧の操作)、`PageHeader`、`TableScroll`(表の横スクロール)、`MailSendModal`・`OtpDownloadCard`(メール送信・OTP)、`ConfirmProvider`(削除などの確認。`useConfirm()` で使う)、`HtmlEditor`・`RichHtml`(リッチテキスト)、`DocumentCompletionControl`(伝票の完了/進行中)、`ApplicantDepartmentSelect`(申請部署)など |
-| `_shared/hooks/` | `use-api-fetch`(API 呼び出し)、`use-paginated-list`(ページング付きの一覧)、`use-csv-download`・`use-csv-import`(CSV)、`use-attachment-upload`(添付ファイル)、`use-otp-download`・`use-instruction-download`(OTP・指示書のダウンロード)、`use-deep-link-id`(URL の `?editId=` などで伝票を開く)、`use-pagination-setting`、`use-tax-rounding-mode`(消費税の端数処理)、`use-confirm`(確認。**ブラウザの `confirm`・`alert` は使わず**、`const confirm = useConfirm();` → `if (!(await confirm("削除しますか？"))) return;`。BUG-045) |
+| `_shared/hooks/` | `use-api-fetch`(API 呼び出し)、`use-paginated-list`(ページング付きの一覧)、`use-csv-download`・`use-csv-import`(CSV)、`use-attachment-upload`(添付ファイル)、`use-otp-download`・`use-instruction-download`(OTP・指示書のダウンロード)、`use-deep-link-id`(URL の `?editId=` などで伝票を開く)、`use-pagination-setting`、`use-confirm`(確認。**ブラウザの `confirm`・`alert` は使わず**、`const confirm = useConfirm();` → `if (!(await confirm("削除しますか？"))) return;`。BUG-045) |
 | `_shared/jst-date.ts` | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。**「今日」は必ずこれで作る**(`new Date().toISOString().slice(0, 10)` は UTC のため、朝9時前は前日になる。BUG-043) |
 | `_shared/tax-amounts.ts` | 消費税の端数処理(`roundTaxAmount`)。Backend の `platform/tax` と同じ計算(BUG-042) |
-| `_shared/password-policy.ts` | 会社設定のパスワードのルールの説明(`describePasswordPolicy`)。確かめるのは Backend の `platform/auth/password-policy.ts`。画面では `use-password-policy-description` で説明を出すだけ(BUG-046) |
+| `_shared/password-policy.ts` | 会社設定のパスワードのルールの説明(`describePasswordPolicy`)。確かめるのは Backend の `platform/auth/password-policy.ts`。画面では `_shared/app/use-password-policy-description` で説明を出すだけ(BUG-046) |
+| `_shared/app/` | アプリ全体で1つだけの状態(ログインユーザー・メニュー・画面権限・テーマ・画面説明)と、アプリ全体の設定を読む hook(`use-tax-rounding-mode`(消費税の端数処理)・`use-password-policy-description`(パスワードの決まりの説明)) |
 | `_shared/status/` | 伝票・マスタ・承認・消込などの状態の表示名と色 |
 | `_shared/api/`・`_shared/types/` | 一覧のレスポンス、添付ファイル、選択肢などの共通の型 |
 
@@ -121,9 +120,9 @@ await apiFetch("/api/units/register", {
 
 | 仕組み | 場所 | 内容 |
 |---|---|---|
-| ログインユーザーとメニュー | `app/hooks/use-auth-and-menu.ts` | ログイン後に `/api/auth/profile`(ユーザー・権限)と `/api/permissions/screens`(画面一覧)を取得し、サイドメニューを作ります |
+| ログインユーザーとメニュー | `app/_shared/app/use-auth-and-menu.ts` | ログイン後に `/api/auth/profile`(ユーザー・権限)と `/api/permissions/screens`(画面一覧)を取得し、サイドメニューを作ります |
 | 画面の表示可否 | `app/PermissionGuard.tsx` | 今の URL の画面に対する権限(`{resource}:menu`)が無ければ、`AccessDenied` を表示します。ロール `admin` はすべて表示できます |
-| 画面内の操作の可否 | `app/hooks/use-page-permission.ts` | `usePagePermissions()` で `canRead`・`canCreate`・`canUpdate`・`canDelete` と、機能ごとの承認機能の有効/無効を取得します。ボタンの表示・活性の切り替えに使います |
+| 画面内の操作の可否 | `app/_shared/app/use-page-permission.ts` | `usePagePermissions()` で `canRead`・`canCreate`・`canUpdate`・`canDelete` と、機能ごとの承認機能の有効/無効を取得します。ボタンの表示・活性の切り替えに使います |
 
 - 画面の定義(URL・名前・メニューのカテゴリ・権限の単位)は、Backend の `packages/backend/src/constants/screens.ts` にあります。**新しい画面を追加するときは、ここへの登録が必要**です(登録しないとメニューに出ず、権限も設定できません)。
 - 画面権限は主に Frontend で制御しています。Backend 側の状況は [全体設計の4-2](overview.md#4-2-権限画面権限) を参照してください。

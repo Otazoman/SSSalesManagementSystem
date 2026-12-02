@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
-import { usePermissionContext } from "../../context/permission-context";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
+import { usePermissionContext } from "../../_shared/app/permission-context";
 import { useDepartmentSync } from "./_hooks/useDepartmentSync";
 import {
   FilterStatus,

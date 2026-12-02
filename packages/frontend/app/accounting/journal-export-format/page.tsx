@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useJournalExportFormat } from "./_hooks/useJournalExportFormat";
 import { ColumnFormatTable } from "./_components/ColumnFormatTable";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";

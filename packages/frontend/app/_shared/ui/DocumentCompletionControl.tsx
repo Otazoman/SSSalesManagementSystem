@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "../hooks/use-api-fetch";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../app/use-page-permission";
 import type { ProgressStageKey } from "../../progress/_types";
 
 type ForcedState = "COMPLETED" | "IN_PROGRESS" | null;
