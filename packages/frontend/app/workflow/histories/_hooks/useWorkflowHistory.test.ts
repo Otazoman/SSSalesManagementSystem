@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act } from "@testing-library/react";
 import { useWorkflowHistory } from "./useWorkflowHistory";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+const renderHook = <R,>(callback: () => R) => rtlRenderHook(callback, { wrapper: SwrTestWrapper });
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {

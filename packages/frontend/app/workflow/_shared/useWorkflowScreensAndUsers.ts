@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import useSWR from "swr";
 import { apiFetch, apiFetchShared } from "../../_shared/hooks/use-api-fetch";
+import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { APPROVAL_ONLY_REQUEST_TYPES } from "./approval-only-request-types";
 
 export interface WorkflowUserRelation {
@@ -24,18 +25,37 @@ export interface WorkflowScreenEntry {
  * targetType+targetIdから、対応する伝票・マスタの画面のパスを解決する(バックエンドの resolveEditPath)。
  * 「修正して再申請」と、プレビューの「伝票を開く」(REQ-016)で使う。
  */
+export function editPathUrl(targetType: string, targetId: string): string {
+  return `/api/workflow-tasks/edit-path/${encodeURIComponent(targetId)}?targetType=${encodeURIComponent(targetType)}`;
+}
+
+/** SWR 用の読み込み関数(editPathUrl の URL を読み、path を返す)。失敗は呼び出し側で null として扱う */
+export async function fetchEditPath(url: string): Promise<string | null> {
+  const result = await apiFetch<{ path: string | null }>(url);
+  return result.path;
+}
+
 export async function fetchTargetEditPath(
   targetType: string,
   targetId: string,
 ): Promise<string | null> {
   try {
-    const result = await apiFetch<{ path: string | null }>(
-      `/api/workflow-tasks/edit-path/${encodeURIComponent(targetId)}?targetType=${encodeURIComponent(targetType)}`,
-    );
-    return result.path;
+    return await fetchEditPath(editPathUrl(targetType, targetId));
   } catch {
     return null;
   }
+}
+
+const NO_SCREENS: WorkflowScreenEntry[] = [];
+const NO_USERS: WorkflowUserMasterEntry[] = [];
+
+// 画面マスタ・ユーザーマスタは、他の画面と同じ key(URL)で独立して読む(キャッシュを共有する)
+function fetchScreens(url: string): Promise<WorkflowScreenEntry[]> {
+  return apiFetchShared<WorkflowScreenEntry[]>(url);
+}
+
+function fetchUsers(url: string): Promise<WorkflowUserMasterEntry[]> {
+  return apiFetch<WorkflowUserMasterEntry[]>(url);
 }
 
 /**
@@ -45,25 +65,25 @@ export async function fetchTargetEditPath(
  * (WorkflowTimeline)を表示できるようにする際に共通化した。
  */
 export function useWorkflowScreensAndUsers(enabled: boolean) {
-  const [screens, setScreens] = useState<WorkflowScreenEntry[]>([]);
-  const [userMaster, setUserMaster] = useState<WorkflowUserMasterEntry[]>([]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    async function loadMasters() {
-      try {
-        const [resScreens, resUsers] = await Promise.all([
-          apiFetchShared<WorkflowScreenEntry[]>("/api/permissions/screens"),
-          apiFetch<WorkflowUserMasterEntry[]>("/api/users"),
-        ]);
-        setScreens(resScreens);
-        setUserMaster(resUsers);
-      } catch (err) {
-        console.error("マスタデータの同期に失敗しました", err);
-      }
-    }
-    void loadMasters();
-  }, [enabled]);
+  // 画面・ユーザーのマスタ(MASTER の preset・5分)。取得に失敗した時は console に出し、空のまま
+  const { data: screenData } = useSWR<WorkflowScreenEntry[]>(
+    enabled ? "/api/permissions/screens" : null,
+    fetchScreens,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err) => console.error("マスタデータの同期に失敗しました", err),
+    },
+  );
+  const { data: userData } = useSWR<WorkflowUserMasterEntry[]>(
+    enabled ? "/api/users" : null,
+    fetchUsers,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err) => console.error("マスタデータの同期に失敗しました", err),
+    },
+  );
+  const screens = screenData ?? NO_SCREENS;
+  const userMaster = userData ?? NO_USERS;
 
   const getTargetTypeJapanese = (targetType: string) => {
     const matched = screens.find(

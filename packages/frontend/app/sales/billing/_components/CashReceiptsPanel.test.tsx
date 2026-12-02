@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CashReceiptsPanel } from "./CashReceiptsPanel";
 import type { CashReceipt } from "../_types/cash-receipts";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
 
 // 請求管理の「入金(単体入金)」タブの行の操作。
 // 未紐づけ: 請求へ紐づけ(更新の権限)・削除(削除の権限)。紐づけ済み: 紐づけを解除(削除の権限。REQ-030 手順2)

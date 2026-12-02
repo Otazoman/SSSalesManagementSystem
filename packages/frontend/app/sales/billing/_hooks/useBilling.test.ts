@@ -1,8 +1,11 @@
 // TSK-019: useBilling のテスト(請求一覧の検索条件・ページング・並び順・CSV出力/取込・マスタ取得)
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { renderHook, act, waitFor } from "@testing-library/react";
+import { renderHook as rtlRenderHook, act, waitFor } from "@testing-library/react";
 import { useBilling } from "./useBilling";
 import { todayJst } from "../../../_shared/jst-date";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+const renderHook: typeof rtlRenderHook = (callback, options) => rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
 vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({

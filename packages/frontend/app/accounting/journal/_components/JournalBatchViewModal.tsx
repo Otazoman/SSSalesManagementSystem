@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useMemo } from "react";
+import useSWR from "swr";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { Modal } from "../../../_shared/ui/Modal";
 import { JournalPairTable, type AccountNames } from "../../_components/JournalPairTable";
 import type { JournalBatchDetail } from "../../journal-edit/_types";
@@ -11,6 +13,14 @@ const TYPE_LABEL: Record<string, string> = {
   REVERSAL: "反対仕訳",
   CORRECTION: "訂正仕訳",
 };
+
+function fetchBatchDetail(url: string): Promise<JournalBatchDetail> {
+  return swrFetcher(url) as Promise<JournalBatchDetail>;
+}
+
+function fetchAccountNames(url: string): Promise<{ code: string; name: string }[]> {
+  return swrFetcher(url) as Promise<{ code: string; name: string }[]>;
+}
 
 // 計上日の表示用(YYYY-MM-DD)。日付として読めない値は例外で画面を止めず、そのまま出す(空なら「-」)
 function formatEntryDate(value: string): string {
@@ -29,36 +39,28 @@ export function JournalBatchViewModal({
   batchId,
   onClose,
 }: JournalBatchViewModalProps) {
-  const [detail, setDetail] = useState<JournalBatchDetail | null>(null);
-  const [error, setError] = useState("");
-  // 科目名が保存されていない古い仕訳の表示用(勘定科目コード→科目名)
-  const [accountNames, setAccountNames] = useState<AccountNames>({});
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const accounts = await apiFetch<{ code: string; name: string }[]>("/api/accounts?status=active");
-        setAccountNames(Object.fromEntries(accounts.map((a) => [a.code, a.name])));
-      } catch {
-        setAccountNames({});
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        setDetail(
-          await apiFetch<JournalBatchDetail>(
-            `/api/journal-batches/${batchId}`,
-            { defaultErrorMessage: "仕訳の取得に失敗しました" },
-          ),
-        );
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "仕訳の取得に失敗しました");
-      }
-    })();
-  }, [batchId]);
+  // 仕訳の内容(DOCUMENT の preset)。取得に失敗した時は error に出す
+  const { data: detailData, error: detailError } = useSWR<JournalBatchDetail>(
+    `/api/journal-batches/${batchId}`,
+    fetchBatchDetail,
+    DOCUMENT_SWR_OPTIONS,
+  );
+  const detail = detailData ?? null;
+  const error = detailError
+    ? detailError instanceof Error
+      ? detailError.message
+      : "仕訳の取得に失敗しました"
+    : "";
+  // 科目名が保存されていない古い仕訳の表示用(勘定科目コード→科目名)。マスタ(MASTER の preset)。取得に失敗した時は空
+  const { data: accountData } = useSWR<{ code: string; name: string }[]>(
+    "/api/accounts?status=active",
+    fetchAccountNames,
+    MASTER_SWR_OPTIONS,
+  );
+  const accountNames: AccountNames = useMemo(
+    () => (accountData ? Object.fromEntries(accountData.map((a) => [a.code, a.name])) : {}),
+    [accountData],
+  );
 
   return (
     <Modal title="📒 仕訳の内容" size="3xl" onClose={onClose}>

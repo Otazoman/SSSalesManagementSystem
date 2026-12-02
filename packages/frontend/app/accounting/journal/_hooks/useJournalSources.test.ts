@@ -1,6 +1,9 @@
 // TSK-019: useJournalSources のテスト(種別ごとの伝票一覧・選択と合計・仕訳の確認プレビュー・順次作成の結果集計)
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+const renderHook: typeof rtlRenderHook = (callback, options) => rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 const mockApiFetch = vi.fn();
 vi.mock("../../../_shared/hooks/use-api-fetch", () => ({

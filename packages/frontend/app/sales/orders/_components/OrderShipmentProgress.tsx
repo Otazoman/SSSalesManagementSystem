@@ -1,10 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import useSWR from "swr";
 import { OutsideInventoryNote, type OutsideInventoryLine } from "../../../_shared/ui/OutsideInventoryNote";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { ShipmentProgressItem } from "../_types";
+
+const NO_ITEMS: ShipmentProgressItem[] = [];
+
+function fetchShipmentProgress(url: string): Promise<ShipmentProgressItem[]> {
+  return apiFetch<ShipmentProgressItem[]>(url, {
+    defaultErrorMessage: "出荷状況の取得に失敗しました",
+  });
+}
 
 interface OrderShipmentProgressProps {
   orderId: string;
@@ -19,28 +28,15 @@ interface OrderShipmentProgressProps {
 // /inventory/instructions・/inventory/stockは廃止され、出荷指示・出庫とも/inventory/shippingに統合)
 export function OrderShipmentProgress({ orderId, outsideInventoryLines = [] }: OrderShipmentProgressProps) {
   const router = useRouter();
-  const [items, setItems] = useState<ShipmentProgressItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<ShipmentProgressItem[]>(`/api/sales-orders/${encodeURIComponent(orderId)}/shipment-progress`, {
-      defaultErrorMessage: "出荷状況の取得に失敗しました",
-    })
-      .then((data) => {
-        if (!cancelled) setItems(data);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "取得に失敗しました");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [orderId]);
+  // 出荷状況(DOCUMENT の preset)。取得に失敗した時はエラーを表示する
+  const { data, error: loadError, isLoading } = useSWR<ShipmentProgressItem[]>(
+    `/api/sales-orders/${encodeURIComponent(orderId)}/shipment-progress`,
+    fetchShipmentProgress,
+    DOCUMENT_SWR_OPTIONS,
+  );
+  const items = data ?? NO_ITEMS;
+  const loading = isLoading;
+  const error = loadError ? (loadError instanceof Error ? loadError.message : "取得に失敗しました") : "";
 
   // Item7残課題8: 出荷指示/出庫の業務フロー統一により、倉庫種別を問わず出荷指示を起点とする
   // (自社倉庫向けの出荷指示も作成できるようになったため、個別の出庫画面への導線は廃止した)

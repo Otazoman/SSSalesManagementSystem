@@ -1,6 +1,9 @@
 // TSK-019: useProgress のテスト(取得条件の組み立て・続き読込・検索の確定/クリア・担当者割当・選択肢の絞り込み)
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+
+const renderHook: typeof rtlRenderHook = (callback, options) => rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 const mockApiFetch = vi.fn();
 vi.mock("../../_shared/hooks/use-api-fetch", () => ({

@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
@@ -18,6 +21,31 @@ import {
 
 const BASE = "/api/sales-deals";
 
+const DEAL_LOOKUPS_KEY = "deals-lookups";
+const NO_ROWS: DealSummary[] = [];
+const NO_TASKS: OpenTask[] = [];
+const NO_PARTNERS: PartnerOption[] = [];
+const NO_EMPLOYEES: EmployeeOption[] = [];
+
+interface DealLookups {
+  partners: PartnerOption[];
+  employees: EmployeeOption[];
+}
+
+// 取引先と社員を同時に読む(以前の Promise.all と同じく、どちらかが失敗したら両方とも取得できなかった扱い)
+async function fetchDealLookups(): Promise<DealLookups> {
+  const [partnerList, userList] = await Promise.all([
+    apiFetch<PartnerOption[]>("/api/partners?status=active"),
+    apiFetch<(EmployeeOption & { isActive?: boolean })[]>("/api/users"),
+  ]);
+  return {
+    partners: partnerList.filter((p) => !p.type || DEAL_PARTNER_TYPES.includes(p.type)),
+    employees: userList
+      .filter((u) => u.isActive !== false && !!u.employeeNumber)
+      .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
+  };
+}
+
 const buildQuery = (filters: DealFilters) => {
   const params = new URLSearchParams();
   if (filters.partnerId) params.set("partnerId", filters.partnerId);
@@ -31,10 +59,11 @@ const buildQuery = (filters: DealFilters) => {
 
 // 商談一覧・検索・削除・CSV出力と、未完了タスク一覧(完了の切替)
 export function useDeals(enabled: boolean) {
-  const [rows, setRows] = useState<DealSummary[]>([]);
-  const [openTasks, setOpenTasks] = useState<OpenTask[]>([]);
-  const [partners, setPartners] = useState<PartnerOption[]>([]);
-  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  // 取引先(見込み客・顧客)と社員の選択肢(MASTER の preset・5分)。1つの key で同時に読む
+  // (どちらかが失敗したら両方とも空。一覧の表示自体は継続する)
+  const { data: lookups } = useSWR<DealLookups>(enabled ? DEAL_LOOKUPS_KEY : null, fetchDealLookups, MASTER_SWR_OPTIONS);
+  const partners = lookups?.partners ?? NO_PARTNERS;
+  const employees = lookups?.employees ?? NO_EMPLOYEES;
   const [draft, setDraft] = useState<DealFilters>(EMPTY_FILTERS);
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const debouncedDraft = useDebouncedValue(draft);
@@ -42,7 +71,6 @@ export function useDeals(enabled: boolean) {
     () => ({ ...debouncedDraft, keyword: debouncedDraft.keyword.trim() }),
     [debouncedDraft],
   );
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -50,75 +78,57 @@ export function useDeals(enabled: boolean) {
   const { paginationEnabled } = usePaginationSetting();
   const [page, setPage] = useState(1);
   const [limit, setLimitState] = useState(50);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
+  // 一覧(SWR)。キーは検索条件・ページ・件数の URL。未完了タスクは検索した取引先の URL で別に読む
+  const listParams = new URLSearchParams(buildQuery(applied));
+  if (paginationEnabled) {
+    listParams.set("page", String(page));
+    listParams.set("limit", String(limit));
+  }
+  const listQueryString = listParams.toString();
+  const listKey = enabled ? `${BASE}${listQueryString ? `?${listQueryString}` : ""}` : null;
+  // 次回までのタスクも、検索した取引先のタスクのみに絞り込む
+  const taskQuery = applied.partnerId ? `?${new URLSearchParams({ partnerId: applied.partnerId })}` : "";
+  const taskKey = enabled ? `${BASE}/tasks${taskQuery}` : null;
+  const { mutate: mutateSwr } = useSWRConfig();
+  const { data: listData, isValidating: listValidating } = useSWR<
+    DealSummary[] | { data: DealSummary[]; pagination: { total: number; totalPages: number } }
+  >(listKey, (url: string) => swrFetcher(url) as Promise<DealSummary[] | { data: DealSummary[]; pagination: { total: number; totalPages: number } }>, {
+    ...DOCUMENT_SWR_OPTIONS,
+    // 条件が変わった時も、新しい結果が来るまで前の一覧を表示する(以前の useState 版と同じ)
+    keepPreviousData: true,
+    onError: (err) => setError(err instanceof Error ? err.message : "商談の取得に失敗しました"),
+  });
+  const { data: taskData, isValidating: taskValidating } = useSWR<OpenTask[]>(
+    taskKey,
+    (url: string) => swrFetcher(url) as Promise<OpenTask[]>,
+    {
+      ...DOCUMENT_SWR_OPTIONS,
+      keepPreviousData: true,
+      onError: (err) => setError(err instanceof Error ? err.message : "商談の取得に失敗しました"),
+    },
+  );
+  const rows = Array.isArray(listData) ? listData : (listData?.data ?? NO_ROWS);
+  const total = Array.isArray(listData) ? listData.length : (listData?.pagination?.total ?? 0);
+  const totalPages =
+    Array.isArray(listData) || !listData?.pagination ? 1 : listData.pagination.totalPages;
+  const openTasks = taskData ?? NO_TASKS;
+  const loading = listValidating || taskValidating;
+
+  // 読み込みの実行(一覧と未完了タスクを読み直す)。保存・取込の後などに使う
   const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams(buildQuery(applied));
-      if (paginationEnabled) {
-        params.set("page", String(page));
-        params.set("limit", String(limit));
-      }
-      const query = params.toString();
-      // 次回までのタスクも、検索した取引先のタスクのみに絞り込む
-      const taskQuery = applied.partnerId ? `?${new URLSearchParams({ partnerId: applied.partnerId })}` : "";
-      const [list, tasks] = await Promise.all([
-        apiFetch<DealSummary[] | { data: DealSummary[]; pagination: { total: number; totalPages: number } }>(
-          `${BASE}${query ? `?${query}` : ""}`,
-        ),
-        apiFetch<OpenTask[]>(`${BASE}/tasks${taskQuery}`),
-      ]);
-      if (Array.isArray(list)) {
-        setRows(list);
-        setTotal(list.length);
-        setTotalPages(1);
-      } else {
-        setRows(list.data);
-        setTotal(list.pagination.total);
-        setTotalPages(list.pagination.totalPages);
-      }
-      setOpenTasks(tasks);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "商談の取得に失敗しました");
-    } finally {
-      setLoading(false);
-    }
-  }, [applied, paginationEnabled, page, limit]);
+    await Promise.all([
+      ...(listKey !== null ? [mutateSwr(listKey, undefined, { revalidate: true })] : []),
+      ...(taskKey !== null ? [mutateSwr(taskKey, undefined, { revalidate: true })] : []),
+    ]);
+  }, [listKey, taskKey, mutateSwr]);
 
   const setLimit = (next: number) => {
     setLimitState(next);
     setPage(1);
   };
 
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      await load();
-    })();
-  }, [enabled, load]);
 
-  // 取引先(見込み客・顧客)と社員の選択肢。取得できなくても一覧の表示自体は継続する
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      try {
-        const [partnerList, userList] = await Promise.all([
-          apiFetch<PartnerOption[]>("/api/partners?status=active"),
-          apiFetch<(EmployeeOption & { isActive?: boolean })[]>("/api/users"),
-        ]);
-        setPartners(partnerList.filter((p) => !p.type || DEAL_PARTNER_TYPES.includes(p.type)));
-        setEmployees(
-          userList
-            .filter((u) => u.isActive !== false && !!u.employeeNumber)
-            .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
-        );
-      } catch {
-        // 選択肢が取れない場合、商談の登録はできないが一覧の閲覧は可能
-      }
-    })();
-  }, [enabled]);
 
   // 一覧の「プレビュー」(右側に読み取り専用で表示する確認パネル)。開く操作で詳細を取得する
   const [previewDeal, setPreviewDeal] = useState<DealDetail | null>(null);

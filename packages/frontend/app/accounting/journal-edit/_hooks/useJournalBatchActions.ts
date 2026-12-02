@@ -1,9 +1,18 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { JournalBatchDetail, AccountLookup, CorrectLineForm } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+
+const NO_ACCOUNTS: AccountLookup[] = [];
+
+function fetchAccounts(url: string): Promise<AccountLookup[]> {
+  return swrFetcher(url) as Promise<AccountLookup[]>;
+}
 
 interface UseJournalBatchActionsProps {
   syncBatches: (filters: Record<string, string>) => Promise<void>;
@@ -26,7 +35,6 @@ export function useJournalBatchActions({ syncBatches, setMessage, setError }: Us
   const [detail, setDetail] = useState<JournalBatchDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const [accounts, setAccounts] = useState<AccountLookup[]>([]);
 
   const [isCorrecting, setIsCorrecting] = useState(false);
   const [correctDescription, setCorrectDescription] = useState("");
@@ -40,17 +48,13 @@ export function useJournalBatchActions({ syncBatches, setMessage, setError }: Us
     void syncBatches(debouncedFilters);
   }, [debouncedFilters, syncBatches]);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const data = await apiFetch<AccountLookup[]>("/api/accounts?status=active");
-        setAccounts(data);
-      } catch (err) {
-        console.error("勘定科目マスタの取得に失敗しました", err);
-        setAccounts([]);
-      }
-    })();
-  }, []);
+  // 勘定科目マスタ(MASTER の preset・5分)。取得に失敗した時は空の一覧にする
+  const { data: accountData } = useSWR<AccountLookup[]>(
+    "/api/accounts?status=active",
+    fetchAccounts,
+    MASTER_SWR_OPTIONS,
+  );
+  const accounts = accountData ?? NO_ACCOUNTS;
 
   const handleClearSearch = () => setFilters(INITIAL_FILTERS);
 

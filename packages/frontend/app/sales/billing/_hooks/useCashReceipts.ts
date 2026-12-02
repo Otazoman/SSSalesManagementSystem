@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { BillingCandidate, CashReceipt, CashReceiptFilters, PartnerLookup } from "../_types/cash-receipts";
@@ -9,6 +12,13 @@ import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { registerRefund } from "./refund-api";
 import type { RefundPayload } from "../_types";
+
+const NO_PARTNERS: PartnerLookup[] = [];
+const NO_ROWS: CashReceipt[] = [];
+
+function fetchPartnerLookups(url: string): Promise<PartnerLookup[]> {
+  return swrFetcher(url) as Promise<PartnerLookup[]>;
+}
 
 const INITIAL_FILTERS: CashReceiptFilters = { partnerId: "", status: "all", startDate: "", endDate: "" };
 
@@ -39,12 +49,16 @@ const buildQuery = (filters: CashReceiptFilters) => {
 // 単体入金(請求を介さない入金)の一覧・登録・請求への紐づけ・削除・CSV出力
 export function useCashReceipts(enabled: boolean) {
   const confirm = useConfirm();
-  const [rows, setRows] = useState<CashReceipt[]>([]);
-  const [partners, setPartners] = useState<PartnerLookup[]>([]);
+  // 取引先の選択肢(MASTER の preset・5分)。取れなくても一覧自体は表示できるため、失敗時は空にする
+  const { data: partnerData } = useSWR<PartnerLookup[]>(
+    enabled ? "/api/partners?status=all" : null,
+    fetchPartnerLookups,
+    MASTER_SWR_OPTIONS,
+  );
+  const partners = partnerData ?? NO_PARTNERS;
   const [draft, setDraft] = useState<CashReceiptFilters>(INITIAL_FILTERS);
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const applied = useDebouncedValue(draft);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -55,35 +69,26 @@ export function useCashReceipts(enabled: boolean) {
   const [linkTarget, setLinkTarget] = useState<CashReceipt | null>(null);
   const [billingCandidates, setBillingCandidates] = useState<BillingCandidate[]>([]);
 
+  const { mutate: mutateList } = useSWRConfig();
+  // 入金の一覧(SWR)。キーは検索条件(入力は少し待ってから反映)の URL。条件が変わると新しいキーを読む
+  const query = buildQuery(applied);
+  const listKey = enabled ? `/api/sales-cash-receipts${query ? `?${query}` : ""}` : null;
+  const { data: listData, isValidating: loading } = useSWR<CashReceipt[]>(
+    listKey,
+    (url: string) => swrFetcher(url) as Promise<CashReceipt[]>,
+    {
+      ...DOCUMENT_SWR_OPTIONS,
+      // 条件が変わった時も、新しい結果が来るまで前の一覧を表示する(以前の useState 版と同じ)
+      keepPreviousData: true,
+      onError: (err) => setError(err instanceof Error ? err.message : "入金の取得に失敗しました"),
+    },
+  );
+  const rows = listData ?? NO_ROWS;
+  // 登録・消込・削除などの後に一覧を読み直す(今の条件のキーを読み直す)
   const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const query = buildQuery(applied);
-      setRows(await apiFetch<CashReceipt[]>(`/api/sales-cash-receipts${query ? `?${query}` : ""}`));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "入金の取得に失敗しました");
-    } finally {
-      setLoading(false);
-    }
-  }, [applied]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      await load();
-    })();
-  }, [enabled, load]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      try {
-        setPartners(await apiFetch<PartnerLookup[]>("/api/partners?status=all"));
-      } catch {
-        // 取引先の選択肢が取れなくても一覧自体は表示できる
-      }
-    })();
-  }, [enabled]);
+    if (listKey === null) return;
+    await mutateList(listKey, undefined, { revalidate: true });
+  }, [listKey, mutateList]);
 
   const { download, downloading } = useCsvDownload({ fileNamePrefix: "cash_receipts", onError: setError });
   const handleDownloadCsv = () => {

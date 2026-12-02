@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import useSWR from "swr";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   SourceQuoteSummary,
@@ -9,6 +12,12 @@ import {
   OrderPrefillData,
 } from "../_types";
 import { todayJst } from "../../../_shared/jst-date";
+
+const NO_QUOTES: SourceQuoteSummary[] = [];
+
+function fetchApprovedQuotes(url: string): Promise<SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>> {
+  return swrFetcher(url) as Promise<SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>>;
+}
 
 interface QuotePickerModalProps {
   onClose: () => void;
@@ -31,9 +40,7 @@ export function QuotePickerModal({
   onPrefill,
 }: QuotePickerModalProps) {
   const [step, setStep] = useState<"PICK_QUOTE" | "PICK_ITEMS">("PICK_QUOTE");
-  const [quotes, setQuotes] = useState<SourceQuoteSummary[]>([]);
   const [quoteSearch, setQuoteSearch] = useState("");
-  const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [selectedQuote, setSelectedQuote] = useState<SourceQuoteSummary | null>(
     null,
   );
@@ -47,27 +54,26 @@ export function QuotePickerModal({
     Record<string, number>
   >({});
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoadingQuotes(true);
-    apiFetch<SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>>(
-      `/api/quotes?status=APPROVED${quoteSearch ? `&title=${encodeURIComponent(quoteSearch)}` : ""}`,
-    )
-      .then((data) => {
-        if (cancelled) return;
-        setQuotes(Array.isArray(data) ? data : data.data);
-      })
-      .catch((err) => {
-        console.error("見積一覧の取得に失敗しました", err);
-        if (!cancelled) setQuotes([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingQuotes(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [quoteSearch]);
+  // 承認済みの見積の一覧(検索語ごとに読む。DOCUMENT の preset)。結果が来るまでは前の一覧を残す
+  const { data: quoteData, error: quoteError, isValidating: loadingQuotes } = useSWR<
+    SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>
+  >(
+    `/api/quotes?status=APPROVED${quoteSearch ? `&title=${encodeURIComponent(quoteSearch)}` : ""}`,
+    fetchApprovedQuotes,
+    {
+      ...DOCUMENT_SWR_OPTIONS,
+      keepPreviousData: true,
+      onError: (err) => console.error("見積一覧の取得に失敗しました", err),
+    },
+  );
+  // 取得に失敗した時は空の一覧にする(以前の実装と同じ)
+  const quotes: SourceQuoteSummary[] = quoteError
+    ? NO_QUOTES
+    : quoteData
+      ? Array.isArray(quoteData)
+        ? quoteData
+        : quoteData.data
+      : NO_QUOTES;
 
   const handleSelectQuote = async (quote: SourceQuoteSummary) => {
     setError("");

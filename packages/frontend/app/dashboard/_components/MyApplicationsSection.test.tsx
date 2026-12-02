@@ -1,6 +1,9 @@
 // TSK-019: MyApplicationsSection のテスト(表示権限の判定・自分の申請の取得条件・一覧の状態表示)
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+
+const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
 
 const mockUsePermissionContext = vi.fn();
 vi.mock("../../_shared/app/permission-context", () => ({

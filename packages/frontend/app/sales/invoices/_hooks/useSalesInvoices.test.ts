@@ -1,8 +1,11 @@
 // TSK-019: useSalesInvoices のテスト(売上一覧の検索条件・ページング・並び順・CSV出力/取込・承認申請/削除・マスタ取得)
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { renderHook, act, waitFor } from "@testing-library/react";
+import { renderHook as rtlRenderHook, act, waitFor } from "@testing-library/react";
 import { useSalesInvoices } from "./useSalesInvoices";
 import { todayJst } from "../../../_shared/jst-date";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+const renderHook: typeof rtlRenderHook = (callback, options) => rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
 vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({

@@ -1,6 +1,9 @@
 // TSK-019: AnnouncementsSection のテスト(お知らせの取得・重要表示・0件と取得失敗時の表示)
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render as rtlRender, screen } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+
+const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
 
 const mockApiFetch = vi.fn();
 vi.mock("../../_shared/hooks/use-api-fetch", () => ({

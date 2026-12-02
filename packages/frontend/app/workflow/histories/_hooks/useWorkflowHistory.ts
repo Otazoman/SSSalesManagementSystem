@@ -1,6 +1,15 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { WorkflowHistoryTask, SearchFilters } from "../_types";
+
+const NO_HISTORIES: WorkflowHistoryTask[] = [];
+
+function fetchHistoryPage(url: string): Promise<HistoryPageResponse> {
+  return swrFetcher(url) as Promise<HistoryPageResponse>;
+}
 
 interface UseWorkflowHistoryProps {
   userId: string | undefined;
@@ -48,85 +57,67 @@ export function useWorkflowHistory({
   canRead,
   loadingPermissions,
 }: UseWorkflowHistoryProps) {
-  const [histories, setHistories] = useState<WorkflowHistoryTask[]>([]);
-  const [loadingData, setLoadingData] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [filters, setFilters] = useState<SearchFilters>(initialFilters);
-  const [counts, setCounts] = useState<HistoryCounts>(initialCounts);
 
   const [page, setPageState] = useState(1);
   const [limit, setLimitState] = useState(50);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
+  // 検索条件・ページ・件数の組みがキー。条件が変わると SWR が読み込む(以前の effect と同じタイミング)
+  const requestKey =
+    loadingPermissions || !canRead || !userId
+      ? null
+      : (() => {
+          const params = new URLSearchParams();
+          params.append("userId", userId);
+          if (filters.applicantId) params.append("applicantId", filters.applicantId);
+          if (filters.startDate) params.append("startDate", filters.startDate);
+          if (filters.endDate) params.append("endDate", filters.endDate);
+          if (filters.targetName) params.append("targetName", filters.targetName);
+          if (filters.requestType) params.append("requestType", filters.requestType);
+          // 💡 以前は"ACTIVE_TASKS"/"all"の間はstatusを送らずクライアント側で絞り込んでいたが、
+          // backend側で全タブ値を解釈するようになったため常に送る
+          if (filters.status) params.append("status", filters.status);
+
+          // PERF-02: 申請履歴は、会社設定のページングの有無にかかわらず常にページ単位(既定50件。API の上限も50件)で
+          // 取得し、ページ送りを出す。以前はページングが無効の時に500件まで1回で取得していたが、件数に比例して
+          // 重くなり、無料プランの CPU 時間の上限を超えていた。会社設定を読み終えるのを待たないため、
+          // 画面を開いた時の取得も1回で済む(以前は読み込みの前後で2回取得していた)
+          params.append("page", String(page));
+          params.append("limit", String(limit));
+          return `/api/workflow-tasks/history?${params.toString()}`;
+        })();
+
+  // 読み込み結果(DOCUMENT の preset)。失敗した時は前の結果を残し、console にだけ出す(以前と同じ)
+  const { data, isValidating, mutate } = useSWR<HistoryPageResponse>(requestKey, fetchHistoryPage, {
+    ...DOCUMENT_SWR_OPTIONS,
+    keepPreviousData: true,
+    onError: (err) => console.error("履歴データの取得に失敗しました", err),
+  });
+  const histories = data?.data ?? NO_HISTORIES;
+  const isAdmin = data?.isAdmin || false;
+  const total = data?.pagination?.total ?? 0;
+  const totalPages = data?.pagination?.totalPages ?? 1;
+  const counts = data?.counts || initialCounts;
+  const loadingData = isValidating;
+
+  // 同じ条件を読み直す(取下げ後など)。ページ・件数を変えた時は、キーが変わるため SWR が読み込む
   const fetchWorkflowHistory = useCallback(
     async (overrides?: { page?: number; limit?: number }) => {
-      if (loadingPermissions || !canRead || !userId) return;
-
-      const effectivePage = overrides?.page ?? page;
-      const effectiveLimit = overrides?.limit ?? limit;
-
-      setLoadingData(true);
-      try {
-        const params = new URLSearchParams();
-        params.append("userId", userId);
-        if (filters.applicantId) params.append("applicantId", filters.applicantId);
-        if (filters.startDate) params.append("startDate", filters.startDate);
-        if (filters.endDate) params.append("endDate", filters.endDate);
-        if (filters.targetName) params.append("targetName", filters.targetName);
-        if (filters.requestType) params.append("requestType", filters.requestType);
-        // 💡 以前は"ACTIVE_TASKS"/"all"の間はstatusを送らずクライアント側で絞り込んでいたが、
-        // backend側で全タブ値を解釈するようになったため常に送る
-        if (filters.status) params.append("status", filters.status);
-
-        // PERF-02: 申請履歴は、会社設定のページングの有無にかかわらず常にページ単位(既定50件。API の上限も50件)で
-        // 取得し、ページ送りを出す。以前はページングが無効の時に500件まで1回で取得していたが、件数に比例して
-        // 重くなり、無料プランの CPU 時間の上限を超えていた。会社設定を読み終えるのを待たないため、
-        // 画面を開いた時の取得も1回で済む(以前は読み込みの前後で2回取得していた)
-        params.append("page", String(effectivePage));
-        params.append("limit", String(effectiveLimit));
-
-        const data = await apiFetch<HistoryPageResponse>(
-          `/api/workflow-tasks/history?${params.toString()}`,
-        );
-
-        setHistories(data.data ?? []);
-        setIsAdmin(data.isAdmin || false);
-        setTotal(data.pagination?.total ?? 0);
-        setTotalPages(data.pagination?.totalPages ?? 1);
-        setCounts(data.counts || initialCounts);
-
-        if (overrides?.page !== undefined) setPageState(overrides.page);
-        if (overrides?.limit !== undefined) setLimitState(overrides.limit);
-      } catch (err) {
-        console.error("履歴データの取得に失敗しました", err);
-      } finally {
-        setLoadingData(false);
-      }
+      if (overrides?.page !== undefined) setPageState(overrides.page);
+      if (overrides?.limit !== undefined) setLimitState(overrides.limit);
+      if (overrides === undefined) await mutate();
     },
-    [loadingPermissions, canRead, userId, filters, page, limit],
+    [mutate],
   );
 
-  useEffect(() => {
-    void fetchWorkflowHistory();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadingPermissions, canRead, userId, filters]);
+  const setPage = useCallback((nextPage: number) => {
+    setPageState(nextPage);
+  }, []);
 
-  const setPage = useCallback(
-    (nextPage: number) => {
-      setPageState(nextPage);
-      void fetchWorkflowHistory({ page: nextPage });
-    },
-    [fetchWorkflowHistory],
-  );
-
-  const setLimit = useCallback(
-    (nextLimit: number) => {
-      setLimitState(nextLimit);
-      void fetchWorkflowHistory({ limit: nextLimit, page: 1 });
-    },
-    [fetchWorkflowHistory],
-  );
+  const setLimit = useCallback((nextLimit: number) => {
+    setLimitState(nextLimit);
+    setPageState(1);
+  }, []);
 
   const handleClearFilters = useCallback(() => {
     setFilters(initialFilters);
