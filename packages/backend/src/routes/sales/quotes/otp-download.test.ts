@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 
 // PERF-08: 確認コードのメールを登録の直後に送るため、実際の SMTP の代わりに送信の境界(sendEmail)を差し替える
-vi.mock("../../../utils/mailer", () => ({
+vi.mock("../../../platform/mail/mailer", () => ({
   sendEmail: vi.fn(async () => {}),
 }));
 import { drizzle } from "drizzle-orm/d1";

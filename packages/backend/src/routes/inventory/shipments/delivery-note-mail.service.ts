@@ -3,7 +3,7 @@ import { ShipmentsRepository } from "./shipments.repository";
 import { BulkSendDeliveryNoteEmailInput } from "./shipments.schema";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { PartnerContactsRepository } from "../../master/partner-contacts/partner-contacts.repository";
-import { writeMailDeliveryLog } from "../../../utils/mail-logger";
+import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";

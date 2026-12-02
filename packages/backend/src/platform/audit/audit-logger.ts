@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
-import * as logSchema from "../db/audit-schema";
-import { getSession } from "../platform/auth/get-session";
-import { enqueueAuditLogRetry, type AuditLogRow } from "../queue/audit-log-retry";
+import * as logSchema from "../../db/audit-schema";
+import { getSession } from "../auth/get-session";
+import { enqueueAuditLogRetry, type AuditLogRow } from "../../queue/audit-log-retry";
 
 export async function writeAuditLog(
   c: any,

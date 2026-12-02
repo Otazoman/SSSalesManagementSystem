@@ -1,6 +1,6 @@
 // src/routes/admin/users/password.service.ts
 import { UserRepository } from "./user.repository";
-import { hashPassword, verifyPassword } from "../../../utils/crypto";
+import { hashPassword, verifyPassword } from "../../../platform/auth/crypto";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";

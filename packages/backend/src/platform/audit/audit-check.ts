@@ -1,4 +1,4 @@
-import { getCompanySettings } from "../platform/kv/company-settings-cache";
+import { getCompanySettings } from "../kv/company-settings-cache";
 
 /**
  * KeyValue (COMPANY_SETTINGS) から共通の監査ログ出力フラグを取得する

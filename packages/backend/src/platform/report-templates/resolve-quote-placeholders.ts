@@ -1,9 +1,9 @@
 // Item4-a Stage2: quotes/quoteItemsのデータをlayout.json駆動レンダラー向けのプレースホルダー値へ変換する。
 // {{subtotal}}/{{tax_amount}}/{{total_amount}}はquotes保存時点の確定値(hData.totalAmount等)を正とし、
 // {{tax_breakdown.rate10.excl}}等の税率別内訳のみ明細から都度計算する(保存された値に対応する列が無いため)。
-import { computeQuoteAmountBreakdown } from "./compute-quote-amount-breakdown";
-import { DEFAULT_TAX_RATE, formatDate, formatYen } from "./format-values";
-import type { TaxRoundingMode } from "../tax/compute-tax-amounts";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
+import { DEFAULT_TAX_RATE, formatDate, formatYen } from "report-renderer/format-values";
+import type { TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 export interface QuotePlaceholderItem {
   [key: string]: string;

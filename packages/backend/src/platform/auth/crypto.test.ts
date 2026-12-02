@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { hashPassword, verifyPassword } from "./crypto";
-import { legacyHash } from "../../test/support/legacy-password-hash";
+import { legacyHash } from "../../../test/support/legacy-password-hash";
 
 describe("パスワードのハッシュ化と照合(BUG-021)", () => {
   it("ユーザーごとの乱数ソルトを使うため、同じパスワードでも毎回違う値になり、どちらも照合できる", async () => {

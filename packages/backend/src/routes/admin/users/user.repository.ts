@@ -299,7 +299,7 @@ export class UserRepository {
       }
     } else {
       uid = crypto.randomUUID();
-      const hash = await import("../../../utils/crypto").then((m) =>
+      const hash = await import("../../../platform/auth/crypto").then((m) =>
         m.hashPassword(passwordRaw || "Initial1234"),
       );
       await this.db.insert(schema.users).values({

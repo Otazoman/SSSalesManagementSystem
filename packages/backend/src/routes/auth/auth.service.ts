@@ -1,7 +1,7 @@
 import { Context } from "hono";
 import { AuthRepository } from "./auth.repository";
-import { hashPassword, verifyPassword } from "../../utils/crypto";
-import { writeAuditLog } from "../../utils/logger";
+import { hashPassword, verifyPassword } from "../../platform/auth/crypto";
+import { writeAuditLog } from "../../platform/audit/audit-logger";
 import { readWorkflowFlags } from "../../workflow-engine/settings";
 import { Env } from "../../types/env";
 import {

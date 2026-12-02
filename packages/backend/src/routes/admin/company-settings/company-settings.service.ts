@@ -2,8 +2,8 @@ import { BadRequestError } from "../../../platform/http/http-error";
 import { Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { CompanySettingsRepository } from "./company-settings.repository";
-import { writeAuditLog } from "../../../utils/logger";
-import { sendEmail } from "../../../utils/mailer";
+import { writeAuditLog } from "../../../platform/audit/audit-logger";
+import { sendEmail } from "../../../platform/mail/mailer";
 import { Env } from "../../../types/env";
 import { refreshSessionCookie } from "../../../platform/auth/get-session";
 import {

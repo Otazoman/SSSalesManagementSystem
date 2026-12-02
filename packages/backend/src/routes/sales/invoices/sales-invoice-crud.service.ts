@@ -27,7 +27,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import { ORIGINAL_REQUIRED_DOCUMENT_TYPES } from "../../../platform/documents/red-slip";
 import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-document-totals";
-import { allocateDocumentTaxToLines, DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { allocateDocumentTaxToLines, DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";

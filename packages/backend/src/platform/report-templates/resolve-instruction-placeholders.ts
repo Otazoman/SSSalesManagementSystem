@@ -1,7 +1,7 @@
 // 出荷指示書/入荷指示書/納品書共通: generate-instruction-pdf.tsが受け取るInstructionPdfDataを
 // layout.json駆動レンダラー向けのプレースホルダー値へ変換する。3帳票ともデータ構造が同一
 // (InstructionPdfData)のため、resolve-quote-placeholders.tsと異なり1関数で共通化する。
-import { InstructionPdfData } from "./generate-instruction-pdf";
+import { InstructionPdfData } from "report-renderer/generate-instruction-pdf";
 
 export interface InstructionPlaceholderItem {
   [key: string]: string;

@@ -2,9 +2,9 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { env } from "cloudflare:test";
 import ExcelJS from "exceljs";
 import { PDFDocument } from "pdf-lib";
-import { appendPdfPages, generateDocumentPDF, type PDFInvoiceData } from "../../utils/pdf-generator";
-import { generateInstructionPdf, type InstructionPdfData } from "./generate-instruction-pdf";
-import { renderLayoutToPdf } from "./render-layout-pdf";
+import { appendPdfPages, generateDocumentPDF, type PDFInvoiceData } from "report-renderer/pdf-generator";
+import { generateInstructionPdf, type InstructionPdfData } from "report-renderer/generate-instruction-pdf";
+import { renderLayoutToPdf } from "report-renderer/render-layout-pdf";
 import { compileTemplateLayout } from "./compile-template";
 import { renderReportPdf } from "report-renderer";
 

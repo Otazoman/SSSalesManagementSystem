@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { usersRouter } from "./index";
 import { signSessionToken } from "../../../platform/auth/session-token";
-import { hashPassword, verifyPassword } from "../../../utils/crypto";
+import { hashPassword, verifyPassword } from "../../../platform/auth/crypto";
 
 /**
  * 2-2(エラー処理統一)前の現状挙動を固定するキャラクタリゼーションテスト。

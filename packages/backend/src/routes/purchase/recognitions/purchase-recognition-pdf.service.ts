@@ -9,7 +9,7 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
-import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 // Item10: sales-invoice-pdf.service.tsと同じ方針。仕入側には適格請求書要件(登録番号・税率別内訳)が
 // 不要なため、標準では税率別内訳を持たないシンプルな固定レイアウト

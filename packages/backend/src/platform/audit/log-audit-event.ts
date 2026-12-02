@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import type { Env } from "../../types/env";
-import { checkAuditLogEnabled } from "../../utils/audit-check";
-import { writeAuditLog } from "../../utils/logger";
+import { checkAuditLogEnabled } from "./audit-check";
+import { writeAuditLog } from "./audit-logger";
 
 /**
  * 会社設定の監査ログ出力トグル(checkAuditLogEnabled)を確認した上でwriteAuditLogを呼び出す。

@@ -6,7 +6,7 @@ import * as schema from "./db/schema";
 import app from "./index";
 import { signSessionToken } from "./platform/auth/session-token";
 import { isAdminOnlyApi } from "./platform/auth/guard-admin-apis";
-import { hashPassword } from "./utils/crypto";
+import { hashPassword } from "./platform/auth/crypto";
 
 /**
  * src/index.ts最上位ミドルウェア(APIキー検証)・Phase E(APIドキュメント)のテスト。

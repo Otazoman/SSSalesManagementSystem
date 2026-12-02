@@ -1,5 +1,5 @@
 import { and, eq, lte, or, gte, isNull } from "drizzle-orm";
-import * as schema from "../db/schema";
+import * as schema from "../../../db/schema";
 
 /**
  * 💡 部署コード(id) から、指定日時点（デフォルトは現在）で有効な部署レコードを1件取得する

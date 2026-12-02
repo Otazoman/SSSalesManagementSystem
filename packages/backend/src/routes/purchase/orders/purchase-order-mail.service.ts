@@ -3,7 +3,7 @@ import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { BulkSendEmailInput } from "./purchase-order.schema";
 import { RESOURCE_KEY } from "./purchase-order-constants";
 import { PurchaseOrderPdfService } from "./purchase-order-pdf.service";
-import { writeMailDeliveryLog } from "../../../utils/mail-logger";
+import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";

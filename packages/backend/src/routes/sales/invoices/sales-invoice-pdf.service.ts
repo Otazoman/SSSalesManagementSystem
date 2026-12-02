@@ -3,14 +3,14 @@ import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import { type ReportPdfSource } from "report-renderer";
 import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
-import { computeQuoteAmountBreakdown } from "../../../platform/report-templates/compute-quote-amount-breakdown";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { resolveSalesRecognitionPlaceholders } from "../../../platform/report-templates/resolve-document-placeholders";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
-import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 // Item8: quote-pdf.service.ts/sales-order-pdf.service.tsと同じ方針だが、mail-settingsの
 // テンプレートid"sales_invoice"は既に納品書(delivery-note-*.service.ts)が使用済みのため、

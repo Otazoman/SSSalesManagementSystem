@@ -4,7 +4,7 @@ import { BillingPdfService } from "./billing-pdf.service";
 import { BulkSendEmailInput } from "./billing.schema";
 import { RESOURCE_KEY } from "./billing-constants";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
-import { writeMailDeliveryLog } from "../../../utils/mail-logger";
+import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";

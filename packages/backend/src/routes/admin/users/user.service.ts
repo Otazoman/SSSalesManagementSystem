@@ -1,7 +1,7 @@
 // src/routes/admin/users/user.service.ts
 import { UserRepository } from "./user.repository";
 import { PermissionsService } from "../permissions/permissions.service";
-import { hashPassword } from "../../../utils/crypto";
+import { hashPassword } from "../../../platform/auth/crypto";
 import { LoginStateRepository } from "../../../platform/auth/login-state.repository";
 import { generateInitialPassword, getPasswordPolicy } from "../../../platform/auth/password-policy";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";

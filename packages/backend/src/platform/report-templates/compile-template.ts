@@ -8,7 +8,7 @@ import {
   CompiledCellBorder,
   CompiledImage,
   CompiledLayout,
-} from "./types";
+} from "report-renderer/types";
 
 const PLACEHOLDER_PATTERN = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
 const DEFAULT_COL_WIDTH_CHARS = 8.43;

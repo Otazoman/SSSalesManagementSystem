@@ -4,7 +4,7 @@ import { RESOURCE_KEY } from "./payment-constants";
 import { CreatePaymentPayload } from "./payment.schema";
 import { PurchaseRecognitionRepository } from "../recognitions/purchase-recognition.repository";
 import { ReceiptsRepository } from "../../inventory/receipts/receipts.repository";
-import { computeDocumentTotals } from "../../../platform/report-templates/compute-quote-amount-breakdown";
+import { computeDocumentTotals } from "report-renderer/compute-quote-amount-breakdown";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -13,7 +13,7 @@ import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-docume
 import { SearchPaymentQuery } from "./payment.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { signedAmount } from "../../../platform/documents/red-slip";
-import type { TaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import type { TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";

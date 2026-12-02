@@ -1,7 +1,7 @@
 import { createTransport } from "nodemailer";
 import net from "node:net";
 import tls from "node:tls";
-import { requireSiteUrl } from "../platform/notifications/require-site-url";
+import { requireSiteUrl } from "../notifications/require-site-url";
 
 // 💡 添付ファイルの構造体定義
 interface Attachment {

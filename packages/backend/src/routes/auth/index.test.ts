@@ -3,7 +3,7 @@ import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
-import { hashPassword, verifyPassword } from "../../utils/crypto";
+import { hashPassword, verifyPassword } from "../../platform/auth/crypto";
 import { legacyHash } from "../../../test/support/legacy-password-hash";
 import { signSessionToken } from "../../platform/auth/session-token";
 import { authRouter } from "./index";

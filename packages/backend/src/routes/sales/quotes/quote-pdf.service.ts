@@ -4,13 +4,13 @@ import { RESOURCE_KEY } from "./quote-constants";
 import { type ReportPdfSource } from "report-renderer";
 import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
 import { resolveQuotePlaceholders } from "../../../platform/report-templates/resolve-quote-placeholders";
-import { computeQuoteAmountBreakdown } from "../../../platform/report-templates/compute-quote-amount-breakdown";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
-import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 // Item4-f: quote.service.tsから分割。PDF生成(標準レイアウト・カスタムExcelテンプレート両対応)を担当
 export class QuotePdfService {

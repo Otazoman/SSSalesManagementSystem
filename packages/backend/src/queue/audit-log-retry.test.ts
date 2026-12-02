@@ -3,7 +3,7 @@ import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as logSchema from "../db/audit-schema";
 import type { Env } from "../types/env";
-import { writeAuditLog, writeAuditLogs } from "../utils/logger";
+import { writeAuditLog, writeAuditLogs } from "../platform/audit/audit-logger";
 import {
   handleAuditLogRetryBatch,
   handleAuditLogDeadLetterBatch,

@@ -35,8 +35,7 @@ packages/backend/
    ├─ routes/                  機能ごとの API(下の3章)
    ├─ platform/                機能をまたいで使う共通処理(下の5章)
    ├─ workflow-engine/         承認ワークフローの共通エンジンと、対象ごとのアダプター(下の6章)
-   ├─ scheduled/               Cron で動く処理(通知の送信、帳票テンプレートの変換)
-   └─ utils/                   メール送信・PDF生成・ログなど、platform に入らない既存の処理
+   └─ scheduled/               Cron で動く処理(通知の送信、帳票テンプレートの変換)
 ```
 
 ## 3. 機能(routes)
@@ -191,7 +190,7 @@ workflow-engine/engine.ts(対象の種類を知らない)
 
 | ディレクトリ | 内容 |
 |---|---|
-| `platform/auth` | セッション cookie の発行・検証(`get-session.ts`・`session-token.ts`)、パスワードのルールと初期パスワードの生成(`password-policy.ts`。会社設定 `password_*`。BUG-046) |
+| `platform/auth` | セッション cookie の発行・検証(`get-session.ts`・`session-token.ts`)、パスワードのルールと初期パスワードの生成(`password-policy.ts`。会社設定 `password_*`。BUG-046)、パスワードのハッシュ(`crypto.ts`) |
 | `platform/http` | エラークラス・エラー処理・ページング(`pagination.ts`)・並び替え(`sort.ts`)・日付範囲・レスポンスの型 |
 | `platform/validation` | 入力チェックの共通部品(Valibot) |
 | `platform/db` | Drizzle の DB 接続の作成(`createDb()`) |
@@ -200,10 +199,11 @@ workflow-engine/engine.ts(対象の種類を知らない)
 | `platform/csv` | CSV の読み込み・書き出し |
 | `platform/r2` | 添付ファイルの保存先キーの生成、旧バケットへのフォールバック、不要ファイルの削除 |
 | `platform/kv` | 会社設定(`COMPANY_SETTINGS`)の読み込みとキャッシュ |
-| `platform/audit` | 監査ログの記録 |
-| `platform/notifications` | メール・Slack 通知を送信待ちの一覧(outbox)に登録 |
+| `platform/audit` | 監査ログの記録(`log-audit-event.ts`・`audit-logger.ts`)、監査ログの有効判定(`audit-check.ts`) |
+| `platform/mail` | メールの送信(`mailer.ts`)と、配信履歴ログの記録(`mail-logger.ts`) |
+| `platform/notifications` | メール・Slack 通知を送信待ちの一覧(outbox)に登録。Slack の送信(`slack.ts`) |
 | `platform/otp` | 取引先向けダウンロードの OTP の発行・検証 |
-| `platform/report-templates` | 帳票テンプレートの変換と PDF の描画 |
+| `platform/report-templates` | 帳票テンプレートの変換。PDF の描画は共有パッケージ `packages/report-renderer`(`report-renderer/〇〇` で読み込む) |
 | `platform/documents` | 帳票の既定値・ファイル名、赤伝(取消伝票) |
 | `platform/journal` | 仕訳の作成・計上・訂正、勘定科目の解決 |
 | `platform/inventory` | 在庫の引当 |
@@ -238,7 +238,7 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 ### 5-2. 消費税の計算(BUG-042)
 
 - 端数処理は「1つの伝票(請求書)につき、税率ごとの合計に1回」。方法は会社設定の `tax_rounding_mode`(`floor` 切り捨て・`round` 四捨五入・`ceil` 切り上げ。初期値は切り捨て)。
-- 計算は `platform/tax/compute-tax-amounts.ts`(`roundTaxAmount`)に1つだけ置く。画面側の `frontend/app/_shared/tax-amounts.ts` も同じ計算にする。
+- 計算は `packages/report-renderer/src/compute-tax-amounts.ts`(`roundTaxAmount`)に1つだけ置く。backend は `report-renderer/compute-tax-amounts` を読み込む。画面側の `frontend/app/_shared/tax-amounts.ts` も同じ計算にする。
 - **保存する合計(税込)・消費税は Backend が明細から計算する**。見積・受注・売上・仕入計上は `recalculateDocumentTotals`、発注・購買申請は `calcAmounts`、
   承認済みの伝票の変更申請は、承認時に各アダプターで計算し直す。画面の計算は表示用。
 - 請求は、対象の売上の明細と手入力の明細の全てから、請求書として税率ごとに1回計算する(`billing-tax-lines.ts`。請求書 PDF の内訳も同じ)。

@@ -28,9 +28,9 @@ import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine
 import { getSession } from "../../../platform/auth/get-session";
 import { createDb } from "../../../platform/db/create-db";
 import { SearchOrdersQuery } from "./purchase-order.schema";
-import { computeDocumentTotals } from "../../../platform/report-templates/compute-quote-amount-breakdown";
+import { computeDocumentTotals } from "report-renderer/compute-quote-amount-breakdown";
 import { SortQuery } from "../../../platform/http/sort";
-import { DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";

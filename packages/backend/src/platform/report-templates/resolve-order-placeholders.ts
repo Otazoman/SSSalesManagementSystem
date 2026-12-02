@@ -2,9 +2,9 @@
 // 変換する。resolve-quote-placeholders.tsと同じ方針(確定値はDBの保存値を正とし、税率別内訳のみ
 // 明細から都度計算する)。見積用のcompute-quote-amount-breakdown.tsは受注固有の項目に依存しない
 // 汎用実装のためそのまま流用する。
-import { computeQuoteAmountBreakdown } from "./compute-quote-amount-breakdown";
-import { DEFAULT_TAX_RATE, formatDate, formatYen } from "./format-values";
-import type { TaxRoundingMode } from "../tax/compute-tax-amounts";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
+import { DEFAULT_TAX_RATE, formatDate, formatYen } from "report-renderer/format-values";
+import type { TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 export interface OrderPlaceholderItem {
   [key: string]: string;

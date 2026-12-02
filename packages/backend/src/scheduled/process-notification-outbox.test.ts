@@ -5,11 +5,11 @@ import { eq } from "drizzle-orm";
 import * as auditSchema from "../db/audit-schema";
 
 // 実際の SMTP には接続できないため、送信の境界(sendEmail)だけを差し替える
-vi.mock("../utils/mailer", () => ({
+vi.mock("../platform/mail/mailer", () => ({
   sendEmail: vi.fn(async () => {}),
 }));
 
-import { sendEmail } from "../utils/mailer";
+import { sendEmail } from "../platform/mail/mailer";
 import { processNotificationById, processNotificationOutbox } from "./process-notification-outbox";
 import { enqueueNotification } from "../platform/notifications/enqueue-notification";
 

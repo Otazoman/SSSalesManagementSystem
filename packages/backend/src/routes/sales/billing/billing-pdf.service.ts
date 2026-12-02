@@ -5,7 +5,7 @@ import { createDb } from "../../../platform/db/create-db";
 import { RESOURCE_KEY } from "./billing-constants";
 import { type ReportPdfSource } from "report-renderer";
 import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
-import { computeQuoteAmountBreakdown } from "../../../platform/report-templates/compute-quote-amount-breakdown";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { resolveBillingPlaceholders } from "../../../platform/report-templates/resolve-document-placeholders";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
@@ -13,7 +13,7 @@ import { buildBillingTaxLines } from "./billing-tax-lines";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { assertBillingApprovedIfRequired } from "./billing-approval.service";
 
 // Item8 Phase4: 対象のsales_invoice(群)の明細を1つのテーブルへ合算し、

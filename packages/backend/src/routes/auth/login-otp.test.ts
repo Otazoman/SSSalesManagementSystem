@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import * as otpSchema from "../../db/otp-schema";
 import * as auditSchema from "../../db/audit-schema";
-import { hashPassword } from "../../utils/crypto";
+import { hashPassword } from "../../platform/auth/crypto";
 import { authRouter } from "./index";
 import { signSessionToken } from "../../platform/auth/session-token";
 

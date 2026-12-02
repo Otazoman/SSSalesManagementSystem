@@ -4,16 +4,16 @@ import { RESOURCE_KEY } from "./purchase-order-constants";
 import { type ReportPdfSource } from "report-renderer";
 import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
 import { resolvePurchaseOrderPlaceholders } from "../../../platform/report-templates/resolve-purchase-order-placeholders";
-import { computeQuoteAmountBreakdown } from "../../../platform/report-templates/compute-quote-amount-breakdown";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
-import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 // sales-order-pdf.service.ts/quote-pdf.service.tsと同じ方針(標準レイアウト・カスタムExcel
-// テンプレート両対応)。templateType: "ORDER"はutils/pdf-generator.tsのコメント通りItem9の
+// テンプレート両対応)。templateType: "ORDER"はreport-renderer/pdf-generator.tsのコメント通りItem9の
 // 自社発注(発注書)専用に予約済みで、report-layouts.json(report-renderer)に「御発注書」レイアウトが定義済みのため
 // 新規レイアウト設計は不要
 export class PurchaseOrderPdfService {

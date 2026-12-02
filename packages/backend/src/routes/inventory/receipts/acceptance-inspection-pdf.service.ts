@@ -5,7 +5,7 @@ import { ReceiptsRepository } from "./receipts.repository";
 import { ProductsRepository } from "../../master/products/products.repository";
 import { type ReportPdfSource, type PDFInvoiceData } from "report-renderer";
 import { resolveAcceptanceInspectionPlaceholders } from "../../../platform/report-templates/resolve-acceptance-inspection-placeholders";
-import { computeQuoteAmountBreakdown } from "../../../platform/report-templates/compute-quote-amount-breakdown";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
@@ -14,7 +14,7 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
-import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { todayJst } from "../../../platform/date/format-jst-date";
 
 const RESOURCE_KEY = "inventory_stock";

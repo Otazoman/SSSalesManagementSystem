@@ -2,9 +2,9 @@
 // 帳票テンプレート(xlsx)向けに、伝票のデータをlayout.json駆動レンダラーへ渡すプレースホルダー値へ変換する。
 // resolve-order-placeholders.ts(注文請書)と同じ方針で、3帳票は明細・金額・会社情報の差し込み項目を共通にし、
 // 伝票番号・日付など帳票ごとに名前が異なる項目だけを個別に持つ。
-import { computeQuoteAmountBreakdown } from "./compute-quote-amount-breakdown";
-import { DEFAULT_TAX_RATE, DateLike, formatDate, formatYen } from "./format-values";
-import type { TaxRoundingMode } from "../tax/compute-tax-amounts";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
+import { DEFAULT_TAX_RATE, DateLike, formatDate, formatYen } from "report-renderer/format-values";
+import type { TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 export interface DocumentPlaceholderItem {
   [key: string]: string;

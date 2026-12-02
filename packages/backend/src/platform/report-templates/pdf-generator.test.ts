@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { env } from "cloudflare:test";
-import { appendPdfPages, generateDocumentPDF, PDFInvoiceData, resolveMemoBoxTopY } from "./pdf-generator";
+import { appendPdfPages, generateDocumentPDF, PDFInvoiceData, resolveMemoBoxTopY } from "report-renderer/pdf-generator";
 import { PDFDocument } from "pdf-lib";
 
 /**
@@ -278,7 +278,7 @@ describe("ご発注書(CUSTOMER_ORDER_FORM)", () => {
 describe("担当者・登録番号の行(BUG-092)", () => {
   async function drawnTexts(data: PDFInvoiceData): Promise<string[]> {
     // 描画は report-renderer の中の pdf-lib で行うため、そちらの PDFPage の drawText を見張る(backend の pdf-lib とは別のもの)
-    const { PDFPage } = await import("../../../report-renderer/node_modules/pdf-lib");
+    const { PDFPage } = await import("../../../../report-renderer/node_modules/pdf-lib");
     const texts: string[] = [];
     const original = PDFPage.prototype.drawText;
     PDFPage.prototype.drawText = function (this: InstanceType<typeof PDFPage>, text: string, options?: Parameters<typeof original>[1]) {

@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import * as schema from "../db/audit-schema";
+import * as schema from "../../db/audit-schema";
 
 interface WriteMailLogOptions {
   dbLogBinding: D1Database; // c.env.DB_LOG

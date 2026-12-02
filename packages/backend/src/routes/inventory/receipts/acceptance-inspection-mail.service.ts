@@ -2,7 +2,7 @@ import { Context } from "hono";
 import { ReceiptsRepository } from "./receipts.repository";
 import { AcceptanceInspectionPdfService } from "./acceptance-inspection-pdf.service";
 import { PartnerContactsRepository } from "../../master/partner-contacts/partner-contacts.repository";
-import { writeMailDeliveryLog } from "../../../utils/mail-logger";
+import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";

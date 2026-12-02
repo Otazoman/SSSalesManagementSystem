@@ -4,8 +4,8 @@ import * as auditSchema from "../db/audit-schema";
 import * as mainSchema from "../db/schema";
 import { Env } from "../types/env";
 import { getCompanySettings } from "../platform/kv/company-settings-cache";
-import { sendEmail } from "../utils/mailer";
-import { sendSlackDirectMessage } from "../utils/slack";
+import { sendEmail } from "../platform/mail/mailer";
+import { sendSlackDirectMessage } from "../platform/notifications/slack";
 
 const MAX_RETRY = 3;
 const DEFAULT_BATCH_SIZE = 5;

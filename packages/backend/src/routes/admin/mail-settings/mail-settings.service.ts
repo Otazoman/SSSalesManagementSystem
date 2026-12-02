@@ -4,8 +4,8 @@ import {
   UpdateTemplateInput,
   SendTestEmailInput,
 } from "./mail-settings.schema";
-import { writeAuditLog } from "../../../utils/logger";
-import { sendEmail } from "../../../utils/mailer";
+import { writeAuditLog } from "../../../platform/audit/audit-logger";
+import { sendEmail } from "../../../platform/mail/mailer";
 import { Env } from "../../../types/env";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { isValidFileNamePrefix, MAX_FILE_NAME_PREFIX_LENGTH } from "../../../platform/documents/document-file-name";
