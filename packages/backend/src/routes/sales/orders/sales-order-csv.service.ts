@@ -4,7 +4,7 @@ import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { buildSalesOrderItemInsertRow } from "./sales-order-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsv } from "../../../platform/csv/csv-parser";
+import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
@@ -112,14 +112,12 @@ export class SalesOrderCsvService {
     const opId = await this.repo.getFallbackOperatorId(c);
     const text = await file.text();
 
-    const allLines = parseCsv(text);
-    if (allLines.length <= 1) {
+    const allLines = parseCsvImportLines(text);
+    if (!allLines) {
       return { success: true, message: "同期する有効なデータがありませんでした" };
     }
 
-    const headers = allLines[0].map((h) => h.toLowerCase().trim());
-    const getIdx = (keys: string[]) =>
-      headers.findIndex((h) => keys.map((k) => k.toLowerCase()).includes(h));
+    const getIdx = createCsvColumnFinder(allLines[0]);
 
     const idxId = getIdx(["id"]);
     const idxTitle = getIdx(["title"]);
@@ -196,11 +194,7 @@ export class SalesOrderCsvService {
       const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
       if (!id || id === "id" || !partnerId) continue;
 
-      const getCellVal = (idx: number) => {
-        if (idx === -1 || idx >= cols.length) return null;
-        const trimmed = cols[idx].trim();
-        return trimmed === "" ? null : trimmed;
-      };
+      const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
       if (!clearedOrderIds.has(id)) {
         const existingItems = existingItemsByDocumentId.get(id) ?? [];
