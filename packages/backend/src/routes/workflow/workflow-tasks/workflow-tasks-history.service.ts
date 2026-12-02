@@ -1,34 +1,23 @@
-import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { pickDisplayNames, resolvePreviewDisplayNames } from "./preview-display-names";
 import { resolveHistoryTargetNames } from "./history-target-names";
+import { pickDisplayNames, resolvePreviewDisplayNames } from "./preview-display-names";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
-import {
-  WorkflowTasksRepository,
-  type UserRole,
-  type ApprovalFlow,
-  type ApprovalFlowStep,
-  type WorkflowLog,
-  type MasterApprovalRequest,
-} from "./workflow-tasks.repository";
+import { WorkflowTasksRepository, type UserRole, type MasterApprovalRequest, type WorkflowLog } from "./workflow-tasks.repository";
 import type { HistoryQuery } from "./workflow-tasks.schema";
-import {
-  PaginationParams,
-  toOffset,
-  buildPaginationMeta,
-} from "../../../platform/http/pagination";
+import { PaginationParams, toOffset, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
-import {
-  resolveTargetAmountForFlow,
-  type FlowProgressStep,
-  type HistoryItem,
-} from "./workflow-tasks-shared";
+import { resolveTargetAmountForFlow, type FlowProgressStep, type HistoryItem } from "./workflow-tasks-shared";
 import type { AppDb } from "../../../platform/db/create-db";
+import { buildFlowProgressSteps, type FlowProgressCaches } from "./history-flow-progress";
+import { createFlowDefinitionsLoader, resolveFlowFromDefinitions, type FlowDefinitionsLoader } from "./history-flow-definitions";
+import { prepareFlowProgressContext } from "./history-flow-context";
+import { isResolvedApprover, loadFirstDepartmentByUser } from "./history-approver-scope";
 
 // #14-2⑥: 元々1851行あったworkflow-tasks.service.tsから、承認フロー進捗の構築(buildFlowProgress)・
 // 申請履歴・進捗一覧(getHistory/getHistoryPage、ステータスタブ件数計算・絞り込み)の部分を分割
 // したもの。ロジック変更なし。workflow-tasks.service.ts自体は薄いファサードとして残す
 // (sales-order.service.tsと同じ方針)。
+// TSK-019 19-10: 承認フローの定義・段の組み立て・部署の判定は history-*.ts に分けた。ここの名前(export)は今までどおり使える。
 
 export class WorkflowTasksHistoryService {
   static async buildFlowProgress(
@@ -36,116 +25,11 @@ export class WorkflowTasksHistoryService {
     reqParent: MasterApprovalRequest,
     targetId: string,
     targetType: string,
-    caches: {
-      getTargetAmount: (
-        targetType: string,
-        targetId: string,
-      ) => Promise<number>;
-      resolveFlow: (
-        request: MasterApprovalRequest,
-        amount: number,
-      ) => ReturnType<typeof WorkflowTasksRepository.resolveFlowForRequest>;
-      getFlowSteps: (flowId: string) => Promise<ApprovalFlowStep[]>;
-      getRelatedLogs: (
-        targetId: string,
-        targetType: string,
-        createdAt: unknown,
-      ) => Promise<WorkflowLog[]>;
-      getUserName: (userId: string) => Promise<string | null>;
-      getRoleName: (roleId: string) => Promise<string | null>;
-      // PERF-02: 未処理の段の承認者候補の氏名(", " 区切り。いなければ null)を、まとめて取得したデータから返す。
-      // 指定が無い場合は、今までどおり段ごとに WorkflowEngine.resolveApprovers で解決する
-      resolveCandidateNames?: (
-        reqParent: MasterApprovalRequest,
-        step: ApprovalFlowStep,
-      ) => Promise<string | null>;
-    },
+    caches: FlowProgressCaches,
   ): Promise<FlowProgressStep[]> {
-    const flowProgress: FlowProgressStep[] = [];
-    const amount = await caches.getTargetAmount(targetType, targetId);
-    const activeFlow = await caches.resolveFlow(reqParent, amount);
-
-    if (!activeFlow) return flowProgress;
-
-    const flowSteps = await caches.getFlowSteps(activeFlow.id);
-    const relatedLogs = await caches.getRelatedLogs(
-      targetId,
-      targetType,
-      reqParent.createdAt,
-    );
-
-    for (const step of flowSteps) {
-      const matchingLog = relatedLogs.find(
-        (l: WorkflowLog) => l.layer === step.stepOrder,
-      );
-
-      let stepStatus = "PENDING";
-      let performedBy: string | null = null;
-      let performedAt: string | null = null;
-      let comment: string | null = null;
-
-      if (matchingLog) {
-        stepStatus = matchingLog.status;
-        comment = matchingLog.comment;
-        performedAt = matchingLog.performedAt
-          ? new Date(matchingLog.performedAt).toISOString()
-          : null;
-        if (matchingLog.approverId) {
-          performedBy = await caches.getUserName(matchingLog.approverId);
-        }
-      }
-
-      if (!performedBy && caches.resolveCandidateNames) {
-        performedBy = await caches.resolveCandidateNames(reqParent, step);
-      } else if (!performedBy) {
-        try {
-          const allowedIds: string[] = await WorkflowEngine.resolveApprovers(
-            db,
-            reqParent.applicantId,
-            step.approverRoleId,
-            step.targetDepartmentSurrogateId ||
-              reqParent.applicantDepartmentSurrogateId ||
-              null,
-          );
-          if (allowedIds.length > 0) {
-            const names = await WorkflowTasksRepository.getUserNamesByIds(
-              db,
-              allowedIds,
-            );
-            if (names.length > 0) {
-              performedBy = names.join(", ");
-            }
-          }
-        } catch (engineErr) {
-          console.error("事前承認候補者の解決に失敗しました:", engineErr);
-        }
-      }
-
-      let roleName = step.approverRoleId;
-      try {
-        const matchedRoleName = await caches.getRoleName(step.approverRoleId);
-        if (matchedRoleName) {
-          roleName = matchedRoleName;
-        }
-      } catch (dbErr) {
-        console.error("ロール名の動的解決に失敗しました:", dbErr);
-      }
-
-      flowProgress.push({
-        stepOrder: step.stepOrder,
-        stepName: step.stepName || null,
-        roleId: step.approverRoleId,
-        roleName,
-        departmentId: step.targetDepartmentSurrogateId || null,
-        status: stepStatus,
-        performedBy,
-        performedAt,
-        comment,
-      });
-    }
-
-    return flowProgress;
+    return buildFlowProgressSteps(db, reqParent, targetId, targetType, caches);
   }
+
 
   /**
    * PERF-02: 申請履歴の一覧の判定に使う軽い行を集める(名前・プレビュー・承認の進み具合はまだ付けない)。
@@ -561,208 +445,7 @@ export interface HistoryRow {
   performedAt: Date | null;
 }
 
-interface FlowDefinitions {
-  flowsById: Map<string, ApprovalFlow>;
-  activeFlowsByType: Map<string, ApprovalFlow[]>;
-  stepsByFlow: Map<string, ApprovalFlowStep[]>;
-}
-export type FlowDefinitionsLoader = () => Promise<FlowDefinitions>;
-
-// 承認フローと段の定義(件数の少ない設定の表)を、1リクエストで1回だけ読む
-export function createFlowDefinitionsLoader(db: AppDb): FlowDefinitionsLoader {
-  let pending: Promise<FlowDefinitions> | null = null;
-  return () => {
-    if (!pending) {
-      pending = (async () => {
-        const [flows, steps] = await Promise.all([
-          WorkflowTasksRepository.getAllApprovalFlows(db),
-          WorkflowTasksRepository.getAllApprovalFlowSteps(db),
-        ]);
-        const flowsById = new Map(flows.map((f) => [f.id, f]));
-        const activeFlowsByType = new Map<string, ApprovalFlow[]>();
-        for (const f of flows) {
-          if (!f.isActive) continue;
-          const list = activeFlowsByType.get(f.requestType) ?? [];
-          list.push(f);
-          activeFlowsByType.set(f.requestType, list);
-        }
-        const stepsByFlow = new Map<string, ApprovalFlowStep[]>();
-        for (const s of steps) {
-          const list = stepsByFlow.get(s.flowId) ?? [];
-          list.push(s);
-          stepsByFlow.set(s.flowId, list);
-        }
-        return { flowsById, activeFlowsByType, stepsByFlow };
-      })();
-    }
-    return pending;
-  };
-}
-
-// WorkflowTasksRepository.resolveFlowForRequest(+ getActiveFlow)でフローを選ぶのに金額が要るか。
-// 金額が要るのは「申請に記録されたフローが無い」かつ「その種類の有効なフローが複数ある」場合だけ
-export function flowNeedsAmount(defs: FlowDefinitions, reqParent: MasterApprovalRequest): boolean {
-  const direct = reqParent.flowId ? defs.flowsById.get(reqParent.flowId) : undefined;
-  return !direct && (defs.activeFlowsByType.get(reqParent.targetType) ?? []).length > 1;
-}
-
-// resolveFlowForRequest(+ getActiveFlow)と同じ選び方を、読み込み済みの定義で行う(金額は要る時だけ取得する)
-export async function resolveFlowFromDefinitions(
-  defs: FlowDefinitions,
-  reqParent: MasterApprovalRequest,
-  getAmount: () => Promise<number>,
-): Promise<ApprovalFlow | null> {
-  const direct = reqParent.flowId ? defs.flowsById.get(reqParent.flowId) : undefined;
-  if (direct) return direct;
-  const matches = defs.activeFlowsByType.get(reqParent.targetType) ?? [];
-  if (matches.length <= 1) return matches[0] || null;
-  const amount = await getAmount();
-  return matches.find((f) => f.minAmount <= amount && f.maxAmount >= amount) || matches[0];
-}
-
-/**
- * PERF-02・PERF-03: 申請(複数)の承認の進み具合(buildFlowProgress)を、行ごとではなく表ごとにまとめて取得したデータで
- * 組み立てるための準備。関連する履歴・ロール名・申請者の先頭の所属・承認者の候補・ユーザー名を1回ずつ取得する。
- * extraUserIds: 呼び出し側が氏名を使うユーザー(履歴の承認者など)。nameOf で引ける
- */
-export async function prepareFlowProgressContext(
-  db: AppDb,
-  requestList: Array<{ reqParent: MasterApprovalRequest; targetId: string; targetType: string }>,
-  defs: FlowDefinitionsLoader,
-  extraUserIds: string[],
-) {
-  const applicantIds = requestList.map((r) => r.reqParent.applicantId);
-  const loaded = await defs();
-  // 承認者の候補を取得するロール: 使うフローの段のロール。金額で選ぶフローは金額が分かるまで決まらないため、
-  // その種類の有効なフローの段をすべて含める
-  const usedFlowSteps = new Map<string, ApprovalFlowStep[]>();
-  for (const { reqParent } of requestList) {
-    const flows = flowNeedsAmount(loaded, reqParent)
-      ? (loaded.activeFlowsByType.get(reqParent.targetType) ?? [])
-      : [await resolveFlowFromDefinitions(loaded, reqParent, () => Promise.resolve(0))];
-    for (const flow of flows) {
-      if (flow) usedFlowSteps.set(flow.id, loaded.stepsByFlow.get(flow.id) ?? []);
-    }
-  }
-  const stepRoleIds = [...usedFlowSteps.values()].flat().map((s) => s.approverRoleId);
-
-  const [relatedLogsAll, roleRows, firstDeptByUser, candidates] = await Promise.all([
-    WorkflowTasksRepository.getWorkflowLogsByTargetIds(
-      db,
-      requestList.map((r) => r.targetId),
-    ),
-    WorkflowTasksRepository.getAllRoleNames(db),
-    loadFirstDepartmentByUser(db, applicantIds),
-    stepRoleIds.length > 0
-      ? WorkflowTasksRepository.getActiveApproverCandidates(db, stepRoleIds)
-      : Promise.resolve([]),
-  ]);
-  const roleNames = new Map(roleRows.map((r) => [r.id, r.name]));
-
-  const userIds = [
-    ...applicantIds,
-    ...extraUserIds,
-    ...relatedLogsAll.map((l) => l.approverId).filter((id): id is string => Boolean(id)),
-    ...candidates.map((c) => c.userId),
-  ];
-  const users = await WorkflowTasksRepository.getUsersByIds(db, userIds);
-  const userNames = new Map(users.map((u) => [u.id, u.name]));
-  // getUserName と同じ: 氏名が無ければ id
-  const nameOf = (userId: string) => userNames.get(userId) || userId;
-
-  // 金額は、フローを金額で選ぶ必要がある対象だけ取得する(以前は対象ごとに必ず取得していた)
-  const amountCache = new Map<string, Promise<number>>();
-  const amountNeeded = new Set(
-    requestList
-      .filter(({ reqParent }) => flowNeedsAmount(loaded, reqParent))
-      .map(({ targetType, targetId }) => `${targetType}:${targetId}`),
-  );
-  const getTargetAmount = async (targetType: string, targetId: string) => {
-    const key = `${targetType}:${targetId}`;
-    if (!amountNeeded.has(key)) return 0;
-    if (!amountCache.has(key)) amountCache.set(key, resolveTargetAmountForFlow(db, targetType, targetId));
-    return amountCache.get(key)!;
-  };
-
-  const caches = {
-    getTargetAmount,
-    resolveFlow: async (reqParent: MasterApprovalRequest, amount: number) =>
-      resolveFlowFromDefinitions(loaded, reqParent, () => Promise.resolve(amount)),
-    getFlowSteps: async (flowId: string) => loaded.stepsByFlow.get(flowId) ?? [],
-    // getWorkflowLogsForFlowProgress と同じ: 対象の履歴のうち、承認待ちか、申請の日時以降に処理されたもの(段の順)
-    getRelatedLogs: async (targetId: string, targetType: string, createdAt: unknown) => {
-      const since = createdAt ? new Date(createdAt as any).getTime() : null;
-      return relatedLogsAll.filter(
-        (l) =>
-          l.targetId === targetId &&
-          l.targetType === targetType &&
-          (l.status === "PENDING" ||
-            (since !== null && l.performedAt !== null && new Date(l.performedAt).getTime() >= since)),
-      );
-    },
-    getUserName: async (userId: string) => nameOf(userId),
-    getRoleName: async (roleId: string) => roleNames.get(roleId) || null,
-    // WorkflowEngine.resolveApprovers + getUserNamesByIds と同じ: 段の部署(無ければ申請の部署、
-    // さらに無ければ申請者の先頭の所属)のロール保持者(部署未指定の保持者を含む)の氏名
-    resolveCandidateNames: async (reqParent: MasterApprovalRequest, step: ApprovalFlowStep) => {
-      const deptSurrogateId =
-        step.targetDepartmentSurrogateId ||
-        reqParent.applicantDepartmentSurrogateId ||
-        firstDeptByUser.get(reqParent.applicantId) ||
-        null;
-      const allowed = new Set(
-        candidates
-          .filter(
-            (c) =>
-              c.roleId === step.approverRoleId &&
-              (!deptSurrogateId ||
-                c.departmentSurrogateId === deptSurrogateId ||
-                c.departmentSurrogateId === null),
-          )
-          .map((c) => c.userId),
-      );
-      if (allowed.size === 0) return null;
-      const names = users.filter((u) => allowed.has(u.id)).map((u) => u.name);
-      return names.length > 0 ? names.join(", ") : null;
-    },
-  };
-
-
-  return { caches, nameOf, firstDeptByUser };
-}
-
-// getPrimaryDepartmentId / resolveApprovers と同じ「user_roles の先頭の行」の部署を、ユーザーごとに返す
-export async function loadFirstDepartmentByUser(
-  db: AppDb,
-  userIds: string[],
-): Promise<Map<string, string | null>> {
-  const rows = await WorkflowTasksRepository.getUserRolesByUserIds(db, userIds);
-  const firstDept = new Map<string, string | null>();
-  for (const row of rows) {
-    if (!firstDept.has(row.userId)) firstDept.set(row.userId, row.departmentSurrogateId || null);
-  }
-  return firstDept;
-}
-
-/**
- * WorkflowEngine.resolveApprovers(db, applicantId, roleId, deptSurrogateId) の結果にログインユーザーが
- * 含まれるかを、ログインユーザーのロール(user_roles の行)から計算する。
- * deptSurrogateId には、resolveApprovers と同じく「段の部署 → 申請の部署 → 申請者の先頭の所属」の順で
- * 決めた部署を渡す(無ければ null)。resolveApprovers は有効なユーザーだけを返すため、無効なら false。
- */
-export function isResolvedApprover(params: {
-  myUserRoles: Array<{ roleId: string; departmentSurrogateId: string | null }>;
-  loginUserActive: boolean;
-  roleId: string;
-  deptSurrogateId: string | null;
-}): boolean {
-  const { myUserRoles, loginUserActive, roleId, deptSurrogateId } = params;
-  if (!loginUserActive) return false;
-  return myUserRoles.some(
-    (ur) =>
-      ur.roleId === roleId &&
-      (!deptSurrogateId ||
-        ur.departmentSurrogateId === deptSurrogateId ||
-        ur.departmentSurrogateId === null),
-  );
-}
+export { createFlowDefinitionsLoader, flowNeedsAmount, resolveFlowFromDefinitions } from "./history-flow-definitions";
+export type { FlowDefinitionsLoader } from "./history-flow-definitions";
+export { prepareFlowProgressContext } from "./history-flow-context";
+export { isResolvedApprover, loadFirstDepartmentByUser } from "./history-approver-scope";
