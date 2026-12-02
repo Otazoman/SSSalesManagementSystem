@@ -1,5 +1,5 @@
 import type { UnitsRepository } from "./units.repository";
-import { CreateUnitInput, UpdateUnitInput } from "./units.schema";
+import type { CreateUnitInput, UpdateUnitInput, UnitRecordRow, UnitPageRow } from "./units.schema";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -39,11 +39,11 @@ export type UnitsServiceRepository = Pick<
 export class UnitsService {
   constructor(private readonly repo: UnitsServiceRepository) {}
 
-  async getAllUnits(status?: string, sort?: SortQuery) {
+  async getAllUnits(status?: string, sort?: SortQuery): Promise<UnitRecordRow[]> {
     return await this.repo.getAllUnits(status, sort);
   }
 
-  async getUnitsPage(params: PaginationParams, status?: string, sort?: SortQuery) {
+  async getUnitsPage(params: PaginationParams, status?: string, sort?: SortQuery): Promise<UnitPageRow> {
     const [data, total] = await Promise.all([
       this.repo.getUnitsPage(params, status, sort),
       this.repo.countUnits(status),
@@ -140,7 +140,7 @@ export class UnitsService {
     const data = await this.repo.getAllUnits();
     const headers = ["code", "name"];
 
-    const rows = data.map((u: any) => {
+    const rows = data.map((u: UnitRecordRow) => {
       const codeVal = u.code ? String(u.code).toUpperCase().trim() : "";
       const nameVal = u.name ? String(u.name).trim() : "";
       return [csvField(codeVal), csvField(nameVal)].join(",");

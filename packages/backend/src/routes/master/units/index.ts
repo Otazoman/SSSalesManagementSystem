@@ -4,7 +4,12 @@ import { Env } from "../../../types/env";
 import { UnitsService } from "./units.service";
 import { UnitsRepository } from "./units.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
-import { createUnitSchema, updateUnitSchema } from "./units.schema";
+import {
+  createUnitSchema,
+  updateUnitSchema,
+  unitListResponseSchema,
+  registerUnitResponseSchema,
+} from "./units.schema";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -38,6 +43,7 @@ unitsRouter.get(
     summary: "単位マスタ一覧取得",
     tags: ["units"],
     itemDescription: "単位マスタ",
+    responseSchema: unitListResponseSchema,
   }),
   async (c) => {
   try {
@@ -66,6 +72,7 @@ unitsRouter.post(
     tags: ["units"],
     json: createUnitSchema,
     successDescription: "登録成功",
+    successSchema: registerUnitResponseSchema,
     errors: [{ status: 400, description: "重複した単位コード、または不正な入力" }],
   }),
   vValidator("json", createUnitSchema, validationHook()),

@@ -5,9 +5,9 @@ import { UnitTable } from "./UnitTable";
 import { UnitRecord } from "../_types";
 
 const units: UnitRecord[] = [
-  { code: "PCS", name: "個", status: "active" },
-  { code: "TMP", name: "仮登録単位", status: "temporary" },
-  { code: "OLD", name: "廃止単位", status: "suspended" },
+  { code: "PCS", name: "個", status: "active", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" },
+  { code: "TMP", name: "仮登録単位", status: "temporary", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" },
+  { code: "OLD", name: "廃止単位", status: "suspended", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" },
 ];
 
 function setup(overrides: Partial<Parameters<typeof UnitTable>[0]> = {}) {

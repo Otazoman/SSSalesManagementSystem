@@ -153,6 +153,8 @@ export function describeListRoute(opts: {
   query?: AnySchema;
   /** 一覧の中身の説明(例: "単位マスタ")。省略可 */
   itemDescription?: string;
+  /** 応答の形(既存のvalibotスキーマ)。省略時は応答の形を載せない(従来どおり) */
+  responseSchema?: AnySchema;
 }) {
   const prefix = opts.itemDescription ? `${opts.itemDescription}の一覧。` : "";
   return describeApiRoute({
@@ -162,6 +164,7 @@ export function describeListRoute(opts: {
     responses: {
       200: {
         description: `${prefix}page/limitクエリパラメータ未指定時は配列をそのまま返す。指定時のみ{data,pagination}形式で返す(後方互換)。`,
+        schema: opts.responseSchema,
       },
     },
   });
@@ -176,12 +179,14 @@ export function describeMutationRoute(opts: {
   tags: string[];
   json?: AnySchema;
   successDescription?: string;
+  /** 成功時の応答の形。省略時は {success, message}(successMessageSchema) */
+  successSchema?: AnySchema;
   errors?: ErrorResponseDoc[];
   /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
   permission?: ScreenPermissionRequirement;
 }) {
   const responses: Record<number, ResponseDoc> = {
-    200: { description: opts.successDescription ?? "処理成功", schema: successMessageSchema },
+    200: { description: opts.successDescription ?? "処理成功", schema: opts.successSchema ?? successMessageSchema },
   };
   for (const err of opts.errors ?? []) {
     responses[err.status] = { description: err.description, schema: successMessageSchema };
