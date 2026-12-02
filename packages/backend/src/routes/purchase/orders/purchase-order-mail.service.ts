@@ -151,9 +151,9 @@ export class PurchaseOrderMailService {
 
         successCount++;
         executionResults.push({ id: order.id, status: "PENDING" });
-      } catch (enqueueErr: any) {
+      } catch (enqueueErr: unknown) {
         failCount++;
-        executionResults.push({ id: order.id, status: "FAILED", error: enqueueErr.message });
+        executionResults.push({ id: order.id, status: "FAILED", error: (enqueueErr instanceof Error ? enqueueErr.message : undefined) });
       }
     }
 

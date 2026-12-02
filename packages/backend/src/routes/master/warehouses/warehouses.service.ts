@@ -308,9 +308,9 @@ export class WarehousesService {
       } catch (auditErr) {}
 
       return count;
-    } catch (err: any) {
+    } catch (err: unknown) {
       throw new Error(
-        `インポート失敗(対象コード: ${currentProcessingId}): ${err.message || "データ保存に失敗しました。"}`,
+        `インポート失敗(対象コード: ${currentProcessingId}): ${(err instanceof Error && err.message) || "データ保存に失敗しました。"}`,
       );
     }
   }

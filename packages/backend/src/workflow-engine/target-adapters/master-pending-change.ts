@@ -1,4 +1,5 @@
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
+import type { AppDb } from "../../platform/db/create-db";
 
 /**
  * BUG-089: マスタの承認のプレビュー。変更申請は、変更後の内容を申請の退避データ(masterApprovalContexts)に持ち、
@@ -8,7 +9,7 @@ import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/wo
  * (変更前の内容を出すのは、変更申請(UPDATE)の申請履歴だけ。呼び出し元が決める)。
  */
 export async function resolveMasterPreview(
-  db: any,
+  db: AppDb,
   requestId: string,
   live: unknown,
 ): Promise<{ newData: unknown; oldData: unknown }> {

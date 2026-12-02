@@ -4,6 +4,7 @@ import * as schema from "../../db/schema";
 import { postJournalBatch, type PostJournalBatchInput, type PostJournalBatchResult } from "./post-journal-batch";
 import { buildTaxIncludedJournalLines, buildTwoLineJournalLines, resolveProjectName, type TwoLineEventType } from "./build-journal-lines";
 import { getTaxRoundingMode } from "../tax/get-tax-rounding-mode";
+import type { AppDb } from "../db/create-db";
 
 // 伝票を選んで仕訳を作る機能(V-4)の、伝票種別ごとの「未転記の一覧」と「1件を仕訳にする」処理。
 // 仕訳になっているかは、主DBのjournal_posting_events(元伝票の種別+ID+会計事象)の有無で判定する
@@ -155,7 +156,7 @@ function notYetPosted(kind: JournalSourceKind, idColumn: Parameters<typeof eq>[0
  * REQ-030 手順2: 伝票が既に仕訳になっているか(起票イベントがあるか。FAILED も起票済みとして扱う)。
  * 仕訳にした入金消込・支払消込は取り消せない(先に仕訳を反対仕訳で戻す)ため、取消の前に確かめる
  */
-export async function isJournalSourcePosted(db: any, kind: JournalSourceKind, sourceRefId: string): Promise<boolean> {
+export async function isJournalSourcePosted(db: AppDb, kind: JournalSourceKind, sourceRefId: string): Promise<boolean> {
   const def = JOURNAL_SOURCE_DEFINITIONS[kind];
   const rows = await db
     .select({ id: schema.journalPostingEvents.id })

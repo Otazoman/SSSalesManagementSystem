@@ -20,6 +20,7 @@ import {
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々1851行あったworkflow-tasks.service.tsから、単一タスクの承認・差戻し・取消(取り下げ)・
 // 「修正して再提出」の遷移先パス解決の部分を分割したもの。ロジック変更なし。workflow-tasks.service.ts
@@ -32,7 +33,7 @@ const EDIT_PATH_SCREEN_ALIASES: Record<string, string> = {
 export class WorkflowTasksApprovalService {
   static async approveTask(
     c: AppContext,
-    db: any,
+    db: AppDb,
     params: {
       logId: string;
       requestId: string;
@@ -244,7 +245,7 @@ export class WorkflowTasksApprovalService {
 
   static async remandTask(
     c: AppContext,
-    db: any,
+    db: AppDb,
     params: {
       logId: string;
       requestId: string;
@@ -368,7 +369,7 @@ export class WorkflowTasksApprovalService {
 
   static async cancelTask(
     c: AppContext,
-    db: any,
+    db: AppDb,
     params: { targetId: string; logId: string; userId: string },
   ) {
     const { targetId, logId, userId } = params;
@@ -469,7 +470,7 @@ export class WorkflowTasksApprovalService {
   }
 
   static async resolveEditPath(
-    db: any,
+    db: AppDb,
     targetType: string,
     targetId: string,
   ): Promise<string | null> {

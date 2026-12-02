@@ -161,12 +161,12 @@ export class QuoteMailService {
 
         successCount++;
         executionResults.push({ id: quote.id, status: "PENDING" });
-      } catch (enqueueErr: any) {
+      } catch (enqueueErr: unknown) {
         failCount++;
         executionResults.push({
           id: quote.id,
           status: "FAILED",
-          error: enqueueErr.message,
+          error: (enqueueErr instanceof Error ? enqueueErr.message : undefined),
         });
       }
     }

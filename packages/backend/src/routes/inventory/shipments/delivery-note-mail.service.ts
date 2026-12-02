@@ -157,9 +157,9 @@ export class DeliveryNoteMailService {
 
         successCount++;
         executionResults.push({ id: header.id, status: "PENDING" });
-      } catch (enqueueErr: any) {
+      } catch (enqueueErr: unknown) {
         failCount++;
-        executionResults.push({ id: header.id, status: "FAILED", error: enqueueErr.message });
+        executionResults.push({ id: header.id, status: "FAILED", error: (enqueueErr instanceof Error ? enqueueErr.message : undefined) });
       }
     }
 

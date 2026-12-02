@@ -3,7 +3,7 @@
 // 各Repositoryクラス側は、このファイルの関数へ委譲する1行のメソッドとして残す)。
 import { and, eq, inArray } from "drizzle-orm";
 import * as schema from "../../db/schema";
-import type { AppDb } from "./fallback-operator";
+import type { AppDb } from "../db/create-db";
 import { partnerContactReceivesDocument } from "./contact-document-conditions";
 import type { PartnerContactDocumentType } from "../../constants/contact-document-types";
 import { fetchInChunks } from "./chunked-fetch";

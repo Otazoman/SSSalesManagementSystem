@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as schema from "../../../db/schema";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑤: index.tsで直接drizzle()を生成していたのをRepository層へ移す(ロジック変更なし)
 export function createWorkflowTasksDb(d1: D1Database) {
@@ -23,7 +24,7 @@ export type Partner = typeof schema.partners.$inferSelect; // Customer -> Partne
 
 export class WorkflowTasksRepository {
   /** ユーザーのロール一覧を取得 */
-  static async getUserRoles(db: any, userId: string): Promise<UserRole[]> {
+  static async getUserRoles(db: AppDb, userId: string): Promise<UserRole[]> {
     return await db
       .select()
       .from(schema.userRoles)
@@ -31,7 +32,7 @@ export class WorkflowTasksRepository {
   }
 
   /** 有効なユーザーであるか確認 */
-  static async checkActiveUser(db: any, userId: string): Promise<User | null> {
+  static async checkActiveUser(db: AppDb, userId: string): Promise<User | null> {
     const res = await db
       .select()
       .from(schema.users)
@@ -41,7 +42,7 @@ export class WorkflowTasksRepository {
   }
 
   /** PENDING状態のログを取得 */
-  static async getPendingLogs(db: any): Promise<WorkflowLog[]> {
+  static async getPendingLogs(db: AppDb): Promise<WorkflowLog[]> {
     return await db
       .select()
       .from(schema.workflowLogs)
@@ -49,7 +50,7 @@ export class WorkflowTasksRepository {
   }
 
   /** IDからログを取得 */
-  static async getLogById(db: any, logId: string): Promise<WorkflowLog | null> {
+  static async getLogById(db: AppDb, logId: string): Promise<WorkflowLog | null> {
     const res = await db
       .select()
       .from(schema.workflowLogs)
@@ -60,7 +61,7 @@ export class WorkflowTasksRepository {
 
   /** PENDING状態の親申請リクエストを取得 */
   static async getPendingParentRequest(
-    db: any,
+    db: AppDb,
     targetId: string,
     targetType: string,
   ): Promise<MasterApprovalRequest | null> {
@@ -80,7 +81,7 @@ export class WorkflowTasksRepository {
 
   /** IDから親申請リクエストを取得 */
   static async getParentRequestById(
-    db: any,
+    db: AppDb,
     requestId: string,
   ): Promise<MasterApprovalRequest | null> {
     const res = await db
@@ -100,7 +101,7 @@ export class WorkflowTasksRepository {
    * センチネル値)が既に運用されているケースへの互換性を壊さないため)。
    */
   static async getActiveFlow(
-    db: any,
+    db: AppDb,
     requestType: string,
     amount?: number,
   ): Promise<ApprovalFlow | null> {
@@ -132,7 +133,7 @@ export class WorkflowTasksRepository {
    * の場合のみ、従来通りgetActiveFlow()によるtargetType+金額での再解決にフォールバックする。
    */
   static async resolveFlowForRequest(
-    db: any,
+    db: AppDb,
     request: MasterApprovalRequest,
     amount?: number,
   ): Promise<ApprovalFlow | null> {
@@ -149,7 +150,7 @@ export class WorkflowTasksRepository {
 
   /** フローのステップ定義一覧を順序指定で取得 */
   static async getFlowSteps(
-    db: any,
+    db: AppDb,
     flowId: string,
   ): Promise<ApprovalFlowStep[]> {
     return await db
@@ -161,7 +162,7 @@ export class WorkflowTasksRepository {
 
   /** 特定ステップ定義を取得 */
   static async getFlowStepByOrder(
-    db: any,
+    db: AppDb,
     flowId: string,
     stepOrder: number,
   ): Promise<ApprovalFlowStep | null> {
@@ -179,7 +180,7 @@ export class WorkflowTasksRepository {
   }
 
   /** ユーザー名を取得 */
-  static async getUserName(db: any, userId: string): Promise<string> {
+  static async getUserName(db: AppDb, userId: string): Promise<string> {
     const res = await db
       .select({ name: schema.users.name })
       .from(schema.users)
@@ -189,7 +190,7 @@ export class WorkflowTasksRepository {
   }
 
   /** ユーザーのメールアドレスを取得(未登録ならnull) */
-  static async getUserEmail(db: any, userId: string): Promise<string | null> {
+  static async getUserEmail(db: AppDb, userId: string): Promise<string | null> {
     const res = await db
       .select({ email: schema.users.email })
       .from(schema.users)
@@ -200,7 +201,7 @@ export class WorkflowTasksRepository {
 
   /** 指定したユーザーID群のうち、アクティブなユーザーの空でないメールアドレス一覧を取得 */
   static async getActiveUserEmails(
-    db: any,
+    db: AppDb,
     userIds: string[],
   ): Promise<string[]> {
     if (userIds.length === 0) return [];
@@ -215,7 +216,7 @@ export class WorkflowTasksRepository {
 
   /** 退避コンテキストを取得 */
   static async getApprovalContext(
-    db: any,
+    db: AppDb,
     requestId: string,
   ): Promise<MasterApprovalContext | null> {
     const res = await db
@@ -227,7 +228,7 @@ export class WorkflowTasksRepository {
   }
 
   /** 取引先（partners）を取得 */
-  static async getPartnerById(db: any, id: string): Promise<Partner | null> {
+  static async getPartnerById(db: AppDb, id: string): Promise<Partner | null> {
     const res = await db
       .select()
       .from(schema.partners)
@@ -238,7 +239,7 @@ export class WorkflowTasksRepository {
 
   /** ログのステータス更新 */
   static async updateWorkflowLogStatus(
-    db: any,
+    db: AppDb,
     logId: string,
     status: string,
     approverId: string | null,
@@ -253,7 +254,7 @@ export class WorkflowTasksRepository {
 
   /** 次のステップ用ワークフローログの挿入 */
   static async insertWorkflowLog(
-    db: any,
+    db: AppDb,
     values: Omit<WorkflowLog, "createdAt" | "updatedAt"> | any,
   ): Promise<void> {
     await db.insert(schema.workflowLogs).values(values);
@@ -261,7 +262,7 @@ export class WorkflowTasksRepository {
 
   /** 親申請リクエストの更新 */
   static async updateMasterApprovalRequest(
-    db: any,
+    db: AppDb,
     requestId: string,
     values: Partial<MasterApprovalRequest>,
   ): Promise<void> {
@@ -273,7 +274,7 @@ export class WorkflowTasksRepository {
 
   /** 取引先マスタの更新 */
   static async updatePartner(
-    db: any,
+    db: AppDb,
     partnerId: string,
     values: Partial<Partner>,
   ): Promise<void> {
@@ -284,18 +285,18 @@ export class WorkflowTasksRepository {
   }
 
   /** 取引先添付ファイルの挿入 */
-  static async insertPartnerAttachment(db: any, values: any): Promise<void> {
+  static async insertPartnerAttachment(db: AppDb, values: any): Promise<void> {
     await db.insert(schema.partnerAttachments).values(values);
   }
 
   /** ファームバンキング: 取引先の振込先口座の挿入 */
-  static async insertPartnerBankAccount(db: any, values: any): Promise<void> {
+  static async insertPartnerBankAccount(db: AppDb, values: any): Promise<void> {
     await db.insert(schema.partnerBankAccounts).values(values);
   }
 
   /** 最新の親申請リクエストを取得 */
   static async getLatestMasterApprovalRequest(
-    db: any,
+    db: AppDb,
     targetId: string,
     targetType: string = "master_partners",
   ): Promise<MasterApprovalRequest | null> {
@@ -315,7 +316,7 @@ export class WorkflowTasksRepository {
 
   /** 管理者向け: 全ワークフローログを新しい順に取得(ステータス絞り込み任意) */
   static async getWorkflowLogsForAdmin(
-    db: any,
+    db: AppDb,
     statusFilter?: string | null,
   ): Promise<WorkflowLog[]> {
     return await db
@@ -327,7 +328,7 @@ export class WorkflowTasksRepository {
 
   /** 指定した申請者(applicantId)が起票した申請の対象(targetId/targetType)一覧を取得 */
   static async getRequestTargetsByApplicant(
-    db: any,
+    db: AppDb,
     applicantId: string,
   ): Promise<Array<{ targetId: string; targetType: string }>> {
     return await db
@@ -344,7 +345,7 @@ export class WorkflowTasksRepository {
    * (自分が処理した / 自分宛でPENDING中 / 自分が起票した申請に紐づくログ、のいずれか)
    */
   static async getMyRelevantWorkflowLogs(
-    db: any,
+    db: AppDb,
     params: {
       loginUserId: string;
       myRoleIds: string[];
@@ -451,7 +452,7 @@ export class WorkflowTasksRepository {
 
   /** ユーザーの(先頭の)所属部署サロゲートIDを取得 */
   static async getPrimaryDepartmentId(
-    db: any,
+    db: AppDb,
     userId: string,
   ): Promise<string | null> {
     const res = await db
@@ -464,7 +465,7 @@ export class WorkflowTasksRepository {
 
   /** 承認フロー進捗表示用: 対象に紐づく進行中/新しいワークフローログをレイヤー順に取得 */
   static async getWorkflowLogsForFlowProgress(
-    db: any,
+    db: AppDb,
     targetId: string,
     targetType: string,
     sinceDate: Date,
@@ -487,7 +488,7 @@ export class WorkflowTasksRepository {
 
   /** 指定したユーザーID群の氏名一覧を取得 */
   static async getUserNamesByIds(
-    db: any,
+    db: AppDb,
     userIds: string[],
   ): Promise<string[]> {
     if (userIds.length === 0) return [];
@@ -499,7 +500,7 @@ export class WorkflowTasksRepository {
   }
 
   /** ロール名を取得(未登録ならnull) */
-  static async getRoleName(db: any, roleId: string): Promise<string | null> {
+  static async getRoleName(db: AppDb, roleId: string): Promise<string | null> {
     const res = await db
       .select({ name: schema.roles.name })
       .from(schema.roles)
@@ -524,7 +525,7 @@ export class WorkflowTasksRepository {
    * 自分が申請した対象)で絞り込む。並びは管理者向けの取得と同じ(処理日時の新しい順・id の降順)。
    */
   static async getHistoryRows(
-    db: any,
+    db: AppDb,
     params: {
       isAdmin: boolean;
       loginUserId: string;
@@ -587,7 +588,7 @@ export class WorkflowTasksRepository {
    * (getPendingLogs + 行ごとの getPendingParentRequest と同じ結び付け。並びも getPendingLogs と同じく指定しない)
    */
   static async getPendingTaskRows(
-    db: any,
+    db: AppDb,
   ): Promise<Array<{ log: WorkflowLog; pendingParent: MasterApprovalRequest | null }>> {
     const wl = schema.workflowLogs;
     const pendingParent = alias(schema.masterApprovalRequests, "task_pending_parent");
@@ -604,12 +605,12 @@ export class WorkflowTasksRepository {
   }
 
   /** 承認フローの定義(全件。件数は少ない設定の表) */
-  static async getAllApprovalFlows(db: any): Promise<ApprovalFlow[]> {
+  static async getAllApprovalFlows(db: AppDb): Promise<ApprovalFlow[]> {
     return await db.select().from(schema.approvalFlows);
   }
 
   /** 承認フローの段の定義(全件)を段の順に取得 */
-  static async getAllApprovalFlowSteps(db: any): Promise<ApprovalFlowStep[]> {
+  static async getAllApprovalFlowSteps(db: AppDb): Promise<ApprovalFlowStep[]> {
     return await db
       .select()
       .from(schema.approvalFlowSteps)
@@ -617,13 +618,13 @@ export class WorkflowTasksRepository {
   }
 
   /** ロール名(全件) */
-  static async getAllRoleNames(db: any): Promise<Array<{ id: string; name: string | null }>> {
+  static async getAllRoleNames(db: AppDb): Promise<Array<{ id: string; name: string | null }>> {
     return await db.select({ id: schema.roles.id, name: schema.roles.name }).from(schema.roles);
   }
 
   /** 指定したユーザーの user_roles の行(getPrimaryDepartmentId・resolveApprovers の「先頭の行」を求めるのに使う) */
   static async getUserRolesByUserIds(
-    db: any,
+    db: AppDb,
     userIds: string[],
   ): Promise<Array<{ userId: string; departmentSurrogateId: string | null }>> {
     return await fetchInChunks(userIds, (chunk) =>
@@ -639,7 +640,7 @@ export class WorkflowTasksRepository {
 
   /** 指定したユーザーの id と氏名(DB の返す順) */
   static async getUsersByIds(
-    db: any,
+    db: AppDb,
     userIds: string[],
   ): Promise<Array<{ id: string; name: string }>> {
     return await fetchInChunks(userIds, (chunk) =>
@@ -651,7 +652,7 @@ export class WorkflowTasksRepository {
   }
 
   /** 有効なユーザーか(resolveApprovers は有効なユーザーだけを承認者にする) */
-  static async isUserActive(db: any, userId: string): Promise<boolean> {
+  static async isUserActive(db: AppDb, userId: string): Promise<boolean> {
     const res = await db
       .select({ isActive: schema.users.isActive })
       .from(schema.users)
@@ -664,7 +665,7 @@ export class WorkflowTasksRepository {
    * 指定したロールを持つ有効なユーザーの user_roles の行(resolveApprovers と同じ結合・条件。部署の条件は呼び出し側で見る)
    */
   static async getActiveApproverCandidates(
-    db: any,
+    db: AppDb,
     roleIds: string[],
   ): Promise<Array<{ userId: string; roleId: string; departmentSurrogateId: string | null }>> {
     return await fetchInChunks(roleIds, (chunk) =>
@@ -682,7 +683,7 @@ export class WorkflowTasksRepository {
 
   /** 指定した対象の履歴(承認の進み具合の表示用。種類・日時の絞り込みは呼び出し側で行う) */
   static async getWorkflowLogsByTargetIds(
-    db: any,
+    db: AppDb,
     targetIds: string[],
   ): Promise<WorkflowLog[]> {
     return await fetchInChunks(targetIds, (chunk) =>
@@ -696,7 +697,7 @@ export class WorkflowTasksRepository {
 
   /** 対象の進行中(PENDING/REMANDED)の親申請リクエストを最新順で取得 */
   static async getActiveMasterApprovalRequest(
-    db: any,
+    db: AppDb,
     targetId: string,
     targetType: string,
   ): Promise<MasterApprovalRequest | null> {

@@ -1,10 +1,8 @@
-import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
+import type { AppDb } from "../db/create-db";
 import { getSession } from "../auth/get-session";
 import type { AppContext } from "../http/app-context";
-
-export type AppDb = ReturnType<typeof drizzle<typeof schema>>;
 
 /**
  * 操作者(createdBy/updatedBy等)のフォールバックIDを取得する。

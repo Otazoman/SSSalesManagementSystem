@@ -7,6 +7,7 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import type { AppDb } from "../../../platform/db/create-db";
 
 export type ReceiptItemForStock = {
   itemId: string;
@@ -94,7 +95,7 @@ export class StocksService {
     }
   }
 
-  static fromDb(db: any): StocksService {
+  static fromDb(db: AppDb): StocksService {
     return new StocksService(StockRepository.fromDb(db));
   }
 

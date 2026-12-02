@@ -18,6 +18,7 @@ vi.mock("../../../workflow-engine/notifier", () => ({
 import { WorkflowTasksApprovalService } from "./workflow-tasks-approval.service";
 import { sendWorkflowMail } from "../../../workflow-engine/notifier";
 import { WorkflowTasksRepository } from "./workflow-tasks.repository";
+import type { AppDb } from "../../../platform/db/create-db";
 
 const mockedSendWorkflowMail = vi.mocked(sendWorkflowMail);
 
@@ -1018,13 +1019,13 @@ describe("承認・差戻しの問い合わせ(PERF-09)", () => {
 
 describe("resolveEditPath: 承認のtargetTypeと画面resourceが異なる伝票", () => {
   it("仕入(purchase_recognitions)は仕入管理画面(/purchase/receipts)へ解決される", async () => {
-    expect(await WorkflowTasksApprovalService.resolveEditPath({}, "purchase_recognitions", "PC-1")).toBe("/purchase/receipts");
+    expect(await WorkflowTasksApprovalService.resolveEditPath({} as unknown as AppDb, "purchase_recognitions", "PC-1")).toBe("/purchase/receipts");
   });
 
   it("購買申請・発注・売上は従来どおり解決される", async () => {
-    expect(await WorkflowTasksApprovalService.resolveEditPath({}, "purchase_requisitions", "X")).toBe("/purchase/requisitions");
-    expect(await WorkflowTasksApprovalService.resolveEditPath({}, "purchase_orders", "X")).toBe("/purchase/orders");
-    expect(await WorkflowTasksApprovalService.resolveEditPath({}, "sales_invoices", "X")).toBe("/sales/invoices");
+    expect(await WorkflowTasksApprovalService.resolveEditPath({} as unknown as AppDb, "purchase_requisitions", "X")).toBe("/purchase/requisitions");
+    expect(await WorkflowTasksApprovalService.resolveEditPath({} as unknown as AppDb, "purchase_orders", "X")).toBe("/purchase/orders");
+    expect(await WorkflowTasksApprovalService.resolveEditPath({} as unknown as AppDb, "sales_invoices", "X")).toBe("/sales/invoices");
   });
 });
 

@@ -23,6 +23,7 @@ import {
   type FlowProgressStep,
   type HistoryItem,
 } from "./workflow-tasks-shared";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々1851行あったworkflow-tasks.service.tsから、承認フロー進捗の構築(buildFlowProgress)・
 // 申請履歴・進捗一覧(getHistory/getHistoryPage、ステータスタブ件数計算・絞り込み)の部分を分割
@@ -31,7 +32,7 @@ import {
 
 export class WorkflowTasksHistoryService {
   static async buildFlowProgress(
-    db: any,
+    db: AppDb,
     reqParent: MasterApprovalRequest,
     targetId: string,
     targetType: string,
@@ -153,7 +154,7 @@ export class WorkflowTasksHistoryService {
    * 申請の件数に比例していた。判定の内容は以前と同じ。
    */
   static async collectHistoryRows(
-    db: any,
+    db: AppDb,
     queryParams: HistoryQuery,
     // BUG-125: 指定すると、その1行だけを読んで判定する(行ごとの判定のため、結果は全件を集めてから探すのと同じ)
     options: { logId?: string } = {},
@@ -321,7 +322,7 @@ export class WorkflowTasksHistoryService {
    * プレビューは種類ごとのアダプターで、申請1件につき1回取得する(以前と同じ)。
    */
   static async buildHistoryItems(
-    db: any,
+    db: AppDb,
     rows: HistoryRow[],
     defs: FlowDefinitionsLoader,
   ): Promise<HistoryItem[]> {
@@ -400,7 +401,7 @@ export class WorkflowTasksHistoryService {
 
   /** 全ての行を組み立てて返す(ページ指定なしの形。画面からは使わず、テスト・他機能のテストが使う) */
   static async getHistory(
-    db: any,
+    db: AppDb,
     queryParams: HistoryQuery,
   ): Promise<{ histories: HistoryItem[]; isAdmin: boolean }> {
     const { rows, isAdmin, defs } = await WorkflowTasksHistoryService.collectHistoryRows(
@@ -465,7 +466,7 @@ export class WorkflowTasksHistoryService {
   // PERF-02: 件数の集計・タブの絞り込み・ページの切り出しは軽い行で行い、名前・プレビュー・承認の進み具合は
   // 切り出した1ページ分の行にだけ付ける
   static async getHistoryPage(
-    db: any,
+    db: AppDb,
     queryParams: HistoryQuery,
     params: PaginationParams,
   ) {
@@ -495,7 +496,7 @@ export class WorkflowTasksHistoryService {
    * (snapshotNew・snapshotOld は null、flowProgress は空。画面は行を開いた時に GET /history/:logId/detail で読む)。
    * 以前は1ページ(50件)の申請ごとに中身を読んでいたため、CPU の上限を超えていた。
    */
-  static async buildHistoryListItems(db: any, rows: HistoryRow[]): Promise<HistoryItem[]> {
+  static async buildHistoryListItems(db: AppDb, rows: HistoryRow[]): Promise<HistoryItem[]> {
     if (rows.length === 0) return [];
     const userIds = [
       ...rows.map((r) => r.reqParent.applicantId),
@@ -532,7 +533,7 @@ export class WorkflowTasksHistoryService {
   /**
    * BUG-119: 申請履歴の行を開いた時の中身(プレビュー・承認の進み具合・申請者の所属)。見られる行(一覧と同じ判定)だけを返す
    */
-  static async getHistoryDetail(db: any, queryParams: HistoryQuery, logId: string): Promise<HistoryItem> {
+  static async getHistoryDetail(db: AppDb, queryParams: HistoryQuery, logId: string): Promise<HistoryItem> {
     // BUG-125: 以前は見られる履歴を全件集めてから1件を探していた。logId の1行だけを読み、同じ判定をする
     const { rows, defs } = await WorkflowTasksHistoryService.collectHistoryRows(
       db,
@@ -568,7 +569,7 @@ interface FlowDefinitions {
 export type FlowDefinitionsLoader = () => Promise<FlowDefinitions>;
 
 // 承認フローと段の定義(件数の少ない設定の表)を、1リクエストで1回だけ読む
-export function createFlowDefinitionsLoader(db: any): FlowDefinitionsLoader {
+export function createFlowDefinitionsLoader(db: AppDb): FlowDefinitionsLoader {
   let pending: Promise<FlowDefinitions> | null = null;
   return () => {
     if (!pending) {
@@ -625,7 +626,7 @@ export async function resolveFlowFromDefinitions(
  * extraUserIds: 呼び出し側が氏名を使うユーザー(履歴の承認者など)。nameOf で引ける
  */
 export async function prepareFlowProgressContext(
-  db: any,
+  db: AppDb,
   requestList: Array<{ reqParent: MasterApprovalRequest; targetId: string; targetType: string }>,
   defs: FlowDefinitionsLoader,
   extraUserIds: string[],
@@ -732,7 +733,7 @@ export async function prepareFlowProgressContext(
 
 // getPrimaryDepartmentId / resolveApprovers と同じ「user_roles の先頭の行」の部署を、ユーザーごとに返す
 export async function loadFirstDepartmentByUser(
-  db: any,
+  db: AppDb,
   userIds: string[],
 ): Promise<Map<string, string | null>> {
   const rows = await WorkflowTasksRepository.getUserRolesByUserIds(db, userIds);

@@ -1,5 +1,6 @@
 import { inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
+import type { AppDb } from "../../../platform/db/create-db";
 
 /**
  * BUG-119: 申請履歴の一覧に出す、申請の対象の名前(件名・マスタの名前)。以前は行ごとにアダプターでプレビュー(申請の中身)を読み、
@@ -35,7 +36,7 @@ const NAME_SOURCES: Record<string, NameSource> = {
 
 /** `${targetType}:${targetId}` → 名前 */
 export async function resolveHistoryTargetNames(
-  db: any,
+  db: AppDb,
   targets: Array<{ targetType: string; targetId: string }>,
 ): Promise<Map<string, string>> {
   const names = new Map<string, string>();

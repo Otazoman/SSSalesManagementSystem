@@ -14,7 +14,8 @@
 // - リポジトリの中で db.batch([...]) を使っている書き込みも、その中身を記録する(記録中は実行しない)。
 // - 同じ D1 を使う別のリポジトリの書き込みも、tx.include(otherRepo) で同じ batch に加えられる(在庫の引当など)。
 
-type AnyDb = { batch: (statements: [any, ...any[]]) => Promise<unknown>; [key: string]: any };
+import type { AppDb } from "../db/create-db";
+import type { BatchItem } from "drizzle-orm/batch";
 
 const WRITE_METHODS = new Set(["insert", "update", "delete"]);
 
@@ -24,10 +25,10 @@ export function recordWritesForBatch<T extends object>(
   repo: T;
   include: <U extends object>(other: U) => U;
   /** TSK-017: 記録する db(repo と同じ D1)。リポジトリを通さない書き込み(承認の申請を作る WorkflowEngine.startWorkflow など)を同じ batch に加える */
-  db: AnyDb;
+  db: AppDb;
   commit: () => Promise<void>;
 } {
-  const realDb = (repo as unknown as { db: AnyDb }).db;
+  const realDb = (repo as unknown as { db: AppDb }).db;
   if (!realDb) throw new Error("recordWritesForBatch: repository has no db");
   const statements: unknown[] = [];
   const targetOf = new WeakMap<object, unknown>();
@@ -54,7 +55,7 @@ export function recordWritesForBatch<T extends object>(
     return proxy;
   };
 
-  const recordingDbOf = (db: AnyDb) => new Proxy(db, {
+  const recordingDbOf = (db: AppDb): AppDb => new Proxy(db, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target);
       if (typeof prop === "string" && WRITE_METHODS.has(prop) && typeof value === "function") {
@@ -71,7 +72,7 @@ export function recordWritesForBatch<T extends object>(
   });
 
   const recordingRepoOf = <U extends object>(target: U): U => {
-    const db = (target as unknown as { db: AnyDb }).db;
+    const db = (target as unknown as { db: AppDb }).db;
     if (!db) throw new Error("recordWritesForBatch: repository has no db");
     const clone = Object.create(Object.getPrototypeOf(target)) as U;
     Object.assign(clone, target, { db: recordingDbOf(db) });
@@ -84,7 +85,7 @@ export function recordWritesForBatch<T extends object>(
     db: recordingDbOf(realDb),
     async commit() {
       if (statements.length === 0) return;
-      await realDb.batch(statements as [unknown, ...unknown[]]);
+      await realDb.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
       statements.length = 0;
     },
   };

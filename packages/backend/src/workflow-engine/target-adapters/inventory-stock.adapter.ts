@@ -40,6 +40,7 @@ import type {
   HistoryPreviewResult,
   ResolveEditPathParams,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
 async function applyApproved({
   db,
@@ -441,7 +442,7 @@ export const INVENTORY_FLOW_TARGETS = {
   RETURN: { requestType: "inventory_audit", documentKind: "RETURN" },
 } as const;
 
-async function resolveFlowTarget({ db, targetType, targetId }: { db: any; targetType: string; targetId: string }) {
+async function resolveFlowTarget({ db, targetType, targetId }: { db: AppDb; targetType: string; targetId: string }) {
   if (targetType === "inventory_instructions") {
     if (await ShipmentInstructionsRepository.fromDb(db).findHeaderById(targetId)) return INVENTORY_FLOW_TARGETS.SHIPMENT_INSTRUCTION;
     if (await ReceiptInstructionsRepository.fromDb(db).findHeaderById(targetId)) return INVENTORY_FLOW_TARGETS.RECEIPT_INSTRUCTION;

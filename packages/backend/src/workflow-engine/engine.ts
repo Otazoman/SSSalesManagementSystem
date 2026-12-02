@@ -4,6 +4,8 @@ import { resolveEmployeeNumberByUserId } from "../platform/repository/fallback-o
 import { resolveConfiguredDocumentId } from "../platform/id/resolve-document-id";
 import { resolveFlowTarget, type FlowTarget } from "./target-adapters/registry";
 import type { AppContext } from "../platform/http/app-context";
+import type { AppDb } from "../platform/db/create-db";
+import type { BatchItem } from "drizzle-orm/batch";
 
 interface StartWorkflowParams {
   targetType: string;
@@ -41,7 +43,7 @@ export const WorkflowEngine = {
    * REQ-011(2): この申請の種類に、有効な承認フローが1つでもあるか(金額は問わない)。
    * 「承認フローが無ければ承認なしですぐ確定する」種類(一時保管)が、申請を作る前に確かめる。他の種類の動きは変えない
    */
-  async hasActiveFlow(db: any, targetType: string): Promise<boolean> {
+  async hasActiveFlow(db: AppDb, targetType: string): Promise<boolean> {
     const rows = await db
       .select({ id: schema.approvalFlows.id })
       .from(schema.approvalFlows)
@@ -54,7 +56,7 @@ export const WorkflowEngine = {
    * 💡 ワークフローの開始
    */
   async startWorkflow(
-    db: any,
+    db: AppDb,
     params: StartWorkflowParams,
     c: AppContext,
   ): Promise<{
@@ -206,7 +208,7 @@ export const WorkflowEngine = {
     // BUG-044: 書き込みは全て1回の batch で行う(D1 は batch だけが、途中で失敗した時にまとめて取り消される)。
     // 以前は1つずつ書き込んでいたため、途中で失敗すると「古い申請だけ取り消され、新しい申請が無い」状態が残りえた。
     // また、承認フローが見つからない場合も先に古い申請を取り消していたが、今は何も書き込まずに失敗を返す。
-    const writes: any[] = [];
+    const writes: BatchItem<"sqlite">[] = [];
     if (oldRequests.length > 0) {
       writes.push(
         db
@@ -270,9 +272,9 @@ export const WorkflowEngine = {
           specificationMemo: ctx.specificationMemo || null,
           generalMemo: ctx.generalMemo || null,
           createdAt: now,
-          createdBy: applicantEmployeeNumber,
+          createdBy: applicantEmployeeNumber!,
           updatedAt: now,
-          updatedBy: applicantEmployeeNumber,
+          updatedBy: applicantEmployeeNumber!,
         }),
       );
     }
@@ -281,7 +283,7 @@ export const WorkflowEngine = {
       writes.push(db.insert(schema.workflowLogs).values(log));
     }
 
-    await db.batch(writes);
+    await db.batch(writes as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 
     let approverEmails: string[] = [];
 
@@ -344,7 +346,7 @@ export const WorkflowEngine = {
   },
 
   async resolveApprovers(
-    db: any,
+    db: AppDb,
     applicantId: string,
     targetRoleId: string,
     targetDepartmentSurrogateId: string | null,
@@ -390,7 +392,7 @@ export const WorkflowEngine = {
    * 過去の申請ラウンド(再申請で SUPERSEDED になったもの)のログは履歴として書き換えない。
    */
   async closeRemandedRequestsOfDeletedTarget(
-    db: any,
+    db: AppDb,
     targetType: string,
     targetId: string,
   ): Promise<void> {

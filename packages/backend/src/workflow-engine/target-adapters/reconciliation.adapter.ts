@@ -28,18 +28,19 @@ import type {
   HistoryPreviewParams,
   HistoryPreviewResult,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
 
 // ---- 請求への入金 ----
 
-async function findPaymentReceipt(db: any, id: string) {
+async function findPaymentReceipt(db: AppDb, id: string) {
   const [row] = await db.select().from(schema.paymentReceipts).where(eq(schema.paymentReceipts.id, id)).limit(1);
   return row ?? null;
 }
 
 // REQ-030 手順4a: 請求の消込額は「入金+差額 − 返金(承認済み)」。消込済みは消込額が合計と等しくなった時(合計がマイナスの請求にも対応)。
 // 他の場所(返金の承認など)からも使う
-export async function recalcBilling(db: any, billingHeaderId: string, operator: string, now: Date) {
+export async function recalcBilling(db: AppDb, billingHeaderId: string, operator: string, now: Date) {
   const [header] = await db
     .select()
     .from(schema.billingHeaders)
@@ -79,7 +80,7 @@ export async function recalcBilling(db: any, billingHeaderId: string, operator: 
   await syncAdvanceFromBilling(db, billingHeaderId);
 }
 
-async function paymentReceiptPreview(db: any, targetId: string) {
+async function paymentReceiptPreview(db: AppDb, targetId: string) {
   const receipt = await findPaymentReceipt(db, targetId);
   if (!receipt) return null;
   const [billing] = await db
@@ -194,12 +195,12 @@ export const paymentReceiptsAdapter: TargetAdapter = {
 
 // ---- 単体入金 ----
 
-async function findCashReceipt(db: any, id: string) {
+async function findCashReceipt(db: AppDb, id: string) {
   const [row] = await db.select().from(schema.cashReceipts).where(eq(schema.cashReceipts.id, id)).limit(1);
   return row ?? null;
 }
 
-async function setCashReceiptApproval(db: any, id: string, approvalStatus: string, now: Date, operator?: string) {
+async function setCashReceiptApproval(db: AppDb, id: string, approvalStatus: string, now: Date, operator?: string) {
   await db
     .update(schema.cashReceipts)
     .set({ approvalStatus, updatedAt: now, ...(operator ? { updatedBy: operator } : {}) })
@@ -252,7 +253,7 @@ export const cashReceiptsAdapter: TargetAdapter = {
 
 // ---- 得意先への返金(REQ-030 手順4a。承認は「入金の承認」) ----
 
-async function findRefund(db: any, id: string) {
+async function findRefund(db: AppDb, id: string) {
   const [row] = await db.select().from(schema.refunds).where(eq(schema.refunds.id, id)).limit(1);
   return row ?? null;
 }
@@ -315,12 +316,12 @@ export const supplierRefundsAdapter = refundsAdapterOf("SUPPLIER");
 
 // ---- 単体支払(REQ-030 手順3b。単体入金と同じ形。承認は「支払消込の承認」) ----
 
-async function findCashDisbursement(db: any, id: string) {
+async function findCashDisbursement(db: AppDb, id: string) {
   const [row] = await db.select().from(schema.cashDisbursements).where(eq(schema.cashDisbursements.id, id)).limit(1);
   return row ?? null;
 }
 
-async function setCashDisbursementApproval(db: any, id: string, approvalStatus: string, now: Date, operator?: string) {
+async function setCashDisbursementApproval(db: AppDb, id: string, approvalStatus: string, now: Date, operator?: string) {
   await db
     .update(schema.cashDisbursements)
     .set({ approvalStatus, updatedAt: now, ...(operator ? { updatedBy: operator } : {}) })
@@ -377,7 +378,7 @@ export const cashDisbursementsAdapter: TargetAdapter = {
 
 // ---- 支払の消込 ----
 
-async function findDisbursement(db: any, id: string) {
+async function findDisbursement(db: AppDb, id: string) {
   const [row] = await db
     .select()
     .from(schema.paymentDisbursements)
@@ -386,7 +387,7 @@ async function findDisbursement(db: any, id: string) {
   return row ?? null;
 }
 
-export async function recalcPayment(db: any, paymentHeaderId: string, operator: string, now: Date) {
+export async function recalcPayment(db: AppDb, paymentHeaderId: string, operator: string, now: Date) {
   const [header] = await db
     .select()
     .from(schema.paymentHeaders)
@@ -427,7 +428,7 @@ export async function recalcPayment(db: any, paymentHeaderId: string, operator: 
   await syncAdvanceFromPayment(db, paymentHeaderId);
 }
 
-async function disbursementPreview(db: any, targetId: string) {
+async function disbursementPreview(db: AppDb, targetId: string) {
   const disbursement = await findDisbursement(db, targetId);
   if (!disbursement) return null;
   const [payment] = await db

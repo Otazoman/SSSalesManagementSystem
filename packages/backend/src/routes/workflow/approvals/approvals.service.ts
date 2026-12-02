@@ -6,6 +6,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
 import { isHttpError } from "../../../platform/http/http-error";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { AppDb } from "../../../platform/db/create-db";
 
 const RESOURCE_KEY = "approval_requests";
 
@@ -16,7 +17,7 @@ export class ApprovalService {
    */
   static async handleRequestUpdate(
     c: AppContext,
-    db: any,
+    db: AppDb,
     input: ApprovalInput,
   ) {
     const {

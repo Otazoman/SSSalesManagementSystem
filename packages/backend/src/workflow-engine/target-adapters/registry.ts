@@ -47,16 +47,17 @@ import { businessLocationsAdapter } from "./business-locations.adapter";
 import { itemStructuresAdapter } from "./item-structures.adapter";
 import { inventoryStockAdapter } from "./inventory-stock.adapter";
 import { inventoryAuditAdapter } from "./inventory-audit.adapter";
+import type { AppDb } from "../../platform/db/create-db";
 
 export interface ResolveAmountParams {
-  db: any;
+  db: AppDb;
   targetId: string;
   isRegister: boolean;
   payload: Record<string, any>;
 }
 
 export interface ApplyApprovedParams {
-  db: any;
+  db: AppDb;
   reqParent: {
     id: string;
     targetId: string;
@@ -77,7 +78,7 @@ export interface ApplyApprovedParams {
 }
 
 export interface TaskPreviewParams {
-  db: any;
+  db: AppDb;
   requestId: string;
   targetId: string;
 }
@@ -88,7 +89,7 @@ export interface TaskPreviewResult {
 }
 
 export interface HistoryPreviewParams {
-  db: any;
+  db: AppDb;
   requestId: string;
   targetId: string;
   requestType: string;
@@ -101,7 +102,7 @@ export interface HistoryPreviewResult {
 }
 
 export interface ResolveEditPathParams {
-  db: any;
+  db: AppDb;
   targetType: string;
   targetId: string;
 }
@@ -117,7 +118,7 @@ export interface FlowTarget {
 
 export interface TargetAdapter {
   /** BUG-103: この申請に使う承認フローのメニューと伝票の種類。未定義の場合は targetType のフローを使う(マスタ・見積など、メニューと同じ種類) */
-  resolveFlowTarget?(params: { db: any; targetType: string; targetId: string }): Promise<FlowTarget | null>;
+  resolveFlowTarget?(params: { db: AppDb; targetType: string; targetId: string }): Promise<FlowTarget | null>;
   /** 申請提出時の金額解決。未定義の場合は常に0として扱う(=金額レンジ0のフローにのみ一致) */
   resolveAmount?(params: ResolveAmountParams): Promise<number>;
   /** 最終承認確定時に実マスタテーブルへ反映する */
@@ -200,7 +201,7 @@ export function getTargetAdapter(targetType: string): TargetAdapter | undefined 
 }
 
 /** BUG-103: 申請に使う承認フローのメニューと伝票の種類(アダプターが決めなければ、申請の種類そのもの) */
-export async function resolveFlowTarget(db: any, targetType: string, targetId: string): Promise<FlowTarget> {
+export async function resolveFlowTarget(db: AppDb, targetType: string, targetId: string): Promise<FlowTarget> {
   const adapter = registry[targetType];
   const target = adapter?.resolveFlowTarget ? await adapter.resolveFlowTarget({ db, targetType, targetId }) : null;
   return target ?? { requestType: targetType };

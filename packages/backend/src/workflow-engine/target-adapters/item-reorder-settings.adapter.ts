@@ -17,6 +17,7 @@ import type {
   HistoryPreviewParams,
   HistoryPreviewResult,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
 async function applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams): Promise<void> {
   const repo = ItemReorderSettingsRepository.fromDb(db);
@@ -53,7 +54,7 @@ async function applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams
   await repo.updateStatus(reqParent.targetId, "active", approverEmployeeNumber, now);
 }
 
-async function loadTarget(db: any, targetId: string) {
+async function loadTarget(db: AppDb, targetId: string) {
   const found = await ItemReorderSettingsRepository.fromDb(db).findWithNamesById(targetId);
   if (!found) return { name: "不明な発注点/安全在庫設定", row: null };
   const item = found.itemName ?? found.setting.itemId;

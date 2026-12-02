@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { getSession } from "../../../platform/auth/get-session";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { AppDb } from "../../../platform/db/create-db";
 
 export type PartnerRecord = typeof schema.partners.$inferSelect;
 
@@ -12,7 +13,7 @@ export class ApprovalRepository {
    */
   static async getAuthenticatedOperatorId(
     c: AppContext,
-    db: any,
+    db: AppDb,
   ): Promise<string> {
     const session = await getSession(c as any);
     if (session?.userId) {
@@ -26,7 +27,7 @@ export class ApprovalRepository {
    * 取引先（partners）レコードを1件取得
    */
   static async findPartnerById(
-    db: any,
+    db: AppDb,
     id: string,
   ): Promise<PartnerRecord | null> {
     const result = await db

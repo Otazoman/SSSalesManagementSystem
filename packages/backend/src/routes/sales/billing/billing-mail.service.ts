@@ -219,9 +219,9 @@ export class BillingMailService {
 
         successCount++;
         executionResults.push({ id: target.id, status: "PENDING" });
-      } catch (enqueueErr: any) {
+      } catch (enqueueErr: unknown) {
         failCount++;
-        executionResults.push({ id: target.id, status: "FAILED", error: enqueueErr.message });
+        executionResults.push({ id: target.id, status: "FAILED", error: (enqueueErr instanceof Error ? enqueueErr.message : undefined) });
       }
     }
 

@@ -1,6 +1,7 @@
 import { inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // BUG-089: 承認のプレビューで、番号(取引先・倉庫・品目など)ではなく名前を出すため、プレビューの中の番号を集めて名前を引く。
 // 名前は、表ごとに1回ずつまとめて引く(PERF-02・03 と同じく、行ごとに問い合わせない)。
@@ -86,7 +87,7 @@ type NameRow = { key: string | null; name: string | null };
 
 /** プレビュー(複数)に含まれる番号の名前を、表ごとに1回ずつまとめて引く。結果は「種類:番号」→名前 */
 export async function resolvePreviewDisplayNames(
-  db: any,
+  db: AppDb,
   previews: unknown[],
 ): Promise<Record<string, string>> {
   const refs = new Map<PreviewRef, Set<string>>();

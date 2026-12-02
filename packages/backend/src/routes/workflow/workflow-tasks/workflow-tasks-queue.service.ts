@@ -23,6 +23,7 @@ import {
   resolveFlowFromDefinitions,
   type FlowDefinitionsLoader,
 } from "./workflow-tasks-history.service";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々1851行あったworkflow-tasks.service.tsから、承認タスク管理画面向けの
 // 承認待ちタスク一覧(getMyPendingTasks/Page)の部分を分割したもの。
@@ -42,7 +43,7 @@ interface PendingTaskRow {
 export class WorkflowTasksQueueService {
   /** ログインユーザーが承認者である承認待ちを、軽い行で選ぶ(並びは承認待ちの取得順のまま) */
   static async collectMyPendingRows(
-    db: any,
+    db: AppDb,
     loginUserId: string,
   ): Promise<{ rows: PendingTaskRow[]; defs: FlowDefinitionsLoader }> {
     const defs = createFlowDefinitionsLoader(db);
@@ -115,7 +116,7 @@ export class WorkflowTasksQueueService {
 
   /** 渡した行にだけ、申請者名・プレビュー・承認の進み具合を付ける(取得は表ごとにまとめて行う) */
   static async buildTaskItems(
-    db: any,
+    db: AppDb,
     rows: PendingTaskRow[],
     defs: FlowDefinitionsLoader,
   ): Promise<MyTaskItem[]> {
@@ -172,14 +173,14 @@ export class WorkflowTasksQueueService {
     });
   }
 
-  static async getMyPendingTasks(db: any, loginUserId: string): Promise<MyTaskItem[]> {
+  static async getMyPendingTasks(db: AppDb, loginUserId: string): Promise<MyTaskItem[]> {
     const { rows, defs } = await WorkflowTasksQueueService.collectMyPendingRows(db, loginUserId);
     return WorkflowTasksQueueService.buildTaskItems(db, rows, defs);
   }
 
   // PERF-03: 件数は軽い行で数え、1ページ分の行にだけプレビュー・承認の進み具合を付ける
   static async getMyPendingTasksPage(
-    db: any,
+    db: AppDb,
     loginUserId: string,
     params: PaginationParams,
   ) {

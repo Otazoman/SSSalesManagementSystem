@@ -3,6 +3,7 @@ import { notifyApprovalRequestSubmitted } from "./notifier";
 import { getSession } from "../platform/auth/get-session";
 import { BadRequestError } from "../platform/http/http-error";
 import type { AppContext } from "../platform/http/app-context";
+import type { AppDb } from "../platform/db/create-db";
 
 /**
  * REQ-018: 入金・支払の消込の承認申請(請求への入金・単体入金・支払の消込で共通)。
@@ -30,7 +31,7 @@ export async function startReconciliationApproval(
   // TSK-017: 呼び出し元が、申請の対象(入金・支払・一時保管の動きなど)の書き込みを記録した recordWritesForBatch。
   // 対象の書き込みと承認の申請の書き込みを、申請を作れた時に1回の batch で書き込む
   // (以前は対象を書いてから申請を作り、作れなければ対象を消していた。申請の処理がエラーを投げると対象が残った)
-  workflowTx: { db: unknown; commit: () => Promise<void> },
+  workflowTx: { db: AppDb; commit: () => Promise<void> },
 ): Promise<void> {
   const session = await getSession(c);
   if (!session?.userId) {

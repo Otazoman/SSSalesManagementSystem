@@ -259,12 +259,12 @@ export class MailSettingsService {
           contentType,
           base64Content: base64Str,
         });
-      } catch (r2Err: any) {
+      } catch (r2Err: unknown) {
         if (r2Err instanceof BadRequestError) throw r2Err;
         console.error("R2 attachment process error:", r2Err);
         throw new HttpError(
           500,
-          `R2からのファイルデコードに失敗しました: ${r2Err.message}`,
+          `R2からのファイルデコードに失敗しました: ${r2Err instanceof Error ? r2Err.message : undefined}`,
         );
       }
     }

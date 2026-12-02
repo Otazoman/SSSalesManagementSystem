@@ -92,14 +92,14 @@ mailSettingsRouter.post(
       const service = getService(c);
       const result = await service.sendTestEmail(c, body);
       return c.json(result);
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (isHttpError(err)) return respondError(c, err);
       console.error("Template test email send error:", err);
       return c.json(
         {
           success: false,
           // BUG-025: SMTPのエラー文は原因の切り分けに必要なため残し、スタックトレースは返さない(ログにだけ出す)
-          message: `テスト送信失敗: ${err.message || "SMTP接続または認証エラー"}`,
+          message: `テスト送信失敗: ${(err instanceof Error && err.message) || "SMTP接続または認証エラー"}`,
         },
         500,
       );

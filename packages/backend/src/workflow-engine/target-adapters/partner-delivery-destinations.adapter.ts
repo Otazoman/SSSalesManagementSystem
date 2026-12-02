@@ -17,8 +17,9 @@ import type {
   HistoryPreviewParams,
   HistoryPreviewResult,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
-async function readSnapshot(db: any, requestId: string): Promise<Record<string, any> | null> {
+async function readSnapshot(db: AppDb, requestId: string): Promise<Record<string, any> | null> {
   const context = await WorkflowTasksRepository.getApprovalContext(db, requestId);
   if (!context?.generalMemo) return null;
   try {

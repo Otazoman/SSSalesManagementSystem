@@ -10,6 +10,7 @@ import type {
   HistoryItem,
 } from "./workflow-tasks-shared";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 承認ワークフローの中核(元々1851行の単一ファイル)を、機能単位で4ファイルへ分割した
 // (workflow-tasks-queue/approval/bulk/history.service.ts)。このファイルはsales-order.service.ts
@@ -18,12 +19,12 @@ import type { AppContext } from "../../../platform/http/app-context";
 // テストファイルが`WorkflowTasksService.approveTask`等を直接呼んでいるため、公開APIの完全な
 // 後方互換を維持する必要がある。ロジック自体の変更は無い(ファイル分割・置き場所の移動のみ)。
 export class WorkflowTasksService {
-  static getMyPendingTasks(db: any, loginUserId: string): Promise<MyTaskItem[]> {
+  static getMyPendingTasks(db: AppDb, loginUserId: string): Promise<MyTaskItem[]> {
     return WorkflowTasksQueueService.getMyPendingTasks(db, loginUserId);
   }
 
   static getMyPendingTasksPage(
-    db: any,
+    db: AppDb,
     loginUserId: string,
     params: PaginationParams,
   ) {
@@ -32,7 +33,7 @@ export class WorkflowTasksService {
 
   static approveTask(
     c: AppContext,
-    db: any,
+    db: AppDb,
     params: {
       logId: string;
       requestId: string;
@@ -45,7 +46,7 @@ export class WorkflowTasksService {
 
   static remandTask(
     c: AppContext,
-    db: any,
+    db: AppDb,
     params: {
       logId: string;
       requestId: string;
@@ -58,7 +59,7 @@ export class WorkflowTasksService {
 
   static bulkApprove(
     c: AppContext,
-    db: any,
+    db: AppDb,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
     return WorkflowTasksBulkService.bulkApprove(c, db, params);
@@ -66,14 +67,14 @@ export class WorkflowTasksService {
 
   static bulkRemand(
     c: AppContext,
-    db: any,
+    db: AppDb,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
     return WorkflowTasksBulkService.bulkRemand(c, db, params);
   }
 
   static buildFlowProgress(
-    db: any,
+    db: AppDb,
     reqParent: any,
     targetId: string,
     targetType: string,
@@ -89,7 +90,7 @@ export class WorkflowTasksService {
   }
 
   static getHistory(
-    db: any,
+    db: AppDb,
     queryParams: HistoryQuery,
   ): Promise<{ histories: HistoryItem[]; isAdmin: boolean }> {
     return WorkflowTasksHistoryService.getHistory(db, queryParams);
@@ -107,7 +108,7 @@ export class WorkflowTasksService {
   }
 
   static getHistoryPage(
-    db: any,
+    db: AppDb,
     queryParams: HistoryQuery,
     params: PaginationParams,
   ) {
@@ -115,20 +116,20 @@ export class WorkflowTasksService {
   }
 
   // BUG-119: 申請履歴の行を開いた時の中身
-  static getHistoryDetail(db: any, queryParams: HistoryQuery, logId: string) {
+  static getHistoryDetail(db: AppDb, queryParams: HistoryQuery, logId: string) {
     return WorkflowTasksHistoryService.getHistoryDetail(db, queryParams, logId);
   }
 
   static cancelTask(
     c: AppContext,
-    db: any,
+    db: AppDb,
     params: { targetId: string; logId: string; userId: string },
   ) {
     return WorkflowTasksApprovalService.cancelTask(c, db, params);
   }
 
   static resolveEditPath(
-    db: any,
+    db: AppDb,
     targetType: string,
     targetId: string,
   ): Promise<string | null> {
