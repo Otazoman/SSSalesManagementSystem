@@ -1,0 +1,192 @@
+import * as v from "valibot";
+import { ShipmentsRepository } from "./shipments.repository";
+import { GetShipmentsQuery, createShipmentSchema } from "./shipments.schema";
+import { parseCsv } from "../../../platform/csv/csv-parser";
+import { PartnersRepository } from "../../master/partners/partners.repository";
+import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import {
+  isShippingWorkflowGloballyEnabled,
+  isShippingResultWorkflowGloballyEnabled,
+} from "../../../workflow-engine/settings";
+import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import type { AppContext } from "../../../platform/http/app-context";
+import { ShipmentsSubmitService } from "./shipments-submit.service";
+
+// 出庫の CSV の入出力(納品予定データの出力・入出庫履歴の出力・CSV の一括登録)
+export class ShipmentsCsvService {
+  constructor(
+    private repo: ShipmentsRepository,
+    private submit: ShipmentsSubmitService,
+  ) {}
+
+  // Item6 Phase6-4: 納品予定データ(CSV)。ユーザー確定要件「出荷実績を取り込んだり、
+  // 出荷済となった際に出力するデータ」に基づき、出庫が確定済み(APPROVED、実際に在庫が
+  // 減算された)かつ得意先(partnerId)が設定されている場合のみオンデマンドで生成する
+  // (自社倉庫の即時確定・外部倉庫実績取込・ワークフロー確定のいずれの経路でも同じDB状態から
+  // 生成できるため、確定時に固定生成せず都度組み立てる設計にしている)
+  async generateDeliveryScheduleCsv(c: AppContext, id: string) {
+    const header = await this.repo.findHeaderById(id);
+    if (!header) throw new NotFoundError("対象の出庫が見つかりません");
+    if (header.status !== "APPROVED") {
+      throw new BadRequestError("出庫が確定済み(出荷済)の場合のみ納品予定データを出力できます");
+    }
+    if (!header.partnerId) {
+      throw new BadRequestError("得意先が設定されていない出庫には納品予定データを出力できません");
+    }
+
+    const partnersRepo = new PartnersRepository(c.env.DB);
+    const partner = await partnersRepo.findById(header.partnerId);
+    const items = await this.repo.findItemsWithPricingByHeaderId(id);
+
+    const headers = [
+      "headerId",
+      "shippedDate",
+      "partnerId",
+      "partnerName",
+      "salesOrderId",
+      "itemId",
+      "lotNumber",
+      "quantity",
+      "accountCode",
+      "unitPrice",
+      "amount",
+    ];
+    const rows = items.map((item: any) =>
+      [
+        csvField(id),
+        csvField(new Date(header.shippedDate).toISOString().slice(0, 10)),
+        csvField(header.partnerId),
+        csvField(partner?.name || ""),
+        csvField(header.salesOrderId || ""),
+        csvField(item.itemId),
+        csvField(item.lotNumber),
+        csvField(item.shippedQuantity),
+        csvField(item.accountCode),
+        csvField(item.unitPrice ?? ""),
+        csvField(item.amount ?? ""),
+      ].join(","),
+    );
+    return withBom(buildCsvContent(headers, rows));
+  }
+
+  // 入出庫履歴一覧のCSV出力(検索条件に一致する全件、1行1明細のフラット形式)
+  async generateCsv(searchParams: GetShipmentsQuery) {
+    const rows = await this.repo.findAllForCsv(searchParams);
+    const headers = [
+      "headerId",
+      "shippedDate",
+      "status",
+      "memo",
+      "createdBy",
+      "createdAt",
+      "itemId",
+      "warehouseId",
+      "locationId",
+      "lotNumber",
+      "quantity",
+      "accountCode",
+      "qualityStatus",
+      "partnerId",
+      "shipmentInstructionId",
+    ];
+    const csvRows = rows.map((r: any) =>
+      [
+        csvField(r.headerId),
+        csvField(r.shippedDate ? new Date(r.shippedDate).toISOString().slice(0, 10) : ""),
+        csvField(r.status),
+        csvField(r.headerMemo),
+        csvField(r.createdBy),
+        csvField(r.createdAt ? new Date(r.createdAt).toISOString() : ""),
+        csvField(r.itemId),
+        csvField(r.warehouseId),
+        csvField(r.locationId),
+        csvField(r.lotNumber),
+        csvField(r.shippedQuantity),
+        csvField(r.accountCode),
+        csvField(r.qualityStatus),
+        csvField(r.partnerId),
+        csvField(r.shipmentInstructionId),
+      ].join(","),
+    );
+    return withBom(buildCsvContent(headers, csvRows));
+  }
+
+  // CSV一括登録: generateCsv()が出力した形式をそのまま再取込できるようにするため、
+  // headerId列があればそれでグルーピングして複数出庫として登録する(1つのCSVエクスポートに
+  // 含まれる複数件の出庫履歴を、そのまま再インポートすると同じ件数の出庫として復元される)。
+  // headerId列が無い手作成CSV(単純な一括登録用)の場合は、ファイル全体を1件の出庫として扱う
+  // (ヘッダー項目は先頭明細行の値を使う)。既存のcreateShipment()をそのまま呼ぶことで、
+  // ロケーションからの品目自動解決・承認要否判定・在庫反映等のロジックを再利用する
+  async bulkImportCsv(c: AppContext, csvData: string) {
+    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
+    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
+    if (
+      (await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) ||
+      (await isShippingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))
+    ) {
+      throw new BadRequestError("出庫・出荷実績の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
+    }
+    const allRows = parseCsv(csvData);
+    if (allRows.length <= 1) {
+      throw new BadRequestError("CSVにデータ行が含まれていません");
+    }
+
+    const header = allRows[0].map((h) => h.trim());
+    const idxHeaderId = header.indexOf("headerId");
+    const idxShippedDate = header.indexOf("shippedDate");
+    const idxMemo = header.indexOf("memo");
+    const idxLocationId = header.indexOf("locationId");
+    const idxItemId = header.indexOf("itemId");
+    const idxQuantity = header.indexOf("quantity");
+    const idxLotNumber = header.indexOf("lotNumber");
+    const idxQualityStatus = header.indexOf("qualityStatus");
+    const idxPartnerId = header.indexOf("partnerId");
+    const idxShipmentInstructionId = header.indexOf("shipmentInstructionId");
+
+    if (idxShippedDate === -1 || idxLocationId === -1 || idxItemId === -1 || idxQuantity === -1) {
+      throw new BadRequestError(
+        "CSVに必要な列(shippedDate, locationId, itemId, quantity)がありません",
+      );
+    }
+
+    const dataRows = allRows.slice(1);
+    const groups = new Map<string, string[][]>();
+    dataRows.forEach((cols, index) => {
+      const groupKey = idxHeaderId !== -1 ? cols[idxHeaderId] || `__row${index}` : "__single__";
+      const group = groups.get(groupKey);
+      if (group) group.push(cols);
+      else groups.set(groupKey, [cols]);
+    });
+
+    let importedCount = 0;
+    let lastHeaderId = "";
+    for (const rows of groups.values()) {
+      const items = rows.map((cols) => ({
+        locationId: cols[idxLocationId],
+        itemId: cols[idxItemId],
+        quantity: Number(cols[idxQuantity]),
+        lotNumber: idxLotNumber !== -1 ? cols[idxLotNumber] || null : null,
+        qualityStatus: idxQualityStatus !== -1 ? cols[idxQualityStatus] || null : null,
+      }));
+
+      const input = v.parse(createShipmentSchema, {
+        shippedDate: rows[0][idxShippedDate],
+        memo: idxMemo !== -1 ? rows[0][idxMemo] || null : null,
+        items,
+        partnerId: idxPartnerId !== -1 ? rows[0][idxPartnerId] || null : null,
+        shipmentInstructionId:
+          idxShipmentInstructionId !== -1 ? rows[0][idxShipmentInstructionId] || null : null,
+      });
+
+      const result = await this.submit.createShipment(c, input);
+      importedCount += 1;
+      lastHeaderId = result.headerId;
+    }
+
+    return {
+      success: true,
+      message: `CSVから ${importedCount} 件の出庫を登録しました`,
+      headerId: lastHeaderId,
+    };
+  }
+}
