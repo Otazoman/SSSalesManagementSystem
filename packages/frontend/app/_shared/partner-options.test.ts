@@ -50,8 +50,8 @@ describe("BUG-066・BUG-067: 伝票の取引先の選択肢の書き方", () => 
     "sales/orders/_hooks/useOrders.ts",
     "sales/invoices/_hooks/useSalesInvoices.ts",
     "sales/billing/_hooks/useBilling.ts",
-    "purchase/requisitions/_hooks/usePurchaseRequisitionOperations.ts",
-    "purchase/orders/_hooks/usePurchaseOrderOperations.ts",
+    "purchase/requisitions/_hooks/usePurchaseRequisitionMasters.ts",
+    "purchase/orders/_hooks/usePurchaseOrderMasters.ts",
     "purchase/receipts/_hooks/usePurchaseRecognitions.ts",
     "purchase/payment/_hooks/usePayment.ts",
   ])("%s は取引先を区分1つだけで取得せず、兼用(BOTH)を含める", (file) => {
