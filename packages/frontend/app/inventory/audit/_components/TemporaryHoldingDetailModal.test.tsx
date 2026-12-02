@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { TemporaryHoldingDetailModal } from "./TemporaryHoldingDetailModal";
 import type { TemporaryHoldingDetail } from "../_types/temporary-holdings";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: TemporaryHoldingDetailModal のテスト(詳細の表示・更新権限による払出/調整フォームの出し分け・払出と調整の送信内容・承認待ちによる操作の抑止・削除の可否)
 // 在庫へ移す節(MoveToStockSection)と明細選択(HoldingLinePickerModal)は差し替え、本体の組み立てと送信を確かめる

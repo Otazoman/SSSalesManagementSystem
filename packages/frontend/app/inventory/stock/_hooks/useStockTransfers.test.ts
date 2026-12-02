@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useStockTransfers } from "./useStockTransfers";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+function renderHook<R, P>(callback: (props: P) => R, options: RenderHookOptions<P> = {}) {
+  return rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
+}
 
 // TSK-019: useStockTransfers のテスト(進行中の絞り込み・直送倉庫の除外・名称の引き当て・再読込)
 function json(body: unknown, status = 200) {

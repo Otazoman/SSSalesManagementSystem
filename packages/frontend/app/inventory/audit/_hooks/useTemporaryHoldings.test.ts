@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useTemporaryHoldings, holdingsQuery, EMPTY_HOLDING_FILTERS } from "./useTemporaryHoldings";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+function renderHook<R, P>(callback: (props: P) => R, options: RenderHookOptions<P> = {}) {
+  return rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
+}
 
 // TSK-019: useTemporaryHoldings のテスト(検索条件からクエリを作る・enabled時のみ取得・名称の引き当て・エラー表示)
 function json(body: unknown, status = 200) {

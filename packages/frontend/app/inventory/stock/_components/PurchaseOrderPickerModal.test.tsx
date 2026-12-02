@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { PurchaseOrderPickerModal } from "./PurchaseOrderPickerModal";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: PurchaseOrderPickerModal のテスト(承認済みの発注だけを取得・件名検索の送信・空表示・選択時の通知)
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;

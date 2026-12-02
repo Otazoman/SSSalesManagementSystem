@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, act, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { AuditScanPanel } from "./AuditScanPanel";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: AuditScanPanel のテスト(スキャン結果の照合(ロケーション・バーコード)・差異表示・権限による送信ボタンの出し分け・修正再申請モードの表示)
 // 権限と読取り(BarcodeScanner)は差し替え、読取り結果の受け渡しと画面の組み立てを確かめる

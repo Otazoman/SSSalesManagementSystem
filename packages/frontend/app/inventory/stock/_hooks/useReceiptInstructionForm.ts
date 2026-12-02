@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import {
   PartnerRecord,
@@ -10,6 +10,18 @@ import {
 } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { todayJst } from "../../../_shared/jst-date";
+import {
+  PARTNERS_URL,
+  PRODUCTS_URL,
+  WAREHOUSES_URL,
+  errorMessage,
+  useMasterRead,
+  useReportLoadError,
+} from "../../_data/inventory-swr";
+
+const NO_WAREHOUSES: WarehouseRecord[] = [];
+const NO_PARTNERS: PartnerRecord[] = [];
+const NO_PRODUCTS: ProductRecord[] = [];
 
 export interface ReceiptInstructionLineDraft {
   key: string;
@@ -69,9 +81,21 @@ export function useReceiptInstructionForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-  const [partners, setPartners] = useState<PartnerRecord[]>([]);
-  const [products, setProducts] = useState<ProductRecord[]>([]);
+  // マスタは SWR で読む(5分のキャッシュ)
+  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const { data: partnerData, error: partnerError } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
+  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  // REQ-010: 入荷指示は自社倉庫・外部倉庫のどちらにも作れる(出荷指示と同じ)。直送用の倉庫だけ除く
+  const warehouses = useMemo(
+    () => (warehouseData ?? NO_WAREHOUSES).filter((w) => w.warehouseType !== "DIRECT"),
+    [warehouseData],
+  );
+  // 仕入先(SUPPLIER/BOTH)のみを選択肢にする
+  const partners = useMemo(
+    () => (partnerData ?? NO_PARTNERS).filter((p) => p.type === "SUPPLIER" || p.type === "BOTH"),
+    [partnerData],
+  );
+  const products = productData ?? NO_PRODUCTS;
 
   // Item6 Phase6-4: 見積書と同様、管理番号を任意入力できるようにする(空欄なら自動採番)
   const [customId, setCustomId] = useState("");
@@ -91,23 +115,13 @@ export function useReceiptInstructionForm(
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [whs, partnerList, prods] = await Promise.all([
-          apiFetch<WarehouseRecord[]>("/api/warehouses?status=active"),
-          apiFetch<PartnerRecord[]>("/api/partners?status=active"),
-          apiFetch<ProductRecord[]>("/api/products?status=active"),
-        ]);
-        // REQ-010: 入荷指示は自社倉庫・外部倉庫のどちらにも作れる(出荷指示と同じ)。直送用の倉庫だけ除く。仕入先(SUPPLIER/BOTH)のみを選択肢にする
-        setWarehouses(whs.filter((w) => w.warehouseType !== "DIRECT"));
-        setPartners(partnerList.filter((p) => p.type === "SUPPLIER" || p.type === "BOTH"));
-        setProducts(prods);
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "マスタ情報の取得に失敗しました");
-      }
-    })();
-  }, []);
+  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
+  const loadError = errorMessage(
+    warehouseError ?? partnerError ?? productError,
+    "マスタ情報の取得に失敗しました",
+  );
+  useReportLoadError(loadError, setError);
+
 
   useEffect(() => {
     if (!editTarget) return;

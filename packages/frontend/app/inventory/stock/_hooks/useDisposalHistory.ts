@@ -1,11 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { DisposalRecord, LocationRecord, WarehouseRecord } from "../_types";
 import { UserOption } from "./useInventoryHistory";
 import { ItemOption } from "../../audit/_hooks/useAuditHistory";
+import {
+  LOCATIONS_URL,
+  USERS_URL,
+  WAREHOUSES_URL,
+  useMasterRead,
+} from "../../_data/inventory-swr";
+
+const NO_USERS: UserOption[] = [];
+const NO_ITEMS: ItemOption[] = [];
+const NO_LOCATIONS: LocationRecord[] = [];
+const NO_WAREHOUSES: WarehouseRecord[] = [];
 
 /**
  * 廃棄履歴タブ: ステータス・日付・作成者・品目・ロケーション・倉庫での絞り込み、
@@ -21,32 +31,15 @@ export function useDisposalHistory(paginationEnabled: boolean, enabled: boolean)
   const [itemId, setItemId] = useState("");
   const [locationId, setLocationId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
-  const [users, setUsers] = useState<UserOption[]>([]);
-  const [items, setItems] = useState<ItemOption[]>([]);
-  const [locations, setLocations] = useState<LocationRecord[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-
-  const mastersLoadedRef = useRef(false);
-  useEffect(() => {
-    if (mastersLoadedRef.current) return;
-    mastersLoadedRef.current = true;
-    void (async () => {
-      try {
-        const [userResult, itemResult, locationResult, warehouseResult] = await Promise.all([
-          apiFetch<UserOption[]>("/api/users"),
-          apiFetch<ItemOption[]>("/api/products"),
-          apiFetch<LocationRecord[]>("/api/locations?status=active"),
-          apiFetch<WarehouseRecord[]>("/api/warehouses?status=active"),
-        ]);
-        setUsers(userResult);
-        setItems(itemResult);
-        setLocations(locationResult);
-        setWarehouses(warehouseResult);
-      } catch {
-        // 検索条件の選択肢が取れないだけなので、履歴表示自体は継続する
-      }
-    })();
-  }, []);
+  // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
+  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
+  const { data: itemData } = useMasterRead<ItemOption[]>("/api/products");
+  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const { data: warehouseData } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const users = userData ?? NO_USERS;
+  const items = itemData ?? NO_ITEMS;
+  const locations = locationData ?? NO_LOCATIONS;
+  const warehouses = warehouseData ?? NO_WAREHOUSES;
 
   const baseUrl = "/api/stock-disposals";
   const searchParams = new URLSearchParams();

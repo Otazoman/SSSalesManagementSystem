@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useStockInquiry } from "./useStockInquiry";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+function renderHook<R, P>(callback: (props: P) => R, options: RenderHookOptions<P> = {}) {
+  return rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
+}
 
 // TSK-019: useStockInquiry のテスト(enabled時のみマスタ・在庫を取得・倉庫でロケーションを絞る・倉庫変更時の選択解除・条件クリア・マスタ失敗の表示)
 function json(body: unknown, status = 200) {

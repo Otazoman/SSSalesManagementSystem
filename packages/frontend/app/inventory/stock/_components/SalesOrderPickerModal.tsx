@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal } from "../../../_shared/ui/Modal";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useDocumentRead, errorMessage } from "../../_data/inventory-swr";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 
@@ -21,42 +21,26 @@ interface SalesOrderPickerModalProps {
 // Item7残課題6 Phase B: 出荷指示/出庫画面側から直接、受注を検索して選ぶための入口。
 // QuotePickerModal.tsxと同系統だが、ここでは受注IDを選ぶだけの1ステップ構成
 // (選択後の出荷対象の自動投入は、既存の?fromSalesOrderId=prefillロジックをそのまま使う)
+const NO_ORDERS: SalesOrderSummary[] = [];
+
 export function SalesOrderPickerModal({
   onClose,
   onSelect,
 }: SalesOrderPickerModalProps) {
-  const [orders, setOrders] = useState<SalesOrderSummary[]>([]);
   const [search, setSearch] = useState("");
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
   const debouncedSearch = useDebouncedValue(search);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    const run = async () => {
-      setLoading(true);
-      try {
-        const data = await apiFetch<
-          SalesOrderSummary[] | ApiListResponse<SalesOrderSummary>
-        >(
-          `/api/sales-orders?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
-        );
-        if (!cancelled) setOrders(Array.isArray(data) ? data : data.data);
-      } catch (err) {
-        if (!cancelled)
-          setError(
-            err instanceof Error ? err.message : "受注一覧の取得に失敗しました",
-          );
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    void run();
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch]);
+  // 承認済みの受注の一覧(検索語が変わると読み直す。読み込み中は前の一覧を出す)
+  const { data, error: loadError, isValidating } = useDocumentRead<
+    SalesOrderSummary[] | ApiListResponse<SalesOrderSummary>
+  >(
+    `/api/sales-orders?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
+    { keepPreviousData: true },
+  );
+  const orders = data ? (Array.isArray(data) ? data : data.data) : NO_ORDERS;
+  const loading = isValidating;
+  const error = errorMessage(loadError, "受注一覧の取得に失敗しました");
 
   return (
     <Modal title="📋 受注から選ぶ" size="2xl" onClose={onClose}>

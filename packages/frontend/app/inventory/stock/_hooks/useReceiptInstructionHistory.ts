@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import {
+  USERS_URL,
+  useMasterRead,
+} from "../../_data/inventory-swr";
 import { ReceiptInstructionHeaderRecord } from "../_types";
 import { UserOption } from "./useInventoryHistory";
+
+const NO_USERS: UserOption[] = [];
 
 // Item6 Phase6-4: 入荷指示一覧タブ。useShipmentInstructionHistoryと対称
 export function useReceiptInstructionHistory(paginationEnabled: boolean, enabled: boolean) {
@@ -12,18 +17,9 @@ export function useReceiptInstructionHistory(paginationEnabled: boolean, enabled
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [createdBy, setCreatedBy] = useState("");
-  const [users, setUsers] = useState<UserOption[]>([]);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const result = await apiFetch<UserOption[]>("/api/users");
-        setUsers(result);
-      } catch {
-        // 作成者リストボックスの候補が取れないだけなので、履歴表示自体は継続する
-      }
-    })();
-  }, []);
+  // 作成者リストボックスの候補(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
+  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
+  const users = userData ?? NO_USERS;
 
   const baseUrl = "/api/receipt-instructions";
   const searchParams = new URLSearchParams();

@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useInventoryHistory } from "./useInventoryHistory";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+function renderHook<R, P>(callback: (props: P) => R, options: RenderHookOptions<P> = {}) {
+  return rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
+}
 
 // TSK-019: useInventoryHistory のテスト(入庫/出庫の切替でURLが変わる・倉庫変更でロケーションを絞る・行の明細展開はキャッシュする・明細取得失敗の表示・条件クリア)
 function json(body: unknown, status = 200) {

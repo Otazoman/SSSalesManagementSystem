@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { matchProductByScanCode } from "../../../_shared/product-scan-code";
 import {
@@ -14,6 +14,25 @@ import {
 import type { ApplicantDepartmentOption } from "../../../types";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import {
+  LOCATIONS_URL,
+  PARTNERS_URL,
+  PRODUCTS_URL,
+  WAREHOUSES_URL,
+  errorMessage,
+  useDocumentRead,
+  useMasterRead,
+  useReportLoadError,
+} from "../../_data/inventory-swr";
+
+const NO_LOCATIONS: LocationRecord[] = [];
+const NO_WAREHOUSES: WarehouseRecord[] = [];
+const NO_PRODUCTS: ProductRecord[] = [];
+const NO_PARTNERS: PartnerRecord[] = [];
+const NO_INSTRUCTIONS: ReceiptInstructionOption[] = [];
+const NO_ORDERS: PurchaseOrderOption[] = [];
+const NO_PARTNER_LIST: PartnerRecord[] = [];
+const NO_ORDER_ITEMS: PurchaseOrderItemOption[] = [];
 
 export interface ReceiptEditTarget {
   headerId: string;
@@ -79,13 +98,53 @@ export function useStockReceiptForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  const [locations, setLocations] = useState<LocationRecord[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-  // 新規要望(2026-09-23): 倉庫間移動の移動元倉庫選択肢(自社/外部を問わず全倉庫が対象)
-  const [allWarehouses, setAllWarehouses] = useState<WarehouseRecord[]>([]);
-  const [products, setProducts] = useState<ProductRecord[]>([]);
-  const [partners, setPartners] = useState<PartnerRecord[]>([]);
-  const [instructions, setInstructions] = useState<ReceiptInstructionOption[]>([]);
+  // マスタ・消込対象の一覧は SWR で読む(マスタは5分・消込対象の一覧は短いキャッシュ)
+  const { data: locationData, error: locationError } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  const { data: partnerData, error: partnerError } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
+  // 選択肢の表示用の取引先名(倉庫種別を問わず。取れなくても入庫の操作は続けられる)
+  const { data: partnerListData, error: partnerListError } = useMasterRead<PartnerRecord[]>("/api/partners");
+  // Item6 消込データ引渡し: 入荷指示の一覧は倉庫種別を問わず取得する(自社倉庫の入庫でも、
+  // 外部倉庫向けに発行済みの指示を消込対象として選べるようにするため)
+  const { data: instructionListData, error: instructionListError } = useDocumentRead<{
+    data: ReceiptInstructionOption[];
+  }>("/api/receipt-instructions?limit=200");
+  // Item9: 発注→入荷の消込連携。倉庫種別を問わず選べる(消込対象の入荷指示と同じ理由)
+  const { data: orderListData, error: orderListError } = useDocumentRead<{
+    data: PurchaseOrderOption[];
+  }>("/api/purchase-orders?status=APPROVED&limit=200");
+
+  // 自社倉庫スキャンUIには外部倉庫を選択肢に出さない(逆にEXTERNAL指定時は外部倉庫のみ選択肢にする)。
+  // ロケーションはwarehouseId経由でしか倉庫区分を判定できないため、warehousesと同様に絞り込む
+  const allWarehouses = warehouseData ?? NO_WAREHOUSES;
+  const warehouses = useMemo(
+    () => allWarehouses.filter((w) => w.warehouseType === warehouseType),
+    [allWarehouses, warehouseType],
+  );
+  const locations = useMemo(() => {
+    const typedWarehouseIds = new Set(warehouses.map((w) => w.id));
+    return (locationData ?? NO_LOCATIONS).filter((l) => typedWarehouseIds.has(l.warehouseId));
+  }, [locationData, warehouses]);
+  const products = productData ?? NO_PRODUCTS;
+  // BUG-070: 仕入先は倉庫種別を問わず選べる(自社倉庫の入庫でも検収・仕入計上の対象にするため)
+  const partners = useMemo(
+    () => (partnerData ?? NO_PARTNERS).filter((p) => p.type === "SUPPLIER" || p.type === "BOTH"),
+    [partnerData],
+  );
+  const instructions = useMemo(
+    () =>
+      (instructionListData?.data ?? NO_INSTRUCTIONS).filter(
+        (i) => i.status === "APPROVED" || i.status === "PARTIALLY_FULFILLED",
+      ),
+    [instructionListData],
+  );
+  const orders = orderListData?.data ?? NO_ORDERS;
+  // BUG-062: 「発注から選ぶ」の選択肢に仕入先名を添えるための取引先名(倉庫種別を問わず取得する)
+  const partnerNames = useMemo(
+    () => Object.fromEntries((partnerListData ?? NO_PARTNER_LIST).map((p) => [p.id, p.name])),
+    [partnerListData],
+  );
 
   const [selectedLocation, setSelectedLocation] = useState<LocationRecord | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null);
@@ -109,14 +168,10 @@ export function useStockReceiptForm(
   }, []);
   // Item6 Phase6-4: 消込対象の入荷指示(任意)。指定すると指示側の充足状況が更新される。
   // 自社倉庫の入庫でも選択可能(ユーザー要望により指示の発行元(外部倉庫)を問わず選べる)
-  const [receiptInstructionId, setReceiptInstructionId] = useState("");
   const [instructionItems, setInstructionItems] = useState<ReceiptInstructionItemOption[]>([]);
+  const [receiptInstructionId, setReceiptInstructionId] = useState("");
   // Item9: 「発注から選ぶ」(発注→入荷の消込連携)。倉庫種別を問わず選べる(receiptInstructionIdと同じ方針)
-  const [orders, setOrders] = useState<PurchaseOrderOption[]>([]);
-  // BUG-062: 「発注から選ぶ」の選択肢に仕入先名を添えるための取引先名(倉庫種別を問わず取得する)
-  const [partnerNames, setPartnerNames] = useState<Record<string, string>>({});
   const [orderId, setOrderIdState] = useState("");
-  const [orderItems, setOrderItems] = useState<PurchaseOrderItemOption[]>([]);
   const [selectedOrderItemId, setSelectedOrderItemId] = useState<string | null>(null);
   // BUG-070: 発注を選んだら、仕入先を発注の仕入先にする(移動元倉庫は排他のためクリアされる)
   const setOrderId = useCallback(
@@ -131,54 +186,21 @@ export function useStockReceiptForm(
   const [submitting, setSubmitting] = useState(false);
   const confirm = useConfirm();
 
+  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
+  const loadError = errorMessage(
+    locationError ??
+      warehouseError ??
+      productError ??
+      partnerError ??
+      instructionListError ??
+      orderListError,
+    "マスタ情報の取得に失敗しました",
+  );
+  useReportLoadError(loadError, setError);
   useEffect(() => {
-    void (async () => {
-      try {
-        const [locs, whs, prods] = await Promise.all([
-          apiFetch<LocationRecord[]>("/api/locations?status=active"),
-          apiFetch<WarehouseRecord[]>("/api/warehouses?status=active"),
-          apiFetch<ProductRecord[]>("/api/products?status=active"),
-        ]);
-        // Item6 Phase6-4: 自社倉庫スキャンUIには外部倉庫を選択肢に出さない(逆にEXTERNAL指定時は
-        // 外部倉庫のみ選択肢にする)。ロケーションはwarehouseId経由でしか倉庫区分を判定できないため、
-        // warehousesと同様に絞り込む
-        const typedWarehouses = whs.filter((w) => w.warehouseType === warehouseType);
-        const typedWarehouseIds = new Set(typedWarehouses.map((w) => w.id));
-        setLocations(locs.filter((l) => typedWarehouseIds.has(l.warehouseId)));
-        setWarehouses(typedWarehouses);
-        // 新規要望(2026-09-23): 倉庫間移動の移動元は自社/外部を問わず選べるようにする
-        setAllWarehouses(whs);
-        setProducts(prods);
+    if (partnerListError) console.error("取引先名の取得に失敗しました", partnerListError);
+  }, [partnerListError]);
 
-        // Item6 消込データ引渡し: 入荷指示の一覧は倉庫種別を問わず取得する(自社倉庫の入庫でも、
-        // 外部倉庫向けに発行済みの指示を消込対象として選べるようにするため)
-        const instructionList = await apiFetch<{ data: ReceiptInstructionOption[] }>(
-          "/api/receipt-instructions?limit=200",
-        );
-        setInstructions(
-          instructionList.data.filter(
-            (i) => i.status === "APPROVED" || i.status === "PARTIALLY_FULFILLED",
-          ),
-        );
-
-        // Item9: 発注→入荷の消込連携。倉庫種別を問わず選べる(消込対象の入荷指示と同じ理由)
-        const orderList = await apiFetch<{ data: PurchaseOrderOption[] }>(
-          "/api/purchase-orders?status=APPROVED&limit=200",
-        );
-        setOrders(orderList.data);
-        // 選択肢の表示用のため、取得に失敗しても入庫の操作は続けられるようにする
-        apiFetch<PartnerRecord[]>("/api/partners")
-          .then((list) => setPartnerNames(Object.fromEntries(list.map((p) => [p.id, p.name]))))
-          .catch((err) => console.error("取引先名の取得に失敗しました", err));
-
-        // BUG-070: 仕入先は倉庫種別を問わず選べる(自社倉庫の入庫でも検収・仕入計上の対象にするため)
-        const partnerList = await apiFetch<PartnerRecord[]>("/api/partners?status=active");
-        setPartners(partnerList.filter((p) => p.type === "SUPPLIER" || p.type === "BOTH"));
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "マスタ情報の取得に失敗しました");
-      }
-    })();
-  }, [warehouseType]);
 
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の明細をlinesへ復元する
   useEffect(() => {
@@ -254,22 +276,13 @@ export function useStockReceiptForm(
 
   // Item9: 消込対象の発注を選ぶと、その明細(品目・残数量)を取得しておき、applyOrderItemで
   // ワンクリック入力欄へ反映できるようにする(消込対象の入荷指示と同じパターン)
-  useEffect(() => {
-    void (async () => {
-      if (!orderId) {
-        setOrderItems([]);
-        return;
-      }
-      try {
-        const progress = await apiFetch<PurchaseOrderItemOption[]>(
-          `/api/purchase-orders/${orderId}/receipt-progress`,
-        );
-        setOrderItems(progress.filter((i) => i.remainingQuantity > 0));
-      } catch {
-        setOrderItems([]);
-      }
-    })();
-  }, [orderId]);
+  const { data: receiptProgress } = useDocumentRead<PurchaseOrderItemOption[]>(
+    orderId ? `/api/purchase-orders/${orderId}/receipt-progress` : null,
+  );
+  const orderItems = useMemo(
+    () => (receiptProgress ?? NO_ORDER_ITEMS).filter((i) => i.remainingQuantity > 0),
+    [receiptProgress],
+  );
 
   const applyOrderItem = useCallback(
     (item: PurchaseOrderItemOption) => {

@@ -1,45 +1,46 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { LocationRecord, ProductRecord, StockRecord, WarehouseRecord } from "../_types";
+import {
+  LOCATIONS_URL,
+  PRODUCTS_URL,
+  WAREHOUSES_URL,
+  errorMessage,
+  useMasterRead,
+} from "../../_data/inventory-swr";
+
+const NO_WAREHOUSES: WarehouseRecord[] = [];
+const NO_LOCATIONS: LocationRecord[] = [];
+const NO_PRODUCTS: ProductRecord[] = [];
 
 /**
  * 在庫照会タブ: 倉庫/ロケーション/商品/品質区分での絞り込み(マスタから選択式)とページネーションを管理する。
  */
 export function useStockInquiry(paginationEnabled: boolean, enabled: boolean) {
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-  const [locations, setLocations] = useState<LocationRecord[]>([]);
-  const [products, setProducts] = useState<ProductRecord[]>([]);
-  const [masterError, setMasterError] = useState("");
+  // マスタは画面を開いた時に1回読む(SWR の MASTER: 5分間は読み直さない)
+  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(
+    enabled ? WAREHOUSES_URL : null,
+  );
+  const { data: locationData, error: locationError } = useMasterRead<LocationRecord[]>(
+    enabled ? LOCATIONS_URL : null,
+  );
+  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(
+    enabled ? PRODUCTS_URL : null,
+  );
+  const warehouses = warehouseData ?? NO_WAREHOUSES;
+  const locations = locationData ?? NO_LOCATIONS;
+  const products = productData ?? NO_PRODUCTS;
+  const masterError = errorMessage(
+    warehouseError ?? locationError ?? productError,
+    "マスタ情報の取得に失敗しました",
+  );
 
   const [warehouseId, setWarehouseIdState] = useState("");
   const [locationId, setLocationId] = useState("");
   const [itemId, setItemId] = useState("");
   const [qualityStatus, setQualityStatus] = useState("");
-
-  // マスタの初回読み込みが完了しているかをrefで管理する(タブを開いた時に1回だけ取得すればよく、
-  // 再取得のたびにレンダーをトリガーする必要はないためstateではなくrefを使う)
-  const mastersLoadedRef = useRef(false);
-  useEffect(() => {
-    if (!enabled || mastersLoadedRef.current) return;
-    mastersLoadedRef.current = true;
-    void (async () => {
-      try {
-        const [whs, locs, prods] = await Promise.all([
-          apiFetch<WarehouseRecord[]>("/api/warehouses?status=active"),
-          apiFetch<LocationRecord[]>("/api/locations?status=active"),
-          apiFetch<ProductRecord[]>("/api/products?status=active"),
-        ]);
-        setWarehouses(whs);
-        setLocations(locs);
-        setProducts(prods);
-      } catch (err: unknown) {
-        setMasterError(err instanceof Error ? err.message : "マスタ情報の取得に失敗しました");
-      }
-    })();
-  }, [enabled]);
 
   // 倉庫を選択している間は、その倉庫に属するロケーションのみへ選択肢を絞る
   const filteredLocations = warehouseId

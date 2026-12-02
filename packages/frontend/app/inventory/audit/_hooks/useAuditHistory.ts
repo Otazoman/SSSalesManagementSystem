@@ -1,17 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { AuditRecord } from "../_types";
 import { UserOption } from "../../stock/_hooks/useInventoryHistory";
 import { LocationRecord } from "../../stock/_types";
+import {
+  LOCATIONS_URL,
+  USERS_URL,
+  useMasterRead,
+} from "../../_data/inventory-swr";
 
 // 品目検索用の選択肢(/api/productsの最小限のフィールドのみ使用)
 export interface ItemOption {
   id: string;
   name: string;
 }
+
+const NO_USERS: UserOption[] = [];
+const NO_ITEMS: ItemOption[] = [];
+const NO_LOCATIONS: LocationRecord[] = [];
 
 /**
  * 棚卸履歴タブ: ステータス・日付・作成者・品目・ロケーションでの絞り込み、ページネーションを管理する。
@@ -26,29 +34,13 @@ export function useAuditHistory(paginationEnabled: boolean, enabled: boolean) {
   // 追加要望J-2-j: 品目・ロケーションによる検索
   const [itemId, setItemId] = useState("");
   const [locationId, setLocationId] = useState("");
-  const [users, setUsers] = useState<UserOption[]>([]);
-  const [items, setItems] = useState<ItemOption[]>([]);
-  const [locations, setLocations] = useState<LocationRecord[]>([]);
-
-  const mastersLoadedRef = useRef(false);
-  useEffect(() => {
-    if (mastersLoadedRef.current) return;
-    mastersLoadedRef.current = true;
-    void (async () => {
-      try {
-        const [userResult, itemResult, locationResult] = await Promise.all([
-          apiFetch<UserOption[]>("/api/users"),
-          apiFetch<ItemOption[]>("/api/products"),
-          apiFetch<LocationRecord[]>("/api/locations?status=active"),
-        ]);
-        setUsers(userResult);
-        setItems(itemResult);
-        setLocations(locationResult);
-      } catch {
-        // 検索条件の選択肢が取れないだけなので、履歴表示自体は継続する
-      }
-    })();
-  }, []);
+  // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
+  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
+  const { data: itemData } = useMasterRead<ItemOption[]>("/api/products");
+  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const users = userData ?? NO_USERS;
+  const items = itemData ?? NO_ITEMS;
+  const locations = locationData ?? NO_LOCATIONS;
 
   const baseUrl = "/api/stock-audits";
   const searchParams = new URLSearchParams();

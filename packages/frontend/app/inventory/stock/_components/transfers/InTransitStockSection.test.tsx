@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { SwrTestWrapper } from "../../../../_shared/data/swr-test-wrapper";
 import { InTransitStockSection } from "./InTransitStockSection";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: InTransitStockSection のテスト(無効時は取得しない・行が無い時は非表示・名称の引き当て・ロット表示・取得失敗時は非表示)
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;

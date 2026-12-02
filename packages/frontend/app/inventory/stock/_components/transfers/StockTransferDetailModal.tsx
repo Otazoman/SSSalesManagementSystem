@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal } from "../../../../_shared/ui/Modal";
 import { Button } from "../../../../_shared/ui/Button";
 import {
@@ -10,6 +10,7 @@ import {
 import { MessageBanner } from "../../../../_shared/ui/MessageBanner";
 import { StatusBadge } from "../../../../_shared/ui/StatusBadge";
 import { apiFetch } from "../../../../_shared/hooks/use-api-fetch";
+import { errorMessage, useDocumentRead, useReportLoadError } from "../../../_data/inventory-swr";
 import { useConfirm } from "../../../../_shared/hooks/use-confirm";
 import { todayJst } from "../../../../_shared/jst-date";
 import { LocationRecord } from "../../_types";
@@ -51,8 +52,12 @@ export function StockTransferDetailModal({
   onClose,
   onChanged,
 }: Props) {
-  const [detail, setDetail] = useState<StockTransferDetail | null>(null);
+  const { data: detail, error: detailError, mutate: mutateDetail } = useDocumentRead<StockTransferDetail>(
+    `/api/stock-transfers/${encodeURIComponent(transferId)}`,
+    { defaultErrorMessage: "倉庫間移動の取得に失敗しました" },
+  );
   const [error, setError] = useState("");
+  useReportLoadError(errorMessage(detailError, "倉庫間移動の取得に失敗しました"), setError);
   const [reloadKey, setReloadKey] = useState(0);
   const [receivedDate, setReceivedDate] = useState(todayJst());
   const [lines, setLines] = useState<
@@ -62,29 +67,6 @@ export function StockTransferDetailModal({
   const [saving, setSaving] = useState(false);
   const confirm = useConfirm();
 
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<StockTransferDetail>(
-      `/api/stock-transfers/${encodeURIComponent(transferId)}`,
-      {
-        defaultErrorMessage: "倉庫間移動の取得に失敗しました",
-      },
-    )
-      .then((d) => {
-        if (!cancelled) setDetail(d);
-      })
-      .catch((err) => {
-        if (!cancelled)
-          setError(
-            err instanceof Error
-              ? err.message
-              : "倉庫間移動の取得に失敗しました",
-          );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [transferId, reloadKey]);
 
   if (!detail) {
     return (
@@ -131,6 +113,7 @@ export function StockTransferDetailModal({
       );
       setLines({});
       setReloadKey((k) => k + 1);
+      void mutateDetail();
       onChanged(data.message || "入庫しました");
     } catch (err) {
       setError(err instanceof Error ? err.message : "入庫に失敗しました");
@@ -157,6 +140,7 @@ export function StockTransferDetailModal({
         },
       );
       setReloadKey((k) => k + 1);
+      void mutateDetail();
       onChanged(data.message || "差異で完了しました");
     } catch (err) {
       setError(

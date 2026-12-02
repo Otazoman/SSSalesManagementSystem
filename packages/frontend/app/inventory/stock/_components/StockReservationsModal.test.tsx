@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render as rtlRender, screen, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { StockReservationsModal } from "./StockReservationsModal";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: StockReservationsModal のテスト(品目IDのURLエンコード付き取得・見出しの名称/ID切替・引当行の表示・空/エラー時の案内)
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;

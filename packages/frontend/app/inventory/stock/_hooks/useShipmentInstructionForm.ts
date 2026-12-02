@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import {
   PartnerRecord,
@@ -10,6 +10,19 @@ import {
 } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { todayJst } from "../../../_shared/jst-date";
+import {
+  PARTNERS_URL,
+  PRODUCTS_URL,
+  WAREHOUSES_URL,
+  errorMessage,
+  useDocumentRead,
+  useMasterRead,
+  useReportLoadError,
+} from "../../_data/inventory-swr";
+
+const NO_WAREHOUSES: WarehouseRecord[] = [];
+const NO_PARTNERS: PartnerRecord[] = [];
+const NO_PRODUCTS: ProductRecord[] = [];
 
 export interface ShipmentInstructionLineDraft {
   key: string;
@@ -84,9 +97,17 @@ export function useShipmentInstructionForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-  const [partners, setPartners] = useState<PartnerRecord[]>([]);
-  const [products, setProducts] = useState<ProductRecord[]>([]);
+  // マスタは SWR で読む(5分のキャッシュ)
+  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const { data: partnerData, error: partnerError } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
+  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  // Item7残課題8: 業務フロー統一により倉庫種別を問わず選択肢にする(得意先はCUSTOMER/BOTHのみ)
+  const warehouses = warehouseData ?? NO_WAREHOUSES;
+  const partners = useMemo(
+    () => (partnerData ?? NO_PARTNERS).filter((p) => p.type === "CUSTOMER" || p.type === "BOTH"),
+    [partnerData],
+  );
+  const products = productData ?? NO_PRODUCTS;
 
   // Item6 Phase6-4: 見積書と同様、管理番号を任意入力できるようにする(空欄なら自動採番)
   const [customId, setCustomId] = useState("");
@@ -103,25 +124,14 @@ export function useShipmentInstructionForm(
   const [lines, setLines] = useState<ShipmentInstructionLineDraft[]>([]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [orderSuggestions, setOrderSuggestions] = useState<InstructionOrderSuggestion[]>([]);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [whs, partnerList, prods] = await Promise.all([
-          apiFetch<WarehouseRecord[]>("/api/warehouses?status=active"),
-          apiFetch<PartnerRecord[]>("/api/partners?status=active"),
-          apiFetch<ProductRecord[]>("/api/products?status=active"),
-        ]);
-        // Item7残課題8: 業務フロー統一により倉庫種別を問わず選択肢にする(得意先はCUSTOMER/BOTHのみ)
-        setWarehouses(whs);
-        setPartners(partnerList.filter((p) => p.type === "CUSTOMER" || p.type === "BOTH"));
-        setProducts(prods);
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "マスタ情報の取得に失敗しました");
-      }
-    })();
-  }, []);
+  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
+  const loadError = errorMessage(
+    warehouseError ?? partnerError ?? productError,
+    "マスタ情報の取得に失敗しました",
+  );
+  useReportLoadError(loadError, setError);
+
 
   useEffect(() => {
     if (!editTarget) return;
@@ -170,28 +180,26 @@ export function useShipmentInstructionForm(
 
   // Item7残課題6 Phase B: 出荷指示画面の「受注から選ぶ」で?fromSalesOrderId=<受注ID>付きで
   // 遷移してきた場合、その受注の出荷進捗を取得し、残数量がある明細を候補として表示する
-  useEffect(() => {
-    if (!fromSalesOrderId) return;
-    void (async () => {
-      try {
-        const progress = await apiFetch<ShipmentProgressItemForSuggestion[]>(
-          `/api/sales-orders/${encodeURIComponent(fromSalesOrderId)}/shipment-progress`,
-        );
-        const suggestions = progress
-          // BUG-109: 直送の明細は出荷指示の対象外
-          .filter((item) => item.remainingQuantity > 0 && !!item.itemId && !item.isDirectShipment)
-          .map((item) => ({
-            salesOrderItemId: item.salesOrderItemId,
-            itemId: item.itemId as string,
-            itemName: item.itemName || (item.itemId as string),
-            remainingQuantity: item.remainingQuantity,
-          }));
-        setOrderSuggestions(suggestions);
-      } catch {
-        // 候補の取得に失敗しても通常の新規作成操作は継続できるため、致命的エラーにはしない
-      }
-    })();
-  }, [fromSalesOrderId]);
+  // Item7残課題6 Phase B: 出荷指示画面の「受注から選ぶ」で遷移してきた場合、その受注の出荷進捗から
+  // 残数量がある明細を候補にする(取得に失敗しても通常の新規作成操作は継続できるため、エラーは出さない)
+  const { data: progressForSuggestion } = useDocumentRead<ShipmentProgressItemForSuggestion[]>(
+    fromSalesOrderId
+      ? `/api/sales-orders/${encodeURIComponent(fromSalesOrderId)}/shipment-progress`
+      : null,
+  );
+  const orderSuggestions = useMemo<InstructionOrderSuggestion[]>(
+    () =>
+      (progressForSuggestion ?? [])
+        // BUG-109: 直送の明細は出荷指示の対象外
+        .filter((item) => item.remainingQuantity > 0 && !!item.itemId && !item.isDirectShipment)
+        .map((item) => ({
+          salesOrderItemId: item.salesOrderItemId,
+          itemId: item.itemId as string,
+          itemName: item.itemName || (item.itemId as string),
+          remainingQuantity: item.remainingQuantity,
+        })),
+    [progressForSuggestion],
+  );
 
   const applyOrderSuggestion = (suggestion: InstructionOrderSuggestion) => {
     setLines((prev) => [

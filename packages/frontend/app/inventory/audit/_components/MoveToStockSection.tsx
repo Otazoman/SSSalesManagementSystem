@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { LOCATIONS_URL, PRODUCTS_URL, useMasterRead } from "../../_data/inventory-swr";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { todayJst } from "../../../_shared/jst-date";
 import { TemporaryHolding } from "../_types/temporary-holdings";
@@ -17,9 +18,8 @@ interface Option {
   warehouseId?: string;
 }
 
+const NO_OPTIONS: Option[] = [];
 export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHolding; onMoved: (message: string) => void }) {
-  const [items, setItems] = useState<Option[]>([]);
-  const [locations, setLocations] = useState<Option[]>([]);
   const [itemId, setItemId] = useState("");
   const [locationId, setLocationId] = useState("");
   const [receivedDate, setReceivedDate] = useState(todayJst());
@@ -27,20 +27,14 @@ export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHol
   const [saving, setSaving] = useState(false);
   const confirm = useConfirm();
 
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.all([
-      apiFetch<Option[]>("/api/products?status=active").catch(() => []),
-      apiFetch<Option[]>("/api/locations?status=active").catch(() => []),
-    ]).then(([itemRows, locationRows]) => {
-      if (cancelled) return;
-      setItems(Array.isArray(itemRows) ? itemRows : []);
-      setLocations((Array.isArray(locationRows) ? locationRows : []).filter((l) => l.warehouseId === holding.warehouseId));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [holding.warehouseId]);
+  // 品目・ロケーションは SWR で読む(取れなくても入力欄は空のまま出す)
+  const { data: itemData } = useMasterRead<Option[]>(PRODUCTS_URL);
+  const { data: locationData } = useMasterRead<Option[]>(LOCATIONS_URL);
+  const items = itemData ?? NO_OPTIONS;
+  const locations = useMemo(
+    () => (locationData ?? NO_OPTIONS).filter((l) => l.warehouseId === holding.warehouseId),
+    [locationData, holding.warehouseId],
+  );
 
   const submit = async () => {
     if (!(await confirm(`一時保管[${holding.id}]の残り ${holding.quantity} を、品目[${itemId}]として入庫しますか？`))) return;

@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { ReceiptInstructionPanel } from "./ReceiptInstructionPanel";
+
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 // TSK-019: ReceiptInstructionPanel のテスト(権限による発行・修正・一括発行の出し分け・一括選択の件数・差戻しの修正入口・取消の確認と送信・発行ボタンの件数表示)
 // 入荷指示フォーム(useReceiptInstructionForm)・権限・確認ダイアログ・PDF発行・メール送信の部品は差し替え、一覧と行操作の組み立てを確かめる

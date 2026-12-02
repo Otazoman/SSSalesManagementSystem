@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Modal } from "../../../_shared/ui/Modal";
 import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
@@ -8,6 +8,7 @@ import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { todayJst } from "../../../_shared/jst-date";
+import { errorMessage, useDocumentRead, useReportLoadError } from "../../_data/inventory-swr";
 import { MoveToStockSection } from "./MoveToStockSection";
 import {
   HOLDING_CATEGORY_LABELS,
@@ -51,8 +52,12 @@ export function TemporaryHoldingDetailModal({
   onClose,
   onChanged,
 }: Props) {
-  const [detail, setDetail] = useState<TemporaryHoldingDetail | null>(null);
+  const { data: detail, error: detailError, mutate: mutateDetail } = useDocumentRead<TemporaryHoldingDetail>(
+    `/api/temporary-holdings/${encodeURIComponent(holdingId)}`,
+    { defaultErrorMessage: "一時保管の取得に失敗しました" },
+  );
   const [error, setError] = useState("");
+  useReportLoadError(errorMessage(detailError, "一時保管の取得に失敗しました"), setError);
   const [mode, setMode] = useState<"release" | "adjust">("release");
   const [quantity, setQuantity] = useState("");
   const [movementDate, setMovementDate] = useState(todayJst());
@@ -64,21 +69,6 @@ export function TemporaryHoldingDetailModal({
   const lineTarget = releaseTarget ?? pickedTarget;
   const [showPicker, setShowPicker] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<TemporaryHoldingDetail>(`/api/temporary-holdings/${encodeURIComponent(holdingId)}`, {
-      defaultErrorMessage: "一時保管の取得に失敗しました",
-    })
-      .then((d) => {
-        if (!cancelled) setDetail(d);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "一時保管の取得に失敗しました");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [holdingId, reloadKey]);
 
   const submit = useCallback(async () => {
     setError("");
@@ -102,13 +92,14 @@ export function TemporaryHoldingDetailModal({
       setQuantity("");
       setMemo("");
       setReloadKey((k) => k + 1);
+      void mutateDetail();
       onChanged(data.message || "記録しました");
     } catch (err) {
       setError(err instanceof Error ? err.message : "記録に失敗しました");
     } finally {
       setSaving(false);
     }
-  }, [holdingId, mode, quantity, movementDate, memo, lineTarget, onChanged]);
+  }, [holdingId, mode, quantity, movementDate, memo, lineTarget, onChanged, mutateDetail]);
 
   const remove = async () => {
     setError("");
@@ -257,6 +248,7 @@ export function TemporaryHoldingDetailModal({
                 holding={detail}
                 onMoved={(msg) => {
                   setReloadKey((k) => k + 1);
+                  void mutateDetail();
                   onChanged(msg);
                 }}
               />
