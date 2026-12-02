@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { UnitsService } from "./units.service";
+import { UnitsRepository } from "./units.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { createUnitSchema, updateUnitSchema } from "./units.schema";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -20,9 +22,12 @@ const unitsRouter = new Hono<{ Bindings: Env }>();
 // TSK-008: 書き込みの API は画面(master_units)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("master_units");
 
-// DIヘルパー関数
-function getService(c: AppContext) {
-  return new UnitsService(c.env.DB);
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(19-07 案B・19-08 案C)。
+// c から取る値(操作者の解決・監査ログ・フォームデータ)は、ここで作る scope だけが持つ
+function assemble(c: AppContext) {
+  const repo = new UnitsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return { scope, service: new UnitsService(repo) };
 }
 
 // 1. 一覧取得 (GET /)
@@ -36,7 +41,7 @@ unitsRouter.get(
   }),
   async (c) => {
   try {
-    const service = getService(c);
+    const { service } = assemble(c);
     const query = c.req.query();
     const status = query.status || undefined;
     const sort = { sortBy: query.sortBy, sortOrder: query.sortOrder };
@@ -67,8 +72,8 @@ unitsRouter.post(
   async (c) => {
     try {
       const input = c.req.valid("json");
-      const service = getService(c);
-      const result = await service.registerUnit(c, input);
+      const { scope, service } = assemble(c);
+      const result = await service.registerUnit(scope, input);
       return c.json({
         success: true,
         message: "単位を登録しました",
@@ -93,8 +98,8 @@ unitsRouter.delete(
   async (c) => {
   const code = c.req.param("code");
   try {
-    const service = getService(c);
-    await service.deleteUnit(c, code);
+    const { scope, service } = assemble(c);
+    await service.deleteUnit(scope, code);
     return c.json({ success: true, message: "単位を削除しました" });
   } catch (err) {
     return respondError(c, err, "削除失敗");
@@ -117,8 +122,8 @@ unitsRouter.put(
   const code = c.req.param("code").toUpperCase().trim();
   try {
     const input = c.req.valid("json");
-    const service = getService(c);
-    await service.updateUnit(c, code, input);
+    const { scope, service } = assemble(c);
+    await service.updateUnit(scope, code, input);
     return c.json({ success: true, message: "単位を更新しました" });
   } catch (err) {
     return respondError(c, err, "更新失敗、または不正な入力です");
@@ -138,8 +143,8 @@ unitsRouter.post(
   async (c) => {
   const code = c.req.param("code");
   try {
-    const service = getService(c);
-    await service.suspendUnit(c, code);
+    const { scope, service } = assemble(c);
+    await service.suspendUnit(scope, code);
     return c.json({ success: true, message: "単位を無効化しました" });
   } catch (err) {
     return respondError(c, err, "無効化に失敗しました");
@@ -155,7 +160,7 @@ unitsRouter.get(
   }),
   async (c) => {
   try {
-    const service = getService(c);
+    const { service } = assemble(c);
     const csvContent = await service.exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -178,8 +183,8 @@ unitsRouter.post(
   }),
   async (c) => {
   try {
-    const service = getService(c);
-    const successCount = await service.importCsv(c);
+    const { scope, service } = assemble(c);
+    const successCount = await service.importCsv(scope);
 
     if (successCount === 0) {
       return c.json({

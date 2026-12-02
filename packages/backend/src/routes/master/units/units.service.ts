@@ -1,6 +1,5 @@
-import { UnitsRepository } from "./units.repository";
+import type { UnitsRepository } from "./units.repository";
 import { CreateUnitInput, UpdateUnitInput } from "./units.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -13,18 +12,32 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineUnitInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_units";
 
 const UNIT_CSV_STATUSES = ["active", "temporary", "suspended"];
 
-export class UnitsService {
-  private repo: UnitsRepository;
+/**
+ * service が使うリポジトリの形(組み立てはルーターで行う)。テストでは、必要なメソッドだけを持つ偽物を渡せる。
+ * 注意: 書き込みをまとめる recordWritesForBatch は、実行時に repo.db(D1 の接続)を読む。偽物でも db を持たせること。
+ */
+export type UnitsServiceRepository = Pick<
+  UnitsRepository,
+  | "getAllUnits"
+  | "getUnitsPage"
+  | "countUnits"
+  | "findUnitByCode"
+  | "createUnit"
+  | "updateStatus"
+  | "updateUnit"
+  | "deleteUnit"
+  | "findExistingCodes"
+  | "upsertUnitFromCsv"
+>;
 
-  constructor(d1: D1Database) {
-    this.repo = new UnitsRepository(d1);
-  }
+export class UnitsService {
+  constructor(private readonly repo: UnitsServiceRepository) {}
 
   async getAllUnits(status?: string, sort?: SortQuery) {
     return await this.repo.getAllUnits(status, sort);
@@ -38,12 +51,12 @@ export class UnitsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerUnit(c: AppContext, input: CreateUnitInput) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async registerUnit(scope: RequestScope, input: CreateUnitInput) {
+    const opId = await scope.operatorId();
     const now = new Date();
 
     // Item5: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
-    const status = await determineUnitInitialStatus(c.env.COMPANY_SETTINGS);
+    const status = await determineUnitInitialStatus(scope.env.COMPANY_SETTINGS);
 
     try {
       await this.repo.createUnit(input, opId, now, status);
@@ -51,19 +64,17 @@ export class UnitsService {
       throw new BadRequestError("重複した単位コード、または不正な入力です");
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_UNIT", RESOURCE_KEY, input.code, null, {
+    scope.recordAudit("CREATE_UNIT", RESOURCE_KEY, input.code, null, {
       code: input.code,
       name: input.name,
       status,
-    }),
-    );
+    });
 
     return { status };
   }
 
-  async suspendUnit(c: AppContext, code: string) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async suspendUnit(scope: RequestScope, code: string) {
+    const opId = await scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findUnitByCode(code);
@@ -73,20 +84,14 @@ export class UnitsService {
 
     await this.repo.updateStatus(code, "suspended", opId, now);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_UNIT", RESOURCE_KEY, code, oldSnapshot, {
+    scope.recordAudit("SUSPEND_UNIT", RESOURCE_KEY, code, oldSnapshot, {
       code,
       status: "suspended",
-    }),
-    );
+    });
   }
 
-  async updateUnit(
-    c: AppContext,
-    code: string,
-    input: UpdateUnitInput,
-  ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async updateUnit(scope: RequestScope, code: string, input: UpdateUnitInput) {
+    const opId = await scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findUnitByCode(code);
@@ -96,15 +101,13 @@ export class UnitsService {
 
     await this.repo.updateUnit(code, input, opId, now);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_UNIT", RESOURCE_KEY, code, oldSnapshot, {
+    scope.recordAudit("UPDATE_UNIT", RESOURCE_KEY, code, oldSnapshot, {
       code: code,
       name: input.name,
-    }),
-    );
+    });
   }
 
-  async deleteUnit(c: AppContext, code: string) {
+  async deleteUnit(scope: RequestScope, code: string) {
     const oldSnapshot = await this.repo.findUnitByCode(code);
 
     if (!oldSnapshot) {
@@ -130,9 +133,7 @@ export class UnitsService {
       throw err;
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_UNIT", RESOURCE_KEY, code, oldSnapshot, null),
-    );
+    scope.recordAudit("DELETE_UNIT", RESOURCE_KEY, code, oldSnapshot, null);
   }
 
   async exportCsv() {
@@ -148,16 +149,16 @@ export class UnitsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async importCsv(c: AppContext) {
+  async importCsv(scope: RequestScope) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineUnitInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineUnitInitialStatus(scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("単位の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await scope.operatorId();
     const now = new Date();
 
-    const formData = await c.req.formData();
+    const formData = await scope.readFormData();
     const file = formData.get("file") as File | null;
     if (!file) {
       throw new BadRequestError("ファイルがありません");
@@ -205,7 +206,7 @@ export class UnitsService {
     }
 
     const existingCodeSet = await this.repo.findExistingCodes(allCodes);
-    const initialStatus = await determineUnitInitialStatus(c.env.COMPANY_SETTINGS);
+    const initialStatus = await determineUnitInitialStatus(scope.env.COMPANY_SETTINGS);
     let successCount = 0;
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
@@ -223,11 +224,9 @@ export class UnitsService {
     await tx.commit();
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "IMPORT_UNITS_CSV", RESOURCE_KEY, `BULK_${successCount}`, null, {
+      scope.recordAudit("IMPORT_UNITS_CSV", RESOURCE_KEY, `BULK_${successCount}`, null, {
         count: successCount,
-      }),
-      );
+      });
     } catch (e) {}
 
     return successCount;
