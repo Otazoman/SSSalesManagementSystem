@@ -7,6 +7,7 @@ import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { usePriceOperations } from "./_hooks/usePriceOperations";
+import { PriceRecord } from "./_types";
 import { PriceForm } from "./_components/PriceForm";
 import { SearchPanel } from "./_components/SearchPanel";
 import { PriceTable } from "./_components/PriceTable";
@@ -57,7 +58,7 @@ export default function AdminProductPricesPage() {
     onClose: handleClose,
   });
 
-  const handleSelectPrice = (p: any) => {
+  const handleSelectPrice = (p: PriceRecord) => {
     form.handleEditSelect(p);
     setShowForm(true);
   };

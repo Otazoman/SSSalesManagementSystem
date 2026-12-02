@@ -1,10 +1,22 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { SalesInvoiceSearchForm } from "./SalesInvoiceSearchForm";
+import type { SalesInvoiceSearchFilters } from "../_types";
+
+const emptyFilters: SalesInvoiceSearchFilters = {
+  id: "",
+  title: "",
+  partnerId: "",
+  itemName: "",
+  documentType: "",
+  startDate: "",
+  endDate: "",
+  salesPerson: "",
+};
 
 // TSK-019: SalesInvoiceSearchForm のテスト(種別の絞り込み・入力の反映・自社担当者の選択・条件のクリア)
 
-function renderForm(filters: Record<string, string> = {}) {
+function renderForm(filters: Partial<SalesInvoiceSearchFilters> = {}) {
   const setFilters = vi.fn();
   const onClear = vi.fn();
   render(
@@ -12,7 +24,7 @@ function renderForm(filters: Record<string, string> = {}) {
       partners={[{ id: "P-1", name: "取引先1" }] as never}
       products={[{ id: "PRD-1", name: "品目A" }] as never}
       userMaster={[{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }] as never}
-      filters={filters}
+      filters={{ ...emptyFilters, ...filters }}
       setFilters={setFilters}
       onClear={onClear}
     />,

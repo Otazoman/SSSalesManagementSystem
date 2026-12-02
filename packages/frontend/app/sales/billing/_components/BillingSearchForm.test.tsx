@@ -1,16 +1,19 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { BillingSearchForm } from "./BillingSearchForm";
+import type { BillingSearchFilters } from "../_types";
+
+const emptyFilters: BillingSearchFilters = { id: "", title: "", partnerId: "", startDate: "", endDate: "" };
 
 // TSK-019: BillingSearchForm のテスト(入力内容が絞り込みへ反映される・取引先の選択肢・条件のクリア)
 
-function renderForm(filters: Record<string, string> = {}) {
+function renderForm(filters: Partial<BillingSearchFilters> = {}) {
   const setFilters = vi.fn();
   const onClear = vi.fn();
   render(
     <BillingSearchForm
       partners={[{ id: "P-1", name: "取引先1" }] as never}
-      filters={filters}
+      filters={{ ...emptyFilters, ...filters }}
       setFilters={setFilters}
       onClear={onClear}
     />,

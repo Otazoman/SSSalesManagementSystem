@@ -150,7 +150,7 @@ export function AccountForm({
                   : "cursor-pointer"
               }`}
               value={status}
-              onChange={(e) => setStatus(e.target.value as any)}
+              onChange={(e) => setStatus(e.target.value as "temporary" | "active" | "suspended")}
             >
               <option value="temporary">仮登録</option>
               <option value="active">有効</option>

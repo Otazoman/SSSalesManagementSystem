@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { OrderRecord, OrderPrefillData } from "../_types";
+import { OrderRecord, OrderPrefillData, OrderSearchFilters } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { todayJst } from "../../../_shared/jst-date";
@@ -40,15 +40,15 @@ export function useOrderListActions({
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
-  const [previewOrder, setPreviewOrder] = useState<any | null>(null);
+  const [previewOrder, setPreviewOrder] = useState<OrderRecord | null>(null);
   const [showQuotePicker, setShowQuotePicker] = useState(false);
   const [showBulkShipmentModal, setShowBulkShipmentModal] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [orderId, setOrderId] = useState("");
-  const [initialFormData, setInitialFormData] = useState<any | null>(null);
+  const [initialFormData, setInitialFormData] = useState<Partial<OrderRecord> | null>(null);
 
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<OrderSearchFilters>({
     id: "",
     title: "",
     partnerId: "",
@@ -165,7 +165,7 @@ export function useOrderListActions({
 
   const handleOpenPreview = async (id: string) => {
     try {
-      const data = await apiFetch(`/api/sales-orders/${id}`, {
+      const data = await apiFetch<OrderRecord>(`/api/sales-orders/${id}`, {
         defaultErrorMessage: "受注詳細情報の取得に失敗しました",
       });
       setPreviewOrder(data);

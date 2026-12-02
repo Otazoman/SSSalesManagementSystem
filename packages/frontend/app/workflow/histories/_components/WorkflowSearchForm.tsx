@@ -5,13 +5,14 @@ import {
 } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
 import { SearchFilters } from "../_types";
+import type { WorkflowUserMasterEntry } from "../../_shared/useWorkflowScreensAndUsers";
 
 interface WorkflowSearchFormProps {
   filters: SearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<SearchFilters>>;
   onClear: () => void;
   isAdmin: boolean;
-  userMaster: any[];
+  userMaster: WorkflowUserMasterEntry[];
 }
 
 export function WorkflowSearchForm({

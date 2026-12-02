@@ -1,6 +1,7 @@
 "use client";
 
 import { PartnerType, AttachmentItem, BankAccountItem } from "../_types";
+import type { PartnerFormState, PartnerFormValue } from "../_hooks/usePartnerForm";
 import { Button } from "../../../_shared/ui/Button";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
@@ -8,7 +9,7 @@ import type { ApplicantDepartmentOption } from "../../../types";
 
 interface PartnerFormProps {
   editingId: string | null;
-  formData: any;
+  formData: PartnerFormState;
   isSubmitting: boolean;
   isFormEditable: boolean;
   isPartnerWfEnabled: boolean;
@@ -20,7 +21,10 @@ interface PartnerFormProps {
   setExtUrlInput: (val: string) => void;
   extTitleInput: string;
   setExtTitleInput: (val: string) => void;
-  handleInputChange: (field: any, value: any) => void;
+  handleInputChange: (
+    field: keyof PartnerFormState,
+    value: PartnerFormValue,
+  ) => void;
   handleSubmit: (e: React.SyntheticEvent) => void;
   handleFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   handleAddExternalLink: () => void;

@@ -9,6 +9,8 @@ import {
   SalesInvoiceAttachment,
   TaxCategoryLookup,
   SalesOrderItemProgress,
+  SalesInvoiceFormPayload,
+  DepartmentMaster,
 } from "../_types";
 import { roundTaxAmount } from "../../../_shared/tax-amounts";
 import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
@@ -38,13 +40,13 @@ interface UseSalesInvoiceFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  departments: { id: string; name: string }[];
+  departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
-  onSubmit: (formData: any) => void;
+  onSubmit: (formData: SalesInvoiceFormPayload) => void;
   fetchSpecialPrice: (partnerId: string, prodID: string, quantity: number) => Promise<number | null>;
-  initialData?: any;
+  initialData?: SalesInvoiceRecord | null;
   // 追加要望L-2-a: 元の売上から「赤伝を起票」する場合の元伝票(新規フォームへプレフィルする)
-  redSlipSource?: any;
+  redSlipSource?: SalesInvoiceRecord | null;
   handleSingleMailSend?: (params: { invoiceId: string; recipientEmail: string }) => Promise<boolean>;
   currentUserEmployeeNumber?: string;
 }
@@ -104,11 +106,11 @@ export function useSalesInvoiceForm({
   const [selectedContactId, setSelectedContactId] = useState<string>("");
   const [isEmailRestrictedToContacts, setIsEmailRestrictedToContacts] = useState(false);
 
-  const resolveDepartmentId = (rawVal: string, user?: any): string => {
+  const resolveDepartmentId = (rawVal: string, user?: UserOption): string => {
     if (!departments || departments.length === 0) return rawVal || "";
     if (rawVal) {
       const matched = departments.find(
-        (d) => d.id === rawVal || (d as any).code === rawVal || d.name === rawVal,
+        (d) => d.id === rawVal || d.code === rawVal || d.name === rawVal,
       );
       if (matched) return matched.id;
     }
@@ -121,7 +123,7 @@ export function useSalesInvoiceForm({
         "";
       const userDeptName = user.departments?.[0] || user.department || "";
       const matchedByUser = departments.find(
-        (d) => d.id === userDeptId || (d as any).code === userDeptId || d.name === userDeptName,
+        (d) => d.id === userDeptId || d.code === userDeptId || d.name === userDeptName,
       );
       if (matchedByUser) return matchedByUser.id;
     }
@@ -192,7 +194,7 @@ export function useSalesInvoiceForm({
       setSalesPersonEmployeeNumber(selectedEmployeeNumber);
       setInputPersonEmployeeNumber(initialData.inputPersonEmployeeNumber || "");
 
-      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber) as any;
+      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber);
       const savedDept = initialData.companyDepartment || initialData.company_department || "";
       setSalesPersonDepartment(resolveDepartmentId(savedDept, user));
 
@@ -220,7 +222,7 @@ export function useSalesInvoiceForm({
 
       setItems(
         initialData.items && initialData.items.length > 0
-          ? initialData.items.map((item: any) => {
+          ? initialData.items.map((item: SalesInvoiceItem) => {
               const isMasterProduct = products.some((p) => p.id === item.itemId);
               return {
                 ...item,
@@ -242,7 +244,7 @@ export function useSalesInvoiceForm({
       );
       setAttachments(
         initialData.attachments && Array.isArray(initialData.attachments)
-          ? initialData.attachments.map((att: any) => ({
+          ? initialData.attachments.map((att: SalesInvoiceAttachment) => ({
               id: att.id,
               fileName: att.fileName,
               storageType: att.storageType,
@@ -303,7 +305,11 @@ export function useSalesInvoiceForm({
   // BUG-054: 入力した品目・数量はその場で反映し(単価の取得を待たない)、単価の取得結果は、応答が返った時点で
   // その明細の品目・数量が変わっていない場合だけ反映する。以前は単価の取得を待ってから入力前の明細一覧を元に
   // 上書きしていたため、続けて入力すると、後から返った古い入力への応答で数量が戻ることがあった
-  const handleItemChange = async (index: number, field: keyof SalesInvoiceItem, value: any) => {
+  const handleItemChange = async (
+    index: number,
+    field: keyof SalesInvoiceItem,
+    value: SalesInvoiceItem[keyof SalesInvoiceItem],
+  ) => {
     const currentItem = { ...items[index], [field]: value };
     const needsPrice =
       currentItem.inputType === "MASTER" && (field === "itemId" || field === "quantity");
@@ -593,7 +599,7 @@ export function useSalesInvoiceForm({
     setInputPersonEmployeeNumber(currentUserEmployeeNumber || "");
     setMemo(`元売上[${src.id}]の赤伝`);
     setItems(
-      (src.items || []).map((it: any) => ({
+      (src.items || []).map((it: SalesInvoiceItem) => ({
         itemId: it.itemId || "",
         itemName: it.itemName || "",
         inputType: it.inputType || "MASTER",
@@ -614,11 +620,11 @@ export function useSalesInvoiceForm({
       setOriginalCandidates([]);
       return;
     }
-    apiFetch<any>(
+    apiFetch<SalesInvoiceRecord[] | { data?: SalesInvoiceRecord[] }>(
       `/api/sales-invoices?partnerId=${encodeURIComponent(partnerId)}&documentType=SALE&status=APPROVED`,
     )
       .then((data) => {
-        const list: any[] = Array.isArray(data) ? data : data.data || [];
+        const list: SalesInvoiceRecord[] = Array.isArray(data) ? data : data.data || [];
         setOriginalCandidates(
           list.slice(0, 200).map((x) => ({
             id: x.id,

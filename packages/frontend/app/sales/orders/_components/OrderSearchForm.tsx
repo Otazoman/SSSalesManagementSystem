@@ -1,12 +1,17 @@
 import React from "react";
-import { PartnerMaster, UserOption, ProductMaster } from "../_types";
+import {
+  PartnerMaster,
+  UserOption,
+  ProductMaster,
+  OrderSearchFilters,
+} from "../_types";
 
 interface OrderSearchFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  filters: any;
-  setFilters: React.Dispatch<React.SetStateAction<any>>;
+  filters: OrderSearchFilters;
+  setFilters: React.Dispatch<React.SetStateAction<OrderSearchFilters>>;
   onClear: () => void;
 }
 
@@ -21,8 +26,8 @@ export function OrderSearchForm({
   const inputClass =
     "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
-  const handleChange = (field: string, value: string) => {
-    setFilters((prev: any) => ({ ...prev, [field]: value }));
+  const handleChange = (field: keyof OrderSearchFilters, value: string) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
   return (

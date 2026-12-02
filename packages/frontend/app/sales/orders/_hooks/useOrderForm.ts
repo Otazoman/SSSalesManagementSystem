@@ -9,6 +9,8 @@ import {
   OrderAttachment,
   TaxCategoryLookup,
   PartnerDeliveryDestinationLookup,
+  OrderFormPayload,
+  DepartmentMaster,
 } from "../_types";
 import { roundTaxAmount } from "../../../_shared/tax-amounts";
 import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
@@ -39,11 +41,11 @@ interface UseOrderFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  departments: { id: string; name: string }[];
+  departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
-  onSubmit: (formData: any) => void;
+  onSubmit: (formData: OrderFormPayload) => void;
   fetchSpecialPrice: (partnerId: string, prodID: string, quantity: number) => Promise<number | null>;
-  initialData?: any;
+  initialData?: Partial<OrderRecord> | null;
   handleSingleMailSend?: (params: { orderId: string; recipientEmail: string }) => Promise<boolean>;
   // Item7残課題: 入力担当者欄の新規作成時の既定値(ログインユーザー)
   currentUserEmployeeNumber?: string;
@@ -149,12 +151,12 @@ export function useOrderForm({
   const [selectedContactId, setSelectedContactId] = useState<string>("");
   const [isEmailRestrictedToContacts, setIsEmailRestrictedToContacts] = useState(false);
 
-  const resolveDepartmentId = (rawVal: string, user?: any): string => {
+  const resolveDepartmentId = (rawVal: string, user?: UserOption): string => {
     if (!departments || departments.length === 0) return rawVal || "";
 
     if (rawVal) {
       const matched = departments.find(
-        (d) => d.id === rawVal || (d as any).code === rawVal || d.name === rawVal,
+        (d) => d.id === rawVal || d.code === rawVal || d.name === rawVal,
       );
       if (matched) return matched.id;
     }
@@ -169,7 +171,7 @@ export function useOrderForm({
       const userDeptName = user.departments?.[0] || user.department || "";
 
       const matchedByUser = departments.find(
-        (d) => d.id === userDeptId || (d as any).code === userDeptId || d.name === userDeptName,
+        (d) => d.id === userDeptId || d.code === userDeptId || d.name === userDeptName,
       );
       if (matchedByUser) return matchedByUser.id;
     }
@@ -179,7 +181,7 @@ export function useOrderForm({
 
   useEffect(() => {
     if (partnerId) {
-      const selectedPartner = partners.find((p) => p.id === partnerId) as any;
+      const selectedPartner = partners.find((p) => p.id === partnerId);
       if (selectedPartner?.email) {
         setRecipientEmail(selectedPartner.email);
       }
@@ -275,7 +277,7 @@ export function useOrderForm({
           : currentUserEmployeeNumber || "",
       );
 
-      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber) as any;
+      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber);
 
       const savedDept = initialData.companyDepartment || "";
       const resolvedId = resolveDepartmentId(savedDept, user);
@@ -319,7 +321,7 @@ export function useOrderForm({
 
       setItems(
         initialData.items && initialData.items.length > 0
-          ? initialData.items.map((item: any) => {
+          ? initialData.items.map((item: OrderItem) => {
               const isMasterProduct = products.some((p) => p.id === item.itemId);
               return {
                 ...item,
@@ -340,7 +342,7 @@ export function useOrderForm({
       );
       setAttachments(
         initialData.attachments && Array.isArray(initialData.attachments)
-          ? initialData.attachments.map((att: any) => ({
+          ? initialData.attachments.map((att: OrderAttachment) => ({
               id: att.id,
               fileName: att.fileName,
               storageType: att.storageType,
@@ -427,7 +429,7 @@ export function useOrderForm({
         setDeliveryPlace("貴社指定場所");
       }
 
-      const partner = targetPartner as any;
+      const partner = targetPartner;
       const rawClosing = partner.closingDay ?? partner.closing_day;
       const rawPayment = partner.paymentDay ?? partner.payment_day;
       const rawOffset = partner.paymentMonthOffset ?? partner.payment_month_offset;
@@ -483,7 +485,11 @@ export function useOrderForm({
   // BUG-054: 入力した品目・数量はその場で反映し(単価の取得を待たない)、単価の取得結果は、応答が返った時点で
   // その明細の品目・数量が変わっていない場合だけ反映する。以前は単価の取得を待ってから入力前の明細一覧を元に
   // 上書きしていたため、続けて入力すると、後から返った古い入力への応答で数量が戻ることがあった
-  const handleItemChange = async (index: number, field: keyof OrderItem, value: any) => {
+  const handleItemChange = async (
+    index: number,
+    field: keyof OrderItem,
+    value: OrderItem[keyof OrderItem],
+  ) => {
     const currentItem = { ...items[index], [field]: value };
     const needsPrice =
       currentItem.inputType === "MASTER" && (field === "itemId" || field === "quantity");

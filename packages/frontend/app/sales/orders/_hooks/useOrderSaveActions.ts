@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { PartnerMaster } from "../_types";
+import {
+  OrderAttachment,
+  OrderFormPayload,
+  OrderItem,
+  PartnerMaster,
+} from "../_types";
 
 interface SavedOrderSummary {
   id: string;
@@ -44,14 +49,14 @@ export function useOrderSaveActions({
 }: UseOrderSaveActionsProps) {
   const [savedOrderSummary, setSavedOrderSummary] = useState<SavedOrderSummary | null>(null);
 
-  const handleFormSubmitAction = async (payload: any) => {
+  const handleFormSubmitAction = async (payload: OrderFormPayload) => {
     setError("");
     setMessage("");
     setWarning("");
     setIsSubmitting(true);
 
     const hasInvalidItem = payload.items.some(
-      (item: any) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
+      (item: OrderItem) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
     );
     if (hasInvalidItem) {
       setError("品目IDまたは品目名が未入力の明細行があります");
@@ -59,7 +64,7 @@ export function useOrderSaveActions({
       return;
     }
 
-    const cleanedAttachments = payload.attachments.map((att: any) => {
+    const cleanedAttachments = payload.attachments.map((att: OrderAttachment) => {
       const base = {
         fileName: att.fileName || "unnamed_file",
         storageType: att.storageType,
@@ -90,7 +95,7 @@ export function useOrderSaveActions({
       companyDepartment: targetDeptId,
       salesPersonEmployeeNumber: payload.salesPersonEmployeeNumber || null,
       inputPersonEmployeeNumber: payload.inputPersonEmployeeNumber || null,
-      items: payload.items.map((item: any) => ({
+      items: payload.items.map((item: OrderItem) => ({
         // 明細ID。サーバー側で明細IDを保ったまま更新し、発注・出荷・売上などとのつながりを保つ(新しい明細は無視される)
         id: item.id ?? null,
         itemId: item.itemId,
@@ -157,7 +162,7 @@ export function useOrderSaveActions({
   };
 
   // Item7: 承認済み受注の変更申請。quotesのhandleSubmitApprovedEditActionと同型
-  const handleSubmitApprovedEditAction = async (payload: any) => {
+  const handleSubmitApprovedEditAction = async (payload: OrderFormPayload) => {
     if (!editingId) return;
     setError("");
     setMessage("");
@@ -165,7 +170,7 @@ export function useOrderSaveActions({
     setIsSubmitting(true);
 
     const hasInvalidItem = payload.items.some(
-      (item: any) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
+      (item: OrderItem) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
     );
     if (hasInvalidItem) {
       setError("品目IDまたは品目名が未入力の明細行があります");
@@ -201,7 +206,7 @@ export function useOrderSaveActions({
       transactionType: payload.transactionType || "NORMAL",
     };
 
-    const items = payload.items.map((item: any) => ({
+    const items = payload.items.map((item: OrderItem) => ({
       // 明細ID。承認確定時に明細IDを保ったまま更新するため送る(2026-10-18)
       id: item.id ?? null,
       itemId: item.itemId,

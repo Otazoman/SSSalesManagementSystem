@@ -120,3 +120,12 @@ export interface TaxCategoryLookup {
   taxType: "EXEMPT" | "STANDARD" | "VARIABLE";
   taxRate: number;
 }
+
+// 請求一覧の絞り込み条件(useBillingActions の filters)
+export type BillingSearchFilters = {
+  id: string;
+  title: string;
+  partnerId: string;
+  startDate: string;
+  endDate: string;
+};

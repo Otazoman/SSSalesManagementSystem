@@ -1,6 +1,18 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { PurchaseRecognitionSearchForm } from "./PurchaseRecognitionSearchForm";
+import type { PurchaseRecognitionSearchFilters } from "../_types";
+
+const emptyFilters: PurchaseRecognitionSearchFilters = {
+  id: "",
+  title: "",
+  partnerId: "",
+  itemName: "",
+  documentType: "",
+  startDate: "",
+  endDate: "",
+  purchasePerson: "",
+};
 
 // TSK-019: PurchaseRecognitionSearchForm のテスト(仕入一覧の絞り込み検索。入力は setFilters(更新関数)へ、クリアは onClear へ渡す)
 
@@ -16,7 +28,7 @@ function renderForm(setFilters = vi.fn(), onClear = vi.fn()) {
       partners={[{ id: "P-1", name: "仕入先A" }] as never}
       products={[{ id: "PRD-1", name: "部品A" }] as never}
       userMaster={[{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never}
-      filters={{}}
+      filters={emptyFilters}
       setFilters={setFilters}
       onClear={onClear}
     />,

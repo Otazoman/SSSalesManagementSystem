@@ -7,6 +7,8 @@ import {
   UnitLookup,
   TaxCategoryLookup,
   ProjectLookup,
+  DepartmentMaster,
+  QuoteFormPayload,
 } from "../_types";
 import { useQuoteForm } from "../_hooks/useQuoteForm";
 import { QuoteFormHeader } from "./QuoteFormHeader";
@@ -26,7 +28,7 @@ interface QuoteFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  departments?: { id: string; name: string }[];
+  departments?: DepartmentMaster[];
   // 追加要望F: 申請部門選択用。上のdepartments(自社部門マスタ、貴社担当部門欄向け)とは別物。
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
@@ -35,20 +37,20 @@ interface QuoteFormProps {
   taxCategories?: TaxCategoryLookup[];
   projects?: ProjectLookup[];
   onBackToList: () => void;
-  onSubmit: (formData: any, isRevisionUp: boolean) => void;
+  onSubmit: (formData: QuoteFormPayload, isRevisionUp: boolean) => void;
   isSubmitting: boolean;
   isQuoteWfEnabled: boolean;
   onSubmitForApproval: (id: string) => void;
   // REQ-015: 失注にした・取り消した後(メッセージを出して一覧へ戻る)
   onLostChanged?: (message: string) => void;
-  onSubmitApprovedEdit: (formData: any) => void;
+  onSubmitApprovedEdit: (formData: QuoteFormPayload) => void;
   onGeneratePDF: (id: string, options?: { includeOrderForm?: boolean }) => void;
   fetchSpecialPrice: (
     custID: string,
     prodID: string,
     quantity: number,
   ) => Promise<number | null>;
-  initialData?: any;
+  initialData?: QuoteRecord | null;
   getSiblingVersions: () => QuoteRecord[];
   onOpenEditForm: (id: string) => void;
   // メール送信に失敗した理由(画面の error)。送信のモーダルの中に表示する

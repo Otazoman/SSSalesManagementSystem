@@ -328,7 +328,7 @@ export function ContactForm({
               <select
                 className={`${inputClass} ${disabledInputClass} cursor-pointer`}
                 value={ctType}
-                onChange={(e) => setCtType(e.target.value as any)}
+                onChange={(e) => setCtType(e.target.value as ContactRecord["contactType"])}
               >
                 <option value="CUSTOMER_CONTACT">相手方得意先担当者</option>
                 <option value="SUPPLIER_CONTACT">相手方仕入先担当者</option>

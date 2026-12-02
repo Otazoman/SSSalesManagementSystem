@@ -124,8 +124,8 @@ export function useItemReorderSettingForm(
         defaultErrorMessage: "保存に失敗しました",
       });
       onSuccess(initialData ? "発注点/安全在庫設定を更新しました" : "発注点/安全在庫設定を登録しました");
-    } catch (err: any) {
-      onError(err.message);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
     }
   };
 

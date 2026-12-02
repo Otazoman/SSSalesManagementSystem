@@ -146,8 +146,8 @@ export default function AdminWarehousesPage() {
 
         setMessage(data.message || "CSVインポートが成功しました");
         void syncWarehouses();
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : String(err));
       }
     };
 
@@ -175,8 +175,8 @@ export default function AdminWarehousesPage() {
         form.handleCloseForm();
       }
       void syncWarehouses();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 

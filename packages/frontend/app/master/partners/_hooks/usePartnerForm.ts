@@ -29,6 +29,15 @@ export const initialFormState = {
   bankAccounts: [] as BankAccountItem[],
 };
 
+// 画面のフォーム状態。ワークフロー状態(wfStatus)は差戻し時に編集ロック判定のため同じオブジェクトに付加される
+export type PartnerFormState = typeof initialFormState & { wfStatus?: string | null };
+export type PartnerFormValue = PartnerFormState[keyof PartnerFormState];
+
+// Next.js がページ描画時に埋め込む __NEXT_DATA__ のうち、ログインユーザーIDの読み出しに使う部分だけ
+type NextDataWindow = Window & {
+  __NEXT_DATA__?: { props?: { pageProps?: { session?: { user?: { id?: string } } } } };
+};
+
 const EMPTY_BANK_ACCOUNT: BankAccountItem = {
   bankName: "",
   bankCode: "",
@@ -49,7 +58,7 @@ export function usePartnerForm(
   onClose: () => void,
   departments: ApplicantDepartmentOption[] = [],
 ) {
-  const [formData, setFormData] = useState(initialFormState);
+  const [formData, setFormData] = useState<PartnerFormState>(initialFormState);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [extUrlInput, setExtUrlInput] = useState("");
   const [extTitleInput, setExtTitleInput] = useState("");
@@ -72,11 +81,11 @@ export function usePartnerForm(
     !!editingId &&
     isPartnerWfEnabled &&
     formData.status === "temporary" &&
-    (wfStatus === "PENDING" || (formData as any).wfStatus === "PENDING");
+    (wfStatus === "PENDING" || formData.wfStatus === "PENDING");
 
   const handleInputChange = (
-    field: keyof typeof initialFormState,
-    value: any,
+    field: keyof PartnerFormState,
+    value: PartnerFormValue,
   ) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
@@ -198,7 +207,7 @@ export function usePartnerForm(
 
         // 先行書き込みが成功したら、従来通りワークフロー申請を行う
         const currentLoginUserId =
-          (window as any).__NEXT_DATA__?.props?.pageProps?.session?.user?.id ||
+          (window as NextDataWindow).__NEXT_DATA__?.props?.pageProps?.session?.user?.id ||
           "CURRENT_OPERATOR_ID";
 
         // 💡 最終承認時に反映させたいステータスを設定（新規登録の場合は本取引中: "active" になるようにする）

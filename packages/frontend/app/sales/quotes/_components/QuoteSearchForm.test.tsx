@@ -1,10 +1,21 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { QuoteSearchForm } from "./QuoteSearchForm";
+import type { QuoteSearchFilters } from "../_types";
+
+const emptyFilters = {
+  id: "",
+  title: "",
+  partnerId: "",
+  itemName: "",
+  startDate: "",
+  endDate: "",
+  salesPerson: "",
+} satisfies QuoteSearchFilters;
 
 // TSK-019: QuoteSearchForm のテスト(入力が絞り込みへ反映される・担当者の選択肢・条件のクリア)
 
-function renderForm(filters: Record<string, string> = {}) {
+function renderForm(filters: Partial<QuoteSearchFilters> = {}) {
   const setFilters = vi.fn();
   const onClear = vi.fn();
   render(
@@ -12,7 +23,7 @@ function renderForm(filters: Record<string, string> = {}) {
       partners={[{ id: "P-1", name: "取引先1" }] as never}
       products={[{ id: "PRD-1", name: "品目A" }] as never}
       userMaster={[{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }] as never}
-      filters={filters}
+      filters={{ ...emptyFilters, ...filters }}
       setFilters={setFilters}
       onClear={onClear}
     />,

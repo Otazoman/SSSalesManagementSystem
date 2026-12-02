@@ -8,6 +8,8 @@ import {
   TaxCategoryLookup,
   AccountLookup,
   ProjectLookup,
+  SalesInvoiceFormPayload,
+  DepartmentMaster,
 } from "../_types";
 import { useSalesInvoiceForm } from "../_hooks/useSalesInvoiceForm";
 import { SalesInvoiceFormHeader } from "./SalesInvoiceFormHeader";
@@ -36,16 +38,16 @@ interface SalesInvoiceFormProps {
   accounts?: AccountLookup[];
   projects?: ProjectLookup[];
   onBackToList: () => void;
-  onSubmit: (formData: any) => void;
+  onSubmit: (formData: SalesInvoiceFormPayload) => void;
   isSubmitting: boolean;
   isSalesInvoiceWfEnabled: boolean;
   onSubmitForApproval: (id: string) => void;
-  onSubmitApprovedEdit: (formData: any) => void;
+  onSubmitApprovedEdit: (formData: SalesInvoiceFormPayload) => void;
   onGeneratePDF: (id: string) => void;
   fetchSpecialPrice: (partnerId: string, prodID: string, quantity: number) => Promise<number | null>;
-  initialData?: any;
+  initialData?: SalesInvoiceRecord | null;
   // 追加要望L-2-a: 元の売上から「赤伝を起票」する場合の元伝票(新規フォームへプレフィルする)
-  redSlipSource?: any;
+  redSlipSource?: SalesInvoiceRecord | null;
   // メール送信に失敗した理由(画面の error)。送信のモーダルの中に表示する
   mailError?: string;
   handleSingleMailSend?: (params: { invoiceId: string; recipientEmail: string }) => Promise<boolean>;

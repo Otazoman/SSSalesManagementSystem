@@ -188,7 +188,7 @@ describe("useAccounts", () => {
     expect(result.current.applicantDepartmentSurrogateId).toBe("dept-a");
     act(() => result.current.setApplicantDepartmentSurrogateId("dept-b"));
 
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       calledUrls.push({
         url: url.toString(),
@@ -208,7 +208,7 @@ describe("useAccounts", () => {
     });
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.applicantDepartmentSurrogateId).toBe("dept-b");
+    expect(request!.body?.applicantDepartmentSurrogateId).toBe("dept-b");
   });
 
   it("削除確認でキャンセルした場合はDELETEを呼ばない", async () => {

@@ -10,6 +10,12 @@ import {
   setWidth,
   pageOverflowsHorizontally,
 } from "../../../../test-support/responsive";
+import type {
+  PartnerMaster,
+  QuoteAttachment,
+  QuoteRecord,
+  UserOption,
+} from "../_types";
 
 // 実ブラウザ: 見積の入力フォームの各部品が、スマホ・タブレット・PCで横にはみ出さず、
 // 見出しの操作ボタンは折り返し、主要ボタン(登録/保存)は指で押せる大きさ(スマホ44px以上)になる
@@ -19,7 +25,7 @@ const long =
     2,
   );
 
-const attachments: any[] = [
+const attachments: QuoteAttachment[] = [
   { storageType: "R2", fileName: long, attachmentR2Path: "x", id: "a1" },
   {
     storageType: "GOOGLE_DRIVE",
@@ -44,7 +50,7 @@ function Form({ editing }: { editing: boolean }) {
             ? ([
                 { id: "QT-20260901-001-1" },
                 { id: "QT-20260901-001-2" },
-              ] as any)
+              ] as QuoteRecord[])
             : []
         }
         onOpenEditForm={noop}
@@ -75,7 +81,7 @@ function Form({ editing }: { editing: boolean }) {
         setQuoteTitle={noop}
         customerId="P1"
         onPartnerChange={noop}
-        partners={[{ id: "P1", name: long }] as any}
+        partners={[{ id: "P1", name: long }] as PartnerMaster[]}
         quoteDate="2026-09-01"
         setQuoteDate={noop}
         validUntil="2026-09-30"
@@ -83,7 +89,7 @@ function Form({ editing }: { editing: boolean }) {
         salesPersonEmployeeNumber="E1"
         onSalesPersonChange={noop}
         userMaster={
-          [{ id: "u1", name: "サンプル 太郎", employeeNumber: "E1" }] as any
+          [{ id: "u1", name: "サンプル 太郎", employeeNumber: "E1" }] as UserOption[]
         }
         salesPersonDepartment=""
         setSalesPersonDepartment={noop}

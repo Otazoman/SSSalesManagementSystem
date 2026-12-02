@@ -17,7 +17,11 @@ interface OrderItemsTableProps {
   taxCategories?: TaxCategoryLookup[];
   accounts?: AccountLookup[];
   onItemTypeChange: (index: number, type: "MASTER" | "DIRECT") => void;
-  onItemChange: (index: number, field: keyof OrderItem, value: any) => void;
+  onItemChange: (
+    index: number,
+    field: keyof OrderItem,
+    value: OrderItem[keyof OrderItem],
+  ) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;
   onMoveItemUp: (index: number) => void;

@@ -1,12 +1,17 @@
 import React from "react";
-import { PartnerMaster, ProductMaster, UserOption } from "../_types";
+import {
+  PartnerMaster,
+  ProductMaster,
+  UserOption,
+  SalesInvoiceSearchFilters,
+} from "../_types";
 
 interface SalesInvoiceSearchFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  filters: any;
-  setFilters: React.Dispatch<React.SetStateAction<any>>;
+  filters: SalesInvoiceSearchFilters;
+  setFilters: React.Dispatch<React.SetStateAction<SalesInvoiceSearchFilters>>;
   onClear: () => void;
 }
 
@@ -21,8 +26,8 @@ export function SalesInvoiceSearchForm({
   const inputClass =
     "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
-  const handleChange = (field: string, value: string) => {
-    setFilters((prev: any) => ({ ...prev, [field]: value }));
+  const handleChange = (field: keyof SalesInvoiceSearchFilters, value: string) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
   return (

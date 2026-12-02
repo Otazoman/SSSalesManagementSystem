@@ -5,6 +5,8 @@ export interface QuoteAttachment {
   attachmentR2Path?: string | null;
   externalUrl?: string | null;
   fileType?: string;
+  // 旧形式の添付データ(snake_case)の読み替え用。保存時の fileType 未指定の場合の代替として参照する
+  file_type?: string;
 }
 
 export interface QuoteItem {
@@ -36,6 +38,8 @@ export interface QuoteRecord {
   taxAmount: number;
   memo: string | null;
   terms: string | null;
+  // 取引先ID。顧客ID(customerId)が無い旧データの読み替えに使う
+  partnerId?: string | null;
   items?: QuoteItem[];
   attachments?: QuoteAttachment[];
   version?: number;
@@ -65,6 +69,17 @@ export interface QuoteRecord {
   // 追加要望: プロジェクト。受注作成時にそのまま引き継ぐ
   projectId?: string | null;
 }
+
+// 見積一覧の絞り込み条件(useQuoteListActions の filters)
+export type QuoteSearchFilters = {
+  id: string;
+  title: string;
+  partnerId: string;
+  itemName: string;
+  startDate: string;
+  endDate: string;
+  salesPerson: string;
+};
 
 export interface ProjectLookup {
   id: string;
@@ -124,4 +139,33 @@ export interface UserOption {
   departmentId?: string;
   department_id?: string;
   relations?: { departmentId?: string; department_id?: string }[];
+}
+
+// 見積フォームの保存時に親へ渡すペイロード(useQuoteForm.buildCurrentPayload の戻り値)
+export interface QuoteFormPayload {
+  quoteId: string;
+  quoteTitle: string;
+  customerId: string;
+  quoteDate: string;
+  validUntil: string;
+  status: QuoteRecord["status"];
+  companyDepartment: string;
+  salesPersonEmployeeNumber: string;
+  inputPersonEmployeeNumber: string;
+  memo: string;
+  terms: string;
+  companyName: string;
+  companyZip: string;
+  companyAddress: string;
+  companyTel: string;
+  companyFax: string;
+  deliveryDate: string;
+  deliveryPlace: string;
+  paymentTerms: string;
+  projectId: string;
+  items: QuoteItem[];
+  attachments: QuoteAttachment[];
+  selectedFiles: { [key: string]: File };
+  totalAmount: number;
+  taxAmount: number;
 }

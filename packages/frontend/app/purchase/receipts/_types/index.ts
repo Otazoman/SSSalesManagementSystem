@@ -11,6 +11,8 @@ export interface PurchaseRecognitionAttachment {
   attachmentR2Path?: string | null;
   externalUrl?: string | null;
   fileType?: string;
+  // 旧形式の添付データ(snake_case)の読み替え用。保存時の fileType 未指定の場合の代替として参照する
+  file_type?: string;
 }
 
 export interface PurchaseRecognitionItem {
@@ -56,6 +58,13 @@ export interface PurchaseRecognitionRecord {
   inputPersonEmployeeNumber?: string | null;
   // 追加要望: プロジェクト。発注からそのまま引き継ぐ
   projectId?: string | null;
+  // 旧形式のデータ(snake_case)の読み替え用。画面の初期値に使う
+  company_name?: string;
+  company_address?: string;
+  company_tel?: string;
+  company_fax?: string;
+  company_department?: string | null;
+  payment_terms?: string;
   // L-1-b: 対象検収(入庫)のid一覧。詳細取得(GET /:id)でのみ返る
   receiptIds?: string[];
 }
@@ -135,3 +144,43 @@ export interface OrderSummary {
   // 追加要望: プロジェクト。仕入計上へそのまま引き継ぐ
   projectId?: string | null;
 }
+
+// 仕入フォームの保存時に親へ渡すペイロード(usePurchaseRecognitionForm.buildCurrentPayload の戻り値)
+export interface PurchaseRecognitionFormPayload {
+  recognitionId: string;
+  recognitionTitle: string;
+  partnerId: string;
+  orderId: string;
+  recognitionDate: string;
+  status: PurchaseRecognitionRecord["status"];
+  documentType: PurchaseRecognitionDocumentType;
+  originalRecognitionId: string;
+  companyDepartment: string;
+  purchasePersonEmployeeNumber: string;
+  inputPersonEmployeeNumber: string;
+  memo: string;
+  companyName: string;
+  companyAddress: string;
+  companyTel: string;
+  companyFax: string;
+  paymentTerms: string;
+  projectId: string;
+  receiptIds: string[];
+  items: PurchaseRecognitionItem[];
+  attachments: PurchaseRecognitionAttachment[];
+  selectedFiles: { [key: string]: File };
+  totalAmount: number;
+  taxAmount: number;
+}
+
+// 仕入一覧の絞り込み条件(usePurchaseRecognitionListActions の filters)
+export type PurchaseRecognitionSearchFilters = {
+  id: string;
+  title: string;
+  partnerId: string;
+  itemName: string;
+  documentType: string;
+  startDate: string;
+  endDate: string;
+  purchasePerson: string;
+};

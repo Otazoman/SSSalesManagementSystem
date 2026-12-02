@@ -162,7 +162,7 @@ describe("useQuoteListActions: 複写", () => {
       status: "DRAFT",
       attachments: [],
     });
-    expect(result.current.initialFormData.items[0].id).toBeUndefined();
+    expect(result.current.initialFormData?.items?.[0]?.id).toBeUndefined();
     expect(p.setMessage).toHaveBeenLastCalledWith("見積[QT-1-1]を複写しました。内容を確認して保存してください");
   });
 });

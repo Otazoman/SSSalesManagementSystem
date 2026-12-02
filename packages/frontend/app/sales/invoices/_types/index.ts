@@ -16,6 +16,8 @@ export interface SalesInvoiceAttachment {
   attachmentR2Path?: string | null;
   externalUrl?: string | null;
   fileType?: string;
+  // 旧形式の添付データ(snake_case)の読み替え用。保存時の fileType 未指定の場合の代替として参照する
+  file_type?: string;
 }
 
 export interface SalesInvoiceItem {
@@ -62,6 +64,13 @@ export interface SalesInvoiceRecord {
   inputPersonEmployeeNumber?: string | null;
   // 追加要望: プロジェクト。受注からそのまま引き継ぐ
   projectId?: string | null;
+  // 旧形式のデータ(snake_case)の読み替え用。画面の初期値に使う
+  company_name?: string;
+  company_address?: string;
+  company_tel?: string;
+  company_fax?: string;
+  company_department?: string | null;
+  payment_terms?: string;
 }
 
 export interface PartnerMaster {
@@ -135,3 +144,42 @@ export interface SalesOrderSummary {
   // 追加要望: プロジェクト。売上計上へそのまま引き継ぐ
   projectId?: string | null;
 }
+
+// 売上フォームの保存時に親へ渡すペイロード(useSalesInvoiceForm.buildCurrentPayload の戻り値)
+export interface SalesInvoiceFormPayload {
+  invoiceId: string;
+  invoiceTitle: string;
+  partnerId: string;
+  salesOrderId: string;
+  invoiceDate: string;
+  status: SalesInvoiceRecord["status"];
+  documentType: SalesInvoiceDocumentType;
+  originalInvoiceId: string;
+  companyDepartment: string;
+  salesPersonEmployeeNumber: string;
+  inputPersonEmployeeNumber: string;
+  memo: string;
+  companyName: string;
+  companyAddress: string;
+  companyTel: string;
+  companyFax: string;
+  paymentTerms: string;
+  projectId: string;
+  items: SalesInvoiceItem[];
+  attachments: SalesInvoiceAttachment[];
+  selectedFiles: { [key: string]: File };
+  totalAmount: number;
+  taxAmount: number;
+}
+
+// 売上一覧の絞り込み条件(useSalesInvoiceListActions の filters)
+export type SalesInvoiceSearchFilters = {
+  id: string;
+  title: string;
+  partnerId: string;
+  itemName: string;
+  documentType: string;
+  startDate: string;
+  endDate: string;
+  salesPerson: string;
+};

@@ -1,6 +1,10 @@
 import { useState, useEffect } from "react";
 import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
-import { BillingDetail, UnbilledSalesInvoice } from "../_types";
+import {
+  BillingDetail,
+  UnbilledSalesInvoice,
+  BillingSearchFilters,
+} from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -74,7 +78,7 @@ export function useBillingActions({
   const confirm = useConfirm();
   const [filterMode, setFilterMode] = useState<string>("all");
   const [filterReconciliationStatus, setFilterReconciliationStatus] = useState<string>("all");
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<BillingSearchFilters>({
     id: "",
     title: "",
     partnerId: "",

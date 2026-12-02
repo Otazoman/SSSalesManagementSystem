@@ -7,6 +7,16 @@ import { apiFetchShared, ApiFetchError } from "../hooks/use-api-fetch";
 // 以前の res.json() と同じ型(応答の中身をそのまま扱う)
 type ResponseJson = Awaited<ReturnType<Response["json"]>>;
 
+// /api/permissions/screens の1件(メニューと権限判定に使う)
+interface ScreenApiItem {
+  name: string;
+  icon?: string | null;
+  path?: string | null;
+  resource: string;
+  category: string;
+  hideFromMenu?: boolean;
+}
+
 export function useAuthAndMenu(isAuthPage: boolean) {
   const pathname = usePathname();
   const [user, setUser] = useState<UserState | null>(null);
@@ -25,7 +35,7 @@ export function useAuthAndMenu(isAuthPage: boolean) {
         // ログイン・ログアウト・会社設定の保存の時は破棄している
         const [profileResult, screensResult] = await Promise.allSettled([
           apiFetchShared<ResponseJson>("/api/auth/profile"),
-          apiFetchShared<ResponseJson>("/api/permissions/screens"),
+          apiFetchShared<ScreenApiItem[]>("/api/permissions/screens"),
         ]);
         const isUnauthorized = (r: PromiseSettledResult<unknown>) =>
           r.status === "rejected" && r.reason instanceof ApiFetchError && r.reason.status === 401;
@@ -51,7 +61,7 @@ export function useAuthAndMenu(isAuthPage: boolean) {
         const normalizedRoleId = (
           profileData.roleId || "general_user"
         ).toLowerCase();
-        const rawScreens = screensData.map((s: any) => ({
+        const rawScreens = screensData.map((s) => ({
           title: s.name,
           icon: s.icon || "📄",
           path: s.path || "#",
@@ -118,31 +128,31 @@ export function useAuthAndMenu(isAuthPage: boolean) {
           {
             sectionTitle: "申請・承認",
             items: menuScreens.filter(
-              (s: any) => s.category === "apply_approve",
+              (s) => s.category === "apply_approve",
             ),
           },
           {
             sectionTitle: "日常業務",
-            items: menuScreens.filter((s: any) => s.category === "daily_work"),
+            items: menuScreens.filter((s) => s.category === "daily_work"),
           },
           {
             sectionTitle: "経理・統制",
-            items: menuScreens.filter((s: any) => s.category === "accounting"),
+            items: menuScreens.filter((s) => s.category === "accounting"),
           },
           {
             sectionTitle: "ログ",
-            items: menuScreens.filter((s: any) => s.category === "log"),
+            items: menuScreens.filter((s) => s.category === "log"),
           },
           {
             sectionTitle: "業務マスタ設定",
             items: menuScreens.filter(
-              (s: any) => s.category === "business_master",
+              (s) => s.category === "business_master",
             ),
           },
           {
             sectionTitle: "基本マスタ設定",
             items: menuScreens.filter(
-              (s: any) => s.category === "system_master",
+              (s) => s.category === "system_master",
             ),
           },
         ]);

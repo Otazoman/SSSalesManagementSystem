@@ -24,6 +24,12 @@ import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useConfirm } from "../../_shared/hooks/use-confirm";
 
+// 一覧行には差戻し時のワークフロー状態(wfStatus)と退避データ(savedPayload)が付くことがあり、画面はそれを読む
+type PartnerListRow = PartnerRecord & {
+  wfStatus?: string | null;
+  savedPayload?: PartnerRecord | null;
+};
+
 export default function PartnersPage() {
   const confirm = useConfirm();
   const {
@@ -139,14 +145,14 @@ export default function PartnersPage() {
     departments,
   );
 
-  const handleRowSelection = (c: PartnerRecord) => {
+  const handleRowSelection = (c: PartnerListRow) => {
     setEditingId(c.id);
 
     // 💡 差戻し状態（REMANDED）かつ、退避データが存在するかをチェック
-    const isRemanded =
-      (c as any).wfStatus === "REMANDED" && (c as any).savedPayload;
+    const isRemanded = c.wfStatus === "REMANDED" && c.savedPayload;
     // 💡 差戻しなら退避データ（修正途中の内容）を、そうでなければマスタ本体のデータをソースとして採用
-    const dataSource = isRemanded ? (c as any).savedPayload : c;
+    const dataSource: PartnerRecord =
+      isRemanded && c.savedPayload ? c.savedPayload : c;
 
     formProps.setFormData({
       id: c.id, // 取引先コードは一貫して c.id（本体）を使用
@@ -176,8 +182,8 @@ export default function PartnersPage() {
       attachments: dataSource.attachments || [],
       bankAccounts: dataSource.bankAccounts || [],
       // 💡 フック側でロックを判別できるように、ワークフローの状態をオブジェクトに付加して渡します
-      wfStatus: (c as any).wfStatus || null,
-    } as any);
+      wfStatus: c.wfStatus || null,
+    });
 
     setShowForm(true);
   };

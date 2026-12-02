@@ -182,7 +182,7 @@ describe("useWarehouseForm", () => {
   });
 
   it("回帰: コード自動採番(id空欄)時、仮登録レスポンスのidをrequest-updateのtargetIdに使う", async () => {
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
@@ -210,7 +210,7 @@ describe("useWarehouseForm", () => {
     });
 
     const request = calledUrls.find((c) => c.url === "/api/approvals/request-update");
-    expect(request!.body.targetId).toBe("WH-AUTO-1");
+    expect(request!.body?.targetId).toBe("WH-AUTO-1");
   });
 
   it("追加要望F: 複数部署所属時、選択中の申請部署をrequest-updateのペイロードに含める", async () => {
@@ -228,7 +228,7 @@ describe("useWarehouseForm", () => {
       result.current.selectWarehouseForEdit(existingWarehouse);
     });
 
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
@@ -245,7 +245,7 @@ describe("useWarehouseForm", () => {
     });
 
     const request = calledUrls.find((c) => c.url === "/api/approvals/request-update");
-    expect(request!.body.applicantDepartmentSurrogateId).toBe("dept-b");
+    expect(request!.body?.applicantDepartmentSurrogateId).toBe("dept-b");
   });
 
   it("無効化(承認ワークフロー無効)は/suspendエンドポイントを呼ぶ", async () => {

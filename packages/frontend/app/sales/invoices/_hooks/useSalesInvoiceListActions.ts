@@ -1,6 +1,9 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { SalesInvoiceRecord } from "../_types";
+import {
+  SalesInvoiceRecord,
+  SalesInvoiceSearchFilters,
+} from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
@@ -38,15 +41,15 @@ export function useSalesInvoiceListActions({
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
-  const [previewInvoice, setPreviewInvoice] = useState<any | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<SalesInvoiceRecord | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [invoiceId, setInvoiceId] = useState("");
-  const [initialFormData, setInitialFormData] = useState<any | null>(null);
+  const [initialFormData, setInitialFormData] = useState<SalesInvoiceRecord | null>(null);
   // 追加要望L-2-a: 元の売上から「赤伝を起票」するときの元伝票(フォームへプレフィルする)
-  const [redSlipSource, setRedSlipSource] = useState<any | null>(null);
+  const [redSlipSource, setRedSlipSource] = useState<SalesInvoiceRecord | null>(null);
 
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<SalesInvoiceSearchFilters>({
     id: "",
     title: "",
     partnerId: "",
@@ -123,7 +126,7 @@ export function useSalesInvoiceListActions({
 
   const handleOpenPreview = async (id: string) => {
     try {
-      const data = await apiFetch(`/api/sales-invoices/${id}`, {
+      const data = await apiFetch<SalesInvoiceRecord>(`/api/sales-invoices/${id}`, {
         defaultErrorMessage: "売上詳細情報の取得に失敗しました",
       });
       setPreviewInvoice(data);

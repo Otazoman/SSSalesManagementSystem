@@ -1,10 +1,10 @@
 import React from "react";
-import { PartnerMaster } from "../_types";
+import { BillingSearchFilters, PartnerMaster } from "../_types";
 
 interface BillingSearchFormProps {
   partners: PartnerMaster[];
-  filters: any;
-  setFilters: React.Dispatch<React.SetStateAction<any>>;
+  filters: BillingSearchFilters;
+  setFilters: React.Dispatch<React.SetStateAction<BillingSearchFilters>>;
   onClear: () => void;
 }
 
@@ -18,8 +18,8 @@ export function BillingSearchForm({
   const inputClass =
     "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
-  const handleChange = (field: string, value: string) => {
-    setFilters((prev: any) => ({ ...prev, [field]: value }));
+  const handleChange = (field: keyof BillingSearchFilters, value: string) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
   return (

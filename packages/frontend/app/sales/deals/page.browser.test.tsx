@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { PermissionProvider } from "../../_shared/app/permission-context";
+import type { ApplicantDepartmentOption } from "../../types";
+
+type PermissionUser = NonNullable<Parameters<typeof PermissionProvider>[0]["value"]["user"]>;
 import {
   WIDTHS,
   setWidth,
@@ -18,7 +21,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 function withAdmin(ui: React.ReactElement) {
-  const user: any = { roleId: "admin", permissions: [], departments: [] };
+  const user = {
+    roleId: "admin",
+    permissions: [] as string[],
+    departments: [] as ApplicantDepartmentOption[],
+  } as PermissionUser;
   return (
     <PermissionProvider value={{ user, flatScreens: [], loading: false }}>
       {ui}

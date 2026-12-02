@@ -89,7 +89,7 @@ describe("ContactForm: メールで送る帳票(V-5)", () => {
     await fillNewContact();
     await userEvent.click(screen.getByRole("button", { name: "担当者情報を登録" }));
     const register = calls.find((c) => c.url.includes("/api/partner-contacts/register"));
-    expect(register!.body.documentTypes).toHaveLength(10);
+    expect(register!.body?.documentTypes).toHaveLength(10);
   });
 
   it("チェックを外した帳票は送られず、「すべて外す」で空配列になる", async () => {
@@ -99,14 +99,14 @@ describe("ContactForm: メールで送る帳票(V-5)", () => {
     await userEvent.click(screen.getByLabelText("見積書"));
     await userEvent.click(screen.getByRole("button", { name: "担当者情報を登録" }));
     let register = calls.find((c) => c.url.includes("/api/partner-contacts/register"));
-    expect(register!.body.documentTypes).not.toContain("quote");
-    expect(register!.body.documentTypes).toContain("billing");
+    expect(register!.body?.documentTypes).not.toContain("quote");
+    expect(register!.body?.documentTypes).toContain("billing");
 
     calls.length = 0;
     await userEvent.click(screen.getByRole("button", { name: "すべて外す" }));
     await userEvent.click(screen.getByRole("button", { name: "担当者情報を登録" }));
     register = calls.find((c) => c.url.includes("/api/partner-contacts/register"));
-    expect(register!.body.documentTypes).toEqual([]);
+    expect(register!.body?.documentTypes).toEqual([]);
   });
 
   it("編集時は登録済みの帳票だけにチェックが入り、変更するとPUTでdocumentTypesを送る", async () => {
@@ -122,7 +122,7 @@ describe("ContactForm: メールで送る帳票(V-5)", () => {
     await userEvent.click(screen.getByLabelText("請求書"));
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
     const put = calls.find((c) => c.url.includes("/api/partner-contacts/C-1"));
-    expect(put!.body.documentTypes).toEqual(["quote", "billing"]);
+    expect(put!.body?.documentTypes).toEqual(["quote", "billing"]);
   });
 
   it("承認機能ON時は、仮登録には変更前の帳票、承認申請には変更後の帳票を送る", async () => {
@@ -142,15 +142,15 @@ describe("ContactForm: メールで送る帳票(V-5)", () => {
     );
 
     const preSave = calls.find((c) => c.url.includes("/api/partner-contacts/C-1"));
-    expect(preSave!.body.documentTypes).toEqual(["quote"]);
+    expect(preSave!.body?.documentTypes).toEqual(["quote"]);
     const request = calls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.payload?.documentTypes).toEqual(["quote", "billing"]);
+    expect(request!.body?.payload?.documentTypes).toEqual(["quote", "billing"]);
   });
 });
 
 describe("ContactForm", () => {
   it("回帰: コード自動採番(担当者管理コード空欄)時、仮登録レスポンスのidをrequest-updateのtargetIdに使う", async () => {
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
       calledUrls.push({
         url: url.toString(),
@@ -177,7 +177,7 @@ describe("ContactForm", () => {
     );
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.targetId).toBe("CON-AUTO-1");
-    expect(request!.body.payload.id).toBe("CON-AUTO-1");
+    expect(request!.body?.targetId).toBe("CON-AUTO-1");
+    expect((request!.body?.payload as { id: string }).id).toBe("CON-AUTO-1");
   });
 });

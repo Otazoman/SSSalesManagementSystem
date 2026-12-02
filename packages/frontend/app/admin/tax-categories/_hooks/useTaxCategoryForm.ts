@@ -43,8 +43,8 @@ export function useTaxCategoryForm(
         defaultErrorMessage: "更新に失敗しました",
       });
       onSuccess("消費税区分を保存しました");
-    } catch (err: any) {
-      onError(err.message);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : "更新に失敗しました");
     }
   };
 

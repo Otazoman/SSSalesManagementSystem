@@ -106,7 +106,7 @@ export function useWarehouseForm({
   // フィールド更新汎用ハンドラー（取引先形式）
   const handleInputChange = (
     field: keyof typeof initialWarehouseFormState,
-    value: any,
+    value: (typeof initialWarehouseFormState)[keyof typeof initialWarehouseFormState],
   ) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
@@ -359,8 +359,8 @@ export function useWarehouseForm({
 
       handleCloseForm();
       return true;
-    } catch (err: any) {
-      onError(err.message);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
       return false;
     } finally {
       setIsSubmitting(false);
@@ -445,8 +445,8 @@ export function useWarehouseForm({
       }
 
       if (editingId === w.id) handleCloseForm();
-    } catch (err: any) {
-      onError(err.message);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsSubmitting(false);
     }

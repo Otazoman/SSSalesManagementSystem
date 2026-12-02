@@ -6,6 +6,7 @@ import { PageHeader } from "../../_shared/ui/PageHeader";
 import { useSearchParams } from "next/navigation";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useBomOperations } from "./_hooks/useBomOperations";
+import { FilterPeriodType } from "./_types";
 import { BomSearchFilter } from "./_components/BomSearchFilter";
 import { BomTreeViewer } from "./_components/BomTreeViewer";
 import { BomForm } from "./_components/BomForm";
@@ -192,7 +193,7 @@ export default function AdminProductStructuresPage() {
                   { value: "all", label: "🌐 すべて" },
                 ]}
                 value={filterPeriod}
-                onChange={(v) => setFilterPeriod(v as any)}
+                onChange={(v) => setFilterPeriod(v as FilterPeriodType)}
               />
             </div>
           </div>

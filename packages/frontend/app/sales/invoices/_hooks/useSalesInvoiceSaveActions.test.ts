@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useSalesInvoiceSaveActions } from "./useSalesInvoiceSaveActions";
+import type { SalesInvoiceDocumentType, SalesInvoiceFormPayload } from "../_types";
 
 // TSK-019: useSalesInvoiceSaveActions のテスト(入力チェック・新規登録と更新の切り替え・変更申請の送信)
 
@@ -23,7 +24,7 @@ function makeProps(overrides: Partial<Parameters<typeof useSalesInvoiceSaveActio
   };
 }
 
-function payload(overrides: Record<string, unknown> = {}) {
+function payload(overrides: Partial<SalesInvoiceFormPayload> = {}): SalesInvoiceFormPayload {
   return {
     invoiceId: "",
     invoiceTitle: "売上A",
@@ -31,7 +32,7 @@ function payload(overrides: Record<string, unknown> = {}) {
     salesOrderId: "",
     invoiceDate: "2026-09-01",
     status: "DRAFT",
-    documentType: "NORMAL",
+    documentType: "NORMAL" as SalesInvoiceDocumentType,
     originalInvoiceId: "",
     totalAmount: 1100,
     taxAmount: 100,

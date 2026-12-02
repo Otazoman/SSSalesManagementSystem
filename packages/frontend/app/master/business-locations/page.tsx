@@ -142,8 +142,8 @@ export default function AdminBusinessLocationsPage() {
 
         setMessage(data.message || "CSVインポートが成功しました");
         void syncBusinessLocations();
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : String(err));
       }
     };
 
@@ -166,8 +166,8 @@ export default function AdminBusinessLocationsPage() {
         form.handleCloseForm();
       }
       void syncBusinessLocations();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 

@@ -19,7 +19,7 @@ interface PurchaseRecognitionItemsTableProps {
   onItemChange: (
     index: number,
     field: keyof PurchaseRecognitionItem,
-    value: any,
+    value: PurchaseRecognitionItem[keyof PurchaseRecognitionItem],
   ) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;

@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { PartnerMaster } from "../_types";
+import {
+  PartnerMaster,
+  QuoteAttachment,
+  QuoteFormPayload,
+  QuoteItem,
+} from "../_types";
 
 interface SavedQuoteSummary {
   id: string;
@@ -49,7 +54,7 @@ export function useQuoteSaveActions({
     useState<SavedQuoteSummary | null>(null);
 
   const handleFormSubmitAction = async (
-    payload: any,
+    payload: QuoteFormPayload,
     isRevisionUp: boolean,
   ) => {
     setError("");
@@ -57,7 +62,7 @@ export function useQuoteSaveActions({
     setIsSubmitting(true);
 
     const hasInvalidItem = payload.items.some(
-      (item: any) =>
+      (item: QuoteItem) =>
         !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
     );
     if (hasInvalidItem) {
@@ -66,7 +71,7 @@ export function useQuoteSaveActions({
       return;
     }
 
-    const cleanedAttachments = payload.attachments.map((att: any) => {
+    const cleanedAttachments = payload.attachments.map((att: QuoteAttachment) => {
       const base = {
         fileName: att.fileName || "unnamed_file",
         storageType: att.storageType,
@@ -105,7 +110,7 @@ export function useQuoteSaveActions({
       company_department: targetDeptId,
       salesPersonEmployeeNumber: payload.salesPersonEmployeeNumber || null,
       inputPersonEmployeeNumber: payload.inputPersonEmployeeNumber || null,
-      items: payload.items.map((item: any) => ({
+      items: payload.items.map((item: QuoteItem) => ({
         // 明細ID。サーバー側で明細IDを保ったまま更新し、受注明細とのつながりを保つ(新しい明細・改定時は無視される)
         id: item.id ?? null,
         itemId: item.itemId,
@@ -188,14 +193,14 @@ export function useQuoteSaveActions({
   // Item4-e: 承認済み見積の変更申請。既存の直接保存(PUT)は使わず、
   // 変更内容(header+items)を退避データとして/api/approvals/request-updateへ提出する
   // (添付ファイルの変更はこの申請には反映されない、v1の既知の制約)
-  const handleSubmitApprovedEditAction = async (payload: any) => {
+  const handleSubmitApprovedEditAction = async (payload: QuoteFormPayload) => {
     if (!editingId) return;
     setError("");
     setMessage("");
     setIsSubmitting(true);
 
     const hasInvalidItem = payload.items.some(
-      (item: any) =>
+      (item: QuoteItem) =>
         !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
     );
     if (hasInvalidItem) {
@@ -229,7 +234,7 @@ export function useQuoteSaveActions({
       projectId: payload.projectId || null,
     };
 
-    const items = payload.items.map((item: any) => ({
+    const items = payload.items.map((item: QuoteItem) => ({
       // 明細ID。承認時に明細IDを保ったまま更新し、受注明細とのつながりを保つ
       id: item.id ?? null,
       itemId: item.itemId,

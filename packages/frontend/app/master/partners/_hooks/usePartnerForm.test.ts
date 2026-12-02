@@ -89,7 +89,7 @@ describe("usePartnerForm", () => {
       { surrogateId: "dept-a", id: "D001", name: "営業統括部" },
       { surrogateId: "dept-b", id: "D002", name: "人事総務部" },
     ];
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
       calledUrls.push({
         url: url.toString(),
@@ -114,11 +114,11 @@ describe("usePartnerForm", () => {
     });
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.applicantDepartmentSurrogateId).toBe("dept-b");
+    expect(request!.body?.applicantDepartmentSurrogateId).toBe("dept-b");
   });
 
   it("回帰: コード自動採番(id空欄)時、仮登録レスポンスのidをrequest-updateのtargetIdに使う", async () => {
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
       calledUrls.push({
         url: url.toString(),
@@ -144,8 +144,8 @@ describe("usePartnerForm", () => {
     });
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.targetId).toBe("CUST-AUTO-1");
-    expect(request!.body.payload.id).toBe("CUST-AUTO-1");
+    expect(request!.body?.targetId).toBe("CUST-AUTO-1");
+    expect((request!.body?.payload as { id: string }).id).toBe("CUST-AUTO-1");
   });
 
   it("承認機能有効の編集申請では成功メッセージがロック文言になる", async () => {

@@ -1,6 +1,11 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { PaymentDetail, UnpaidPurchaseRecognition, CandidateItemReceipt } from "../_types";
+import {
+  PaymentDetail,
+  UnpaidPurchaseRecognition,
+  CandidateItemReceipt,
+  PaymentSearchFilters,
+} from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { todayJst } from "../../../_shared/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -79,7 +84,7 @@ export function usePaymentActions({
   const confirm = useConfirm();
   const [filterMode, setFilterMode] = useState<string>("all");
   const [filterReconciliationStatus, setFilterReconciliationStatus] = useState<string>("all");
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<PaymentSearchFilters>({
     id: "",
     title: "",
     partnerId: "",

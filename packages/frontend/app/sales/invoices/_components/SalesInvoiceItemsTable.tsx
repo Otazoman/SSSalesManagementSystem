@@ -19,7 +19,7 @@ interface SalesInvoiceItemsTableProps {
   onItemChange: (
     index: number,
     field: keyof SalesInvoiceItem,
-    value: any,
+    value: SalesInvoiceItem[keyof SalesInvoiceItem],
   ) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;

@@ -105,14 +105,14 @@ export function usePriceOperations({
   // (商品単価マスタの単位を商品マスタの単位と連動させるため)
   const handleInputChange = (
     field: keyof typeof initialPriceFormState,
-    value: any,
+    value: string | number,
   ) => {
     setFormData((prev) => {
       if (field === "itemId") {
         const matchedItem = items.find((i) => i.id === value);
         return {
           ...prev,
-          itemId: value,
+          itemId: value as string,
           unitCode: matchedItem?.baseUnitCode || prev.unitCode,
         };
       }
@@ -296,7 +296,7 @@ export function usePriceOperations({
             : "単価設定を仮登録し、承認を申請しました(承認待ち)",
         );
       } else {
-        const finalPayload: Record<string, any> = {
+        const finalPayload: Record<string, unknown> = {
           ...payload,
           status: formData.status,
         };

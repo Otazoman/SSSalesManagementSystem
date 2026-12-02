@@ -8,6 +8,8 @@ import {
   QuoteItem,
   QuoteAttachment,
   TaxCategoryLookup,
+  QuoteFormPayload,
+  DepartmentMaster,
 } from "../_types";
 import { roundTaxAmount } from "../../../_shared/tax-amounts";
 import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
@@ -37,15 +39,15 @@ interface UseQuoteFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  departments: { id: string; name: string }[];
+  departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
-  onSubmit: (formData: any, isRevisionUp: boolean) => void;
+  onSubmit: (formData: QuoteFormPayload, isRevisionUp: boolean) => void;
   fetchSpecialPrice: (
     custID: string,
     prodID: string,
     quantity: number,
   ) => Promise<number | null>;
-  initialData?: any;
+  initialData?: QuoteRecord | null;
   handleSingleMailSend?: (params: {
     quoteId: string;
     recipientEmail: string;
@@ -118,14 +120,14 @@ export function useQuoteForm({
     useState(false);
 
   // 💡 どのような形式の部署情報からでもサロゲートID(dept.id)を特定する関数
-  const resolveDepartmentId = (rawVal: string, user?: any): string => {
+  const resolveDepartmentId = (rawVal: string, user?: UserOption): string => {
     if (!departments || departments.length === 0) return rawVal || "";
 
     // 1. 保存値や引数が直接サロゲートID、またはコード/名称に一致するか確認
     if (rawVal) {
       const matched = departments.find(
         (d) =>
-          d.id === rawVal || (d as any).code === rawVal || d.name === rawVal,
+          d.id === rawVal || d.code === rawVal || d.name === rawVal,
       );
       if (matched) return matched.id;
     }
@@ -143,7 +145,7 @@ export function useQuoteForm({
       const matchedByUser = departments.find(
         (d) =>
           d.id === userDeptId ||
-          (d as any).code === userDeptId ||
+          d.code === userDeptId ||
           d.name === userDeptName,
       );
       if (matchedByUser) return matchedByUser.id;
@@ -157,7 +159,7 @@ export function useQuoteForm({
     if (customerId) {
       const selectedPartner = partners.find(
         (c) => c.id === customerId,
-      ) as any;
+      );
       if (selectedPartner?.email) {
         setRecipientEmail(selectedPartner.email);
       }
@@ -254,7 +256,7 @@ export function useQuoteForm({
 
       const user = userMaster.find(
         (u) => u.employeeNumber === selectedEmployeeNumber,
-      ) as any;
+      );
 
       // 見積に既存保存された部署名があればそれを、無ければユーザーマスタの所属部署を参照
       const savedDept =
@@ -313,7 +315,7 @@ export function useQuoteForm({
 
       setItems(
         initialData.items && initialData.items.length > 0
-          ? initialData.items.map((item: any) => {
+          ? initialData.items.map((item: QuoteItem) => {
               const isMasterProduct = products.some(
                 (p) => p.id === item.itemId,
               );
@@ -337,7 +339,7 @@ export function useQuoteForm({
       );
       setAttachments(
         initialData.attachments && Array.isArray(initialData.attachments)
-          ? initialData.attachments.map((att: any) => ({
+          ? initialData.attachments.map((att: QuoteAttachment) => ({
               id: att.id, // IDを確実に引き継ぐ
               fileName: att.fileName,
               storageType: att.storageType,
@@ -443,7 +445,7 @@ export function useQuoteForm({
         setDeliveryPlace("貴社指定場所");
       }
 
-      const cust = targetPartner as any;
+      const cust = targetPartner;
       const rawClosing = cust.closingDay ?? cust.closing_day;
       const rawPayment = cust.paymentDay ?? cust.payment_day;
       const rawOffset = cust.paymentMonthOffset ?? cust.payment_month_offset;
@@ -510,7 +512,11 @@ export function useQuoteForm({
   // BUG-054: 入力した品目・数量はその場で反映し(単価の取得を待たない)、単価の取得結果は、応答が返った時点で
   // その明細の品目・数量が変わっていない場合だけ反映する。以前は単価の取得を待ってから入力前の明細一覧を元に
   // 上書きしていたため、続けて入力すると、後から返った古い入力への応答で数量が戻ることがあった
-  const handleItemChange = async (index: number, field: keyof QuoteItem, value: any) => {
+  const handleItemChange = async (
+    index: number,
+    field: keyof QuoteItem,
+    value: QuoteItem[keyof QuoteItem],
+  ) => {
     const currentItem = { ...items[index], [field]: value };
     const needsPrice =
       currentItem.inputType === "MASTER" && (field === "itemId" || field === "quantity");

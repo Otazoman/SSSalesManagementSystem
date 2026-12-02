@@ -9,6 +9,8 @@ import {
   PurchaseRecognitionAttachment,
   TaxCategoryLookup,
   OrderItemProgress,
+  PurchaseRecognitionFormPayload,
+  DepartmentMaster,
 } from "../_types";
 import { roundTaxAmount } from "../../../_shared/tax-amounts";
 import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
@@ -27,12 +29,12 @@ interface UsePurchaseRecognitionFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  departments: { id: string; name: string }[];
+  departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
-  onSubmit: (formData: any) => void;
-  initialData?: any;
+  onSubmit: (formData: PurchaseRecognitionFormPayload) => void;
+  initialData?: PurchaseRecognitionRecord | null;
   // 追加要望L-2-a: 元の仕入から「赤伝を起票」する場合の元伝票(新規フォームへプレフィルする)
-  redSlipSource?: any;
+  redSlipSource?: PurchaseRecognitionRecord | null;
   currentUserEmployeeNumber?: string;
 }
 
@@ -86,11 +88,11 @@ export function usePurchaseRecognitionForm({
   // Item10: 「発注から選択」ピッカーの状態
   const [showOrderPicker, setShowOrderPicker] = useState(false);
 
-  const resolveDepartmentId = (rawVal: string, user?: any): string => {
+  const resolveDepartmentId = (rawVal: string, user?: UserOption): string => {
     if (!departments || departments.length === 0) return rawVal || "";
     if (rawVal) {
       const matched = departments.find(
-        (d) => d.id === rawVal || (d as any).code === rawVal || d.name === rawVal,
+        (d) => d.id === rawVal || d.code === rawVal || d.name === rawVal,
       );
       if (matched) return matched.id;
     }
@@ -103,7 +105,7 @@ export function usePurchaseRecognitionForm({
         "";
       const userDeptName = user.departments?.[0] || user.department || "";
       const matchedByUser = departments.find(
-        (d) => d.id === userDeptId || (d as any).code === userDeptId || d.name === userDeptName,
+        (d) => d.id === userDeptId || d.code === userDeptId || d.name === userDeptName,
       );
       if (matchedByUser) return matchedByUser.id;
     }
@@ -146,7 +148,7 @@ export function usePurchaseRecognitionForm({
       setPurchasePersonEmployeeNumber(selectedEmployeeNumber);
       setInputPersonEmployeeNumber(initialData.inputPersonEmployeeNumber || "");
 
-      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber) as any;
+      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber);
       const savedDept = initialData.companyDepartment || initialData.company_department || "";
       setPurchasePersonDepartment(resolveDepartmentId(savedDept, user));
 
@@ -174,7 +176,7 @@ export function usePurchaseRecognitionForm({
 
       setItems(
         initialData.items && initialData.items.length > 0
-          ? initialData.items.map((item: any) => {
+          ? initialData.items.map((item: PurchaseRecognitionItem) => {
               const isMasterProduct = products.some((p) => p.id === item.itemId);
               return {
                 ...item,
@@ -196,7 +198,7 @@ export function usePurchaseRecognitionForm({
       );
       setAttachments(
         initialData.attachments && Array.isArray(initialData.attachments)
-          ? initialData.attachments.map((att: any) => ({
+          ? initialData.attachments.map((att: PurchaseRecognitionAttachment) => ({
               id: att.id,
               fileName: att.fileName,
               storageType: att.storageType,
@@ -256,7 +258,11 @@ export function usePurchaseRecognitionForm({
     setPurchasePersonDepartment(user ? resolveDepartmentId("", user) : "");
   };
 
-  const handleItemChange = (index: number, field: keyof PurchaseRecognitionItem, value: any) => {
+  const handleItemChange = (
+    index: number,
+    field: keyof PurchaseRecognitionItem,
+    value: PurchaseRecognitionItem[keyof PurchaseRecognitionItem],
+  ) => {
     const updated = [...items];
     const currentItem = { ...updated[index], [field]: value };
 
@@ -496,7 +502,7 @@ export function usePurchaseRecognitionForm({
     setInputPersonEmployeeNumber(currentUserEmployeeNumber || "");
     setMemo(`元仕入[${src.id}]の赤伝`);
     setItems(
-      (src.items || []).map((it: any) => ({
+      (src.items || []).map((it: PurchaseRecognitionItem) => ({
         itemId: it.itemId || "",
         itemName: it.itemName || "",
         inputType: it.inputType || "MASTER",
@@ -517,11 +523,11 @@ export function usePurchaseRecognitionForm({
       setOriginalCandidates([]);
       return;
     }
-    apiFetch<any>(
+    apiFetch<PurchaseRecognitionRecord[] | { data?: PurchaseRecognitionRecord[] }>(
       `/api/purchase-recognitions?partnerId=${encodeURIComponent(partnerId)}&documentType=PURCHASE&status=APPROVED`,
     )
       .then((data) => {
-        const list: any[] = Array.isArray(data) ? data : data.data || [];
+        const list: PurchaseRecognitionRecord[] = Array.isArray(data) ? data : data.data || [];
         setOriginalCandidates(
           list.slice(0, 200).map((x) => ({
             id: x.id,

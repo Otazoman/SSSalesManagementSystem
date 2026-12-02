@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useOrderListActions } from "./useOrderListActions";
+import type { OrderItem } from "../_types";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
@@ -205,10 +206,10 @@ describe("useOrderListActions: 複写", () => {
       prepaidAt: null,
       attachments: [],
     });
-    const item = result.current.initialFormData.items[0];
+    const item = result.current.initialFormData?.items?.[0];
     expect(item).toMatchObject({ itemId: "PRD-1", quantity: 2, unitPrice: 100, sourceQuoteItemId: null, deliveryDate: null });
-    expect(item.id).toBeUndefined();
-    expect(item.salesOrderId).toBeUndefined();
+    expect(item?.id).toBeUndefined();
+    expect((item as (OrderItem & { salesOrderId?: unknown }) | undefined)?.salesOrderId).toBeUndefined();
     expect(p.setMessage).toHaveBeenLastCalledWith("受注[SO-1]を複写しました。内容を確認して保存してください");
   });
 });

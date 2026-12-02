@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { QuoteRecord } from "../_types";
+import { QuoteRecord, QuoteSearchFilters } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
@@ -39,13 +39,13 @@ export function useQuoteListActions({
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [selectedQuoteIds, setSelectedQuoteIds] = useState<string[]>([]);
-  const [previewQuote, setPreviewQuote] = useState<any | null>(null);
+  const [previewQuote, setPreviewQuote] = useState<QuoteRecord | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [quoteId, setQuoteId] = useState("");
-  const [initialFormData, setInitialFormData] = useState<any | null>(null);
+  const [initialFormData, setInitialFormData] = useState<QuoteRecord | null>(null);
 
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<QuoteSearchFilters>({
     id: "",
     title: "",
     partnerId: "",
@@ -132,7 +132,7 @@ export function useQuoteListActions({
 
   const handleOpenPreview = async (id: string) => {
     try {
-      const data = await apiFetch(`/api/quotes/${id}`, {
+      const data = await apiFetch<QuoteRecord>(`/api/quotes/${id}`, {
         defaultErrorMessage: "見積詳細情報の取得に失敗しました",
       });
       setPreviewQuote(data); // 取得したデータをセットしてプレビューを起動

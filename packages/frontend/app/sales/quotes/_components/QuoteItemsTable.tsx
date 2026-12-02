@@ -15,7 +15,11 @@ interface QuoteItemsTableProps {
   units?: UnitLookup[];
   taxCategories?: TaxCategoryLookup[];
   onItemTypeChange: (index: number, type: "MASTER" | "DIRECT") => void;
-  onItemChange: (index: number, field: keyof QuoteItem, value: any) => void;
+  onItemChange: (
+    index: number,
+    field: keyof QuoteItem,
+    value: QuoteItem[keyof QuoteItem],
+  ) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;
   onMoveItemUp: (index: number) => void;

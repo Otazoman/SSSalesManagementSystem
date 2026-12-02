@@ -216,8 +216,8 @@ export function useBusinessLocationForm({
 
       handleCloseForm();
       return true;
-    } catch (err: any) {
-      onError(err.message);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
       return false;
     } finally {
       setIsSubmitting(false);
@@ -282,8 +282,8 @@ export function useBusinessLocationForm({
       }
 
       if (editingId === loc.id) handleCloseForm();
-    } catch (err: any) {
-      onError(err.message);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsSubmitting(false);
     }

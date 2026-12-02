@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useOrderSaveActions } from "./useOrderSaveActions";
+import type { OrderFormPayload } from "../_types";
 
 // BUG-074: 受注の保存で、プロジェクト(見積から引き継いだもの・画面で選んだもの)を送る(以前は送っておらず保存されなかった)
 afterEach(() => vi.unstubAllGlobals());
 
-const basePayload = {
+const basePayload: OrderFormPayload = {
   orderId: "",
   orderTitle: "件名",
   partnerId: "P-1",
@@ -23,6 +24,7 @@ const basePayload = {
   attachments: [],
   selectedFiles: {},
   companyName: "",
+  companyZip: "",
   companyAddress: "",
   companyTel: "",
   companyFax: "",
@@ -32,7 +34,8 @@ const basePayload = {
   paymentTerms: "",
   projectId: "PJ-1",
   isPrepaid: false,
-  prepaidAt: null,
+  prepaidAt: "",
+  transactionType: "NORMAL",
 };
 
 function renderSaveActions(editingId: string | null) {

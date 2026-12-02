@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import type { QuoteRecord } from "../_types";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useQuoteForm } from "./useQuoteForm";
+// テストでは一部の項目だけを書くため、部分的な形で受けてから見積の型にする
+type QuoteFixture = Partial<Omit<QuoteRecord, "items">> & { items?: Partial<QuoteItem>[] };
+function asQuote(q: QuoteFixture): QuoteRecord {
+  return q as QuoteRecord;
+}
+
 // 画面は「今日」を日本時間の日付で作る(BUG-043)。テストも同じ関数で作る(UTC の日付だと日本時間の 0時〜9時に1日ずれる)
 import { todayJst } from "../../../_shared/jst-date";
 import { PartnerMaster, ProductMaster, UserOption, QuoteItem } from "../_types";
@@ -86,7 +93,7 @@ function renderEditingQuoteForm(overrides: Partial<Parameters<typeof useQuoteFor
   const props = baseProps({
     editingId: "Q-1",
     quoteId: "Q-1",
-    initialData: {
+    initialData: asQuote({
       title: "",
       customerId: "CUST-1",
       quoteDate: "2026-01-01T00:00:00.000Z",
@@ -96,7 +103,7 @@ function renderEditingQuoteForm(overrides: Partial<Parameters<typeof useQuoteFor
       salesPersonEmployeeNumber: "E001",
       items: [DEFAULT_ITEM],
       attachments: [],
-    },
+    }),
     ...overrides,
   });
   return renderHook((p: Parameters<typeof useQuoteForm>[0]) => useQuoteForm(p), {
@@ -161,7 +168,7 @@ describe("useQuoteForm", () => {
   describe("初期化(編集、editingId+initialData)", () => {
     it("initialDataの内容をフォームへ復元する", async () => {
       mockFetch();
-      const initialData = {
+      const initialData = asQuote({
         title: "見積タイトル",
         customerId: "CUST-1",
         quoteDate: "2026-01-15T00:00:00.000Z",
@@ -176,7 +183,7 @@ describe("useQuoteForm", () => {
         attachments: [
           { id: "A1", fileName: "spec.pdf", storageType: "R2", attachmentR2Path: "x" },
         ],
-      };
+      });
 
       const { result } = renderHook(() =>
         useQuoteForm(
@@ -466,7 +473,7 @@ describe("useQuoteForm 複写(editingId:null + initialData)", () => {
       editingId: null,
       quoteId: "",
       currentUserEmployeeNumber: "E999",
-      initialData: {
+      initialData: asQuote({
         id: "",
         title: "既存見積(コピー)",
         customerId: "CUST-1",
@@ -478,7 +485,7 @@ describe("useQuoteForm 複写(editingId:null + initialData)", () => {
         inputPersonEmployeeNumber: "E002",
         items: [{ ...DEFAULT_ITEM, itemId: "PROD-1", itemName: "品目A", quantity: 3, unitPrice: 900 }],
         attachments: [],
-      },
+      }),
     });
     const { result } = renderHook((p: Parameters<typeof useQuoteForm>[0]) => useQuoteForm(p), {
       initialProps: props,

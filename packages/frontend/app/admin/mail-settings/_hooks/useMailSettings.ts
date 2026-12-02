@@ -269,10 +269,13 @@ export function useMailSettings() {
           isError: false,
         },
       }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       setUploadStatuses((prev) => ({
         ...prev,
-        [fileType]: { message: `❌ エラー: ${err.message}`, isError: true },
+        [fileType]: {
+          message: `❌ エラー: ${err instanceof Error ? err.message : "アップロードに失敗しました"}`,
+          isError: true,
+        },
       }));
     } finally {
       setUploadingType(null);

@@ -86,7 +86,7 @@ export function TaxCategoryForm({
             <select
               className={`${inputClass} cursor-pointer font-bold`}
               value={taxType}
-              onChange={(e) => setTaxType(e.target.value as any)}
+              onChange={(e) => setTaxType(e.target.value as TaxCategoryRecord["taxType"])}
             >
               <option value="STANDARD">標準/指定税率 (STANDARD)</option>
               <option value="EXEMPT">非課税 (EXEMPT)</option>

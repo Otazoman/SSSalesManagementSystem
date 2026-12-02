@@ -59,7 +59,7 @@ export function useMatrixState({
 
       let fetchedPermissions = fetchedPermissionsInit;
 
-      const missingBasicItems: any[] = [];
+      const missingBasicItems: PermissionRecord[] = [];
       fetchedScreens.forEach((screen) => {
         STANDARD_ACTIONS.forEach((act) => {
           const targetId = `${screen.resource}:${act.key}`.toLowerCase();

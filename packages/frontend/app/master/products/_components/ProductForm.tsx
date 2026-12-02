@@ -103,7 +103,7 @@ export function ProductForm({
           <select
             className={`${inputClass} cursor-pointer`}
             value={formState.itemStatus}
-            onChange={(e) => formState.setItemStatus(e.target.value as any)}
+            onChange={(e) => formState.setItemStatus(e.target.value as "temporary" | "active" | "suspended")}
             disabled={
               (editingId ? !canUpdate : !canCreate) || isProductWfEnabled
             }

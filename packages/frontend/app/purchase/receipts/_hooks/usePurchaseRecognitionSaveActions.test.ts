@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { usePurchaseRecognitionSaveActions } from "./usePurchaseRecognitionSaveActions";
+import type { PurchaseRecognitionFormPayload } from "../_types";
 
 // TSK-019: usePurchaseRecognitionSaveActions のテスト(仕入の保存(新規 POST / 更新 PUT)と、承認済み仕入の変更申請の送る内容・入力チェックを確かめる)
 
@@ -9,7 +10,7 @@ const json = (body: unknown, status = 200) =>
 
 const partners = [{ id: "P-1", name: "仕入先A" }];
 
-function basePayload(overrides: Record<string, unknown> = {}) {
+function basePayload(overrides: Partial<PurchaseRecognitionFormPayload> = {}): PurchaseRecognitionFormPayload {
   return {
     recognitionId: "",
     recognitionTitle: "定期仕入",
@@ -70,7 +71,7 @@ describe("usePurchaseRecognitionSaveActions: 保存の入力チェック", () =>
     const { result } = renderHook(() => usePurchaseRecognitionSaveActions(props));
 
     await act(async () => {
-      await result.current.handleFormSubmitAction(basePayload({ items: [{ itemId: "", inputType: "MASTER" }] }));
+      await result.current.handleFormSubmitAction(basePayload({ items: [{ itemId: "", inputType: "MASTER", quantity: 1, unitPrice: 0 }] }));
     });
     expect(props.setError).toHaveBeenCalledWith("品目IDまたは品目名が未入力の明細行があります");
     expect(fetchMock).not.toHaveBeenCalled();

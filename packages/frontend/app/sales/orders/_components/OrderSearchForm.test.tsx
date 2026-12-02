@@ -1,10 +1,24 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { OrderSearchForm } from "./OrderSearchForm";
+import type { OrderSearchFilters } from "../_types";
+
+const emptyFilters: OrderSearchFilters = {
+  id: "",
+  title: "",
+  partnerId: "",
+  itemName: "",
+  startDate: "",
+  endDate: "",
+  salesPerson: "",
+  hasBackorder: "",
+  hasUnrecognizedSales: "",
+  advanceStatus: "",
+};
 
 // TSK-019: OrderSearchForm のテスト(入力と選択が絞り込みへ反映される・バックオーダー等のチェック・前受の絞り込み・条件のクリア)
 
-function renderForm(filters: Record<string, string> = {}) {
+function renderForm(filters: Partial<OrderSearchFilters> = {}) {
   const setFilters = vi.fn();
   const onClear = vi.fn();
   render(
@@ -12,7 +26,7 @@ function renderForm(filters: Record<string, string> = {}) {
       partners={[{ id: "P-1", name: "取引先1" }] as never}
       products={[{ id: "PRD-1", name: "品目A" }] as never}
       userMaster={[{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }] as never}
-      filters={filters}
+      filters={{ ...emptyFilters, ...filters }}
       setFilters={setFilters}
       onClear={onClear}
     />,

@@ -1,8 +1,9 @@
 import React from "react";
 import { SidePanel } from "../../../_shared/ui/SidePanel";
+import type { PurchaseRecognitionItem, PurchaseRecognitionRecord } from "../_types";
 
 interface PurchaseRecognitionPreviewProps {
-  previewRecognition: any;
+  previewRecognition: PurchaseRecognitionRecord | null;
   onClose: () => void;
 }
 
@@ -39,7 +40,7 @@ export function PurchaseRecognitionPreview({
           仕入構成明細
         </label>
         <div className="divide-y border border-slate-200 rounded-lg bg-slate-50/50 overflow-hidden">
-          {previewRecognition.items?.map((item: any, idx: number) => (
+          {previewRecognition.items?.map((item: PurchaseRecognitionItem, idx: number) => (
             <div
               key={idx}
               className="p-2 flex justify-between items-center bg-white"

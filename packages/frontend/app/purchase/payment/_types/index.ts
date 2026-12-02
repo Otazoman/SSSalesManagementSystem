@@ -126,3 +126,12 @@ export interface PartnerMaster {
   // BUG-063: "suspended"(取引停止)は新規の選択肢に出さない
   status?: string;
 }
+
+// 支払一覧の絞り込み条件(usePaymentActions の filters)
+export type PaymentSearchFilters = {
+  id: string;
+  title: string;
+  partnerId: string;
+  startDate: string;
+  endDate: string;
+};

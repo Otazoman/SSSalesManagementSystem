@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useQuoteSaveActions } from "./useQuoteSaveActions";
+import type { QuoteFormPayload } from "../_types";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -9,13 +10,13 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const payload = (status: string) => ({
+const payload = (status: string): QuoteFormPayload => ({
   quoteId: "QT-1-1",
   quoteTitle: "テスト見積",
   customerId: "CUST-1",
   quoteDate: "2026-10-01",
   validUntil: "",
-  status,
+  status: status as QuoteFormPayload["status"],
   totalAmount: 1100,
   taxAmount: 100,
   memo: "",
@@ -23,6 +24,15 @@ const payload = (status: string) => ({
   companyDepartment: "",
   salesPersonEmployeeNumber: "E001",
   inputPersonEmployeeNumber: "E001",
+  companyName: "",
+  companyZip: "",
+  companyAddress: "",
+  companyTel: "",
+  companyFax: "",
+  deliveryDate: "",
+  deliveryPlace: "",
+  paymentTerms: "",
+  projectId: "",
   items: [{ itemId: "PROD-1", itemName: "品目A", inputType: "MASTER", quantity: 1, unitPrice: 1000 }],
   attachments: [],
   selectedFiles: {},
@@ -95,7 +105,7 @@ describe("useQuoteSaveActions: 明細IDを送る(受注明細とのつながり�
     const fetchSpy = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => jsonResponse({ success: true }));
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderSaveActions("QT-1-1");
-    const p = {
+    const p: QuoteFormPayload = {
       ...payload("DRAFT"),
       items: [
         { id: "QT-1-1-L1", itemId: "PROD-1", itemName: "品目A", inputType: "MASTER", quantity: 2, unitPrice: 1000 },
@@ -114,7 +124,7 @@ describe("useQuoteSaveActions: 明細IDを送る(受注明細とのつながり�
     const fetchSpy = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => jsonResponse({ success: true }));
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderSaveActions("QT-1-1");
-    const p = {
+    const p: QuoteFormPayload = {
       ...payload("APPROVED"),
       items: [{ id: "QT-1-1-L1", itemId: "PROD-1", itemName: "品目A", inputType: "MASTER", quantity: 2, unitPrice: 1000 }],
     };

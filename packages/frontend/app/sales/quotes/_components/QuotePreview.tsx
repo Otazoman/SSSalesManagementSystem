@@ -1,8 +1,9 @@
 import React from "react";
 import { SidePanel } from "../../../_shared/ui/SidePanel";
+import { QuoteItem, QuoteRecord } from "../_types";
 
 interface QuotePreviewProps {
-  previewQuote: any;
+  previewQuote: QuoteRecord | null;
   onClose: () => void;
 }
 
@@ -36,7 +37,7 @@ export function QuotePreview({ previewQuote, onClose }: QuotePreviewProps) {
           見積構成明細
         </label>
         <div className="divide-y border border-slate-200 rounded-lg bg-slate-50/50 overflow-hidden">
-          {previewQuote.items?.map((item: any, idx: number) => (
+          {previewQuote.items?.map((item: QuoteItem, idx: number) => (
             <div
               key={idx}
               className="p-2 flex justify-between items-center bg-white"
