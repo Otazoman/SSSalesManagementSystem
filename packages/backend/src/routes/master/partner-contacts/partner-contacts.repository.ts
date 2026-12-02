@@ -1,7 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, count, sql, getTableColumns } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { partnerContactReceivesDocument } from "../../../platform/repository/contact-document-conditions";
 import {
@@ -9,7 +8,6 @@ import {
   normalizeDocumentTypes,
   type PartnerContactDocumentType,
 } from "../../../constants/contact-document-types";
-import { Env } from "../../../types/env";
 import {
   CreateContactInput,
   UpdateContactInput,
@@ -20,6 +18,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PARTNER_CONTACTS_SORT_COLUMNS = {
@@ -63,7 +62,7 @@ export class PartnerContactsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

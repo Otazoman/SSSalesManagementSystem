@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { JournalBatchesRepository } from "./journal-batches.repository";
 import { correctJournalBatch } from "../../../platform/journal/correct-journal-batch";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
@@ -7,8 +6,8 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SearchJournalBatchQuery, CorrectJournalBatchPayload } from "./journal-batches.schema";
 import { SortQuery } from "../../../platform/http/sort";
-import { Env } from "../../../types/env";
 import { pairJournalLines } from "../../../platform/journal/pair-journal-lines";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "accounting_journal_edit";
 
@@ -28,7 +27,7 @@ export class JournalBatchesService {
   }
 
   async searchBatchesPage(
-    c: Context,
+    c: AppContext,
     query: SearchJournalBatchQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -80,7 +79,7 @@ export class JournalBatchesService {
   }
 
   // K-6-1/K-6-2: 反対仕訳+訂正仕訳をセットで起票する
-  async correctBatch(c: Context<{ Bindings: Env }>, id: string, body: CorrectJournalBatchPayload) {
+  async correctBatch(c: AppContext, id: string, body: CorrectJournalBatchPayload) {
     const target = await this.repo.findBatchById(id);
     if (!target) {
       throw new NotFoundError("対象の仕訳バッチが見つかりません");

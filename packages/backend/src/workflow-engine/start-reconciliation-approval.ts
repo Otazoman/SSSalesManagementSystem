@@ -1,8 +1,8 @@
-import { Context } from "hono";
 import { WorkflowEngine } from "./engine";
 import { notifyApprovalRequestSubmitted } from "./notifier";
 import { getSession } from "../platform/auth/get-session";
 import { BadRequestError } from "../platform/http/http-error";
+import type { AppContext } from "../platform/http/app-context";
 
 /**
  * REQ-018: 入金・支払の消込の承認申請(請求への入金・単体入金・支払の消込で共通)。
@@ -24,7 +24,7 @@ export const RECONCILIATION_TARGET_TYPES = {
 export { RECONCILIATION_COUNTED_STATUSES } from "./reconciliation-statuses";
 
 export async function startReconciliationApproval(
-  c: Context,
+  c: AppContext,
   // REQ-030 手順2: requestType は記録の申請が REGISTER(既定)、承認済みの消込の取消の申請が DELETE
   params: { targetType: string; targetId: string; amount: number; comment: string; requestType?: "REGISTER" | "DELETE" },
   // TSK-017: 呼び出し元が、申請の対象(入金・支払・一時保管の動きなど)の書き込みを記録した recordWritesForBatch。

@@ -1,7 +1,5 @@
 import { assertSalesOrderAdvanceSettled, purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
 import { and, eq } from "drizzle-orm";
-import { Env } from "../../../types/env";
 import * as schema from "../../../db/schema";
 import { createDb, type AppDb } from "../../../platform/db/create-db";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
@@ -24,6 +22,7 @@ import type { DirectShipmentCompletionInput } from "./purchase-order.schema";
 import { confirmDirectShipmentOfReceipt } from "./purchase-order-direct-shipment-confirm";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -33,7 +32,7 @@ const RESOURCE_KEY = "inventory_stock";
 // 承認は「入出庫の承認」(inventory_stock、対象は入庫)を1回だけ通す。出庫は入庫に合わせて確定・差戻し・取下げする
 export class PurchaseOrderDirectShipmentService {
   async completeDirectShipment(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     orderId: string,
     input: DirectShipmentCompletionInput,
   ) {

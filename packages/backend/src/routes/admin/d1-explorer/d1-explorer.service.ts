@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { Env } from "../../../types/env";
 import {
   D1_DATABASE_REGISTRY,
@@ -20,6 +19,7 @@ import {
 } from "./d1-explorer.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_d1_explorer";
 
@@ -81,7 +81,7 @@ export class D1ExplorerService {
     }));
   }
 
-  private getDb(c: Context<{ Bindings: Env }>, key: string): D1Database {
+  private getDb(c: AppContext, key: string): D1Database {
     const db = resolveD1(c.env, key);
     if (!db) throw new BadRequestError(`対象DBが利用できません: ${key}`);
     return db;
@@ -112,11 +112,11 @@ export class D1ExplorerService {
     return D1_DATABASE_REGISTRY.find((d) => d.key === key)?.writable === true;
   }
 
-  async listTables(c: Context<{ Bindings: Env }>, query: ListD1TablesQuery) {
+  async listTables(c: AppContext, query: ListD1TablesQuery) {
     return this.listTableNames(this.getDb(c, query.db));
   }
 
-  async getTableSchema(c: Context<{ Bindings: Env }>, query: D1TableQuery) {
+  async getTableSchema(c: AppContext, query: D1TableQuery) {
     const db = this.getDb(c, query.db);
     await this.findTable(db, query.table);
     return this.readColumns(db, query.table);
@@ -135,7 +135,7 @@ export class D1ExplorerService {
     }));
   }
 
-  async listRows(c: Context<{ Bindings: Env }>, query: ListD1RowsQuery) {
+  async listRows(c: AppContext, query: ListD1RowsQuery) {
     const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
     const pageSize = Math.min(
       MAX_PAGE_SIZE,
@@ -190,7 +190,7 @@ export class D1ExplorerService {
   }
 
   // 件数取得(全行スキャンのため、画面上の明示操作でのみ呼ぶ)
-  async countRows(c: Context<{ Bindings: Env }>, query: D1TableQuery) {
+  async countRows(c: AppContext, query: D1TableQuery) {
     const db = this.getDb(c, query.db);
     await this.findTable(db, query.table);
     const row = await db
@@ -200,7 +200,7 @@ export class D1ExplorerService {
   }
 
   // 更新・削除の共通前処理: 書込可否・主キー指定の検証と、対象1行の取得(変更前の値)
-  private async prepareRowWrite(c: Context<{ Bindings: Env }>, dbKey: string, table: string, key: RowKey) {
+  private async prepareRowWrite(c: AppContext, dbKey: string, table: string, key: RowKey) {
     if (!this.isDbWritable(dbKey)) {
       throw new BadRequestError("このデータベースは閲覧専用です(変更できません)");
     }
@@ -234,7 +234,7 @@ export class D1ExplorerService {
   }
 
   // 編集画面用: 対象1行を取得(機密列のみ伏せ字、長文の切り詰めはしない)
-  async getRow(c: Context<{ Bindings: Env }>, query: D1RowQuery) {
+  async getRow(c: AppContext, query: D1RowQuery) {
     let key: RowKey;
     try {
       key = JSON.parse(query.key);
@@ -245,7 +245,7 @@ export class D1ExplorerService {
     return { row: this.sanitizeRow(before, false), columns };
   }
 
-  async updateRow(c: Context<{ Bindings: Env }>, payload: UpdateD1RowPayload) {
+  async updateRow(c: AppContext, payload: UpdateD1RowPayload) {
     const { db, columns, primaryKeys, where, binds, before } = await this.prepareRowWrite(
       c,
       payload.db,
@@ -280,7 +280,7 @@ export class D1ExplorerService {
     return { success: true, changes: result.meta.changes ?? 0 };
   }
 
-  async deleteRow(c: Context<{ Bindings: Env }>, payload: DeleteD1RowPayload) {
+  async deleteRow(c: AppContext, payload: DeleteD1RowPayload) {
     if (payload.confirmTable !== payload.table) {
       throw new BadRequestError("確認用のテーブル名が一致しません");
     }
@@ -302,7 +302,7 @@ export class D1ExplorerService {
   }
 
   private auditWrite(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     action: string,
     target: { db: string; table: string; key: RowKey },
     before: Record<string, unknown>,

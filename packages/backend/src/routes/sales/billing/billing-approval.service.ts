@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { isBillingWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -8,6 +7,7 @@ import { getSession } from "../../../platform/auth/get-session";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 /**
  * REQ-017: 請求の承認(売上の承認と同じ形)。会社設定 is_billing_approval_enabled が ON の時は、請求を作成 → 承認申請 → 承認済みになって
@@ -18,7 +18,7 @@ export const BILLING_TARGET_TYPE = "sales_billing";
 
 // 承認が ON の時、承認済み(または発行済み)でない請求の操作を断る
 export async function assertBillingApprovedIfRequired(
-  c: Context,
+  c: AppContext,
   header: { status: string },
   action: string,
 ): Promise<void> {
@@ -36,7 +36,7 @@ export function assertBillingNotPendingApproval(header: { status: string }, acti
 }
 
 export async function submitBillingForApproval(
-  c: Context,
+  c: AppContext,
   repo: BillingRepository,
   id: string,
   applicantDepartmentSurrogateId?: string | null,

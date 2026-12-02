@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { SalesOrderRepository } from "./sales-order.repository";
@@ -12,6 +11,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity, roundQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item7: quote-csv.service.tsと同じ方針。sourceQuoteId/sourceQuoteItemId列を追加した以外は同型
 export class SalesOrderCsvService {
@@ -21,7 +21,7 @@ export class SalesOrderCsvService {
     this.repo = repo;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv(c: AppContext) {
     const rawData = await this.repo.findExportOrdersWithDetails();
 
     c.executionCtx.waitUntil(
@@ -103,7 +103,7 @@ export class SalesOrderCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
+  async bulkImportCsv(c: AppContext, file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
     if (await isSalesOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {

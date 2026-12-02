@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { and, desc, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Env } from "../../../types/env";
@@ -10,6 +9,7 @@ import { plainTextToHtml, sanitizeHtml } from "../../../platform/html/sanitize-h
 import * as schema from "../../../db/schema";
 import * as uiSchema from "../../../db/ui-schema";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_announcements";
 // 移行元(従来の保存先: KV)。D1へ移した後は読み取りのみ(初回に1度だけD1へ取り込む)
@@ -109,11 +109,11 @@ export class AnnouncementsService {
     return { html: sanitizeHtml(body) };
   }
 
-  private async operator(c: Context<{ Bindings: Env }>) {
+  private async operator(c: AppContext) {
     return resolveOperatorEmployeeNumber(c, drizzle(c.env.DB, { schema }));
   }
 
-  async create(c: Context<{ Bindings: Env }>, payload: AnnouncementPayload) {
+  async create(c: AppContext, payload: AnnouncementPayload) {
     await this.migrateLegacyIfNeeded(c.env);
     const db = this.db(c.env);
     const count = (await db.select({ id: uiSchema.announcements.id }).from(uiSchema.announcements)).length;
@@ -141,7 +141,7 @@ export class AnnouncementsService {
     return created;
   }
 
-  async update(c: Context<{ Bindings: Env }>, id: string, payload: AnnouncementPayload) {
+  async update(c: AppContext, id: string, payload: AnnouncementPayload) {
     const db = this.db(c.env);
     const [before] = await db.select().from(uiSchema.announcements).where(eq(uiSchema.announcements.id, id));
     if (!before) throw new NotFoundError("お知らせが見つかりません");
@@ -161,7 +161,7 @@ export class AnnouncementsService {
     return updated;
   }
 
-  async remove(c: Context<{ Bindings: Env }>, id: string) {
+  async remove(c: AppContext, id: string) {
     const db = this.db(c.env);
     const [target] = await db.select().from(uiSchema.announcements).where(eq(uiSchema.announcements.id, id));
     if (!target) throw new NotFoundError("お知らせが見つかりません");

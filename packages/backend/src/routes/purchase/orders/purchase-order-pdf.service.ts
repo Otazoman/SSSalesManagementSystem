@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { RESOURCE_KEY } from "./purchase-order-constants";
 import { type ReportPdfSource } from "report-renderer";
@@ -11,6 +10,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // sales-order-pdf.service.ts/quote-pdf.service.tsと同じ方針(標準レイアウト・カスタムExcel
 // テンプレート両対応)。templateType: "ORDER"はreport-renderer/pdf-generator.tsのコメント通りItem9の
@@ -25,7 +25,7 @@ export class PurchaseOrderPdfService {
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無ければ null(発行できない状態ならエラー)。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context, id: string, withLayout = true) {
+  async buildPdfSource(c: AppContext, id: string, withLayout = true) {
     const rows = await this.repo.findOrderWithPartner(id);
     if (rows.length === 0) return null;
 
@@ -119,7 +119,7 @@ export class PurchaseOrderPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context,
+    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: Omit<NonNullable<Awaited<ReturnType<PurchaseOrderPdfService["buildPdfSource"]>>>, "source">,

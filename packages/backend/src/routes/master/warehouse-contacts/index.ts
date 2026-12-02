@@ -15,13 +15,14 @@ import {
   updateWarehouseContactSchema,
 } from "./warehouse-contacts.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const warehouseContactsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(master_warehouses)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("master_warehouses");
 
-function getService(c: any) {
+function getService(c: AppContext) {
   return new WarehouseContactsService(c);
 }
 

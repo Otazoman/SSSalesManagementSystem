@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PurchaseRequisitionRepository } from "./purchase-requisition.repository";
 import { PurchaseRequisitionPayload } from "./purchase-requisition.schema";
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
@@ -29,6 +28,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { resolveDirectShipment } from "../../../platform/purchase/direct-shipment";
 import { assertPurchaseRequisitionDeletable } from "../../../platform/documents/deletion-guards";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Phase3フォローアップ: 見積との項目整合。quote-pdf.service.ts/resolve-quote-placeholders.tsと
 // 同じcomputeQuoteAmountBreakdown()を使い、明細のtaxCategoryCode別に消費税を算出する
@@ -61,7 +61,7 @@ export class PurchaseRequisitionCrudService {
   }
 
   async searchRequisitions(
-    c: Context,
+    c: AppContext,
     query: SearchPurchaseRequisitionsQuery,
     sort?: SortQuery,
   ) {
@@ -78,7 +78,7 @@ export class PurchaseRequisitionCrudService {
   }
 
   async searchRequisitionsPage(
-    c: Context,
+    c: AppContext,
     query: SearchPurchaseRequisitionsQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -112,7 +112,7 @@ export class PurchaseRequisitionCrudService {
     }));
   }
 
-  async getRequisitionDetail(c: Context, id: string) {
+  async getRequisitionDetail(c: AppContext, id: string) {
     const header = await this.repo.findRequisitionById(id);
     if (!header) return null;
 
@@ -132,7 +132,7 @@ export class PurchaseRequisitionCrudService {
     return { ...header, items, attachments };
   }
 
-  async createRequisition(c: Context, formData: FormData, body: PurchaseRequisitionPayload) {
+  async createRequisition(c: AppContext, formData: FormData, body: PurchaseRequisitionPayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId);
     const opId = await this.repo.getFallbackOperatorId(c);
     let requisitionId = body.id;
@@ -241,7 +241,7 @@ export class PurchaseRequisitionCrudService {
   }
 
   async updateRequisition(
-    c: Context,
+    c: AppContext,
     id: string,
     formData: FormData,
     body: PurchaseRequisitionPayload,
@@ -349,7 +349,7 @@ export class PurchaseRequisitionCrudService {
   }
 
   // 購買申請の削除(直接削除。下書き(DRAFT)のみ許可。それ以外はrequestRequisitionDeletion経由の削除申請が必要)
-  async deleteRequisition(c: Context, id: string) {
+  async deleteRequisition(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findRequisitionById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の購買申請を削除するには削除申請が必要です");
@@ -360,7 +360,7 @@ export class PurchaseRequisitionCrudService {
   // 購買申請の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteRequisition(直接削除)・requestRequisitionDeletion(承認不要時)・
   // purchase-requisitions.adapter.ts(DELETE承認確定時)から呼ばれる
-  async performRequisitionDeletion(c: Context, id: string, knownSnapshot?: any) {
+  async performRequisitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
     await assertPurchaseRequisitionDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findRequisitionById(id));
@@ -398,7 +398,7 @@ export class PurchaseRequisitionCrudService {
 
   // 購買申請の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)
   async submitForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
@@ -483,7 +483,7 @@ export class PurchaseRequisitionCrudService {
   }
 
   // 購買申請の削除申請(DRAFTかつ未申請なら承認不要で直接削除、APPROVEDなら削除承認申請)
-  async requestRequisitionDeletion(c: Context, id: string) {
+  async requestRequisitionDeletion(c: AppContext, id: string) {
     const requisition = await this.repo.findRequisitionById(id);
     if (!requisition) throw new NotFoundError("対象の購買申請が見つかりません");
 

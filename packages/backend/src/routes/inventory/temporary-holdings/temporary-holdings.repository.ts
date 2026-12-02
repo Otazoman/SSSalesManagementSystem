@@ -1,11 +1,10 @@
 import { drizzle } from "drizzle-orm/d1";
 import { and, asc, desc, eq, like, or, sql } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { SearchTemporaryHoldingsQuery } from "./temporary-holdings.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // REQ-011(2): 一時保管の台帳(temporary_holdings)と動き(temporary_holding_movements)の永続化
 export class TemporaryHoldingsRepository {
@@ -21,7 +20,7 @@ export class TemporaryHoldingsRepository {
     return repo;
   }
 
-  getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

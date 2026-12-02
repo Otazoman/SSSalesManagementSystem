@@ -6,12 +6,13 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import type { Env } from "../../types/env";
 import { salesOrdersAdapter } from "./sales-orders.adapter";
+import type { AppContext } from "../../platform/http/app-context";
 
 // BUG-048: 承認済みの受注の変更申請の承認時に、ヘッダー・明細・引当の記録・履歴を1回の batch で反映する
 const db = drizzle(env.DB, { schema });
 const now = new Date();
 
-async function withHonoContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withHonoContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = new Hono<{ Bindings: Env }>();
   let result!: T;
   let error: unknown = null;

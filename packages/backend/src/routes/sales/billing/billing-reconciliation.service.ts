@@ -1,5 +1,4 @@
 import { assertAdvanceBillingNotConsumed, syncAdvanceFromBilling } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { PaymentReceiptPayload } from "./billing.schema";
@@ -15,6 +14,7 @@ import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item8 Phase4: 手動消込(入金記録)を担当する。銀行データCSV自動取込・全銀形式対応は別フェーズのため
 // 対象外(画面からの手入力のみ)
@@ -27,7 +27,7 @@ export class BillingReconciliationService {
 
   // cashReceiptId: 単体入金の紐づけから呼ぶ場合のみ指定する(V-4: 仕訳で単体入金由来の入金消込を判別するため)
   async recordPaymentReceipt(
-    c: Context,
+    c: AppContext,
     billingHeaderId: string,
     body: PaymentReceiptPayload,
     cashReceiptId?: string,
@@ -212,7 +212,7 @@ export class BillingReconciliationService {
 
   // REQ-018: 承認が ON の時の記録。入金を「申請中」で書き込み、承認の申請を作る。請求の消込額・消込状態は承認されるまで変えない
   private async recordPendingPaymentReceipt(
-    c: Context,
+    c: AppContext,
     header: NonNullable<Awaited<ReturnType<BillingRepository["findHeaderById"]>>>,
     body: PaymentReceiptPayload,
     amount: number,
@@ -271,7 +271,7 @@ export class BillingReconciliationService {
    * viaCashReceipt: 単体入金の紐づけの解除から呼ぶ時だけ true(単体入金から作った入金は、請求の画面からは取り消せない)
    */
   async cancelPaymentReceipt(
-    c: Context,
+    c: AppContext,
     billingHeaderId: string,
     receiptId: string,
     options: { viaCashReceipt?: boolean } = {},

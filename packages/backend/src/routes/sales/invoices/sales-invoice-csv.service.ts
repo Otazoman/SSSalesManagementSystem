@@ -1,5 +1,4 @@
 import { assertSalesOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { assertSalesOrderPartnerMatches, prefetchSalesOrderPartnerLookups } from "./sales-invoice-source-partner";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
@@ -11,6 +10,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item8: quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class SalesInvoiceCsvService {
@@ -20,7 +20,7 @@ export class SalesInvoiceCsvService {
     this.repo = repo;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv(c: AppContext) {
     const rawData = await this.repo.findExportInvoicesWithDetails();
 
     c.executionCtx.waitUntil(
@@ -95,7 +95,7 @@ export class SalesInvoiceCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
+  async bulkImportCsv(c: AppContext, file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
     if (await isSalesInvoiceWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {

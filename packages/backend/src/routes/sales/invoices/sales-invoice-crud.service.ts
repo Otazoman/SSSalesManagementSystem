@@ -1,5 +1,4 @@
 import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoicePayload } from "./sales-invoice.schema";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
@@ -32,6 +31,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { assertSalesInvoiceDeletable } from "../../../platform/documents/deletion-guards";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const NON_SALE_DOCUMENT_TYPES = ["RETURN", "DISCOUNT", "CORRECTION"];
 const DEFAULT_TAX_RATE = 0.1;
@@ -45,7 +45,7 @@ export class SalesInvoiceCrudService {
     this.repo = repo;
   }
 
-  async searchInvoices(c: Context, query: SearchSalesInvoicesQuery, sort?: SortQuery) {
+  async searchInvoices(c: AppContext, query: SearchSalesInvoicesQuery, sort?: SortQuery) {
     const result = await this.repo.findInvoices(query, sort);
 
     c.executionCtx.waitUntil(
@@ -60,7 +60,7 @@ export class SalesInvoiceCrudService {
   }
 
   async searchInvoicesPage(
-    c: Context,
+    c: AppContext,
     query: SearchSalesInvoicesQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -98,7 +98,7 @@ export class SalesInvoiceCrudService {
   // Item8: フロントの「受注から選択」ピッカー用。受注の各明細について、会社設定
   // (is_sales_invoice_requires_shipment)に応じた基準数量(受注数量/出荷済数量)と
   // 既売上済数量(APPROVED、RETURN分は減算)から残数量を計算して返す
-  async getOrderInvoiceProgress(c: Context, salesOrderId: string) {
+  async getOrderInvoiceProgress(c: AppContext, salesOrderId: string) {
     const order = await this.repo.findSalesOrderById(salesOrderId);
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
 
@@ -145,7 +145,7 @@ export class SalesInvoiceCrudService {
     });
   }
 
-  async getInvoiceDetail(c: Context, id: string) {
+  async getInvoiceDetail(c: AppContext, id: string) {
     const header = await this.repo.findInvoiceById(id);
     if (!header) return null;
 
@@ -180,7 +180,7 @@ export class SalesInvoiceCrudService {
   // (is_sales_invoice_requires_shipment)により、受注数量基準/出荷済数量基準を切り替える。
   // SALE以外(返品/値引/赤伝)は数量消込の対象外とする
   private async validateRemainingQuantities(
-    c: Context,
+    c: AppContext,
     documentType: string,
     items: SalesInvoiceItemInput[],
   ) {
@@ -231,7 +231,7 @@ export class SalesInvoiceCrudService {
     }
   }
 
-  async createInvoice(c: Context, formData: FormData, body: SalesInvoicePayload) {
+  async createInvoice(c: AppContext, formData: FormData, body: SalesInvoicePayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId || (body as any).customerId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
@@ -346,7 +346,7 @@ export class SalesInvoiceCrudService {
     return { success: true, message: "売上情報を新規保存しました", id: invoiceId };
   }
 
-  async updateInvoice(c: Context, id: string, formData: FormData, body: SalesInvoicePayload) {
+  async updateInvoice(c: AppContext, id: string, formData: FormData, body: SalesInvoicePayload) {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const oldSnapshot = await this.repo.findInvoiceById(id);
@@ -484,7 +484,7 @@ export class SalesInvoiceCrudService {
     return { success: true, message: "売上情報を更新しました" };
   }
 
-  async deleteInvoice(c: Context, id: string) {
+  async deleteInvoice(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findInvoiceById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の売上を削除するには削除申請が必要です");
@@ -492,7 +492,7 @@ export class SalesInvoiceCrudService {
     return this.performInvoiceDeletion(c, id, oldSnapshot);
   }
 
-  async performInvoiceDeletion(c: Context, id: string, knownSnapshot?: any) {
+  async performInvoiceDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
     await assertSalesInvoiceDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findInvoiceById(id));
@@ -587,7 +587,7 @@ export class SalesInvoiceCrudService {
   }
 
   async submitForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
@@ -663,7 +663,7 @@ export class SalesInvoiceCrudService {
     return { success: true, message: "売上の承認を申請しました" };
   }
 
-  async requestInvoiceDeletion(c: Context, id: string) {
+  async requestInvoiceDeletion(c: AppContext, id: string) {
     const invoice = await this.repo.findInvoiceById(id);
     if (!invoice) throw new NotFoundError("対象の売上が見つかりません");
 

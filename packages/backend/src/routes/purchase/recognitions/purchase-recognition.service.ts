@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import {
   SearchPurchaseRecognitionsQuery,
@@ -10,6 +9,7 @@ import { PurchaseRecognitionCsvService } from "./purchase-recognition-csv.servic
 import { PurchaseRecognitionPdfService } from "./purchase-recognition-pdf.service";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item10: sales-invoice.service.tsと同じファサード構成。mail/OTPダウンロード機能は
 // 承認済み実装計画により対象外のため、その2機能に相当するサブサービスは持たない
@@ -27,12 +27,12 @@ export class PurchaseRecognitionService {
   }
 
   // --- 検索/CRUD ---
-  searchRecognitions(c: Context, query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
+  searchRecognitions(c: AppContext, query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
     return this.crud.searchRecognitions(c, query, sort);
   }
 
   searchRecognitionsPage(
-    c: Context,
+    c: AppContext,
     query: SearchPurchaseRecognitionsQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -40,44 +40,44 @@ export class PurchaseRecognitionService {
     return this.crud.searchRecognitionsPage(c, query, params, sort);
   }
 
-  getRecognitionDetail(c: Context, id: string) {
+  getRecognitionDetail(c: AppContext, id: string) {
     return this.crud.getRecognitionDetail(c, id);
   }
 
-  getOrderRecognitionProgress(c: Context, orderId: string) {
+  getOrderRecognitionProgress(c: AppContext, orderId: string) {
     return this.crud.getOrderRecognitionProgress(c, orderId);
   }
 
-  createRecognition(c: Context, formData: FormData, body: PurchaseRecognitionPayload) {
+  createRecognition(c: AppContext, formData: FormData, body: PurchaseRecognitionPayload) {
     return this.crud.createRecognition(c, formData, body);
   }
 
-  updateRecognition(c: Context, id: string, formData: FormData, body: PurchaseRecognitionPayload) {
+  updateRecognition(c: AppContext, id: string, formData: FormData, body: PurchaseRecognitionPayload) {
     return this.crud.updateRecognition(c, id, formData, body);
   }
 
-  deleteRecognition(c: Context, id: string) {
+  deleteRecognition(c: AppContext, id: string) {
     return this.crud.deleteRecognition(c, id);
   }
 
-  performRecognitionDeletion(c: Context, id: string, knownSnapshot?: any) {
+  performRecognitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     return this.crud.performRecognitionDeletion(c, id, knownSnapshot);
   }
 
-  submitForApproval(c: Context, id: string, applicantDepartmentSurrogateId?: string | null) {
+  submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
     return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
   }
 
-  requestRecognitionDeletion(c: Context, id: string) {
+  requestRecognitionDeletion(c: AppContext, id: string) {
     return this.crud.requestRecognitionDeletion(c, id);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: Context) {
+  exportCsv(c: AppContext) {
     return this.csv.exportCsv(c);
   }
 
-  bulkImportCsv(c: Context, file: File) {
+  bulkImportCsv(c: AppContext, file: File) {
     return this.csv.bulkImportCsv(c, file);
   }
 

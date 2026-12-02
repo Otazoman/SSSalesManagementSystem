@@ -1,12 +1,12 @@
-import type { Context } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { inArray } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { enqueueNotification } from "../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../platform/kv/company-settings-cache";
+import type { AppContext } from "../platform/http/app-context";
 
 interface WorkflowMailOptions {
-  c: Context;
+  c: AppContext;
   category: "workflow_request" | "workflow_result";
   documentId: string;
   to: string;
@@ -65,7 +65,7 @@ export async function sendWorkflowMail(options: WorkflowMailOptions) {
  * このメール送信部分だけをここへ切り出して共有する)。
  */
 export async function notifyApprovalRequestSubmitted(options: {
-  c: Context;
+  c: AppContext;
   requestId: string;
   approverEmails: string[];
   comment?: string | null;
@@ -108,7 +108,7 @@ export async function notifyApprovalRequestSubmitted(options: {
  * (従来のenqueueSlackForEmailRecipients()のフォールバック方針を踏襲)。
  */
 async function splitBySlackPreference(
-  c: Context,
+  c: AppContext,
   to: string,
 ): Promise<{ mailTo: string; slackUserIds: string[] }> {
   const entries = to

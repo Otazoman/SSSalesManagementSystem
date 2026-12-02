@@ -9,6 +9,7 @@ import { postSalesInvoiceJournal } from "../../admin/journal-sources/document-po
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoiceService } from "./sales-invoice.service";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
 
 vi.mock("../../../workflow-engine/notifier", () => ({
   sendWorkflowMail: vi.fn(async () => {}),
@@ -29,7 +30,7 @@ function buildTestApp() {
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -48,7 +49,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): SalesInvoiceService {
+function getService(c: AppContext): SalesInvoiceService {
   return c.get("service" as never) as SalesInvoiceService;
 }
 

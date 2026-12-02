@@ -4,6 +4,7 @@ import { JournalPostingEventsService } from "./journal-posting-events.service";
 import { respondError } from "../../../platform/http/error-handler";
 import { describeListRoute, describeApiRoute } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const journalPostingEventsRouter = new Hono<{ Bindings: Env }>();
 
@@ -12,7 +13,7 @@ const permission = screenPermissions("accounting_journal");
 
 journalPostingEventsRouter.onError((err, c) => respondError(c, err));
 
-function getService(c: any): JournalPostingEventsService {
+function getService(c: AppContext): JournalPostingEventsService {
   return new JournalPostingEventsService(c.env.DB);
 }
 

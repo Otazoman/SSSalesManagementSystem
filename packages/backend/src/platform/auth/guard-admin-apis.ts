@@ -1,9 +1,9 @@
-import type { Context, Next } from "hono";
+import type { Next } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { and, eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
-import type { Env } from "../../types/env";
 import { getSession } from "./get-session";
+import type { AppContext } from "../http/app-context";
 
 // BUG-020: 管理者だけが使えるAPIを、サーバー側で確かめる。
 // 業務の操作(見積の削除など)の権限は画面で制御する方針(BUG-017)のため対象にせず、
@@ -67,7 +67,7 @@ export async function isActiveAdmin(db: D1Database, userId: string): Promise<boo
   return rows.length > 0;
 }
 
-export async function adminGuard(c: Context<{ Bindings: Env }>, next: Next) {
+export async function adminGuard(c: AppContext, next: Next) {
   // Honoのc.req.pathは末尾の"/"を含みうるため、判定用に取り除く
   const path = c.req.path.length > 1 ? c.req.path.replace(/\/+$/, "") : c.req.path;
   if (!isAdminOnlyApi(c.req.method, path)) return next();

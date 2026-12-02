@@ -1,11 +1,10 @@
-import { Context } from "hono";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "sales_quotes";
 
@@ -15,7 +14,7 @@ const RESOURCE_KEY = "sales_quotes";
  */
 export const QUOTE_LOST_STATUS = "LOST";
 
-async function loadQuote(c: Context<{ Bindings: Env }>, id: string) {
+async function loadQuote(c: AppContext, id: string) {
   const db = createDb(c.env.DB);
   const [quote] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
   if (!quote) throw new NotFoundError("対象の見積が見つかりません");
@@ -23,7 +22,7 @@ async function loadQuote(c: Context<{ Bindings: Env }>, id: string) {
 }
 
 export async function markQuoteLost(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   id: string,
   input: { lostDate: string; lostReason?: string | null },
 ) {
@@ -53,7 +52,7 @@ export async function markQuoteLost(
   return { success: true, message: "見積を失注にしました" };
 }
 
-export async function cancelQuoteLost(c: Context<{ Bindings: Env }>, id: string) {
+export async function cancelQuoteLost(c: AppContext, id: string) {
   const { db, quote } = await loadQuote(c, id);
   if (quote.status !== QUOTE_LOST_STATUS) {
     throw new BadRequestError("失注の見積ではありません");

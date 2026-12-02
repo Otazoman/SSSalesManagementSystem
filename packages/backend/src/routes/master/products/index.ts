@@ -17,6 +17,7 @@ import {
   describeCsvDownloadRoute,
 } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const productsRouter = new Hono<{ Bindings: Env }>();
 
@@ -24,7 +25,7 @@ const productsRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_products");
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new ProductsService(c.env.DB);
 }
 

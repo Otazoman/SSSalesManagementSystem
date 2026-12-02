@@ -12,6 +12,7 @@ import { respondError, respondValidationError } from "../../../platform/http/err
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { describeApiRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const cashReceiptsRouter = new Hono<{ Bindings: Env }>();
 
@@ -20,7 +21,7 @@ const permission = screenPermissions("sales_billing");
 
 cashReceiptsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any) => new CashReceiptsService(new CashReceiptsRepository(c.env.DB));
+const getService = (c: AppContext) => new CashReceiptsService(new CashReceiptsRepository(c.env.DB));
 
 // ==========================================
 // 追加要望L-1-a: 単体入金(請求を介さない入金。後から請求へ紐づけて消込)

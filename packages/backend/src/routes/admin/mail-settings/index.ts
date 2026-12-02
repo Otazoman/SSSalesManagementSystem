@@ -12,11 +12,12 @@ import {
   r2ExplorerQuerySchema,
   uploadFileSchema,
 } from "./mail-settings.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export const mailSettingsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new MailSettingsService(c.env);
 }
 

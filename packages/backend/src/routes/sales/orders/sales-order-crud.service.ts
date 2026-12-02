@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { assertAdvanceDocumentUnchanged, findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { assertQuoteNotLost } from "../quotes/quote-lost.service";
@@ -44,6 +43,7 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item7: quote-crud.service.tsと同じ分割方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // 受注固有の差分は「見積からの明細組み立て」(createOrder)と「与信確認」(下書き保存・確定の両方)の2点
@@ -85,7 +85,7 @@ export class SalesOrderCrudService {
   // Item7残課題2-5: 与信警告と同じ非ブロッキングの事前チェック。実際の引当は行わず、
   // 「まず全体(全倉庫合算)で足りるか」→「倉庫内訳を指定している場合はその倉庫単体でも足りるか」を
   // 保存(新規作成/更新)・承認申請提出のいずれの時点でも、承認フラグのON/OFFに関わらず表示する
-  private async buildStockPreviewWarning(c: Context, items: any[]): Promise<string | undefined> {
+  private async buildStockPreviewWarning(c: AppContext, items: any[]): Promise<string | undefined> {
     const warehouseReservationRepo = new WarehouseStockReservationRepository(c.env.DB);
     const shortages = await previewStockShortage(warehouseReservationRepo, items);
     if (shortages.length === 0) return undefined;
@@ -106,7 +106,7 @@ export class SalesOrderCrudService {
     this.repo = repo;
   }
 
-  async searchOrders(c: Context, query: SearchOrdersQuery, sort?: SortQuery) {
+  async searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
     const result = await this.repo.findOrders(query, sort);
 
     c.executionCtx.waitUntil(
@@ -121,7 +121,7 @@ export class SalesOrderCrudService {
   }
 
   // Item9 Phase6: 欠品自動提案①(受注紐付け方式)。承認済み受注を横断した欠品明細のフラット一覧
-  async getBackorderedItems(c: Context) {
+  async getBackorderedItems(c: AppContext) {
     const result = await this.repo.findBackorderedItemsAcrossOrders();
 
     c.executionCtx.waitUntil(
@@ -134,7 +134,7 @@ export class SalesOrderCrudService {
   }
 
   async searchOrdersPage(
-    c: Context,
+    c: AppContext,
     query: SearchOrdersQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -169,7 +169,7 @@ export class SalesOrderCrudService {
     }));
   }
 
-  async getOrderDetail(c: Context, id: string) {
+  async getOrderDetail(c: AppContext, id: string) {
     const header = await this.repo.findOrderById(id);
     if (!header) return null;
 
@@ -213,7 +213,7 @@ export class SalesOrderCrudService {
     return buildSalesOrderItemsFromQuote(quoteItems, selections ?? null);
   }
 
-  async createOrder(c: Context, formData: FormData, body: SalesOrderPayload) {
+  async createOrder(c: AppContext, formData: FormData, body: SalesOrderPayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId);
     // REQ-015: 失注の見積からは受注を作れない
     if (body.sourceQuoteId) {
@@ -355,7 +355,7 @@ export class SalesOrderCrudService {
   }
 
   async updateOrder(
-    c: Context,
+    c: AppContext,
     id: string,
     formData: FormData,
     body: SalesOrderPayload,
@@ -530,7 +530,7 @@ export class SalesOrderCrudService {
     };
   }
 
-  async deleteOrder(c: Context, id: string) {
+  async deleteOrder(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findOrderById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の受注を削除するには削除申請が必要です");
@@ -538,7 +538,7 @@ export class SalesOrderCrudService {
     return this.performOrderDeletion(c, id, oldSnapshot);
   }
 
-  async performOrderDeletion(c: Context, id: string, knownSnapshot?: any) {
+  async performOrderDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     const oldSnapshot = knownSnapshot ?? (await this.repo.findOrderById(id));
     const associatedAttachments = await this.repo.findOrderAttachments(id);
 
@@ -611,7 +611,7 @@ export class SalesOrderCrudService {
   // 与信確認は警告のみ(保存・確定自体はブロックしない)。承認ワークフローのON/OFFに
   // 関わらず常に実施する(ユーザー確認済み)
   async submitForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
@@ -736,7 +736,7 @@ export class SalesOrderCrudService {
   // 在庫は早い者勝ちで他の受注に先に消費されうるため、submitForApprovalと同様このsales_orders
   // 固有のエンドポイントで在庫確保を行ってからWorkflowEngineへ渡す方式に変更した
   async submitUpdateForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     body: {
       header: Record<string, any>;
@@ -854,7 +854,7 @@ export class SalesOrderCrudService {
 
   // Item7残課題2-5: バックオーダー(引当できなかった残数量)の手動再引当。
   // 入庫等で在庫が増えた後、在庫一覧/受注画面から呼ぶ。常に自動FIFO割当のみ行う
-  async retryBackorder(c: Context, id: string) {
+  async retryBackorder(c: AppContext, id: string) {
     const order = await this.repo.findOrderById(id);
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
     if (order.status !== "APPROVED") {
@@ -924,7 +924,7 @@ export class SalesOrderCrudService {
     });
   }
 
-  async requestOrderDeletion(c: Context, id: string) {
+  async requestOrderDeletion(c: AppContext, id: string) {
     const order = await this.repo.findOrderById(id);
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
 

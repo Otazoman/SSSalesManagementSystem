@@ -1,10 +1,9 @@
 import { drizzle } from "drizzle-orm/d1";
 import { and, desc, eq, inArray, sum } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // REQ-030 手順4a: 返金(refunds)の永続化。得意先への返金(direction = TO_CUSTOMER)を扱う
 export class RefundsRepository {
@@ -14,7 +13,7 @@ export class RefundsRepository {
     this.db = drizzle(d1, { schema });
   }
 
-  getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

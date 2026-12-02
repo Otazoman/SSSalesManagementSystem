@@ -7,6 +7,7 @@ import { RegisterPurchaseRefundSchema, SearchPurchaseRefundsQuerySchema } from "
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // REQ-030 手順4b: 仕入先からの返金(単体支払・合計がマイナスの支払とつなぐ)。支払管理の画面(purchase_payment)の権限で確かめる
 const purchaseRefundsRouter = new Hono<{ Bindings: Env }>();
@@ -14,7 +15,7 @@ const permission = screenPermissions("purchase_payment");
 
 purchaseRefundsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any) => new PurchaseRefundsService(new RefundsRepository(c.env.DB));
+const getService = (c: AppContext) => new PurchaseRefundsService(new RefundsRepository(c.env.DB));
 
 purchaseRefundsRouter.get(
   "/",

@@ -18,6 +18,7 @@ import {
   updatePartnerSchema,
 } from "./partners.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const partnersRouter = new Hono<{ Bindings: Env }>();
 
@@ -25,7 +26,7 @@ const partnersRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_partners");
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new PartnersService(c);
 }
 

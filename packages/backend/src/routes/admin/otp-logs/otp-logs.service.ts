@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { OtpLogsRepository } from "./otp-logs.repository";
 import {
   OtpLogSearchRequestBody,
@@ -10,6 +9,7 @@ import { PaginationParams, parsePaginationParams, buildPaginationMeta } from "..
 import { buildListResponse } from "../../../platform/http/response";
 import { parseDateTimeToUnixSeconds } from "../../../platform/http/date-range";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "otp_download_logs";
 
@@ -22,7 +22,7 @@ export class OtpLogsService {
 
   // 検索処理 & 監査ログ出力
   async searchOtpLogs(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: OtpLogSearchRequestBody,
   ) {
     const { startDate, endDate, email, partnerId, subject, documentType, warehouseId } = body;
@@ -62,7 +62,7 @@ export class OtpLogsService {
 
   // 検索処理(ページネーション版)。page/limitがボディに含まれる場合のみ使用する。
   async searchOtpLogsPage(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: OtpLogSearchRequestBody,
   ) {
     const { startDate, endDate, email, partnerId, subject, documentType, warehouseId } = body;
@@ -110,7 +110,7 @@ export class OtpLogsService {
   }
 
   // CSVダウンロード(検索条件に一致する全件、ページ制限なし)
-  async exportCsv(c: Context<{ Bindings: Env }>, query: OtpLogCsvDownloadQuery) {
+  async exportCsv(c: AppContext, query: OtpLogCsvDownloadQuery) {
     const { startDate, endDate, email, partnerId, subject, documentType, warehouseId } = query;
 
     const parsedStart = parseDateTimeToUnixSeconds(startDate, false);

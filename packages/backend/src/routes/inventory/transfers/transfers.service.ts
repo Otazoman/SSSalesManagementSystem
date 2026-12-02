@@ -1,7 +1,5 @@
-import { Context } from "hono";
 import { and, desc, eq, inArray, like, or } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -25,6 +23,7 @@ import {
 import { receivedByTransferItem, recalculateTransfer } from "./transfers.ledger";
 import { requireWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export const RESOURCE_KEY = "inventory_stock_transfers";
 
@@ -36,7 +35,7 @@ export const RESOURCE_KEY = "inventory_stock_transfers";
  *  - 届かない分は「差異で完了」で閉じ、差異の数量を記録する(在庫は戻さない)。輸送中の数量は、どちらの倉庫の在庫数にも含めない。
  */
 export class StockTransfersService {
-  async list(c: Context<{ Bindings: Env }>, query: SearchStockTransfersQuery) {
+  async list(c: AppContext, query: SearchStockTransfersQuery) {
     const db = createDb(c.env.DB);
     const t = schema.stockTransfers;
     const keyword = query.keyword?.trim();
@@ -57,7 +56,7 @@ export class StockTransfersService {
     return transfers.map((x) => ({ ...x, items: items.filter((i) => i.transferId === x.id) }));
   }
 
-  async getDetail(c: Context<{ Bindings: Env }>, id: string) {
+  async getDetail(c: AppContext, id: string) {
     const db = createDb(c.env.DB);
     const [transfer] = await db.select().from(schema.stockTransfers).where(eq(schema.stockTransfers.id, id)).limit(1);
     if (!transfer) throw new NotFoundError("対象の倉庫間移動が見つかりません");
@@ -90,7 +89,7 @@ export class StockTransfersService {
   }
 
   /** 輸送中の在庫(在庫照会に出す)。出庫が承認済みで、まだ入庫も差異もしていない数量 */
-  async listInTransit(c: Context<{ Bindings: Env }>, query: { itemId?: string; warehouseId?: string }) {
+  async listInTransit(c: AppContext, query: { itemId?: string; warehouseId?: string }) {
     const db = createDb(c.env.DB);
     const rows = await db
       .select({ transfer: schema.stockTransfers, item: schema.stockTransferItems })
@@ -118,7 +117,7 @@ export class StockTransfersService {
       .filter((r) => r.quantity > 1e-9);
   }
 
-  async create(c: Context<{ Bindings: Env }>, input: CreateStockTransferInput) {
+  async create(c: AppContext, input: CreateStockTransferInput) {
     const db = createDb(c.env.DB);
     if (input.sourceWarehouseId === input.destinationWarehouseId) {
       throw new BadRequestError("移動元と移動先の倉庫が同じです");
@@ -265,7 +264,7 @@ export class StockTransfersService {
     };
   }
 
-  async receive(c: Context<{ Bindings: Env }>, id: string, input: ReceiveStockTransferInput) {
+  async receive(c: AppContext, id: string, input: ReceiveStockTransferInput) {
     const detail = await this.getDetail(c, id);
     if (detail.receiptInstructionId) {
       throw new BadRequestError("移動先が外部倉庫のため、入荷指示の実績の取込で入庫してください");
@@ -299,7 +298,7 @@ export class StockTransfersService {
   }
 
   // 届かない分を差異として閉じる(在庫は戻さない)。承認待ちの入庫がある間はできない
-  async closeWithDifference(c: Context<{ Bindings: Env }>, id: string, input: CloseStockTransferInput) {
+  async closeWithDifference(c: AppContext, id: string, input: CloseStockTransferInput) {
     const detail = await this.getDetail(c, id);
     if (detail.status !== "IN_TRANSIT" && detail.status !== "PARTIALLY_RECEIVED") {
       throw new BadRequestError("輸送中・一部入庫の倉庫間移動だけ差異で完了できます");

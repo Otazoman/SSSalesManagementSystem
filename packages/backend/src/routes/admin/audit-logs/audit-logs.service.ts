@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { AuditLogsRepository } from "./audit-logs.repository";
 import { SCREEN_TRANSLATION } from "../../../constants/screens";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
@@ -9,6 +8,7 @@ import { PaginationParams, parsePaginationParams, buildPaginationMeta } from "..
 import { buildListResponse } from "../../../platform/http/response";
 import { parseDateTimeToUnixSeconds } from "../../../platform/http/date-range";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "audit_logs";
 
@@ -50,7 +50,7 @@ export class AuditLogsService {
   }
 
   // 1. リソース選択肢の取得 & アクセスログ出力
-  async getResourceOptions(c: Context<{ Bindings: Env }>) {
+  async getResourceOptions(c: AppContext) {
     c.executionCtx.waitUntil(
       logAuditEvent(c, "ACCESS_AUDIT_LOG_SCREEN", RESOURCE_KEY, "METADATA_LOAD", null, {
       message: "操作ログ検索画面の設定データ(プルダウン)がロードされました",
@@ -65,7 +65,7 @@ export class AuditLogsService {
 
   // 2. 検索実行 & ログ出力 & データフォーマット
   async searchAuditLogs(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: SearchRequestBody,
   ) {
     const { startDate, endDate, userId, resourceKey, action } = body;
@@ -102,7 +102,7 @@ export class AuditLogsService {
 
   // 2-b. 検索実行(ページネーション版)。page/limitがボディに含まれる場合のみ使用する。
   async searchAuditLogsPage(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: SearchRequestBody,
   ) {
     const { startDate, endDate, userId, resourceKey, action } = body;
@@ -147,7 +147,7 @@ export class AuditLogsService {
   }
 
   // 3. CSVダウンロード(検索条件に一致する全件、ページ制限なし)
-  async exportCsv(c: Context<{ Bindings: Env }>, query: CsvDownloadQuery) {
+  async exportCsv(c: AppContext, query: CsvDownloadQuery) {
     const { startDate, endDate, userId, resourceKey, action } = query;
 
     const parsedStart = parseDateTimeToUnixSeconds(startDate, false);

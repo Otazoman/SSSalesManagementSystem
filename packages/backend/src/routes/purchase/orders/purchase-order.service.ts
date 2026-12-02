@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import {
   SearchOrdersQuery,
@@ -15,6 +14,7 @@ import { PurchaseOrderMailService } from "./purchase-order-mail.service";
 import { PurchaseOrderReceiptService } from "./purchase-order-receipt.service";
 import { ReceiptsRepository } from "../../inventory/receipts/receipts.repository";
 import { SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // quote.service.ts/purchase-requisition.service.tsと同じ方針。薄いファサードとして残し、
 // index.ts・workflow-engine/target-adapters/purchase-orders.adapter.tsからの呼び出し方を
@@ -40,12 +40,12 @@ export class PurchaseOrderService {
   }
 
   // --- 検索/CRUD ---
-  searchOrders(c: Context, query: SearchOrdersQuery, sort?: SortQuery) {
+  searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
     return this.crud.searchOrders(c, query, sort);
   }
 
   searchOrdersPage(
-    c: Context,
+    c: AppContext,
     query: SearchOrdersQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -53,44 +53,44 @@ export class PurchaseOrderService {
     return this.crud.searchOrdersPage(c, query, params, sort);
   }
 
-  getOrderDetail(c: Context, id: string) {
+  getOrderDetail(c: AppContext, id: string) {
     return this.crud.getOrderDetail(c, id);
   }
 
-  createOrder(c: Context, formData: FormData, body: PurchaseOrderPayload) {
+  createOrder(c: AppContext, formData: FormData, body: PurchaseOrderPayload) {
     return this.crud.createOrder(c, formData, body);
   }
 
-  updateOrder(c: Context, id: string, formData: FormData, body: PurchaseOrderPayload) {
+  updateOrder(c: AppContext, id: string, formData: FormData, body: PurchaseOrderPayload) {
     return this.crud.updateOrder(c, id, formData, body);
   }
 
-  updateDeliveryDates(c: Context, id: string, body: UpdateDeliveryDatesInput) {
+  updateDeliveryDates(c: AppContext, id: string, body: UpdateDeliveryDatesInput) {
     return this.crud.updateDeliveryDates(c, id, body);
   }
 
-  deleteOrder(c: Context, id: string) {
+  deleteOrder(c: AppContext, id: string) {
     return this.crud.deleteOrder(c, id);
   }
 
-  performOrderDeletion(c: Context, id: string, knownSnapshot?: any) {
+  performOrderDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     return this.crud.performOrderDeletion(c, id, knownSnapshot);
   }
 
-  submitForApproval(c: Context, id: string, applicantDepartmentSurrogateId?: string | null) {
+  submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
     return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
   }
 
-  requestOrderDeletion(c: Context, id: string) {
+  requestOrderDeletion(c: AppContext, id: string) {
     return this.crud.requestOrderDeletion(c, id);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: Context) {
+  exportCsv(c: AppContext) {
     return this.csv.exportCsv(c);
   }
 
-  bulkImportCsv(c: Context, file: File) {
+  bulkImportCsv(c: AppContext, file: File) {
     return this.csv.bulkImportCsv(c, file);
   }
 
@@ -110,21 +110,21 @@ export class PurchaseOrderService {
     return this.download.getDownloadStream(id, attachmentId);
   }
 
-  requestDownloadOtp(c: Context, orderId: string, attachmentId: string, email: string | undefined) {
+  requestDownloadOtp(c: AppContext, orderId: string, attachmentId: string, email: string | undefined) {
     return this.download.requestDownloadOtp(c, orderId, attachmentId, email);
   }
 
-  verifyDownloadOtp(c: Context, orderId: string, attachmentId: string, email: string | undefined, otp: string) {
+  verifyDownloadOtp(c: AppContext, orderId: string, attachmentId: string, email: string | undefined, otp: string) {
     return this.download.verifyDownloadOtp(c, orderId, attachmentId, email, otp);
   }
 
   // --- メール送信 ---
-  bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
     return this.mail.bulkSendEmail(c, payload);
   }
 
   singleSendEmail(
-    c: Context,
+    c: AppContext,
     id: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {

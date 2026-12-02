@@ -1,14 +1,13 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { BusinessLocationUpsertInput } from "./business-locations.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import type { AppContext } from "../../../platform/http/app-context";
 
 type BusinessLocationSearchParams = { id?: string; name?: string; status?: string };
 
@@ -36,7 +35,7 @@ export class BusinessLocationsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db, "SYSTEM_USER");
   }
 

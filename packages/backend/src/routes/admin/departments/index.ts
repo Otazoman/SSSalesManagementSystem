@@ -16,11 +16,12 @@ import {
   CreateDepartmentSchema,
   UpdateDepartmentSchema,
 } from "./departments.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export const departmentsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new DepartmentsService(c.env);
 }
 

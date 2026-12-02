@@ -16,11 +16,12 @@ import {
   getRolePermissionsParamSchema,
   updateRolePermissionsSchema,
 } from "./permissions.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const permissionsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new PermissionsService(c.env);
 }
 

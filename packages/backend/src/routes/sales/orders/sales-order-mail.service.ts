@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { BulkSendEmailInput } from "./sales-order.schema";
 import { RESOURCE_KEY } from "./sales-order-constants";
@@ -9,6 +8,7 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item7: quote-mail.service.tsのappendOrInjectDownloadLinkと同じ方針。
 // メール本文へOTPダウンロードリンクを差し込む({download_link}があれば置換、無ければ末尾追記)
@@ -46,7 +46,7 @@ export class SalesOrderMailService {
     this.pdfService = pdfService;
   }
 
-  async bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
     const { orderIds, fallbackOperatorId } = payload;
 
     const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
@@ -164,7 +164,7 @@ export class SalesOrderMailService {
   }
 
   async singleSendEmail(
-    c: Context,
+    c: AppContext,
     orderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {

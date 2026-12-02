@@ -1,7 +1,7 @@
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { toRecipientEmails, sendDocumentOtpToRecipients, verifyDocumentOtp } from "../../../platform/otp/document-otp";
 import { NotFoundError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // 追加要望: sales-invoice-download.service.tsと同じ方針(外部の取引先がメールのリンクから
 // 直接アクセスするOTPダウンロード)。請求(billing_headers)はsales_invoicesと異なり
@@ -18,7 +18,7 @@ export class BillingDownloadService {
     this.repo = repo;
   }
 
-  async requestDownloadOtp(c: Context, billingHeaderId: string, _email?: string) {
+  async requestDownloadOtp(c: AppContext, billingHeaderId: string, _email?: string) {
     const header = await this.repo.findHeaderById(billingHeaderId);
     if (!header) throw new NotFoundError("指定された請求データが見つかりません");
     if (!header.invoicePdfR2Path) {
@@ -38,7 +38,7 @@ export class BillingDownloadService {
   }
 
   // REQ-007: 確認コードの照合は帳票の単位(メールアドレスは使わない。送られてきても無視する)
-  async verifyDownloadOtp(c: Context, billingHeaderId: string, _email: string | undefined, otp: string) {
+  async verifyDownloadOtp(c: AppContext, billingHeaderId: string, _email: string | undefined, otp: string) {
     await verifyDocumentOtp(c, { documentType: OTP_DOCUMENT_TYPE, documentId: billingHeaderId, attachmentId: OTP_ATTACHMENT_ID, otp });
 
     const header = await this.repo.findHeaderById(billingHeaderId);

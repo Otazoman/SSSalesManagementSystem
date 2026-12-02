@@ -1,5 +1,3 @@
-import type { Context } from "hono";
-import type { Env } from "../../../types/env";
 import { buildPaginationMeta, parsePaginationParams } from "../../../platform/http/pagination";
 import { DealsRepository, DealAttachmentRow, DealAttendeeRow, DealRow, DealTaskRow } from "./deals.repository";
 import type {
@@ -16,6 +14,7 @@ import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { formatJstDate } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export const RESOURCE_KEY = "sales_deals";
 
@@ -200,7 +199,7 @@ export class DealsService {
   }
 
   // ---------- 登録・更新 ----------
-  async register(c: Context<{ Bindings: Env }>, body: RegisterDealPayload) {
+  async register(c: AppContext, body: RegisterDealPayload) {
     const prepared = await this.prepare(body, null);
     const operator = await this.repo.getOperatorEmployeeNumber(c);
     const id = await resolveConfiguredDocumentId(c, "deal", (candidate) => this.repo.existsId(candidate), null);
@@ -229,7 +228,7 @@ export class DealsService {
   }
 
   // 全項目の置き換え(面談者・タスク・見積紐づけは指定した内容が最終状態になる)
-  async update(c: Context<{ Bindings: Env }>, id: string, body: UpdateDealPayload) {
+  async update(c: AppContext, id: string, body: UpdateDealPayload) {
     const before = await this.getById(id);
     const existingTasks = new Map(before.tasks.map((t) => [t.id, t]));
     const prepared = await this.prepare(body, existingTasks);
@@ -368,7 +367,7 @@ export class DealsService {
   }
 
   // ---------- タスク ----------
-  async setTaskDone(c: Context<{ Bindings: Env }>, dealId: string, taskId: string, isDone: boolean) {
+  async setTaskDone(c: AppContext, dealId: string, taskId: string, isDone: boolean) {
     const task = await this.repo.findTask(dealId, taskId);
     if (!task) throw new NotFoundError("対象のタスクが見つかりません");
     if (task.isDone !== isDone) await this.repo.setTaskDone(taskId, isDone);
@@ -379,7 +378,7 @@ export class DealsService {
   }
 
   // ---------- 削除 ----------
-  async remove(c: Context<{ Bindings: Env }>, id: string) {
+  async remove(c: AppContext, id: string) {
     const before = await this.getById(id);
     const attachments = await this.repo.findAttachments([id]);
     // R2の実体を先に削除する(DB削除後に失敗すると孤児ファイルが残るため)。R2は存在しないキーの削除も成功する
@@ -390,7 +389,7 @@ export class DealsService {
   }
 
   // ---------- 添付ファイル(専用バケット DEALS_BUCKET) ----------
-  async uploadAttachment(c: Context<{ Bindings: Env }>, dealId: string, file: File) {
+  async uploadAttachment(c: AppContext, dealId: string, file: File) {
     if (!(await this.repo.existsId(dealId))) throw new NotFoundError("対象の商談が見つかりません");
     if (file.size > MAX_ATTACHMENT_BYTES) {
       throw new BadRequestError("ファイルサイズは20MB以下にしてください");
@@ -421,7 +420,7 @@ export class DealsService {
     return { success: true, id, fileName: file.name, message: "ファイルを添付しました" };
   }
 
-  async getAttachment(c: Context<{ Bindings: Env }>, dealId: string, attachmentId: string) {
+  async getAttachment(c: AppContext, dealId: string, attachmentId: string) {
     const attachment: DealAttachmentRow | null = await this.repo.findAttachment(dealId, attachmentId);
     if (!attachment) return null;
     const object = await c.env.DEALS_BUCKET.get(attachment.attachmentR2Path);
@@ -437,7 +436,7 @@ export class DealsService {
     };
   }
 
-  async removeAttachment(c: Context<{ Bindings: Env }>, dealId: string, attachmentId: string) {
+  async removeAttachment(c: AppContext, dealId: string, attachmentId: string) {
     const attachment = await this.repo.findAttachment(dealId, attachmentId);
     if (!attachment) throw new NotFoundError("対象の添付ファイルが見つかりません");
     await c.env.DEALS_BUCKET.delete(attachment.attachmentR2Path);
@@ -453,7 +452,7 @@ export class DealsService {
     return this.repo.findProspectContacts(partnerId);
   }
 
-  async createProspectContact(c: Context<{ Bindings: Env }>, body: ProspectContactInput) {
+  async createProspectContact(c: AppContext, body: ProspectContactInput) {
     if (!(await this.repo.partnerExists(body.partnerId))) {
       throw new BadRequestError(`取引先[${body.partnerId}]が見つかりません`);
     }
@@ -478,7 +477,7 @@ export class DealsService {
     return { success: true, id, message: "見込客担当者を登録しました" };
   }
 
-  async updateProspectContact(c: Context<{ Bindings: Env }>, id: string, body: ProspectContactInput) {
+  async updateProspectContact(c: AppContext, id: string, body: ProspectContactInput) {
     const before = await this.repo.findProspectContact(id);
     if (!before) throw new NotFoundError("対象の見込客担当者が見つかりません");
     // 商談の面談者から参照されている可能性があるため、所属する取引先は変更させない
@@ -501,7 +500,7 @@ export class DealsService {
   }
 
   // 面談者の氏名はスナップショットで商談に保存済みのため、担当者を削除しても過去の商談記録は読める
-  async removeProspectContact(c: Context<{ Bindings: Env }>, id: string) {
+  async removeProspectContact(c: AppContext, id: string) {
     const before = await this.repo.findProspectContact(id);
     if (!before) throw new NotFoundError("対象の見込客担当者が見つかりません");
     await this.repo.deleteProspectContact(id);

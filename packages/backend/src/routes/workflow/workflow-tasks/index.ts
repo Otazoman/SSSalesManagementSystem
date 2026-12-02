@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import * as v from "valibot";
 import type { Env } from "../../../types/env";
 import {
@@ -20,6 +20,7 @@ import {
   describeListRoute,
   describeMutationRoute,
 } from "../../../platform/openapi/describe-route";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const workflowTasksRouter = new Hono<{ Bindings: Env }>();
 
@@ -28,12 +29,12 @@ const HISTORY_MAX_LIMIT = 50;
 
 // BUG-013: 操作する人(承認者・申請者)は、ブラウザから送られた userId ではなく、ログイン情報
 // (署名付きのセッション cookie)から決める。送られた userId は、API の形を変えないため受け取るが使わない。
-async function getSessionUserId(c: Context<{ Bindings: Env }>): Promise<string | null> {
+async function getSessionUserId(c: AppContext): Promise<string | null> {
   const session = await getSession(c);
   return session?.userId ?? null;
 }
 
-function unauthorized(c: Context<{ Bindings: Env }>) {
+function unauthorized(c: AppContext) {
   return c.json({ success: false, message: "ログイン情報が確認できません。再度ログインしてください" }, 401);
 }
 

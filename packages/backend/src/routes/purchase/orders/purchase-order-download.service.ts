@@ -1,7 +1,7 @@
-import { Context } from "hono";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { toRecipientEmails, sendDocumentOtpToRecipients, verifyDocumentOtp } from "../../../platform/otp/document-otp";
 import { NotFoundError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // sales-order-download.service.ts/quote-download.service.tsと同じ方針(OTP発行連打による悪用防止の
 // レート制限含む)
@@ -21,7 +21,7 @@ export class PurchaseOrderDownloadService {
     return { attachment };
   }
 
-  async requestDownloadOtp(c: Context, orderId: string, attachmentId: string, _email?: string) {
+  async requestDownloadOtp(c: AppContext, orderId: string, attachmentId: string, _email?: string) {
     const order = await this.repo.findOrderById(orderId);
     if (!order) throw new NotFoundError("指定された発注が見つかりません");
 
@@ -43,7 +43,7 @@ export class PurchaseOrderDownloadService {
   }
 
   // REQ-007: 確認コードの照合は帳票の単位(メールアドレスは使わない。送られてきても無視する)
-  async verifyDownloadOtp(c: Context, orderId: string, attachmentId: string, _email: string | undefined, otp: string) {
+  async verifyDownloadOtp(c: AppContext, orderId: string, attachmentId: string, _email: string | undefined, otp: string) {
     await verifyDocumentOtp(c, { documentType: "purchase_order", documentId: orderId, attachmentId: attachmentId, otp });
 
     const attachment = await this.repo.findAttachmentByIdAndOrderId(attachmentId, orderId);

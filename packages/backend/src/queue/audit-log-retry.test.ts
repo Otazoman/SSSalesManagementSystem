@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
+import type { AppContext } from "../platform/http/app-context";
 import * as logSchema from "../db/audit-schema";
 import type { Env } from "../types/env";
 import { writeAuditLog, writeAuditLogs } from "../platform/audit/audit-logger";
@@ -68,7 +69,7 @@ beforeEach(async () => {
 describe("TSK-017: 監査ログの書き込みに失敗した時", () => {
   it("writeAuditLog は、書けなかった監査ログをやり直しのキューに入れる(処理は止めない)", async () => {
     const { sent, queue } = fakeQueue();
-    const c = { env: failingLogEnv(queue), req: { raw: new Request("http://localhost/"), header: () => undefined } };
+    const c = { env: failingLogEnv(queue), req: { raw: new Request("http://localhost/"), header: () => undefined } } as unknown as AppContext;
     await expect(writeAuditLog(c, "TEST_ACTION", "test", "R-1", null, { a: 1 }, true)).resolves.toBeUndefined();
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ action: "TEST_ACTION", tableName: "test", recordId: "R-1", newValues: JSON.stringify({ a: 1 }) });
@@ -77,19 +78,19 @@ describe("TSK-017: 監査ログの書き込みに失敗した時", () => {
 
   it("writeAuditLogs は、書けなかった全ての監査ログをキューに入れる", async () => {
     const { sent, queue } = fakeQueue();
-    const c = { env: failingLogEnv(queue), req: { raw: new Request("http://localhost/"), header: () => undefined } };
+    const c = { env: failingLogEnv(queue), req: { raw: new Request("http://localhost/"), header: () => undefined } } as unknown as AppContext;
     await writeAuditLogs(c, [1, 2, 3].map((i) => ({ action: "A", tableName: "t", recordId: `R-${i}` })), true);
     expect(sent.map((m) => m.recordId)).toEqual(["R-1", "R-2", "R-3"]);
   });
 
   it("キューが無い環境では、今までどおり処理を止めない", async () => {
-    const c = { env: failingLogEnv(undefined), req: { raw: new Request("http://localhost/"), header: () => undefined } };
+    const c = { env: failingLogEnv(undefined), req: { raw: new Request("http://localhost/"), header: () => undefined } } as unknown as AppContext;
     await expect(writeAuditLog(c, "TEST_ACTION", "test", "R-1", null, null, true)).resolves.toBeUndefined();
   });
 
   it("書き込めた時は、キューに入れない", async () => {
     const { sent, queue } = fakeQueue();
-    const c = { env: { ...(env as unknown as Env), AUDIT_LOG_RETRY_QUEUE: queue }, req: { raw: new Request("http://localhost/"), header: () => undefined } };
+    const c = { env: { ...(env as unknown as Env), AUDIT_LOG_RETRY_QUEUE: queue }, req: { raw: new Request("http://localhost/"), header: () => undefined } } as unknown as AppContext;
     await writeAuditLog(c, "TEST_ACTION", "test", "R-1", null, null, true);
     expect(sent).toHaveLength(0);
     expect(await logDb.select().from(logSchema.auditLogs)).toHaveLength(1);

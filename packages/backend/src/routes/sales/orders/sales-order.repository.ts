@@ -2,10 +2,8 @@ import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
 import { sql, eq, and, asc, desc, inArray, ne, gt, sum } from "drizzle-orm";
 import { count as sqlCount } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { findActiveContactsByPartnerId, findMailTemplate, findPartnerById, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
-import { Env } from "../../../types/env";
 import { SearchOrdersQuery } from "./sales-order.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -16,6 +14,7 @@ import { BadRequestError } from "../../../platform/http/http-error";
 import { buildSalesOrderItemInsertRow, SalesOrderItemInput } from "./sales-order-item-mapper";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 type SalesOrderItemRow = ReturnType<typeof buildSalesOrderItemInsertRow> & { backorderedQuantity?: number };
 
@@ -55,7 +54,7 @@ export class SalesOrderRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

@@ -2,9 +2,10 @@ import { drizzle } from "drizzle-orm/d1";
 import * as logSchema from "../../db/audit-schema";
 import { getSession } from "../auth/get-session";
 import { enqueueAuditLogRetry, type AuditLogRow } from "../../queue/audit-log-retry";
+import type { AppContext } from "../http/app-context";
 
 export async function writeAuditLog(
-  c: any,
+  c: AppContext,
   action: string,
   tableName: string,
   recordId: string,
@@ -58,7 +59,7 @@ export async function writeAuditLog(
  * 記録する内容・記録するかどうかの判定・失敗した時の扱い(書き込みに失敗しても処理は止めない)は writeAuditLog と同じ
  */
 export async function writeAuditLogs(
-  c: any,
+  c: AppContext,
   entries: ReadonlyArray<{ action: string; tableName: string; recordId: string; oldValues?: any; newValues?: any }>,
   forceAuditEnabled?: boolean,
 ) {

@@ -1,8 +1,6 @@
-import { Context } from "hono";
 import { BusinessLocationsRepository } from "./business-locations.repository";
 import { BusinessLocationUpsertInput } from "./business-locations.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -15,6 +13,7 @@ import { determineBusinessLocationInitialStatus } from "../../../workflow-engine
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_business_locations";
 
@@ -44,7 +43,7 @@ export class BusinessLocationsService {
   }
 
   async registerBusinessLocation(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: BusinessLocationUpsertInput,
   ) {
     const operatorId = await this.repo.getFallbackOperatorId(c);
@@ -72,7 +71,7 @@ export class BusinessLocationsService {
   }
 
   async updateBusinessLocation(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     body: BusinessLocationUpsertInput,
   ) {
@@ -91,7 +90,7 @@ export class BusinessLocationsService {
     } catch (e) {}
   }
 
-  async suspendBusinessLocation(c: Context<{ Bindings: Env }>, id: string) {
+  async suspendBusinessLocation(c: AppContext, id: string) {
     const operatorId = await this.repo.getFallbackOperatorId(c);
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
@@ -109,7 +108,7 @@ export class BusinessLocationsService {
     } catch (e) {}
   }
 
-  async deleteBusinessLocation(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteBusinessLocation(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findById(id);
 
     if (!oldSnapshot) {
@@ -162,7 +161,7 @@ export class BusinessLocationsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+  async bulkRegisterCsv(c: AppContext, csvData: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
     if ((await determineBusinessLocationInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {

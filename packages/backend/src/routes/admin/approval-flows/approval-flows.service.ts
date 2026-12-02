@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { ApprovalFlowsRepository } from "./approval-flows.repository";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { Env } from "../../../types/env";
@@ -13,6 +12,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "approval_flows";
 
@@ -48,7 +48,7 @@ export class ApprovalFlowsService {
 
   // 2. 新規作成
   async createFlow(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: CreateApprovalFlowInput,
   ) {
     const { name, requestType, minAmount, maxAmount, steps, matchField, matchValue } = body;
@@ -101,7 +101,7 @@ export class ApprovalFlowsService {
 
   // 3. 更新 (PUT)
   async updateFlow(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     body: CreateApprovalFlowInput,
   ) {
@@ -158,7 +158,7 @@ export class ApprovalFlowsService {
   }
 
   // 4. 無効化 (POST)
-  async suspendFlow(c: Context<{ Bindings: Env }>, id: string) {
+  async suspendFlow(c: AppContext, id: string) {
     const oldFlowHeader = await this.repo.findFlowById(id);
     const oldFlowSteps = await this.repo.findStepsByFlowId(id);
     const oldSnapshot = { header: oldFlowHeader, steps: oldFlowSteps };
@@ -175,7 +175,7 @@ export class ApprovalFlowsService {
   }
 
   // 5. 完全物理削除 (PURGE)
-  async purgeFlow(c: Context<{ Bindings: Env }>, id: string) {
+  async purgeFlow(c: AppContext, id: string) {
     const currentBefore = await this.repo.findFlowById(id);
 
     if (!currentBefore) {
@@ -201,7 +201,7 @@ export class ApprovalFlowsService {
   }
 
   // 6. CSVダウンロード
-  async generateCsv(c: Context<{ Bindings: Env }>) {
+  async generateCsv(c: AppContext) {
     const rawFlows = await this.repo.findAllFlows();
     const rawSteps = await this.repo.findAllStepsWithDetails();
 
@@ -257,7 +257,7 @@ export class ApprovalFlowsService {
   }
 
   // 7. 一括登録（インポート）
-  async bulkRegister(c: Context<{ Bindings: Env }>, file: File) {
+  async bulkRegister(c: AppContext, file: File) {
     const text = await file.text();
     const allRows = parseCsv(text);
 

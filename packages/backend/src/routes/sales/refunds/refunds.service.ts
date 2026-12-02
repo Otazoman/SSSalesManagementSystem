@@ -1,7 +1,5 @@
 import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 import { assertAdvanceBillingNotConsumed } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { RefundsRepository } from "./refunds.repository";
 import { RegisterRefundPayload, SearchRefundsQuery } from "./refunds.schema";
 import { BillingRepository } from "../billing/billing.repository";
@@ -17,6 +15,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
 import { recalcBilling } from "../../../workflow-engine/target-adapters/reconciliation.adapter";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export const RESOURCE_KEY = "sales_refunds";
 const DIRECTION = "TO_CUSTOMER";
@@ -41,7 +40,7 @@ export class RefundsService {
   }
 
   // 元の伝票の取引先と、返せる残り(承認申請中の返金も引く)
-  private async resolveSource(c: Context<{ Bindings: Env }>, sourceType: string, sourceId: string) {
+  private async resolveSource(c: AppContext, sourceType: string, sourceId: string) {
     if (sourceType === "CASH_RECEIPT") {
       const receipt = await new CashReceiptsRepository(c.env.DB).findById(sourceId);
       if (!receipt) throw new NotFoundError("返金の元の単体入金が見つかりません");
@@ -73,7 +72,7 @@ export class RefundsService {
     return { partnerId: header.partnerId, refundable, label: `請求[${sourceId}]` };
   }
 
-  async register(c: Context<{ Bindings: Env }>, body: RegisterRefundPayload) {
+  async register(c: AppContext, body: RegisterRefundPayload) {
     const refundDate = new Date(body.refundDate);
     if (Number.isNaN(refundDate.getTime())) throw new BadRequestError("返金日が不正です");
     const source = await this.resolveSource(c, body.sourceType, body.sourceId);
@@ -138,7 +137,7 @@ export class RefundsService {
   }
 
   // 仕訳にする前の返金だけ削除できる(承認申請中は申請を取り下げてから)
-  async remove(c: Context<{ Bindings: Env }>, id: string) {
+  async remove(c: AppContext, id: string) {
     const refund = await this.getById(id);
     if (refund.approvalStatus === "PENDING") {
       throw new BadRequestError("承認申請中の返金は削除できません(申請を取り下げてから削除してください)");

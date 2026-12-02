@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PartnersRepository } from "./partners.repository";
 import {
   CreatePartnerInput,
@@ -8,7 +7,6 @@ import {
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -27,13 +25,14 @@ import * as schema from "../../../db/schema";
 import { inArray } from "drizzle-orm";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_partners";
 
 export class PartnersService {
   private repo: PartnersRepository;
 
-  constructor(private c: Context<{ Bindings: Env }>) {
+  constructor(private c: AppContext) {
     this.repo = new PartnersRepository(c.env.DB);
   }
 

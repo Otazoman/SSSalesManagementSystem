@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { findUserName } from "../../../platform/repository/common-queries";
 import { ReceiptsRepository } from "./receipts.repository";
 import { ProductsRepository } from "../../master/products/products.repository";
@@ -16,6 +14,7 @@ import { createDb } from "../../../platform/db/create-db";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -29,7 +28,7 @@ export class AcceptanceInspectionPdfService {
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無ければ null(発行できない状態ならエラー)。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context<{ Bindings: Env }>, id: string, withLayout = true) {
+  async buildPdfSource(c: AppContext, id: string, withLayout = true) {
     const rows = await this.repo.findReceiptWithPartner(id);
     if (rows.length === 0) return null;
 
@@ -128,7 +127,7 @@ export class AcceptanceInspectionPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: Omit<NonNullable<Awaited<ReturnType<AcceptanceInspectionPdfService["buildPdfSource"]>>>, "source">,

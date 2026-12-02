@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { QuoteRepository } from "./quote.repository";
 import { assertQuoteNotLost } from "./quote-lost.service";
 import { QuotePayload } from "./quote.schema";
@@ -24,6 +23,7 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { assertQuoteDeletable } from "../../../platform/documents/deletion-guards";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item4-f: quote.service.tsから分割。検索・詳細取得・CRUD・承認申請/削除申請の状態遷移を担当
 export class QuoteCrudService {
@@ -34,7 +34,7 @@ export class QuoteCrudService {
   }
 
   // 1. 一覧検索
-  async searchQuotes(c: Context, query: SearchQuotesQuery, sort?: SortQuery) {
+  async searchQuotes(c: AppContext, query: SearchQuotesQuery, sort?: SortQuery) {
     const result = await this.repo.findQuotes(query, sort);
 
     c.executionCtx.waitUntil(
@@ -49,7 +49,7 @@ export class QuoteCrudService {
   }
 
   async searchQuotesPage(
-    c: Context,
+    c: AppContext,
     query: SearchQuotesQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -85,7 +85,7 @@ export class QuoteCrudService {
   }
 
   // 4. 詳細取得
-  async getQuoteDetail(c: Context, id: string) {
+  async getQuoteDetail(c: AppContext, id: string) {
     const header = await this.repo.findQuoteById(id);
     if (!header) return null;
 
@@ -105,7 +105,7 @@ export class QuoteCrudService {
   }
 
   // 5. 新規登録
-  async createQuote(c: Context, formData: FormData, body: QuotePayload) {
+  async createQuote(c: AppContext, formData: FormData, body: QuotePayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId || (body as any).customerId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
@@ -247,7 +247,7 @@ export class QuoteCrudService {
 
   // 6. 見積更新
   async updateQuote(
-    c: Context,
+    c: AppContext,
     id: string,
     formData: FormData,
     body: QuotePayload,
@@ -392,7 +392,7 @@ export class QuoteCrudService {
   }
 
   // 7. 見積削除(直接削除。下書き(DRAFT)のみ許可。それ以外はrequestQuoteDeletion経由の削除申請が必要)
-  async deleteQuote(c: Context, id: string) {
+  async deleteQuote(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findQuoteById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError(
@@ -405,7 +405,7 @@ export class QuoteCrudService {
   // 見積の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteQuote(直接削除)・requestQuoteDeletion(承認不要時)・
   // quotes.adapter.ts(DELETE承認確定時)から呼ばれる
-  async performQuoteDeletion(c: Context, id: string, knownSnapshot?: any) {
+  async performQuoteDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
     await assertQuoteDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findQuoteById(id));
@@ -443,7 +443,7 @@ export class QuoteCrudService {
 
   // Item4-e: 見積の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)
   async submitForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
@@ -521,7 +521,7 @@ export class QuoteCrudService {
   }
 
   // Item4-e: 見積の削除申請(DRAFTかつ未申請なら承認不要で直接削除、APPROVEDなら削除承認申請)
-  async requestQuoteDeletion(c: Context, id: string) {
+  async requestQuoteDeletion(c: AppContext, id: string) {
     const quote = await this.repo.findQuoteById(id);
     if (!quote) throw new NotFoundError("対象の見積が見つかりません");
 

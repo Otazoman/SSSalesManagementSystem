@@ -1,5 +1,4 @@
 import { assertPurchaseOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches } from "./purchase-recognition-source-partner";
 import { PurchaseRecognitionPayload } from "./purchase-recognition.schema";
@@ -32,6 +31,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { assertPurchaseRecognitionDeletable } from "../../../platform/documents/deletion-guards";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const NON_PURCHASE_DOCUMENT_TYPES = ["RETURN", "DISCOUNT", "CORRECTION"];
 const DEFAULT_TAX_RATE = 0.1;
@@ -46,7 +46,7 @@ export class PurchaseRecognitionCrudService {
     this.repo = repo;
   }
 
-  async searchRecognitions(c: Context, query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
+  async searchRecognitions(c: AppContext, query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
     const result = await this.repo.findRecognitions(query, sort);
 
     c.executionCtx.waitUntil(
@@ -68,7 +68,7 @@ export class PurchaseRecognitionCrudService {
   }
 
   async searchRecognitionsPage(
-    c: Context,
+    c: AppContext,
     query: SearchPurchaseRecognitionsQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -113,7 +113,7 @@ export class PurchaseRecognitionCrudService {
   // Item10: フロントの「発注から選択」ピッカー用。発注の各明細について、会社設定
   // (is_purchase_recognition_requires_receipt)に応じた基準数量(発注数量/入荷済数量)と
   // 既仕入済数量(APPROVED、RETURN分は減算)から残数量を計算して返す
-  async getOrderRecognitionProgress(c: Context, orderId: string) {
+  async getOrderRecognitionProgress(c: AppContext, orderId: string) {
     const order = await this.repo.findOrderById(orderId);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
 
@@ -160,7 +160,7 @@ export class PurchaseRecognitionCrudService {
     });
   }
 
-  async getRecognitionDetail(c: Context, id: string) {
+  async getRecognitionDetail(c: AppContext, id: string) {
     const header = await this.repo.findRecognitionById(id);
     if (!header) return null;
 
@@ -196,7 +196,7 @@ export class PurchaseRecognitionCrudService {
   // (is_purchase_recognition_requires_receipt)により、発注数量基準/入荷済数量基準を切り替える。
   // PURCHASE以外(返品/値引/赤伝)は数量消込の対象外とする
   private async validateRemainingQuantities(
-    c: Context,
+    c: AppContext,
     documentType: string,
     items: PurchaseRecognitionItemInput[],
   ) {
@@ -272,7 +272,7 @@ export class PurchaseRecognitionCrudService {
     return uniqueIds;
   }
 
-  async createRecognition(c: Context, formData: FormData, body: PurchaseRecognitionPayload) {
+  async createRecognition(c: AppContext, formData: FormData, body: PurchaseRecognitionPayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId || (body as any).supplierId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
@@ -397,7 +397,7 @@ export class PurchaseRecognitionCrudService {
   }
 
   async updateRecognition(
-    c: Context,
+    c: AppContext,
     id: string,
     formData: FormData,
     body: PurchaseRecognitionPayload,
@@ -542,7 +542,7 @@ export class PurchaseRecognitionCrudService {
     return { success: true, message: "仕入情報を更新しました" };
   }
 
-  async deleteRecognition(c: Context, id: string) {
+  async deleteRecognition(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findRecognitionById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の仕入を削除するには削除申請が必要です");
@@ -550,7 +550,7 @@ export class PurchaseRecognitionCrudService {
     return this.performRecognitionDeletion(c, id, oldSnapshot);
   }
 
-  async performRecognitionDeletion(c: Context, id: string, knownSnapshot?: any) {
+  async performRecognitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
     await assertPurchaseRecognitionDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findRecognitionById(id));
@@ -645,7 +645,7 @@ export class PurchaseRecognitionCrudService {
   }
 
   async submitForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
@@ -721,7 +721,7 @@ export class PurchaseRecognitionCrudService {
     return { success: true, message: "仕入の承認を申請しました" };
   }
 
-  async requestRecognitionDeletion(c: Context, id: string) {
+  async requestRecognitionDeletion(c: AppContext, id: string) {
     const recognition = await this.repo.findRecognitionById(id);
     if (!recognition) throw new NotFoundError("対象の仕入が見つかりません");
 

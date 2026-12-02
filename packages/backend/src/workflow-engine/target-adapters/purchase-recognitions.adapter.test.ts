@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import type { Env } from "../../types/env";
 import { purchaseRecognitionsAdapter } from "./purchase-recognitions.adapter";
+import type { AppContext } from "../../platform/http/app-context";
 
 /**
  * sales-invoices.adapter.test.tsと同じ方針。REGISTER/UPDATE/DELETEの各分岐を、
@@ -65,7 +66,7 @@ function buildTestApp() {
   return new Hono<{ Bindings: Env }>();
 }
 
-async function withHonoContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withHonoContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   app.get("/run", async (c) => {

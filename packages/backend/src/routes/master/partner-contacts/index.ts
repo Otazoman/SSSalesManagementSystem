@@ -18,6 +18,7 @@ import {
   updateContactSchema,
 } from "./partner-contacts.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const partnerContactsRouter = new Hono<{ Bindings: Env }>();
 
@@ -25,7 +26,7 @@ const partnerContactsRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_contacts");
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new PartnerContactsService(c);
 }
 

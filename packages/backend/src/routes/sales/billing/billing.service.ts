@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import {
   SearchBillingQuery,
@@ -14,6 +13,7 @@ import { BillingReconciliationService } from "./billing-reconciliation.service";
 import { BillingMailService } from "./billing-mail.service";
 import { BillingDownloadService } from "./billing-download.service";
 import { SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item8 Phase4: quote.service.ts等と同じファサード構成。K-4-4でメール送信サブサービスを追加。
 // 追加要望: OTPダウンロードサブサービスを追加
@@ -35,55 +35,55 @@ export class BillingService {
   }
 
   // --- 検索/CRUD ---
-  searchHeaders(c: Context, query: SearchBillingQuery, sort?: SortQuery) {
+  searchHeaders(c: AppContext, query: SearchBillingQuery, sort?: SortQuery) {
     return this.crud.searchHeaders(c, query, sort);
   }
 
-  searchHeadersPage(c: Context, query: SearchBillingQuery, params: PaginationParams, sort?: SortQuery) {
+  searchHeadersPage(c: AppContext, query: SearchBillingQuery, params: PaginationParams, sort?: SortQuery) {
     return this.crud.searchHeadersPage(c, query, params, sort);
   }
 
-  getBillingDetail(c: Context, id: string) {
+  getBillingDetail(c: AppContext, id: string) {
     return this.crud.getBillingDetail(c, id);
   }
 
-  createBilling(c: Context, body: CreateBillingPayload) {
+  createBilling(c: AppContext, body: CreateBillingPayload) {
     return this.crud.createBilling(c, body);
   }
 
   // REQ-030 手順6
-  createAdvanceBilling(c: Context, salesOrderId: string) {
+  createAdvanceBilling(c: AppContext, salesOrderId: string) {
     return this.crud.createAdvanceBilling(c, salesOrderId);
   }
 
-  deleteBilling(c: Context, id: string) {
+  deleteBilling(c: AppContext, id: string) {
     return this.crud.deleteBilling(c, id);
   }
 
   // --- 消込 ---
-  recordPaymentReceipt(c: Context, billingHeaderId: string, body: PaymentReceiptPayload) {
+  recordPaymentReceipt(c: AppContext, billingHeaderId: string, body: PaymentReceiptPayload) {
     return this.reconciliation.recordPaymentReceipt(c, billingHeaderId, body);
   }
 
   // REQ-030 手順2
-  cancelPaymentReceipt(c: Context, billingHeaderId: string, receiptId: string) {
+  cancelPaymentReceipt(c: AppContext, billingHeaderId: string, receiptId: string) {
     return this.reconciliation.cancelPaymentReceipt(c, billingHeaderId, receiptId);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: Context) {
+  exportCsv(c: AppContext) {
     return this.csv.exportCsv(c);
   }
 
-  bulkImportCsv(c: Context, file: File) {
+  bulkImportCsv(c: AppContext, file: File) {
     return this.csv.bulkImportCsv(c, file);
   }
 
-  exportPaymentReceiptsCsv(c: Context) {
+  exportPaymentReceiptsCsv(c: AppContext) {
     return this.csv.exportPaymentReceiptsCsv(c);
   }
 
-  bulkImportPaymentReceiptsCsv(c: Context, file: File) {
+  bulkImportPaymentReceiptsCsv(c: AppContext, file: File) {
     return this.csv.bulkImportPaymentReceiptsCsv(c, file);
   }
 
@@ -104,7 +104,7 @@ export class BillingService {
   }
 
   sendEmail(
-    c: Context,
+    c: AppContext,
     id: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
@@ -112,16 +112,16 @@ export class BillingService {
   }
 
   // --- 追加要望: 一覧からの一括メール送信 ---
-  sendBulkEmail(c: Context, payload: BulkSendEmailInput) {
+  sendBulkEmail(c: AppContext, payload: BulkSendEmailInput) {
     return this.mail.bulkSendEmail(c, payload);
   }
 
   // --- 追加要望: OTPダウンロード(外部公開) ---
-  requestDownloadOtp(c: Context, id: string, email: string | undefined) {
+  requestDownloadOtp(c: AppContext, id: string, email: string | undefined) {
     return this.download.requestDownloadOtp(c, id, email);
   }
 
-  verifyDownloadOtp(c: Context, id: string, email: string | undefined, otp: string) {
+  verifyDownloadOtp(c: AppContext, id: string, email: string | undefined, otp: string) {
     return this.download.verifyDownloadOtp(c, id, email, otp);
   }
 }

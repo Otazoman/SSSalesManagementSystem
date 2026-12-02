@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { QuoteRepository } from "./quote.repository";
 import { BulkSendEmailInput } from "./quote.schema";
 import { RESOURCE_KEY } from "./quote-constants";
@@ -9,6 +8,7 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item4-c: 見積書メールの本文へOTPダウンロードリンクを差し込む。
 // テンプレートに{download_link}が記載されていればそこへ置換し、無ければ本文末尾に追記する
@@ -49,7 +49,7 @@ export class QuoteMailService {
   }
 
   // 10. メール一括送信
-  async bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
     const { quoteIds, fallbackOperatorId } = payload;
 
     const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
@@ -187,7 +187,7 @@ export class QuoteMailService {
 
   // 11. 単独メール送信
   async singleSendEmail(
-    c: Context,
+    c: AppContext,
     quoteId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {

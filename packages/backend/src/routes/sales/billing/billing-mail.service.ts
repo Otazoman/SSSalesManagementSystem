@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { BillingPdfService } from "./billing-pdf.service";
 import { BulkSendEmailInput } from "./billing.schema";
@@ -9,6 +8,7 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // K-4-4: 請求書の送信・再送付。sales-invoice-mail.service.tsと同じ方針。
 // mail_template_settingsのid"billing_invoice"は事前に用意済みだったが、これまでどこからも
@@ -55,7 +55,7 @@ export class BillingMailService {
   }
 
   async singleSendEmail(
-    c: Context,
+    c: AppContext,
     billingHeaderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
@@ -123,7 +123,7 @@ export class BillingMailService {
   }
 
   // 追加要望: 一覧からの複数請求まとめてのメール送信(sales-invoice-mail.service.tsのbulkSendEmailと同型)
-  async bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
     const { billingHeaderIds, fallbackOperatorId } = payload;
 
     const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);

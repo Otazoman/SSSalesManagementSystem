@@ -29,12 +29,13 @@ import {
 } from "./shipments.schema";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const stockShipmentsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) => new ShipmentsService(new ShipmentsRepository(c.env.DB));
-const getDownloadService = (c: any) => new DeliveryNoteDownloadService(new ShipmentsRepository(c.env.DB));
-const getMailService = (c: any) => new DeliveryNoteMailService(new ShipmentsRepository(c.env.DB));
+const getService = (c: AppContext) => new ShipmentsService(new ShipmentsRepository(c.env.DB));
+const getDownloadService = (c: AppContext) => new DeliveryNoteDownloadService(new ShipmentsRepository(c.env.DB));
+const getMailService = (c: AppContext) => new DeliveryNoteMailService(new ShipmentsRepository(c.env.DB));
 
 // 出庫履歴一覧 (GET /)
 stockShipmentsRouter.get(

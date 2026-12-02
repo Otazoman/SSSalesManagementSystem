@@ -1,6 +1,5 @@
 import { BadRequestError } from "../../../platform/http/http-error";
 import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
-import { Context } from "hono";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { RESOURCE_KEY } from "./purchase-order-constants";
@@ -12,6 +11,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // purchase-requisition-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseOrderCsvService {
@@ -21,7 +21,7 @@ export class PurchaseOrderCsvService {
     this.repo = repo;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv(c: AppContext) {
     const rawData = await this.repo.findExportOrdersWithDetails();
 
     c.executionCtx.waitUntil(
@@ -121,7 +121,7 @@ export class PurchaseOrderCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
+  async bulkImportCsv(c: AppContext, file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
     if (await isPurchaseOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {

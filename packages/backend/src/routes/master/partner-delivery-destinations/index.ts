@@ -15,13 +15,14 @@ import {
   updatePartnerDeliveryDestinationSchema,
 } from "./partner-delivery-destinations.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const partnerDeliveryDestinationsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(master_partners)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("master_partners");
 
-function getService(c: any) {
+function getService(c: AppContext) {
   return new PartnerDeliveryDestinationsService(c);
 }
 

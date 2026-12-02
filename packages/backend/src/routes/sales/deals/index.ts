@@ -23,6 +23,7 @@ import {
 import { DealsCsvImportService } from "./deals-csv-import.service";
 import { DealsCsvExportService } from "./deals-csv-export.service";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const dealsRouter = new Hono<{ Bindings: Env }>();
 
@@ -31,7 +32,7 @@ const permission = screenPermissions("sales_deals");
 
 dealsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any) => new DealsService(new DealsRepository(c.env.DB_DEALS, c.env.DB));
+const getService = (c: AppContext) => new DealsService(new DealsRepository(c.env.DB_DEALS, c.env.DB));
 
 const TAGS = ["sales-deals"];
 

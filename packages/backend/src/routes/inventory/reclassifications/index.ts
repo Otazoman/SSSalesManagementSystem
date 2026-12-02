@@ -11,10 +11,11 @@ import {
   describeApiRoute,
 } from "../../../platform/openapi/describe-route";
 import { createReclassificationSchema } from "./reclassifications.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const stockReclassificationsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) =>
+const getService = (c: AppContext) =>
   new ReclassificationsService(new ReclassificationsRepository(c.env.DB));
 
 // 品質区分変更詳細 (GET /:id)

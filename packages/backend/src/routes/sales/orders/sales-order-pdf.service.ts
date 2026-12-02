@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { type ReportPdfSource } from "report-renderer";
@@ -11,6 +10,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item7: quote-pdf.service.tsと同じ方針(標準レイアウト・カスタムExcelテンプレート両対応)。
 // 受注は見積と同じく金額・税区分を持つため、Item6の指示書系(数量のみ)ではなくこちらの
@@ -24,7 +24,7 @@ export class SalesOrderPdfService {
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。受注が無ければ null。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context, id: string, withLayout = true) {
+  async buildPdfSource(c: AppContext, id: string, withLayout = true) {
     const rows = await this.repo.findOrderWithPartner(id);
     if (rows.length === 0) return null;
 
@@ -112,7 +112,7 @@ export class SalesOrderPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、受注履歴への記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context,
+    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: { hData: { updatedBy: string | null; totalAmount: number } & Record<string, any>; resolvedPartnerName: string },

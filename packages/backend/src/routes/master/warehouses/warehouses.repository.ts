@@ -1,9 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, count, ne, inArray } from "drizzle-orm";
 import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "../../../platform/inventory/direct-shipment-warehouse";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { WarehouseUpsertInput } from "./warehouses.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -12,6 +10,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { assertWarehouseIdNotUsedByPartner, assertWarehouseIdNotUsedByKnownPartner, syncWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 type WarehouseSearchParams = { id?: string; name?: string; status?: string; includeDirect?: string };
 
@@ -29,7 +28,7 @@ export class WarehousesRepository {
     this.db = drizzle(d1, { schema });
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db, "SYSTEM_USER");
   }
 

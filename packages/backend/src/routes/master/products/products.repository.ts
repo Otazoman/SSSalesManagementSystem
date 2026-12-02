@@ -1,8 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, sql, isNull, count, inArray } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
   SearchProductsQuery,
@@ -17,6 +15,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText, endsWithText, startsWithText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PRODUCTS_SORT_COLUMNS = {
@@ -56,7 +55,7 @@ export class ProductsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

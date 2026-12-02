@@ -1,10 +1,9 @@
-import type { Context } from "hono";
-import type { Env } from "../../types/env";
 import type { ProgressService } from "./progress.service";
 import { PROGRESS_STAGE_KEYS, PROGRESS_STAGE_LABELS, type ProgressStageKey } from "./progress.schema";
 import { CRLF, csvField, withBom } from "../../platform/csv/csv-writer";
 import { parseCsv } from "../../platform/csv/csv-parser";
 import { BadRequestError } from "../../platform/http/http-error";
+import type { AppContext } from "../../platform/http/app-context";
 
 // 出力する列。stageLabel・assigneeNameは人が読むための参考列で、取込では無視する
 export const STAGE_OWNERS_CSV_HEADERS = ["stageKey", "stageLabel", "assigneeType", "assigneeRef", "assigneeName"] as const;
@@ -58,7 +57,7 @@ export class StageOwnersCsvService {
     return withBom([STAGE_OWNERS_CSV_HEADERS.join(","), ...lines].join(CRLF) + CRLF);
   }
 
-  async importCsv(c: Context<{ Bindings: Env }>, file: File) {
+  async importCsv(c: AppContext, file: File) {
     const rows = parseCsv(await file.text());
     const header = rows[0]?.map((h) => h.trim()) ?? [];
     const indexOf = (name: string) => header.indexOf(name);

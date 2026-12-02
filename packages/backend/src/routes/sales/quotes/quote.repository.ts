@@ -1,9 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
 import { sql, eq, and, asc, inArray, desc, count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { findActiveContactsByPartnerId, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
-import { Env } from "../../../types/env";
 import { SearchQuotesQuery } from "./quote.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -13,6 +11,7 @@ import { buildQuoteItemInsertRow, QuoteItemInput } from "./quote-item-mapper";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const QUOTES_SORT_COLUMNS = {
@@ -46,7 +45,7 @@ export class QuoteRepository {
   }
 
   // フォールバックオペレーター取得
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

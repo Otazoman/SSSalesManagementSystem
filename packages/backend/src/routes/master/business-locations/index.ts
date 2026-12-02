@@ -19,6 +19,7 @@ import {
   bulkRegisterSchema,
   GetBusinessLocationsQuerySchema,
 } from "./business-locations.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const businessLocationsRouter = new Hono<{ Bindings: Env }>();
 
@@ -26,7 +27,7 @@ const businessLocationsRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_business_locations");
 
 // DI(リポジトリ・サービスの初期化ヘルパー)
-const getService = (c: any) => {
+const getService = (c: AppContext) => {
   const repo = new BusinessLocationsRepository(c.env.DB);
   return new BusinessLocationsService(repo);
 };

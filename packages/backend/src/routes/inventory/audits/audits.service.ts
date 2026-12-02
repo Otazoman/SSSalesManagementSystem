@@ -1,6 +1,4 @@
-import { Context } from "hono";
 import * as v from "valibot";
-import { Env } from "../../../types/env";
 import { AuditsRepository, AuditRecord } from "./audits.repository";
 import { CreateAuditInput, GetAuditsQuery, createAuditSchema } from "./audits.schema";
 import { parseCsv } from "../../../platform/csv/csv-parser";
@@ -26,6 +24,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_AUDIT_FLOW_TARGET } from "../../../workflow-engine/target-adapters/inventory-audit.adapter";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_audit";
 
@@ -92,7 +91,7 @@ export class AuditsService {
   // CSV一括登録: generateCsv()が出力した形式をそのまま再取込できる。1行=1棚卸として
   // createAudit()をループ呼び出しすることで、品目/倉庫/ロケーション検証・承認要否判定・
   // 在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+  async bulkImportCsv(c: AppContext, csvData: string) {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
@@ -156,7 +155,7 @@ export class AuditsService {
   // createAudit/resubmitAuditの両方から呼ぶ共通の対象解決ロジック。
   // 商品/倉庫/ロケーション/勘定科目を検証し、既存在庫があれば理論数量を、無ければ0を返す
   private async resolveAuditTarget(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: CreateAuditInput,
   ): Promise<{ record: AuditRecord }> {
     const productsRepo = new ProductsRepository(c.env.DB);
@@ -216,7 +215,7 @@ export class AuditsService {
     };
   }
 
-  async createAudit(c: Context<{ Bindings: Env }>, input: CreateAuditInput) {
+  async createAudit(c: AppContext, input: CreateAuditInput) {
     const db = createDb(c.env.DB);
     const { record } = await this.resolveAuditTarget(c, input);
 
@@ -315,7 +314,7 @@ export class AuditsService {
   // 修正して再提出: 差戻し(REMANDED)された棚卸を、新規レコードを作らず同じidのまま
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
-  async resubmitAudit(c: Context<{ Bindings: Env }>, auditId: string, input: CreateAuditInput) {
+  async resubmitAudit(c: AppContext, auditId: string, input: CreateAuditInput) {
     const db = createDb(c.env.DB);
     const existing = await this.repo.findById(auditId);
     if (!existing) throw new NotFoundError("対象の棚卸が見つかりません");

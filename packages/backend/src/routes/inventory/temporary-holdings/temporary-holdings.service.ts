@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { TemporaryHoldingsRepository } from "./temporary-holdings.repository";
 import {
   MoveTemporaryHoldingToStockInput,
@@ -26,6 +24,7 @@ import { ReceiptsService } from "../receipts/receipts.service";
 import { ReceiptsRepository } from "../receipts/receipts.repository";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export const RESOURCE_KEY = "inventory_temporary_holdings";
 
@@ -60,7 +59,7 @@ export class TemporaryHoldingsService {
     return { ...holding, movements };
   }
 
-  async receive(c: Context<{ Bindings: Env }>, input: ReceiveTemporaryHoldingInput) {
+  async receive(c: AppContext, input: ReceiveTemporaryHoldingInput) {
     if (input.category === "CUSTODY" && !input.partnerId) {
       throw new BadRequestError("預り品は取引先(預け主)が必須です");
     }
@@ -128,7 +127,7 @@ export class TemporaryHoldingsService {
     }
   }
 
-  async release(c: Context<{ Bindings: Env }>, id: string, input: ReleaseTemporaryHoldingInput) {
+  async release(c: AppContext, id: string, input: ReleaseTemporaryHoldingInput) {
     const holding = await this.loadActiveHolding(id);
     if (input.salesOrderId || input.salesOrderItemId) {
       if (!input.salesOrderId || !input.salesOrderItemId) {
@@ -154,7 +153,7 @@ export class TemporaryHoldingsService {
     return { ...result, message: result.pending ? "払出を記録し、承認を申請しました" : "払い出しました" };
   }
 
-  async adjust(c: Context<{ Bindings: Env }>, id: string, input: AdjustTemporaryHoldingInput) {
+  async adjust(c: AppContext, id: string, input: AdjustTemporaryHoldingInput) {
     const holding = await this.loadActiveHolding(id);
     if (input.quantity < 0) await this.assertNotBelowZero(holding.id, -input.quantity, "減らす調整");
     const movementDate = this.parseDate(input.movementDate, "調整日");
@@ -171,7 +170,7 @@ export class TemporaryHoldingsService {
    * REQ-011(3): 自社品を品目マスタの品目として在庫へ移す。残りの数量で入庫を作り(今の入庫と承認の流れを通る)、
    * 入庫が確定したら台帳を「在庫へ移行済」にする。預り品は自社の在庫にしないため対象外。承認待ちの動きがある間はできない
    */
-  async moveToStock(c: Context<{ Bindings: Env }>, id: string, input: MoveTemporaryHoldingToStockInput) {
+  async moveToStock(c: AppContext, id: string, input: MoveTemporaryHoldingToStockInput) {
     const holding = await this.loadActiveHolding(id);
     if (holding.category !== "OWN") throw new BadRequestError("預り品は自社の在庫に移せません(払出で返却してください)");
     if (holding.status !== "HOLDING" || holding.quantity <= 0) {
@@ -245,7 +244,7 @@ export class TemporaryHoldingsService {
   }
 
   // 確定した動きが無く、承認待ちも無い行(差し戻された受入だけの行など)は削除できる
-  async remove(c: Context<{ Bindings: Env }>, id: string) {
+  async remove(c: AppContext, id: string) {
     const holding = await this.repo.findById(id);
     if (!holding) throw new NotFoundError("対象の一時保管が見つかりません");
     const movements = await this.repo.findMovements(id);
@@ -264,7 +263,7 @@ export class TemporaryHoldingsService {
     return { success: true, message: "一時保管を削除しました" };
   }
 
-  async exportCsv(c: Context<{ Bindings: Env }>, query: SearchTemporaryHoldingsQuery) {
+  async exportCsv(c: AppContext, query: SearchTemporaryHoldingsQuery) {
     const rows = await this.list(query);
     c.executionCtx.waitUntil(
       logAuditEvent(c, "EXPORT_TEMPORARY_HOLDINGS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length }),
@@ -327,7 +326,7 @@ export class TemporaryHoldingsService {
   }
 
   private async recordMovement(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     holdingId: string,
     movement: {
       movementType: "RECEIVE" | "RELEASE" | "ADJUST";

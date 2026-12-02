@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { ProductsRepository } from "./products.repository";
 import {
   RegisterProductInput,
@@ -6,7 +5,6 @@ import {
   SearchProductsQuery,
 } from "./products.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import {
   withBom,
   buildCsvContent,
@@ -26,6 +24,7 @@ import { determineProductInitialStatus } from "../../../workflow-engine/settings
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_products";
 
@@ -53,7 +52,7 @@ export class ProductsService {
   }
 
   async registerProduct(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: RegisterProductInput,
   ) {
     const opId = await this.repo.getFallbackOperatorId(c);
@@ -89,7 +88,7 @@ export class ProductsService {
   }
 
   async updateProduct(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     input: UpdateProductInput,
   ) {
@@ -110,7 +109,7 @@ export class ProductsService {
     );
   }
 
-  async suspendProduct(c: Context<{ Bindings: Env }>, id: string) {
+  async suspendProduct(c: AppContext, id: string) {
     const opId = await this.repo.getFallbackOperatorId(c);
     await this.repo.suspendProduct(id, opId);
 
@@ -119,7 +118,7 @@ export class ProductsService {
     );
   }
 
-  async deleteProduct(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteProduct(c: AppContext, id: string) {
     const existing = await this.repo.findProductById(id);
     if (!existing) {
       throw new NotFoundError("対象の品目が見つかりません");
@@ -207,7 +206,7 @@ export class ProductsService {
     return withBom(buildCsvContent(header, csvRows, CRLF));
   }
 
-  async importCsv(c: Context<{ Bindings: Env }>) {
+  async importCsv(c: AppContext) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
     if ((await determineProductInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {

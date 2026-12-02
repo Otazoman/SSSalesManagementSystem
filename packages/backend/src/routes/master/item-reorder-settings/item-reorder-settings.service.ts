@@ -1,8 +1,6 @@
-import { Context } from "hono";
 import { ItemReorderSettingsRepository } from "./item-reorder-settings.repository";
 import { ItemReorderSettingPayload } from "./item-reorder-settings.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
@@ -11,6 +9,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { determineItemReorderSettingInitialStatus } from "../../../workflow-engine/settings";
 import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_item_reorder_settings";
 
@@ -27,7 +26,7 @@ export class ItemReorderSettingsService {
     return await this.repo.findAll(sort);
   }
 
-  async create(c: Context<{ Bindings: Env }>, input: ItemReorderSettingPayload) {
+  async create(c: AppContext, input: ItemReorderSettingPayload) {
     const existing = await this.repo.findByItemAndWarehouse(input.itemId, input.warehouseId);
     if (existing) {
       throw new BadRequestError("この品目×倉庫の組み合わせは既に登録されています");
@@ -47,7 +46,7 @@ export class ItemReorderSettingsService {
     return { id, status };
   }
 
-  async update(c: Context<{ Bindings: Env }>, id: string, input: ItemReorderSettingPayload) {
+  async update(c: AppContext, id: string, input: ItemReorderSettingPayload) {
     const existing = await this.repo.findById(id);
     if (!existing) {
       throw new NotFoundError("対象の発注点/安全在庫設定が見つかりません");
@@ -66,7 +65,7 @@ export class ItemReorderSettingsService {
     );
   }
 
-  async delete(c: Context<{ Bindings: Env }>, id: string) {
+  async delete(c: AppContext, id: string) {
     const existing = await this.repo.findById(id);
     if (!existing) {
       throw new NotFoundError("対象の発注点/安全在庫設定が見つかりません");
@@ -98,7 +97,7 @@ export class ItemReorderSettingsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async importCsv(c: Context<{ Bindings: Env }>) {
+  async importCsv(c: AppContext) {
     // BUG-098: 承認 ON の間は、CSV で取り込むと承認を通さずに登録・変更できてしまうため受け付けない
     if ((await determineItemReorderSettingInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("承認機能が有効な間は、CSV で発注点/安全在庫を取り込めません。画面から登録して申請してください");

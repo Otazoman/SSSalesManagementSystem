@@ -15,12 +15,11 @@ import {
   ExportFirmBankingPayloadSchema,
 } from "./payment.schema";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  paymentService: PaymentService;
-};
 
-const paymentRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const paymentRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_payment)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("purchase_payment");
@@ -33,7 +32,7 @@ paymentRouter.use("*", async (c, next) => {
 
 paymentRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): PaymentService => c.get("paymentService");
+const getService = (c: AppContext): PaymentService => c.get("paymentService");
 
 // ==========================================
 // 1. 検索機能付き一覧取得

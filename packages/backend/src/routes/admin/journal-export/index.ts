@@ -8,12 +8,13 @@ import { respondError, respondValidationError } from "../../../platform/http/err
 import { describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { JournalExportQuerySchema } from "./journal-export.schema";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const journalExportRouter = new Hono<{ Bindings: Env }>();
 
 journalExportRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): JournalExportService =>
+const getService = (c: AppContext): JournalExportService =>
   new JournalExportService(new JournalExportRepository(c.env.DB, c.env.DB_JOURNAL));
 
 // ==========================================

@@ -1,10 +1,8 @@
-import { Context } from "hono";
 import { WarehousesRepository } from "./warehouses.repository";
 import { WarehouseUpsertInput } from "./warehouses.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -19,6 +17,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { syncWarehousePartner, WAREHOUSE_PARTNER_TYPE } from "../../../platform/partners/warehouse-partner";
 import { createDb } from "../../../platform/db/create-db";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_warehouses";
 
@@ -48,7 +47,7 @@ export class WarehousesService {
   }
 
   async registerWarehouse(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: WarehouseUpsertInput,
   ) {
     const operatorId = await this.repo.getFallbackOperatorId(c);
@@ -76,7 +75,7 @@ export class WarehousesService {
   }
 
   async updateWarehouse(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     body: WarehouseUpsertInput,
   ) {
@@ -103,7 +102,7 @@ export class WarehousesService {
     } catch (e) {}
   }
 
-  async suspendWarehouse(c: Context<{ Bindings: Env }>, id: string) {
+  async suspendWarehouse(c: AppContext, id: string) {
     const operatorId = await this.repo.getFallbackOperatorId(c);
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
@@ -121,7 +120,7 @@ export class WarehousesService {
     } catch (e) {}
   }
 
-  async deleteWarehouse(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteWarehouse(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findById(id);
 
     if (!oldSnapshot) {
@@ -201,7 +200,7 @@ export class WarehousesService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+  async bulkRegisterCsv(c: AppContext, csvData: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
     if ((await determineWarehouseInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
@@ -316,7 +315,7 @@ export class WarehousesService {
     }
   }
 
-  async uploadFile(c: Context<{ Bindings: Env }>, file: File) {
+  async uploadFile(c: AppContext, file: File) {
     const r2Key = generateAttachmentKey("warehouses", file.name);
 
     await c.env.WAREHOUSES_BUCKET.put(r2Key, file.stream(), {
@@ -328,7 +327,7 @@ export class WarehousesService {
 
   // DB経由: warehouseId + attachmentId から添付ファイルレコードを引いてR2から配信
   async getFile(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     warehouseId: string,
     attachmentId: string,
   ) {

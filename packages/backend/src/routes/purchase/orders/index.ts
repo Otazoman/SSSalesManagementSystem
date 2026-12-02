@@ -26,12 +26,11 @@ import {
 } from "./purchase-order.schema";
 import { PurchaseOrderDirectShipmentService } from "./purchase-order-direct-shipment.service";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  purchaseOrderService: PurchaseOrderService;
-};
 
-const purchaseOrdersRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const purchaseOrdersRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("purchase_orders");
@@ -45,7 +44,7 @@ purchaseOrdersRouter.use("*", async (c, next) => {
 
 purchaseOrdersRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): PurchaseOrderService => c.get("purchaseOrderService");
+const getService = (c: AppContext): PurchaseOrderService => c.get("purchaseOrderService");
 
 // ==========================================
 // 一覧検索

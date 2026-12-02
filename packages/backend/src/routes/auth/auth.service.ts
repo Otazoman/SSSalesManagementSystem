@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { AuthRepository } from "./auth.repository";
 import { hashPassword, verifyPassword } from "../../platform/auth/crypto";
 import { writeAuditLog } from "../../platform/audit/audit-logger";
@@ -28,6 +27,7 @@ import {
   readLoginOtpSettings,
   timingSafeEqualHex,
 } from "../../platform/auth/login-otp";
+import type { AppContext } from "../../platform/http/app-context";
 
 type LoginUser = NonNullable<Awaited<ReturnType<AuthRepository["findUserByEmail"]>>>;
 
@@ -62,7 +62,7 @@ export class AuthService {
     return fetchPermissionsForRole(this.env, roleId);
   }
 
-  async login(c: Context<{ Bindings: Env }>, input: LoginInput) {
+  async login(c: AppContext, input: LoginInput) {
     const { email, employeeNumber, password } = input;
     const now = new Date();
     const clientIp =
@@ -181,7 +181,7 @@ export class AuthService {
 
   // パスワード(OTP を使うユーザーは OTP も)を確かめた後に、セッションを発行する
   private async completeLogin(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     user: LoginUser,
     clientIp: string,
     now: Date,
@@ -287,7 +287,7 @@ export class AuthService {
 
   // REQ-004: OTP を作って送り、チャレンジ(OTP の確認・再送に使うID)を返す。送れなかった場合は 503(失敗の回数には数えない)
   private async startLoginOtp(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     user: LoginUser,
     clientIp: string,
     now: Date,
@@ -374,7 +374,7 @@ export class AuthService {
   }
 
   // REQ-004: OTP を確かめて、合っていればセッションを発行する。間違いはパスワードの失敗と同じく数え、上限でロックする
-  async verifyLoginOtp(c: Context<{ Bindings: Env }>, input: VerifyLoginOtpInput) {
+  async verifyLoginOtp(c: AppContext, input: VerifyLoginOtpInput) {
     const now = new Date();
     const clientIp = c.req.header("CF-Connecting-IP") || c.req.header("X-Forwarded-For") || "UNKNOWN_IP";
     const loaded = await this.loadActiveChallenge(input.challengeId, now);
@@ -430,7 +430,7 @@ export class AuthService {
   }
 
   // REQ-004: OTP を送り直す。会社設定の間隔より早い場合は 429。送り直すと、コード・有効期限・入力の回数を振り直す
-  async resendLoginOtp(c: Context<{ Bindings: Env }>, input: ResendLoginOtpInput) {
+  async resendLoginOtp(c: AppContext, input: ResendLoginOtpInput) {
     const now = new Date();
     const clientIp = c.req.header("CF-Connecting-IP") || c.req.header("X-Forwarded-For") || "UNKNOWN_IP";
     const loaded = await this.loadActiveChallenge(input.challengeId, now);
@@ -489,7 +489,7 @@ export class AuthService {
   // 無効化できない初期のシステム管理者は一定時間ログインを止める。
   // 最後の失敗から時間が空いた場合は、数え直す(たまの入力ミスが積み重なってロックされないように)
   private async recordLoginFailure(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     user: { id: string; email: string; employeeNumber: string },
     now: Date,
     clientIp: string,
@@ -546,7 +546,7 @@ export class AuthService {
   }
 
   async getProfile(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     session: SessionPayload | null,
   ) {
     if (!session) {
@@ -659,7 +659,7 @@ export class AuthService {
 
   // Item0: プロフィール画面からの自己編集(Slack通知設定)
   async updateNotificationSettings(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     session: SessionPayload | null,
     input: UpdateNotificationSettingsInput,
   ) {
@@ -698,7 +698,7 @@ export class AuthService {
   }
 
   // REQ-031: プロフィールで本人がログイン時の OTP を有効にする(1)。確認コードを送る。もう一度呼ぶと送り直し(会社設定の再送の間隔に従う)
-  async startProfileLoginOtp(c: Context<{ Bindings: Env }>, session: SessionPayload | null) {
+  async startProfileLoginOtp(c: AppContext, session: SessionPayload | null) {
     if (!session) return { status: 401, data: { success: false, message: "セッションがありません" } };
     const user = await this.repo.findUserById(session.userId);
     if (!user || !user.isActive) return { status: 401, data: { success: false, message: "もう一度ログインしてください" } };
@@ -770,7 +770,7 @@ export class AuthService {
   // REQ-031: プロフィールで本人がログイン時の OTP を有効にする(2)。確認コードが合えば有効にする。
   // 間違えてもログインの失敗には数えない(ログイン中の本人の操作のため)。入力の回数の上限はログインの OTP と同じ
   async verifyProfileLoginOtp(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     session: SessionPayload | null,
     input: VerifyProfileLoginOtpInput,
   ) {
@@ -819,7 +819,7 @@ export class AuthService {
   // ログアウト：署名付きセッションcookieを失効させる(httpOnlyのためJSからは消せない)。
   // BUG-024: cookieを消すだけでは、盗まれたcookieが期限まで使えるため、このユーザーのそれまでのログインを全て無効にする
   // (他の端末でのログインも終わる)
-  async logout(c: Context<{ Bindings: Env }>) {
+  async logout(c: AppContext) {
     const session = await getSession(c);
     if (session) await new LoginStateRepository(this.env.DB).revokeSessions(session.userId);
     clearSessionCookie(c);

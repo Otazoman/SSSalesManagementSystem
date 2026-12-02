@@ -13,6 +13,7 @@ import {
   describeCsvImportRoute,
 } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const unitsRouter = new Hono<{ Bindings: Env }>();
 
@@ -20,7 +21,7 @@ const unitsRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_units");
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new UnitsService(c.env.DB);
 }
 

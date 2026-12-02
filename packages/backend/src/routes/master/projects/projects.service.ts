@@ -1,8 +1,6 @@
-import { Context } from "hono";
 import { ProjectsRepository } from "./projects.repository";
 import { GetProjectsQuery, RegisterProjectInput, UpdateProjectInput } from "./projects.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -11,6 +9,7 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { SortQuery } from "../../../platform/http/sort";
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { determineProjectInitialStatus } from "../../../workflow-engine/settings";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_projects";
 
@@ -32,7 +31,7 @@ export class ProjectsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerProject(c: Context<{ Bindings: Env }>, input: RegisterProjectInput) {
+  async registerProject(c: AppContext, input: RegisterProjectInput) {
     const now = new Date();
     const operatorId = await this.repo.getFallbackOperatorId(c);
 
@@ -76,7 +75,7 @@ export class ProjectsService {
     return { success: true, message: "プロジェクトを登録しました", id: resolvedId, status };
   }
 
-  async updateProject(c: Context<{ Bindings: Env }>, id: string, input: UpdateProjectInput) {
+  async updateProject(c: AppContext, id: string, input: UpdateProjectInput) {
     const operatorId = await this.repo.getFallbackOperatorId(c);
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
@@ -104,7 +103,7 @@ export class ProjectsService {
     return { success: true, message: "プロジェクト情報を更新しました" };
   }
 
-  async suspendProject(c: Context<{ Bindings: Env }>, id: string) {
+  async suspendProject(c: AppContext, id: string) {
     const operatorId = await this.repo.getFallbackOperatorId(c);
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
@@ -127,7 +126,7 @@ export class ProjectsService {
     return { success: true, message: "プロジェクトを無効化しました" };
   }
 
-  async deleteProject(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteProject(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("削除対象のプロジェクトが見つかりません");
@@ -148,7 +147,7 @@ export class ProjectsService {
     return { success: true, message: "プロジェクトを削除しました" };
   }
 
-  async downloadCsv(c: Context<{ Bindings: Env }>, query: GetProjectsQuery) {
+  async downloadCsv(c: AppContext, query: GetProjectsQuery) {
     const data = await this.repo.findMany(query);
 
     c.executionCtx.waitUntil(
@@ -172,7 +171,7 @@ export class ProjectsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: Context<{ Bindings: Env }>, fileText: string) {
+  async bulkRegisterCsv(c: AppContext, fileText: string) {
     const now = new Date();
     const operatorId = await this.repo.getFallbackOperatorId(c);
 

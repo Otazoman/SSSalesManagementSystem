@@ -1,5 +1,4 @@
 import { BadRequestError } from "../../../platform/http/http-error";
-import { Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { CompanySettingsRepository } from "./company-settings.repository";
 import { writeAuditLog } from "../../../platform/audit/audit-logger";
@@ -10,6 +9,7 @@ import {
   UpdateCompanySettingsInput,
   SendTestEmailInput,
 } from "./company-settings.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "company_settings";
 
@@ -142,7 +142,7 @@ export class CompanySettingsService {
 
   // 2. システム設定情報の保存・更新 & Cookieセット
   async updateSettings(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: UpdateCompanySettingsInput,
   ) {
     const oldKvData = await this.repo.getConfig();
@@ -305,7 +305,7 @@ export class CompanySettingsService {
   }
 
   // 3. テストメール送信機能
-  async sendTestEmail(c: Context<{ Bindings: Env }>, body: SendTestEmailInput) {
+  async sendTestEmail(c: AppContext, body: SendTestEmailInput) {
     const { toEmail, settings } = body;
 
     const companyName = settings.company_name || "システム共通";

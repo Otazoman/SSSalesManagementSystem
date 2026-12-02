@@ -19,10 +19,11 @@ import {
   GetAuditsQuerySchema,
   bulkRegisterAuditSchema,
 } from "./audits.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const stockAuditsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) => new AuditsService(new AuditsRepository(c.env.DB));
+const getService = (c: AppContext) => new AuditsService(new AuditsRepository(c.env.DB));
 
 // 棚卸履歴一覧 (GET /)
 stockAuditsRouter.get(

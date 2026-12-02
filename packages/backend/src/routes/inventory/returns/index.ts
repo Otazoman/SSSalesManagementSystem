@@ -19,10 +19,11 @@ import {
   GetReturnsQuerySchema,
   bulkRegisterReturnSchema,
 } from "./returns.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const stockReturnsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) => new ReturnsService(new ReturnsRepository(c.env.DB));
+const getService = (c: AppContext) => new ReturnsService(new ReturnsRepository(c.env.DB));
 
 // 返品履歴一覧 (GET /)
 stockReturnsRouter.get(

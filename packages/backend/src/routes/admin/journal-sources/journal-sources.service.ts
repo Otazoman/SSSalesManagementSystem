@@ -1,7 +1,5 @@
-import { Context } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
@@ -19,12 +17,13 @@ import {
   prepareSalesInvoiceJournal,
 } from "./document-posting";
 import type { ListJournalSourcesQueryInput, PostJournalSourceInput } from "./journal-sources.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "accounting_journal";
 
 // V-4: 伝票を選んで仕訳を作る。未転記の一覧と、1件ずつの仕訳作成(1リクエスト=1件)
 export class JournalSourcesService {
-  constructor(private c: Context<{ Bindings: Env }>) {}
+  constructor(private c: AppContext) {}
 
   async listUnposted(query: ListJournalSourcesQueryInput) {
     const rows = await listUnpostedJournalSources(this.c.env.DB, query.kind, query);

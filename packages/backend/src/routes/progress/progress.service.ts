@@ -1,5 +1,3 @@
-import type { Context } from "hono";
-import type { Env } from "../../types/env";
 import { ProgressRepository, ProgressRoot } from "./progress.repository";
 import { computeNextStages, computeUnissuedStages } from "./progress-next-step";
 import { logAuditEvent } from "../../platform/audit/log-audit-event";
@@ -17,6 +15,7 @@ import {
   CaseAssignmentPayload,
   StageOwnersPayload,
 } from "./progress.schema";
+import type { AppContext } from "../../platform/http/app-context";
 
 const DEFAULT_PAGE_SIZE = 30;
 const MAX_PAGE_SIZE = 50;
@@ -183,7 +182,7 @@ export class ProgressService {
   }
 
   // 追加要望M-2-c: 検索結果のCSVエクスポート(インポートは提供しない)
-  async exportCsv(c: Context<{ Bindings: Env }>, query: ProgressQuery) {
+  async exportCsv(c: AppContext, query: ProgressQuery) {
     const state = query.state ?? "in_progress";
     const { items } = await this.scanRows(query, state, 0, CSV_MAX_ROWS, CSV_MAX_SCAN);
     c.executionCtx.waitUntil(
@@ -685,7 +684,7 @@ export class ProgressService {
   }
 
   // 工程ごとの既定担当を一括保存する(payloadに無い工程は未設定になる)
-  async saveStageOwners(c: Context<{ Bindings: Env }>, payload: StageOwnersPayload) {
+  async saveStageOwners(c: AppContext, payload: StageOwnersPayload) {
     const stageKeys = payload.owners.map((o) => o.stageKey);
     if (new Set(stageKeys).size !== stageKeys.length) {
       throw new BadRequestError("同じ工程を複数回指定することはできません");
@@ -723,7 +722,7 @@ export class ProgressService {
   }
 
   // 案件×工程の個別割当(employeeNumberがnullなら解除)
-  async saveCaseAssignment(c: Context<{ Bindings: Env }>, payload: CaseAssignmentPayload) {
+  async saveCaseAssignment(c: AppContext, payload: CaseAssignmentPayload) {
     if (payload.employeeNumber === null) {
       await this.repo.deleteCaseAssignment(payload);
     } else {

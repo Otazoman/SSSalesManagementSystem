@@ -1,7 +1,5 @@
 import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
 import * as v from "valibot";
-import { Env } from "../../../types/env";
 import { ShipmentsRepository, ResolvedShipmentItem } from "./shipments.repository";
 import { CreateShipmentInput, GetShipmentsQuery, createShipmentSchema } from "./shipments.schema";
 import { parseCsv } from "../../../platform/csv/csv-parser";
@@ -36,6 +34,7 @@ import { recalculateTransfersOfShipment } from "../transfers/transfers.ledger";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -66,7 +65,7 @@ export class ShipmentsService {
   // 減算された)かつ得意先(partnerId)が設定されている場合のみオンデマンドで生成する
   // (自社倉庫の即時確定・外部倉庫実績取込・ワークフロー確定のいずれの経路でも同じDB状態から
   // 生成できるため、確定時に固定生成せず都度組み立てる設計にしている)
-  async generateDeliveryScheduleCsv(c: Context<{ Bindings: Env }>, id: string) {
+  async generateDeliveryScheduleCsv(c: AppContext, id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) throw new NotFoundError("対象の出庫が見つかりません");
     if (header.status !== "APPROVED") {
@@ -159,7 +158,7 @@ export class ShipmentsService {
   // headerId列が無い手作成CSV(単純な一括登録用)の場合は、ファイル全体を1件の出庫として扱う
   // (ヘッダー項目は先頭明細行の値を使う)。既存のcreateShipment()をそのまま呼ぶことで、
   // ロケーションからの品目自動解決・承認要否判定・在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+  async bulkImportCsv(c: AppContext, csvData: string) {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
@@ -237,7 +236,7 @@ export class ShipmentsService {
   // 参照する承認フラグ(自社出庫承認 or 外部倉庫出荷実績反映承認)を選べるようにする。
   // 1伝票内で倉庫種別が混在すると承認フラグの判定が一意にできないため、混在時はエラーとする。
   private async resolveShipmentItems(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: CreateShipmentInput,
   ): Promise<{
     resolvedItems: ResolvedShipmentItem[];
@@ -420,7 +419,7 @@ export class ShipmentsService {
     }
   }
 
-  async createShipment(c: Context<{ Bindings: Env }>, input: CreateShipmentInput) {
+  async createShipment(c: AppContext, input: CreateShipmentInput) {
     const db = createDb(c.env.DB);
     const { resolvedItems, warehouseType, effectivePartnerId, destinationWarehouseId, salesOrderId } =
       await this.resolveShipmentItems(c, input);
@@ -531,7 +530,7 @@ export class ShipmentsService {
   // 修正して再提出: 差戻し(REMANDED)された出庫を、新規伝票を作らず同じheaderIdのまま
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
-  async resubmitShipment(c: Context<{ Bindings: Env }>, headerId: string, input: CreateShipmentInput) {
+  async resubmitShipment(c: AppContext, headerId: string, input: CreateShipmentInput) {
     const db = createDb(c.env.DB);
     const header = await this.repo.findHeaderById(headerId);
     if (!header) throw new NotFoundError("対象の出庫が見つかりません");

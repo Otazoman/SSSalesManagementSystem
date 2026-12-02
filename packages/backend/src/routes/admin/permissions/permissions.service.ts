@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PermissionsRepository } from "./permissions.repository";
 import { SCREEN_MASTER } from "../../../constants/screens";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
@@ -9,6 +8,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { BadRequestError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_permissions";
 
@@ -73,7 +73,7 @@ export class PermissionsService {
 
   // 3. 基本権限の一括自動生成
   async bulkCreatePermissions(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     items: BulkCreatePermissionsInput["items"],
   ) {
     if (items.length === 0) {
@@ -121,7 +121,7 @@ export class PermissionsService {
   }
 
   // 4. ロール紐づく権限ID一覧の取得 (KVキャッシュ付き)
-  async getPermissionsByRoleId(c: Context<{ Bindings: Env }>, roleId: string) {
+  async getPermissionsByRoleId(c: AppContext, roleId: string) {
     try {
       const cached: string[] | null = await c.env.KV_PERMISSIONS.get(
         `role_permissions:${roleId}`,
@@ -150,7 +150,7 @@ export class PermissionsService {
 
   // 5. ロールの権限上書き更新 (PUT)
   async updateRolePermissions(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     roleId: string,
     permissionIds: string[],
   ) {
@@ -192,7 +192,7 @@ export class PermissionsService {
   }
 
   // 6. CSVダウンロード（ロール×権限マトリクス）
-  async generateCsv(c: Context<{ Bindings: Env }>) {
+  async generateCsv(c: AppContext) {
     const result = await this.repo.findAllRolePermissions();
 
     c.executionCtx.waitUntil(
@@ -212,7 +212,7 @@ export class PermissionsService {
   }
 
   // 7. CSVインポート（ロール×権限マトリクス、ロール単位で全上書き）
-  async importCsv(c: Context<{ Bindings: Env }>, file: File) {
+  async importCsv(c: AppContext, file: File) {
     const text = await file.text();
     const allRows = parseCsv(text);
 

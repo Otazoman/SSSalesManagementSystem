@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { desc, eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { createDb } from "../../platform/db/create-db";
@@ -9,8 +8,8 @@ import { logAuditEvent } from "../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../platform/http/http-error";
 import { WarehousesRepository } from "../master/warehouses/warehouses.repository";
 import { WarehouseContactsRepository } from "../master/warehouse-contacts/warehouse-contacts.repository";
-import type { Env } from "../../types/env";
 import { requireSiteUrl } from "../../platform/notifications/require-site-url";
+import type { AppContext } from "../../platform/http/app-context";
 
 /**
  * REQ-012: 入荷指示書・出荷指示書の案内メール。以前は PDF を発行すると同時に、倉庫の登録済みの連絡先へ自動で送っていた。
@@ -43,7 +42,7 @@ const CONFIG = {
 } as const;
 
 export async function sendInstructionEmail(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   kind: InstructionKind,
   instructionId: string,
   recipientEmail: string,
@@ -121,7 +120,7 @@ export async function resolveInstructionRecipientEmails(
  * 宛先の無い指示書・PDF が無い指示書は失敗として数える(他の指示書は送る)。
  */
 export async function sendInstructionEmailsToRegisteredContacts(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   kind: InstructionKind,
   instructionIds: string[],
 ) {

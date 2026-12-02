@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SalesOrderShipmentService } from "./sales-order-shipment.service";
 import { WarehouseStockReservationRepository } from "../../../platform/inventory/warehouse-stock-reservation.repository";
@@ -16,6 +14,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { todayJst } from "../../../platform/date/format-jst-date";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export interface BulkPlanManualItem {
   salesOrderItemId: string;
@@ -69,7 +68,7 @@ export class SalesOrderBulkShipmentService {
   constructor(private repo: SalesOrderRepository) {}
 
   // 副作用なし(DB書き込みを一切行わない)。確認モーダル表示用のプレビュー計算
-  async computeBulkShipmentPlan(c: Context<{ Bindings: Env }>, orderIds: string[]): Promise<BulkPlanOrderResult[]> {
+  async computeBulkShipmentPlan(c: AppContext, orderIds: string[]): Promise<BulkPlanOrderResult[]> {
     const shipmentSvc = new SalesOrderShipmentService(this.repo);
     const warehousesRepo = new WarehousesRepository(c.env.DB);
     const db = createDb(c.env.DB);
@@ -234,7 +233,7 @@ export class SalesOrderBulkShipmentService {
   // computeBulkShipmentPlan()をその場で再計算してから確定する(プレビュー〜確定の間に
   // 在庫/受注状態が変わっている可能性があるための防御)。既存のcreateInstruction/createShipment
   // をそのまま呼ぶことで、承認要否判定・在庫反映・監査ログ等を複製しない
-  async executeBulkShipmentPlan(c: Context<{ Bindings: Env }>, orderIds: string[]) {
+  async executeBulkShipmentPlan(c: AppContext, orderIds: string[]) {
     const db = createDb(c.env.DB);
     const instructionsService = new ShipmentInstructionsService(ShipmentInstructionsRepository.fromDb(db));
     const shipmentsService = new ShipmentsService(ShipmentsRepository.fromDb(db));

@@ -1,7 +1,7 @@
-import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { toRecipientEmails, sendDocumentOtpToRecipients, verifyDocumentOtp } from "../../../platform/otp/document-otp";
 import { NotFoundError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // K-4-1: quote-download.service.tsと同じ方針(OTPダウンロード用documentTypeは
 // "sales_invoice"で新規、既存の納品書メール機能が使うmail_template_settingsのid
@@ -24,7 +24,7 @@ export class SalesInvoiceDownloadService {
 
   // K-4-1: OTPダウンロード用リクエスト(外部公開ルートから呼ばれる。quote-download.service.tsと同型)
   async requestDownloadOtp(
-    c: Context,
+    c: AppContext,
     invoiceId: string,
     attachmentId: string,
     _email?: string,
@@ -51,7 +51,7 @@ export class SalesInvoiceDownloadService {
 
   // REQ-007: 確認コードの照合は帳票の単位(メールアドレスは使わない。送られてきても無視する)
   async verifyDownloadOtp(
-    c: Context,
+    c: AppContext,
     invoiceId: string,
     attachmentId: string,
     _email: string | undefined,

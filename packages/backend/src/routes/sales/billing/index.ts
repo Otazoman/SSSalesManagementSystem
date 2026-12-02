@@ -21,12 +21,11 @@ import {
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  billingService: BillingService;
-};
 
-const billingRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const billingRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_billing)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("sales_billing");
@@ -39,7 +38,7 @@ billingRouter.use("*", async (c, next) => {
 
 billingRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): BillingService => c.get("billingService");
+const getService = (c: AppContext): BillingService => c.get("billingService");
 
 // ==========================================
 // 1. 検索機能付き一覧取得

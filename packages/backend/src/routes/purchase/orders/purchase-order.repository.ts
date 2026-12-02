@@ -2,10 +2,8 @@ import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
 import { sql, eq, and, asc, desc, inArray } from "drizzle-orm";
 import { count as sqlCount } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { findActiveContactsByPartnerId, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
-import { Env } from "../../../types/env";
 import { SearchOrdersQuery } from "./purchase-order.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -15,6 +13,7 @@ import { containsText } from "../../../platform/repository/text-search";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { buildPurchaseOrderItemInsertRow, PurchaseOrderItemInput } from "./purchase-order-item-mapper";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 type PurchaseOrderItemRow = ReturnType<typeof buildPurchaseOrderItemInsertRow>;
 
@@ -53,7 +52,7 @@ export class PurchaseOrderRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { ReceiptsRepository } from "./receipts.repository";
 import { AcceptanceInspectionPdfService } from "./acceptance-inspection-pdf.service";
 import { PartnerContactsRepository } from "../../master/partner-contacts/partner-contacts.repository";
@@ -8,6 +7,7 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -44,7 +44,7 @@ export class AcceptanceInspectionMailService {
     private pdfService: AcceptanceInspectionPdfService,
   ) {}
 
-  async bulkSendEmail(c: Context, payload: { receiptIds: string[]; fallbackOperatorId?: string }) {
+  async bulkSendEmail(c: AppContext, payload: { receiptIds: string[]; fallbackOperatorId?: string }) {
     const { receiptIds, fallbackOperatorId } = payload;
 
     const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
@@ -165,7 +165,7 @@ export class AcceptanceInspectionMailService {
   }
 
   async singleSendEmail(
-    c: Context,
+    c: AppContext,
     receiptId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {

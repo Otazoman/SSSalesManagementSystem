@@ -14,12 +14,11 @@ import {
 } from "./purchase-recognition.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  purchaseRecognitionService: PurchaseRecognitionService;
-};
 
-const purchaseRecognitionsRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const purchaseRecognitionsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_receipts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("purchase_receipts");
@@ -32,7 +31,7 @@ purchaseRecognitionsRouter.use("*", async (c, next) => {
 
 purchaseRecognitionsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): PurchaseRecognitionService => c.get("purchaseRecognitionService");
+const getService = (c: AppContext): PurchaseRecognitionService => c.get("purchaseRecognitionService");
 
 // ==========================================
 // 1. 検索機能付き一覧取得

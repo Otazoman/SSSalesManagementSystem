@@ -11,6 +11,7 @@ import * as otpSchema from "../../../db/otp-schema";
 import { stockShipmentsRouter } from "./index";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
 import { latestDownloadOtpCodeFromMail } from "../../../../test/support/otp-mail";
+import type { AppContext } from "../../../platform/http/app-context";
 
 /**
  * Item7残課題7: 納品書PDF/納品予定データCSVのOTPダウンロード。
@@ -305,7 +306,7 @@ describe("Item7残課題7: 納品書OTPダウンロード", () => {
 });
 
 // BUG-092: 帳票の担当者名は、作成者の氏名(従業員番号ではない)
-async function buildSourceInContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function buildSourceInContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = new Hono<{ Bindings: Env }>();
   let result!: T;
   let caught: unknown;

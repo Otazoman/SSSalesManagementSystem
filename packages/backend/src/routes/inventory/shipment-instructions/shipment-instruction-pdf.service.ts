@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { ShipmentInstructionsRepository } from "./shipment-instructions.repository";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
@@ -17,6 +15,7 @@ import { createDb } from "../../../platform/db/create-db";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_instructions";
 const REPORT_TEMPLATE_CATEGORY = "shipping_instruction";
@@ -29,7 +28,7 @@ export class ShipmentInstructionPdfService {
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無い・発行できない状態ならエラー。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context<{ Bindings: Env }>, instructionId: string, withLayout = true) {
+  async buildPdfSource(c: AppContext, instructionId: string, withLayout = true) {
     const header = await this.repo.findHeaderById(instructionId);
     if (!header) throw new NotFoundError("対象の出荷指示が見つかりません");
     if (header.status === "UNAPPROVED" || header.status === "REMANDED") {
@@ -112,7 +111,7 @@ export class ShipmentInstructionPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(REQ-012: 案内メールは送らない)(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     instructionId: string,
     pdfBinary: Uint8Array,
     built: Omit<Awaited<ReturnType<ShipmentInstructionPdfService["buildPdfSource"]>>, "source">,

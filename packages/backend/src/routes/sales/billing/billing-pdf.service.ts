@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { findUserName } from "../../../platform/repository/common-queries";
 import { createDb } from "../../../platform/db/create-db";
@@ -15,6 +14,7 @@ import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { assertBillingApprovedIfRequired } from "./billing-approval.service";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item8 Phase4: 対象のsales_invoice(群)の明細を1つのテーブルへ合算し、
 // computeQuoteAmountBreakdown()で税率区分別内訳を再計算した適格請求書PDFを生成する
@@ -47,7 +47,7 @@ export class BillingPdfService {
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無ければ null(発行できない状態ならエラー)。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context, billingHeaderId: string, withLayout = true) {
+  async buildPdfSource(c: AppContext, billingHeaderId: string, withLayout = true) {
     const header = await this.repo.findHeaderById(billingHeaderId);
     if (!header) return null;
     // REQ-017: 承認が ON の時は、承認済みの請求だけ PDF を発行できる(再発行も同じ)
@@ -158,7 +158,7 @@ export class BillingPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context,
+    c: AppContext,
     billingHeaderId: string,
     pdfBinary: Uint8Array,
     built: Omit<NonNullable<Awaited<ReturnType<BillingPdfService["buildPdfSource"]>>>, "source">,

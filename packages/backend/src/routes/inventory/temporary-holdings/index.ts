@@ -15,12 +15,13 @@ import {
   ReleaseTemporaryHoldingSchema,
   SearchTemporaryHoldingsQuerySchema,
 } from "./temporary-holdings.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // REQ-011(2): 一時保管の台帳(在庫・棚卸管理の「一時保管」タブ)
 const temporaryHoldingsRouter = new Hono<{ Bindings: Env }>();
 temporaryHoldingsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any) => new TemporaryHoldingsService(new TemporaryHoldingsRepository(c.env.DB));
+const getService = (c: AppContext) => new TemporaryHoldingsService(new TemporaryHoldingsRepository(c.env.DB));
 
 temporaryHoldingsRouter.get(
   "/",

@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { MailLogsRepository } from "./mail-logs.repository";
 import { MailSearchRequestBody, CsvDownloadQuery } from "./mail-logs.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
@@ -8,6 +7,7 @@ import { PaginationParams, parsePaginationParams, buildPaginationMeta } from "..
 import { buildListResponse } from "../../../platform/http/response";
 import { parseDateTimeToUnixSeconds } from "../../../platform/http/date-range";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "mail_delivery_logs";
 
@@ -20,7 +20,7 @@ export class MailLogsService {
 
   // 検索処理 & 監査ログ出力
   async searchMailLogs(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: MailSearchRequestBody,
   ) {
     const { startDate, endDate, documentId, keyword, status } = body;
@@ -58,7 +58,7 @@ export class MailLogsService {
 
   // 検索処理(ページネーション版)。page/limitがボディに含まれる場合のみ使用する。
   async searchMailLogsPage(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: MailSearchRequestBody,
   ) {
     const { startDate, endDate, documentId, keyword, status } = body;
@@ -104,7 +104,7 @@ export class MailLogsService {
   }
 
   // 3. CSVダウンロード(検索条件に一致する全件、ページ制限なし)
-  async exportCsv(c: Context<{ Bindings: Env }>, query: CsvDownloadQuery) {
+  async exportCsv(c: AppContext, query: CsvDownloadQuery) {
     const { startDate, endDate, documentId, keyword, status } = query;
 
     const parsedStart = parseDateTimeToUnixSeconds(startDate, false);

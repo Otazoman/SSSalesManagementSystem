@@ -19,10 +19,11 @@ import {
   GetDisposalsQuerySchema,
   bulkRegisterDisposalSchema,
 } from "./disposals.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const stockDisposalsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) =>
+const getService = (c: AppContext) =>
   new DisposalsService(new DisposalsRepository(c.env.DB));
 
 // 廃棄履歴一覧 (GET /)

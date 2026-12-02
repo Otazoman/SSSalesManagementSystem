@@ -22,12 +22,11 @@ import {
   VerifyDownloadOtpSchema,
 } from "./quote.schema";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  quoteService: QuoteService;
-};
 
-const quotesRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const quotesRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_quotes)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("sales_quotes");
@@ -43,7 +42,7 @@ quotesRouter.use("*", async (c, next) => {
 quotesRouter.onError((err, c) => respondError(c, err));
 
 // Helper サービス取得
-const getService = (c: any): QuoteService => c.get("quoteService");
+const getService = (c: AppContext): QuoteService => c.get("quoteService");
 
 // ==========================================
 // 1. 検索機能付き一覧取得

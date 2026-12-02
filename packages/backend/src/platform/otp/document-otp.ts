@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { getCompanySettings } from "../kv/company-settings-cache";
 import { BadRequestError } from "../http/http-error";
 import { OtpRepository } from "./otp-repository";
@@ -10,6 +9,7 @@ import {
   readDownloadOtpSettings,
 } from "./download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../notifications/enqueue-notification";
+import type { AppContext } from "../http/app-context";
 
 /**
  * REQ-007: 帳票ダウンロードの確認コード(OTP)。受け取った人にメールアドレスを入力させるのをやめ、入荷指示書と同じく
@@ -37,7 +37,7 @@ export function toRecipientEmails(contacts: Array<{ email?: string | null }>): s
 }
 
 export async function sendDocumentOtpToRecipients(
-  c: Context,
+  c: AppContext,
   target: DocumentOtpTarget & { emails: string[]; category: string; label: string },
 ) {
   const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
@@ -94,7 +94,7 @@ export async function sendDocumentOtpToRecipients(
 }
 
 // 確認コードを照合する。合わなければ BadRequestError(残りの回数つき)。合えば使用済みにする
-export async function verifyDocumentOtp(c: Context, target: DocumentOtpTarget & { otp: string }) {
+export async function verifyDocumentOtp(c: AppContext, target: DocumentOtpTarget & { otp: string }) {
   const otpRepo = new OtpRepository(c.env.DB_OTP);
   const now = new Date();
   const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};

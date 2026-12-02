@@ -27,17 +27,18 @@ import {
   userIdParamSchema,
 } from "./user.schema";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const usersRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getRepo(c: any) {
+function getRepo(c: AppContext) {
   return new UserRepository(c.env.DB);
 }
-function getUserService(c: any) {
+function getUserService(c: AppContext) {
   return new UserService(getRepo(c), c.env);
 }
-function getPasswordService(c: any) {
+function getPasswordService(c: AppContext) {
   return new PasswordService(getRepo(c), c.env);
 }
 

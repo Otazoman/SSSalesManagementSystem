@@ -1,12 +1,12 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, isNull, isNotNull, lte, gte, or, SQL, count } from "drizzle-orm";
 import { aliasedTable } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // 1. テーブル直接取得用（findAll, findBySurrogateId）の型定義
 export interface DepartmentRecord {
@@ -68,7 +68,7 @@ export class DepartmentsRepository {
     return this.db;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

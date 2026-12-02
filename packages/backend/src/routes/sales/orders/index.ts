@@ -25,12 +25,11 @@ import {
 } from "./sales-order.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  salesOrderService: SalesOrderService;
-};
 
-const salesOrdersRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const salesOrdersRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("sales_orders");
@@ -44,7 +43,7 @@ salesOrdersRouter.use("*", async (c, next) => {
 
 salesOrdersRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): SalesOrderService => c.get("salesOrderService");
+const getService = (c: AppContext): SalesOrderService => c.get("salesOrderService");
 
 // ==========================================
 // 一覧検索

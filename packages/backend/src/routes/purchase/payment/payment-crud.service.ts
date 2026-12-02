@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { CreatePaymentPayload } from "./payment.schema";
@@ -24,6 +23,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item10 Phase5: 既にAPPROVED確定済みのpurchase_recognitionsを束ねて支払(payment_headers)を
 // 確定する。billing-crud.service.tsと対称。承認ワークフローは持たない(束ねる対象自体が承認済みのため)
@@ -49,7 +49,7 @@ export class PaymentCrudService {
     return { amount, taxAmount };
   }
 
-  async searchHeaders(c: Context, query: SearchPaymentQuery, sort?: SortQuery) {
+  async searchHeaders(c: AppContext, query: SearchPaymentQuery, sort?: SortQuery) {
     const result = await this.repo.findHeaders(query, sort);
     c.executionCtx.waitUntil(
       logAuditEvent(c, "SEARCH_PAYMENT_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
@@ -61,7 +61,7 @@ export class PaymentCrudService {
   }
 
   async searchHeadersPage(
-    c: Context,
+    c: AppContext,
     query: SearchPaymentQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -79,7 +79,7 @@ export class PaymentCrudService {
     return buildListResponse(result, buildPaginationMeta(params, total));
   }
 
-  async getPaymentDetail(c: Context, id: string) {
+  async getPaymentDetail(c: AppContext, id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) return null;
 
@@ -128,7 +128,7 @@ export class PaymentCrudService {
   // order_items経由で単価を持つ)の場合のみ自動計算し、発注非依存の検収は呼び出し元が指定した
   // amount/taxAmountをそのまま使う(ユーザー確認済み方針)
   private async resolveItemReceiptLines(
-    c: Context,
+    c: AppContext,
     partnerId: string,
     selections: NonNullable<CreatePaymentPayload["itemReceipts"]>,
   ) {
@@ -178,7 +178,7 @@ export class PaymentCrudService {
     return lines;
   }
 
-  async createPayment(c: Context, body: CreatePaymentPayload) {
+  async createPayment(c: AppContext, body: CreatePaymentPayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId);
     const itemReceiptSelections = body.itemReceipts ?? [];
     const manualItems = body.manualItems ?? [];
@@ -328,7 +328,7 @@ export class PaymentCrudService {
   // (他の支払からまだ参照されていない)の検収記録を返し、発注紐付きで金額が自動計算できるものは
   // computedAmount/computedTaxAmountを添えて返す(発注非依存の検収はrequiresManualAmount=trueとし、
   // フロント側で金額入力欄を表示する)
-  async listCandidateItemReceipts(c: Context, partnerId: string) {
+  async listCandidateItemReceipts(c: AppContext, partnerId: string) {
     if (!partnerId) return [];
 
     const receiptsRepo = new ReceiptsRepository(c.env.DB);
@@ -400,7 +400,7 @@ export class PaymentCrudService {
    * REQ-030 手順6: 前払の発注から前払の支払を作る(発注1件に1つ)。明細は発注の全額の1行(税込・消費税は発注の値)。
    * 承認・支払消込・総合振込データは今の支払と同じ
    */
-  async createAdvancePayment(c: Context, orderId: string) {
+  async createAdvancePayment(c: AppContext, orderId: string) {
     const db = createDb(c.env.DB);
     const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
@@ -467,7 +467,7 @@ export class PaymentCrudService {
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧。未払・承認済みの仕入計上を返し、
   // 紐づく発注が前払済み(isPaid=true)の場合はisAdvancePrepaid=trueを添える(この場合、実際に
   // 支払対象へ選択すると金額¥0の明細が作成される。createPaymentのrecognitionLines算出と同じ判定)
-  async listCandidateRecognitions(c: Context, partnerId: string) {
+  async listCandidateRecognitions(c: AppContext, partnerId: string) {
     if (!partnerId) return [];
 
     const candidates = await this.repo.findUnpaidApprovedRecognitionsByPartnerId(partnerId);
@@ -512,7 +512,7 @@ export class PaymentCrudService {
    * REQ-030 手順2: 支払の削除。下書きで、支払消込(申請中・差戻しを含む)が1件も無い支払だけ削除できる。
    * 明細・支払消込は外部キーの cascade で消える。つないでいた仕入は未払に戻す(支払を作る時に支払済みにしているため)
    */
-  async deletePayment(c: Context, id: string) {
+  async deletePayment(c: AppContext, id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) throw new NotFoundError("対象の支払データが見つかりません");
     if (header.status !== "DRAFT") {

@@ -1,8 +1,8 @@
 import type { Context } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import * as auditSchema from "../../db/audit-schema";
-import type { Env } from "../../types/env";
 import { processNotificationById } from "../../scheduled/process-notification-outbox";
+import type { AppContext } from "../http/app-context";
 
 export interface EnqueueNotificationOptions {
   dbLog: D1Database; // c.env.DB_LOG
@@ -55,7 +55,7 @@ export async function enqueueNotification(
  * 失敗した場合の再送は、今までどおり定期処理が行う。リクエストの実行環境(executionCtx)が無い時
  * (テストでルーターを直接呼んだ場合など)は何もせず、定期処理に任せる
  */
-export function sendNotificationNow(c: Context<{ Bindings: Env }>, id: string): void {
+export function sendNotificationNow(c: AppContext, id: string): void {
   let executionCtx: Context["executionCtx"];
   try {
     executionCtx = c.executionCtx;

@@ -19,6 +19,7 @@ import {
   UpdateAccountBodySchema,
   CodeParamSchema,
 } from "./accounts.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const accountsRouter = new Hono<{ Bindings: Env }>();
 
@@ -26,7 +27,7 @@ const accountsRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_accounts");
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   const repo = new AccountsRepository(c.env.DB);
   return new AccountsService(repo);
 }

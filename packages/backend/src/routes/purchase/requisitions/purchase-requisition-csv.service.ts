@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PurchaseRequisitionRepository } from "./purchase-requisition.repository";
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
 import { buildPurchaseRequisitionItemInsertRow } from "./purchase-requisition-item-mapper";
@@ -9,6 +8,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPurchaseRequisitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseRequisitionCsvService {
@@ -18,7 +18,7 @@ export class PurchaseRequisitionCsvService {
     this.repo = repo;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv(c: AppContext) {
     const rawData = await this.repo.findExportRequisitionsWithDetails();
 
     c.executionCtx.waitUntil(
@@ -85,7 +85,7 @@ export class PurchaseRequisitionCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
+  async bulkImportCsv(c: AppContext, file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
     if (await isPurchaseRequisitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {

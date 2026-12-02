@@ -2,11 +2,9 @@ import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
 import { sql, eq, and, asc, desc, inArray, sum, not, isNotNull } from "drizzle-orm";
 import { count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { findActiveContactsByPartnerId, findItemAccountCodes, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
 import { salesInvoiceContactDocumentType } from "../../../constants/contact-document-types";
-import { Env } from "../../../types/env";
 import { SearchSalesInvoicesQuery } from "./sales-invoice.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -15,6 +13,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
 const SALES_INVOICES_SORT_COLUMNS = {
@@ -52,7 +51,7 @@ export class SalesInvoiceRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

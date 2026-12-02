@@ -16,12 +16,11 @@ import {
   PurchaseRequisitionPayloadSchema,
 } from "./purchase-requisition.schema";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  purchaseRequisitionService: PurchaseRequisitionService;
-};
 
-const purchaseRequisitionsRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const purchaseRequisitionsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_requisitions)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("purchase_requisitions");
@@ -34,7 +33,7 @@ purchaseRequisitionsRouter.use("*", async (c, next) => {
 
 purchaseRequisitionsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): PurchaseRequisitionService =>
+const getService = (c: AppContext): PurchaseRequisitionService =>
   c.get("purchaseRequisitionService");
 
 // ==========================================

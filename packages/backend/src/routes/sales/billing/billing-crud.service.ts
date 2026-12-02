@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { CreateBillingPayload } from "./billing.schema";
@@ -23,6 +22,7 @@ import { asc, eq } from "drizzle-orm";
 import { createDb } from "../../../platform/db/create-db";
 import { findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item8 Phase4: 既にAPPROVED確定済みのsales_invoicesを束ねて請求(billing_headers)を作成する。
 // quote-crud.service.ts等と異なり承認ワークフローは持たない(束ねる対象自体が承認済みのため)
@@ -33,7 +33,7 @@ export class BillingCrudService {
     this.repo = repo;
   }
 
-  async searchHeaders(c: Context, query: SearchBillingQuery, sort?: SortQuery) {
+  async searchHeaders(c: AppContext, query: SearchBillingQuery, sort?: SortQuery) {
     const result = await this.repo.findHeaders(query, sort);
     c.executionCtx.waitUntil(
       logAuditEvent(c, "SEARCH_BILLING_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
@@ -45,7 +45,7 @@ export class BillingCrudService {
   }
 
   async searchHeadersPage(
-    c: Context,
+    c: AppContext,
     query: SearchBillingQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -63,7 +63,7 @@ export class BillingCrudService {
     return buildListResponse(result, buildPaginationMeta(params, total));
   }
 
-  async getBillingDetail(c: Context, id: string) {
+  async getBillingDetail(c: AppContext, id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) return null;
 
@@ -117,7 +117,7 @@ export class BillingCrudService {
     }
   }
 
-  async createBilling(c: Context, body: CreateBillingPayload) {
+  async createBilling(c: AppContext, body: CreateBillingPayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId);
     // 直接service層を呼ぶテスト等でvalibotのデフォルト値([])を経由しないケースに備える
     const manualItems = body.manualItems ?? [];
@@ -276,7 +276,7 @@ export class BillingCrudService {
    * REQ-030 手順6: 前受の受注から前受請求を作る(受注1件に1つ)。明細は受注の明細を写し、金額は明細から計算する
    * (請求書の税率ごとの消費税の計算。受注と同じ計算のため、受注の合計と同じになる)。承認・発行・入金消込は今の請求と同じ
    */
-  async createAdvanceBilling(c: Context, salesOrderId: string) {
+  async createAdvanceBilling(c: AppContext, salesOrderId: string) {
     const db = createDb(c.env.DB);
     const [order] = await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, salesOrderId)).limit(1);
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
@@ -372,7 +372,7 @@ export class BillingCrudService {
   // 追加要望: 請求の削除。入金消込が既に記録されている場合は、消込実績を無に帰さないよう削除を拒否する。
   // billing_items/payment_receiptsはonDelete: cascadeのためヘッダー削除だけで道連れ削除されるが、
   // 紐づいていた売上のbillingStatusはBILLEDのまま取り残されるため、明示的にUNBILLEDへ戻す
-  async deleteBilling(c: Context, id: string) {
+  async deleteBilling(c: AppContext, id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) {
       throw new NotFoundError("対象の請求データが見つかりません");

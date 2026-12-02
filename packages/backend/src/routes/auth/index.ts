@@ -13,11 +13,12 @@ import {
 } from "./auth.schema";
 import { getSession } from "../../platform/auth/get-session";
 import { describeApiRoute, successMessageSchema } from "../../platform/openapi/describe-route";
+import type { AppContext } from "../../platform/http/app-context";
 
 const authRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   const repo = new AuthRepository(c.env.DB);
   return new AuthService(repo, c.env);
 }

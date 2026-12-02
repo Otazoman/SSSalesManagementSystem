@@ -1,5 +1,3 @@
-import type { Context } from "hono";
-import type { Env } from "../../../types/env";
 import { DealsRepository, type BulkDealOperation, type DealTaskRow } from "./deals.repository";
 import { ATTENDEE_KINDS, DEAL_STATUSES, type AttendeeKind, type DealStatus } from "./deals.schema";
 import { RESOURCE_KEY } from "./deals.service";
@@ -9,6 +7,7 @@ import { BadRequestError } from "../../../platform/http/http-error";
 import { getDocumentNumberFormatConfig } from "../../../platform/id/resolve-document-id";
 import { generateFormattedCode } from "../../../platform/id/generate-short-code";
 import { formatJstDate } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // 商談のCSV一括取込。1商談を複数行に展開する形式(同じgroupKeyの行を1商談にまとめる):
 //   - 商談本体の項目(取引先・件名・日付など)は先頭行の値を使う。以降の行は空欄か同じ値のみ可
@@ -284,7 +283,7 @@ export class DealsCsvImportService {
     this.repo = repo;
   }
 
-  async importCsv(c: Context<{ Bindings: Env }>, file: File) {
+  async importCsv(c: AppContext, file: File) {
     const groups = parseDealsCsv(await file.text());
     const errors: string[] = [];
     const fail = (group: ParsedDealGroup, message: string) =>
@@ -449,7 +448,7 @@ export class DealsCsvImportService {
   }
 
   // 会社設定の伝票番号ルール(種別deal)で、未使用の商談番号をcount件まとめて用意する
-  private async allocateDealIds(c: Context<{ Bindings: Env }>, count: number): Promise<string[]> {
+  private async allocateDealIds(c: AppContext, count: number): Promise<string[]> {
     if (count === 0) return [];
     const config = await getDocumentNumberFormatConfig(c, "deal");
     const ids: string[] = [];

@@ -16,6 +16,7 @@ import {
   RegisterProductPriceSchema,
 } from "./product-price.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const productPricesRouter = new Hono<{ Bindings: Env }>();
 
@@ -23,7 +24,7 @@ const productPricesRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_prices");
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new ProductPriceService(c.env.DB);
 }
 

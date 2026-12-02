@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Env } from "../../../types/env";
@@ -9,6 +8,7 @@ import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fall
 import { sanitizeHtml } from "../../../platform/html/sanitize-html";
 import * as schema from "../../../db/schema";
 import * as uiSchema from "../../../db/ui-schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_announcements"; // お知らせ管理画面(同じ権限)で編集する
 
@@ -35,7 +35,7 @@ export class ScreenDescriptionsService {
     return { html: sanitizeHtml(body) };
   }
 
-  async upsert(c: Context<{ Bindings: Env }>, payload: ScreenDescriptionPayload) {
+  async upsert(c: AppContext, payload: ScreenDescriptionPayload) {
     const db = this.db(c.env);
     const [before] = await db
       .select()
@@ -68,7 +68,7 @@ export class ScreenDescriptionsService {
   }
 
   // 削除すると、その画面はコードに書かれた既定の説明に戻る
-  async remove(c: Context<{ Bindings: Env }>, path: string) {
+  async remove(c: AppContext, path: string) {
     const db = this.db(c.env);
     const [target] = await db
       .select()

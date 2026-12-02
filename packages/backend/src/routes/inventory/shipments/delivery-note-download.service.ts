@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { ShipmentsRepository } from "./shipments.repository";
 import { ShipmentsService } from "./shipments.service";
 import { PartnerContactsRepository } from "../../master/partner-contacts/partner-contacts.repository";
@@ -15,6 +13,7 @@ import {
 } from "../../../platform/otp/download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const DOCUMENT_TYPE = "delivery_note";
 
@@ -26,7 +25,7 @@ const DOCUMENT_TYPE = "delivery_note";
 export class DeliveryNoteDownloadService {
   constructor(private repo: ShipmentsRepository) {}
 
-  private async resolveRecipientEmails(c: Context<{ Bindings: Env }>, partnerId: string): Promise<string[]> {
+  private async resolveRecipientEmails(c: AppContext, partnerId: string): Promise<string[]> {
     const contactsRepo = new PartnerContactsRepository(c.env.DB);
     const contacts = await contactsRepo.findActiveContactsForDocument(partnerId, "delivery_note");
     const emails = contacts
@@ -40,7 +39,7 @@ export class DeliveryNoteDownloadService {
     return Array.from(new Set(emails));
   }
 
-  async requestDownloadOtp(c: Context<{ Bindings: Env }>, headerId: string, attachmentId: string) {
+  async requestDownloadOtp(c: AppContext, headerId: string, attachmentId: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header || !header.partnerId) throw new NotFoundError("指定された出庫が見つかりません");
     if (!header.deliveryNoteR2Path) throw new NotFoundError("納品書PDFがまだ生成されていません");
@@ -97,7 +96,7 @@ export class DeliveryNoteDownloadService {
     };
   }
 
-  async verifyDownloadOtp(c: Context<{ Bindings: Env }>, headerId: string, attachmentId: string, otp: string) {
+  async verifyDownloadOtp(c: AppContext, headerId: string, attachmentId: string, otp: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header || !header.deliveryNoteR2Path) throw new NotFoundError("指定された出庫が見つかりません");
 

@@ -1,11 +1,11 @@
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { ApprovalRepository } from "./approvals.repository";
 import type { ApprovalInput } from "./approvals.schema";
-import type { Context } from "hono";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
 import { isHttpError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "approval_requests";
 
@@ -15,7 +15,7 @@ export class ApprovalService {
    * マスタ（partners等）・伝票（quotes等）共通の申請受付処理。
    */
   static async handleRequestUpdate(
-    c: Context,
+    c: AppContext,
     db: any,
     input: ApprovalInput,
   ) {

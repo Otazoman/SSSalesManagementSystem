@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { BulkSendEmailInput } from "./sales-invoice.schema";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
@@ -9,6 +8,7 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // K-4-1: mail_template_settingsのid"sales_invoice"は既に納品書(delivery-note-mail.service.ts)が
 // 使用済みのため、本機能(売上計上の個別/一括メール送信)は新規id"sales_recognition"を使う
@@ -49,7 +49,7 @@ export class SalesInvoiceMailService {
     this.pdfService = pdfService;
   }
 
-  async bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
     const { invoiceIds, fallbackOperatorId } = payload;
 
     const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
@@ -165,7 +165,7 @@ export class SalesInvoiceMailService {
   }
 
   async singleSendEmail(
-    c: Context,
+    c: AppContext,
     invoiceId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {

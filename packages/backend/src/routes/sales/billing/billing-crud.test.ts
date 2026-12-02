@@ -8,6 +8,7 @@ import { BillingRepository } from "./billing.repository";
 import { BillingService } from "./billing.service";
 import { SalesInvoiceRepository } from "../invoices/sales-invoice.repository";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const db = drizzle(env.DB, { schema });
 const now = new Date();
@@ -22,7 +23,7 @@ function buildTestApp() {
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -41,7 +42,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): BillingService {
+function getService(c: AppContext): BillingService {
   return c.get("service" as never) as BillingService;
 }
 

@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SearchOrdersQuery, SalesOrderPayload, BulkSendEmailInput } from "./sales-order.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
@@ -11,6 +10,7 @@ import { SalesOrderShipmentService } from "./sales-order-shipment.service";
 import { SalesOrderBulkShipmentService } from "./sales-order-bulk-shipment.service";
 import { WarehouseStockReservationRepository } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item7: quote.service.tsと同じ薄いファサード方針
 export class SalesOrderService {
@@ -32,12 +32,12 @@ export class SalesOrderService {
     this.bulkShipment = new SalesOrderBulkShipmentService(repo);
   }
 
-  searchOrders(c: Context, query: SearchOrdersQuery, sort?: SortQuery) {
+  searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
     return this.crud.searchOrders(c, query, sort);
   }
 
   searchOrdersPage(
-    c: Context,
+    c: AppContext,
     query: SearchOrdersQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -45,48 +45,48 @@ export class SalesOrderService {
     return this.crud.searchOrdersPage(c, query, params, sort);
   }
 
-  getBackorderedItems(c: Context) {
+  getBackorderedItems(c: AppContext) {
     return this.crud.getBackorderedItems(c);
   }
 
-  getOrderDetail(c: Context, id: string) {
+  getOrderDetail(c: AppContext, id: string) {
     return this.crud.getOrderDetail(c, id);
   }
 
-  createOrder(c: Context, formData: FormData, body: SalesOrderPayload) {
+  createOrder(c: AppContext, formData: FormData, body: SalesOrderPayload) {
     return this.crud.createOrder(c, formData, body);
   }
 
-  updateOrder(c: Context, id: string, formData: FormData, body: SalesOrderPayload) {
+  updateOrder(c: AppContext, id: string, formData: FormData, body: SalesOrderPayload) {
     return this.crud.updateOrder(c, id, formData, body);
   }
 
-  deleteOrder(c: Context, id: string) {
+  deleteOrder(c: AppContext, id: string) {
     return this.crud.deleteOrder(c, id);
   }
 
-  performOrderDeletion(c: Context, id: string, knownSnapshot?: any) {
+  performOrderDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     return this.crud.performOrderDeletion(c, id, knownSnapshot);
   }
 
   submitForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
     return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
   }
 
-  requestOrderDeletion(c: Context, id: string) {
+  requestOrderDeletion(c: AppContext, id: string) {
     return this.crud.requestOrderDeletion(c, id);
   }
 
-  retryBackorder(c: Context, id: string) {
+  retryBackorder(c: AppContext, id: string) {
     return this.crud.retryBackorder(c, id);
   }
 
   submitUpdateForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     body: {
       header: Record<string, any>;
@@ -99,7 +99,7 @@ export class SalesOrderService {
   }
 
   // Item7残課題2-5(#2): 品目の倉庫別在庫参照(FIFO自動割当の提案・受注フォームでの参照表示の両方に使う)
-  getWarehouseStock(c: Context, itemId: string) {
+  getWarehouseStock(c: AppContext, itemId: string) {
     const repo = new WarehouseStockReservationRepository(c.env.DB);
     return repo.getAvailableByWarehouse(itemId);
   }
@@ -115,25 +115,25 @@ export class SalesOrderService {
   }
 
   // Item7残課題6: 受注明細ごとの出荷済/残数量・倉庫別引当内訳(出荷指示/出庫の作成導線用)
-  getShipmentProgress(c: Context, orderId: string) {
+  getShipmentProgress(c: AppContext, orderId: string) {
     return this.shipment.getShipmentProgress(orderId, c.env.DB);
   }
 
   // --- 受注一覧からの一括出荷指示/出庫作成 (sales-order-bulk-shipment.service.ts) ---
-  computeBulkShipmentPlan(c: Context, orderIds: string[]) {
+  computeBulkShipmentPlan(c: AppContext, orderIds: string[]) {
     return this.bulkShipment.computeBulkShipmentPlan(c, orderIds);
   }
 
-  executeBulkShipmentPlan(c: Context, orderIds: string[]) {
+  executeBulkShipmentPlan(c: AppContext, orderIds: string[]) {
     return this.bulkShipment.executeBulkShipmentPlan(c, orderIds);
   }
 
   // --- CSV入出力 (sales-order-csv.service.ts) ---
-  exportCsv(c: Context) {
+  exportCsv(c: AppContext) {
     return this.csv.exportCsv(c);
   }
 
-  bulkImportCsv(c: Context, file: File) {
+  bulkImportCsv(c: AppContext, file: File) {
     return this.csv.bulkImportCsv(c, file);
   }
 
@@ -153,20 +153,20 @@ export class SalesOrderService {
     return this.download.getDownloadStream(id, attachmentId);
   }
 
-  requestDownloadOtp(c: Context, orderId: string, attachmentId: string, email: string | undefined) {
+  requestDownloadOtp(c: AppContext, orderId: string, attachmentId: string, email: string | undefined) {
     return this.download.requestDownloadOtp(c, orderId, attachmentId, email);
   }
 
-  verifyDownloadOtp(c: Context, orderId: string, attachmentId: string, email: string | undefined, otp: string) {
+  verifyDownloadOtp(c: AppContext, orderId: string, attachmentId: string, email: string | undefined, otp: string) {
     return this.download.verifyDownloadOtp(c, orderId, attachmentId, email, otp);
   }
 
   // --- メール送信 (sales-order-mail.service.ts) ---
-  bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
     return this.mail.bulkSendEmail(c, payload);
   }
 
-  singleSendEmail(c: Context, id: string, payload: { recipientEmail: string; fallbackOperatorId?: string }) {
+  singleSendEmail(c: AppContext, id: string, payload: { recipientEmail: string; fallbackOperatorId?: string }) {
     return this.mail.singleSendEmail(c, id, payload);
   }
 }

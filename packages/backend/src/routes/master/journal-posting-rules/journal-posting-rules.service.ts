@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { JournalPostingRulesRepository } from "./journal-posting-rules.repository";
 import {
   JOURNAL_EVENT_TYPES,
@@ -6,7 +5,6 @@ import {
   UpdateJournalPostingRuleInput,
 } from "./journal-posting-rules.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
   derivePatternFromRule,
@@ -16,6 +14,7 @@ import {
   type PostingPattern,
 } from "../../../platform/journal/posting-patterns";
 import * as schema from "../../../db/schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "accounting_journal_rules";
 
@@ -113,7 +112,7 @@ export class JournalPostingRulesService {
   }
 
   async update(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     eventType: JournalEventType,
     input: UpdateJournalPostingRuleInput,
   ) {

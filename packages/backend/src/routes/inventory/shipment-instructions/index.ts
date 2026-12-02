@@ -23,14 +23,15 @@ import {
   VerifyInstructionDownloadOtpSchema,
 } from "./shipment-instructions.schema";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const shipmentInstructionsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) =>
+const getService = (c: AppContext) =>
   new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB));
-const getPdfService = (c: any) =>
+const getPdfService = (c: AppContext) =>
   new ShipmentInstructionPdfService(new ShipmentInstructionsRepository(c.env.DB));
-const getDownloadService = (c: any) =>
+const getDownloadService = (c: AppContext) =>
   new ShipmentInstructionDownloadService(new ShipmentInstructionsRepository(c.env.DB));
 
 // 出荷指示一覧 (GET /)

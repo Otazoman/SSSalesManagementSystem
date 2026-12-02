@@ -17,6 +17,7 @@ import {
 import { StageOwnersCsvService } from "./progress-stage-owners-csv.service";
 import { todayJst } from "../../platform/date/format-jst-date";
 import { screenPermissions } from "../../platform/auth/screen-permission";
+import type { AppContext } from "../../platform/http/app-context";
 
 const progressRouter = new Hono<{ Bindings: Env }>();
 
@@ -52,7 +53,7 @@ progressRouter.get(
   },
 );
 
-const getService = (c: any) => new ProgressService(new ProgressRepository(c.env.DB));
+const getService = (c: AppContext) => new ProgressService(new ProgressRepository(c.env.DB));
 
 // 追加要望M-2-c: 検索結果のCSVエクスポート(同じ検索条件。件数上限あり)
 progressRouter.get(

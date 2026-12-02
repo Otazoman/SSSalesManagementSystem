@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PartnerContactsRepository } from "./partner-contacts.repository";
 import {
   CreateContactInput,
@@ -6,7 +5,6 @@ import {
   QueryInput,
 } from "./partner-contacts.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
@@ -22,6 +20,7 @@ import {
 } from "../../../constants/contact-document-types";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_contacts";
 
@@ -51,7 +50,7 @@ function parseDocumentTypesCell(cell: string, rowNo: number): PartnerContactDocu
 export class PartnerContactsService {
   private repo: PartnerContactsRepository;
 
-  constructor(private c: Context<{ Bindings: Env }>) {
+  constructor(private c: AppContext) {
     this.repo = new PartnerContactsRepository(c.env.DB);
   }
 

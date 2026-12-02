@@ -1,4 +1,4 @@
-import { Hono, type Context, type Next } from "hono";
+import { Hono, type Next } from "hono";
 import { cors } from "hono/cors";
 import { drizzle } from "drizzle-orm/d1";
 import { count } from "drizzle-orm";
@@ -19,6 +19,9 @@ import {
   type AuditLogRetryMessage,
 } from "./queue/audit-log-retry";
 import { processReportTemplateCompiles } from "./scheduled/process-report-template-compiles";
+import type { AppContext } from "./platform/http/app-context";
+// Hono の c.get / c.set の型(ContextVariableMap)を読み込む。型だけで、実行時の処理は無い
+import type {} from "./routes/context-variables";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -219,7 +222,7 @@ app.route("/api/workflow-tasks", routers.workflowTasks);
 // ENABLE_API_DOCS=true の時だけ有効で、Staging・本番(この値を登録しない)では 404 を返す
 // (設定し忘れても「公開されない」側に倒れるよう、明示的に "true" の時だけ有効にしている)
 const apiDocsOnlyWhenEnabled = async (
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   next: Next,
 ) => {
   if (c.env.ENABLE_API_DOCS !== "true") return c.notFound();

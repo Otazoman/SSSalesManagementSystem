@@ -13,6 +13,7 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { todayJst } from "../../../platform/date/format-jst-date";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const itemReorderSettingsRouter = new Hono<{ Bindings: Env }>();
 
@@ -21,7 +22,7 @@ const permission = screenPermissions("master_item_reorder_settings");
 
 itemReorderSettingsRouter.onError((err, c) => respondError(c, err));
 
-function getService(c: any): ItemReorderSettingsService {
+function getService(c: AppContext): ItemReorderSettingsService {
   return new ItemReorderSettingsService(c.env.DB);
 }
 

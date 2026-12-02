@@ -10,7 +10,6 @@ import { canSendLoginOtpByEmail } from "../../../platform/auth/login-otp";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { Context } from "hono";
 import { Env } from "../../../types/env";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
@@ -31,6 +30,7 @@ import { applyInMemorySort } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_users";
 
@@ -49,7 +49,7 @@ export class UserService {
   ) {}
 
   async setupInitialAdmin(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: SetupAdminInput,
   ) {
     const total = await this.repo.countUsers();
@@ -231,7 +231,7 @@ export class UserService {
     return buildListResponse(data, buildPaginationMeta(params, all.length));
   }
 
-  async registerUser(c: Context<{ Bindings: Env }>, input: RegisterUserInput) {
+  async registerUser(c: AppContext, input: RegisterUserInput) {
     const slackUserId = input.slackUserId?.trim() || null;
     const notificationChannel = input.notificationChannel ?? "email";
     if (notificationChannel === "slack" && !slackUserId) {
@@ -313,7 +313,7 @@ export class UserService {
   }
 
   async exportCsvBuffer(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     query: UserListQueryInput,
   ): Promise<Uint8Array<ArrayBuffer>> {
     const users = await this.getUserList(query);
@@ -362,7 +362,7 @@ export class UserService {
   }
 
   async bulkRegisterFromCsv(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     file: File,
   ): Promise<number> {
     const text = await file.text();
@@ -495,7 +495,7 @@ export class UserService {
   }
 
   async updateUserProfile(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     input: UpdateUserInput,
     operatorUserId?: string, // 💡 操作者IDを受け取る引数を追加
@@ -583,7 +583,7 @@ export class UserService {
   }
 
   async suspendUser(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     operatorUserId?: string, // 💡 操作者IDを受け取る引数を追加
   ) {
@@ -620,7 +620,7 @@ export class UserService {
   }
 
   async purgeUser(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     operatorUserId?: string, // 💡 操作者IDを受け取る引数を追加
   ) {

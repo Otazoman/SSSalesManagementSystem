@@ -7,6 +7,7 @@ import { RegisterRefundSchema, SearchRefundsQuerySchema } from "./refunds.schema
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // REQ-030 手順4a: 得意先への返金(単体入金・合計がマイナスの請求とつなぐ)。請求管理の画面(sales_billing)の権限で確かめる
 const refundsRouter = new Hono<{ Bindings: Env }>();
@@ -14,7 +15,7 @@ const permission = screenPermissions("sales_billing");
 
 refundsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any) => new RefundsService(new RefundsRepository(c.env.DB));
+const getService = (c: AppContext) => new RefundsService(new RefundsRepository(c.env.DB));
 
 refundsRouter.get(
   "/",

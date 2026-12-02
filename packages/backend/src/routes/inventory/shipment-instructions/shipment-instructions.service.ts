@@ -1,6 +1,4 @@
 import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import {
   ShipmentInstructionsRepository,
   ResolvedShipmentInstructionItem,
@@ -31,6 +29,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_instructions";
 const TARGET_TYPE = "inventory_instructions";
@@ -159,7 +158,7 @@ export class ShipmentInstructionsService {
   // 1件でも受注紐付けがあれば、そのヘッダー全体をその受注の出荷指示として記録する
   // (異なる複数受注のitemが混在する場合はエラーとする、スキーマがヘッダー単位で1受注までの想定のため)
   private async validateAndResolveItems(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: CreateShipmentInstructionInput,
   ): Promise<{ resolvedItems: ResolvedShipmentInstructionItem[]; salesOrderId: string | null }> {
     const productsRepo = new ProductsRepository(c.env.DB);
@@ -217,7 +216,7 @@ export class ShipmentInstructionsService {
     return { resolvedItems, salesOrderId };
   }
 
-  async createInstruction(c: Context<{ Bindings: Env }>, input: CreateShipmentInstructionInput) {
+  async createInstruction(c: AppContext, input: CreateShipmentInstructionInput) {
     const db = createDb(c.env.DB);
     const { resolvedItems, salesOrderId } = await this.validateAndResolveItems(c, input);
 
@@ -307,7 +306,7 @@ export class ShipmentInstructionsService {
   // 修正して再提出: 差戻し(REMANDED)された出荷指示を、新規レコードを作らず同じheaderIdのまま
   // 内容を書き換えて再申請する
   async resubmitInstruction(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     headerId: string,
     input: CreateShipmentInstructionInput,
   ) {
@@ -406,7 +405,7 @@ export class ShipmentInstructionsService {
   // CANCELEDにしてしまうと、承認待ちのmaster_approval_requestsが残ったままとなり、後日承認者が
   // 決裁した際にapplyApproved()がAPPROVEDへ書き戻してしまう不整合が起きるため)。
   // FULFILLED(全量消化済み)・CANCELED(取消済み)も対象外
-  async cancelInstruction(c: Context<{ Bindings: Env }>, headerId: string) {
+  async cancelInstruction(c: AppContext, headerId: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header) throw new NotFoundError("対象の出荷指示が見つかりません");
     if (!["APPROVED", "PARTIALLY_FULFILLED", "REMANDED"].includes(header.status)) {

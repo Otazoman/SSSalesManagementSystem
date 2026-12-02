@@ -12,11 +12,12 @@ import {
   describeCsvDownloadRoute,
 } from "../../../platform/openapi/describe-route";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const otpLogsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new OtpLogsService(c.env);
 }
 

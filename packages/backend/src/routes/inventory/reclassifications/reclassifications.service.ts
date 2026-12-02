@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { ReclassificationsRepository } from "./reclassifications.repository";
 import { CreateReclassificationInput } from "./reclassifications.schema";
 import { StocksService } from "../stocks/stocks.service";
@@ -18,6 +16,7 @@ import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifie
 import { isDamageWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
 // reclassificationsを追加済み)。新しい承認フロー設定を管理者に追加させないための設計判断。
@@ -35,7 +34,7 @@ export class ReclassificationsService {
 
   // createReclassification/resubmitReclassificationの両方から呼ぶ共通の対象解決ロジック
   private async resolveReclassificationRecord(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: CreateReclassificationInput,
   ) {
     const productsRepo = new ProductsRepository(c.env.DB);
@@ -80,7 +79,7 @@ export class ReclassificationsService {
     };
   }
 
-  async createReclassification(c: Context<{ Bindings: Env }>, input: CreateReclassificationInput) {
+  async createReclassification(c: AppContext, input: CreateReclassificationInput) {
     const db = createDb(c.env.DB);
     const record = await this.resolveReclassificationRecord(c, input);
 
@@ -170,7 +169,7 @@ export class ReclassificationsService {
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
   async resubmitReclassification(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     reclassificationId: string,
     input: CreateReclassificationInput,
   ) {

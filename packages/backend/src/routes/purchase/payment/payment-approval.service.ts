@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -8,6 +7,7 @@ import { getSession } from "../../../platform/auth/get-session";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 /**
  * REQ-026: 支払の作成の承認(請求の REQ-017 と同じ形)。会社設定 is_payment_approval_enabled が ON の時は、支払を作成 → 承認申請 →
@@ -19,7 +19,7 @@ export const PAYMENT_TARGET_TYPE = "purchase_payment";
 
 /** 承認が ON の時に、操作できる支払か(承認済みでない支払は理由を返す) */
 export async function paymentApprovalBlockReason(
-  c: Context,
+  c: AppContext,
   header: { id: string; status: string },
   action: string,
 ): Promise<string | null> {
@@ -29,7 +29,7 @@ export async function paymentApprovalBlockReason(
 }
 
 export async function assertPaymentApprovedIfRequired(
-  c: Context,
+  c: AppContext,
   header: { id: string; status: string },
   action: string,
 ): Promise<void> {
@@ -38,7 +38,7 @@ export async function assertPaymentApprovedIfRequired(
 }
 
 export async function submitPaymentForApproval(
-  c: Context,
+  c: AppContext,
   repo: PaymentRepository,
   id: string,
   applicantDepartmentSurrogateId?: string | null,

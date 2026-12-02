@@ -1,5 +1,3 @@
-import type { Context } from "hono";
-import type { Env } from "../../../types/env";
 import { DealsRepository } from "./deals.repository";
 import type { SearchDealsQuery } from "./deals.schema";
 import { RESOURCE_KEY } from "./deals.service";
@@ -8,6 +6,7 @@ import { MAX_IMPORT_ROWS } from "./deals-csv-import.service";
 import { CRLF, csvField, withBom } from "../../../platform/csv/csv-writer";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { formatJstDate } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // 出力の対象にする商談数の上限(検索条件に一致するものを新しい順に取得する)
 const EXPORT_FETCH_LIMIT = 300;
@@ -33,7 +32,7 @@ export class DealsCsvExportService {
     this.repo = repo;
   }
 
-  async exportCsv(c: Context<{ Bindings: Env }>, query: SearchDealsQuery): Promise<DealsCsvExportResult> {
+  async exportCsv(c: AppContext, query: SearchDealsQuery): Promise<DealsCsvExportResult> {
     const matched = await this.repo.findMany({ ...query, limit: String(EXPORT_FETCH_LIMIT) });
     const ids = matched.map((d) => d.id);
     const [allAttendees, allTasks, allQuoteLinks] = await Promise.all([

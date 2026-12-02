@@ -1,10 +1,8 @@
 import { drizzle } from "drizzle-orm/d1";
 import type { BatchItem } from "drizzle-orm/batch";
 import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
-import type { Context } from "hono";
 import * as schema from "../../../db/schema";
 import * as dealsSchema from "../../../db/deals-schema";
-import type { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { containsText } from "../../../platform/repository/text-search";
@@ -19,6 +17,7 @@ import {
   QUOTES_PER_STATEMENT,
   TASKS_PER_STATEMENT,
 } from "./deals-batch-budget";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const DEFAULT_LIST_LIMIT = 100;
 const MAX_LIST_LIMIT = 300;
@@ -54,7 +53,7 @@ export class DealsRepository {
     return fetchInChunks(ids, fetchChunk);
   }
 
-  getOperatorEmployeeNumber(c: Context<{ Bindings: Env }>): Promise<string> {
+  getOperatorEmployeeNumber(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.main);
   }
 

@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
 import { type ReportPdfSource } from "report-renderer";
@@ -11,6 +10,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item4-f: quote.service.tsから分割。PDF生成(標準レイアウト・カスタムExcelテンプレート両対応)を担当
 export class QuotePdfService {
@@ -23,7 +23,7 @@ export class QuotePdfService {
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source。ブラウザが renderReportPdf で描く)。見積が無ければ null
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
   async buildPdfSource(
-    c: Context,
+    c: AppContext,
     id: string,
     options: { includeOrderForm?: boolean; withLayout?: boolean } = {},
   ) {
@@ -136,7 +136,7 @@ export class QuotePdfService {
 
   // PERF-07 B-4: できた PDF を保存し、見積履歴への記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context,
+    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: { hData: { updatedBy: string | null; totalAmount: number } & Record<string, any>; resolvedPartnerName: string },

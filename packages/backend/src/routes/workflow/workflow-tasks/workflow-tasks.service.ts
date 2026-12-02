@@ -1,4 +1,3 @@
-import type { Context } from "hono";
 import type { PaginationParams } from "../../../platform/http/pagination";
 import type { HistoryQuery } from "./workflow-tasks.schema";
 import { WorkflowTasksQueueService } from "./workflow-tasks-queue.service";
@@ -10,6 +9,7 @@ import type {
   FlowProgressStep,
   HistoryItem,
 } from "./workflow-tasks-shared";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // #14-2⑥: 承認ワークフローの中核(元々1851行の単一ファイル)を、機能単位で4ファイルへ分割した
 // (workflow-tasks-queue/approval/bulk/history.service.ts)。このファイルはsales-order.service.ts
@@ -31,7 +31,7 @@ export class WorkflowTasksService {
   }
 
   static approveTask(
-    c: Context,
+    c: AppContext,
     db: any,
     params: {
       logId: string;
@@ -44,7 +44,7 @@ export class WorkflowTasksService {
   }
 
   static remandTask(
-    c: Context,
+    c: AppContext,
     db: any,
     params: {
       logId: string;
@@ -57,7 +57,7 @@ export class WorkflowTasksService {
   }
 
   static bulkApprove(
-    c: Context,
+    c: AppContext,
     db: any,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
@@ -65,7 +65,7 @@ export class WorkflowTasksService {
   }
 
   static bulkRemand(
-    c: Context,
+    c: AppContext,
     db: any,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
@@ -120,7 +120,7 @@ export class WorkflowTasksService {
   }
 
   static cancelTask(
-    c: Context,
+    c: AppContext,
     db: any,
     params: { targetId: string; logId: string; userId: string },
   ) {

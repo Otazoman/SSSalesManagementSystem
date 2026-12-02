@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import {
   DepartmentsRepository,
   DepartmentWithParent,
@@ -21,6 +20,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_departments";
 
@@ -82,7 +82,7 @@ export class DepartmentsService {
 
   // 2. 個別追加
   async createDepartment(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     body: CreateDepartmentInput,
   ) {
     const now = new Date();
@@ -129,7 +129,7 @@ export class DepartmentsService {
 
   // 3. 変更
   async updateDepartment(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     idOrSurrogate: string,
     body: UpdateDepartmentInput,
   ) {
@@ -218,7 +218,7 @@ export class DepartmentsService {
 
   // 4. 無効化
   async suspendDepartment(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     idOrSurrogate: string,
   ) {
     const now = new Date();
@@ -257,7 +257,7 @@ export class DepartmentsService {
 
   // 5. 復元
   async restoreDepartment(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     idOrSurrogate: string,
   ) {
     const now = new Date();
@@ -295,7 +295,7 @@ export class DepartmentsService {
 
   // 6. CSVダウンロード
   async generateCsv(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     status?: string,
     filter?: string,
     targetDateParam?: string,
@@ -359,7 +359,7 @@ export class DepartmentsService {
   }
 
   // 7. CSV一括インポート
-  async bulkRegister(c: Context<{ Bindings: Env }>, file: File) {
+  async bulkRegister(c: AppContext, file: File) {
     const now = new Date();
     const opId = await this.repo.getFallbackOperatorId(c);
 

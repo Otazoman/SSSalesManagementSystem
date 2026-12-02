@@ -8,11 +8,12 @@ import {
   SendTestEmailSchema,
 } from "./company-settings.schema";
 import { describeApiRoute, describeMutationRoute } from "../../../platform/openapi/describe-route";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export const companySettingsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new CompanySettingsService(c.env);
 }
 

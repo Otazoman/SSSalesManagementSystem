@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
 import { SearchPaymentQuery, CreatePaymentPayload, PaymentDisbursementPayload } from "./payment.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
@@ -7,6 +6,7 @@ import { PaymentCsvService } from "./payment-csv.service";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { PaymentFirmBankingService } from "./payment-firm-banking.service";
 import { SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item10 Phase5: billing.service.tsと同じファサード構成。PDF発行は対象外(仕入側に発行書類なし)
 export class PaymentService {
@@ -23,74 +23,74 @@ export class PaymentService {
   }
 
   // --- 検索/CRUD ---
-  searchHeaders(c: Context, query: SearchPaymentQuery, sort?: SortQuery) {
+  searchHeaders(c: AppContext, query: SearchPaymentQuery, sort?: SortQuery) {
     return this.crud.searchHeaders(c, query, sort);
   }
 
-  searchHeadersPage(c: Context, query: SearchPaymentQuery, params: PaginationParams, sort?: SortQuery) {
+  searchHeadersPage(c: AppContext, query: SearchPaymentQuery, params: PaginationParams, sort?: SortQuery) {
     return this.crud.searchHeadersPage(c, query, params, sort);
   }
 
-  getPaymentDetail(c: Context, id: string) {
+  getPaymentDetail(c: AppContext, id: string) {
     return this.crud.getPaymentDetail(c, id);
   }
 
   // REQ-030 手順6
-  createAdvancePayment(c: Context, orderId: string) {
+  createAdvancePayment(c: AppContext, orderId: string) {
     return this.crud.createAdvancePayment(c, orderId);
   }
 
-  createPayment(c: Context, body: CreatePaymentPayload) {
+  createPayment(c: AppContext, body: CreatePaymentPayload) {
     return this.crud.createPayment(c, body);
   }
 
   // K-5-1: 支払作成モーダルの「検収から選択」タブ用候補一覧
-  listCandidateItemReceipts(c: Context, partnerId: string) {
+  listCandidateItemReceipts(c: AppContext, partnerId: string) {
     return this.crud.listCandidateItemReceipts(c, partnerId);
   }
 
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧(前払実績込み)
-  listCandidateRecognitions(c: Context, partnerId: string) {
+  listCandidateRecognitions(c: AppContext, partnerId: string) {
     return this.crud.listCandidateRecognitions(c, partnerId);
   }
 
   // --- 消込 ---
-  recordDisbursement(c: Context, paymentHeaderId: string, body: PaymentDisbursementPayload) {
+  recordDisbursement(c: AppContext, paymentHeaderId: string, body: PaymentDisbursementPayload) {
     return this.reconciliation.recordDisbursement(c, paymentHeaderId, body);
   }
 
   // REQ-030 手順2
-  cancelDisbursement(c: Context, paymentHeaderId: string, disbursementId: string) {
+  cancelDisbursement(c: AppContext, paymentHeaderId: string, disbursementId: string) {
     return this.reconciliation.cancelDisbursement(c, paymentHeaderId, disbursementId);
   }
 
-  deletePayment(c: Context, id: string) {
+  deletePayment(c: AppContext, id: string) {
     return this.crud.deletePayment(c, id);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: Context) {
+  exportCsv(c: AppContext) {
     return this.csv.exportCsv(c);
   }
 
-  bulkImportCsv(c: Context, file: File) {
+  bulkImportCsv(c: AppContext, file: File) {
     return this.csv.bulkImportCsv(c, file);
   }
 
-  exportDisbursementsCsv(c: Context) {
+  exportDisbursementsCsv(c: AppContext) {
     return this.csv.exportDisbursementsCsv(c);
   }
 
-  bulkImportDisbursementsCsv(c: Context, file: File) {
+  bulkImportDisbursementsCsv(c: AppContext, file: File) {
     return this.csv.bulkImportDisbursementsCsv(c, file);
   }
 
   // --- ファームバンキング ---
-  previewFirmBankingFile(c: Context, paymentHeaderIds: string[], transferDate: string) {
+  previewFirmBankingFile(c: AppContext, paymentHeaderIds: string[], transferDate: string) {
     return this.firmBanking.previewTransferFile(c, paymentHeaderIds, transferDate);
   }
 
-  exportFirmBankingFile(c: Context, paymentHeaderIds: string[], transferDate: string) {
+  exportFirmBankingFile(c: AppContext, paymentHeaderIds: string[], transferDate: string) {
     return this.firmBanking.exportTransferFile(c, paymentHeaderIds, transferDate);
   }
 }

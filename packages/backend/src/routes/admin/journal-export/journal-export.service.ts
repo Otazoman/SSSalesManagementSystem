@@ -1,10 +1,10 @@
-import { Context } from "hono";
 import { JournalExportRepository } from "./journal-export.repository";
 import { JournalExportQuery } from "./journal-export.schema";
 import { withBom, csvField } from "../../../platform/csv/csv-writer";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { JournalExportFormat, JournalExportColumnKey } from "../journal-export-format/journal-export-format.schema";
 import { pairJournalLines } from "../../../platform/journal/pair-journal-lines";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "accounting_journal";
 
@@ -243,7 +243,7 @@ export class JournalExportService {
     }
   }
 
-  async exportCsv(c: Context, query: JournalExportQuery, format: JournalExportFormat) {
+  async exportCsv(c: AppContext, query: JournalExportQuery, format: JournalExportFormat) {
     const batches = orderBatchesByCorrectionChain(await this.repo.findBatchesForExport(query));
     const lines = await this.repo.findLinesByBatchIds(batches.map((b) => b.id));
     const departmentNameByKey = await this.repo.resolveDepartmentNames(batches);

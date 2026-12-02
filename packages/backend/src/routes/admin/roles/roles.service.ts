@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { RolesRepository } from "./roles.repository";
 import { writeAuditLogs } from "../../../platform/audit/audit-logger";
 import { checkAuditLogEnabled } from "../../../platform/audit/audit-check";
@@ -16,6 +15,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_roles";
 
@@ -40,7 +40,7 @@ export class RolesService {
   }
 
   // 2. 新規作成
-  async createRole(c: Context<{ Bindings: Env }>, input: CreateRoleInput) {
+  async createRole(c: AppContext, input: CreateRoleInput) {
     const { id, name, description } = input;
 
     await this.repo.insertRole({
@@ -61,7 +61,7 @@ export class RolesService {
 
   // 3. 変更 (PUT)
   async updateRole(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     id: string,
     input: UpdateRoleInput,
   ) {
@@ -95,7 +95,7 @@ export class RolesService {
   }
 
   // 4. 削除 (DELETE)
-  async deleteRole(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteRole(c: AppContext, id: string) {
     if (id === "admin") {
       throw new BadRequestError("システム基本ロールは削除できません");
     }
@@ -124,7 +124,7 @@ export class RolesService {
   }
 
   // 5. CSVダウンロード
-  async generateCsv(c: Context<{ Bindings: Env }>) {
+  async generateCsv(c: AppContext) {
     const result = await this.repo.findAll();
 
     c.executionCtx.waitUntil(
@@ -145,7 +145,7 @@ export class RolesService {
   }
 
   // 6. CSVインポート
-  async importCsv(c: Context<{ Bindings: Env }>, file: File) {
+  async importCsv(c: AppContext, file: File) {
     const text = await file.text();
     const allRows = parseCsv(text);
 

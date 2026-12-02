@@ -17,11 +17,12 @@ import {
   previewRouteQuerySchema,
 } from "./approval-flows.schema";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const approvalFlowsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new ApprovalFlowsService(c.env);
 }
 

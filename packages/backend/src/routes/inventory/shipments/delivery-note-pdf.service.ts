@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { findUserName } from "../../../platform/repository/common-queries";
 import { createDb } from "../../../platform/db/create-db";
 import { ShipmentsRepository } from "./shipments.repository";
@@ -15,6 +13,7 @@ import { resolveInstructionPlaceholders } from "../../../platform/report-templat
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { todayJst } from "../../../platform/date/format-jst-date";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const REPORT_TEMPLATE_CATEGORY = "sales_invoice";
 
@@ -29,7 +28,7 @@ export class DeliveryNotePdfService {
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。作れない場合は理由をエラーで返す。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context<{ Bindings: Env }>, shipmentHeaderId: string, withLayout = true) {
+  async buildPdfSource(c: AppContext, shipmentHeaderId: string, withLayout = true) {
     const header = await this.repo.findHeaderById(shipmentHeaderId);
     if (!header) throw new NotFoundError("対象の出庫が見つかりません");
     if (!header.partnerId) throw new BadRequestError("得意先が設定されていない出庫には、納品書を作成できません");
@@ -153,7 +152,7 @@ export class DeliveryNotePdfService {
 
   // PERF-07 B-4: できた PDF を保存し、出庫に納品書として記録する(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     shipmentHeaderId: string,
     pdfBinary: Uint8Array,
     _built?: unknown,

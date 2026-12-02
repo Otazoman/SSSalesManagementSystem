@@ -4,7 +4,6 @@ import { hashPassword, verifyPassword } from "../../../platform/auth/crypto";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
-import { Context } from "hono";
 import { Env } from "../../../types/env";
 import { ChangePasswordInput, ResetPasswordViaTokenInput } from "./user.schema";
 import { BadRequestError, HttpError, NotFoundError } from "../../../platform/http/http-error";
@@ -12,6 +11,7 @@ import { getSession, refreshSessionCookie } from "../../../platform/auth/get-ses
 import { LoginStateRepository } from "../../../platform/auth/login-state.repository";
 import { findPasswordPolicyViolation, getPasswordPolicy } from "../../../platform/auth/password-policy";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_users";
 
@@ -28,7 +28,7 @@ export class PasswordService {
   }
 
   async changePassword(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: ChangePasswordInput,
   ) {
     const { currentPassword, newPassword } = input;
@@ -66,7 +66,7 @@ export class PasswordService {
     );
   }
 
-  async forgotPassword(c: Context<{ Bindings: Env }>, email: string) {
+  async forgotPassword(c: AppContext, email: string) {
     // BUG-126: サイトURLが未設定なら送らずに 400。アカウントの有無を漏らさないよう、ユーザーを探す前に確かめる
     const systemConfig = (await getCompanySettings(this.env.COMPANY_SETTINGS)) || {};
     const siteUrl = requireSiteUrl(systemConfig, "パスワード再設定のリンク");
@@ -124,7 +124,7 @@ export class PasswordService {
   }
 
   async resetPasswordViaToken(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: ResetPasswordViaTokenInput,
   ) {
     const { token, newPassword } = input;

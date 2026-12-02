@@ -13,6 +13,7 @@ import {
   describeMutationRoute,
 } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const journalPostingRulesRouter = new Hono<{ Bindings: Env }>();
 
@@ -21,7 +22,7 @@ const permission = screenPermissions("accounting_journal_rules");
 
 journalPostingRulesRouter.onError((err, c) => respondError(c, err));
 
-function getService(c: any): JournalPostingRulesService {
+function getService(c: AppContext): JournalPostingRulesService {
   return new JournalPostingRulesService(c.env.DB);
 }
 

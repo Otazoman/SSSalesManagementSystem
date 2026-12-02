@@ -19,13 +19,14 @@ import {
   IdParamSchema,
 } from "./projects.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const projectsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(master_projects)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("master_projects");
 
-function getService(c: any) {
+function getService(c: AppContext) {
   const repo = new ProjectsRepository(c.env.DB);
   return new ProjectsService(repo);
 }

@@ -7,9 +7,9 @@ import {
   WorkflowTasksRepository,
   type ApprovalFlowStep,
 } from "./workflow-tasks.repository";
-import type { Context } from "hono";
 import { RESOURCE_KEY_TASKS, resolveTargetAmountForFlow } from "./workflow-tasks-shared";
 import { assertCanDecideTask } from "./workflow-tasks-authorization";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // #14-2⑥: 元々1851行あったworkflow-tasks.service.tsから、一括承認・一括差戻し(bulkApprove/
 // bulkRemand)の部分を分割したもの。ロジック変更なし。workflow-tasks.service.ts自体は
@@ -17,7 +17,7 @@ import { assertCanDecideTask } from "./workflow-tasks-authorization";
 
 export class WorkflowTasksBulkService {
   static async bulkApprove(
-    c: Context, // ★ 第1引数に c を追加
+    c: AppContext, // ★ 第1引数に c を追加
     db: any,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
@@ -257,7 +257,7 @@ export class WorkflowTasksBulkService {
   }
 
   static async bulkRemand(
-    c: Context, // ★ 第1引数に c を追加
+    c: AppContext, // ★ 第1引数に c を追加
     db: any,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {

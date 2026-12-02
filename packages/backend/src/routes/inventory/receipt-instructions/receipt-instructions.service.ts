@@ -1,6 +1,4 @@
 import { purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import {
   ReceiptInstructionsRepository,
   ResolvedReceiptInstructionItem,
@@ -30,6 +28,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_instructions";
 const TARGET_TYPE = "inventory_instructions";
@@ -153,7 +152,7 @@ export class ReceiptInstructionsService {
   }
 
   private async validateAndResolveItems(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: CreateReceiptInstructionInput,
   ): Promise<ResolvedReceiptInstructionItem[]> {
     const productsRepo = new ProductsRepository(c.env.DB);
@@ -224,7 +223,7 @@ export class ReceiptInstructionsService {
     return resolvedItems;
   }
 
-  async createInstruction(c: Context<{ Bindings: Env }>, input: CreateReceiptInstructionInput) {
+  async createInstruction(c: AppContext, input: CreateReceiptInstructionInput) {
     const db = createDb(c.env.DB);
     const resolvedItems = await this.validateAndResolveItems(c, input);
     // REQ-030 手順7: 前払の発注で支払が済んでいない時は、入荷指示は止めずに知らせる
@@ -314,7 +313,7 @@ export class ReceiptInstructionsService {
   }
 
   async resubmitInstruction(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     headerId: string,
     input: CreateReceiptInstructionInput,
   ) {
@@ -409,7 +408,7 @@ export class ReceiptInstructionsService {
   }
 
   // Item6 Phase6-4追加: shipment-instructions.service.tsのcancelInstructionと対称
-  async cancelInstruction(c: Context<{ Bindings: Env }>, headerId: string) {
+  async cancelInstruction(c: AppContext, headerId: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header) throw new NotFoundError("対象の入荷指示が見つかりません");
     if (!["APPROVED", "PARTIALLY_FULFILLED", "REMANDED"].includes(header.status)) {

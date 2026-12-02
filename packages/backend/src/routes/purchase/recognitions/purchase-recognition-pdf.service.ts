@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
 import { type ReportPdfSource } from "report-renderer";
@@ -10,6 +9,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item10: sales-invoice-pdf.service.tsと同じ方針。仕入側には適格請求書要件(登録番号・税率別内訳)が
 // 不要なため、標準では税率別内訳を持たないシンプルな固定レイアウト
@@ -25,7 +25,7 @@ export class PurchaseRecognitionPdfService {
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無ければ null(発行できない状態ならエラー)。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context, id: string, withLayout = true) {
+  async buildPdfSource(c: AppContext, id: string, withLayout = true) {
     const rows = await this.repo.findRecognitionWithPartner(id);
     if (rows.length === 0) return null;
 
@@ -121,7 +121,7 @@ export class PurchaseRecognitionPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context,
+    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: Omit<NonNullable<Awaited<ReturnType<PurchaseRecognitionPdfService["buildPdfSource"]>>>, "source">,

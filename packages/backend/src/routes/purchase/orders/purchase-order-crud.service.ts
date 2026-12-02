@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { assertAdvanceDocumentUnchanged, findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { PurchaseOrderPayload, UpdateDeliveryDatesInput } from "./purchase-order.schema";
@@ -35,6 +34,7 @@ import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode"
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { assertPurchaseOrderDeletable } from "../../../platform/documents/deletion-guards";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // purchase-requisition-crud.service.tsと同じ方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // ファイル構成はsales-order-crud.service.tsをテンプレートにしつつ、発注に存在しない概念
@@ -64,7 +64,7 @@ export class PurchaseOrderCrudService {
     this.repo = repo;
   }
 
-  async searchOrders(c: Context, query: SearchOrdersQuery, sort?: SortQuery) {
+  async searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
     const result = await this.repo.findOrders(query, sort);
 
     c.executionCtx.waitUntil(
@@ -78,7 +78,7 @@ export class PurchaseOrderCrudService {
   }
 
   async searchOrdersPage(
-    c: Context,
+    c: AppContext,
     query: SearchOrdersQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -112,7 +112,7 @@ export class PurchaseOrderCrudService {
     }));
   }
 
-  async getOrderDetail(c: Context, id: string) {
+  async getOrderDetail(c: AppContext, id: string) {
     const header = await this.repo.findOrderById(id);
     if (!header) return null;
 
@@ -163,7 +163,7 @@ export class PurchaseOrderCrudService {
   // Item9設計確定: 承認機能ON時は「発注は購買申請を経由しないと作成できない」。
   // requestIdが指定されている場合は常に参照先がAPPROVED状態であることを検証する
   // (承認OFF時のrequestIdなし直接起票は許可、requestId指定時はON/OFF問わず参照整合性を保つ)
-  private async validateRequestReference(c: Context, body: PurchaseOrderPayload) {
+  private async validateRequestReference(c: AppContext, body: PurchaseOrderPayload) {
     const wfEnabled = await isPurchaseOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
 
     if (!body.requestId) {
@@ -187,7 +187,7 @@ export class PurchaseOrderCrudService {
     return requisition;
   }
 
-  async createOrder(c: Context, formData: FormData, body: PurchaseOrderPayload) {
+  async createOrder(c: AppContext, formData: FormData, body: PurchaseOrderPayload) {
     await assertPartnerNotSuspended(c.env.DB, body.partnerId);
     const opId = await this.repo.getFallbackOperatorId(c);
 
@@ -315,7 +315,7 @@ export class PurchaseOrderCrudService {
     };
   }
 
-  async updateOrder(c: Context, id: string, formData: FormData, body: PurchaseOrderPayload) {
+  async updateOrder(c: AppContext, id: string, formData: FormData, body: PurchaseOrderPayload) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const oldSnapshot = await this.repo.findOrderById(id);
     if (!oldSnapshot) throw new NotFoundError("対象の発注が見つかりません");
@@ -448,7 +448,7 @@ export class PurchaseOrderCrudService {
   // 承認後に変わるのが通常のため、承認済みでも変更申請なしで更新できる(ユーザー確認済み)。
   // 金額・数量等は対象外(従来どおり変更申請が必要)。承認処理中は、承認確定時に申請内容の明細で
   // 置き換わり今回の更新が失われるため受け付けない
-  async updateDeliveryDates(c: Context, id: string, body: UpdateDeliveryDatesInput) {
+  async updateDeliveryDates(c: AppContext, id: string, body: UpdateDeliveryDatesInput) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const order = await this.repo.findOrderById(id);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
@@ -521,7 +521,7 @@ export class PurchaseOrderCrudService {
   }
 
   // 発注の削除(直接削除。下書き(DRAFT)のみ許可。それ以外はrequestOrderDeletion経由の削除申請が必要)
-  async deleteOrder(c: Context, id: string) {
+  async deleteOrder(c: AppContext, id: string) {
     const oldSnapshot = await this.repo.findOrderById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の発注を削除するには削除申請が必要です");
@@ -532,7 +532,7 @@ export class PurchaseOrderCrudService {
   // 発注の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteOrder(直接削除)・requestOrderDeletion(承認不要時)・
   // purchase-orders.adapter.ts(DELETE承認確定時)から呼ばれる
-  async performOrderDeletion(c: Context, id: string, knownSnapshot?: any) {
+  async performOrderDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
     await assertPurchaseOrderDeletable(c.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findOrderById(id));
@@ -569,7 +569,7 @@ export class PurchaseOrderCrudService {
   }
 
   // 発注の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)
-  async submitForApproval(c: Context, id: string, applicantDepartmentSurrogateId?: string | null) {
+  async submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
     const order = await this.repo.findOrderById(id);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
     if (order.status !== "DRAFT") {
@@ -643,7 +643,7 @@ export class PurchaseOrderCrudService {
   }
 
   // 発注の削除申請(DRAFTかつ未申請なら承認不要で直接削除、APPROVEDなら削除承認申請)
-  async requestOrderDeletion(c: Context, id: string) {
+  async requestOrderDeletion(c: AppContext, id: string) {
     const order = await this.repo.findOrderById(id);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
 

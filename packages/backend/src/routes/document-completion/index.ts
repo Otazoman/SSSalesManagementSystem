@@ -8,6 +8,7 @@ import { respondError } from "../../platform/http/error-handler";
 import { describeApiRoute } from "../../platform/openapi/describe-route";
 import type { DynamicScreenPermission } from "../../platform/auth/screen-permission";
 import type { ProgressStageKey } from "../progress/progress.schema";
+import type { AppContext } from "../../platform/http/app-context";
 
 const documentCompletionRouter = new Hono<{ Bindings: Env }>();
 
@@ -16,7 +17,7 @@ documentCompletionRouter.onError((err, c) => respondError(c, err));
 const TAGS = ["document-completion"];
 const StageSchema = v.picklist(PROGRESS_STAGE_KEYS);
 const SetPayloadSchema = v.object({ forcedState: v.nullable(v.picklist(["COMPLETED", "IN_PROGRESS"])) });
-const getService = (c: any) => new DocumentCompletionService(new DocumentCompletionRepository(c.env.DB));
+const getService = (c: AppContext) => new DocumentCompletionService(new DocumentCompletionRepository(c.env.DB));
 
 /**
  * TSK-008 段階9: 工程 → その伝票の画面(constants/screens.ts の resource)。完了の手動設定は、各伝票の画面の更新の権限で確かめる

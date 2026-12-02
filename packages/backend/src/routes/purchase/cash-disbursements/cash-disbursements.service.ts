@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { CashDisbursementsRepository } from "./cash-disbursements.repository";
 import {
   LinkCashDisbursementPayload,
@@ -23,6 +21,7 @@ import { isJournalSourcePosted } from "../../../platform/journal/journal-sources
 import { RefundsRepository } from "../../sales/refunds/refunds.repository";
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export const RESOURCE_KEY = "purchase_cash_disbursements";
 
@@ -66,7 +65,7 @@ export class CashDisbursementsService {
     return disbursement;
   }
 
-  async register(c: Context<{ Bindings: Env }>, body: RegisterCashDisbursementPayload) {
+  async register(c: AppContext, body: RegisterCashDisbursementPayload) {
     if (!(await this.repo.partnerExists(body.partnerId))) {
       throw new BadRequestError(`取引先[${body.partnerId}]が見つかりません`);
     }
@@ -132,7 +131,7 @@ export class CashDisbursementsService {
   }
 
   // 支払へ紐づけて消込する。①未紐づけの場合のみ紐づけ済みにする(二重紐づけ防止)→②今の支払消込を実行。②に失敗した場合は紐づけを元に戻す
-  async link(c: Context<{ Bindings: Env }>, id: string, body: LinkCashDisbursementPayload) {
+  async link(c: AppContext, id: string, body: LinkCashDisbursementPayload) {
     const disbursement = await this.getById(id);
     if (disbursement.status === "LINKED") throw new BadRequestError("この単体支払は既に支払へ紐づけ済みです");
     if (disbursement.approvalStatus !== "APPROVED") {
@@ -198,7 +197,7 @@ export class CashDisbursementsService {
    * 支払への紐づけの解除。紐づけで作った支払消込を取り消し(支払消込の承認が有効なら取消の承認を申請し)、単体支払を未紐づけに戻す。
    * 振替の仕訳を作った紐づけは解除できない。単体支払そのものの仕訳(仮払金)はそのまま残る
    */
-  async unlink(c: Context<{ Bindings: Env }>, id: string) {
+  async unlink(c: AppContext, id: string) {
     const disbursement = await this.getById(id);
     if (disbursement.status !== "LINKED" || !disbursement.paymentHeaderId) {
       throw new BadRequestError("この単体支払は支払へ紐づけられていません");
@@ -234,7 +233,7 @@ export class CashDisbursementsService {
   }
 
   // 未紐づけの単体支払のみ削除できる(紐づけ済みは支払の消込に反映済みのため削除不可)。仕訳にした単体支払も削除できない
-  async remove(c: Context<{ Bindings: Env }>, id: string) {
+  async remove(c: AppContext, id: string) {
     const disbursement = await this.getById(id);
     if (disbursement.status === "LINKED") {
       throw new BadRequestError("支払へ紐づけ済みの単体支払は削除できません");
@@ -261,7 +260,7 @@ export class CashDisbursementsService {
     return { success: true, message: "単体支払を削除しました" };
   }
 
-  async exportCsv(c: Context<{ Bindings: Env }>, query: SearchCashDisbursementsQuery) {
+  async exportCsv(c: AppContext, query: SearchCashDisbursementsQuery) {
     const rows = await this.repo.findMany(query);
     c.executionCtx.waitUntil(
       logAuditEvent(c, "EXPORT_CASH_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length }),

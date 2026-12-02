@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { TaxCategoriesRepository } from "./tax-categories.repository";
 import * as v from "valibot";
 import { SaveTaxCategoryInput, saveTaxCategorySchema } from "./tax-categories.schema";
@@ -8,12 +7,12 @@ import { parseCsv } from "../../../platform/csv/csv-parser";
 // BUG-039: CSVの列(画面の登録と同じ項目。validFrom・validTo は任意、日付は YYYY-MM-DD)
 export const TAX_CATEGORY_CSV_HEADERS = ["code", "name", "taxType", "taxRate", "validFrom", "validTo"] as const;
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_tax_categories";
 
@@ -37,7 +36,7 @@ export class TaxCategoriesService {
   }
 
   async saveTaxCategory(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: SaveTaxCategoryInput,
   ) {
     await this.repo.upsertTaxCategory(input);
@@ -68,7 +67,7 @@ export class TaxCategoriesService {
   }
 
   // BUG-039: CSVインポート。全ての行を確かめてから登録・更新する(1行でも不正なら何も登録しない)
-  async importCsv(c: Context<{ Bindings: Env }>, csvText: string) {
+  async importCsv(c: AppContext, csvText: string) {
     const lines = parseCsv(csvText);
     if (lines.length <= 1) throw new BadRequestError("CSVにデータ行がありません");
 
@@ -119,7 +118,7 @@ export class TaxCategoriesService {
     return inputs.length;
   }
 
-  async deleteTaxCategory(c: Context<{ Bindings: Env }>, code: string) {
+  async deleteTaxCategory(c: AppContext, code: string) {
     const existing = await this.repo.findByCode(code);
     if (!existing) {
       throw new NotFoundError("対象の消費税区分が見つかりません");

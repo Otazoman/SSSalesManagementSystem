@@ -1,5 +1,4 @@
 import { assertPurchaseOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
-import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups } from "./purchase-recognition-source-partner";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
@@ -11,6 +10,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item10: sales-invoice-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseRecognitionCsvService {
@@ -20,7 +20,7 @@ export class PurchaseRecognitionCsvService {
     this.repo = repo;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv(c: AppContext) {
     const rawData = await this.repo.findExportRecognitionsWithDetails();
 
     c.executionCtx.waitUntil(
@@ -95,7 +95,7 @@ export class PurchaseRecognitionCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
+  async bulkImportCsv(c: AppContext, file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
     if (await isPurchaseRecognitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {

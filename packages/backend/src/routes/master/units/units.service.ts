@@ -1,8 +1,6 @@
-import { Context } from "hono";
 import { UnitsRepository } from "./units.repository";
 import { CreateUnitInput, UpdateUnitInput } from "./units.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -15,6 +13,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineUnitInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_units";
 
@@ -39,7 +38,7 @@ export class UnitsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerUnit(c: Context<{ Bindings: Env }>, input: CreateUnitInput) {
+  async registerUnit(c: AppContext, input: CreateUnitInput) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
 
@@ -63,7 +62,7 @@ export class UnitsService {
     return { status };
   }
 
-  async suspendUnit(c: Context<{ Bindings: Env }>, code: string) {
+  async suspendUnit(c: AppContext, code: string) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
 
@@ -83,7 +82,7 @@ export class UnitsService {
   }
 
   async updateUnit(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     code: string,
     input: UpdateUnitInput,
   ) {
@@ -105,7 +104,7 @@ export class UnitsService {
     );
   }
 
-  async deleteUnit(c: Context<{ Bindings: Env }>, code: string) {
+  async deleteUnit(c: AppContext, code: string) {
     const oldSnapshot = await this.repo.findUnitByCode(code);
 
     if (!oldSnapshot) {
@@ -149,7 +148,7 @@ export class UnitsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async importCsv(c: Context<{ Bindings: Env }>) {
+  async importCsv(c: AppContext) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
     if ((await determineUnitInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {

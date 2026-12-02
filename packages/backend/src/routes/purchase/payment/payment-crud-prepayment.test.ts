@@ -7,6 +7,7 @@ import * as schema from "../../../db/schema";
 import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // #14-2⑥: 元々1121行あったpayment-crud.test.tsから、発注前払との統合(K-5-2)の部分を分割
 // したもの。ロジック変更なし。ヘルパー関数は既存の慣習(payment-csv.test.ts、
@@ -26,7 +27,7 @@ function buildTestApp() {
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -45,7 +46,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): PaymentService {
+function getService(c: AppContext): PaymentService {
   return c.get("service" as never) as PaymentService;
 }
 

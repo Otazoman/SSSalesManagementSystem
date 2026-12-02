@@ -8,6 +8,7 @@ import { parsePaginationParams } from "../../../platform/http/pagination";
 import { describeListRoute, describeApiRoute, describeMutationRoute } from "../../../platform/openapi/describe-route";
 import { SearchJournalBatchQuerySchema, CorrectJournalBatchPayloadSchema } from "./journal-batches.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const journalBatchesRouter = new Hono<{ Bindings: Env }>();
 
@@ -16,7 +17,7 @@ const permission = screenPermissions("accounting_journal_edit");
 
 journalBatchesRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): JournalBatchesService =>
+const getService = (c: AppContext): JournalBatchesService =>
   new JournalBatchesService(new JournalBatchesRepository(c.env.DB, c.env.DB_JOURNAL));
 
 // ==========================================

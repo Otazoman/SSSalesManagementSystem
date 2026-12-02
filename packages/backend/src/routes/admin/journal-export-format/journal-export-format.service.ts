@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { JournalExportFormatRepository } from "./journal-export-format.repository";
 import {
   JournalExportFormat,
@@ -8,6 +7,7 @@ import {
 import { BadRequestError } from "../../../platform/http/http-error";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "accounting_journal_export_format";
 
@@ -114,7 +114,7 @@ export class JournalExportFormatService {
     }
   }
 
-  async updateFormat(c: Context<{ Bindings: Env }>, format: JournalExportFormat) {
+  async updateFormat(c: AppContext, format: JournalExportFormat) {
     this.validateColumnCoverage(format);
 
     const oldFormat = await this.getFormat();

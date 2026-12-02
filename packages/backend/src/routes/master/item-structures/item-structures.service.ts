@@ -1,11 +1,9 @@
-import { Context } from "hono";
 import { ItemStructuresRepository } from "./item-structures.repository";
 import {
   GetItemStructuresQuery,
   RegisterItemStructureInput,
 } from "./item-structures.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -19,6 +17,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_structures";
 
@@ -42,7 +41,7 @@ export class ItemStructuresService {
   }
 
   async registerItemStructure(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: RegisterItemStructureInput,
   ) {
     const parentItemId = input.parentItemId.trim();
@@ -150,7 +149,7 @@ export class ItemStructuresService {
     };
   }
 
-  async suspendItemStructure(c: Context<{ Bindings: Env }>, id: string) {
+  async suspendItemStructure(c: AppContext, id: string) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
 
@@ -170,7 +169,7 @@ export class ItemStructuresService {
     return { success: true, message: "品目構成の定義を無効化しました" };
   }
 
-  async deleteItemStructure(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteItemStructure(c: AppContext, id: string) {
     const before = await this.repo.findById(id);
     if (!before) {
       throw new NotFoundError("該当構成レコードが見つかりません");
@@ -192,7 +191,7 @@ export class ItemStructuresService {
     return { success: true, message: "品目構成の定義を削除しました" };
   }
 
-  async downloadCsv(c: Context<{ Bindings: Env }>, query: GetItemStructuresQuery) {
+  async downloadCsv(c: AppContext, query: GetItemStructuresQuery) {
     const list = await this.repo.findAllForCsv(query);
 
     c.executionCtx.waitUntil(
@@ -235,7 +234,7 @@ export class ItemStructuresService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: Context<{ Bindings: Env }>, fileText: string) {
+  async bulkRegisterCsv(c: AppContext, fileText: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
     if ((await determineItemStructureInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {

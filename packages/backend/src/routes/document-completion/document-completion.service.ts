@@ -1,9 +1,8 @@
-import type { Context } from "hono";
-import type { Env } from "../../types/env";
 import { DocumentCompletionRepository } from "./document-completion.repository";
 import type { ProgressStageKey } from "../progress/progress.schema";
 import { logAuditEvent } from "../../platform/audit/log-audit-event";
 import { NotFoundError } from "../../platform/http/http-error";
+import type { AppContext } from "../../platform/http/app-context";
 
 export type ForcedState = "COMPLETED" | "IN_PROGRESS";
 
@@ -22,7 +21,7 @@ export class DocumentCompletionService {
   }
 
   async set(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     stageKey: ProgressStageKey,
     documentId: string,
     forcedState: ForcedState | null,

@@ -1,7 +1,6 @@
 import { syncAdvanceFromPayment } from "../../../platform/documents/advance-settlement";
 import { paymentApprovalBlockReason } from "./payment-approval.service";
 import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
@@ -13,6 +12,7 @@ import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item10 Phase5: billing-csv.service.tsと同じ方針。payment_headers+payment_header_items
 // (1行1明細のフラット形式)、および payment_disbursements(手動消込結果の一括登録用)の
@@ -24,7 +24,7 @@ export class PaymentCsvService {
     this.repo = repo;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv(c: AppContext) {
     const rawData = await this.repo.findExportHeadersWithItems();
 
     c.executionCtx.waitUntil(
@@ -81,7 +81,7 @@ export class PaymentCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
+  async bulkImportCsv(c: AppContext, file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
     if (await isPaymentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
@@ -221,7 +221,7 @@ export class PaymentCsvService {
     };
   }
 
-  async exportDisbursementsCsv(c: Context) {
+  async exportDisbursementsCsv(c: AppContext) {
     const rows = await this.repo.findExportDisbursements();
 
     c.executionCtx.waitUntil(
@@ -257,7 +257,7 @@ export class PaymentCsvService {
     return withBom(buildCsvContent(headers, csvRows));
   }
 
-  async bulkImportDisbursementsCsv(c: Context, file: File) {
+  async bulkImportDisbursementsCsv(c: AppContext, file: File) {
     // REQ-018: 承認機能が ON の時は、CSV からは取り込まない(1行ごとに申請を作ると、DB の問い合わせ回数の上限に当たるため)
     if (await isPaymentDisbursementWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("支払消込の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ記録して承認を申請してください");

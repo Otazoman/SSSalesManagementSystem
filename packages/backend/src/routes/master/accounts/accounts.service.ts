@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { AccountsRepository } from "./accounts.repository";
 import {
   GetAccountsQuery,
@@ -6,7 +5,6 @@ import {
   UpdateAccountInput,
 } from "./accounts.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -18,6 +16,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { determineAccountInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_accounts";
 
@@ -41,7 +40,7 @@ export class AccountsService {
   }
 
   async registerAccount(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: RegisterAccountInput,
   ) {
     const opId = await this.repo.getFallbackOperatorId(c);
@@ -77,7 +76,7 @@ export class AccountsService {
     };
   }
 
-  async suspendAccount(c: Context<{ Bindings: Env }>, code: string) {
+  async suspendAccount(c: AppContext, code: string) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const now = new Date();
 
@@ -102,7 +101,7 @@ export class AccountsService {
   }
 
   async updateAccount(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     code: string,
     input: UpdateAccountInput,
   ) {
@@ -133,7 +132,7 @@ export class AccountsService {
     return { success: true, message: "科目を更新しました" };
   }
 
-  async deleteAccount(c: Context<{ Bindings: Env }>, code: string) {
+  async deleteAccount(c: AppContext, code: string) {
     const oldSnapshot = await this.repo.findByCode(code);
 
     if (!oldSnapshot) {
@@ -165,7 +164,7 @@ export class AccountsService {
     return { success: true, message: "科目を削除しました" };
   }
 
-  async downloadCsv(c: Context<{ Bindings: Env }>, query: GetAccountsQuery) {
+  async downloadCsv(c: AppContext, query: GetAccountsQuery) {
     const data = await this.repo.findMany(query);
 
     c.executionCtx.waitUntil(
@@ -188,7 +187,7 @@ export class AccountsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: Context<{ Bindings: Env }>, fileText: string) {
+  async bulkRegisterCsv(c: AppContext, fileText: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
     if ((await determineAccountInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {

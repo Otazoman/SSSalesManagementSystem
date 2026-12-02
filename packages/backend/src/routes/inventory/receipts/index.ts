@@ -28,14 +28,15 @@ import {
   SingleSendAcceptanceInspectionEmailSchema,
 } from "./receipts.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const stockReceiptsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) => new ReceiptsService(new ReceiptsRepository(c.env.DB));
-const getPdfService = (c: any) => new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB));
-const getDownloadService = (c: any) =>
+const getService = (c: AppContext) => new ReceiptsService(new ReceiptsRepository(c.env.DB));
+const getPdfService = (c: AppContext) => new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB));
+const getDownloadService = (c: AppContext) =>
   new AcceptanceInspectionDownloadService(new ReceiptsRepository(c.env.DB));
-const getMailService = (c: any) =>
+const getMailService = (c: AppContext) =>
   new AcceptanceInspectionMailService(new ReceiptsRepository(c.env.DB), getPdfService(c));
 
 // 入庫履歴一覧 (GET /)

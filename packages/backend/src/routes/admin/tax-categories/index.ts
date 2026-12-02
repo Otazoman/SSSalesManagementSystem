@@ -13,11 +13,12 @@ import {
   describeCsvImportRoute,
 } from "../../../platform/openapi/describe-route";
 import { todayJst } from "../../../platform/date/format-jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const taxCategoriesRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   return new TaxCategoriesService(c.env.DB);
 }
 

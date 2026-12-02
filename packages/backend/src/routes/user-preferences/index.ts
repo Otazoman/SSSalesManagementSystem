@@ -6,13 +6,14 @@ import { getSession } from "../../platform/auth/get-session";
 import { respondError, respondValidationError } from "../../platform/http/error-handler";
 import { describeApiRoute } from "../../platform/openapi/describe-route";
 import { UserPreferencesRepository } from "./user-preferences.repository";
+import type { AppContext } from "../../platform/http/app-context";
 
 // 自分の表示設定だけを読み書きする(他のユーザーの設定は扱えない。ユーザーIDは必ずセッションから取る)
 const userPreferencesRouter = new Hono<{ Bindings: Env }>();
 
 userPreferencesRouter.onError((err, c) => respondError(c, err));
 
-const unauthorized = (c: any) => c.json({ success: false, message: "ログインが必要です" }, 401);
+const unauthorized = (c: AppContext) => c.json({ success: false, message: "ログインが必要です" }, 401);
 
 userPreferencesRouter.get(
   "/",

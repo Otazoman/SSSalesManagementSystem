@@ -1,7 +1,7 @@
-import { Context } from "hono";
 import { QuoteRepository } from "./quote.repository";
 import { toRecipientEmails, sendDocumentOtpToRecipients, verifyDocumentOtp } from "../../../platform/otp/document-otp";
 import { NotFoundError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item4-f: quote.service.tsから分割。添付ファイルダウンロード・OTP付きダウンロードリンクを担当
 export class QuoteDownloadService {
@@ -27,7 +27,7 @@ export class QuoteDownloadService {
   // Item4-c: OTPダウンロード用リクエスト(社外の受信者がリンクを開いた際、
   // 入力したメールアドレス宛にOTPコードを送信する。API_KEY非搭載の外部公開ルートから呼ばれる)。
   async requestDownloadOtp(
-    c: Context,
+    c: AppContext,
     quoteId: string,
     attachmentId: string,
     _email?: string,
@@ -57,7 +57,7 @@ export class QuoteDownloadService {
 
   // REQ-007: 確認コードの照合は帳票の単位(メールアドレスは使わない。送られてきても無視する)
   async verifyDownloadOtp(
-    c: Context,
+    c: AppContext,
     quoteId: string,
     attachmentId: string,
     _email: string | undefined,

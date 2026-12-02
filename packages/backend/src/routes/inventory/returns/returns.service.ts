@@ -1,6 +1,4 @@
-import { Context } from "hono";
 import * as v from "valibot";
-import { Env } from "../../../types/env";
 import { ReturnsRepository, ReturnRecord } from "./returns.repository";
 import { CreateReturnInput, GetReturnsQuery, createReturnSchema } from "./returns.schema";
 import { parseCsv } from "../../../platform/csv/csv-parser";
@@ -24,6 +22,7 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
 // returnsを追加済み)。新しい承認フロー設定を管理者に追加させないための設計判断。
@@ -93,7 +92,7 @@ export class ReturnsService {
   // CSV一括登録: generateCsv()が出力した形式をそのまま再取込できる。1行=1返品として
   // createReturn()をループ呼び出しすることで、品目/倉庫/ロケーション検証・承認要否判定・
   // 在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
+  async bulkImportCsv(c: AppContext, csvData: string) {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
@@ -164,7 +163,7 @@ export class ReturnsService {
 
   // createReturn/resubmitReturnの両方から呼ぶ共通の対象解決ロジック
   private async resolveReturnRecord(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: CreateReturnInput,
   ): Promise<ReturnRecord> {
     const productsRepo = new ProductsRepository(c.env.DB);
@@ -216,7 +215,7 @@ export class ReturnsService {
     };
   }
 
-  async createReturn(c: Context<{ Bindings: Env }>, input: CreateReturnInput) {
+  async createReturn(c: AppContext, input: CreateReturnInput) {
     const db = createDb(c.env.DB);
     const record = await this.resolveReturnRecord(c, input);
 
@@ -303,7 +302,7 @@ export class ReturnsService {
   // 修正して再提出: 差戻し(REMANDED)された返品を、新規レコードを作らず同じidのまま
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
-  async resubmitReturn(c: Context<{ Bindings: Env }>, returnId: string, input: CreateReturnInput) {
+  async resubmitReturn(c: AppContext, returnId: string, input: CreateReturnInput) {
     const db = createDb(c.env.DB);
     const existing = await this.repo.findById(returnId);
     if (!existing) throw new NotFoundError("対象の返品が見つかりません");

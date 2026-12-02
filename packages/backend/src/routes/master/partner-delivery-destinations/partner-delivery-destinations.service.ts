@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PartnerDeliveryDestinationsRepository } from "./partner-delivery-destinations.repository";
 import {
   CreatePartnerDeliveryDestinationInput,
@@ -6,11 +5,11 @@ import {
   QueryInput,
 } from "./partner-delivery-destinations.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { isPartnerWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { ApprovalService } from "../../workflow/approvals/approvals.service";
 import { createDb } from "../../../platform/db/create-db";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_partners";
 // BUG-112: 納品先の承認の申請の種類(承認フローは取引先マスタのものを使う)
@@ -21,7 +20,7 @@ const APPROVAL_TARGET_TYPE = "master_delivery_destinations";
 export class PartnerDeliveryDestinationsService {
   private repo: PartnerDeliveryDestinationsRepository;
 
-  constructor(private c: Context<{ Bindings: Env }>) {
+  constructor(private c: AppContext) {
     this.repo = new PartnerDeliveryDestinationsRepository(c.env.DB);
   }
 

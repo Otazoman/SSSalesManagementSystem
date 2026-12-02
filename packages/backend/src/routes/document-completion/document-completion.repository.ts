@@ -1,10 +1,9 @@
 import { drizzle } from "drizzle-orm/d1";
 import { and, eq } from "drizzle-orm";
-import type { Context } from "hono";
 import * as schema from "../../db/schema";
-import type { Env } from "../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
 import type { ProgressStageKey } from "../progress/progress.schema";
+import type { AppContext } from "../../platform/http/app-context";
 
 // 進捗確認の工程キー → その伝票の主テーブル(存在確認用)
 const DOCUMENT_TABLES = {
@@ -29,7 +28,7 @@ export class DocumentCompletionRepository {
     this.db = drizzle(d1, { schema });
   }
 
-  getOperatorEmployeeNumber(c: Context<{ Bindings: Env }>): Promise<string> {
+  getOperatorEmployeeNumber(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

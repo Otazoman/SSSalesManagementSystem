@@ -19,6 +19,7 @@ import {
   RegisterItemStructureBodySchema,
   IdParamSchema,
 } from "./item-structures.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const itemStructuresRouter = new Hono<{ Bindings: Env }>();
 
@@ -26,7 +27,7 @@ const itemStructuresRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_structures");
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   const repo = new ItemStructuresRepository(c.env.DB);
   return new ItemStructuresService(repo);
 }

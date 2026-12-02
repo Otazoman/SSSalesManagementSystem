@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { ShipmentsRepository } from "./shipments.repository";
 import { BulkSendDeliveryNoteEmailInput } from "./shipments.schema";
 import { PartnersRepository } from "../../master/partners/partners.repository";
@@ -9,6 +8,7 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -47,7 +47,7 @@ export class DeliveryNoteMailService {
 
   // BUG-030: 納品書の PDF が無ければ、その場で作る(承認時の自動作成に失敗した場合など)。
   // 作れた場合は header の R2 パスを更新する。得意先が無い・作成に失敗した場合は何もしない(呼び出し側で送信エラーにする)
-  async bulkSendEmail(c: Context, payload: BulkSendDeliveryNoteEmailInput) {
+  async bulkSendEmail(c: AppContext, payload: BulkSendDeliveryNoteEmailInput) {
     const { shipmentHeaderIds, fallbackOperatorId } = payload;
 
     const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
@@ -178,7 +178,7 @@ export class DeliveryNoteMailService {
   }
 
   async singleSendEmail(
-    c: Context,
+    c: AppContext,
     shipmentHeaderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {

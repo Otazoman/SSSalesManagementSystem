@@ -1,7 +1,7 @@
-import type { Context, Next } from "hono";
-import type { Env } from "../../types/env";
+import type { Next } from "hono";
 import { clearSessionCookie, getSession, SESSION_MAX_AGE_SECONDS } from "./get-session";
 import { LoginStateRepository } from "./login-state.repository";
+import type { AppContext } from "../http/app-context";
 
 // BUG-024: 署名付きのセッションcookieは、期限(24時間)まで有効なままになるため、
 // アカウントの無効化・パスワードの変更・ログアウトの後も使えてしまっていた。
@@ -24,7 +24,7 @@ const PUBLIC_PATH_PATTERN = /^\/api\/[a-z-]+\/download-(request|verify)\//;
 
 const isPublicPath = (path: string) => PUBLIC_PATHS.has(path) || PUBLIC_PATH_PATTERN.test(path);
 
-export async function sessionGuard(c: Context<{ Bindings: Env }>, next: Next) {
+export async function sessionGuard(c: AppContext, next: Next) {
   const session = await getSession(c);
   if (!session) return next();
 

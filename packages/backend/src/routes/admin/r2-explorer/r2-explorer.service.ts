@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { Env } from "../../../types/env";
 import { R2_BUCKET_REGISTRY, resolveBucket } from "./r2-explorer.constants";
 import {
@@ -10,6 +9,7 @@ import {
 } from "./r2-explorer.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_r2_explorer";
 
@@ -51,7 +51,7 @@ export class R2ExplorerService {
     };
   }
 
-  async listObjects(c: Context<{ Bindings: Env }>, query: ListR2ObjectsQuery) {
+  async listObjects(c: AppContext, query: ListR2ObjectsQuery) {
     const bucket = resolveBucket(c.env, query.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${query.bucket}`);
 
@@ -85,7 +85,7 @@ export class R2ExplorerService {
   }
 
   // 追加要望L-3-d: ダウンロード。オブジェクトの本体(ストリーム)とメタ情報を返す
-  async downloadObject(c: Context<{ Bindings: Env }>, query: DownloadR2ObjectQuery) {
+  async downloadObject(c: AppContext, query: DownloadR2ObjectQuery) {
     const bucket = resolveBucket(c.env, query.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${query.bucket}`);
     const object = await bucket.get(query.key);
@@ -109,7 +109,7 @@ export class R2ExplorerService {
   // 追加要望L-3-d: アップロード。フォルダ(prefix)配下へファイルを保存する。
   // 既存キーの上書きは、明示指定(overwrite=true)された場合のみ許可する(業務資産を誤って上書きしないため)
   async uploadObject(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: { bucket: string; prefix: string; file: File; overwrite: boolean },
   ) {
     const bucket = resolveBucket(c.env, input.bucket);
@@ -148,7 +148,7 @@ export class R2ExplorerService {
     return { success: true, message: existing ? "ファイルを上書きしました" : "ファイルをアップロードしました", key };
   }
 
-  async deleteObject(c: Context<{ Bindings: Env }>, body: DeleteR2ObjectPayload) {
+  async deleteObject(c: AppContext, body: DeleteR2ObjectPayload) {
     const bucket = resolveBucket(c.env, body.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${body.bucket}`);
 
@@ -171,7 +171,7 @@ export class R2ExplorerService {
 
   // R2にネイティブなrenameは無いため、取得→新キーへ書き込み→旧キー削除の3手順で行う。
   // 途中でエラーが起きても旧キーはそのまま残る(部分適用にはなるが、データ消失は起きない設計)
-  async renameObject(c: Context<{ Bindings: Env }>, body: RenameR2ObjectPayload) {
+  async renameObject(c: AppContext, body: RenameR2ObjectPayload) {
     const bucket = resolveBucket(c.env, body.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${body.bucket}`);
     if (body.oldKey === body.newKey) {

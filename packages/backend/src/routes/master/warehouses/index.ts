@@ -20,6 +20,7 @@ import {
   GetWarehousesQuerySchema,
 } from "./warehouses.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const warehousesRouter = new Hono<{ Bindings: Env }>();
 
@@ -27,7 +28,7 @@ const warehousesRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_warehouses");
 
 // DI（リポジトリ・サービスの初期化ヘルパー）
-const getService = (c: any) => {
+const getService = (c: AppContext) => {
   const repo = new WarehousesRepository(c.env.DB);
   return new WarehousesService(repo);
 };

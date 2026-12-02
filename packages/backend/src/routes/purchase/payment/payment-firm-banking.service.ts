@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
@@ -12,7 +11,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { RESOURCE_KEY } from "./payment-constants";
 import { paymentApprovalBlockReason } from "./payment-approval.service";
-import { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
 
 function toAccountType(value: unknown): AccountType {
   return value === "CURRENT" ? "CURRENT" : "ORDINARY";
@@ -26,7 +25,7 @@ function toAccountType(value: unknown): AccountType {
 export class PaymentFirmBankingService {
   constructor(private repo: PaymentRepository) {}
 
-  private async resolveHeaderAndLines(c: Context<{ Bindings: Env }>, paymentHeaderIds: string[]) {
+  private async resolveHeaderAndLines(c: AppContext, paymentHeaderIds: string[]) {
     const settings = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
     const requiredFields: [string, string][] = [
       ["fb_committer_code", "委託者コード"],
@@ -112,7 +111,7 @@ export class PaymentFirmBankingService {
 
   // ファイル生成前の確認用(対象件数・合計金額・変換警告をJSONで返す。ファイルはまだ作らない)
   async previewTransferFile(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     paymentHeaderIds: string[],
     transferDate: string,
   ) {
@@ -129,7 +128,7 @@ export class PaymentFirmBankingService {
   }
 
   async exportTransferFile(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     paymentHeaderIds: string[],
     transferDate: string,
   ) {

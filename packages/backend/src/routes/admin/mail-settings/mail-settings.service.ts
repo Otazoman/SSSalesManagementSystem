@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { MailSettingsRepository } from "./mail-settings.repository";
 import {
   UpdateTemplateInput,
@@ -17,6 +16,7 @@ import {
 } from "../../../platform/http/http-error";
 import { PaginationParams, toOffset, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "admin_mail_settings";
 
@@ -87,7 +87,7 @@ export class MailSettingsService {
   // K-4-1: 従来は空テーブル時のみ全件シードする全有無判定だったが、これだと後からINITIAL_TEMPLATESに
   // 追加した種別(例: sales_recognition)が既存環境(既に8件シード済み)には永久に作られなかった。
   // 未作成のidのみを都度差分シードする方式に変更し、新規種別追加時も自動的に補完されるようにする
-  async getOrInitTemplates(c: Context<{ Bindings: Env }>) {
+  async getOrInitTemplates(c: AppContext) {
     let templates = await this.repo.findAllTemplates();
 
     const existingIds = new Set(templates.map((t) => t.id));
@@ -125,7 +125,7 @@ export class MailSettingsService {
     return templates;
   }
 
-  async getTemplatesPage(c: Context<{ Bindings: Env }>, params: PaginationParams) {
+  async getTemplatesPage(c: AppContext, params: PaginationParams) {
     const all = await this.getOrInitTemplates(c);
     const start = toOffset(params);
     const data = all.slice(start, start + params.limit);
@@ -134,7 +134,7 @@ export class MailSettingsService {
 
   // 2. 設定の更新
   async updateTemplate(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     data: UpdateTemplateInput,
   ) {
     const {
@@ -186,7 +186,7 @@ export class MailSettingsService {
   }
 
   // 3. 送信テスト
-  async sendTestEmail(c: Context<{ Bindings: Env }>, data: SendTestEmailInput) {
+  async sendTestEmail(c: AppContext, data: SendTestEmailInput) {
     const { id, testToEmail, attachedR2Path } = data;
 
     const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
@@ -310,7 +310,7 @@ export class MailSettingsService {
 
   // 4. R2 エクスプローラー（フォルダ・ファイル一覧）
   async listR2Objects(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     prefix: string,
     targetBucket: string,
   ) {
@@ -353,7 +353,7 @@ export class MailSettingsService {
 
   // 5. アセットファイル（フォント・ロゴ・印影・帳票Excelテンプレート）のアップロード
   async uploadSystemAsset(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     fileType: string,
     file: File,
     documentTypeId?: string,
@@ -408,7 +408,7 @@ export class MailSettingsService {
 
   // 6. 帳票Excelテンプレートの削除(既定のpdf-lib描画へフォールバックさせる)
   async deleteReportTemplate(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     documentTypeId: string,
   ) {
     const template = await this.repo.findTemplateById(documentTypeId);

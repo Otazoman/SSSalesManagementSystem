@@ -1,6 +1,5 @@
 import { assertAdvancePaymentNotConsumed, syncAdvanceFromPayment } from "../../../platform/documents/advance-settlement";
 import { assertPaymentApprovedIfRequired } from "./payment-approval.service";
-import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { PaymentDisbursementPayload } from "./payment.schema";
@@ -16,6 +15,7 @@ import { isJournalSourcePosted } from "../../../platform/journal/journal-sources
 import { CashDisbursementsRepository } from "../cash-disbursements/cash-disbursements.repository";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item10 Phase5: 手動消込(支払実績記録)を担当する。銀行データCSV自動取込・全銀形式対応は
 // 別フェーズのため対象外(画面からの手入力のみ)
@@ -28,7 +28,7 @@ export class PaymentReconciliationService {
 
   // cashDisbursementId: 単体支払の紐づけから呼ぶ時だけ指定する(REQ-030 手順3b。仕訳で単体支払由来の支払消込を見分けるため)
   async recordDisbursement(
-    c: Context,
+    c: AppContext,
     paymentHeaderId: string,
     body: PaymentDisbursementPayload,
     cashDisbursementId?: string,
@@ -236,7 +236,7 @@ export class PaymentReconciliationService {
    */
   // viaCashDisbursement: 単体支払の紐づけの解除から呼ぶ時だけ true(単体支払から作った支払消込は、支払の画面からは取り消せない)
   async cancelDisbursement(
-    c: Context,
+    c: AppContext,
     paymentHeaderId: string,
     disbursementId: string,
     options: { viaCashDisbursement?: boolean } = {},

@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { QuoteRepository } from "./quote.repository";
 import { SearchQuotesQuery, QuotePayload, BulkSendEmailInput } from "./quote.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
@@ -8,6 +7,7 @@ import { QuotePdfService } from "./quote-pdf.service";
 import { QuoteDownloadService } from "./quote-download.service";
 import { QuoteMailService } from "./quote-mail.service";
 import { SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item4-f: 元々このファイル1つ(1454行)に検索/CRUD・CSV入出力・PDF生成・OTPダウンロード・
 // メール送信という5つの関心事が同居していたため、用途別のサブサービスへ分割した。
@@ -30,12 +30,12 @@ export class QuoteService {
   }
 
   // --- 検索/CRUD (quote-crud.service.ts) ---
-  searchQuotes(c: Context, query: SearchQuotesQuery, sort?: SortQuery) {
+  searchQuotes(c: AppContext, query: SearchQuotesQuery, sort?: SortQuery) {
     return this.crud.searchQuotes(c, query, sort);
   }
 
   searchQuotesPage(
-    c: Context,
+    c: AppContext,
     query: SearchQuotesQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -43,51 +43,51 @@ export class QuoteService {
     return this.crud.searchQuotesPage(c, query, params, sort);
   }
 
-  getQuoteDetail(c: Context, id: string) {
+  getQuoteDetail(c: AppContext, id: string) {
     return this.crud.getQuoteDetail(c, id);
   }
 
-  createQuote(c: Context, formData: FormData, body: QuotePayload) {
+  createQuote(c: AppContext, formData: FormData, body: QuotePayload) {
     return this.crud.createQuote(c, formData, body);
   }
 
-  updateQuote(c: Context, id: string, formData: FormData, body: QuotePayload) {
+  updateQuote(c: AppContext, id: string, formData: FormData, body: QuotePayload) {
     return this.crud.updateQuote(c, id, formData, body);
   }
 
-  deleteQuote(c: Context, id: string) {
+  deleteQuote(c: AppContext, id: string) {
     return this.crud.deleteQuote(c, id);
   }
 
-  performQuoteDeletion(c: Context, id: string, knownSnapshot?: any) {
+  performQuoteDeletion(c: AppContext, id: string, knownSnapshot?: any) {
     return this.crud.performQuoteDeletion(c, id, knownSnapshot);
   }
 
   submitForApproval(
-    c: Context,
+    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
     return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
   }
 
-  requestQuoteDeletion(c: Context, id: string) {
+  requestQuoteDeletion(c: AppContext, id: string) {
     return this.crud.requestQuoteDeletion(c, id);
   }
 
   // --- CSV入出力 (quote-csv.service.ts) ---
-  exportCsv(c: Context) {
+  exportCsv(c: AppContext) {
     return this.csv.exportCsv(c);
   }
 
-  bulkImportCsv(c: Context, file: File) {
+  bulkImportCsv(c: AppContext, file: File) {
     return this.csv.bulkImportCsv(c, file);
   }
 
   // --- PDF生成 (quote-pdf.service.ts) ---
 
   // PERF-07 B-3・B-4
-  buildPdfSource(c: Context, id: string, options: { includeOrderForm?: boolean; withLayout?: boolean } = {}) {
+  buildPdfSource(c: AppContext, id: string, options: { includeOrderForm?: boolean; withLayout?: boolean } = {}) {
     return this.pdf.buildPdfSource(c, id, options);
   }
 
@@ -100,12 +100,12 @@ export class QuoteService {
     return this.download.getDownloadStream(id, attachmentId);
   }
 
-  requestDownloadOtp(c: Context, quoteId: string, attachmentId: string, email: string | undefined) {
+  requestDownloadOtp(c: AppContext, quoteId: string, attachmentId: string, email: string | undefined) {
     return this.download.requestDownloadOtp(c, quoteId, attachmentId, email);
   }
 
   verifyDownloadOtp(
-    c: Context,
+    c: AppContext,
     quoteId: string,
     attachmentId: string,
     email: string | undefined,
@@ -115,12 +115,12 @@ export class QuoteService {
   }
 
   // --- メール送信 (quote-mail.service.ts) ---
-  bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
     return this.mail.bulkSendEmail(c, payload);
   }
 
   singleSendEmail(
-    c: Context,
+    c: AppContext,
     id: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {

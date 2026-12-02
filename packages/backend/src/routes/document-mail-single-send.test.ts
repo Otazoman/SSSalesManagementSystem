@@ -6,12 +6,13 @@ import { QuoteMailService } from "./sales/quotes/quote-mail.service";
 import { SalesOrderMailService } from "./sales/orders/sales-order-mail.service";
 import { PurchaseOrderMailService } from "./purchase/orders/purchase-order-mail.service";
 import { SalesInvoiceMailService } from "./sales/invoices/sales-invoice-mail.service";
+import type { AppContext } from "../platform/http/app-context";
 
 // BUG-029 → PERF-07 B-6: 帳票の PDF はブラウザで作るため、メール送信の時にサーバーでは作らない。
 // PDF が無ければ「先に PDF を発行してください」(400)を返す(画面は、送る前に未発行なら発行してから送る)。
 // サーバーで作る処理を呼んでいないことを確かめるため、作成の呼び出しを数える偽物を渡す。
 
-type AnyService = { singleSendEmail: (c: any, id: string, payload: { recipientEmail: string }) => Promise<unknown> };
+type AnyService = { singleSendEmail: (c: AppContext, id: string, payload: { recipientEmail: string }) => Promise<unknown> };
 
 const doc = { id: "DOC-1", companyName: "テスト商事", partnerName: "テスト商事", totalAmount: 1000, updatedBy: "EMP001" };
 

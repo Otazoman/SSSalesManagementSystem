@@ -1,8 +1,8 @@
-import { Context } from "hono";
 import { ReceiptsRepository } from "./receipts.repository";
 import { toRecipientEmails, sendDocumentOtpToRecipients, verifyDocumentOtp } from "../../../platform/otp/document-otp";
 import { PartnerContactsRepository } from "../../master/partner-contacts/partner-contacts.repository";
 import { NotFoundError } from "../../../platform/http/http-error";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // purchase-order-download.service.tsと同じ方針(OTP発行連打による悪用防止のレート制限含む)
 const DOCUMENT_TYPE = "acceptance_inspection";
@@ -18,7 +18,7 @@ export class AcceptanceInspectionDownloadService {
     return { attachment };
   }
 
-  async requestDownloadOtp(c: Context, receiptId: string, attachmentId: string, _email?: string) {
+  async requestDownloadOtp(c: AppContext, receiptId: string, attachmentId: string, _email?: string) {
     const receipt = await this.repo.findHeaderById(receiptId);
     if (!receipt) throw new NotFoundError("指定された入庫が見つかりません");
 
@@ -40,7 +40,7 @@ export class AcceptanceInspectionDownloadService {
   }
 
   // REQ-007: 確認コードの照合は帳票の単位(メールアドレスは使わない。送られてきても無視する)
-  async verifyDownloadOtp(c: Context, receiptId: string, attachmentId: string, _email: string | undefined, otp: string) {
+  async verifyDownloadOtp(c: AppContext, receiptId: string, attachmentId: string, _email: string | undefined, otp: string) {
     await verifyDocumentOtp(c, { documentType: DOCUMENT_TYPE, documentId: receiptId, attachmentId: attachmentId, otp });
 
     const attachment = await this.repo.findAttachmentByIdAndReceiptId(attachmentId, receiptId);

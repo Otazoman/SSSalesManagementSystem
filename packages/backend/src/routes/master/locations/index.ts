@@ -19,6 +19,7 @@ import {
   IdParamSchema,
 } from "./locations.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const locationsRouter = new Hono<{ Bindings: Env }>();
 
@@ -26,7 +27,7 @@ const locationsRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_locations");
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   const repo = new LocationsRepository(c.env.DB);
   return new LocationsService(repo);
 }

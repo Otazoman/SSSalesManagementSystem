@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { WarehouseContactsRepository } from "./warehouse-contacts.repository";
 import {
   CreateWarehouseContactInput,
@@ -6,9 +5,9 @@ import {
   QueryInput,
 } from "./warehouse-contacts.schema";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { WAREHOUSE_CONTACT_DOCUMENT_TYPES } from "../../../constants/contact-document-types";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "master_warehouses";
 
@@ -17,7 +16,7 @@ const RESOURCE_KEY = "master_warehouses";
 export class WarehouseContactsService {
   private repo: WarehouseContactsRepository;
 
-  constructor(private c: Context<{ Bindings: Env }>) {
+  constructor(private c: AppContext) {
     this.repo = new WarehouseContactsRepository(c.env.DB);
   }
 

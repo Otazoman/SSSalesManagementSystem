@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { ReceiptInstructionsRepository } from "./receipt-instructions.repository";
 import { ReceiptInstructionsService } from "./receipt-instructions.service";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
@@ -15,6 +13,7 @@ import {
   readDownloadOtpSettings,
 } from "../../../platform/otp/download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const DOCUMENT_TYPE = "receipt_instruction";
 
@@ -25,7 +24,7 @@ export class ReceiptInstructionDownloadService {
   constructor(private repo: ReceiptInstructionsRepository) {}
 
   private async resolveRecipientEmails(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     warehouseId: string,
   ): Promise<string[]> {
     const contactsRepo = new WarehouseContactsRepository(c.env.DB);
@@ -45,7 +44,7 @@ export class ReceiptInstructionDownloadService {
     return [warehouse.email.trim().toLowerCase()];
   }
 
-  async requestDownloadOtp(c: Context<{ Bindings: Env }>, instructionId: string, attachmentId: string) {
+  async requestDownloadOtp(c: AppContext, instructionId: string, attachmentId: string) {
     const header = await this.repo.findHeaderById(instructionId);
     if (!header) throw new NotFoundError("指定された入荷指示が見つかりません");
 
@@ -112,7 +111,7 @@ export class ReceiptInstructionDownloadService {
   }
 
   async verifyDownloadOtp(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     instructionId: string,
     attachmentId: string,
     otp: string,

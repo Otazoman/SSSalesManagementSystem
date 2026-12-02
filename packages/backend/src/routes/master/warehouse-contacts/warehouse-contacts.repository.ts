@@ -1,7 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, count, sql, getTableColumns } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { warehouseContactReceivesDocument } from "../../../platform/repository/contact-document-conditions";
 import {
@@ -9,7 +8,6 @@ import {
   normalizeDocumentTypes,
   type WarehouseContactDocumentType,
 } from "../../../constants/contact-document-types";
-import { Env } from "../../../types/env";
 import {
   CreateWarehouseContactInput,
   UpdateWarehouseContactInput,
@@ -17,6 +15,7 @@ import {
 } from "./warehouse-contacts.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // 一覧の各行に、その担当者がメールで送る帳票(V-5)をカンマ区切りで付ける副問い合わせ
 const documentTypesCsv = sql<string | null>`(SELECT group_concat(${schema.warehouseContactDocumentTypes.documentType}, ',') FROM ${schema.warehouseContactDocumentTypes} WHERE ${schema.warehouseContactDocumentTypes.contactId} = ${schema.warehouseContacts.id})`.as(
@@ -36,7 +35,7 @@ export class WarehouseContactsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

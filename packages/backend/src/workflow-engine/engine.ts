@@ -1,10 +1,9 @@
-import { Context } from "hono";
 import { and, eq, or, gte, isNull, lte, inArray } from "drizzle-orm";
 import * as schema from "../db/schema";
-import { Env } from "../types/env";
 import { resolveEmployeeNumberByUserId } from "../platform/repository/fallback-operator";
 import { resolveConfiguredDocumentId } from "../platform/id/resolve-document-id";
 import { resolveFlowTarget, type FlowTarget } from "./target-adapters/registry";
+import type { AppContext } from "../platform/http/app-context";
 
 interface StartWorkflowParams {
   targetType: string;
@@ -57,7 +56,7 @@ export const WorkflowEngine = {
   async startWorkflow(
     db: any,
     params: StartWorkflowParams,
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
   ): Promise<{
     success: boolean;
     message: string;

@@ -6,6 +6,7 @@ import * as schema from "../../../db/schema";
 import type { Env } from "../../../types/env";
 import { BillingRepository } from "./billing.repository";
 import { BillingPdfService } from "./billing-pdf.service";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const db = drizzle(env.DB, { schema });
 const now = new Date();
@@ -14,7 +15,7 @@ function buildTestApp() {
   return new Hono<{ Bindings: Env }>();
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
