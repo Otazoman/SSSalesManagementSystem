@@ -1,5 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useCallback, useRef } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import { PaymentRecord, PartnerMaster } from "../_types";
@@ -11,6 +13,8 @@ interface UsePaymentProps {
   permsLoading: boolean;
 }
 
+const NO_PARTNERS: never[] = [];
+
 // Item10 Phase5: sales/billing/_hooks/useBilling.tsと同じ構成(一覧+マスタ取得+CSV入出力)
 export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
   const { paginationEnabled } = usePaginationSetting();
@@ -20,7 +24,19 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const lastFiltersRef = useRef<Record<string, string>>({});
-  const [partners, setPartners] = useState<PartnerMaster[]>([]);
+  // 仕入先の選択肢(マスタ。BUG-067: 兼用(BOTH)の取引先も選べるようにする)
+  const partnersSwr = useSWR<PartnerMaster[]>(
+    permsLoading || !canRead ? null : "/api/partners?type=SUPPLIER&type=BOTH",
+    () =>
+      fetchPartnersOfTypes<PartnerMaster>(["SUPPLIER", "BOTH"]).then((data) =>
+        data.filter((p) => !p.type || p.type === "SUPPLIER" || p.type === "BOTH"),
+      ),
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => console.error("取引先マスタの取得に失敗しました", err),
+    },
+  );
+  const partners = partnersSwr.data ?? NO_PARTNERS;
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -42,22 +58,6 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
         : [{ key, direction: "asc" }];
     });
   }, []);
-
-  const fetchPartners = useCallback(async () => {
-    try {
-      // BUG-067: 兼用(BOTH)の取引先も選べるようにする
-      const data = await fetchPartnersOfTypes<PartnerMaster>(["SUPPLIER", "BOTH"]);
-      setPartners(data.filter((p) => !p.type || p.type === "SUPPLIER" || p.type === "BOTH"));
-    } catch (err) {
-      console.error("取引先マスタの取得に失敗しました", err);
-      setPartners([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (permsLoading || !canRead) return;
-    void fetchPartners();
-  }, [permsLoading, canRead, fetchPartners]);
 
   const syncPayments = useCallback(
     async (filters: Record<string, string>, overrides?: { page?: number; limit?: number }) => {

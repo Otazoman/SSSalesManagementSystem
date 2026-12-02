@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, act, type RenderHookOptions } from "@testing-library/react";
 import { usePurchaseOrderOperations } from "./usePurchaseOrderOperations";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+function renderHook<R, P>(callback: (props: P) => R, options: RenderHookOptions<P> = {}) {
+  return rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
+}
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });

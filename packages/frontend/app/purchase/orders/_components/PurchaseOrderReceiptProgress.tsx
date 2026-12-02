@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import { OutsideInventoryNote, type OutsideInventoryLine } from "../../../_shared/ui/OutsideInventoryNote";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { Button } from "../../../_shared/ui/Button";
 import { DirectShipmentCompletionModal } from "./DirectShipmentCompletionModal";
 
@@ -32,6 +34,8 @@ interface PurchaseOrderReceiptProgressProps {
 // 入荷指示の作成画面へ遷移する導線を提供する(sales/orders/_components/OrderShipmentProgress.tsx
 // と対称)。発注には受注のような倉庫引当(reservation)が無いため、その内訳列は持たない。
 // 実際の作成フォームは/inventory/receiving側の既存フォームをクエリパラメータ経由でprefillする
+const NO_ITEMS: ReceiptProgressItem[] = [];
+
 export function PurchaseOrderReceiptProgress({
   orderId,
   directSalesOrderId = null,
@@ -40,32 +44,24 @@ export function PurchaseOrderReceiptProgress({
   canCompleteDirectShipment = true,
 }: PurchaseOrderReceiptProgressProps) {
   const router = useRouter();
-  const [items, setItems] = useState<ReceiptProgressItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [showDirectCompletion, setShowDirectCompletion] = useState(false);
   const [directMessage, setDirectMessage] = useState("");
-  // 直送完了の後に入荷状況を読み直す
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<ReceiptProgressItem[]>(`/api/purchase-orders/${encodeURIComponent(orderId)}/receipt-progress`, {
-      defaultErrorMessage: "入荷状況の取得に失敗しました",
-    })
-      .then((data) => {
-        if (!cancelled) setItems(data);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "取得に失敗しました");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [orderId, reloadKey]);
+  // 入荷状況は SWR(伝票の preset)。直送完了の後は mutate で読み直す
+  const {
+    data,
+    error: loadError,
+    isLoading: loading,
+    mutate,
+  } = useSWR<ReceiptProgressItem[]>(
+    `/api/purchase-orders/${encodeURIComponent(orderId)}/receipt-progress`,
+    (url: string) =>
+      apiFetch<ReceiptProgressItem[]>(url, {
+        defaultErrorMessage: "入荷状況の取得に失敗しました",
+      }),
+    DOCUMENT_SWR_OPTIONS,
+  );
+  const items = data ?? NO_ITEMS;
+  const error = loadError ? (loadError instanceof Error ? loadError.message : "取得に失敗しました") : "";
 
   const hasRemaining = items.some((item) => item.remainingQuantity > 0);
   const directLines = directSalesOrderId
@@ -161,7 +157,7 @@ export function PurchaseOrderReceiptProgress({
           onClose={() => setShowDirectCompletion(false)}
           onCompleted={(message) => {
             setDirectMessage(message);
-            setReloadKey((key) => key + 1);
+            void mutate();
           }}
         />
       )}

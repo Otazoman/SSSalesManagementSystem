@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import useSWR from "swr";
 import { apiFetch, apiFetchShared } from "../hooks/use-api-fetch";
+import { MASTER_SWR_OPTIONS } from "../data/swr-presets";
 
 // REQ-003: 見積・受注・売上の「発行元・自社情報」に、営業拠点マスタの住所などを展開する選択欄。
 // 拠点を選ぶと、会社名は「会社名 拠点名」(例: ○○株式会社 大阪営業所)、郵便番号・住所・電話・FAX は拠点の値にする
@@ -55,6 +57,8 @@ export function buildCompanyInfo(
   };
 }
 
+const NO_LOCATIONS: BusinessLocationOption[] = [];
+
 export function BusinessLocationSelect({
   onApply,
   disabled = false,
@@ -64,17 +68,21 @@ export function BusinessLocationSelect({
   disabled?: boolean;
   className?: string;
 }) {
-  const [locations, setLocations] = useState<BusinessLocationOption[]>([]);
+  // 営業拠点はマスタ(MASTER の preset)。会社設定は従来どおり apiFetchShared で読む
+  const { data: locationData } = useSWR<BusinessLocationOption[]>(
+    "/api/business-locations?status=active",
+    (url: string) => apiFetch<BusinessLocationOption[]>(url),
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => console.error("営業拠点マスタの取得に失敗しました", err),
+    },
+  );
+  const locations: BusinessLocationOption[] = locationData ?? NO_LOCATIONS;
   const [company, setCompany] = useState<CompanySettings | null>(null);
   const [selectedId, setSelectedId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<BusinessLocationOption[]>("/api/business-locations?status=active")
-      .then((list) => {
-        if (!cancelled) setLocations(list);
-      })
-      .catch((err) => console.error("営業拠点マスタの取得に失敗しました", err));
     apiFetchShared<CompanySettings>("/api/company-settings")
       .then((settings) => {
         if (!cancelled) setCompany(settings);

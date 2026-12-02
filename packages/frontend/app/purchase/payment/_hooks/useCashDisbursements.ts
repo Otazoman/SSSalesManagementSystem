@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { PaymentCandidate, CashDisbursement, CashDisbursementFilters, PartnerLookup } from "../_types/cash-disbursements";
@@ -10,6 +13,8 @@ import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { registerPurchaseRefund } from "./purchase-refund-api";
 import type { RefundPayload } from "../../../_shared/refunds";
 
+const NO_PARTNERS: never[] = [];
+const NO_ROWS: CashDisbursement[] = [];
 const INITIAL_FILTERS: CashDisbursementFilters = { partnerId: "", status: "all", startDate: "", endDate: "" };
 
 export interface RegisterForm {
@@ -39,12 +44,16 @@ const buildQuery = (filters: CashDisbursementFilters) => {
 // 単体支払(支払を介さない支払)の一覧・登録・支払への紐づけ・削除・CSV出力
 export function useCashDisbursements(enabled: boolean) {
   const confirm = useConfirm();
-  const [rows, setRows] = useState<CashDisbursement[]>([]);
-  const [partners, setPartners] = useState<PartnerLookup[]>([]);
+  // 取引先の選択肢(マスタ。取れなくても一覧自体は表示できるため、エラーは何もしない)
+  const partnersSwr = useSWR<PartnerLookup[]>(
+    enabled ? "/api/partners?status=all" : null,
+    (url: string) => swrFetcher(url) as Promise<PartnerLookup[]>,
+    MASTER_SWR_OPTIONS,
+  );
+  const partners = partnersSwr.data ?? NO_PARTNERS;
   const [draft, setDraft] = useState<CashDisbursementFilters>(INITIAL_FILTERS);
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const applied = useDebouncedValue(draft);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -55,35 +64,23 @@ export function useCashDisbursements(enabled: boolean) {
   const [linkTarget, setLinkTarget] = useState<CashDisbursement | null>(null);
   const [paymentCandidates, setPaymentCandidates] = useState<PaymentCandidate[]>([]);
 
+  // 一覧は SWR(伝票の preset)。条件が変わると新しい key で読み、結果が来るまで前の一覧を残す
+  const query = buildQuery(applied);
+  const listSwr = useSWR<CashDisbursement[]>(
+    enabled ? `/api/purchase-cash-disbursements${query ? `?${query}` : ""}` : null,
+    (url: string) =>
+      apiFetch<CashDisbursement[]>(url).catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : "支払の取得に失敗しました");
+        throw err;
+      }),
+    { ...DOCUMENT_SWR_OPTIONS, keepPreviousData: true },
+  );
+  const rows = listSwr.data ?? NO_ROWS;
+  const loading = listSwr.isValidating;
+  const { mutate: reloadList } = listSwr;
   const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const query = buildQuery(applied);
-      setRows(await apiFetch<CashDisbursement[]>(`/api/purchase-cash-disbursements${query ? `?${query}` : ""}`));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "支払の取得に失敗しました");
-    } finally {
-      setLoading(false);
-    }
-  }, [applied]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      await load();
-    })();
-  }, [enabled, load]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      try {
-        setPartners(await apiFetch<PartnerLookup[]>("/api/partners?status=all"));
-      } catch {
-        // 取引先の選択肢が取れなくても一覧自体は表示できる
-      }
-    })();
-  }, [enabled]);
+    await reloadList();
+  }, [reloadList]);
 
   const { download, downloading } = useCsvDownload({ fileNamePrefix: "cash_disbursements", onError: setError });
   const handleDownloadCsv = () => {

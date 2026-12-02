@@ -1,14 +1,8 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import useSWR from "swr";
+import { MASTER_SWR_OPTIONS } from "../data/swr-presets";
 
 interface ScreenDescriptionsValue {
   /** 画面のパス → 説明(サーバーで無害化済みのHTML)。未登録の画面は含まれない */
@@ -42,30 +36,30 @@ export function ScreenDescriptionProvider({
   enabled: boolean;
   children: ReactNode;
 }) {
-  const [descriptions, setDescriptions] = useState<Record<string, string>>({});
+  // 読み込みは SWR(マスタの preset: 5分)。管理者の編集後は refresh で読み直す。
+  // 取得できない時(失敗・無効の間)は説明が空のまま(既定の説明を出す)
+  const { data, mutate } = useSWR<{ path: string; descriptionHtml: string }[]>(
+    enabled ? "/api/screen-descriptions" : null,
+    async (url: string) => {
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error("画面の説明の取得に失敗しました");
+      return (await res.json()) as { path: string; descriptionHtml: string }[];
+    },
+    MASTER_SWR_OPTIONS,
+  );
+
+  const descriptions = useMemo<Record<string, string>>(
+    () => Object.fromEntries((data ?? []).map((d) => [d.path, d.descriptionHtml])),
+    [data],
+  );
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/screen-descriptions", {
-        credentials: "include",
-      });
-      if (!res.ok) return;
-      const list = (await res.json()) as {
-        path: string;
-        descriptionHtml: string;
-      }[];
-      setDescriptions(
-        Object.fromEntries(list.map((d) => [d.path, d.descriptionHtml])),
-      );
+      await mutate();
     } catch {
       // 取得できなくても画面は既定の説明で動作を続ける
     }
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) return;
-    void refresh();
-  }, [enabled, refresh]);
+  }, [mutate]);
 
   const value = useMemo(
     () => ({ descriptions, pathname, refresh }),
