@@ -7,11 +7,11 @@ import type { ReactNode } from "react";
  * スマホは text-base(16px未満だとiOS Safariが入力時に拡大するため)、sm以上は従来の text-xs。
  */
 export const formFieldInputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-70 disabled:cursor-not-allowed";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-70 disabled:cursor-not-allowed";
 
-/** ラベルの共通クラス(スマホは12px、sm以上は10px。CLAUDE.md #20により slate-700)。余白は使う側で付ける */
+/** ラベルの共通クラス(スマホは12px、sm以上は10px。CLAUDE.md #20により slate-800)。余白は使う側で付ける */
 export const formFieldLabelClass =
-  "block text-xs sm:text-[10px] font-bold text-slate-700";
+  "block text-xs sm:text-[10px] font-bold text-slate-800";
 
 interface FormFieldProps {
   label: string;
@@ -33,7 +33,7 @@ export function FormField({ label, required, hint, children }: FormFieldProps) {
         {required && " *"}
       </label>
       {children}
-      {hint && <p className="text-[10px] text-slate-600 mt-0.5">{hint}</p>}
+      {hint && <p className="text-[10px] text-slate-700 mt-0.5">{hint}</p>}
     </div>
   );
 }

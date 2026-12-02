@@ -120,7 +120,7 @@ export function LocationForm({
           </FormField>
 
           <div>
-            <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               ステータス
             </label>
             <select
@@ -217,7 +217,7 @@ export function LocationForm({
                 </span>
               )}
             </div>
-            <p className="text-[10px] text-slate-500 leading-relaxed">
+            <p className="text-[10px] text-slate-700 leading-relaxed">
               右記ヘッダーに準拠したCSVファイルを選択してください：
               <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[9px]">
                 id,warehouseId,name,status,memo

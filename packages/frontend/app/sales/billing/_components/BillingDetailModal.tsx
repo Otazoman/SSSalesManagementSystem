@@ -632,6 +632,14 @@ export function BillingDetailModal({
             </div>
           </div>
         )}
+        {/* 前受請求は、入金消込の記録・承認待ちの入金があると削除できない(承認申請中の請求は従来どおり何も出さない) */}
+        {onDeleteBilling && isAdvance && !isDeletable && detail.status !== "PENDING_APPROVAL" && (
+          <div className="border-t border-slate-200 pt-3">
+            <p className="text-[11px] text-slate-700">
+              入金を記録した前受請求は削除できません。入金消込を取り消すと削除できます(元の受注で売上を作った後は取り消せません)
+            </p>
+          </div>
+        )}
       </Modal>
 
       {showRefund && onRegisterRefund && (

@@ -653,3 +653,54 @@ describe("BillingDetailModal: REQ-030 手順6 前受請求の返金", () => {
     expect(screen.queryByRole("button", { name: "返金を登録" })).not.toBeInTheDocument();
   });
 });
+
+describe("BillingDetailModal: 入金を記録した前受請求の削除できない案内", () => {
+  const NOTICE = /入金を記録した前受請求は削除できません/;
+  const DELETE_BUTTON = /この請求を削除する/;
+  const RECEIPT_ADVANCE = {
+    ...DETAIL,
+    billingType: "ADVANCE" as const,
+    status: "ISSUED" as const,
+    reconciledAmount: 1000,
+  };
+
+  function renderWithDeleteProp(detail: BillingDetail, withDelete: boolean) {
+    render(
+      <BillingDetailModal
+        detail={detail}
+        onClose={vi.fn()}
+        onGeneratePDF={vi.fn()}
+        onRecordPaymentReceipt={vi.fn(async () => true)}
+        showMailModal={false}
+        setShowMailModal={vi.fn()}
+        recipientEmail=""
+        setRecipientEmail={vi.fn()}
+        partnerContacts={[]}
+        selectedContactId=""
+        onContactSelect={vi.fn()}
+        onSendEmail={vi.fn()}
+        isMailSending={false}
+        onDeleteBilling={withDelete ? vi.fn(async () => true) : undefined}
+      />,
+    );
+  }
+
+  it("入金を記録した前受請求(消込額が0より大きい)では、削除できない案内を出す", () => {
+    renderWithDeleteProp(RECEIPT_ADVANCE, true);
+
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: DELETE_BUTTON })).not.toBeInTheDocument();
+  });
+
+  it("通常の請求(前受請求でない)では、削除できない案内を出さない", () => {
+    renderWithDeleteProp({ ...RECEIPT_ADVANCE, billingType: "NORMAL" as const }, true);
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("削除の関数が渡されていなければ、削除できない案内を出さない", () => {
+    renderWithDeleteProp(RECEIPT_ADVANCE, false);
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+});

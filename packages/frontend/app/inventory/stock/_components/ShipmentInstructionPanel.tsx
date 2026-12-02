@@ -601,7 +601,7 @@ export function ShipmentInstructionPanel({
             <button
               type="button"
               onClick={() => setSelectedIds(new Set())}
-              className="text-xs font-bold text-slate-700 hover:text-slate-900 cursor-pointer underline"
+              className="text-xs font-bold text-slate-800 hover:text-slate-900 cursor-pointer underline"
             >
               選択解除
             </button>

@@ -207,7 +207,7 @@ export default function ItemReorderSettingsPage() {
 
       {/* サブバー(該当件数 ＋ フォーム開閉ボタン、他マスタと揃えたスタイル) */}
       <div className="flex justify-end items-center bg-slate-50 p-3 rounded-lg border border-slate-200 gap-4">
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full shrink-0">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full shrink-0">
           📊 該当件数:{" "}
           <span className="text-sm font-black text-indigo-600">
             {settings.length}

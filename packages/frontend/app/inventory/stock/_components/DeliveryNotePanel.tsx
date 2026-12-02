@@ -221,7 +221,7 @@ export function DeliveryNotePanel() {
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div>
-            <label className="text-sm text-slate-700 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               出荷日(From)
             </label>
             <input
@@ -232,7 +232,7 @@ export function DeliveryNotePanel() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-700 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               出荷日(To)
             </label>
             <input
@@ -243,7 +243,7 @@ export function DeliveryNotePanel() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-700 block mb-1">得意先</label>
+            <label className="text-sm text-slate-800 block mb-1">得意先</label>
             <select
               value={history.partnerId}
               onChange={(e) => history.setPartnerId(e.target.value)}
@@ -258,7 +258,7 @@ export function DeliveryNotePanel() {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-700 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               ステータス
             </label>
             <select

@@ -102,7 +102,7 @@ export default function DepartmentTable({
           <tr
             key={node.surrogateId || `${node.id}-${node.validFrom}`}
             className={`hover:bg-slate-50 transition-colors ${
-              isExpired ? "bg-slate-50/60 text-slate-600" : ""
+              isExpired ? "bg-slate-50/60 text-slate-700" : ""
             } cursor-pointer`}
             onClick={() => onSelectRow(node)}
           >
@@ -112,26 +112,26 @@ export default function DepartmentTable({
             <td className="px-4 py-3 font-semibold text-slate-900">
               <span
                 style={{ paddingLeft: `${depth * 20}px` }}
-                className="font-mono text-slate-600"
+                className="font-mono text-slate-700"
               >
                 {depth > 0 ? "└── " : ""}
               </span>
-              <span className={isExpired ? "text-slate-600 line-through" : ""}>
+              <span className={isExpired ? "text-slate-700 line-through" : ""}>
                 {node.name}
               </span>
               {isExpired && (
-                <span className="ml-2 text-[9px] bg-slate-200 text-slate-500 px-1.5 py-0.5 rounded font-bold">
+                <span className="ml-2 text-[9px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-bold">
                   無効(期限切)
                 </span>
               )}
             </td>
-            <td className="px-4 py-3 font-mono text-slate-500">
+            <td className="px-4 py-3 font-mono text-slate-700">
               {node.parentDepartmentId || "ROOT (最上位)"}
             </td>
-            <td className="px-4 py-3 text-slate-500 max-w-xs truncate">
+            <td className="px-4 py-3 text-slate-700 max-w-xs truncate">
               {node.memo || "—"}
             </td>
-            <td className="px-4 py-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+            <td className="px-4 py-3 font-mono text-[11px] text-slate-700 whitespace-nowrap">
               {formatDate(node.validFrom)} ～ {formatDate(node.validTo)}
             </td>
             <td
@@ -146,7 +146,7 @@ export default function DepartmentTable({
                     className={`font-bold ${
                       canUpdate && !isSubmitting
                         ? "text-indigo-600 hover:underline cursor-pointer"
-                        : "text-slate-600 no-underline cursor-not-allowed"
+                        : "text-slate-800 no-underline cursor-not-allowed"
                     }`}
                   >
                     変更
@@ -158,7 +158,7 @@ export default function DepartmentTable({
                     className={`font-bold ${
                       canDelete && !isSubmitting
                         ? "text-amber-600 hover:underline cursor-pointer"
-                        : "text-slate-600 no-underline cursor-not-allowed"
+                        : "text-slate-800 no-underline cursor-not-allowed"
                     }`}
                   >
                     無効化
@@ -171,7 +171,7 @@ export default function DepartmentTable({
                   className={`font-bold ${
                     canUpdate && !isSubmitting
                       ? "text-emerald-600 hover:underline cursor-pointer text-xs"
-                      : "text-slate-600 no-underline cursor-not-allowed text-xs"
+                      : "text-slate-800 no-underline cursor-not-allowed text-xs"
                   }`}
                 >
                   復元

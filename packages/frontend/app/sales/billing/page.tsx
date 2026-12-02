@@ -138,7 +138,7 @@ export default function SalesBillingPage() {
               type="button"
               onClick={handleExportCSV}
               disabled={!canCreate}
-              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
+              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
             >
               📥 CSVダウンロード
             </button>
@@ -225,7 +225,7 @@ export default function SalesBillingPage() {
             }
             actions={
               <>
-                <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+                <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
                   該当件数:{" "}
                   <span className="font-black text-indigo-600">{total}</span> 件
                 </span>
@@ -238,7 +238,7 @@ export default function SalesBillingPage() {
                   }
                   disabled={!canCreate || isSubmitting || !!isBillingWfEnabled}
                   title={isBillingWfEnabled ? "承認機能有効時はCSVインポートを利用できません" : undefined}
-                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 CSVインポート
                 </button>
@@ -264,7 +264,7 @@ export default function SalesBillingPage() {
                       ? "入金の承認機能有効時はCSVインポートを利用できません"
                       : "列: billingHeaderId,receivedDate,amount,method,memo"
                   }
-                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 入金消込CSVインポート
                 </button>

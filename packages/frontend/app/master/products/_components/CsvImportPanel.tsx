@@ -35,7 +35,7 @@ export function CsvImportPanel({
         <h3 className="text-xs font-bold text-slate-900 border-b pb-1 mb-2">
           📦 品目マスタ CSV一括インポート
         </h3>
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-slate-700 leading-relaxed">
           ヘッダー定義順：
           <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1.5 rounded block mt-2 font-mono text-[9px] overflow-x-auto whitespace-nowrap">
             id,name,isPurchased,isSales,isService,baseUnitCode,taxCategoryCode,productBarcode,accountCode,standardSalesPrice,standardPurchasePrice,memo,status,supplierId,supplierPartNumber
@@ -54,7 +54,7 @@ export function CsvImportPanel({
         <span className="text-xs font-bold text-slate-700 block">
           📁 品目一括同期用CSVファイルを選択
         </span>
-        <span className="text-[10px] text-slate-600 block mt-1">
+        <span className="text-[10px] text-slate-700 block mt-1">
           {isAllowed
             ? "※クリックしてパソコンからファイルを選択してください"
             : !canCreate

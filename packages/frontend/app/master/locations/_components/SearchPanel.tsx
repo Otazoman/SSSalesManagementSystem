@@ -26,7 +26,7 @@ export function SearchPanel({
   return (
     <SearchPanelShell title="🔍 ロケーションを絞り込み検索" onClearSearch={onClear}>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           所属倉庫
         </label>
         <select
@@ -43,7 +43,7 @@ export function SearchPanel({
         </select>
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           ロケーションコード
         </label>
         <input
@@ -55,7 +55,7 @@ export function SearchPanel({
         />
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           ロケーション名
         </label>
         <input

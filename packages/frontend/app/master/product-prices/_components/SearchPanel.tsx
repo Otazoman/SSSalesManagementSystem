@@ -36,7 +36,7 @@ export function SearchPanel({
       columns={4}
     >
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           品目コード
         </label>
         <input
@@ -48,7 +48,7 @@ export function SearchPanel({
         />
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           単価区分
         </label>
         <select
@@ -62,7 +62,7 @@ export function SearchPanel({
         </select>
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           適用取引先
         </label>
         <select
@@ -80,7 +80,7 @@ export function SearchPanel({
         </select>
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           ステータス
         </label>
         <select

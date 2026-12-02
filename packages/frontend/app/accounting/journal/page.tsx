@@ -136,7 +136,7 @@ export default function JournalPostingEventsPage() {
         <h2 className="text-sm font-black text-slate-800">
           🔁 転記状況・再転記
         </h2>
-        <p className="text-xs text-slate-600 mt-1">
+        <p className="text-xs text-slate-700 mt-1">
           仕訳ルールマスタの設定に基づいて作成された仕訳の状況を確認します。転記に失敗した行は
           「再転記」で再試行できます(自動での再試行は行いません)。
         </p>
@@ -145,7 +145,7 @@ export default function JournalPostingEventsPage() {
       <MessageBanner message={message} error={error} />
 
       {loading ? (
-        <p className="text-xs text-slate-600">読み込み中...</p>
+        <p className="text-xs text-slate-700">読み込み中...</p>
       ) : (
         <DataTable
           columns={[
@@ -169,7 +169,7 @@ export default function JournalPostingEventsPage() {
               </td>
               <td className="px-4 py-3 text-xs text-slate-700">
                 {SOURCE_TYPE_LABEL[e.sourceType] || e.sourceType}
-                <span className="ml-1 font-mono text-slate-600">
+                <span className="ml-1 font-mono text-slate-700">
                   {e.sourceRefId}
                 </span>
               </td>
@@ -179,7 +179,7 @@ export default function JournalPostingEventsPage() {
               <td className="px-4 py-3">
                 <StatusBadge {...getJournalPostingStatus(e.status)} />
                 {e.retryCount > 0 && (
-                  <span className="ml-2 text-[10px] text-slate-600">
+                  <span className="ml-2 text-[10px] text-slate-700">
                     再試行{e.retryCount}回
                   </span>
                 )}

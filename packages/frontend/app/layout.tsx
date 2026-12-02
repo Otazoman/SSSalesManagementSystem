@@ -116,7 +116,7 @@ export default function RootLayout({
                             onClick={() =>
                               setIsMobileMenuOpen(!isMobileMenuOpen)
                             }
-                            className="h-11 w-11 flex items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 md:hidden cursor-pointer focus:outline-none"
+                            className="h-11 w-11 flex items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 md:hidden cursor-pointer focus:outline-none bg-white"
                           >
                             {isMobileMenuOpen ? "✕" : "☰"}
                           </button>

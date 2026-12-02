@@ -15,7 +15,7 @@ interface PurchaseRecognitionAttachmentsSectionProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function PurchaseRecognitionAttachmentsSection({
   recognitionId,
@@ -30,10 +30,10 @@ export function PurchaseRecognitionAttachmentsSection({
     <div className="space-y-3 pt-2 border-t border-slate-100">
       <div className="flex justify-between items-center">
         <div>
-          <label className="text-xs font-bold text-slate-700 block">
+          <label className="text-xs font-bold text-slate-800 block">
             📎 証跡・添付ファイルの管理
           </label>
-          <span className="text-[10px] text-slate-600 block">
+          <span className="text-[10px] text-slate-700 block">
             R2へのバイナリ保存、または外部リンク指定
           </span>
         </div>

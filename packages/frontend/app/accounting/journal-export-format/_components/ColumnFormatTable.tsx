@@ -70,7 +70,7 @@ export function ColumnFormatTable({ columns, onMove, onToggle, onRelabel }: Colu
                   type="button"
                   onClick={() => onMove(index, -1)}
                   disabled={index === 0}
-                  className="px-1.5 py-0.5 rounded border border-slate-400 text-slate-700 font-bold disabled:opacity-30 mr-1"
+                  className="px-1.5 py-0.5 rounded border border-slate-400 text-slate-800 font-bold disabled:opacity-30 mr-1 bg-white"
                   aria-label="上へ移動"
                 >
                   ↑
@@ -79,7 +79,7 @@ export function ColumnFormatTable({ columns, onMove, onToggle, onRelabel }: Colu
                   type="button"
                   onClick={() => onMove(index, 1)}
                   disabled={index === columns.length - 1}
-                  className="px-1.5 py-0.5 rounded border border-slate-400 text-slate-700 font-bold disabled:opacity-30"
+                  className="px-1.5 py-0.5 rounded border border-slate-400 text-slate-800 font-bold disabled:opacity-30 bg-white"
                   aria-label="下へ移動"
                 >
                   ↓
@@ -101,7 +101,7 @@ export function ColumnFormatTable({ columns, onMove, onToggle, onRelabel }: Colu
                   type="text"
                   value={col.label}
                   onChange={(e) => onRelabel(col.key, e.target.value)}
-                  className="border border-slate-300 rounded p-1.5 text-xs w-full text-slate-900"
+                  className="border border-slate-300 rounded p-1.5 text-base sm:text-xs w-full bg-white text-slate-900"
                 />
               </td>
             </tr>

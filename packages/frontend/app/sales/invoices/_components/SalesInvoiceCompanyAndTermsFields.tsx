@@ -15,7 +15,7 @@ interface SalesInvoiceCompanyAndTermsFieldsProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function SalesInvoiceCompanyAndTermsFields({
   companyName,
@@ -45,7 +45,7 @@ export function SalesInvoiceCompanyAndTermsFields({
           }}
         />
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
             会社名
           </label>
           <input
@@ -56,7 +56,7 @@ export function SalesInvoiceCompanyAndTermsFields({
           />
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
             社屋住所
           </label>
           <input
@@ -68,7 +68,7 @@ export function SalesInvoiceCompanyAndTermsFields({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
               TEL
             </label>
             <input
@@ -79,7 +79,7 @@ export function SalesInvoiceCompanyAndTermsFields({
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
               FAX
             </label>
             <input
@@ -96,7 +96,7 @@ export function SalesInvoiceCompanyAndTermsFields({
           📋 帳票印字・取引条件の変更
         </h4>
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
             支払条件
           </label>
           <input

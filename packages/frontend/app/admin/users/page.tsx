@@ -262,7 +262,7 @@ export default function AdminUsersPage() {
         </div>
 
         <div className="flex items-center space-x-4">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             📊 該当件数:{" "}
             <span className="text-sm font-black text-indigo-600">{total}</span>{" "}
             件

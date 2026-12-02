@@ -32,7 +32,7 @@ export function StatusPillTabs<T extends string>({
           className={`px-3 py-1.5 text-xs font-bold rounded cursor-pointer transition-colors whitespace-nowrap ${
             value === opt.value
               ? "bg-indigo-600 text-white shadow-sm"
-              : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+              : "bg-white border border-slate-200 text-slate-800 hover:bg-slate-100"
           }`}
         >
           {opt.label}

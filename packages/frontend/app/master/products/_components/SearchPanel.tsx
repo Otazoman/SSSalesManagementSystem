@@ -32,7 +32,7 @@ export function SearchPanel({
   return (
     <SearchPanelShell title="🔍 品目を絞り込み検索" onClearSearch={onClear} columns={4}>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">品目ID</label>
+        <label className="text-[10px] font-bold text-slate-800">品目ID</label>
         <input
           type="text"
           className={formFieldInputClass}
@@ -43,10 +43,10 @@ export function SearchPanel({
       </div>
       <div className="flex flex-col space-y-1">
         <div className="flex justify-between items-center">
-          <label className="text-[10px] font-bold text-slate-700">
+          <label className="text-[10px] font-bold text-slate-800">
             品目名称
           </label>
-          <div className="flex space-x-2 text-[9px] font-bold text-slate-600">
+          <div className="flex space-x-2 text-[9px] font-bold text-slate-700">
             <label className="flex items-center space-x-0.5 cursor-pointer">
               <input
                 type="radio"
@@ -76,7 +76,7 @@ export function SearchPanel({
         />
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           バーコード
         </label>
         <input
@@ -88,7 +88,7 @@ export function SearchPanel({
         />
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           取扱特性区分
         </label>
         <select

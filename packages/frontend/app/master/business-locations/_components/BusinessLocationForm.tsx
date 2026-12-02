@@ -155,7 +155,7 @@ export function BusinessLocationForm({
           <option value="suspended">無効</option>
         </select>
         {isBusinessLocationWfEnabled && (
-          <p className="text-[10px] text-slate-600 mt-1">
+          <p className="text-[10px] text-slate-700 mt-1">
             承認機能が有効なため、状態は一覧の「無効化」操作から申請してください。
           </p>
         )}

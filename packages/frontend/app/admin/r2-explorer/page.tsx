@@ -237,7 +237,7 @@ export default function R2ExplorerPage() {
                           <button
                             type="button"
                             onClick={() => setRenamingPath(null)}
-                            className="text-slate-700 cursor-pointer"
+                            className="text-slate-800 cursor-pointer"
                           >
                             ✕
                           </button>

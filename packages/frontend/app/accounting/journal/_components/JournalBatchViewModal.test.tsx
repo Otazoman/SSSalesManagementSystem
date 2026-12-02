@@ -84,6 +84,19 @@ describe("JournalBatchViewModal", () => {
     expect(screen.getByText("この仕訳は訂正されています。元の仕訳・反対仕訳・訂正仕訳の順に表示します。")).toBeInTheDocument();
   });
 
+  it("計上日が不正な値でも画面は落ちず、その値をそのまま出す", async () => {
+    mockApiFetch.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/accounts")) return [];
+      return { chain: [{ ...batch("B-1", "ORIGINAL", "売上"), entryDate: "不正な日付" }] };
+    });
+    const JournalBatchViewModal = await importModal();
+
+    render(<JournalBatchViewModal batchId="B-1" onClose={vi.fn()} />);
+
+    expect(await screen.findByText("計上日 不正な日付")).toBeInTheDocument();
+    expect(screen.getByText("売上")).toBeInTheDocument();
+  });
+
   it("メモがあれば表示する", async () => {
     mockApiFetch.mockImplementation(async (url: string) => {
       if (url.startsWith("/api/accounts")) return [];

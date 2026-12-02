@@ -107,7 +107,7 @@ export default function AdminMailSettingsPage() {
           <span>{error}</span>
           <button
             onClick={() => setError("")}
-            className="text-red-400 hover:text-red-600 focus:outline-none"
+            className="text-red-700 hover:text-red-800 focus:outline-none"
           >
             ✕
           </button>

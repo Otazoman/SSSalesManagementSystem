@@ -45,7 +45,7 @@ export function JournalExportFilterForm({
     <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <select
-          className="border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+          className="border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
           value={filters.sourceType}
           onChange={(e) =>
             setFilters((prev) => ({ ...prev, sourceType: e.target.value }))
@@ -58,7 +58,7 @@ export function JournalExportFilterForm({
           ))}
         </select>
         <select
-          className="border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+          className="border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
           value={filters.eventType}
           onChange={(e) =>
             setFilters((prev) => ({ ...prev, eventType: e.target.value }))
@@ -72,7 +72,7 @@ export function JournalExportFilterForm({
         </select>
         <input
           type="date"
-          className="border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+          className="border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
           value={filters.startDate}
           onChange={(e) =>
             setFilters((prev) => ({ ...prev, startDate: e.target.value }))
@@ -81,14 +81,14 @@ export function JournalExportFilterForm({
         />
         <input
           type="date"
-          className="border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+          className="border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
           value={filters.endDate}
           onChange={(e) =>
             setFilters((prev) => ({ ...prev, endDate: e.target.value }))
           }
           placeholder="計上日(終了)"
         />
-        <label className="flex items-center gap-2 text-xs text-slate-700 px-2">
+        <label className="flex items-center gap-2 text-xs text-slate-800 px-2">
           <input
             type="checkbox"
             checked={filters.onlyOriginal === "true"}
@@ -106,7 +106,7 @@ export function JournalExportFilterForm({
         <button
           type="button"
           onClick={onClear}
-          className="text-xs bg-white text-slate-800 hover:text-slate-700 font-bold"
+          className="text-xs bg-white text-slate-800 hover:text-slate-900 font-bold"
         >
           🔄 条件クリア
         </button>

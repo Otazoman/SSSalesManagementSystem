@@ -26,7 +26,7 @@ interface OrderStatusAndActionsProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 // Item7: quotes/_components/QuoteStatusAndActions.tsxと同じ方針。
 // 見積の「新版として改定登録(Ver.UP)」に相当する概念は無いため持たない
@@ -98,7 +98,7 @@ export function OrderStatusAndActions({
       </div>
 
       {canEditStatusDirectly && (
-        <p className="text-[10px] text-slate-600 -mt-2">
+        <p className="text-[10px] text-slate-700 -mt-2">
           承認機能が無効なため、ステータスはこの画面から直接変更できます。
         </p>
       )}

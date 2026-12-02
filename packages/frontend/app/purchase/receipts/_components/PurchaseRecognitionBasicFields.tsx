@@ -40,7 +40,7 @@ interface PurchaseRecognitionBasicFieldsProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function PurchaseRecognitionBasicFields({
   recognitionId,
@@ -74,7 +74,7 @@ export function PurchaseRecognitionBasicFields({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       <div>
-        <label className="block text-[10px] font-bold text-slate-600 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           仕入管理コード
         </label>
         <input
@@ -86,7 +86,7 @@ export function PurchaseRecognitionBasicFields({
         />
       </div>
       <div className="lg:col-span-2">
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           仕入件名 / プロジェクト名
         </label>
         <input
@@ -98,7 +98,7 @@ export function PurchaseRecognitionBasicFields({
         />
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           伝票種別 *
         </label>
         <select
@@ -116,7 +116,7 @@ export function PurchaseRecognitionBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           仕入先 *
         </label>
         <select
@@ -136,7 +136,7 @@ export function PurchaseRecognitionBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           仕入計上日 *
         </label>
         <input
@@ -149,7 +149,7 @@ export function PurchaseRecognitionBasicFields({
       </div>
       {documentType !== "PURCHASE" && (
         <div>
-          <label className="block text-[10px] font-bold text-slate-700 mb-1">
+          <label className="block text-[10px] font-bold text-slate-800 mb-1">
             対象の元仕入伝票{" "}
             {documentType === "CORRECTION"
               ? "(任意。元伝票が無い自由入力の赤伝は空欄)"
@@ -174,7 +174,7 @@ export function PurchaseRecognitionBasicFields({
         </div>
       )}
       <div className="lg:col-span-2">
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           対象発注(任意。単独仕入の場合は空欄のまま)
         </label>
         <div className="flex gap-2">
@@ -195,7 +195,7 @@ export function PurchaseRecognitionBasicFields({
         </div>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           自社担当者 *
         </label>
         <select
@@ -215,7 +215,7 @@ export function PurchaseRecognitionBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           担当者所属部署
         </label>
         <select
@@ -233,9 +233,9 @@ export function PurchaseRecognitionBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           入力担当者{" "}
-          <span className="font-normal text-slate-600">
+          <span className="font-normal text-slate-700">
             (実際にこの伝票を入力した担当者)
           </span>
         </label>
@@ -253,9 +253,9 @@ export function PurchaseRecognitionBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label className="block text-[10px] font-bold text-slate-800 mb-1">
           プロジェクト{" "}
-          <span className="font-normal text-slate-600">
+          <span className="font-normal text-slate-700">
             (対象発注から選択すると自動設定されます)
           </span>
         </label>

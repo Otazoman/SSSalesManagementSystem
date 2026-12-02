@@ -62,16 +62,16 @@ export function StockTable({
           <td className="px-4 py-2">{s.warehouseName || s.warehouseId}</td>
           <td className="px-4 py-2">
             <span className="font-semibold">{s.locationId}</span>
-            {s.locationName && <span className="text-slate-500"> ({s.locationName})</span>}
+            {s.locationName && <span className="text-slate-700"> ({s.locationName})</span>}
           </td>
           <td className="px-4 py-2 font-semibold">
             <span>{s.itemId}</span>
-            {s.itemName && <span className="text-slate-500 font-normal"> ({s.itemName})</span>}
+            {s.itemName && <span className="text-slate-700 font-normal"> ({s.itemName})</span>}
           </td>
           <td className="px-4 py-2">{s.lotNumber}</td>
           <td className="px-4 py-2">{QUALITY_LABELS[s.qualityStatus] || s.qualityStatus}</td>
           <td className="px-4 py-2 text-right font-bold">{s.quantity}</td>
-          <td className="px-4 py-2 text-slate-600">
+          <td className="px-4 py-2 text-slate-700">
             {new Date(s.updatedAt).toLocaleString("ja-JP")}
           </td>
           {showActions && (
@@ -89,7 +89,7 @@ export function StockTable({
                 <button
                   type="button"
                   onClick={() => onDispose(s)}
-                  className="text-xs bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 px-2.5 py-1 rounded font-bold cursor-pointer"
+                  className="text-xs bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-300 px-2.5 py-1 rounded font-bold cursor-pointer"
                 >
                   🗑️ 廃棄
                 </button>

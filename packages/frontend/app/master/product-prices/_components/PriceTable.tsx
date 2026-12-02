@@ -123,7 +123,7 @@ export function PriceTable({
                 className={`font-bold ${
                   canUpdate && !isSubmitting
                     ? "text-indigo-600 hover:underline cursor-pointer"
-                    : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                    : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
                 }`}
               >
                 {isEditing ? "調整中" : "変更"}
@@ -137,7 +137,7 @@ export function PriceTable({
                     className={`font-bold ${
                       canSuspend && !isSubmitting
                         ? "text-amber-600 hover:underline cursor-pointer"
-                        : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                        : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
                     }`}
                   >
                     無効化
@@ -150,7 +150,7 @@ export function PriceTable({
                   className={`font-bold ${
                     canDelete && !isSubmitting
                       ? "text-red-500 hover:underline cursor-pointer"
-                      : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                      : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
                   }`}
                 >
                   完全に削除 🗑️

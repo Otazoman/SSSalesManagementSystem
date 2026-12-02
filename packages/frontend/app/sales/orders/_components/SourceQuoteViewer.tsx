@@ -106,7 +106,7 @@ export function SourceQuoteViewer({ quoteId }: SourceQuoteViewerProps) {
           <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-4xl h-[90vh] p-4 space-y-3 flex flex-col">
             <div className="flex justify-between items-center border-b pb-2 shrink-0">
               <div>
-                <h4 className="text-xs font-bold text-slate-600 uppercase font-mono">
+                <h4 className="text-xs font-bold text-slate-700 uppercase font-mono">
                   {quoteId}
                 </h4>
                 <h3 className="text-sm font-black text-slate-800 mt-0.5">
@@ -116,14 +116,14 @@ export function SourceQuoteViewer({ quoteId }: SourceQuoteViewerProps) {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="text-slate-600 hover:text-slate-600 font-bold cursor-pointer"
+                className="text-slate-800 hover:text-slate-600 font-bold cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             {loading && (
-              <p className="text-xs text-slate-600 text-center py-10">
+              <p className="text-xs text-slate-700 text-center py-10">
                 読み込み中...
               </p>
             )}
@@ -136,7 +136,7 @@ export function SourceQuoteViewer({ quoteId }: SourceQuoteViewerProps) {
 
             {!loading && !error && hasNoPdf && (
               <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center">
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-700">
                   この見積の見積書PDFはまだ生成されていません。
                 </p>
                 <Button

@@ -150,7 +150,7 @@ export function PurchaseRecognitionSearchForm({
         <button
           type="button"
           onClick={onClear}
-          className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors border border-slate-300 shadow-sm"
+          className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg transition-colors border border-slate-300 shadow-sm"
         >
           🧹 条件をクリア
         </button>

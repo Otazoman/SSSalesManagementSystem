@@ -20,6 +20,9 @@ import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { usePagePermissions } from "../../../hooks/use-page-permission";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
+// 送信先メールアドレスの形式(_shared/ui/MailSendModal.tsx の判定と同じ。共通の定義は無いため複製している)
+const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+$/;
+
 const STATUS_OPTIONS = [
   { value: "", label: "🌐 すべて" },
   { value: "UNAPPROVED", label: "🟡 承認申請中" },
@@ -163,7 +166,8 @@ export function AcceptanceInspectionPanel() {
 
   const handleSingleSend = async () => {
     if (!mailModalTarget) return;
-    if (!recipientEmail || !recipientEmail.includes("@")) {
+    // MailSendModal.tsx と同じ判定(空白を含まず @ の前後に文字がある形)
+    if (!EMAIL_FORMAT.test(recipientEmail.trim())) {
       setError("有効な送信先メールアドレスを入力してください");
       return;
     }

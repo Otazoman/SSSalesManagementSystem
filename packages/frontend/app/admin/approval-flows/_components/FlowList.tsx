@@ -102,7 +102,7 @@ export function FlowList({
                   className={`font-bold ${
                     canUpdate && !isSubmitting
                       ? "text-indigo-600 hover:underline cursor-pointer"
-                      : "text-slate-600 no-underline cursor-not-allowed"
+                      : "text-slate-800 no-underline cursor-not-allowed"
                   }`}
                 >
                   変更
@@ -113,7 +113,7 @@ export function FlowList({
                   className={`font-bold ${
                     canUpdate && !isSubmitting
                       ? "text-amber-600 hover:underline cursor-pointer"
-                      : "text-slate-600 no-underline cursor-not-allowed"
+                      : "text-slate-800 no-underline cursor-not-allowed"
                   }`}
                 >
                   無効化
@@ -127,7 +127,7 @@ export function FlowList({
                   className={`font-bold ${
                     canUpdate && !isSubmitting
                       ? "text-emerald-600 hover:underline cursor-pointer"
-                      : "text-slate-600 no-underline cursor-not-allowed"
+                      : "text-slate-800 no-underline cursor-not-allowed"
                   }`}
                 >
                   復元
@@ -138,7 +138,7 @@ export function FlowList({
                   className={`font-bold ${
                     canDelete && !isSubmitting
                       ? "text-red-600 hover:underline cursor-pointer"
-                      : "text-slate-600 no-underline cursor-not-allowed"
+                      : "text-slate-800 no-underline cursor-not-allowed"
                   }`}
                 >
                   削除

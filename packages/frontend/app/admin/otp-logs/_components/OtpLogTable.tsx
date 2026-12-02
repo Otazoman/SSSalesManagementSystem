@@ -37,12 +37,12 @@ export function OtpLogTable({ logs, sortBy, sortDirection, sortKeys, onSortChang
               {log.partnerName || "不明な取引先"}
             </div>
             <div
-              className="text-[10px] text-slate-500 truncate"
+              className="text-[10px] text-slate-700 truncate"
               title={log.quoteTitle || undefined}
             >
               {log.quoteTitle || "(件名なし)"}
             </div>
-            <div className="text-[10px] text-slate-600 font-mono mt-0.5">
+            <div className="text-[10px] text-slate-700 font-mono mt-0.5">
               {log.documentId}
             </div>
           </td>
@@ -55,7 +55,7 @@ export function OtpLogTable({ logs, sortBy, sortDirection, sortKeys, onSortChang
                 <span className="px-2 py-0.5 rounded text-[10px] font-extrabold border bg-emerald-50 text-emerald-700 border-emerald-100">
                   ✅ ダウンロード確認済み
                 </span>
-                <div className="text-[10px] text-slate-500 font-mono mt-1">
+                <div className="text-[10px] text-slate-700 font-mono mt-1">
                   {new Date(log.verifiedAt).toLocaleString("ja-JP")}
                 </div>
               </div>

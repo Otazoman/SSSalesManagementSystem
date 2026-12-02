@@ -177,7 +177,7 @@ export default function PurchaseRequisitionsPage() {
               type="button"
               onClick={handleDownloadCsv}
               disabled={isSubmitting}
-              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
+              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
             >
               📥 CSVダウンロード
             </button>
@@ -189,7 +189,7 @@ export default function PurchaseRequisitionsPage() {
                   handleClearForm();
                   setViewMode("LIST");
                 }}
-                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm"
+                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm"
               >
                 ↩ 一覧画面へ戻る
               </button>
@@ -212,7 +212,7 @@ export default function PurchaseRequisitionsPage() {
 
           <div className="flex flex-col gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-slate-700 w-16 shrink-0">
+              <span className="text-[10px] font-bold text-slate-800 w-16 shrink-0">
                 状態
               </span>
               <div className="min-w-96 shrink-0">
@@ -231,7 +231,7 @@ export default function PurchaseRequisitionsPage() {
             </div>
 
             <div className="flex justify-between items-center gap-4">
-              <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
                 📊 該当件数:{" "}
                 <span className="text-sm font-black text-indigo-600">
                   {requisitions.length}
@@ -254,7 +254,7 @@ export default function PurchaseRequisitionsPage() {
                       ? "承認機能有効時はCSVインポートを利用できません"
                       : undefined
                   }
-                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 CSVインポート
                 </button>
@@ -276,7 +276,7 @@ export default function PurchaseRequisitionsPage() {
                   type="button"
                   onClick={() => setShowSalesOrderPicker(true)}
                   disabled={!canCreate}
-                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   🔗 受注から購買申請を作成
                 </button>
@@ -284,7 +284,7 @@ export default function PurchaseRequisitionsPage() {
                   type="button"
                   onClick={() => setShowPurchaseOrderPicker(true)}
                   disabled={!canCreate}
-                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   🔁 過去の発注から再発注を作成
                 </button>
@@ -292,7 +292,7 @@ export default function PurchaseRequisitionsPage() {
                   type="button"
                   onClick={() => setShowReorderSuggestionPicker(true)}
                   disabled={!canCreate}
-                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📉 発注点/安全在庫を下回った品目から購買申請を作成
                 </button>

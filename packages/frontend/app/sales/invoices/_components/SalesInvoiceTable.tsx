@@ -90,7 +90,7 @@ function SortableTh({
     >
       {label}
       {isSortable && (
-        <span className="ml-1 inline-block w-4 text-slate-600">
+        <span className="ml-1 inline-block w-4 text-slate-700">
           {isActive
             ? `${priority ?? ""}${activeSortKey!.direction === "asc" ? "▲" : "▼"}`
             : ""}
@@ -125,13 +125,13 @@ export function SalesInvoiceTable({
         <span className="text-xs font-bold text-slate-700">
           📋 売上データ一覧
         </span>
-        <span className="text-xs font-semibold text-slate-500 bg-slate-200/60 px-2 py-0.5 rounded-full">
+        <span className="text-xs font-semibold text-slate-700 bg-slate-200/60 px-2 py-0.5 rounded-full">
           該当 {invoices.length} 件
         </span>
       </div>
       {/* K-1(2026-09-14): Shift+クリックでの複合ソートの常時表示ヒント(DataTable.tsxと同じ) */}
       {onSortChange && (
-        <div className="px-3 py-1 text-[10px] text-slate-600 border-b border-slate-100 bg-slate-50 shrink-0">
+        <div className="px-3 py-1 text-[10px] text-slate-700 border-b border-slate-100 bg-slate-50 shrink-0">
           💡 列見出しクリックでソート /
           Shift+クリックで複数列を優先順位付きソート
         </div>
@@ -144,7 +144,7 @@ export function SalesInvoiceTable({
         className="overflow-y-auto max-h-[calc(100vh-280px)] relative"
       >
         <table className="w-full text-left text-xs border-collapse">
-          <thead className="bg-slate-100 text-slate-600 font-bold select-none sticky top-0 z-10">
+          <thead className="bg-slate-100 text-slate-700 font-bold select-none sticky top-0 z-10">
             <tr>
               {onSelectToggle && (
                 <th className="px-3 py-3 w-12 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
@@ -274,18 +274,18 @@ export function SalesInvoiceTable({
                         </div>
                       )}
                     </td>
-                    <td className="px-3 py-3 font-semibold font-mono text-slate-600 min-w-[8rem]">
+                    <td className="px-3 py-3 font-semibold font-mono text-slate-700 min-w-[8rem]">
                       {partners.find((p) => p.id === inv.partnerId)?.name ||
                         inv.partnerId}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
                       {handlerUser ? handlerUser.name : "未設定"}
                     </td>
-                    <td className="px-3 py-3 font-mono font-medium text-slate-600 whitespace-nowrap">
+                    <td className="px-3 py-3 font-mono font-medium text-slate-700 whitespace-nowrap">
                       {inv.invoiceDate ? inv.invoiceDate.split("T")[0] : ""}
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
-                      <span className="text-[10px] font-bold text-slate-500">
+                      <span className="text-[10px] font-bold text-slate-700">
                         {inv.billingStatus === "BILLED" ? "請求済" : "未請求"}
                       </span>
                     </td>
@@ -357,7 +357,7 @@ export function SalesInvoiceTable({
               <tr>
                 <td
                   colSpan={onSelectToggle ? 11 : 10}
-                  className="text-center py-8 text-slate-600 italic bg-slate-50"
+                  className="text-center py-8 text-slate-700 italic bg-slate-50"
                 >
                   レコードが見つかりません。
                 </td>

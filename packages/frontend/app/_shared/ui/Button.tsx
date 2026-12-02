@@ -15,7 +15,7 @@ const VARIANT = {
   secondary:
     "bg-white text-slate-800 border border-slate-300 hover:bg-slate-50",
   /** 枠なしの文字ボタン(「やり直す」などの補助リンク) */
-  text: "bg-transparent text-slate-700 hover:text-slate-900 hover:underline",
+  text: "bg-transparent text-slate-800 hover:text-slate-900 hover:underline",
 } as const;
 
 /** md: 通常(スマホは指で押せる44px以上)/ sm: 表の行内など密な場所 */

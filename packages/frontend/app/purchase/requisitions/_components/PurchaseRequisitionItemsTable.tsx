@@ -44,7 +44,7 @@ interface PurchaseRequisitionItemsTableProps {
 // 集計フッター。K-2-b: 明細単位の勘定科目(任意、未設定なら品目マスタのaccountCodeを使う)を
 // 備考行に併設(ヘッダーへは追加しない、J-2-eの方針を維持)
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function PurchaseRequisitionItemsTable({
   items,
@@ -74,7 +74,7 @@ export function PurchaseRequisitionItemsTable({
   return (
     <div className="space-y-2 pt-2">
       <div className="flex justify-between items-center">
-        <label className="text-xs font-bold text-slate-700">
+        <label className="text-xs font-bold text-slate-800">
           📋 購買申請明細
         </label>
         <Button size="sm" onClick={onAddItemRow} disabled={isLocked}>
@@ -83,7 +83,7 @@ export function PurchaseRequisitionItemsTable({
       </div>
 
       {items.length === 0 && (
-        <p className="text-[11px] text-slate-600">
+        <p className="text-[11px] text-slate-700">
           明細行がありません。「行を追加」から入力してください。
         </p>
       )}
@@ -91,7 +91,7 @@ export function PurchaseRequisitionItemsTable({
       {items.length > 0 && (
         <div className="border border-slate-200 rounded-lg overflow-hidden overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 border-b font-bold text-slate-500">
+            <thead className="bg-slate-50 border-b font-bold text-slate-800">
               <tr>
                 <th className="p-2 w-10 text-center">No</th>
                 <th className="p-2 w-10 text-center">並替</th>
@@ -113,7 +113,7 @@ export function PurchaseRequisitionItemsTable({
                 return (
                   <React.Fragment key={idx}>
                     <tr className="hover:bg-slate-50/50 align-top">
-                      <td className="p-2 font-mono text-center text-slate-600">
+                      <td className="p-2 font-mono text-center text-slate-700">
                         {idx + 1}
                       </td>
                       <td className="p-2">
@@ -122,7 +122,7 @@ export function PurchaseRequisitionItemsTable({
                             type="button"
                             disabled={isLocked || idx === 0}
                             onClick={() => onMoveItemUp(idx)}
-                            className="text-slate-500 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                            className="text-slate-800 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                             title="上へ移動"
                           >
                             ▲
@@ -131,7 +131,7 @@ export function PurchaseRequisitionItemsTable({
                             type="button"
                             disabled={isLocked || idx === items.length - 1}
                             onClick={() => onMoveItemDown(idx)}
-                            className="text-slate-500 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                            className="text-slate-800 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                             title="下へ移動"
                           >
                             ▼
@@ -140,7 +140,7 @@ export function PurchaseRequisitionItemsTable({
                       </td>
                       <td className="p-2">
                         <select
-                          className="w-full border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-800 font-bold focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                          className="w-full border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-900 font-bold focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                           value={inputType}
                           disabled={isLocked}
                           onChange={(e) =>
@@ -333,7 +333,7 @@ export function PurchaseRequisitionItemsTable({
 
       <div className="flex justify-end pt-2">
         <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 w-full sm:w-72 space-y-1.5 text-xs">
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>小計 (値引き前・税抜):</span>
             <span className="font-mono">
               ¥{calcGrossSubTotal().toLocaleString()}
@@ -347,14 +347,14 @@ export function PurchaseRequisitionItemsTable({
               </span>
             </div>
           )}
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>税抜金額小計:</span>
             <span className="font-mono">
               ¥{calcSubTotal().toLocaleString()}
             </span>
           </div>
           {taxBreakdown.rate10.excl !== 0 && (
-            <div className="flex justify-between text-slate-500">
+            <div className="flex justify-between text-slate-700">
               <span>消費税 (10%対象):</span>
               <span className="font-mono">
                 ¥{taxBreakdown.rate10.tax.toLocaleString()}
@@ -362,7 +362,7 @@ export function PurchaseRequisitionItemsTable({
             </div>
           )}
           {taxBreakdown.rate8.excl !== 0 && (
-            <div className="flex justify-between text-slate-500">
+            <div className="flex justify-between text-slate-700">
               <span>消費税 (8%対象):</span>
               <span className="font-mono">
                 ¥{taxBreakdown.rate8.tax.toLocaleString()}
@@ -370,14 +370,14 @@ export function PurchaseRequisitionItemsTable({
             </div>
           )}
           {taxBreakdown.rate0.excl !== 0 && (
-            <div className="flex justify-between text-slate-500">
+            <div className="flex justify-between text-slate-700">
               <span>非課税分:</span>
               <span className="font-mono">
                 ¥{taxBreakdown.rate0.excl.toLocaleString()}
               </span>
             </div>
           )}
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>消費税合計:</span>
             <span className="font-mono">¥{calcTax().toLocaleString()}</span>
           </div>

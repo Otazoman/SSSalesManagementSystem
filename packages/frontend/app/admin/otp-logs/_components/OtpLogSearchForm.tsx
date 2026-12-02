@@ -59,7 +59,7 @@ export function OtpLogSearchForm({
   onClear,
 }: OtpLogSearchFormProps) {
   // CLAUDE.md §20: 入力欄は bg-white を明示する(共通クラスの bg-slate-50 を置き換える)
-  const inputClass = formFieldInputClass.replace("bg-slate-50", "bg-white");
+  const inputClass = formFieldInputClass;
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">

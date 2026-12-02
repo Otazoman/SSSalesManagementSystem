@@ -190,6 +190,26 @@ describe("AcceptanceInspectionPanel", () => {
     expect((screen.getByRole("button", { name: "✉️ 送信" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("送信先が「a@」「a @b」のように形式が不正なら、送信できず、確認も送信も行わない", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith("/api/partner-contacts")) return json([]);
+      return json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AcceptanceInspectionPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "✉️ 送信" }));
+    await screen.findByText("✉️ 検収書の個別メール送信");
+    const input = screen.getByPlaceholderText("example@supplier.com");
+
+    for (const bad of ["a@", "a @b"]) {
+      fireEvent.change(input, { target: { value: bad } });
+      expect(screen.getByText("有効な送信先メールアドレスを入力してください")).toBeTruthy();
+      expect((screen.getByRole("button", { name: "送信" }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("send-email"))).toBe(false);
+  });
+
   it("送信ボタンで検収書の個別メール送信モーダルを開く", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).startsWith("/api/partner-contacts")) return json([]);

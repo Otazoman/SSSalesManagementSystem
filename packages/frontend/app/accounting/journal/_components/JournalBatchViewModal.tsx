@@ -12,6 +12,13 @@ const TYPE_LABEL: Record<string, string> = {
   CORRECTION: "訂正仕訳",
 };
 
+// 計上日の表示用(YYYY-MM-DD)。日付として読めない値は例外で画面を止めず、そのまま出す(空なら「-」)
+function formatEntryDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value || "-";
+  return date.toISOString().split("T")[0];
+}
+
 interface JournalBatchViewModalProps {
   batchId: string;
   onClose: () => void;
@@ -58,7 +65,7 @@ export function JournalBatchViewModal({
       {error ? (
         <p className="text-xs text-red-700 font-bold py-6 text-center">{error}</p>
       ) : !detail ? (
-        <p className="text-xs text-slate-600 py-6 text-center">読み込み中...</p>
+        <p className="text-xs text-slate-700 py-6 text-center">読み込み中...</p>
       ) : (
         <div className="space-y-3">
           {detail.chain.length > 1 && (
@@ -79,11 +86,11 @@ export function JournalBatchViewModal({
                     </span>
                   )}
                   <span className="text-slate-800">
-                    計上日 {new Date(b.entryDate).toISOString().split("T")[0]}
+                    計上日 {formatEntryDate(b.entryDate)}
                   </span>
                   <span className="text-slate-700">{b.description}</span>
                 </span>
-                <span className="font-mono text-slate-600">{b.id}</span>
+                <span className="font-mono text-slate-700">{b.id}</span>
               </div>
               <JournalPairTable pairs={b.pairs ?? []} accountNames={accountNames} />
               {b.memo && (

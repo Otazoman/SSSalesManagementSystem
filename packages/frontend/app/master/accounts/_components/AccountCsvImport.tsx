@@ -38,7 +38,7 @@ export function AccountCsvImport({
             </span>
           )}
         </div>
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-slate-700 leading-relaxed">
           右記ヘッダーに準拠したCSVファイルを選択してください：
           <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[8px] overflow-x-auto whitespace-nowrap">
             code,name,externalMappingCode,status,memo

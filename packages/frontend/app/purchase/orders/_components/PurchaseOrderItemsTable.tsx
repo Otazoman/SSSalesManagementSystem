@@ -127,7 +127,7 @@ export function PurchaseOrderItemsTable({
                             type="button"
                             disabled={isLocked || idx === 0}
                             onClick={() => onMoveItemUp(idx)}
-                            className="text-slate-700 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                            className="text-slate-800 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                             title="上へ移動"
                           >
                             ▲
@@ -136,7 +136,7 @@ export function PurchaseOrderItemsTable({
                             type="button"
                             disabled={isLocked || idx === items.length - 1}
                             onClick={() => onMoveItemDown(idx)}
-                            className="text-slate-700 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                            className="text-slate-800 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                             title="下へ移動"
                           >
                             ▼
@@ -145,7 +145,7 @@ export function PurchaseOrderItemsTable({
                       </td>
                       <td className="p-2">
                         <select
-                          className="w-full border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-800 font-bold focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                          className="w-full border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-900 font-bold focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                           value={inputType}
                           disabled={isLocked}
                           onChange={(e) =>

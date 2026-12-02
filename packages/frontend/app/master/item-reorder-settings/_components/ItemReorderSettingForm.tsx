@@ -72,7 +72,7 @@ export function ItemReorderSettingForm({
         </h3>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[10px] font-bold text-slate-600 mb-1">品目 *</label>
+            <label className="block text-[10px] font-bold text-slate-800 mb-1">品目 *</label>
             <select
               required
               disabled={!!initialData}
@@ -89,7 +89,7 @@ export function ItemReorderSettingForm({
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-600 mb-1">倉庫 *</label>
+            <label className="block text-[10px] font-bold text-slate-800 mb-1">倉庫 *</label>
             <select
               required
               disabled={!!initialData}
@@ -108,7 +108,7 @@ export function ItemReorderSettingForm({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[10px] font-bold text-slate-600 mb-1">発注点 *</label>
+            <label className="block text-[10px] font-bold text-slate-800 mb-1">発注点 *</label>
             <input
               type="number" step="any"
               min={0}
@@ -119,7 +119,7 @@ export function ItemReorderSettingForm({
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-600 mb-1">安全在庫 *</label>
+            <label className="block text-[10px] font-bold text-slate-800 mb-1">安全在庫 *</label>
             <input
               type="number" step="any"
               min={0}
@@ -131,7 +131,7 @@ export function ItemReorderSettingForm({
           </div>
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-slate-600 mb-1">メモ</label>
+          <label className="block text-[10px] font-bold text-slate-800 mb-1">メモ</label>
           <input
             type="text"
             className={inputClass}
@@ -168,7 +168,7 @@ export function ItemReorderSettingForm({
           <button
             type="button"
             onClick={onClear}
-            className="w-1/3 bg-slate-200 text-slate-700 py-2 rounded text-xs font-bold hover:bg-slate-300 transition-colors cursor-pointer"
+            className="w-1/3 border border-slate-300 bg-white text-slate-800 py-2 rounded text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer"
           >
             取消
           </button>

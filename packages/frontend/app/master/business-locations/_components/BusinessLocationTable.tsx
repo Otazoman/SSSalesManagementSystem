@@ -76,7 +76,7 @@ export function BusinessLocationTable({
               <div className="text-slate-700 font-medium">
                 TEL: {loc.phoneNumber || "-"} / FAX: {loc.faxNumber || "-"}
               </div>
-              <div className="text-slate-600 text-[11px] mt-0.5">
+              <div className="text-slate-700 text-[11px] mt-0.5">
                 <span>
                   〒{loc.postalCode || "---"} {loc.address || ""}
                 </span>

@@ -184,7 +184,7 @@ export function TemporaryHoldingDetailModal({
                       type="button"
                       onClick={() => setMode(m)}
                       className={`px-3 py-1 rounded-lg border font-bold ${
-                        mode === m ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-700"
+                        mode === m ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-800"
                       }`}
                     >
                       {m === "release" ? "払い出す" : "数量を調整する"}

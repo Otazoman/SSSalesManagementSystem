@@ -192,14 +192,14 @@ export function QuotePickerModal({
             placeholder="件名で絞り込み検索..."
             value={quoteSearch}
             onChange={(e) => setQuoteSearch(e.target.value)}
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none"
           />
           {loadingQuotes ? (
-            <p className="text-xs text-slate-600 text-center py-6">
+            <p className="text-xs text-slate-700 text-center py-6">
               読み込み中...
             </p>
           ) : quotes.length === 0 ? (
-            <p className="text-xs text-slate-600 text-center py-6">
+            <p className="text-xs text-slate-700 text-center py-6">
               承認済みの見積が見つかりません。
             </p>
           ) : (
@@ -232,13 +232,13 @@ export function QuotePickerModal({
       {step === "PICK_ITEMS" && (
         <div className="flex-1 overflow-y-auto space-y-3">
           <div className="flex justify-between items-center">
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-700">
               選択した明細(数量は変更可能。既に受注した数量を除いた残数量を初期値にしています)を受注フォームへコピーします。まだ保存はされません。内容を確認・調整してから画面下部の保存操作で確定してください。
             </p>
             <button
               type="button"
               onClick={() => setStep("PICK_QUOTE")}
-              className="text-[11px] font-bold text-slate-500 hover:text-slate-700 shrink-0 ml-2"
+              className="text-[11px] font-bold text-slate-800 hover:text-slate-800 shrink-0 ml-2"
             >
               ← 見積を選び直す
             </button>
@@ -296,7 +296,7 @@ export function QuotePickerModal({
                         className="w-full border border-slate-300 p-1 text-base sm:text-xs rounded bg-white text-slate-900 disabled:bg-slate-100"
                       />
                     </td>
-                    <td className="p-2 text-right font-mono text-slate-600">
+                    <td className="p-2 text-right font-mono text-slate-700">
                       ¥{item.unitPrice.toLocaleString()}
                     </td>
                   </tr>
@@ -312,7 +312,7 @@ export function QuotePickerModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 border border-slate-300 text-slate-600 font-bold text-xs rounded hover:bg-slate-50"
+            className="px-3 py-1.5 border border-slate-300 text-slate-800 font-bold text-xs rounded hover:bg-slate-50 bg-white"
           >
             キャンセル
           </button>

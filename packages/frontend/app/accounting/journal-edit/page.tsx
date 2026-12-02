@@ -132,14 +132,14 @@ export default function JournalEditPage() {
       />
 
       <div className="flex justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200">
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
           該当件数: <span className="font-black text-indigo-600">{total}</span>{" "}
           件
         </span>
       </div>
 
       {loading ? (
-        <p className="text-xs text-slate-600">読み込み中...</p>
+        <p className="text-xs text-slate-700">読み込み中...</p>
       ) : (
         <DataTable
           columns={[
@@ -182,7 +182,7 @@ export default function JournalEditPage() {
                         </td>
                         <td rowSpan={span} className="px-4 py-2 align-top text-xs text-slate-700">
                           {SOURCE_TYPE_LABEL[b.sourceType] || b.sourceType}
-                          <span className="ml-1 font-mono text-slate-600">{b.sourceRefId}</span>
+                          <span className="ml-1 font-mono text-slate-700">{b.sourceRefId}</span>
                           <span className="block font-semibold text-slate-800">
                             {EVENT_TYPE_LABEL[b.eventType] || b.eventType}
                           </span>

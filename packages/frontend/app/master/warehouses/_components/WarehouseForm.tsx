@@ -18,7 +18,7 @@ interface WarehouseFormProps {
 }
 
 // CLAUDE.md §20: 入力欄は bg-white を明示する(共通クラスの bg-slate-50 を置き換える)
-const inputClass = formFieldInputClass.replace("bg-slate-50", "bg-white");
+const inputClass = formFieldInputClass;
 const selectClass = inputClass;
 
 export function WarehouseForm({
@@ -258,7 +258,7 @@ export function WarehouseForm({
             <option value="suspended">無効</option>
           </select>
           {isWarehouseWfEnabled && (
-            <p className="text-[10px] text-slate-600 mt-1">
+            <p className="text-[10px] text-slate-700 mt-1">
               承認機能が有効なため、ステータスは一覧の「無効化」操作から申請してください。
             </p>
           )}
@@ -331,7 +331,7 @@ export function WarehouseForm({
             type="file"
             disabled={!canSubmitForm || form.uploading}
             onChange={form.handleFileUpload}
-            className="text-xs block w-full text-slate-500 file:mr-4 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+            className="text-xs block w-full text-slate-700 file:mr-4 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
           />
         </div>
 
@@ -358,7 +358,7 @@ export function WarehouseForm({
             type="button"
             onClick={form.handleAddExternalLink}
             disabled={!canSubmitForm || !form.extUrlInput || !form.extNameInput}
-            className="w-full text-[10px] bg-slate-200 text-slate-700 py-1 font-bold rounded hover:bg-slate-300 cursor-pointer"
+            className="w-full text-[10px] border border-slate-300 bg-white text-slate-800 py-1 font-bold rounded hover:bg-slate-50 cursor-pointer"
           >
             URLリンクを追加
           </button>

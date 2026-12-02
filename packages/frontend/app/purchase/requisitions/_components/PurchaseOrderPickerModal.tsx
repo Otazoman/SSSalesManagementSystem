@@ -54,7 +54,7 @@ export function PurchaseOrderPickerModal({
     )
       .then((data) => {
         if (cancelled) return;
-        setOrders(Array.isArray(data) ? data : data.data);
+        setOrders(Array.isArray(data) ? data : (data?.data ?? []));
       })
       .catch((err) => {
         console.error("発注一覧の取得に失敗しました", err);
@@ -194,7 +194,7 @@ export function PurchaseOrderPickerModal({
                     </span>
                   </div>
                   <span className="font-mono font-bold text-slate-900">
-                    ¥{order.totalAmount.toLocaleString()}
+                    ¥{(order.totalAmount ?? 0).toLocaleString()}
                   </span>
                 </button>
               ))}
@@ -212,7 +212,7 @@ export function PurchaseOrderPickerModal({
             <button
               type="button"
               onClick={() => setStep("PICK_ORDER")}
-              className="text-[11px] font-bold text-slate-800 hover:text-slate-700 shrink-0 ml-2"
+              className="text-[11px] font-bold text-slate-800 hover:text-slate-800 shrink-0 ml-2"
             >
               ← 発注を選び直す
             </button>
@@ -259,7 +259,7 @@ export function PurchaseOrderPickerModal({
                       />
                     </td>
                     <td className="p-2 text-right font-mono text-slate-600">
-                      ¥{item.unitPrice.toLocaleString()}
+                      ¥{(item.unitPrice ?? 0).toLocaleString()}
                     </td>
                   </tr>
                 ))}

@@ -72,14 +72,14 @@ export function SalesOrderPickerModal({
           placeholder="件名で絞り込み検索..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none"
+          className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none"
         />
         {loading ? (
-          <p className="text-xs text-slate-600 text-center py-6">
+          <p className="text-xs text-slate-700 text-center py-6">
             読み込み中...
           </p>
         ) : orders.length === 0 ? (
-          <p className="text-xs text-slate-600 text-center py-6">
+          <p className="text-xs text-slate-700 text-center py-6">
             承認済みの受注が見つかりません。
           </p>
         ) : (
@@ -89,7 +89,7 @@ export function SalesOrderPickerModal({
                 type="button"
                 key={order.id}
                 onClick={() => onSelect(order.id)}
-                className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs cursor-pointer"
+                className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs text-slate-800 cursor-pointer"
               >
                 <div>
                   <span className="font-mono font-bold text-indigo-600">
@@ -98,7 +98,7 @@ export function SalesOrderPickerModal({
                   <span className="ml-2 font-semibold text-slate-700">
                     {order.title || "(件名なし)"}
                   </span>
-                  <span className="ml-2 text-slate-500">{order.partnerId}</span>
+                  <span className="ml-2 text-slate-700">{order.partnerId}</span>
                 </div>
                 <span className="font-mono font-bold text-slate-900">
                   ¥{order.totalAmount.toLocaleString()}

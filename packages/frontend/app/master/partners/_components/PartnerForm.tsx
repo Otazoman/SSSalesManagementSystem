@@ -451,7 +451,7 @@ export default function PartnerForm({
                 />
                 <label
                   htmlFor="cust-file-upload"
-                  className="bg-slate-200 text-slate-700 font-bold px-2 py-1 rounded text-[10px] cursor-pointer hover:bg-slate-300"
+                  className="border border-slate-300 bg-white text-slate-800 font-bold px-2 py-1 rounded text-[10px] cursor-pointer hover:bg-slate-50"
                 >
                   📁 ファイル添付 (PDF/画像等)
                 </label>
@@ -517,7 +517,7 @@ export default function PartnerForm({
               </li>
             ))}
             {(!formData.attachments || formData.attachments.length === 0) && (
-              <li className="text-[10px] text-slate-600 italic text-center py-2">
+              <li className="text-[10px] text-slate-700 italic text-center py-2">
                 添付ファイルや参照リンクはありません
               </li>
             )}
@@ -648,7 +648,7 @@ export default function PartnerForm({
                     />
                   </div>
                   <div className="flex justify-between items-center">
-                    <label className="flex items-center gap-1 text-[10px] text-slate-500">
+                    <label className="flex items-center gap-1 text-[10px] text-slate-800">
                       <input
                         type="checkbox"
                         checked={acc.isDefault}
@@ -677,7 +677,7 @@ export default function PartnerForm({
               ),
             )}
             {(!formData.bankAccounts || formData.bankAccounts.length === 0) && (
-              <p className="text-[10px] text-slate-600 italic text-center py-2">
+              <p className="text-[10px] text-slate-700 italic text-center py-2">
                 登録済みの口座はありません
               </p>
             )}

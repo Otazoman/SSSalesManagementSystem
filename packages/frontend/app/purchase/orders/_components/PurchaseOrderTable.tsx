@@ -148,7 +148,7 @@ export function PurchaseOrderTable({
               className={`font-bold ${
                 canUpdate && !isSubmitting
                   ? "text-indigo-600 hover:underline cursor-pointer"
-                  : "text-slate-600 no-underline cursor-not-allowed"
+                  : "text-slate-800 no-underline cursor-not-allowed"
               }`}
             >
               変更
@@ -165,8 +165,8 @@ export function PurchaseOrderTable({
                 }
                 className={`font-bold ${
                   canCopy && !isSubmitting
-                    ? "text-slate-700 hover:text-slate-900 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed opacity-50"
+                    ? "text-slate-800 hover:text-slate-900 hover:underline cursor-pointer"
+                    : "text-slate-800 no-underline cursor-not-allowed opacity-50"
                 }`}
               >
                 複写
@@ -180,7 +180,7 @@ export function PurchaseOrderTable({
                 className={`font-bold ${
                   canDelete && !isSubmitting
                     ? "text-red-600 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed"
+                    : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 削除

@@ -327,7 +327,7 @@ export function SalesOrderPickerModal({
             <button
               type="button"
               onClick={() => setStep("PICK_ORDER")}
-              className="text-[11px] font-bold text-slate-700 hover:text-slate-900 shrink-0 ml-2"
+              className="text-[11px] font-bold text-slate-800 hover:text-slate-900 shrink-0 ml-2"
             >
               {isAggregateMode ? "← 選び直す" : "← 受注を選び直す"}
             </button>

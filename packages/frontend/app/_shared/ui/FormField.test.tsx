@@ -58,6 +58,6 @@ describe("FormField", () => {
         <input />
       </FormField>,
     );
-    expect(screen.getByText("コード").className).toContain("text-slate-700");
+    expect(screen.getByText("コード").className).toContain("text-slate-800");
   });
 });

@@ -29,7 +29,7 @@ export function Header({
         <h1 className="text-2xl font-black text-slate-900">
           🛡️ 画面・権限マスタ
         </h1>
-        <p className="text-xs text-slate-500 mt-1">
+        <p className="text-xs text-slate-700 mt-1">
           システム共通画面マスタにあるすべての業務画面と、基本5権限(メニュー表示・CRUD)枠は最初から一括展開して表示されます。
         </p>
 

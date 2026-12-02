@@ -57,16 +57,16 @@ export function ProjectTable({
         >
           <td className="px-4 py-3 font-mono font-bold text-slate-900">{p.id}</td>
           <td className="px-4 py-3 font-semibold text-slate-900">{p.name}</td>
-          <td className="px-4 py-3 text-slate-600 font-mono whitespace-nowrap">
+          <td className="px-4 py-3 text-slate-700 font-mono whitespace-nowrap">
             {p.startDate ? p.startDate.split("T")[0] : "—"}
           </td>
-          <td className="px-4 py-3 text-slate-600 font-mono whitespace-nowrap">
+          <td className="px-4 py-3 text-slate-700 font-mono whitespace-nowrap">
             {p.endDate ? p.endDate.split("T")[0] : "—"}
           </td>
           <td className="px-4 py-3 text-center whitespace-nowrap">
             <StatusBadge {...getMasterLifecycleStatus(p.status)} />
           </td>
-          <td className="px-4 py-3 text-slate-500 truncate max-w-[150px]">{p.memo || "—"}</td>
+          <td className="px-4 py-3 text-slate-700 truncate max-w-[150px]">{p.memo || "—"}</td>
           <td
             className="px-4 py-3 text-center space-x-4 whitespace-nowrap"
             onClick={(e) => e.stopPropagation()}
@@ -77,7 +77,7 @@ export function ProjectTable({
               className={`font-bold ${
                 canUpdate && !isSubmitting
                   ? "text-indigo-600 hover:underline cursor-pointer"
-                  : "text-slate-600 no-underline cursor-not-allowed"
+                  : "text-slate-800 no-underline cursor-not-allowed"
               }`}
             >
               変更
@@ -90,7 +90,7 @@ export function ProjectTable({
                 className={`font-bold ${
                   canDelete && !isSubmitting
                     ? "text-amber-600 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed"
+                    : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 無効化
@@ -102,7 +102,7 @@ export function ProjectTable({
                 className={`font-bold ${
                   canDelete && !isSubmitting
                     ? "text-red-600 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed"
+                    : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 削除

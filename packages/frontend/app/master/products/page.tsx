@@ -338,7 +338,7 @@ export default function AdminProductsPage() {
           />
         </div>
         <div className="flex items-center space-x-4">
-          <span className="text-xs font-bold text-slate-600 bg-white border px-2.5 py-1.5 rounded shadow-sm">
+          <span className="text-xs font-bold text-slate-700 bg-white border px-2.5 py-1.5 rounded shadow-sm">
             該当件数:{" "}
             <span className="text-indigo-600 font-mono text-sm">{total}</span>{" "}
             件
@@ -393,7 +393,7 @@ export default function AdminProductsPage() {
               onImportComplete={() => void syncItems()}
             />
           ) : (
-            <div className="bg-white p-6 rounded-lg border border-slate-200 flex flex-col justify-center items-center text-center text-slate-500">
+            <div className="bg-white p-6 rounded-lg border border-slate-200 flex flex-col justify-center items-center text-center text-slate-700">
               <span className="text-xl mb-1">📝</span>
               <p className="text-[11px] font-medium">
                 個別レコードの「変更」修正モード中は、CSV一括インポートを実行できません。

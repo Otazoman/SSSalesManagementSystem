@@ -71,7 +71,7 @@ export function LoginForm() {
           <button
             type="button"
             onClick={() => backToPassword()}
-            className="text-xs sm:text-[11px] text-slate-700 font-bold hover:underline cursor-pointer py-2 sm:py-1"
+            className="text-xs sm:text-[11px] text-slate-800 font-bold hover:underline cursor-pointer py-2 sm:py-1"
           >
             ← 最初からやり直す
           </button>
@@ -92,7 +92,7 @@ export function LoginForm() {
     `flex-1 py-2.5 sm:py-1.5 rounded-lg transition-colors cursor-pointer ${
       loginMode === mode
         ? "bg-white text-indigo-700 shadow-sm"
-        : "text-slate-600 hover:text-slate-800"
+        : "text-slate-800 hover:text-slate-900"
     }`;
 
   return (

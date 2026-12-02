@@ -48,7 +48,7 @@ export function SearchPanel({
   return (
     <SearchPanelShell onClearSearch={onClearSearch}>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             従業員番号
           </label>
           <input
@@ -62,9 +62,9 @@ export function SearchPanel({
 
         <div className="flex flex-col space-y-1">
           <div className="flex justify-between items-center">
-            <label className="text-[10px] font-bold text-slate-500">氏名</label>
+            <label className="text-[10px] font-bold text-slate-800">氏名</label>
             <div className="flex space-x-2 text-[9px] font-bold">
-              <label className="cursor-pointer text-slate-600 flex items-center space-x-0.5">
+              <label className="cursor-pointer text-slate-800 flex items-center space-x-0.5">
                 <input
                   type="radio"
                   checked={searchNameMode === "partial"}
@@ -73,7 +73,7 @@ export function SearchPanel({
                 />
                 <span>部分</span>
               </label>
-              <label className="cursor-pointer text-slate-600 flex items-center space-x-0.5">
+              <label className="cursor-pointer text-slate-800 flex items-center space-x-0.5">
                 <input
                   type="radio"
                   checked={searchNameMode === "exact"}
@@ -95,11 +95,11 @@ export function SearchPanel({
 
         <div className="flex flex-col space-y-1">
           <div className="flex justify-between items-center">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               メールアドレス
             </label>
             <div className="flex space-x-2 text-[9px] font-bold">
-              <label className="cursor-pointer text-slate-600 flex items-center space-x-0.5">
+              <label className="cursor-pointer text-slate-800 flex items-center space-x-0.5">
                 <input
                   type="radio"
                   checked={searchEmailMode === "partial"}
@@ -108,7 +108,7 @@ export function SearchPanel({
                 />
                 <span>部分</span>
               </label>
-              <label className="cursor-pointer text-slate-600 flex items-center space-x-0.5">
+              <label className="cursor-pointer text-slate-800 flex items-center space-x-0.5">
                 <input
                   type="radio"
                   checked={searchEmailMode === "exact"}
@@ -129,7 +129,7 @@ export function SearchPanel({
         </div>
 
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             所属組織
           </label>
           <select
@@ -147,7 +147,7 @@ export function SearchPanel({
         </div>
 
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             保持権限(ロール)
           </label>
           <select

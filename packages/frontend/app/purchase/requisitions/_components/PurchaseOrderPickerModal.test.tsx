@@ -56,6 +56,19 @@ describe("PurchaseOrderPickerModal: 発注を選ぶ", () => {
     expect(await screen.findByText("承認済みの発注が見つかりません。")).toBeInTheDocument();
   });
 
+  it("一覧の応答が配列でも data でもない形のときは、画面を落とさず「見つかりません」を出す", async () => {
+    routeFetch({});
+    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    expect(await screen.findByText("承認済みの発注が見つかりません。")).toBeInTheDocument();
+  });
+
+  it("合計金額が無い発注は ¥0 と出す", async () => {
+    routeFetch([{ ...order, totalAmount: undefined }]);
+    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    expect(await screen.findByText("夏の備品")).toBeInTheDocument();
+    expect(screen.getByText("¥0")).toBeInTheDocument();
+  });
+
   it("件名で絞り込むと、件名を title に入れて取り直す(入力の後で待ってから)", async () => {
     const calls = routeFetch();
     render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
@@ -120,6 +133,22 @@ describe("PurchaseOrderPickerModal: 明細を選ぶとフォームへ渡す", ()
     fireEvent.click(screen.getByRole("button", { name: "購買申請フォームへ内容をコピー" }));
     expect(await screen.findByText("⚠️ 明細を1件以上選択してください")).toBeInTheDocument();
     expect(props.onPrefill).not.toHaveBeenCalled();
+  });
+
+  it("発注明細の単価が無い行は ¥0 と出す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).startsWith("/api/purchase-orders?")) return json([order]);
+        if (String(url) === "/api/purchase-orders/PO-1")
+          return json({ items: [{ ...detail.items[0], unitPrice: undefined }] });
+        return json({}, 404);
+      }),
+    );
+    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    fireEvent.click(await screen.findByText("夏の備品"));
+    expect(await screen.findByText("部品A")).toBeInTheDocument();
+    expect(screen.getByText("¥0")).toBeInTheDocument();
   });
 
   it("発注を選び直すと、発注の一覧へ戻る", async () => {

@@ -76,7 +76,7 @@ export function TemplateEditor({
         {/* 帳票Excelテンプレート */}
         <div className="space-y-1.5 bg-slate-50/60 border border-slate-100 rounded-xl p-3">
           <div className="flex justify-between items-center">
-            <label className="block text-[11px] font-bold text-slate-600">
+            <label className="block text-[11px] font-bold text-slate-800">
               帳票Excelテンプレート (.xlsx)
             </label>
             <div className="flex items-center gap-1.5">
@@ -107,7 +107,7 @@ export function TemplateEditor({
               <span className="text-slate-700">
                 {currentTemplate.reportTemplatePath ? "📎" : "📁"}
               </span>
-              <span className="font-mono text-slate-600 truncate">
+              <span className="font-mono text-slate-700 truncate">
                 {currentTemplate.reportTemplatePath ||
                   "(このマスタにはまだテンプレートが保存されていません。未登録の場合は既定のPDFレイアウトで生成されます)"}
               </span>
@@ -171,7 +171,7 @@ export function TemplateEditor({
 
         {/* FROMアドレス */}
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             送信元メールアドレス (FROM)
           </label>
           <input
@@ -187,7 +187,7 @@ export function TemplateEditor({
         {/* CC & BCC */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-800">
               常時Ccメールアドレス
             </label>
             <input
@@ -200,7 +200,7 @@ export function TemplateEditor({
             />
           </div>
           <div className="space-y-1">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-800">
               常時Bccメールアドレス
             </label>
             <input
@@ -216,7 +216,7 @@ export function TemplateEditor({
 
         {/* 帳票PDFのファイル名プレフィックス */}
         <div className="space-y-1">
-          <label className="block text-xs font-semibold text-slate-700">
+          <label className="block text-xs font-semibold text-slate-800">
             帳票PDFのファイル名プレフィックス(ダウンロード・メール添付時のファイル名)
           </label>
           <input
@@ -238,7 +238,7 @@ export function TemplateEditor({
 
         {/* 件名 */}
         <div className="space-y-1 pt-2">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             メール送信件名テンプレート *
           </label>
           <input
@@ -254,7 +254,7 @@ export function TemplateEditor({
 
         {/* 本文 */}
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             メール本文テンプレート *
           </label>
           <textarea
@@ -265,7 +265,7 @@ export function TemplateEditor({
             value={currentTemplate.bodyTemplate || ""}
             onChange={(e) => onFieldChange("bodyTemplate", e.target.value)}
           />
-          <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-[10px] text-slate-500 space-y-1">
+          <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-[10px] text-slate-700 space-y-1">
             <div className="font-bold text-slate-700 flex items-center gap-1">
               <span>💡</span> 差し込み動的プレースホルダー(業務ロジック連端用)
             </div>
@@ -301,7 +301,7 @@ export function TemplateEditor({
           {/* R2ファイルエクスプローラー呼び出しエリア */}
           <div className="space-y-1.5">
             <div className="flex justify-between items-center">
-              <label className="block text-[11px] font-bold text-slate-600">
+              <label className="block text-[11px] font-bold text-slate-800">
                 テスト用の R2 添付ファイル指定(任意)
               </label>
               <button
@@ -316,10 +316,10 @@ export function TemplateEditor({
             <div className="flex items-center gap-2">
               <div className="p-2 bg-white rounded-lg border border-slate-200 flex items-center justify-between text-xs w-full">
                 <div className="flex items-center gap-2 truncate">
-                  <span className="text-slate-600">
+                  <span className="text-slate-700">
                     {selectedR2Path ? "📎" : "📁"}
                   </span>
-                  <span className="font-mono text-slate-600 truncate">
+                  <span className="font-mono text-slate-700 truncate">
                     {selectedR2Path || "(ファイルが選択されていません)"}
                   </span>
                 </div>
@@ -334,7 +334,7 @@ export function TemplateEditor({
                 )}
               </div>
             </div>
-            <p className="text-[10px] text-slate-600 leading-normal">
+            <p className="text-[10px] text-slate-700 leading-normal">
               ※「ストレージ内を探す」から、SystemバケットとQuotesバケット(見積)をフォルダ階層でブラウズできます。
             </p>
           </div>

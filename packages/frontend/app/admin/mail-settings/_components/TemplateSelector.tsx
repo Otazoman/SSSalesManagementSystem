@@ -25,7 +25,7 @@ export function TemplateSelector({
           className={`w-full text-left px-3 py-2.5 text-xs rounded-lg font-medium transition-all flex items-center justify-between cursor-pointer ${
             activeTab === t.id
               ? "bg-indigo-50 text-indigo-700 font-bold border-l-4 border-indigo-500 rounded-l-none"
-              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              : "text-slate-800 hover:bg-slate-100 hover:text-slate-900"
           }`}
         >
           <span>{t.name}</span>

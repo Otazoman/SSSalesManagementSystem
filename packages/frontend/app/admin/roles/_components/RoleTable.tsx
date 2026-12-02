@@ -76,12 +76,12 @@ export function RoleTable({
             <td className="px-4 py-3 font-semibold text-slate-900">
               {r.name}
               {isSystemBasic && (
-                <span className="ml-2 text-[9px] bg-slate-100 border border-slate-200 text-slate-500 px-1.5 py-0.5 rounded font-mono font-bold">
+                <span className="ml-2 text-[9px] bg-slate-100 border border-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-mono font-bold">
                   SYSTEM
                 </span>
               )}
             </td>
-            <td className="px-4 py-3 text-slate-500 truncate max-w-[300px]">
+            <td className="px-4 py-3 text-slate-700 truncate max-w-[300px]">
               {r.description || "—"}
             </td>
             <td
@@ -94,7 +94,7 @@ export function RoleTable({
                 className={`font-bold ${
                   canUpdate && !isSubmitting
                     ? "text-indigo-600 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed"
+                    : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 変更
@@ -106,7 +106,7 @@ export function RoleTable({
                 className={`font-bold ${
                   !isSystemBasic && canDelete && !isSubmitting
                     ? "text-red-600 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed"
+                    : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 削除

@@ -418,7 +418,7 @@ export function ContactForm({
             />
             <label
               htmlFor="emailTarget"
-              className="text-xs font-bold text-slate-700 cursor-pointer"
+              className="text-xs font-bold text-slate-800 cursor-pointer"
             >
               システム通知の対象に含める
             </label>
@@ -442,7 +442,7 @@ export function ContactForm({
           </FormField>
 
           <div>
-            <label className="block text-[9px] font-bold text-slate-700 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               ステータス
             </label>
             <select
@@ -539,7 +539,7 @@ export function ContactForm({
                 </span>
               )}
             </div>
-            <p className="text-[10px] text-slate-600 leading-relaxed">
+            <p className="text-[10px] text-slate-700 leading-relaxed">
               右記ヘッダーに準拠したCSVファイルを選択してください：
               <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[9px] overflow-x-auto whitespace-nowrap">
                 id,partnerId,contactType,internalUserId,name,email,phone,fax,departmentName,isEmailTarget,memo,documentTypes

@@ -239,7 +239,7 @@ export default function InventoryAuditPage() {
             className={`text-base px-4 py-2 font-bold cursor-pointer border-b-2 -mb-px ${
               tab === t.key
                 ? "border-indigo-600 text-indigo-700"
-                : "border-transparent text-slate-600 hover:text-slate-800"
+                : "border-transparent text-slate-800 hover:text-slate-900"
             }`}
           >
             {t.label}

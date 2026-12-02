@@ -79,7 +79,7 @@ export default function MailDeliveryLogsSearchPage() {
 
       {/* サブバー (該当件数表示) */}
       <div className="flex justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200">
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
           📊 該当件数:{" "}
           <span className="text-sm font-black text-indigo-600 font-mono">
             {total}

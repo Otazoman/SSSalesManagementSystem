@@ -79,7 +79,7 @@ export function ItemReorderSettingTable({
                 onClick={() => onStartEdit(s)}
                 disabled={!canUpdate}
                 className={`font-bold ${
-                  canUpdate ? "text-indigo-600 hover:underline cursor-pointer" : "text-slate-600 no-underline cursor-not-allowed"
+                  canUpdate ? "text-indigo-600 hover:underline cursor-pointer" : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 編集
@@ -89,7 +89,7 @@ export function ItemReorderSettingTable({
                 onClick={() => void onDelete(s)}
                 disabled={!canDelete}
                 className={`font-bold ${
-                  canDelete ? "text-red-600 hover:underline cursor-pointer" : "text-slate-600 no-underline cursor-not-allowed"
+                  canDelete ? "text-red-600 hover:underline cursor-pointer" : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 削除
