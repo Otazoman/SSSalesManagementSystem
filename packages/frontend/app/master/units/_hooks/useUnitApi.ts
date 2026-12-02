@@ -1,12 +1,12 @@
 import { useState, useCallback, useEffect } from "react";
 import { UnitRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { useUnitList } from "./useUnitList";
 
 interface UseUnitApiProps {
   canRead: boolean;
@@ -28,7 +28,7 @@ export function useUnitApi({
   departments = [],
 }: UseUnitApiProps) {
   const confirm = useConfirm();
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
@@ -55,8 +55,7 @@ export function useUnitApi({
     }
   }, [isUnitWfEnabled]);
 
-  const searchParams = new URLSearchParams({ status: filterStatus });
-
+  // 一覧は会社設定(ページ単位の有無)が分かってから読む。分かる前に読むと、同じ一覧を2回取得していた
   const {
     items: units,
     page,
@@ -70,9 +69,10 @@ export function useUnitApi({
     sortDirection,
     sortKeys,
     setSort,
-  } = usePaginatedList<UnitRecord>(`/api/units?${searchParams.toString()}`, {
+  } = useUnitList({
+    status: filterStatus,
     paginationEnabled,
-    enabled: canRead && !permsLoading,
+    enabled: canRead && !permsLoading && !paginationSettingLoading,
   });
 
   const [code, setCode] = useState("");

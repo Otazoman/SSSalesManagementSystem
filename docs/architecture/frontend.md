@@ -99,6 +99,7 @@ app/_shared/app/*、PermissionGuard.tsx
 | `_shared/password-policy.ts` | 会社設定のパスワードのルールの説明(`describePasswordPolicy`)。確かめるのは Backend の `platform/auth/password-policy.ts`。画面では `_shared/app/use-password-policy-description` で説明を出すだけ(BUG-046) |
 | `_shared/app/` | アプリ全体で1つだけの状態(ログインユーザー・メニュー・画面権限・テーマ・画面説明)と、アプリ全体の設定を読む hook(`use-tax-rounding-mode`(消費税の端数処理)・`use-password-policy-description`(パスワードの決まりの説明)) |
 | `_shared/status/` | 伝票・マスタ・承認・消込などの状態の表示名と色 |
+| `_shared/data/` | データの読み込み(SWR)の共通設定。`swr-provider.tsx`(読み込み関数・全体の設定)、`swr-presets.ts`(マスタ・伝票の設定と使い方の決まり)。5-2 参照 |
 | `_shared/api/`・`_shared/types/` | 一覧のレスポンス、添付ファイル、選択肢などの共通の型 |
 
 ### 5-1. API の呼び出し
@@ -116,6 +117,19 @@ await apiFetch("/api/units/register", {
 
 - cookie の送信(`credentials: "include"`)を必ず付けます。
 - エラーの時は、Backend のメッセージ(`message` → `error` の順)、無ければ `defaultErrorMessage` で例外を投げます。画面では `catch` して `MessageBanner` などで表示します。
+
+### 5-2. データの読み込み(SWR)
+
+マスタ・一覧などの読み込みは SWR(`useSWR`)で書きます。読み込み関数は `apiFetch` と同じ(失敗時は Backend の message で Error を投げる)です。
+
+- 全画面の共通設定は `app/layout.tsx` の `SwrProvider` で付けます。ウィンドウに戻った時・再接続時・一定時間ごとの読み直しはしません。失敗しても自動で再試行しません(無料プランのリクエスト上限のため、API の回数を増やさない)。
+- データの種類で preset を選びます(`_shared/data/swr-presets.ts`)。
+  - `MASTER_SWR_OPTIONS`: マスタ(単位・取引先など)。一度読んだ key は5分間、開き直しても読みません。
+  - `DOCUMENT_SWR_OPTIONS`: 伝票(見積・受注など)。2秒以内の重複だけ防ぎます。
+- 保存・削除・承認・無効化の後は、変えた画面の key を `mutate()` で読み直します(5分のキャッシュを残さない)。単位マスタの例は `app/master/units/_hooks/useUnitList.ts` の `refetch` を参照してください。
+- 読み込みの決まり(preset の選び方・注意点)は `swr-presets.ts` の先頭にまとめています。
+- テストは `SwrTestWrapper`(`_shared/data/swr-test-wrapper.tsx`)で包みます。キャッシュはテストごとに空になり、重複の防止は 0 になります。
+- 現在 SWR を使っているのは単位マスタの一覧(`app/master/units/_hooks/useUnitList.ts`)だけです。他の画面は従来の `usePaginatedList` / `apiFetch` のままです。
 
 ## 6. ログイン・メニュー・画面権限
 

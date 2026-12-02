@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useUnitApi } from "./useUnitApi";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+// SWR のキャッシュをテストごとに分けるため、SWR の包みの中で hook を描画する
+function renderUnitHook<T>(callback: () => T) {
+  return renderHook(callback, { wrapper: SwrTestWrapper });
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -46,7 +52,7 @@ describe("useUnitApi", () => {
     mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
 
     await waitFor(() => expect(result.current.units).toEqual([
       { code: "PCS", name: "個", status: "active" },
@@ -59,7 +65,7 @@ describe("useUnitApi", () => {
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() =>
+    const { result } = renderUnitHook(() =>
       useUnitApi({ ...defaultProps(), isUnitWfEnabled: true }),
     );
 
@@ -71,7 +77,7 @@ describe("useUnitApi", () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units).toEqual([]));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -100,7 +106,7 @@ describe("useUnitApi", () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() =>
+    const { result } = renderUnitHook(() =>
       useUnitApi({ ...defaultProps(), isUnitWfEnabled: true }),
     );
     await waitFor(() => expect(result.current.filterStatus).toBe("temporary"));
@@ -150,7 +156,7 @@ describe("useUnitApi", () => {
       { surrogateId: "dept-a", id: "D001", name: "営業統括部" },
       { surrogateId: "dept-b", id: "D002", name: "人事総務部" },
     ];
-    const { result } = renderHook(() =>
+    const { result } = renderUnitHook(() =>
       useUnitApi({ ...defaultProps(), isUnitWfEnabled: true, departments }),
     );
     await waitFor(() => expect(result.current.filterStatus).toBe("temporary"));
@@ -188,7 +194,7 @@ describe("useUnitApi", () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units.length).toBe(1));
 
     await act(async () => {
@@ -205,7 +211,7 @@ describe("useUnitApi", () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units.length).toBe(1));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -226,7 +232,7 @@ describe("useUnitApi", () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units.length).toBe(1));
 
     const calledUrls: string[] = [];
@@ -248,7 +254,7 @@ describe("useUnitApi", () => {
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
 
-    renderHook(() => useUnitApi({ ...defaultProps(), canRead: false }));
+    renderUnitHook(() => useUnitApi({ ...defaultProps(), canRead: false }));
 
     await new Promise((r) => setTimeout(r, 10));
     expect(fetchSpy).not.toHaveBeenCalledWith(
@@ -261,7 +267,7 @@ describe("useUnitApi", () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units.length).toBe(1));
 
     act(() => {

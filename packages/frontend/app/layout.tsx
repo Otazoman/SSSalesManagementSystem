@@ -10,6 +10,7 @@ import { ScreenDescriptionProvider } from "./_shared/app/screen-descriptions";
 import { ThemeProvider, THEME_INIT_SCRIPT } from "./_shared/app/theme";
 import { ConfirmProvider } from "./_shared/ui/ConfirmDialog";
 import { ReportPdfIssuingNotice } from "./_shared/report-pdf/ReportPdfIssuingNotice";
+import { SwrProvider } from "./_shared/data/swr-provider";
 
 // 同一階層およびhooksから必要なパーツをインポート
 import { useAuthAndMenu } from "./_shared/app/use-auth-and-menu";
@@ -91,6 +92,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="bg-slate-50 h-dvh w-screen flex flex-col text-slate-900 overflow-hidden">
+        <SwrProvider>
         <PermissionProvider value={{ user, flatScreens, loading }}>
           <ConfirmProvider>
           <ThemeProvider enabled={!isAuthPage && !!user}>
@@ -237,6 +239,7 @@ export default function RootLayout({
           </ThemeProvider>
           </ConfirmProvider>
         </PermissionProvider>
+        </SwrProvider>
         {/* PERF-07 B-5: ブラウザで帳票 PDF を作っている間の表示 */}
         <ReportPdfIssuingNotice />
       </body>
