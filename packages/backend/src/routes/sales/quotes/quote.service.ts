@@ -2,6 +2,9 @@ import { QuoteRepository } from "./quote.repository";
 import { SearchQuotesQuery, QuotePayload, BulkSendEmailInput } from "./quote.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
 import { QuoteCrudService } from "./quote-crud.service";
+import { QuoteQueryService } from "./quote-query.service";
+import { QuoteDeleteService } from "./quote-delete.service";
+import { QuoteApprovalService } from "./quote-approval.service";
 import { QuoteCsvService } from "./quote-csv.service";
 import { QuotePdfService } from "./quote-pdf.service";
 import { QuoteDownloadService } from "./quote-download.service";
@@ -16,6 +19,9 @@ import type { AppContext } from "../../../platform/http/app-context";
 // 一切変更しないことで、両ファイル・既存テストへの影響を無くしている。
 export class QuoteService {
   private crud: QuoteCrudService;
+  private query: QuoteQueryService;
+  private deletion: QuoteDeleteService;
+  private approval: QuoteApprovalService;
   private csv: QuoteCsvService;
   private pdf: QuotePdfService;
   private download: QuoteDownloadService;
@@ -23,6 +29,9 @@ export class QuoteService {
 
   constructor(repo: QuoteRepository) {
     this.crud = new QuoteCrudService(repo);
+    this.query = new QuoteQueryService(repo);
+    this.deletion = new QuoteDeleteService(repo);
+    this.approval = new QuoteApprovalService(repo);
     this.csv = new QuoteCsvService(repo);
     this.pdf = new QuotePdfService(repo);
     this.download = new QuoteDownloadService(repo);
@@ -31,7 +40,7 @@ export class QuoteService {
 
   // --- 検索/CRUD (quote-crud.service.ts) ---
   searchQuotes(c: AppContext, query: SearchQuotesQuery, sort?: SortQuery) {
-    return this.crud.searchQuotes(c, query, sort);
+    return this.query.searchQuotes(c, query, sort);
   }
 
   searchQuotesPage(
@@ -40,11 +49,11 @@ export class QuoteService {
     params: PaginationParams,
     sort?: SortQuery,
   ) {
-    return this.crud.searchQuotesPage(c, query, params, sort);
+    return this.query.searchQuotesPage(c, query, params, sort);
   }
 
   getQuoteDetail(c: AppContext, id: string) {
-    return this.crud.getQuoteDetail(c, id);
+    return this.query.getQuoteDetail(c, id);
   }
 
   createQuote(c: AppContext, formData: FormData, body: QuotePayload) {
@@ -56,11 +65,11 @@ export class QuoteService {
   }
 
   deleteQuote(c: AppContext, id: string) {
-    return this.crud.deleteQuote(c, id);
+    return this.deletion.deleteQuote(c, id);
   }
 
   performQuoteDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.crud.performQuoteDeletion(c, id, knownSnapshot);
+    return this.deletion.performQuoteDeletion(c, id, knownSnapshot);
   }
 
   submitForApproval(
@@ -68,11 +77,11 @@ export class QuoteService {
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
   }
 
   requestQuoteDeletion(c: AppContext, id: string) {
-    return this.crud.requestQuoteDeletion(c, id);
+    return this.deletion.requestQuoteDeletion(c, id);
   }
 
   // --- CSV入出力 (quote-csv.service.ts) ---

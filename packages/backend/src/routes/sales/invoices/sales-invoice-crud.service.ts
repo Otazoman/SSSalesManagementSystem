@@ -12,156 +12,28 @@ import { syncAttachments } from "../../../platform/r2/sync-attachments";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
-import { buildListResponse } from "../../../platform/http/response";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { SearchSalesInvoicesQuery } from "./sales-invoice.schema";
-import { SortQuery } from "../../../platform/http/sort";
-import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import { ORIGINAL_REQUIRED_DOCUMENT_TYPES } from "../../../platform/documents/red-slip";
 import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-document-totals";
 import { allocateDocumentTaxToLines, DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import { assertSalesInvoiceDeletable } from "../../../platform/documents/deletion-guards";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const NON_SALE_DOCUMENT_TYPES = ["RETURN", "DISCOUNT", "CORRECTION"];
 const DEFAULT_TAX_RATE = 0.1;
 
-// Item8: quote-crud.service.tsと同じ構成。売上(sales_invoices)の検索・詳細取得・CRUD・
-// 承認申請/削除申請の状態遷移、および確定(APPROVED)時の品目連動仕訳自動転記を担当する
+// Item8: quote-crud.service.tsと同じ構成。売上(sales_invoices)の作成・更新(保存)、
+// および仕訳の材料の収集(buildJournalInput)を担当する。
+// 検索は sales-invoice-query、削除は sales-invoice-delete、承認申請は sales-invoice-approval に分けている
 export class SalesInvoiceCrudService {
   private repo: SalesInvoiceRepository;
 
   constructor(repo: SalesInvoiceRepository) {
     this.repo = repo;
-  }
-
-  async searchInvoices(c: AppContext, query: SearchSalesInvoicesQuery, sort?: SortQuery) {
-    const result = await this.repo.findInvoices(query, sort);
-
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_SALES_INVOICES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-        matchedInvoiceIds: result.map((r) => r.id),
-      }),
-    );
-
-    return await this.attachFilesToInvoices(result);
-  }
-
-  async searchInvoicesPage(
-    c: AppContext,
-    query: SearchSalesInvoicesQuery,
-    params: PaginationParams,
-    sort?: SortQuery,
-  ) {
-    const [result, total] = await Promise.all([
-      this.repo.findInvoicesPage(query, params, sort),
-      this.repo.countInvoices(query),
-    ]);
-
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_SALES_INVOICES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-        matchedInvoiceIds: result.map((r) => r.id),
-      }),
-    );
-
-    const data = await this.attachFilesToInvoices(result);
-    return buildListResponse(data, buildPaginationMeta(params, total));
-  }
-
-  private async attachFilesToInvoices(
-    invoices: Awaited<ReturnType<SalesInvoiceRepository["findInvoices"]>>,
-  ) {
-    const invoiceIds = invoices.map((i) => i.id);
-    if (invoiceIds.length === 0) return [];
-
-    const allAttachments = await this.repo.findAttachmentsByInvoiceIds(invoiceIds);
-    return invoices.map((inv) => ({
-      ...inv,
-      attachments: allAttachments.filter((att) => att.salesInvoiceId === inv.id),
-    }));
-  }
-
-  // Item8: フロントの「受注から選択」ピッカー用。受注の各明細について、会社設定
-  // (is_sales_invoice_requires_shipment)に応じた基準数量(受注数量/出荷済数量)と
-  // 既売上済数量(APPROVED、RETURN分は減算)から残数量を計算して返す
-  async getOrderInvoiceProgress(c: AppContext, salesOrderId: string) {
-    const order = await this.repo.findSalesOrderById(salesOrderId);
-    if (!order) throw new NotFoundError("対象の受注が見つかりません");
-
-    const items = await this.repo.findSalesOrderItems(salesOrderId);
-    const itemIds = items.map((i: any) => i.id);
-
-    const settings = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const requiresShipment = settings.is_sales_invoice_requires_shipment === true;
-
-    const [shippedRows, invoicedByOrderItem] = await Promise.all([
-      requiresShipment
-        ? this.repo.getShippedQuantitiesByOrderItemIds(itemIds)
-        : Promise.resolve([]),
-      this.repo.getInvoicedQuantitiesByOrderItemIds(itemIds),
-    ]);
-    const shippedByOrderItem = new Map(
-      shippedRows.map((r) => [r.salesOrderItemId, r.shippedQuantity]),
-    );
-
-    // BUG-065: サービス品目(役務)は出荷しないため、設定に関わらず受注数量を基準にする
-    const serviceItemIds = await this.repo.findServiceItemIds(items.map((item: any) => item.itemId));
-    return items.map((item: any) => {
-      // REQ-011(1): 品目マスタに無い明細(直接入力)も、出荷しないため受注数量を基準にする
-      const usesFulfilled = requiresShipment && item.inputType !== "DIRECT" && !serviceItemIds.has(item.itemId);
-      const basisQuantity = usesFulfilled
-        ? shippedByOrderItem.get(item.id) || 0
-        : item.quantity;
-      const invoicedQuantity = invoicedByOrderItem.get(item.id) || 0;
-      return {
-        salesOrderItemId: item.id,
-        itemId: item.itemId,
-        itemName: item.itemName,
-        inputType: item.inputType,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        unitCode: item.unitCode,
-        taxCategoryCode: item.taxCategoryCode,
-        accountCode: item.accountCode,
-        basisQuantity,
-        invoicedQuantity,
-        remainingQuantity: Math.max(roundQuantity(basisQuantity - invoicedQuantity), 0),
-        basis: usesFulfilled ? "SHIPPED" : "ORDERED",
-      };
-    });
-  }
-
-  async getInvoiceDetail(c: AppContext, id: string) {
-    const header = await this.repo.findInvoiceById(id);
-    if (!header) return null;
-
-    const items = await this.repo.findInvoiceItems(id);
-    const rawAttachments = await this.repo.findInvoiceAttachments(id);
-
-    const baseUrl = new URL(c.req.url).origin;
-    const attachments = rawAttachments.map((att) => {
-      let downloadUrl = att.externalUrl || null;
-      if (att.storageType === "R2" && att.attachmentR2Path) {
-        downloadUrl = `${baseUrl}/api/sales-invoices/download/${id}/${att.id}`;
-      }
-      return { ...att, downloadUrl };
-    });
-
-    return { ...header, items, attachments };
   }
 
   // Item8: documentType(SALE以外)ではoriginalInvoiceId(対象の元売上)が必須
@@ -484,50 +356,6 @@ export class SalesInvoiceCrudService {
     return { success: true, message: "売上情報を更新しました" };
   }
 
-  async deleteInvoice(c: AppContext, id: string) {
-    const oldSnapshot = await this.repo.findInvoiceById(id);
-    if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
-      throw new BadRequestError("下書き以外の売上を削除するには削除申請が必要です");
-    }
-    return this.performInvoiceDeletion(c, id, oldSnapshot);
-  }
-
-  async performInvoiceDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
-    await assertSalesInvoiceDeletable(c.env, id);
-    const oldSnapshot = knownSnapshot ?? (await this.repo.findInvoiceById(id));
-    const associatedAttachments = await this.repo.findInvoiceAttachments(id);
-
-    // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
-    await tx.repo.deleteInvoiceItems(id);
-    await tx.repo.deleteInvoiceAttachments(id);
-    await tx.repo.deleteInvoice(id);
-    await tx.commit();
-
-    for (const att of associatedAttachments) {
-      if (att.storageType === "R2" && att.attachmentR2Path) {
-        try {
-          await deleteFromPair({ primary: c.env.SALES_INVOICES_BUCKET, legacy: c.env.QUATES_BUCKET }, att.attachmentR2Path);
-        } catch (r2Err) {
-          console.error("R2 delete error during sales invoice removal:", r2Err);
-        }
-      }
-    }
-    // 差戻しで下書きに戻った伝票の場合、残っている差戻しの申請を閉じる(BUG-015)。
-    // 直接削除・削除申請(下書きは直接削除)・承認不要時・削除の承認確定の、どの経路で消しても閉じる
-    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), "sales_invoices", id);
-
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_SALES_INVOICE", RESOURCE_KEY, id, oldSnapshot, null),
-    );
-
-    return {
-      success: true,
-      message: "売上データおよび紐づくR2添付ファイルを完全に削除しました",
-    };
-  }
-
   // 仕訳の材料(明細の行・借貸を反転する区分か・受注の前受による充当額)を集める。
   // 「伝票を選んで仕訳を作る」(V-4。routes/admin/journal-sources/document-posting.ts)が使う。
   // 仕訳は承認確定時には自動転記しない(選択して作成する)
@@ -584,153 +412,5 @@ export class SalesInvoiceCrudService {
     }
 
     return { invoice, lines, isReverse, orderAdvanceAppliedAmount };
-  }
-
-  async submitForApproval(
-    c: AppContext,
-    id: string,
-    applicantDepartmentSurrogateId?: string | null,
-  ) {
-    const invoice = await this.repo.findInvoiceById(id);
-    if (!invoice) throw new NotFoundError("対象の売上が見つかりません");
-    if (invoice.status !== "DRAFT") {
-      throw new BadRequestError("下書き状態の売上のみ承認申請できます");
-    }
-
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
-    const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
-
-    if (!wfEnabled) {
-      await this.repo.updateInvoice(id, {
-        status: "APPROVED",
-        updatedBy: employeeNumber,
-        updatedAt: new Date(),
-      });
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "APPROVE_SALES_INVOICE_DIRECT", RESOURCE_KEY, id, invoice, {
-          status: "APPROVED",
-        }),
-      );
-      return { success: true, message: "承認機能が無効のため、売上を確定しました" };
-    }
-
-    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
-    await workflowTx.repo.updateInvoice(id, {
-      status: "PENDING_APPROVAL",
-      updatedBy: employeeNumber,
-      updatedAt: new Date(),
-    });
-
-    const session = await getSession(c);
-    const applicantUserId = session?.userId;
-    if (!applicantUserId) {
-      throw new BadRequestError("認証情報が確認できません");
-    }
-
-    const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(
-      workflowTx.db,
-      {
-        targetType: "sales_invoices",
-        targetId: id,
-        applicantId: applicantUserId,
-        requestType: "REGISTER",
-        amount: invoice.totalAmount || 0,
-        comment: `売上[${id}]の承認申請`,
-        applicantDepartmentSurrogateId,
-      },
-      c,
-    );
-
-    if (!wfResult.success) throw new BadRequestError(wfResult.message);
-    await workflowTx.commit();
-
-    await notifyApprovalRequestSubmitted({
-      c,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
-      comment: `売上[${id}]の承認申請`,
-      performedById: applicantUserId,
-    });
-
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_SALES_INVOICE_FOR_APPROVAL", RESOURCE_KEY, id, invoice, {
-        status: "PENDING_APPROVAL",
-      }),
-    );
-
-    return { success: true, message: "売上の承認を申請しました" };
-  }
-
-  async requestInvoiceDeletion(c: AppContext, id: string) {
-    const invoice = await this.repo.findInvoiceById(id);
-    if (!invoice) throw new NotFoundError("対象の売上が見つかりません");
-
-    if (invoice.status === "DRAFT") {
-      return this.performInvoiceDeletion(c, id, invoice);
-    }
-
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
-    const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
-
-    if (!wfEnabled) {
-      return this.performInvoiceDeletion(c, id, invoice);
-    }
-
-    if (invoice.status !== "APPROVED") {
-      throw new BadRequestError(
-        "承認処理中の売上は削除申請できません。処理完了後に再度お試しください。",
-      );
-    }
-
-    // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
-    await assertSalesInvoiceDeletable(c.env, id);
-    // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
-    await workflowTx.repo.updateInvoice(id, {
-      status: "PENDING_DELETION",
-      updatedBy: employeeNumber,
-      updatedAt: new Date(),
-    });
-
-    const session = await getSession(c);
-    const applicantUserId = session?.userId;
-    if (!applicantUserId) {
-      throw new BadRequestError("認証情報が確認できません");
-    }
-
-    const db = createDb(c.env.DB);
-    const wfResult = await WorkflowEngine.startWorkflow(
-      workflowTx.db,
-      {
-        targetType: "sales_invoices",
-        targetId: id,
-        applicantId: applicantUserId,
-        requestType: "DELETE",
-        amount: invoice.totalAmount || 0,
-        comment: `売上[${id}]の削除申請`,
-      },
-      c,
-    );
-
-    if (!wfResult.success) throw new BadRequestError(wfResult.message);
-    await workflowTx.commit();
-
-    await notifyApprovalRequestSubmitted({
-      c,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
-      comment: `売上[${id}]の削除申請`,
-      performedById: applicantUserId,
-    });
-
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_SALES_INVOICE_DELETION", RESOURCE_KEY, id, invoice, {
-        status: "PENDING_DELETION",
-      }),
-    );
-
-    return { success: true, message: "売上の削除を申請しました" };
   }
 }

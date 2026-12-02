@@ -2,6 +2,9 @@ import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SearchSalesInvoicesQuery, SalesInvoicePayload, BulkSendEmailInput } from "./sales-invoice.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
 import { SalesInvoiceCrudService } from "./sales-invoice-crud.service";
+import { SalesInvoiceQueryService } from "./sales-invoice-query.service";
+import { SalesInvoiceDeleteService } from "./sales-invoice-delete.service";
+import { SalesInvoiceApprovalService } from "./sales-invoice-approval.service";
 import { SalesInvoiceCsvService } from "./sales-invoice-csv.service";
 import { SalesInvoicePdfService } from "./sales-invoice-pdf.service";
 import { SalesInvoiceDownloadService } from "./sales-invoice-download.service";
@@ -13,6 +16,9 @@ import type { AppContext } from "../../../platform/http/app-context";
 // (Phase2時点では承認済み実装計画により対象外としていたが、K-4-1で見積・発注と揃える方針に変更)
 export class SalesInvoiceService {
   private crud: SalesInvoiceCrudService;
+  private query: SalesInvoiceQueryService;
+  private deletion: SalesInvoiceDeleteService;
+  private approval: SalesInvoiceApprovalService;
   private csv: SalesInvoiceCsvService;
   private pdf: SalesInvoicePdfService;
   private download: SalesInvoiceDownloadService;
@@ -20,6 +26,9 @@ export class SalesInvoiceService {
 
   constructor(repo: SalesInvoiceRepository) {
     this.crud = new SalesInvoiceCrudService(repo);
+    this.query = new SalesInvoiceQueryService(repo);
+    this.deletion = new SalesInvoiceDeleteService(repo);
+    this.approval = new SalesInvoiceApprovalService(repo);
     this.csv = new SalesInvoiceCsvService(repo);
     this.pdf = new SalesInvoicePdfService(repo);
     this.download = new SalesInvoiceDownloadService(repo);
@@ -28,7 +37,7 @@ export class SalesInvoiceService {
 
   // --- 検索/CRUD ---
   searchInvoices(c: AppContext, query: SearchSalesInvoicesQuery, sort?: SortQuery) {
-    return this.crud.searchInvoices(c, query, sort);
+    return this.query.searchInvoices(c, query, sort);
   }
 
   searchInvoicesPage(
@@ -37,15 +46,15 @@ export class SalesInvoiceService {
     params: PaginationParams,
     sort?: SortQuery,
   ) {
-    return this.crud.searchInvoicesPage(c, query, params, sort);
+    return this.query.searchInvoicesPage(c, query, params, sort);
   }
 
   getInvoiceDetail(c: AppContext, id: string) {
-    return this.crud.getInvoiceDetail(c, id);
+    return this.query.getInvoiceDetail(c, id);
   }
 
   getOrderInvoiceProgress(c: AppContext, salesOrderId: string) {
-    return this.crud.getOrderInvoiceProgress(c, salesOrderId);
+    return this.query.getOrderInvoiceProgress(c, salesOrderId);
   }
 
   createInvoice(c: AppContext, formData: FormData, body: SalesInvoicePayload) {
@@ -57,19 +66,19 @@ export class SalesInvoiceService {
   }
 
   deleteInvoice(c: AppContext, id: string) {
-    return this.crud.deleteInvoice(c, id);
+    return this.deletion.deleteInvoice(c, id);
   }
 
   performInvoiceDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.crud.performInvoiceDeletion(c, id, knownSnapshot);
+    return this.deletion.performInvoiceDeletion(c, id, knownSnapshot);
   }
 
   submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
   }
 
   requestInvoiceDeletion(c: AppContext, id: string) {
-    return this.crud.requestInvoiceDeletion(c, id);
+    return this.deletion.requestInvoiceDeletion(c, id);
   }
 
   // --- CSV入出力 ---

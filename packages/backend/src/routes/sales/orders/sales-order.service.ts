@@ -2,6 +2,10 @@ import { SalesOrderRepository } from "./sales-order.repository";
 import { SearchOrdersQuery, SalesOrderPayload, BulkSendEmailInput } from "./sales-order.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
 import { SalesOrderCrudService } from "./sales-order-crud.service";
+import { SalesOrderQueryService } from "./sales-order-query.service";
+import { SalesOrderDeleteService } from "./sales-order-delete.service";
+import { SalesOrderApprovalService } from "./sales-order-approval.service";
+import { SalesOrderStockService } from "./sales-order-stock.service";
 import { SalesOrderCsvService } from "./sales-order-csv.service";
 import { SalesOrderPdfService } from "./sales-order-pdf.service";
 import { SalesOrderDownloadService } from "./sales-order-download.service";
@@ -15,6 +19,10 @@ import type { AppContext } from "../../../platform/http/app-context";
 // Item7: quote.service.tsと同じ薄いファサード方針
 export class SalesOrderService {
   private crud: SalesOrderCrudService;
+  private query: SalesOrderQueryService;
+  private deletion: SalesOrderDeleteService;
+  private approval: SalesOrderApprovalService;
+  private stock: SalesOrderStockService;
   private csv: SalesOrderCsvService;
   private pdf: SalesOrderPdfService;
   private download: SalesOrderDownloadService;
@@ -24,6 +32,10 @@ export class SalesOrderService {
 
   constructor(repo: SalesOrderRepository) {
     this.crud = new SalesOrderCrudService(repo);
+    this.query = new SalesOrderQueryService(repo);
+    this.deletion = new SalesOrderDeleteService(repo);
+    this.approval = new SalesOrderApprovalService(repo);
+    this.stock = new SalesOrderStockService(repo);
     this.csv = new SalesOrderCsvService(repo);
     this.pdf = new SalesOrderPdfService(repo);
     this.download = new SalesOrderDownloadService(repo);
@@ -33,7 +45,7 @@ export class SalesOrderService {
   }
 
   searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
-    return this.crud.searchOrders(c, query, sort);
+    return this.query.searchOrders(c, query, sort);
   }
 
   searchOrdersPage(
@@ -42,15 +54,15 @@ export class SalesOrderService {
     params: PaginationParams,
     sort?: SortQuery,
   ) {
-    return this.crud.searchOrdersPage(c, query, params, sort);
+    return this.query.searchOrdersPage(c, query, params, sort);
   }
 
   getBackorderedItems(c: AppContext) {
-    return this.crud.getBackorderedItems(c);
+    return this.query.getBackorderedItems(c);
   }
 
   getOrderDetail(c: AppContext, id: string) {
-    return this.crud.getOrderDetail(c, id);
+    return this.query.getOrderDetail(c, id);
   }
 
   createOrder(c: AppContext, formData: FormData, body: SalesOrderPayload) {
@@ -62,11 +74,11 @@ export class SalesOrderService {
   }
 
   deleteOrder(c: AppContext, id: string) {
-    return this.crud.deleteOrder(c, id);
+    return this.deletion.deleteOrder(c, id);
   }
 
   performOrderDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.crud.performOrderDeletion(c, id, knownSnapshot);
+    return this.deletion.performOrderDeletion(c, id, knownSnapshot);
   }
 
   submitForApproval(
@@ -74,15 +86,15 @@ export class SalesOrderService {
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
   }
 
   requestOrderDeletion(c: AppContext, id: string) {
-    return this.crud.requestOrderDeletion(c, id);
+    return this.deletion.requestOrderDeletion(c, id);
   }
 
   retryBackorder(c: AppContext, id: string) {
-    return this.crud.retryBackorder(c, id);
+    return this.stock.retryBackorder(c, id);
   }
 
   submitUpdateForApproval(
@@ -95,7 +107,7 @@ export class SalesOrderService {
       applicantDepartmentSurrogateId?: string | null;
     },
   ) {
-    return this.crud.submitUpdateForApproval(c, id, body);
+    return this.approval.submitUpdateForApproval(c, id, body);
   }
 
   // Item7残課題2-5(#2): 品目の倉庫別在庫参照(FIFO自動割当の提案・受注フォームでの参照表示の両方に使う)
@@ -106,12 +118,12 @@ export class SalesOrderService {
 
   // Item7残課題2-5(#4): 在庫一覧画面から、品目の引当元受注をトレースする
   getOrderReservationsForItem(itemId: string) {
-    return this.crud.getOrderReservationsForItem(itemId);
+    return this.stock.getOrderReservationsForItem(itemId);
   }
 
   // BUG-059: 見積明細ごとの受注済み数量・残数量(見積から受注を作成する画面用)
   getQuoteOrderProgress(quoteId: string) {
-    return this.crud.getQuoteOrderProgress(quoteId);
+    return this.query.getQuoteOrderProgress(quoteId);
   }
 
   // Item7残課題6: 受注明細ごとの出荷済/残数量・倉庫別引当内訳(出荷指示/出庫の作成導線用)
