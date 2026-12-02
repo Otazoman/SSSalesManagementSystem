@@ -7,9 +7,9 @@
 //   - 特定の業務(見積・マスタ変更等)に依存しない、汎用的な承認フローの「仕組み」のみを持つ
 //
 // 他ファイルとの関係:
-//   - schema-biz.ts: quotes・masterApprovalRequests等が本ファイルのapprovalFlows等を参照して
+//   - schema-biz-*.ts(分野ごとのファイル): quotes・masterApprovalRequests等が本ファイルのapprovalFlows等を参照して
 //     実際の承認申請を行う
-//   - 分担: 「承認フローの仕組み」はここ、「承認フローを使った実際の申請履歴」はschema-biz.ts
+//   - 分担: 「承認フローの仕組み」はここ、「承認フローを使った実際の申請履歴」はschema-biz-*.ts
 // ==========================================================================
 
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
@@ -71,8 +71,8 @@ export const workflowLogs = sqliteTable("workflow_logs", {
   status: text("status").notNull(),
   comment: text("comment"),
   performedAt: integer("performed_at", { mode: "timestamp" }),
-  // このログがどのmasterApprovalRequests(schema-biz.ts)に属するかを明示するID。
-  // schema-biz.tsが本ファイルのapprovalFlowsを参照する依存方向のため、循環importを避けるべく
+  // このログがどのmasterApprovalRequests(schema-biz-approval-requests.ts)に属するかを明示するID。
+  // schema-biz-approval-requests.tsが本ファイルのapprovalFlowsを参照する依存方向のため、循環importを避けるべく
   // FK制約は張らない(既存のapproverId列と同じ「意図的にFK制約を外す」規約を踏襲)。
   // nullable: このカラム追加(migration)以前に作られた既存ログ行はnullのまま(後方互換)。
   // 同一targetId/targetTypeへ複数回申請(差戻し→再提出)された場合に、各ログ行が

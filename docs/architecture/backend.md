@@ -30,7 +30,7 @@ packages/backend/
    ├─ constants/               画面定義(screens.ts)などの定数
    ├─ db/                      テーブル定義(Drizzle のスキーマ)。クエリは書かない
    │  ├─ schema.ts             業務DB(DB)の入口。schemas/ の各ファイルをまとめて公開する
-   │  ├─ schemas/              schema-core(共通・マスタ) / schema-biz(伝票・在庫) / schema-workflow(承認)
+   │  ├─ schemas/              schema-core(共通・マスタ) / schema-biz-*(販売・購買・在庫・請求・支払など分野ごと) / schema-workflow(承認)
    │  └─ *-schema.ts           audit(監査ログ) / otp / journal(仕訳) / deals(商談) / ui(表示設定)
    ├─ routes/                  機能ごとの API(下の3章)
    ├─ platform/                機能をまたいで使う共通処理(下の5章)

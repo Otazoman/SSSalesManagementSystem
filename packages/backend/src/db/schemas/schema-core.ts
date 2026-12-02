@@ -7,9 +7,9 @@
 //
 // 他ファイルとの関係:
 //   - schema-workflow.ts: 承認フローエンジンの汎用定義(どの業務からも参照される再利用可能な仕組み)
-//   - schema-biz.ts: 業務トランザクション本体(quotes等)と、マスタ変更承認申請の履歴(masterApprovalRequests等)
+//   - schema-biz-*.ts(販売・購買・在庫・請求・支払など分野ごとのファイル): 業務トランザクション本体(quotes等)と、マスタ変更承認申請の履歴(masterApprovalRequests等)
 //
-// 配置の判断基準: 「マスタデータ」であればこのファイル、「日々発生する業務トランザクション」ならschema-biz.tsへ
+// 配置の判断基準: 「マスタデータ」であればこのファイル、「日々発生する業務トランザクション」ならschema-biz-*.tsへ
 // ==========================================================================
 
 import { sql } from "drizzle-orm/sql/sql";
@@ -590,7 +590,7 @@ export const itemStockReservations = sqliteTable("item_stock_reservations", {
 // 新規の受注はこちらの倉庫単位カウンタを使う(データ移行は行わない)。
 // stocks(集計値)とstockTransactions(履歴)の既存の関係と同じ「カウンタ+ledger」パターンを踏襲し、
 // warehouseStockReservationsが原子的な排他制御用の高速カウンタ、salesOrderItemReservations
-// (schema-biz.ts)がどの受注明細がいくら引き当てたかのトレーサビリティ用ledgerを担う
+// (schema-biz-sales.ts)がどの受注明細がいくら引き当てたかのトレーサビリティ用ledgerを担う
 export const warehouseStockReservations = sqliteTable(
   "warehouse_stock_reservations",
   {
