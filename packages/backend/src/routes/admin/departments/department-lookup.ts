@@ -3,7 +3,7 @@ import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
 
 /**
- * 💡 部署コード(id) から、指定日時点（デフォルトは現在）で有効な部署レコードを1件取得する
+ * 部署コード(id) から、指定日時点（デフォルトは現在）で有効な部署レコードを1件取得する
  * 主にフロントから送られてくる「人間用の部署コード」をサロゲートIDに変換する際に使用します
  */
 export async function getActiveDepartmentById(
@@ -32,7 +32,7 @@ export async function getActiveDepartmentById(
 }
 
 /**
- * 💡 サロゲートID(surrogateId) から、指定日時点で有効な部署レコードを1件取得する
+ * サロゲートID(surrogateId) から、指定日時点で有効な部署レコードを1件取得する
  * 厳密に1行を特定したい操作（PUTやDELETEなど）の事前存在チェックなどに使用します
  */
 export async function getActiveDepartmentBySurrogateId(

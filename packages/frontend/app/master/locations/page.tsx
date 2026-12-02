@@ -47,12 +47,12 @@ export default function AdminLocationsPage() {
   // フォーム開閉表示制御State
   const [showForm, setShowForm] = useState(false);
 
-  // 🔎 検索パネル用State
+  // 検索パネル用State
   const [searchId, setSearchId] = useState("");
   const [searchWarehouseId, setSearchWarehouseId] = useState("");
   const [searchName, setSearchName] = useState("");
 
-  // 🔎 ステータス絞り込み（取引先マスタと同じパターン）
+  // ステータス絞り込み（取引先マスタと同じパターン）
   const [filterStatus, setFilterStatus] = useState<string>(
     isLocationWfEnabled ? "temporary" : "active",
   );
@@ -82,7 +82,7 @@ export default function AdminLocationsPage() {
     onError: (msg) => setError(msg),
   });
 
-  // 🔄 リアルタイムデータ同期
+  // リアルタイムデータ同期
   const searchParams = new URLSearchParams({
     id: searchId,
     warehouseId: searchWarehouseId,
@@ -112,7 +112,7 @@ export default function AdminLocationsPage() {
     },
   );
 
-  // 📥 CSVダウンロード
+  // CSVダウンロード
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "locations_export",
     onError: () => setError("CSVダウンロードエラー"),
@@ -125,7 +125,7 @@ export default function AdminLocationsPage() {
     await downloadCsv(`/api/locations/csv-download?${searchParams.toString()}`);
   };
 
-  // 📤 CSVインポート
+  // CSVインポート
   const { importCsv } = useCsvImport({
     onSuccess: syncLocations,
     onMessage: setMessage,
@@ -136,7 +136,7 @@ export default function AdminLocationsPage() {
     await importCsv("/api/locations/bulk-register", e);
   };
 
-  // 🗑️ データ削除
+  // データ削除
   const handleDeleteLocation = async (l: LocationRecord) => {
     if (!(await confirm(`ロケーション「${l.name}」を削除しますか？`))) return;
     setError("");
@@ -160,7 +160,7 @@ export default function AdminLocationsPage() {
     }
   };
 
-  // 🚫 無効化
+  // 無効化
   // 無効化。取引先マスタと同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspendLocation = async (l: LocationRecord) => {
     // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は本体の書き込みと削除の両方の権限、無効な時は削除の権限)
@@ -223,13 +223,13 @@ export default function AdminLocationsPage() {
     }
   };
 
-  // 📝 編集ターゲット選択
+  // 編集ターゲット選択
   const handleSelectLocation = (l: LocationRecord) => {
     form.selectLocationForEdit(l);
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   const urlSearchParams = useSearchParams();
   const urlEditId = urlSearchParams.get("editId");
 
@@ -285,7 +285,7 @@ export default function AdminLocationsPage() {
 
       <MessageBanner message={message} error={error} />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <SearchPanel
         searchId={searchId}
         setSearchId={setSearchId}

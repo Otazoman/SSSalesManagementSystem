@@ -21,14 +21,14 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     name: "承認タスク管理(未処理・判定)",
     category: "apply_approve",
     icon: "✅",
-    path: "/workflow/tasks", // 💡一般は自分の承認、管理者は全承認をここで絞り込み
+    path: "/workflow/tasks", // 一般は自分の承認、管理者は全承認をここで絞り込み
   },
   {
     resource: "wf_histories",
     name: "申請履歴・進捗一覧",
     category: "apply_approve",
     icon: "📋",
-    path: "/workflow/histories", // 💡一般は自分の申請、管理者は全申請をここで参照
+    path: "/workflow/histories", // 一般は自分の申請、管理者は全申請をここで参照
   },
   // 2. 日常業務
   {
@@ -43,14 +43,14 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     name: "商談管理",
     category: "daily_work",
     icon: "🤝",
-    path: "/sales/deals", // 💡見込み客への営業活動(面談者・メモ・次回タスク・添付・見積紐づけ)を記録
+    path: "/sales/deals", // 見込み客への営業活動(面談者・メモ・次回タスク・添付・見積紐づけ)を記録
   },
   {
     resource: "sales_quotes",
     name: "見積管理",
     category: "daily_work",
     icon: "📄",
-    path: "/sales/quotes", // 💡画面内から「メール送信」「承認申請」ボタンを配置
+    path: "/sales/quotes", // 画面内から「メール送信」「承認申請」ボタンを配置
   },
   {
     resource: "sales_orders",
@@ -358,7 +358,7 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
 ];
 
 /**
- * 💡 監査ログなどの翻訳用に、リソースキーから日本語名を一発で引ける辞書型を自動生成
+ * 監査ログなどの翻訳用に、リソースキーから日本語名を一発で引ける辞書型を自動生成
  * 例: { "sales_invoices": "受注・売上管理", "admin_users": "ユーザー管理" }
  */
 export const SCREEN_TRANSLATION: Record<string, string> = SCREEN_MASTER.reduce(

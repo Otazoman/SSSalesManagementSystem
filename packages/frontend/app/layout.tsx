@@ -61,7 +61,7 @@ export default function RootLayout({
     // 追加要望: 請求書OTPダウンロード公開ページ(取引先向け)
     pathname === "/billing-download";
 
-  // 💡 1. 状態管理とデータフェッチは _shared/app/use-auth-and-menu.ts に一任
+  // 1. 状態管理とデータフェッチは _shared/app/use-auth-and-menu.ts に一任
   const { user, loading, menuSections, flatScreens } =
     useAuthAndMenu(isAuthPage);
 
@@ -208,7 +208,7 @@ export default function RootLayout({
                     {/* --- メインコンテンツ領域 --- */}
                     <main className="flex-1 overflow-y-auto bg-slate-50 h-full min-w-0">
                       <div className="p-4 md:p-8 max-w-6xl w-full mx-auto">
-                        {/* 💡 2. 認可ガード用のコンポーネントでラップ */}
+                        {/* 2. 認可ガード用のコンポーネントでラップ */}
                         <PermissionGuard
                           user={user}
                           flatScreens={flatScreens}

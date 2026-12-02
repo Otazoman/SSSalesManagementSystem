@@ -26,7 +26,7 @@ export class SalesOrderMailService {
     const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
-    // 💡 mail-settings.service.tsのINITIAL_TEMPLATESで予約されているid("order_acknowledgement")と
+    // mail-settings.service.tsのINITIAL_TEMPLATESで予約されているid("order_acknowledgement")と
     // 一致させる必要がある("sales_order"ではない。admin/mail-settings画面で管理される帳票種別idのため)
     const mailTemplate = await this.repo.findMailTemplate("order_acknowledgement");
     if (!mailTemplate) {

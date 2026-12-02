@@ -52,7 +52,7 @@ export function usePagePermissions() {
     };
   }
 
-  // 💡 特権管理者ロール "admin" の場合は、マトリクスの設定に関わらず全操作を無条件許可
+  // 特権管理者ロール "admin" の場合は、マトリクスの設定に関わらず全操作を無条件許可
   const isAdmin = user.roleId === "admin";
 
   // 現在のURLパスから、画面マスタ上の定義（resource）を逆引き特定する
@@ -112,7 +112,7 @@ export function usePagePermissions() {
 
   const res = matchedScreen.resource; // 例: "approval_flows"
 
-  // 💡 マスタ配列（STANDARD_ACTIONS）のキー名 "create", "read", "update", "delete" と完全一致判定
+  // マスタ配列（STANDARD_ACTIONS）のキー名 "create", "read", "update", "delete" と完全一致判定
   return {
     canCreate: isAdmin || user.permissions.includes(`${res}:create`),
     canRead:

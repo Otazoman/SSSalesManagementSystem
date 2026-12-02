@@ -84,7 +84,7 @@ export class SalesOrderPdfService {
       taxBreakdown,
     };
 
-    // 💡 mail-settings.service.tsのINITIAL_TEMPLATESで予約されているid("order_acknowledgement")と
+    // mail-settings.service.tsのINITIAL_TEMPLATESで予約されているid("order_acknowledgement")と
     // 一致させる必要がある("sales_order"ではない。admin/mail-settings画面で管理される帳票種別idのため)
     const customLayout = !withLayout
       ? null

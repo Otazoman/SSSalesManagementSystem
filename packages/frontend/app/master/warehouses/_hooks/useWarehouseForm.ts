@@ -84,7 +84,7 @@ export function useWarehouseForm({
     onError,
   });
 
-  // 💡 取引先マスタ等と同じロック機構: 編集中の倉庫が承認ワークフロー審査中(PENDING)なら、
+  // 取引先マスタ等と同じロック機構: 編集中の倉庫が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isWarehouseCurrentlyLocked =
     !!editingId &&
@@ -258,7 +258,7 @@ export function useWarehouseForm({
 
     try {
       if (isWarehouseWfEnabled) {
-        // 💡 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
+        // 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコードの値を
         // そのまま使い、statusだけをtemporary(ロック)にして送信する。

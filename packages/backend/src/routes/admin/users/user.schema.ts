@@ -4,7 +4,7 @@ import {
   requiredTrimmedString,
 } from "../../../platform/validation/common-schema";
 
-// 💡 DEDUP-BE-09で発見した抜け穴の修正: trimしてから空文字チェックする順序に統一
+// DEDUP-BE-09で発見した抜け穴の修正: trimしてから空文字チェックする順序に統一
 //    (旧: 空文字チェック→trim だと、空白のみの入力が必須チェックを一旦通過してしまっていた)
 
 // リレーション（所属・権限マトリックス）のスキーマ

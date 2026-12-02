@@ -156,7 +156,7 @@ async function applyApproved({
         }
       }
 
-      // ➕ ファームバンキング: 振込先口座(添付ファイルと同じくREGISTER時のみここで反映する)
+      // ファームバンキング: 振込先口座(添付ファイルと同じくREGISTER時のみここで反映する)
       if (
         reqParent.requestType === "REGISTER" &&
         updatedPayload.bankAccounts &&

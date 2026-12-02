@@ -53,7 +53,7 @@ export default function AdminBusinessLocationsPage() {
     }
   }, [isBusinessLocationWfEnabled]);
 
-  // 🔍 検索条件State
+  // 検索条件State
   const [searchId, setSearchId] = useState("");
   const [searchName, setSearchName] = useState("");
 
@@ -110,7 +110,7 @@ export default function AdminBusinessLocationsPage() {
     },
   );
 
-  // 📥 CSVダウンロード
+  // CSVダウンロード
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "business_locations_export",
     onError: setError,
@@ -123,7 +123,7 @@ export default function AdminBusinessLocationsPage() {
     );
   };
 
-  // 📤 CSVインポート
+  // CSVインポート
   const handleImportCsvFile = async (file: File) => {
     if (isBusinessLocationWfEnabled) return;
     setError("");
@@ -154,7 +154,7 @@ export default function AdminBusinessLocationsPage() {
     reader.readAsText(file, "UTF-8");
   };
 
-  // 🗑️ データ削除
+  // データ削除
   const handleDeleteBusinessLocation = async (id: string, name: string) => {
     if (!(await confirm(`「${name}」を削除しますか？`))) return;
     setError("");

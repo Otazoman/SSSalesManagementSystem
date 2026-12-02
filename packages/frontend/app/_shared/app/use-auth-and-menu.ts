@@ -40,7 +40,7 @@ export function useAuthAndMenu(isAuthPage: boolean) {
         const isUnauthorized = (r: PromiseSettledResult<unknown>) =>
           r.status === "rejected" && r.reason instanceof ApiFetchError && r.reason.status === 401;
 
-        // 💡 明確な未認証(401)の場合のみログイン画面へ強制遷移させる。
+        // 明確な未認証(401)の場合のみログイン画面へ強制遷移させる。
         // それ以外(5xx・wrangler devの一時的な接続断など)はcatch節で処理し、
         // セッションCookie自体は有効なまま強制ログアウトしないようにする
         // (以前は下のcatch節が「fetch自体の失敗」も「401」も区別せず全てログイン画面へ

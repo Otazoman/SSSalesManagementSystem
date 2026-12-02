@@ -153,7 +153,7 @@ export function usePartnerForm(
       let finalPayload: unknown = payload;
 
       if (isPartnerWfEnabled) {
-        // 💡【追加】承認機能有効時であっても、まずはマスタ本体へ「仮登録 (temporary)」状態として先行して直接書き込み・更新を行う
+        // 【追加】承認機能有効時であっても、まずはマスタ本体へ「仮登録 (temporary)」状態として先行して直接書き込み・更新を行う
         const preSaveUrl = editingId
           ? `/api/partners/${editingId}`
           : "/api/partners/register";
@@ -216,7 +216,7 @@ export function usePartnerForm(
           (window as NextDataWindow).__NEXT_DATA__?.props?.pageProps?.session?.user?.id ||
           "CURRENT_OPERATOR_ID";
 
-        // 💡 最終承認時に反映させたいステータスを設定（新規登録の場合は本取引中: "active" になるようにする）
+        // 最終承認時に反映させたいステータスを設定（新規登録の場合は本取引中: "active" になるようにする）
         const workflowPayload = {
           ...payload,
           id: resolvedTargetId,
@@ -333,7 +333,7 @@ export function usePartnerForm(
     }));
   };
 
-  // 💡 取引先が選択されたら、その取引先の最新のワークフロー申請ステータスを裏で取得する
+  // 取引先が選択されたら、その取引先の最新のワークフロー申請ステータスを裏で取得する
 
   return {
     formData,

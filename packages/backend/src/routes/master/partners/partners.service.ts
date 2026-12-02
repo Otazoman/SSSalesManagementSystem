@@ -102,7 +102,7 @@ export class PartnersService {
     // REQ-006: 倉庫の取引先は倉庫マスタで直す
     await assertNotWarehousePartner(createDb(this.c.env.DB), id, data.type);
 
-    // ➕ 【R2クリーンアップ】不要になった旧R2ファイルをバケットから削除
+    // 【R2クリーンアップ】不要になった旧R2ファイルをバケットから削除
     const oldAttachments = await this.repo.findAttachmentsByPartnerId(id);
     await deleteOrphanedR2Attachments(
       this.c.env.PARTNERS_BUCKET,
@@ -160,7 +160,7 @@ export class PartnersService {
       );
     }
 
-    // ➕ 物理削除前に、紐づく全R2ファイルを削除
+    // 物理削除前に、紐づく全R2ファイルを削除
     const attachments = await this.repo.findAttachmentsByPartnerId(id);
     for (const att of attachments) {
       if (att.storageType === "R2" && att.attachmentR2Path) {
@@ -182,7 +182,7 @@ export class PartnersService {
     return { success: true, message: "取引先データを完全削除しました" };
   }
 
-  // ➕ ファイルアップロード処理（partners/ プレフィックスに変更）
+  // ファイルアップロード処理（partners/ プレフィックスに変更）
   async uploadFile(file: File) {
     const r2Key = generateAttachmentKey("partners", file.name);
 
@@ -197,7 +197,7 @@ export class PartnersService {
     };
   }
 
-  // ➕ ファイル配信処理(DB経由: partnerId + attachmentId から添付ファイルレコードを引いてR2から配信)
+  // ファイル配信処理(DB経由: partnerId + attachmentId から添付ファイルレコードを引いてR2から配信)
   async getFile(
     partnerId: string,
     attachmentId: string,

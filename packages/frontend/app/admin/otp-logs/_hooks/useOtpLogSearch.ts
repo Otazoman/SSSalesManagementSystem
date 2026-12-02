@@ -32,7 +32,7 @@ export function useOtpLogSearch() {
   const [documentType, setDocumentType] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
 
-  // 💡 取引先・倉庫はリストボックス選択式にするため、各マスタから一覧を取得する
+  // 取引先・倉庫はリストボックス選択式にするため、各マスタから一覧を取得する
   // (過去のOTPログが停止/廃止済みの取引先・倉庫を参照している場合にも検索できるよう全件取得)
   // 取引先・倉庫の一覧(MASTER: 5分キャッシュ)
   const { data: partnerData } = useSWR<PartnerLookup[]>(

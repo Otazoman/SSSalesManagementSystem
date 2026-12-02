@@ -55,7 +55,7 @@ export default function PartnersPage() {
   const [deliveryDestinationsModalTarget, setDeliveryDestinationsModalTarget] =
     useState<PartnerRecord | null>(null);
 
-  // 🔎 検索パネル用State
+  // 検索パネル用State
   const [searchId, setSearchId] = useState("");
   const [searchName, setSearchName] = useState("");
   const [searchNameMode, setSearchNameMode] = useState<"partial" | "exact">(
@@ -152,9 +152,9 @@ export default function PartnersPage() {
   const handleRowSelection = (c: PartnerListRow) => {
     setEditingId(c.id);
 
-    // 💡 差戻し状態（REMANDED）かつ、退避データが存在するかをチェック
+    // 差戻し状態（REMANDED）かつ、退避データが存在するかをチェック
     const isRemanded = c.wfStatus === "REMANDED" && c.savedPayload;
-    // 💡 差戻しなら退避データ（修正途中の内容）を、そうでなければマスタ本体のデータをソースとして採用
+    // 差戻しなら退避データ（修正途中の内容）を、そうでなければマスタ本体のデータをソースとして採用
     const dataSource: PartnerRecord =
       isRemanded && c.savedPayload ? c.savedPayload : c;
 
@@ -229,7 +229,7 @@ export default function PartnersPage() {
         const currentRecord = partners.find((c) => c.id === id);
         if (!currentRecord) throw new Error("対象のデータが見つかりません");
 
-        // 💡【追加】マスタ本体を先行して "temporary"（審査中）に更新し、画面上で編集ロック & 申請中であることを明示する
+        // 【追加】マスタ本体を先行して "temporary"（審査中）に更新し、画面上で編集ロック & 申請中であることを明示する
         await apiFetch(`/api/partners/${id}`, {
           method: "PUT",
           json: {
@@ -340,7 +340,7 @@ export default function PartnersPage() {
 
       <MessageBanner message={message} error={error || formProps.error} />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <SearchPanel
         searchId={searchId}
         setSearchId={setSearchId}

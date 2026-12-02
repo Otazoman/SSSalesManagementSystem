@@ -50,11 +50,11 @@ export function useContactManagement({
     "マスタ参照取得失敗",
   );
 
-  // 🔎 検索用State（partnerId に統一）
+  // 検索用State（partnerId に統一）
   const [searchPartnerId, setSearchPartnerId] = useState("");
   const [searchName, setSearchName] = useState("");
 
-  // 🔎 ステータス絞り込み（取引先マスタと同じパターン）
+  // ステータス絞り込み（取引先マスタと同じパターン）
   const [filterStatus, setFilterStatus] = useState<string>(
     isPartnerContactWfEnabled ? "temporary" : "active",
   );
@@ -96,7 +96,7 @@ export function useContactManagement({
     },
   );
 
-  // 📥 CSVダウンロード
+  // CSVダウンロード
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "contacts_export",
     onError: setError,
@@ -111,7 +111,7 @@ export function useContactManagement({
     await downloadCsv(`/api/partner-contacts/csv-download?${searchParams.toString()}`);
   };
 
-  // 📤 CSVインポート
+  // CSVインポート
   const { importCsv } = useCsvImport({
     onSuccess: syncContacts,
     onMessage: setMessage,
@@ -124,7 +124,7 @@ export function useContactManagement({
     await importCsv("/api/partner-contacts/bulk-register", e);
   };
 
-  // 🗑️ 削除
+  // 削除
   const handleDeleteContact = async (id: string) => {
     if (!(await confirm("削除しますか？"))) return;
     try {

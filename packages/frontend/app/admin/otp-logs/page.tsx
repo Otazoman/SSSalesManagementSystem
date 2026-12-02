@@ -84,7 +84,7 @@ export default function OtpDownloadLogsSearchPage() {
         }
       />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <OtpLogSearchForm
         startDate={startDate}
         setStartDate={setStartDate}
@@ -118,7 +118,7 @@ export default function OtpDownloadLogsSearchPage() {
         </span>
       </div>
 
-      {/* 📋 検索結果テーブル */}
+      {/* 検索結果テーブル */}
       <OtpLogTable
         logs={logs}
         sortBy={sortBy}

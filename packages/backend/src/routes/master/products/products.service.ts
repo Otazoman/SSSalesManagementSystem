@@ -71,7 +71,7 @@ export class ProductsService {
       );
     }
 
-    // 💡 承認機能展開: 以前は新規登録時のstatusを常に"temporary"固定していたが、
+    // 承認機能展開: 以前は新規登録時のstatusを常に"temporary"固定していたが、
     // 他マスタと同じく会社設定のワークフロー有効フラグに従って決定するよう変更
     // (フロント側が承認申請時に明示的にstatus="temporary"を送ってくる場合はそちらを優先する)
     const status =
@@ -131,7 +131,7 @@ export class ProductsService {
     await this.repo.deleteProduct(id, c.env.PRODUCTS_BUCKET);
   }
 
-  // ➕ ファイル配信処理(DB経由: itemId + attachmentId から添付ファイルレコードを引いてR2から配信)
+  // ファイル配信処理(DB経由: itemId + attachmentId から添付ファイルレコードを引いてR2から配信)
   async getFile(itemId: string, attachmentId: string, bucket: R2Bucket) {
     const attachment = await this.repo.findAttachmentByIdAndItemId(
       attachmentId,

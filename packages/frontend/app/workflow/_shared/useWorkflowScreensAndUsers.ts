@@ -94,7 +94,7 @@ export function useWorkflowScreensAndUsers(enabled: boolean) {
     return APPROVAL_ONLY_REQUEST_TYPES.find((t) => t.resource === targetType)?.name ?? targetType;
   };
 
-  // 💡 targetType+targetIdから、対応する編集画面のパスを解決する(差戻し履歴からの
+  // targetType+targetIdから、対応する編集画面のパスを解決する(差戻し履歴からの
   // 「修正して再提出」ボタンで使う)。画面構成再編フェーズ5: 1つのtargetTypeが複数の画面に
   // 分散しているケース(入出庫/出荷指示・入荷指示)ではDB参照による動的解決が必要なため、
   // バックエンドの一元的な解決API(screens.tsの静的マッピングへのフォールバックも含む)を呼ぶ。
@@ -105,7 +105,7 @@ export function useWorkflowScreensAndUsers(enabled: boolean) {
     departmentId?: string | null,
     applicantDepartmentId?: string | null,
   ) => {
-    // 💡 引数に値があるかないかで、判定基準にする部署IDを明確に切り分ける。
+    // 引数に値があるかないかで、判定基準にする部署IDを明確に切り分ける。
     // departmentIdが明示的に送られてきている場合はそれを最優先し、無い場合は申請者の部署(自部署)を使う
     const targetDeptId = departmentId ? departmentId : applicantDepartmentId;
 

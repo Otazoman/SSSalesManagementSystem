@@ -60,7 +60,7 @@ export default function MailDeliveryLogsSearchPage() {
         }
       />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <MailLogSearchForm
         startDate={startDate}
         setStartDate={setStartDate}
@@ -88,7 +88,7 @@ export default function MailDeliveryLogsSearchPage() {
         </span>
       </div>
 
-      {/* 📋 検索結果テーブル */}
+      {/* 検索結果テーブル */}
       <MailLogTable
         logs={logs}
         sortBy={sortBy}

@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { requiredString } from "../../../platform/validation/common-schema";
 
-// 💡 undefined, null, 空文字のすべてを安全に許容するコメント用共通スキーマ
+// undefined, null, 空文字のすべてを安全に許容するコメント用共通スキーマ
 const OptionalCommentSchema = v.optional(v.nullable(v.string()));
 
 // GET /my-pending クエリ
@@ -38,10 +38,10 @@ export const HistoryQuerySchema = v.object({
 export const BulkApproveRequestSchema = v.object({
   logIds: v.pipe(
     v.array(v.string()),
-    v.minLength(1, "処理対象が選択されていません"), // 💡 チェックボックス未選択時のみこのエラーを出力
+    v.minLength(1, "処理対象が選択されていません"), // チェックボックス未選択時のみこのエラーを出力
   ),
   userId: requiredString("userIdは必須です"),
-  comment: OptionalCommentSchema, // 💡 コメント未入力(null/undefined/空文字)を安全に許容
+  comment: OptionalCommentSchema, // コメント未入力(null/undefined/空文字)を安全に許容
 });
 
 // POST /bulk-remand リクエスト（一括差戻し）
@@ -51,7 +51,7 @@ export const BulkRemandRequestSchema = v.object({
     v.minLength(1, "処理対象が選択されていません"),
   ),
   userId: requiredString("userIdは必須です"),
-  comment: OptionalCommentSchema, // 💡 コメント未入力(null/undefined/空文字)を安全に許容
+  comment: OptionalCommentSchema, // コメント未入力(null/undefined/空文字)を安全に許容
 });
 
 // POST /cancel リクエスト

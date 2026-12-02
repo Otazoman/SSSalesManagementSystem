@@ -179,7 +179,7 @@ export default {
     const apiKey = await readSecret(env.API_KEY);
     const sessionSecret = await readSecret(env.SESSION_SECRET);
 
-    // 💡 もし `/api/*` へのアクセスであれば、バックエンドのHonoへ転送する
+    // もし `/api/*` へのアクセスであれば、バックエンドのHonoへ転送する
     if (pathname.startsWith("/api/")) {
       if (!env.BACKEND || !apiKey || !sessionSecret) {
         return new Response(
@@ -188,7 +188,7 @@ export default {
         ) as unknown as CFResponse;
       }
 
-      // 🔒 ログイン不要なパス以外は、有効な署名付きセッションcookieが無ければBackendへ転送しない。
+      // ログイン不要なパス以外は、有効な署名付きセッションcookieが無ければBackendへ転送しない。
       //    (以前はここでのセッションチェックが漏れており、未ログインでもAPIキーが裏側で付与されて
       //     Backendへ到達できてしまっていた)
       if (request.method !== "OPTIONS" && !isPublicApiPath(pathname)) {
@@ -272,7 +272,7 @@ export default {
       pathname.endsWith(".jpg") ||
       pathname.endsWith(".css");
 
-    // 🔒 未ログイン時のセキュリティチェック
+    // 未ログイン時のセキュリティチェック
     if (!isPublicPage && !isStaticAsset) {
       if (!session) {
         return Response.redirect(
@@ -295,7 +295,7 @@ export default {
     // 4. Wranglerの静的アセットフェッチを実行
     const asset = await env.ASSETS.fetch(request);
 
-    // ✨ 修正箇所: Next.jsの裏側通信（_rscパラメータ付きリクエスト）または拡張子のないパスを救済する
+    // 修正箇所: Next.jsの裏側通信（_rscパラメータ付きリクエスト）または拡張子のないパスを救済する
     const isNextDataRequest = url.searchParams.has("_rsc");
     const isHtmlRoute = !pathname.includes(".");
 

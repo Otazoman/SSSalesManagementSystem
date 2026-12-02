@@ -288,7 +288,7 @@ export function TemplateEditor({
           </div>
         </div>
 
-        {/* 🧪 送信テスト・シミュレーター */}
+        {/* 送信テスト・シミュレーター */}
         <div className="pt-5 border-t border-dashed border-slate-200 space-y-3">
           <div className="flex items-center gap-1.5">
             <span className="text-xs">🧪</span>

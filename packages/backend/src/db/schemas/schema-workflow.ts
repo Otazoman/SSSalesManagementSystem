@@ -13,7 +13,7 @@
 // ==========================================================================
 
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
-import { roles, departments } from "./schema-core"; // 💡 正しいインポート先
+import { roles, departments } from "./schema-core"; // 正しいインポート先
 
 // ==========================================
 // 1. 動的ワークフロー・決裁権限定義基盤

@@ -156,7 +156,7 @@ export default function AdminProductsPage() {
     onError: () => setError("CSVダウンロードに失敗しました"),
   });
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (以前は単位マスタ等に無く、差戻し修正が正しく該当レコードを開けない不具合があった。
   // 商品マスタにも同じ処理が抜けていたため追加)
   // BUG-124: Hook は早期 return(読み込み中・権限なし)より前で呼ぶ(呼ぶ Hook の数が変わると画面が落ちるため)。
@@ -327,7 +327,7 @@ export default function AdminProductsPage() {
 
       <MessageBanner message={message} error={error} />
 
-      {/* 🔎 検索パネル */}
+      {/* 検索パネル */}
       <SearchPanel
         searchId={searchId}
         setSearchId={setSearchId}

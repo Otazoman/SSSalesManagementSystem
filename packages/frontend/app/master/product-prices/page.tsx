@@ -63,7 +63,7 @@ export default function AdminProductPricesPage() {
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (以前は単位マスタ等に無く、差戻し修正が正しく該当レコードを開けない不具合があった。
   // 商品単価マスタにも同じ処理が抜けていたため追加)
   const urlSearchParams = useSearchParams();

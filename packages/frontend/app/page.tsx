@@ -18,7 +18,7 @@ export default function IndexPage() {
         if (!isMounted) return;
 
         if (data.totalUsers === 0) {
-          router.replace("/setup-init-admin"); // 💡 push ではなく replace にすることで「戻る」ボタンで再度このページに戻るのを防止
+          router.replace("/setup-init-admin"); // push ではなく replace にすることで「戻る」ボタンで再度このページに戻るのを防止
         } else {
           router.replace("/dashboard");
         }

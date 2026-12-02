@@ -19,7 +19,7 @@ export function useDepartmentSync({
   canRead,
   loadingPermissions,
 }: UseDepartmentSyncProps) {
-  // 💡 targetDate が空文字（クリア時）の場合は、本日の日付（sv-SE形式: YYYY-MM-DD）を補完する
+  // targetDate が空文字（クリア時）の場合は、本日の日付（sv-SE形式: YYYY-MM-DD）を補完する
   const effectiveDate = targetDate.trim() ? targetDate : new Date().toLocaleDateString("sv-SE");
   const params = new URLSearchParams({
     status: filterStatus,

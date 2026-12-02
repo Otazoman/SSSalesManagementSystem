@@ -59,7 +59,7 @@ export function useBomForm({ isItemStructureWfEnabled, departments, page }: UseB
     }
   }, [isItemStructureWfEnabled, setFilterStatus]);
 
-  // 💡 取引先マスタ等と同じロック機構: 編集中の構成が承認ワークフロー審査中(PENDING)なら、
+  // 取引先マスタ等と同じロック機構: 編集中の構成が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isStructureCurrentlyLocked =
     !!editingId &&

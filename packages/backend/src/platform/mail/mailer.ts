@@ -3,14 +3,14 @@ import net from "node:net";
 import tls from "node:tls";
 import { requireSiteUrl } from "../notifications/require-site-url";
 
-// 💡 添付ファイルの構造体定義
+// 添付ファイルの構造体定義
 interface Attachment {
   filename: string;
   contentType: string;
   base64Content: string; // Cloudflare Workers上ではBase64文字列で扱うのが最も軽量で安全
 }
 
-// 💡 複数宛先・CC・BCC・HTML・添付ファイルに対応した汎用オプション
+// 複数宛先・CC・BCC・HTML・添付ファイルに対応した汎用オプション
 interface MailOptions {
   smtpHost: string;
   smtpPort: string;
@@ -153,7 +153,7 @@ export function describeSmtpError(err: unknown, host: string, port: number): str
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * 🚀 エンタープライズ対応：SMTP直接送信関数
+ * エンタープライズ対応：SMTP直接送信関数
  */
 export async function sendEmail(options: MailOptions): Promise<void> {
   if (!options.smtpUser.trim() || !options.smtpPass.trim()) {
@@ -226,7 +226,7 @@ async function sendWithRetry(options: MailOptions, toList: string[]): Promise<vo
 }
 
 /**
- * 💡 自動マスタ解決ラッパー（拡張版）
+ * 自動マスタ解決ラッパー（拡張版）
  * 第3引数のコールバックで「拡張パラメータオブジェクト」を返せるように設計
  */
 export async function sendSystemEmail(

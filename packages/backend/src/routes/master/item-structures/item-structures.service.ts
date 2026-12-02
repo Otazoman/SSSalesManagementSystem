@@ -78,7 +78,7 @@ export class ItemStructuresService {
 
     if (checkEx) {
       const oldSnapshot = { ...checkEx };
-      // 💡 承認機能展開: statusが明示指定されていればそれを優先(承認フローの仮ロック/申請時の
+      // 承認機能展開: statusが明示指定されていればそれを優先(承認フローの仮ロック/申請時の
       // 最終ステータス指定に使う)。未指定の場合は既存レコードのstatusを維持する
       // (員数等のフィールド編集だけでstatusが意図せず変わらないようにする)
       const nextStatus = input.status || checkEx.status || "temporary";
@@ -110,7 +110,7 @@ export class ItemStructuresService {
       };
     }
 
-    // 💡 承認機能展開: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で
+    // 承認機能展開: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で
     // 強制する(フロント側が承認申請時に明示的にstatus="temporary"を送ってくる場合はそちらを優先する)
     const status =
       input.status || (await determineItemStructureInitialStatus(c.env.COMPANY_SETTINGS));

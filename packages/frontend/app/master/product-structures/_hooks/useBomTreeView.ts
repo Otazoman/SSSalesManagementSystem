@@ -14,7 +14,7 @@ export function useBomTreeView({
   treeTargetParentId,
   treeTargetRevision,
 }: UseBomTreeViewProps) {
-  // 💡 孫部品以下も含めた多階層ツリー。以前は直下の子部品しか参照できなかったため、
+  // 孫部品以下も含めた多階層ツリー。以前は直下の子部品しか参照できなかったため、
   // 選択中の親品番+リビジョンを起点に、子部品自身の構成をさらに再帰的に展開する。
   const bomTree = useMemo(() => {
     if (!treeTargetParentId || !treeTargetRevision) return [];

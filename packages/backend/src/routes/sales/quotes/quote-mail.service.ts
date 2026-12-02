@@ -47,7 +47,7 @@ export class QuoteMailService {
     const pdfAttachment = await this.repo.findLatestPdfAttachment(quote.id);
 
 
-      // 💡 自動生成を試みても取得できなかった場合のみエラーとする
+      // 自動生成を試みても取得できなかった場合のみエラーとする
       if (!pdfAttachment || !pdfAttachment.attachmentR2Path) {
         failCount++;
         executionResults.push({
@@ -194,7 +194,7 @@ export class QuoteMailService {
       throw new BadRequestError("先に PDF を発行してください");
     }
 
-    // 💡 修正のコア：マスタから引くのではなく、フロントから渡されたアドレスをそのまま使う
+    // 修正のコア：マスタから引くのではなく、フロントから渡されたアドレスをそのまま使う
     const targetToEmails = recipientEmail.trim();
     const samplePartnerName = `${quote.companyName || ""} 御中`;
 

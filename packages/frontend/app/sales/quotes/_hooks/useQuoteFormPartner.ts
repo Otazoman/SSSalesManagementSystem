@@ -28,7 +28,7 @@ export function useQuoteFormPartner({
     header;
   const { setItems } = items;
 
-  // 💡 currentItems は既定でhook stateのitemsを使うが、呼び出し元が直前にsetItems()した
+  // currentItems は既定でhook stateのitemsを使うが、呼び出し元が直前にsetItems()した
   // 値をこの関数が古いitems(クロージャ捕捉時点のstate)で上書きしてしまう競合を避けるため、
   // 明示的に渡せるようにしている(新規作成時の初期化effectがこれを利用する)。
   const handlePartnerChange = async (

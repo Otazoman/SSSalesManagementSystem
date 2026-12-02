@@ -16,7 +16,7 @@ interface WriteMailLogOptions {
 }
 
 /**
- * 📝 配信履歴専用ログテーブル (mailDeliveryLogs) へ証跡を永続化する共通ユーティリティ
+ * 配信履歴専用ログテーブル (mailDeliveryLogs) へ証跡を永続化する共通ユーティリティ
  */
 export async function writeMailDeliveryLog(
   options: WriteMailLogOptions,

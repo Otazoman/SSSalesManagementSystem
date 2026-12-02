@@ -80,7 +80,7 @@ export default function AdminPartnerContactsPage() {
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (early returnより前に置く必要がある。Reactのフックはコンポーネントの早期returnの前で
   // 呼び出し順序が常に一定でなければならないため)
   const searchParams = useSearchParams();
@@ -98,12 +98,12 @@ export default function AdminPartnerContactsPage() {
     }
   }, [urlEditId, contacts]);
 
-  // 💡 1. ローディング中の表示制御
+  // 1. ローディング中の表示制御
   if (loading) {
     return <LoadingGate />;
   }
 
-  // 💡 2. 閲覧権限（Read）がない場合の画面ブロック
+  // 2. 閲覧権限（Read）がない場合の画面ブロック
   if (!canRead) {
     return (
       <AccessDeniedInline

@@ -85,7 +85,7 @@ export class AuthService {
       },
     };
 
-    // ❌ 失敗①：メールアドレス/従業員番号なし
+    // 失敗①：メールアドレス/従業員番号なし
     if (!user) {
       await writeAuditLog(
         c,
@@ -108,7 +108,7 @@ export class AuthService {
     const loginStates = new LoginStateRepository(this.env.DB);
     const loginState = await loginStates.find(user.id);
 
-    // ❌ 一時的なロック中(初期のシステム管理者だけ。パスワードが合っていてもログインさせない)
+    // 一時的なロック中(初期のシステム管理者だけ。パスワードが合っていてもログインさせない)
     if (loginState?.lockedUntil && loginState.lockedUntil > now) {
       return {
         status: 403,
@@ -119,7 +119,7 @@ export class AuthService {
       };
     }
 
-    // ❌ 失敗②：パスワード不一致(BUG-021: 保存値そのものを入力しても一致しない)
+    // 失敗②：パスワード不一致(BUG-021: 保存値そのものを入力しても一致しない)
     const verified = await verifyPassword(password, user.passwordHash);
     if (!verified.ok) {
       await writeAuditLog(
@@ -140,7 +140,7 @@ export class AuthService {
       return locked ?? invalidCredentials;
     }
 
-    // ❌ 失敗③：無効化アカウント(BUG-022: パスワードが合っている時だけ伝える。存在の有無を漏らさないため)
+    // 失敗③：無効化アカウント(BUG-022: パスワードが合っている時だけ伝える。存在の有無を漏らさないため)
     if (!user.isActive) {
       await writeAuditLog(
         c,
@@ -560,7 +560,7 @@ export class AuthService {
       session;
     const currentRoleId = role || "general_user";
 
-    // 💡 複数ロール付与時の権限合算(不具合修正): 以前はログインcookieに保存した単一ロールの
+    // 複数ロール付与時の権限合算(不具合修正): 以前はログインcookieに保存した単一ロールの
     // 権限しか見ておらず、ユーザーに複数ロールが付与されていても(例: 課長 + 経理確認者)、
     // 後から付与したロール次第で先に付与されていたロールの権限が反映されなくなっていた
     // (ロール追加のたびに参照先ロールが不定に変わり、弱い方の権限しか有効にならないように

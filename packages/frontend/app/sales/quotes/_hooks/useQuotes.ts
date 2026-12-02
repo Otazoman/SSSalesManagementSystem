@@ -440,7 +440,7 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
     return null;
   };
 
-  // 💡 個別メール送信ハンドラーの追加
+  // 個別メール送信ハンドラーの追加
   const handleSingleMailSend = async (params: {
     quoteId: string;
     recipientEmail: string;

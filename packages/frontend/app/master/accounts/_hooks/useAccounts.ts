@@ -70,7 +70,7 @@ export function useAccounts({
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // 💡 取引先マスタ等と同じロック機構: 編集中の科目が承認ワークフロー審査中(PENDING)なら、
+  // 取引先マスタ等と同じロック機構: 編集中の科目が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isAccountCurrentlyLocked =
     !!editingAccount &&
@@ -109,7 +109,7 @@ export function useAccounts({
     setSearchStatus("active");
   };
 
-  // ➕/💾 登録・更新処理
+  // /登録・更新処理
   const handleSubmit = async (formData: {
     code: string;
     name: string;
@@ -133,7 +133,7 @@ export function useAccounts({
     setIsSubmitting(true);
     try {
       if (isAccountWfEnabled) {
-        // 💡 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
+        // 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコードの値を
         // そのまま使い、statusだけをtemporary(ロック)にして送信する。
@@ -281,7 +281,7 @@ export function useAccounts({
     }
   };
 
-  // 📥 CSVダウンロード処理
+  // CSVダウンロード処理
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "accounts_export",
     onError: () => setError("CSVダウンロードエラー"),
@@ -292,7 +292,7 @@ export function useAccounts({
     await downloadCsv(`/api/accounts/csv-download?${searchParams.toString()}`);
   };
 
-  // 📤 CSVインポート処理
+  // CSVインポート処理
   const { importCsv, importing } = useCsvImport({
     onSuccess: syncAccounts,
     onMessage: setMessage,
@@ -305,7 +305,7 @@ export function useAccounts({
     await importCsv("/api/accounts/bulk-register", e);
   };
 
-  // ❌ 物理削除処理
+  // 物理削除処理
   const handleDelete = async (account: AccountRecord) => {
     if (!canDelete || isSubmitting) return;
 

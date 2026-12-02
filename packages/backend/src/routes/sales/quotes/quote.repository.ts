@@ -411,7 +411,7 @@ export class QuoteRepository {
         quotes: schema.quotes,
         partners: schema.partners,
         users: schema.users,
-        departmentName: schema.departments.name, // 👈 部署名を抽出するフィールドを追加
+        departmentName: schema.departments.name, // 部署名を抽出するフィールドを追加
       })
       .from(schema.quotes)
       .leftJoin(

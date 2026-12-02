@@ -24,7 +24,7 @@ export function useQuoteFormCompany({ editingId }: UseQuoteFormCompanyProps) {
   const [companyAddress, setCompanyAddress] = useState("");
   const [companyTel, setCompanyTel] = useState("");
   const [companyFax, setCompanyFax] = useState("");
-  // 💡 見積書OTPダウンロードの宛先制限(会社・システム設定 → メール送信設定)がONの場合、
+  // 見積書OTPダウンロードの宛先制限(会社・システム設定 → メール送信設定)がONの場合、
   // 個別メール送信画面でも送信先を連絡先マスタからの選択のみに制限する(手入力不可)。
   const [isEmailRestrictedToContacts, setIsEmailRestrictedToContacts] =
     useState(false);

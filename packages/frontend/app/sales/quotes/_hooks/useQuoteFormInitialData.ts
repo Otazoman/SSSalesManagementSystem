@@ -225,7 +225,7 @@ export function useQuoteFormInitialData({
       const user = userMaster.find(
         (u) => u.employeeNumber === defaultEmployeeNumber,
       );
-      // 💡 user.departments[0] も探索するように修正
+      // user.departments[0] も探索するように修正
       // 新規作成時
       const newFormDeptId = resolveDepartmentId("", user);
       setSalesPersonDepartment(newFormDeptId);

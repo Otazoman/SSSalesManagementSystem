@@ -123,7 +123,7 @@ export interface TaxCategoryLookup {
   taxRate: number;
 }
 
-// 💡【追加】部署マスタの型定義
+// 【追加】部署マスタの型定義
 export interface DepartmentMaster {
   id: string; // サロゲートID (UUIDや自動採番ID)
   code?: string; // 部署コード (例: DEPT-001)

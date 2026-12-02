@@ -105,7 +105,7 @@ export class ApprovalFlowsService {
     id: string,
     body: CreateApprovalFlowInput,
   ) {
-    // 💡 isActive をボディから追加で抽出する（未指定の場合は既存値を維持するか、true をデフォルトにする）
+    // isActive をボディから追加で抽出する（未指定の場合は既存値を維持するか、true をデフォルトにする）
     const { name, requestType, minAmount, maxAmount, steps, isActive, matchField, matchValue } = body;
 
     const oldFlowHeader = await this.repo.findFlowById(id);

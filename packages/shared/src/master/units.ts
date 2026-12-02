@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { requiredTrimmedString } from "../validation/common-schema";
 
-// 💡 DEDUP-BE-09で発見した抜け穴の修正: trimしてから空文字チェックする順序に統一
+// DEDUP-BE-09で発見した抜け穴の修正: trimしてから空文字チェックする順序に統一
 //    (旧: 空文字チェック→trim だと、空白のみの入力が必須チェックを一旦通過してしまっていた)
 
 // 新規登録用ボディ

@@ -273,7 +273,7 @@ export function WarehouseForm({
         />
       )}
 
-      {/* 📅 受付可能曜日 */}
+      {/* 受付可能曜日 */}
       <div className="p-3 bg-indigo-50/50 rounded-lg border border-indigo-100 space-y-2">
         <span className="block text-[10px] font-black text-indigo-900">
           📅 トラック受付可能曜日・詳細指定
@@ -321,7 +321,7 @@ export function WarehouseForm({
         </div>
       </div>
 
-      {/* 📎 添付ファイル */}
+      {/* 添付ファイル */}
       <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
         <span className="block text-[10px] font-bold text-slate-700">
           📎 添付ファイル・各種図面・共有URL

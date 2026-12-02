@@ -25,7 +25,7 @@ export function useWorkflowTasks() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // 💡 対象マスタ名の日本語表示・承認フロー進捗タイムラインの承認候補者解決
+  // 対象マスタ名の日本語表示・承認フロー進捗タイムラインの承認候補者解決
   // (申請履歴画面と共通、workflow/_shared/useWorkflowScreensAndUsers.ts)
   const { getTargetTypeJapanese, getEligibleApprovers } =
     useWorkflowScreensAndUsers(!loading && canRead);

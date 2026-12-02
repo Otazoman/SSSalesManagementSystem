@@ -61,7 +61,7 @@ export function BasicSettings({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-        {/* 👈 郵便番号の追加 */}
+        {/* 郵便番号の追加 */}
         <div className="space-y-1">
           <label className="block text-xs font-semibold text-slate-700">
             郵便番号
@@ -107,7 +107,7 @@ export function BasicSettings({
             }
           />
         </div>
-        {/* 👈 FAX番号の追加 */}
+        {/* FAX番号の追加 */}
         <div className="space-y-1">
           <label className="block text-xs font-semibold text-slate-700">
             FAX番号

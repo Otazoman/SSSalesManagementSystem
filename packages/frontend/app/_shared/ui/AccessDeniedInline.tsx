@@ -6,7 +6,7 @@ interface AccessDeniedInlineProps {
 }
 
 /**
- * 「🚫 アクセス権限がありません」ボックスの共通化。
+ * 「アクセス権限がありません」ボックスの共通化。
  * `tax-categories`（権限ガード自体が欠落）・`quotes`（canRead欠落）の是正時にも使用する想定。
  */
 export function AccessDeniedInline({

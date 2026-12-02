@@ -83,7 +83,7 @@ const DEFAULT_ITEM: QuoteItem = {
  * 明細操作・集計計算・送信のテストは、初期化ロジックそのものではなく各handlerの挙動を
  * 検証したいので、あえて「編集モード」(editingId+initialData)で明細1行を確定的に投入する。
  *
- * 💡 initialData/departments/taxCategories等はuseQuoteFormの初期化effectの依存配列に
+ * initialData/departments/taxCategories等はuseQuoteFormの初期化effectの依存配列に
  * 含まれるため、`renderHook(() => useQuoteForm(baseProps({...})))`のように毎レンダーで
  * baseProps()を呼び直す形にすると、effectの再発火→無限ループを引き起こす
  * (「初期化(新規作成)」のコメントと同種の問題)。ここではpropsをこの関数の呼び出し時に
@@ -306,7 +306,7 @@ describe("useQuoteForm", () => {
       const { result } = renderEditingQuoteForm();
       await waitFor(() => expect(result.current.items).toHaveLength(1));
 
-      // 💡 各handleItemChangeはsetItems(updated)を「直接値」で呼ぶ実装(関数更新形ではない)
+      // 各handleItemChangeはsetItems(updated)を「直接値」で呼ぶ実装(関数更新形ではない)
       // のため、同一act()内で複数回連続して呼ぶと、いずれも同じバッチ前のitemsを
       // クロージャで参照してしまい、後続の呼び出しが前の更新を上書きしてしまう。
       // 実際のUIでは各フィールド編集が個別のイベント(≒別レンダーサイクル)で発生するため

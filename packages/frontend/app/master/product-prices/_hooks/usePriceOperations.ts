@@ -111,7 +111,7 @@ export function usePriceOperations({
     formData.status,
   );
 
-  // 💡 取引先マスタ等と同じロック機構: 編集中の単価設定が承認ワークフロー審査中(PENDING)なら、
+  // 取引先マスタ等と同じロック機構: 編集中の単価設定が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isPriceCurrentlyLocked =
     !!editingId &&
@@ -120,7 +120,7 @@ export function usePriceOperations({
     wfStatus === "PENDING";
 
   // フィールド更新ハンドラー
-  // 💡 itemId変更時は、選択された商品の基本単位(baseUnitCode)へunitCodeを自動追従させる
+  // itemId変更時は、選択された商品の基本単位(baseUnitCode)へunitCodeを自動追従させる
   // (商品単価マスタの単位を商品マスタの単位と連動させるため)
   const handleInputChange = (
     field: keyof typeof initialPriceFormState,
@@ -140,7 +140,7 @@ export function usePriceOperations({
   };
 
   // フォーム閉じる＆初期化
-  // 💡 単位(unitCode)は商品マスタの基本単位(baseUnitCode)と連動させる。単価設定側で独自に
+  // 単位(unitCode)は商品マスタの基本単位(baseUnitCode)と連動させる。単価設定側で独自に
   // 単位を選ばせると商品マスタの単位と食い違うデータが登録できてしまっていたため、
   // 対象品目から自動的に導出する。
   const handleCloseForm = useCallback(() => {
@@ -247,7 +247,7 @@ export function usePriceOperations({
       };
 
       if (isProductPriceWfEnabled) {
-        // 💡 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
+        // 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコードの値を
         // そのまま使い、statusだけをtemporary(ロック)にして送信する。
@@ -264,7 +264,7 @@ export function usePriceOperations({
             }
           : { ...payload, status: "temporary" as const };
 
-        // 💡 商品単価のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
+        // 商品単価のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
         // codeを事前に確定できない)、仮登録レスポンスのidを承認申請のtargetIdとして使う。
         const preSaveResult = await apiFetch<{ id: string }>(
           "/api/product-prices/register",

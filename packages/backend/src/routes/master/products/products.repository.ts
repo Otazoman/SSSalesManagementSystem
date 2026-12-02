@@ -158,7 +158,7 @@ export class ProductsRepository {
     return res[0] || null;
   }
 
-  // ➕ 指定した商品に属する添付ファイルを1件取得(他商品のファイルは取得できない)
+  // 指定した商品に属する添付ファイルを1件取得(他商品のファイルは取得できない)
   async findAttachmentByIdAndItemId(attachmentId: string, itemId: string) {
     const res = await this.db
       .select()

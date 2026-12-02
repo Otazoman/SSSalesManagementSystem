@@ -77,7 +77,7 @@ export function useBomActions({
       };
 
       if (isItemStructureWfEnabled) {
-        // 💡 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
+        // 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコード
         // (editingRecord)の値をそのまま使い、statusだけをtemporary(ロック)にして送信する。
@@ -97,7 +97,7 @@ export function useBomActions({
               }
             : { ...payload, status: "temporary" as const };
 
-        // 💡 品目構成のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
+        // 品目構成のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
         // codeを事前に確定できない)、仮登録レスポンスのidを承認申請のtargetIdとして使う。
         const preSaveResult = await apiFetch<{ id: string }>(
           "/api/item-structures/register",

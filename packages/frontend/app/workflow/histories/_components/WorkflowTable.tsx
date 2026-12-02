@@ -48,7 +48,7 @@ export function WorkflowTable({
   );
   const router = useRouter();
 
-  // 💡 targetId ごとに「一番最新の logId」を特定するマップを作成
+  // targetId ごとに「一番最新の logId」を特定するマップを作成
   const latestLogIdMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of histories) {
@@ -236,12 +236,12 @@ export function WorkflowTable({
                         <div className="flex flex-col space-y-1.5 items-start">
                           {getStatusBadge(history.status)}
 
-                          {/* 💡 申請者本人判定 ＆ 最新ログ判定 ＆ ボタン表示分岐 */}
+                          {/* 申請者本人判定 ＆ 最新ログ判定 ＆ ボタン表示分岐 */}
                           {(() => {
                             const isMyApplicant = history.applicantId.includes(
                               userId?.substring(0, 8) || "NEVER_MATCH",
                             );
-                            // 💡【追加】同一申請の中で最新のログであるか判定
+                            // 【追加】同一申請の中で最新のログであるか判定
                             const isLatestLog =
                               latestLogIdMap.get(history.targetId) ===
                               history.logId;

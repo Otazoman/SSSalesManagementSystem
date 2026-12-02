@@ -178,7 +178,7 @@ export default function PartnerForm({
           </div>
         </div>
 
-        {/* ➕ 連絡先(電話番号・FAX番号)エリアの追加 */}
+        {/* 連絡先(電話番号・FAX番号)エリアの追加 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-[10px] font-bold text-slate-700 mb-0.5">

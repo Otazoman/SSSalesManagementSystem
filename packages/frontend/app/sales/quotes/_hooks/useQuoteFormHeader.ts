@@ -31,7 +31,7 @@ export function useQuoteFormHeader({ departments, userMaster }: UseQuoteFormHead
   const [deliveryPlace, setDeliveryPlace] = useState("貴社指定場所");
   const [paymentTerms, setPaymentTerms] = useState("貴社お支払基準に準拠");
 
-  // 💡 どのような形式の部署情報からでもサロゲートID(dept.id)を特定する関数
+  // どのような形式の部署情報からでもサロゲートID(dept.id)を特定する関数
   const resolveDepartmentId = (rawVal: string, user?: UserOption): string => {
     if (!departments || departments.length === 0) return rawVal || "";
 
@@ -74,7 +74,7 @@ export function useQuoteFormHeader({ departments, userMaster }: UseQuoteFormHead
     );
 
     if (user) {
-      // 💡 共通ヘルパー関数でユーザー情報からサロゲートIDを抽出
+      // 共通ヘルパー関数でユーザー情報からサロゲートIDを抽出
       const deptId = resolveDepartmentId("", user);
       setSalesPersonDepartment(deptId);
     } else {

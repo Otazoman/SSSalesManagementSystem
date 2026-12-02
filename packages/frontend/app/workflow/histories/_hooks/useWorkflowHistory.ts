@@ -37,7 +37,7 @@ const initialFilters: SearchFilters = {
   applicantId: "",
   targetName: "",
   requestType: "",
-  status: "ACTIVE_TASKS", // 💡 "PENDING" と "REMANDED" を合わせた状態名として定義
+  status: "ACTIVE_TASKS", // "PENDING" と "REMANDED" を合わせた状態名として定義
 };
 
 const initialCounts: HistoryCounts = {
@@ -74,7 +74,7 @@ export function useWorkflowHistory({
           if (filters.endDate) params.append("endDate", filters.endDate);
           if (filters.targetName) params.append("targetName", filters.targetName);
           if (filters.requestType) params.append("requestType", filters.requestType);
-          // 💡 以前は"ACTIVE_TASKS"/"all"の間はstatusを送らずクライアント側で絞り込んでいたが、
+          // 以前は"ACTIVE_TASKS"/"all"の間はstatusを送らずクライアント側で絞り込んでいたが、
           // backend側で全タブ値を解釈するようになったため常に送る
           if (filters.status) params.append("status", filters.status);
 

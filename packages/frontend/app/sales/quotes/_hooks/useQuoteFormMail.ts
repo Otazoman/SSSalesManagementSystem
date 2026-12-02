@@ -42,7 +42,7 @@ export function useQuoteFormMail({
   const [showMailModal, setShowMailModal] = useState(false);
   const [selectedContactId, setSelectedContactId] = useState<string>("");
 
-  // 💡 取引先連絡先マスタから対象得意先の連絡先を取得(SWR。得意先が変わると新しいキーを読む)
+  // 取引先連絡先マスタから対象得意先の連絡先を取得(SWR。得意先が変わると新しいキーを読む)
   const { data: contactData } = useSWR<PartnerContactOption[] | { data: PartnerContactOption[] }>(
     customerId ? `/api/partner-contacts?customerId=${customerId}` : null,
     (url: string) => apiFetch<PartnerContactOption[] | { data: PartnerContactOption[] }>(url),
@@ -70,7 +70,7 @@ export function useQuoteFormMail({
     setSelectedContactId("");
   }, [customerId, partners]);
 
-  // 💡 連絡先プルダウン選択時の処理
+  // 連絡先プルダウン選択時の処理
   const handleContactSelect = (contactId: string) => {
     setSelectedContactId(contactId);
     if (!contactId) return;
@@ -81,7 +81,7 @@ export function useQuoteFormMail({
     }
   };
 
-  // 👇 単独メール送信ハンドラー
+  // 単独メール送信ハンドラー
   const handleSingleMailSendAction = () =>
     sendDocumentMail({
       documentLabel: "見積書",

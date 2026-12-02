@@ -81,7 +81,7 @@ export function ContactForm({
     ctStatus,
   );
 
-  // 💡 取引先マスタと同じロック機構: 編集中の担当者が承認ワークフロー審査中(PENDING)なら、
+  // 取引先マスタと同じロック機構: 編集中の担当者が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isContactCurrentlyLocked =
     !!editingId &&
@@ -155,7 +155,7 @@ export function ContactForm({
 
     try {
       if (isPartnerContactWfEnabled) {
-        // 💡 承認機能有効時であっても、まずはマスタ本体へ「仮登録(temporary)」状態として
+        // 承認機能有効時であっても、まずはマスタ本体へ「仮登録(temporary)」状態として
         // 先行して直接書き込み・更新を行う(取引先マスタと同じ二段階方式)
         const preSaveUrl = editingId
           ? `/api/partner-contacts/${editingId}`

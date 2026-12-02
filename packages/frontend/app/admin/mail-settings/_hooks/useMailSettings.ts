@@ -16,7 +16,7 @@ export function useMailSettings() {
   const [templates, setTemplates] = useState<MailTemplateSetting[]>([]);
   const [activeTab, setActiveTab] = useState<string>("");
 
-  // 💡 見積書OTPダウンロードの詳細設定(会社・システム設定から移設)。実体は引き続き
+  // 見積書OTPダウンロードの詳細設定(会社・システム設定から移設)。実体は引き続き
   // company-settings側のKV(config)に保存されているため、既存の/api/company-settingsを
   // そのまま読み書きする(全項目を保持したオブジェクトとして取得し、OTP関連フィールドだけを
   // 本画面で編集・保存する。他のフィールドを巻き込んで初期化してしまわないため)。

@@ -62,7 +62,7 @@ export default function AuditLogsSearchPage() {
         }
       />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <FilterForm
         startDate={startDate}
         setStartDate={setStartDate}
@@ -83,7 +83,7 @@ export default function AuditLogsSearchPage() {
       {/* サブバー (該当件数表示) */}
       <ResultSummary count={total} />
 
-      {/* 📋 データ一覧テーブル */}
+      {/* データ一覧テーブル */}
       <LogTable
         logs={logs}
         sortBy={sortBy}

@@ -230,7 +230,7 @@ workflowTasksRouter.post(
     if (!userId) return unauthorized(c);
 
     const db = createWorkflowTasksDb(c.env.DB);
-    // ⭕ 第1引数に c を渡すように修正
+    // 第1引数に c を渡すように修正
     const result = await WorkflowTasksService.bulkApprove(c, db, {
       ...parseResult.output,
       userId,

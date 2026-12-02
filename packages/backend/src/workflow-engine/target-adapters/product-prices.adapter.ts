@@ -38,7 +38,7 @@ async function applyApproved({
     if (contextRecord && contextRecord.generalMemo) {
       try {
         const snapshot = JSON.parse(contextRecord.generalMemo);
-        // 💡 partners.adapter.tsと同じロジック: スナップショットの最終ステータス
+        // partners.adapter.tsと同じロジック: スナップショットの最終ステータス
         // (無効化申請ならsuspended)をそのまま反映する。temporary/未指定の場合のみ
         // activeへフォールバックする。
         const finalStatus =

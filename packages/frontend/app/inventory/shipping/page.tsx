@@ -105,7 +105,7 @@ export default function InventoryShippingPage() {
     return found?.warehouseType === "EXTERNAL" ? "EXTERNAL" : "INTERNAL";
   };
 
-  // 受注画面の「🚚 出荷指示を作成する」から?fromSalesOrderId=<受注ID>付きで遷移してきた場合と、
+  // 受注画面の「出荷指示を作成する」から?fromSalesOrderId=<受注ID>付きで遷移してきた場合と、
   // この画面内「受注から選ぶ」モーダル(SalesOrderPickerModal)の両方から呼ばれる。
   // 得意先・倉庫・明細を出荷指示フォームへ自動prefillする(receiving/page.tsxの
   // applyPurchaseOrderPrefillと同じ構成)

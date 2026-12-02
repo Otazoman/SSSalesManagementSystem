@@ -42,7 +42,7 @@ export class QuotePdfService {
     const items = await this.repo.findQuoteItems(id);
 
     let staffName = "営業部 担当者";
-    // 💡 型エラー回避のため (rows[0] as any)?.departmentName とキャスト指定
+    // 型エラー回避のため (rows[0] as any)?.departmentName とキャスト指定
     let staffDepartment =
       (hData as any).companyDepartment ||
       (rows[0] as any)?.departmentName ||

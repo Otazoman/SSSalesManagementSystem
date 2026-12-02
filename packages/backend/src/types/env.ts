@@ -44,5 +44,5 @@ export type Env = {
   DELIVERY_NOTES_BUCKET: R2Bucket; // 納品書PDF(旧: SYSTEM_BUCKET)
   DEALS_BUCKET: R2Bucket; // 追加要望M-1: 商談の添付ファイル(専用バケット)
   // 今後新しい環境変数（KV_PERMISSIONS など）が増えたらここに1行足すだけ！
-  [key: string]: any; // 👈 予期せぬ個別の環境変数の差分でエラーにならないための保険
+  [key: string]: any; // 予期せぬ個別の環境変数の差分でエラーにならないための保険
 };

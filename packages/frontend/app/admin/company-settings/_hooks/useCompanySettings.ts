@@ -114,7 +114,7 @@ export function useCompanySettings() {
         ]);
         setSettings(currentSettings);
 
-        // 👑 権限判定ロジック
+        // 権限判定ロジック
         if (userProfile.roleId === "admin") {
           setHasMenuAccess(true);
           setCanRead(true);

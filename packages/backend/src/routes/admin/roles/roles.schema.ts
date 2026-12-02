@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
 // ベース定義
-// 💡 DEDUP-BE-09で発見した抜け穴の修正: trimしてから空文字チェックする順序に統一
+// DEDUP-BE-09で発見した抜け穴の修正: trimしてから空文字チェックする順序に統一
 //    (旧: 空文字チェック→trim だと、空白のみの入力が必須チェックを一旦通過してしまっていた)
 const roleIdSchema = v.pipe(
   v.string("ロールIDは文字列で指定してください"),

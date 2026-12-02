@@ -15,10 +15,10 @@ import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
 
 export default function MasterPermissionsPage() {
-  // 💡 認可ガードフック
+  // 認可ガードフック
   const { canRead, canCreate, canUpdate, loading } = usePagePermissions();
 
-  // 💡 画面固有の状態管理とAPIハンドラを集約したカスタムフック
+  // 画面固有の状態管理とAPIハンドラを集約したカスタムフック
   const state = useMatrixState({ canRead, canCreate, canUpdate, loading });
 
   // 他マスタ(roles/approval-flows等)の「新規個別登録・CSVインポート」トグルと位置を揃えるための開閉状態

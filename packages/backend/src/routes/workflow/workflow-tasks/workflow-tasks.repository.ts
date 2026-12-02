@@ -381,7 +381,7 @@ export class WorkflowTasksRepository {
       );
     approverRows.forEach((row) => resultsById.set(row.id, row));
 
-    // 💡 以前はrequestTargets(申請者が起票した申請の対象)1件ごとに
+    // 以前はrequestTargets(申請者が起票した申請の対象)1件ごとに
     // and(targetId=x, targetType=y)というOR節を積んでいたため、申請件数が
     // 増えるとOR節が申請数分そのまま膨れ上がり、D1のクエリ複雑度上限に達して
     // 500エラーになっていた(Item5検証で1ユーザーが50件超申請した際に実際に発生)。

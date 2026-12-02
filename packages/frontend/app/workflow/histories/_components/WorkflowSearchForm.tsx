@@ -36,7 +36,7 @@ export function WorkflowSearchForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
         <div className="flex flex-col space-y-1">
           <label className={formFieldLabelClass}>申請者</label>
-          {/* ⭕ input から select ボックスへ修正 */}
+          {/* input から select ボックスへ修正 */}
           <select
             className={`${inputClass} cursor-pointer`}
             value={filters.applicantId}

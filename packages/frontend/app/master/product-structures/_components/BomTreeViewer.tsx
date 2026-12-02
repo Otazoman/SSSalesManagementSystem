@@ -87,7 +87,7 @@ export function BomTreeViewer({
   bomTree,
   totalTreeBomCost,
 }: BomTreeViewerProps) {
-  // 💡 対象商品（親品番）に存在する全リビジョン（REV）リストを動的抽出
+  // 対象商品（親品番）に存在する全リビジョン（REV）リストを動的抽出
   const availableRevisions = useMemo(() => {
     if (!treeTargetParentId) return [];
     const revs = structures
@@ -116,7 +116,7 @@ export function BomTreeViewer({
               const selectedId = e.target.value;
               setTreeTargetParentId(selectedId);
 
-              // 💡 選択された親品番の最新（数値最大）リビジョンを自動セット
+              // 選択された親品番の最新（数値最大）リビジョンを自動セット
               const parentRevs = structures
                 .filter((s) => s.parentItemId === selectedId)
                 .map((s) => s.revision);
@@ -144,7 +144,7 @@ export function BomTreeViewer({
 
       {treeTargetParentId ? (
         <div className="space-y-3">
-          {/* 💡 対象品目内のリビジョン選択タブ/バッジエリア */}
+          {/* 対象品目内のリビジョン選択タブ/バッジエリア */}
           <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-lg border border-slate-200">
             <div className="flex items-center space-x-2 flex-wrap gap-y-1">
               <span className="text-xs font-bold text-slate-700">

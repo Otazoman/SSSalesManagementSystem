@@ -49,7 +49,7 @@ export function useQuoteSaveActions({
   setIsSubmitting,
   applicantDepartmentSurrogateId,
 }: UseQuoteSaveActionsProps) {
-  // 💡 保存完了時のワンクッション確認ダイアログ用ステート
+  // 保存完了時のワンクッション確認ダイアログ用ステート
   const [savedQuoteSummary, setSavedQuoteSummary] =
     useState<SavedQuoteSummary | null>(null);
 

@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { requiredString } from "../../../platform/validation/common-schema";
 
-// 💡 数値項目：null, undefined, 空文字(""), 欠落キー が来たら自動的に 0 (number) に変換
+// 数値項目：null, undefined, 空文字(""), 欠落キー が来たら自動的に 0 (number) に変換
 const numberWithDefault = v.pipe(
   v.unknown(),
   v.transform((val) => {
@@ -11,7 +11,7 @@ const numberWithDefault = v.pipe(
   }),
 );
 
-// 💡 文字列項目：null, undefined, 空文字(""), 欠落キー が来たら null に変換
+// 文字列項目：null, undefined, 空文字(""), 欠落キー が来たら null に変換
 const nullableString = v.pipe(
   v.unknown(),
   v.transform((val) => {
@@ -21,7 +21,7 @@ const nullableString = v.pipe(
   }),
 );
 
-// 💡 日付項目：JSON経由では文字列で届くため、DBのtimestampカラム(Dateインスタンス必須)に
+// 日付項目：JSON経由では文字列で届くため、DBのtimestampカラム(Dateインスタンス必須)に
 // 合わせてここで変換する。null, undefined, 空文字、不正な日付文字列は null に変換。
 // (contractDate/contractValidToがlooseObjectの型未宣言フィールドとして生の文字列のまま
 // repositoryへ渡り、drizzleのtimestampマッパーで"e.getTime is not a function"としてcrash
@@ -35,7 +35,7 @@ const nullableDate = v.pipe(
   }),
 );
 
-// ➕ 添付ファイル用のスキーマ定義
+// 添付ファイル用のスキーマ定義
 export const attachmentSchema = v.object({
   id: v.optional(nullableString),
   fileName: requiredString("ファイル名は必須です"),
@@ -45,7 +45,7 @@ export const attachmentSchema = v.object({
   fileType: v.optional(nullableString), // "OTHER" 等
 });
 
-// ➕ ファームバンキング: 振込先口座用のスキーマ定義(全銀「総合振込」フォーマット生成に使う)
+// ファームバンキング: 振込先口座用のスキーマ定義(全銀「総合振込」フォーマット生成に使う)
 export const bankAccountSchema = v.object({
   id: v.optional(nullableString),
   bankName: requiredString("銀行名は必須です"),
@@ -106,7 +106,7 @@ export const createPartnerSchema = v.looseObject({
   contractDate: v.optional(nullableDate),
   contractValidTo: v.optional(nullableDate),
   attachments: v.optional(v.array(attachmentSchema)), // ➕ 追加
-  bankAccounts: v.optional(v.array(bankAccountSchema)), // ➕ ファームバンキング用口座
+  bankAccounts: v.optional(v.array(bankAccountSchema)), // ファームバンキング用口座
 });
 
 export const updatePartnerSchema = v.looseObject({
@@ -128,7 +128,7 @@ export const updatePartnerSchema = v.looseObject({
   contractDate: v.optional(nullableDate),
   contractValidTo: v.optional(nullableDate),
   attachments: v.optional(v.array(attachmentSchema)), // ➕ 追加
-  bankAccounts: v.optional(v.array(bankAccountSchema)), // ➕ ファームバンキング用口座
+  bankAccounts: v.optional(v.array(bankAccountSchema)), // ファームバンキング用口座
 });
 
 export type CreatePartnerInput = v.InferOutput<typeof createPartnerSchema>;

@@ -72,7 +72,7 @@ export class UserAccountService {
         description: "システム全般の設定・全マスタデータの統制・権限管理",
         createdAt: now,
       },
-      // 2. ワークフロー管理者 💡 追加
+      // 2. ワークフロー管理者 追加
       {
         id: "workflow_admin",
         name: "ワークフロー管理者",
@@ -97,7 +97,7 @@ export class UserAccountService {
     });
   }
 
-  // 💡 操作を行っているユーザーがシステム管理者(admin)であるか判定するヘルパー
+  // 操作を行っているユーザーがシステム管理者(admin)であるか判定するヘルパー
   // REQ-004: ログイン時の OTP を ON にできるか(メールで送れること。Slack に送れない時もメールに切り替えるため)
   private async assertCanSendLoginOtp(email: string, rowLabel = "") {
     const config = (await getCompanySettings(this.env.COMPANY_SETTINGS)) ?? {};
@@ -341,9 +341,9 @@ export class UserAccountService {
     c: AppContext,
     id: string,
     input: UpdateUserInput,
-    operatorUserId?: string, // 💡 操作者IDを受け取る引数を追加
+    operatorUserId?: string, // 操作者IDを受け取る引数を追加
   ) {
-    // 💡 操作者が admin でない場合（workflow_adminなど）は拒否
+    // 操作者が admin でない場合（workflow_adminなど）は拒否
     if (operatorUserId) {
       const isAdmin = await this.checkIsSystemAdmin(operatorUserId);
       if (!isAdmin) {
@@ -428,9 +428,9 @@ export class UserAccountService {
   async suspendUser(
     c: AppContext,
     id: string,
-    operatorUserId?: string, // 💡 操作者IDを受け取る引数を追加
+    operatorUserId?: string, // 操作者IDを受け取る引数を追加
   ) {
-    // 💡 操作者が admin でない場合（workflow_adminなど）は拒否
+    // 操作者が admin でない場合（workflow_adminなど）は拒否
     if (operatorUserId) {
       const isAdmin = await this.checkIsSystemAdmin(operatorUserId);
       if (!isAdmin) {
@@ -465,9 +465,9 @@ export class UserAccountService {
   async purgeUser(
     c: AppContext,
     id: string,
-    operatorUserId?: string, // 💡 操作者IDを受け取る引数を追加
+    operatorUserId?: string, // 操作者IDを受け取る引数を追加
   ) {
-    // 💡 操作者が admin でない場合（workflow_adminなど）は拒否
+    // 操作者が admin でない場合（workflow_adminなど）は拒否
     if (operatorUserId) {
       const isAdmin = await this.checkIsSystemAdmin(operatorUserId);
       if (!isAdmin) {

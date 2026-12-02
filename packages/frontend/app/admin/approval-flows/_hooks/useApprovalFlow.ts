@@ -169,7 +169,7 @@ export function useApprovalFlow({
     setError("");
   };
 
-  // 💡 message はここでクリアしない: handleSubmitFlow/handleDisableFlow/handlePurgeFlowが
+  // message はここでクリアしない: handleSubmitFlow/handleDisableFlow/handlePurgeFlowが
   // 成功メッセージをsetMessage()した直後にこの関数を呼ぶため、ここでクリアすると
   // 同期的なstate更新により成功メッセージが即座に空文字で上書きされてしまう。
   // 手動キャンセル時のメッセージクリアは呼び出し側(page.tsxのhandleCloseForm)で行う。

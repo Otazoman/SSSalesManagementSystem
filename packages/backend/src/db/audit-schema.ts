@@ -1,6 +1,6 @@
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
-// 💡 監査ログ（別DB：DB_LOG 側へデプロイする隔離スキーマ）
+// 監査ログ（別DB：DB_LOG 側へデプロイする隔離スキーマ）
 export const auditLogs = sqliteTable("audit_logs", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
@@ -12,7 +12,7 @@ export const auditLogs = sqliteTable("audit_logs", {
   performedAt: integer("performed_at", { mode: "timestamp" }).notNull(),
 });
 
-// 💡 Item0: 通知送信キュー兼配信ログ。email送信は従来通りここに結果を記録するのに加え、
+// Item0: 通知送信キュー兼配信ログ。email送信は従来通りここに結果を記録するのに加え、
 //    非同期化により「送信待ち(PENDING/PROCESSING)」の行もこのテーブルに一時的に存在する(outboxを兼ねる)。
 export const mailDeliveryLogs = sqliteTable("mail_delivery_logs", {
   id: text("id").primaryKey(), // ログ一意ID (UUID)

@@ -34,7 +34,7 @@ export function PermissionGuard({
   // 3. システム管理者（ADMIN）はすべての画面にアクセス可能
   if (user.roleId === "admin") return <>{children}</>;
 
-  // 💡 パス末尾のスラッシュや拡張子の差分を吸収して比較するロジック
+  // パス末尾のスラッシュや拡張子の差分を吸収して比較するロジック
   const cleanPathname = pathname
     .replace(/\.[^/.]+$/, "")
     .replace(/\/$/, "")

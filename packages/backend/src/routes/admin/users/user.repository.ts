@@ -81,7 +81,7 @@ export class UserRepository {
     userRoleData: any,
   ) {
     return await this.db.batch([
-      // 💡 admin ロールと workflow_admin ロールの両方をマスタに登録
+      // admin ロールと workflow_admin ロールの両方をマスタに登録
       this.db.insert(schema.roles).values(roleDataAdmin).onConflictDoNothing(),
       this.db
         .insert(schema.roles)

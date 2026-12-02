@@ -127,7 +127,7 @@ export class ProductPriceService {
       );
     }
 
-    // 💡 承認機能展開: statusが明示指定されていればそれを優先(承認フローの仮ロック/申請時の
+    // 承認機能展開: statusが明示指定されていればそれを優先(承認フローの仮ロック/申請時の
     // 最終ステータス指定に使う)。未指定の場合、新規登録は会社設定に応じてtemporary/activeを
     // 決定し(取引先・単位等と同じdetermineXxxInitialStatusパターン)、既存レコードの更新は
     // 現在のstatusを維持する(フィールド編集だけでstatusが意図せず変わらないようにする)。

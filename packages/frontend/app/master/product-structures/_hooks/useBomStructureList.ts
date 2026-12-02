@@ -60,7 +60,7 @@ export function useBomStructureList({ canRead, page }: UseBomStructureListProps)
     await Promise.all([mutate(itemsKey), mutate(bomParentsKey)]);
   }, [canRead, mutate, itemsKey, bomParentsKey]);
 
-  // 💡 statusはあえてサーバー側フィルタに含めない。structuresは商品構成ツリー(孫部品以下の
+  // statusはあえてサーバー側フィルタに含めない。structuresは商品構成ツリー(孫部品以下の
   // 再帰展開)の元データとしても使われており、ここでステータス絞り込みをかけると
   // 経路の途中で別ステータスの構成に当たった時点でツリーが途切れてしまう。
   // ステータス絞り込みは下のdisplayedStructures側でクライアント側フィルタとして適用する。

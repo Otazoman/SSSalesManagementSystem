@@ -38,7 +38,7 @@ async function applyApproved({
     if (contextRecord && contextRecord.generalMemo) {
       try {
         const snapshot = JSON.parse(contextRecord.generalMemo);
-        // 💡 partners.adapter.tsと同じロジック: スナップショットの最終ステータス(例: 無効化申請
+        // partners.adapter.tsと同じロジック: スナップショットの最終ステータス(例: 無効化申請
         // ならsuspended)をそのまま反映する。以前は無条件でstatus:"active"に固定していたため、
         // 無効化(suspend)申請を承認してもactiveに戻ってしまうバグ(無効化申請が効いていない)
         // になっていた。temporary/未指定の場合のみactiveへフォールバックする。

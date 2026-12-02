@@ -95,7 +95,7 @@ export default function AdminProductStructuresPage() {
   });
 
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   const urlSearchParams = useSearchParams();
   const urlEditId = urlSearchParams.get("editId");
 
@@ -150,7 +150,7 @@ export default function AdminProductStructuresPage() {
 
       <MessageBanner message={message} error={error} />
 
-      {/* 🔎 検索・条件切り替えパネル */}
+      {/* 検索・条件切り替えパネル */}
       <BomSearchFilter
         searchParentId={searchParentId}
         setSearchParentId={setSearchParentId}
@@ -159,7 +159,7 @@ export default function AdminProductStructuresPage() {
         onClearSearch={handleClearSearch}
       />
 
-      {/* 💡 サブバー(取引先マスタと完全同一のボタン・バッジレイアウト) */}
+      {/* サブバー(取引先マスタと完全同一のボタン・バッジレイアウト) */}
       <div className="flex flex-col gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-bold text-slate-700 w-16 shrink-0">
@@ -279,7 +279,7 @@ export default function AdminProductStructuresPage() {
             />
           </div>
 
-          {/* 🌴 ツリー構造ビューア(フォームと一緒に展開されるように内包化) */}
+          {/* ツリー構造ビューア(フォームと一緒に展開されるように内包化) */}
           <BomTreeViewer
             treeTargetParentId={treeTargetParentId}
             setTreeTargetParentId={setTreeTargetParentId}

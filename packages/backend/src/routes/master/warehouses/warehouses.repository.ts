@@ -141,7 +141,7 @@ export class WarehousesRepository {
       .where(eq(schema.warehouseAttachments.warehouseId, warehouseId));
   }
 
-  // ➕ 指定した倉庫に属する添付ファイルを1件取得(他倉庫のファイルは取得できない)
+  // 指定した倉庫に属する添付ファイルを1件取得(他倉庫のファイルは取得できない)
   async findAttachmentByIdAndWarehouseId(
     attachmentId: string,
     warehouseId: string,
