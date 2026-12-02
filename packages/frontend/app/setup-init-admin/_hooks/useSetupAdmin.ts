@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { UserCountResponse } from "../_types";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 
 export function useSetupAdmin() {
   const router = useRouter();
@@ -27,10 +28,9 @@ export function useSetupAdmin() {
     async function checkAdminExists() {
       try {
         // Cookieなしでも叩けるカウント用APIをフェッチ
-        const res = await fetch("/api/users/count");
-        if (!res.ok) throw new Error("ユーザー数の取得に失敗しました");
-
-        const data: UserCountResponse = await res.json();
+        const data = await apiFetch<UserCountResponse>("/api/users/count", {
+          defaultErrorMessage: "ユーザー数の取得に失敗しました",
+        });
 
         // 既にユーザー（管理者含む）が1人以上存在する場合は、即座にログイン画面へ飛ばす
         if (data.totalUsers > 0) {
@@ -62,20 +62,11 @@ export function useSetupAdmin() {
     }
 
     try {
-      const res = await fetch("/api/users/setup-admin", {
+      await apiFetch("/api/users/setup-admin", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          setupToken,
-          employeeNumber: empNum,
-          name,
-          email,
-          password,
-        }),
-        credentials: "include",
+        json: { setupToken, employeeNumber: empNum, name, email, password },
+        defaultErrorMessage: "管理者登録に失敗しました",
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "管理者登録に失敗しました");
 
       setSuccess(
         "システム管理者の初期登録が完了しました！ログイン画面へ移動します",

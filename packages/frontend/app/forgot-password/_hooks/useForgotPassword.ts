@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ForgotPasswordResponse } from "../_types";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 
 export function useForgotPassword() {
   const router = useRouter();
@@ -16,14 +17,11 @@ export function useForgotPassword() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/users/forgot-password", {
+      const data = await apiFetch<ForgotPasswordResponse>("/api/users/forgot-password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-        credentials: "include",
+        json: { email },
+        defaultErrorMessage: "送信に失敗しました",
       });
-      const data: ForgotPasswordResponse = await res.json();
-      if (!res.ok) throw new Error(data.message || "送信に失敗しました");
 
       setMessage(data.message || "再設定案内メールの送信を予約しました");
       setEmail("");

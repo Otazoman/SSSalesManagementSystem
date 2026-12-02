@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { useRouter } from "next/navigation";
 import { LoginResponse, OtpChallenge, UserData } from "../_types";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 
 export type LoginMode = "email" | "employeeNumber";
 
@@ -50,12 +51,9 @@ export function useAuth() {
   useEffect(() => {
     async function checkSystemInitialized() {
       try {
-        const res = await fetch("/api/users/count");
-        if (res.ok) {
-          const data = await res.json();
-          if (data.totalUsers === 0) {
-            router.push("/setup-init-admin");
-          }
+        const data = await apiFetch<{ totalUsers: number }>("/api/users/count");
+        if (data.totalUsers === 0) {
+          router.push("/setup-init-admin");
         }
       } catch (err) {
         console.error("システム初期化チェックに失敗しました", err);
@@ -71,19 +69,11 @@ export function useAuth() {
     setError("");
 
     try {
-      const res = await fetch("/api/auth/login", {
+      const data = await apiFetch<LoginResponse>("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          loginMode === "email"
-            ? { email, password }
-            : { employeeNumber, password },
-        ),
-        credentials: "include",
+        json: loginMode === "email" ? { email, password } : { employeeNumber, password },
+        defaultErrorMessage: "ログインに失敗しました",
       });
-
-      const data: LoginResponse = await res.json();
-      if (!res.ok) throw new Error(data.message || "ログインに失敗しました");
 
       // REQ-004: OTP を使うユーザーは、確認コードの入力へ進む(セッションはまだ発行されていない)
       if (data.otpRequired && data.challengeId) {

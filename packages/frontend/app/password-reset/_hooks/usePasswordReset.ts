@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ResetPasswordResponse } from "../_types";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 
 export function usePasswordReset() {
   const router = useRouter();
@@ -41,14 +42,11 @@ export function usePasswordReset() {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/users/reset-password-via-token", {
+      await apiFetch<ResetPasswordResponse>("/api/users/reset-password-via-token", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, newPassword }),
-        credentials: "include",
+        json: { token, newPassword },
+        defaultErrorMessage: "パスワードの再設定に失敗しました",
       });
-      const data: ResetPasswordResponse = await res.json();
-      if (!res.ok) throw new Error(data.message || "パスワードの再設定に失敗しました");
 
       setMessage(
         "パスワードを正常に書き換えました。5秒後にログイン画面へ転送します。",

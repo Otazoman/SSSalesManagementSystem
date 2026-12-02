@@ -95,3 +95,35 @@ describe("useAuth: ログイン時の OTP", () => {
     expect(result.current.error).toBe("もう一度ログインしてください");
   });
 });
+
+// 19-03: 最初のログイン(パスワード)の応答を apiFetch に置き換えたため、エラー表示と送る内容を確かめる
+describe("useAuth: パスワードのログイン", () => {
+  it("パスワードが違う(401)ときは応答のメッセージをそのまま出し、ログイン画面に残る", async () => {
+    stubFetch({ "/api/auth/login": () => json({ success: false, message: "メールアドレスまたはパスワードが正しくありません" }, 401) });
+    const { result } = renderHook(() => useAuth());
+    await signInWithOtp(result);
+
+    expect(result.current.error).toBe("メールアドレスまたはパスワードが正しくありません");
+    expect(result.current.otpChallenge).toBeNull();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("メッセージが無いエラーは既定の文言を出す", async () => {
+    stubFetch({ "/api/auth/login": () => json({}, 500) });
+    const { result } = renderHook(() => useAuth());
+    await signInWithOtp(result);
+
+    expect(result.current.error).toBe("ログインに失敗しました");
+  });
+
+  it("メールのログインは email と password を JSON で、Cookie を付けて POST する", async () => {
+    const spy = stubFetch({ "/api/auth/login": () => json(OTP_REQUIRED) });
+    const { result } = renderHook(() => useAuth());
+    await signInWithOtp(result);
+
+    const loginCall = spy.mock.calls.find(([u]) => u === "/api/auth/login") as unknown as [string, RequestInit];
+    expect(loginCall[1]).toMatchObject({ method: "POST", credentials: "include" });
+    expect(new Headers(loginCall[1].headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(String(loginCall[1].body))).toEqual({ email: "a@example.com", password: "pw" });
+  });
+});

@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { clearSharedApiCache } from "./_shared/hooks/use-api-fetch";
+import { apiFetch, clearSharedApiCache } from "./_shared/hooks/use-api-fetch";
 import { useRouter, usePathname } from "next/navigation";
 import "./globals.css";
 import { PermissionProvider } from "./_shared/app/permission-context";
@@ -67,10 +67,7 @@ export default function RootLayout({
   const handleLogout = async () => {
     // セッションcookieはhttpOnlyのためJSからは削除できない。Backend側のSet-Cookieで失効させる。
     try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
+      await apiFetch("/api/auth/logout", { method: "POST" });
     } catch (err) {
       console.error("ログアウト処理に失敗しました", err);
     }
