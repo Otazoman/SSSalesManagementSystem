@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -55,7 +56,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("権限を確認中...")).toBeInTheDocument();
   });
@@ -71,7 +72,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
@@ -80,7 +81,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch([]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("💳 支払管理")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("該当 0 件")).toBeInTheDocument());
@@ -103,7 +104,7 @@ describe("PurchasePaymentPage", () => {
     ]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());
   });
@@ -119,7 +120,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "📥 CSVダウンロード" })).toBeDisabled(),
@@ -130,7 +131,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch([]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 0 件")).toBeInTheDocument());
 
@@ -145,7 +146,7 @@ describe("PurchasePaymentPage", () => {
     const fetchSpy = mockFetch([]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 0 件")).toBeInTheDocument());
 
@@ -192,7 +193,7 @@ describe("PurchasePaymentPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("checkbox"));

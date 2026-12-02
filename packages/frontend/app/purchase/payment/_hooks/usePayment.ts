@@ -1,9 +1,12 @@
-import { useState, useCallback, useRef } from "react";
+import { useState } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
-import { ApiListResponse } from "../../../_shared/api/response-types";
+import {
+  buildFilterListUrlBuilder,
+  usePurchaseDocumentList,
+} from "../../_shared/use-purchase-document-list";
 import { PaymentRecord, PartnerMaster } from "../_types";
 import { todayJst } from "../../../_shared/jst-date";
 import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
@@ -15,15 +18,21 @@ interface UsePaymentProps {
 
 const NO_PARTNERS: never[] = [];
 
+const buildPaymentListUrl = buildFilterListUrlBuilder("/api/purchase-payments");
+
 // Item10 Phase5: sales/billing/_hooks/useBilling.tsと同じ構成(一覧+マスタ取得+CSV入出力)
 export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
   const { paginationEnabled } = usePaginationSetting();
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [page, setPageState] = useState(1);
-  const [limit, setLimitState] = useState(50);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const lastFiltersRef = useRef<Record<string, string>>({});
+  // 一覧の読み込み(SWR)。ヘッダクリックソート(追加要望D・J-1-a)もこの中で持つ
+  const list = usePurchaseDocumentList<Record<string, string>, PaymentRecord>({
+    enabled: !(permsLoading || !canRead),
+    paginationEnabled,
+    initialFilters: {},
+    buildUrl: buildPaymentListUrl,
+    sortResetsPage: false,
+    errorLabel: "支払一覧の取得に失敗しました",
+  });
+  const { requestList } = list;
   // 仕入先の選択肢(マスタ。BUG-067: 兼用(BOTH)の取引先も選べるようにする)
   const partnersSwr = useSWR<PartnerMaster[]>(
     permsLoading || !canRead ? null : "/api/partners?type=SUPPLIER&type=BOTH",
@@ -42,82 +51,8 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [sortKeys, setSortKeys] = useState<{ key: string; direction: "asc" | "desc" }[]>([]);
-  const setSort = useCallback((key: string, additive = false) => {
-    setSortKeys((prev) => {
-      if (additive) {
-        const index = prev.findIndex((s) => s.key === key);
-        if (index === -1) return [...prev, { key, direction: "asc" }];
-        return prev.map((s, i) =>
-          i === index ? { key, direction: s.direction === "asc" ? "desc" : "asc" } : s,
-        );
-      }
-      const isOnlyKey = prev.length === 1 && prev[0].key === key;
-      return isOnlyKey
-        ? [{ key, direction: prev[0].direction === "asc" ? "desc" : "asc" }]
-        : [{ key, direction: "asc" }];
-    });
-  }, []);
-
-  const syncPayments = useCallback(
-    async (filters: Record<string, string>, overrides?: { page?: number; limit?: number }) => {
-      if (permsLoading || !canRead) return;
-      lastFiltersRef.current = filters;
-      const effectivePage = overrides?.page ?? page;
-      const effectiveLimit = overrides?.limit ?? limit;
-
-      try {
-        const params = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-          if (value && value !== "all") {
-            params.append(key, value);
-          }
-        });
-        if (paginationEnabled) {
-          params.append("page", String(effectivePage));
-          params.append("limit", String(effectiveLimit));
-        }
-        if (sortKeys.length > 0) {
-          params.append("sortBy", sortKeys.map((s) => s.key).join(","));
-          params.append("sortOrder", sortKeys.map((s) => s.direction).join(","));
-        }
-
-        const data = await apiFetch<PaymentRecord[] | ApiListResponse<PaymentRecord>>(
-          `/api/purchase-payments?${params.toString()}`,
-        );
-
-        if (Array.isArray(data)) {
-          setPayments(data);
-          setTotal(data.length);
-          setTotalPages(1);
-        } else {
-          setPayments(data.data);
-          setTotal(data.pagination.total);
-          setTotalPages(data.pagination.totalPages);
-        }
-
-        if (overrides?.page !== undefined) setPageState(overrides.page);
-        if (overrides?.limit !== undefined) setLimitState(overrides.limit);
-      } catch (err) {
-        console.error("支払一覧の取得に失敗しました", err);
-      }
-    },
-    [permsLoading, canRead, paginationEnabled, page, limit, sortKeys],
-  );
-
-  const setPage = useCallback(
-    (nextPage: number) => {
-      void syncPayments(lastFiltersRef.current, { page: nextPage });
-    },
-    [syncPayments],
-  );
-
-  const setLimit = useCallback(
-    (nextLimit: number) => {
-      void syncPayments(lastFiltersRef.current, { limit: nextLimit, page: 1 });
-    },
-    [syncPayments],
-  );
+  // 従来の sync 関数(検索条件の変化・取込後の再読み込みで呼ぶ)。ページ・件数は今の値を使う
+  const syncPayments = requestList;
 
   const handleExportCSV = async () => {
     setMessage("⌛ CSVファイルを生成中...");
@@ -170,18 +105,18 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
   };
 
   return {
-    payments,
-    sortBy: sortKeys[0]?.key ?? null,
-    sortDirection: sortKeys[0]?.direction ?? "asc",
-    sortKeys,
-    setSort,
+    payments: list.records,
+    sortBy: list.sortKeys[0]?.key ?? null,
+    sortDirection: list.sortKeys[0]?.direction ?? "asc",
+    sortKeys: list.sortKeys,
+    setSort: list.setSort,
     paginationEnabled,
-    page,
-    setPage,
-    limit,
-    setLimit,
-    total,
-    totalPages,
+    page: list.page,
+    setPage: list.setPage,
+    limit: list.limit,
+    setLimit: list.setLimit,
+    total: list.total,
+    totalPages: list.totalPages,
     partners,
     message,
     setMessage,

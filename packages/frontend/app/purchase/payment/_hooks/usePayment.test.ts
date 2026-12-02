@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { usePayment } from "./usePayment";
 import { todayJst } from "../../../_shared/jst-date";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 type FetchMock = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -47,7 +48,7 @@ describe("usePayment: マスタの取得", () => {
   it("仕入先は SUPPLIER と BOTH を区分ごとに取得する", async () => {
     const spy = stubFetch();
 
-    renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(urlsCalled(spy)).toContain("/api/partners?type=BOTH"));
     expect(urlsCalled(spy)).toContain("/api/partners?type=SUPPLIER");
@@ -56,7 +57,7 @@ describe("usePayment: マスタの取得", () => {
   it("閲覧権限が無いときは何も取りに行かない", async () => {
     const spy = stubFetch();
 
-    const { result } = renderHook(() => usePayment({ canRead: false, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: false, permsLoading: false }), { wrapper: SwrTestWrapper });
     await act(async () => {
       await result.current.syncPayments({ keyword: "A" });
     });
@@ -68,7 +69,7 @@ describe("usePayment: マスタの取得", () => {
 describe("usePayment: 一覧の検索・ページング", () => {
   it("空欄と all の条件は外し、ページとページ件数を付けて /api/purchase-payments を呼ぶ", async () => {
     const spy = stubFetch();
-    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.syncPayments({ supplierId: "SUP-1", status: "all", keyword: "" });
@@ -86,7 +87,7 @@ describe("usePayment: 一覧の検索・ページング", () => {
   it("ページングが無効の会社では page / limit を付けない", async () => {
     paginationState.enabled = false;
     const spy = stubFetch();
-    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.syncPayments({ keyword: "A" });
@@ -101,7 +102,7 @@ describe("usePayment: 一覧の検索・ページング", () => {
         ? jsonResponse({ data: [{ id: "P-1" }], pagination: { total: 75, totalPages: 2 } })
         : undefined,
     );
-    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.syncPayments({ keyword: "A" });
@@ -123,7 +124,7 @@ describe("usePayment: 一覧の検索・ページング", () => {
 
   it("並び順を指定すると sortBy / sortOrder を付ける", async () => {
     const spy = stubFetch();
-    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     act(() => result.current.setSort("paymentDate"));
     await act(async () => {
@@ -149,7 +150,7 @@ describe("usePayment: CSVのダウンロード", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       downloads.push(`${this.getAttribute("download")}|${this.href}`);
     });
-    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.handleExportCSV();
@@ -164,7 +165,7 @@ describe("usePayment: CSVのダウンロード", () => {
 
   it("CSV生成が失敗したらエラーを出す", async () => {
     stubFetch((url) => (url === "/api/purchase-payments/csv-download" ? new Response("", { status: 500 }) : undefined));
-    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.handleExportCSV();
@@ -179,7 +180,7 @@ describe("usePayment: CSVの取込", () => {
     const spy = stubFetch((url) =>
       url === "/api/purchase-payments/bulk-register" ? jsonResponse({ message: "2件取り込みました" }) : undefined,
     );
-    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     let ok = false;
     await act(async () => {
@@ -194,7 +195,7 @@ describe("usePayment: CSVの取込", () => {
 
   it("取込に失敗したらエラーを出し、false を返す", async () => {
     stubFetch((url) => (url === "/api/purchase-payments/bulk-register" ? jsonResponse({ message: "金額が不正です" }, 400) : undefined));
-    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     let ok = true;
     await act(async () => {

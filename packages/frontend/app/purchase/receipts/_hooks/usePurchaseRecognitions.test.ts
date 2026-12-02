@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { usePurchaseRecognitions } from "./usePurchaseRecognitions";
 import { todayJst } from "../../../_shared/jst-date";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
 vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
@@ -50,7 +51,7 @@ describe("usePurchaseRecognitions: マスタの取得", () => {
   it("閲覧権限があれば仕入先(SUPPLIER・BOTH)と品目・ユーザー等のマスタを取得する", async () => {
     const spy = stubFetch();
 
-    renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(urlsCalled(spy)).toContain("/api/projects?status=active"));
     const urls = urlsCalled(spy);
@@ -63,7 +64,7 @@ describe("usePurchaseRecognitions: マスタの取得", () => {
   it("権限の読み込み中は何も取りに行かない", async () => {
     const spy = stubFetch();
 
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: true }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: true }), { wrapper: SwrTestWrapper });
     await act(async () => {
       await result.current.syncRecognitions({ keyword: "A" });
     });
@@ -75,7 +76,7 @@ describe("usePurchaseRecognitions: マスタの取得", () => {
 describe("usePurchaseRecognitions: 一覧の検索・ページング", () => {
   it("空欄と all の条件は外し、ページとページ件数を付けて /api/purchase-recognitions を呼ぶ", async () => {
     const spy = stubFetch();
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.syncRecognitions({ supplierId: "SUP-1", status: "all", keyword: "" });
@@ -92,7 +93,7 @@ describe("usePurchaseRecognitions: 一覧の検索・ページング", () => {
   it("ページングが無効の会社では page / limit を付けない", async () => {
     paginationState.enabled = false;
     const spy = stubFetch();
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.syncRecognitions({ keyword: "A" });
@@ -107,7 +108,7 @@ describe("usePurchaseRecognitions: 一覧の検索・ページング", () => {
         ? jsonResponse({ data: [{ id: "REC-1" }], pagination: { total: 60, totalPages: 2 } })
         : undefined,
     );
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.syncRecognitions({ keyword: "A" });
@@ -126,7 +127,7 @@ describe("usePurchaseRecognitions: 一覧の検索・ページング", () => {
 
   it("並び順を指定すると sortBy / sortOrder を付ける", async () => {
     const spy = stubFetch();
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     act(() => result.current.setSort("recognitionDate"));
     await act(async () => {
@@ -150,7 +151,7 @@ describe("usePurchaseRecognitions: CSVのダウンロード", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       downloads.push(`${this.getAttribute("download")}|${this.href}`);
     });
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.handleExportCSV();
@@ -166,7 +167,7 @@ describe("usePurchaseRecognitions: CSVのダウンロード", () => {
     stubFetch((url) => (url === "/api/purchase-recognitions/csv-download" ? new Response("", { status: 500 }) : undefined));
     const createSpy = vi.fn();
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: createSpy, revokeObjectURL: vi.fn() }));
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.handleExportCSV();
@@ -182,7 +183,7 @@ describe("usePurchaseRecognitions: CSVの取込・削除依頼・承認申請", 
     const spy = stubFetch((url) =>
       url === "/api/purchase-recognitions/bulk-register" ? jsonResponse({ message: "4件取り込みました" }) : undefined,
     );
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     let ok = false;
     await act(async () => {
@@ -199,7 +200,7 @@ describe("usePurchaseRecognitions: CSVの取込・削除依頼・承認申請", 
     stubFetch((url) =>
       url === "/api/purchase-recognitions/REC-1/request-deletion" ? jsonResponse({ message: "削除を依頼しました" }) : undefined,
     );
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     let ok = false;
     await act(async () => {
@@ -222,7 +223,7 @@ describe("usePurchaseRecognitions: CSVの取込・削除依頼・承認申請", 
     const spy = stubFetch((url) =>
       url === "/api/purchase-recognitions/REC-1/submit-for-approval" ? jsonResponse({ message: "承認を申請しました" }) : undefined,
     );
-    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }));
+    const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await act(async () => {
       await result.current.handleSubmitForApproval("REC-1", "dept-1");

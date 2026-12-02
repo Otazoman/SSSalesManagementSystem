@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -61,7 +62,7 @@ describe("PurchaseRecognitionsPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("権限を確認中...")).toBeInTheDocument();
   });
@@ -78,7 +79,7 @@ describe("PurchaseRecognitionsPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
@@ -95,7 +96,7 @@ describe("PurchaseRecognitionsPage", () => {
     mockFetch([]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("📦 仕入管理")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("該当 0 件")).toBeInTheDocument());
@@ -113,7 +114,7 @@ describe("PurchaseRecognitionsPage", () => {
     const fetchSpy = mockFetch([]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(screen.getByText("該当 0 件")).toBeInTheDocument());
     screen.getByText("➕ 仕入を新規計上・申請する").click();
     await waitFor(() =>
@@ -145,7 +146,7 @@ describe("PurchaseRecognitionsPage", () => {
     ]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());
   });
@@ -162,7 +163,7 @@ describe("PurchaseRecognitionsPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "📥 CSVダウンロード" })).toBeDisabled(),

@@ -1,10 +1,13 @@
-import { useState, useCallback, useRef, useMemo } from "react";
+import { useState, useMemo } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
-import { ApiListResponse } from "../../../_shared/api/response-types";
+import {
+  buildFilterListUrlBuilder,
+  usePurchaseDocumentList,
+} from "../../_shared/use-purchase-document-list";
 import {
   PurchaseRecognitionRecord,
   PartnerMaster,
@@ -43,6 +46,8 @@ interface UsePurchaseRecognitionsProps {
 
 const NONE: never[] = [];
 
+const buildPurchaseRecognitionListUrl = buildFilterListUrlBuilder("/api/purchase-recognitions");
+
 function fetchMaster<T>(url: string): Promise<T> {
   return swrFetcher(url) as Promise<T>;
 }
@@ -57,12 +62,16 @@ function masterOptions(label: string) {
 // Item10: sales/invoices/_hooks/useSalesInvoices.tsと同じ構成(メール送信・特殊ダミーデータ生成は対象外)
 export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRecognitionsProps) {
   const { paginationEnabled } = usePaginationSetting();
-  const [recognitions, setRecognitions] = useState<PurchaseRecognitionRecord[]>([]);
-  const [page, setPageState] = useState(1);
-  const [limit, setLimitState] = useState(50);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const lastFiltersRef = useRef<Record<string, string>>({});
+  // 一覧の読み込み(SWR)。ヘッダクリックソート(追加要望D・J-1-a)もこの中で持つ
+  const list = usePurchaseDocumentList<Record<string, string>, PurchaseRecognitionRecord>({
+    enabled: !(permsLoading || !canRead),
+    paginationEnabled,
+    initialFilters: {},
+    buildUrl: buildPurchaseRecognitionListUrl,
+    sortResetsPage: false,
+    errorLabel: "仕入一覧の取得に失敗しました",
+  });
+  const { requestList } = list;
   // マスタは MASTER の preset(5分)で読む。各マスタは独立した useSWR(1つの失敗が他に影響しない)
   const masterEnabled = !(permsLoading || !canRead);
   const partnersSwr = useSWR<PartnerMaster[]>(
@@ -143,83 +152,8 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [sortKeys, setSortKeys] = useState<{ key: string; direction: "asc" | "desc" }[]>([]);
-  const setSort = useCallback((key: string, additive = false) => {
-    setSortKeys((prev) => {
-      if (additive) {
-        const index = prev.findIndex((s) => s.key === key);
-        if (index === -1) return [...prev, { key, direction: "asc" }];
-        return prev.map((s, i) =>
-          i === index ? { key, direction: s.direction === "asc" ? "desc" : "asc" } : s,
-        );
-      }
-      const isOnlyKey = prev.length === 1 && prev[0].key === key;
-      return isOnlyKey
-        ? [{ key, direction: prev[0].direction === "asc" ? "desc" : "asc" }]
-        : [{ key, direction: "asc" }];
-    });
-  }, []);
-
-
-  const syncRecognitions = useCallback(
-    async (filters: Record<string, string>, overrides?: { page?: number; limit?: number }) => {
-      if (permsLoading || !canRead) return;
-      lastFiltersRef.current = filters;
-      const effectivePage = overrides?.page ?? page;
-      const effectiveLimit = overrides?.limit ?? limit;
-
-      try {
-        const params = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-          if (value && value !== "all") {
-            params.append(key, value);
-          }
-        });
-        if (paginationEnabled) {
-          params.append("page", String(effectivePage));
-          params.append("limit", String(effectiveLimit));
-        }
-        if (sortKeys.length > 0) {
-          params.append("sortBy", sortKeys.map((s) => s.key).join(","));
-          params.append("sortOrder", sortKeys.map((s) => s.direction).join(","));
-        }
-
-        const data = await apiFetch<
-          PurchaseRecognitionRecord[] | ApiListResponse<PurchaseRecognitionRecord>
-        >(`/api/purchase-recognitions?${params.toString()}`);
-
-        if (Array.isArray(data)) {
-          setRecognitions(data);
-          setTotal(data.length);
-          setTotalPages(1);
-        } else {
-          setRecognitions(data.data);
-          setTotal(data.pagination.total);
-          setTotalPages(data.pagination.totalPages);
-        }
-
-        if (overrides?.page !== undefined) setPageState(overrides.page);
-        if (overrides?.limit !== undefined) setLimitState(overrides.limit);
-      } catch (err) {
-        console.error("仕入一覧の取得に失敗しました", err);
-      }
-    },
-    [permsLoading, canRead, paginationEnabled, page, limit, sortKeys],
-  );
-
-  const setPage = useCallback(
-    (nextPage: number) => {
-      void syncRecognitions(lastFiltersRef.current, { page: nextPage });
-    },
-    [syncRecognitions],
-  );
-
-  const setLimit = useCallback(
-    (nextLimit: number) => {
-      void syncRecognitions(lastFiltersRef.current, { limit: nextLimit, page: 1 });
-    },
-    [syncRecognitions],
-  );
+  // 従来の sync 関数(検索条件の変化・保存後の再読み込みで呼ぶ)。ページ・件数は今の値を使う
+  const syncRecognitions = requestList;
 
   const handleImportCSV = async (file: File) => {
     setIsSubmitting(true);
@@ -319,18 +253,18 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
   };
 
   return {
-    recognitions,
-    sortBy: sortKeys[0]?.key ?? null,
-    sortDirection: sortKeys[0]?.direction ?? "asc",
-    sortKeys,
-    setSort,
+    recognitions: list.records,
+    sortBy: list.sortKeys[0]?.key ?? null,
+    sortDirection: list.sortKeys[0]?.direction ?? "asc",
+    sortKeys: list.sortKeys,
+    setSort: list.setSort,
     paginationEnabled,
-    page,
-    setPage,
-    limit,
-    setLimit,
-    total,
-    totalPages,
+    page: list.page,
+    setPage: list.setPage,
+    limit: list.limit,
+    setLimit: list.setLimit,
+    total: list.total,
+    totalPages: list.totalPages,
     partners,
     products,
     userMaster,
