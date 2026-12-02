@@ -82,6 +82,7 @@ routes/master/units/
 ```
 
 - 大きな機能は、`service` を役割ごとに分けます(例: 見積は `quote-crud.service.ts`・`quote-csv.service.ts`・`quote-pdf.service.ts`・`quote-mail.service.ts` など)。
+- 1ファイルの目安は500行・1ファイル1つの役割です(frontend と同じ決まり。TSK-019 19-10)。500行を超えたら役割ごとのファイルに分けます。
 - テストはソースと同じ場所に `*.test.ts` として置きます。
 
 ### 3-4. 何をどこに書くか
@@ -185,6 +186,16 @@ workflow-engine/engine.ts(対象の種類を知らない)
   画面の一覧は `SALES_SCREEN_RESOURCES`・`PURCHASE_SCREEN_RESOURCES`・`INVENTORY_SCREEN_RESOURCES`・`MASTER_SCREEN_RESOURCES`・`ACCOUNTING_SCREEN_RESOURCES`・`OTHER_SCREEN_RESOURCES`、業務をまたぐテスト・sampledata の取込は `BUSINESS_SCREEN_RESOURCES`(段階を進めたら足す)。
 - 対応表どおりに確かめているかは、`test/support/screen-permission-map.ts` の `describeScreenPermissionMap` で、業務ごとに固定します(`routes/<業務>/screen-permission.test.ts`)。
 - 2026-11-28 時点: 共通の仕組み・帳票 PDF・販売(見積・受注・売上・請求・入金・商談)・購買(購買申請・発注・仕入・支払)・在庫(出荷・入荷・棚卸など)・マスタ・会計(仕訳)・進捗確認・変更の申請・完了の手動設定が対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
+
+### 4-2. ルーターの型(AppContext・ContextVariableMap)
+
+- service などが受け取る Hono の `c` の型は、`platform/http/app-context.ts` の `AppContext`(Bindings のみ)にそろえます。`Context` を直接書きません(TSK-019 19-06・19-07)。
+- ルーターが `c.set` する変数の型は、`routes/context-variables.ts` の `ContextVariableMap` に宣言します(型だけの宣言。実行時の動きは変わりません)。
+
+### 4-3. RequestScope(試作中・単位マスタのみ)
+
+- `platform/http/request-scope.ts` の `RequestScope` は、service が `c` の代わりに受け取る1リクエスト分の入れ物です(env・操作者・FormData・監査ログ)。ルーターで `createRequestScope` を1回だけ呼びます。
+- 今は単位マスタ(`routes/master/units/`)だけで試しています(TSK-019 19-07・19-08)。他の機能には広げていません。広げるかはユーザーが決めます。
 
 ## 5. 共通処理(platform)
 

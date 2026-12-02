@@ -56,6 +56,8 @@ node infra/scripts/sync-wrangler.mjs --write     # wrangler.jsonc.example の変
 npm ci                                           # リポジトリのルートで1回(npm workspaces。backend・frontend・report-renderer の依存をまとめて入れる)
 ```
 
+`npm ci` はリポジトリのルートで1回実行すれば足ります(各パッケージで個別に `npm ci` する必要はありません)。`sync-wrangler.mjs` の出力には D1・KV・Secrets Store の実際の ID が含まれるため、画面に表示・貼り付けをしないでください。
+
 ### 3-2. migration を確認・適用する
 
 未適用の migration があるかを、6つの DB すべてで確認します。
