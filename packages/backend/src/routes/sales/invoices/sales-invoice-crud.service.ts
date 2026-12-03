@@ -20,7 +20,6 @@ import { DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "report-renderer
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { SalesInvoiceJournalService } from "./sales-invoice-journal.service";
 
@@ -106,8 +105,7 @@ export class SalesInvoiceCrudService {
     }
   }
 
-  // c は resolveConfiguredDocumentId(c) に渡すためだけに残す(採番の会社設定を読む。RequestScope に無い値)
-  async createInvoice(c: AppContext, formData: FormData, body: SalesInvoicePayload) {
+  async createInvoice(formData: FormData, body: SalesInvoicePayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).customerId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
@@ -128,7 +126,7 @@ export class SalesInvoiceCrudService {
 
     if (!invoiceId) {
       invoiceId = await resolveConfiguredDocumentId(
-        c,
+        this.scope.env,
         "sales_invoice",
         (id) => this.repo.existsInvoice(id),
         null,

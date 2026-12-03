@@ -19,7 +19,6 @@ import {
 } from "../../../constants/contact-document-types";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_contacts";
@@ -48,7 +47,6 @@ function parseDocumentTypesCell(cell: string, rowNo: number): PartnerContactDocu
 }
 
 // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)。
-// 注意: c は create だけに残す。マスタコード自動採番(generateUniqueMasterCode)が c を要るため(RequestScope に無い)。
 export class PartnerContactsService {
   constructor(
     private readonly repo: PartnerContactsRepository,
@@ -71,7 +69,7 @@ export class PartnerContactsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async create(c: AppContext, data: CreateContactInput) {
+  async create(data: CreateContactInput) {
     const operatorId = await this.scope.operatorId();
 
     const targetPartner = await this.repo.findPartnerById(data.partnerId);
@@ -95,7 +93,7 @@ export class PartnerContactsService {
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const resolvedId =
       data.id?.trim() ||
-      (await generateUniqueMasterCode(c, "partner_contacts", (id) =>
+      (await generateUniqueMasterCode(this.scope.env, "partner_contacts", (id) =>
         this.repo.findById(id).then((r) => !!r),
       ));
     const { documentTypes, ...contactData } = data;

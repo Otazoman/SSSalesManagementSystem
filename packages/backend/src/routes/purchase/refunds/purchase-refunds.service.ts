@@ -19,7 +19,6 @@ import {
   sumCountedAdjustmentAmount,
 } from "../../../platform/reconciliation/refund-amounts";
 import { recalcPayment } from "../../../workflow-engine/target-adapters/reconciliation.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "purchase_refunds";
@@ -83,13 +82,13 @@ export class PurchaseRefundsService {
     return { partnerId: header.partnerId, refundable, label: `支払[${sourceId}]` };
   }
 
-  async register(c: AppContext, body: RegisterPurchaseRefundPayload) {
+  async register(body: RegisterPurchaseRefundPayload) {
     const refundDate = parseRefundDate(body.refundDate);
     const source = await this.resolveSource(body.sourceType, body.sourceId);
     assertRefundWithinRefundable({ label: source.label, amount: body.amount, refundable: source.refundable });
 
     const operator = await this.scope.operatorId();
-    const id = await resolveConfiguredDocumentId(c, "refund", (candidate) => this.repo.existsId(candidate), null);
+    const id = await resolveConfiguredDocumentId(this.scope.env, "refund", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     const approvalEnabled = await isPaymentDisbursementWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
@@ -114,7 +113,7 @@ export class PurchaseRefundsService {
 
     if (approvalEnabled) {
       await startReconciliationApproval(
-        c,
+        this.scope,
         {
           targetType: RECONCILIATION_TARGET_TYPES.supplierRefund,
           targetId: id,

@@ -5,7 +5,6 @@ import { CreateReceiptInput } from "./receipts.schema";
 import { StocksService } from "../stocks/stocks.service";
 import { ReceiptInstructionsRepository } from "../receipt-instructions/receipt-instructions.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -17,7 +16,6 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { assignTransferItemsToReceiptLines, recalculateTransfersOfReceipt } from "../transfers/transfers.ledger";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -33,7 +31,7 @@ export class ReceiptsSubmitService {
     private scope: RequestScope,
   ) {}
 
-  async createReceipt(c: AppContext, rawInput: CreateReceiptInput) {
+  async createReceipt(rawInput: CreateReceiptInput) {
     const db = this.scope.db;
     // REQ-006: 倉庫間移動の入荷指示の実績なら、明細に移動の明細を付ける(輸送中の残りの確認・消し込みに使う)
     const input: CreateReceiptInput = {
@@ -51,7 +49,7 @@ export class ReceiptsSubmitService {
 
     const operatorId = await this.scope.operatorId();
     const headerId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "receipt",
       (id) => this.repo.findHeaderById(id).then((r) => !!r),
       null,
@@ -113,7 +111,7 @@ export class ReceiptsSubmitService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -128,13 +126,13 @@ export class ReceiptsSubmitService {
       comment: `入庫[${headerId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
       flowTarget: INVENTORY_FLOW_TARGETS.RECEIPT,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `入庫[${headerId}]の承認申請`,
@@ -156,7 +154,7 @@ export class ReceiptsSubmitService {
   // 修正して再提出: 差戻し(REMANDED)された入庫を、新規伝票を作らず同じheaderIdのまま
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
-  async resubmitReceipt(c: AppContext, headerId: string, input: CreateReceiptInput) {
+  async resubmitReceipt(headerId: string, input: CreateReceiptInput) {
     const db = this.scope.db;
     const header = await this.repo.findHeaderById(headerId);
     if (!header) throw new NotFoundError("対象の入庫が見つかりません");
@@ -221,7 +219,7 @@ export class ReceiptsSubmitService {
     const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.replaceReceiptItems(headerId, persistedInput, resolvedItems, "UNAPPROVED");
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -235,13 +233,13 @@ export class ReceiptsSubmitService {
       amount: 0,
       comment: `入庫[${headerId}]の再申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `入庫[${headerId}]の再申請`,

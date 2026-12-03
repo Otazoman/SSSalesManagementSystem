@@ -20,7 +20,6 @@ import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: 手動消込(入金記録)を担当する。銀行データCSV自動取込・全銀形式対応は別フェーズのため
@@ -36,7 +35,6 @@ export class BillingReconciliationService {
 
   // cashReceiptId: 単体入金の紐づけから呼ぶ場合のみ指定する(V-4: 仕訳で単体入金由来の入金消込を判別するため)
   async recordPaymentReceipt(
-    c: AppContext,
     billingHeaderId: string,
     body: PaymentReceiptPayload,
     cashReceiptId?: string,
@@ -104,7 +102,7 @@ export class BillingReconciliationService {
     }
 
     if (approvalEnabled) {
-      return this.recordPendingPaymentReceipt(c, header, body, amount, cashReceiptId, adjustment);
+      return this.recordPendingPaymentReceipt(header, body, amount, cashReceiptId, adjustment);
     }
     // BUG-051: 請求額を超える分は消込にせず、同じ取引先の単体入金(前受金)として登録する
     // (超過分まで消込にすると、入金の仕訳で売掛金がマイナスになるため)
@@ -115,7 +113,7 @@ export class BillingReconciliationService {
     const cashReceiptsRepo = new CashReceiptsRepository(this.scope.env.DB);
     const advanceCashReceiptId =
       advanceAmount > 0
-        ? await resolveConfiguredDocumentId(c, "cash_receipt", (id) => cashReceiptsRepo.existsId(id), null)
+        ? await resolveConfiguredDocumentId(this.scope.env, "cash_receipt", (id) => cashReceiptsRepo.existsId(id), null)
         : null;
 
     const adjustmentAmount = adjustment?.amount ?? 0;
@@ -217,7 +215,6 @@ export class BillingReconciliationService {
 
   // REQ-018: 承認が ON の時の記録。入金を「申請中」で書き込み、承認の申請を作る。請求の消込額・消込状態は承認されるまで変えない
   private async recordPendingPaymentReceipt(
-    c: AppContext,
     header: NonNullable<Awaited<ReturnType<BillingRepository["findHeaderById"]>>>,
     body: PaymentReceiptPayload,
     amount: number,
@@ -241,9 +238,7 @@ export class BillingReconciliationService {
       reconciledAt: new Date(),
       approvalStatus: "PENDING",
     });
-    await startReconciliationApproval(
-      c,
-      {
+    await startReconciliationApproval(this.scope, {
         targetType: RECONCILIATION_TARGET_TYPES.paymentReceipt,
         targetId: receiptId,
         amount: amount + (adjustment?.amount ?? 0),
@@ -274,7 +269,6 @@ export class BillingReconciliationService {
    * viaCashReceipt: 単体入金の紐づけの解除から呼ぶ時だけ true(単体入金から作った入金は、請求の画面からは取り消せない)
    */
   async cancelPaymentReceipt(
-    c: AppContext,
     billingHeaderId: string,
     receiptId: string,
     options: { viaCashReceipt?: boolean } = {},
@@ -327,9 +321,7 @@ export class BillingReconciliationService {
     if (await isCashReceiptWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
       await workflowTx.repo.updatePaymentReceiptApprovalStatus(receipt.id, "PENDING_DELETION");
-      await startReconciliationApproval(
-        c,
-        {
+      await startReconciliationApproval(this.scope, {
           targetType: RECONCILIATION_TARGET_TYPES.paymentReceipt,
           targetId: receipt.id,
           amount: receipt.amount,

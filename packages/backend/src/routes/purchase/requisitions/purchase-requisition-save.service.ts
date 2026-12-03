@@ -15,7 +15,6 @@ import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode"
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { resolveDirectShipment } from "../../../platform/purchase/direct-shipment";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Phase3フォローアップ: 見積との項目整合。quote-pdf.service.ts/resolve-quote-placeholders.tsと
@@ -50,13 +49,13 @@ export class PurchaseRequisitionSaveService {
     this.scope = scope;
   }
 
-  async createRequisition(c: AppContext, formData: FormData, body: PurchaseRequisitionPayload) {
+  async createRequisition(formData: FormData, body: PurchaseRequisitionPayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     const opId = await this.scope.operatorId();
     let requisitionId = body.id;
 
     if (!requisitionId) {
-      const config = await getDocumentNumberFormatConfig(c, "purchase_requisition");
+      const config = await getDocumentNumberFormatConfig(this.scope.env, "purchase_requisition");
       requisitionId = generateFormattedCode(config);
     }
 

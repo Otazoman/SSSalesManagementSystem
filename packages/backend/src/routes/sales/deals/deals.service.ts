@@ -11,10 +11,9 @@ import type {
 } from "./deals.schema";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { formatJstDate } from "shared/date/jst-date";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "sales_deals";
 
@@ -28,9 +27,11 @@ const parseJstDate = (s: string) => new Date(`${s}T00:00:00+09:00`);
 // メインDBを参照する(DB跨ぎのFKは張らないため、存在確認はここで行う)
 export class DealsService {
   private repo: DealsRepository;
+  private scope: RequestScope;
 
-  constructor(repo: DealsRepository) {
+  constructor(repo: DealsRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // ---------- 参照 ----------
@@ -199,10 +200,10 @@ export class DealsService {
   }
 
   // ---------- 登録・更新 ----------
-  async register(c: AppContext, body: RegisterDealPayload) {
+  async register(body: RegisterDealPayload) {
     const prepared = await this.prepare(body, null);
-    const operator = await this.repo.getOperatorEmployeeNumber(c);
-    const id = await resolveConfiguredDocumentId(c, "deal", (candidate) => this.repo.existsId(candidate), null);
+    const operator = await this.scope.operatorId();
+    const id = await resolveConfiguredDocumentId(this.scope.env, "deal", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     await this.repo.insertDeal(
       {
@@ -223,16 +224,16 @@ export class DealsService {
         linkedAt: now,
       })),
     );
-    c.executionCtx.waitUntil(logAuditEvent(c, "CREATE_DEAL", RESOURCE_KEY, id, null, { ...body, id }));
+    this.scope.recordAudit("CREATE_DEAL", RESOURCE_KEY, id, null, { ...body, id });
     return { success: true, id, message: "商談を登録しました" };
   }
 
   // 全項目の置き換え(面談者・タスク・見積紐づけは指定した内容が最終状態になる)
-  async update(c: AppContext, id: string, body: UpdateDealPayload) {
+  async update(id: string, body: UpdateDealPayload) {
     const before = await this.getById(id);
     const existingTasks = new Map(before.tasks.map((t) => [t.id, t]));
     const prepared = await this.prepare(body, existingTasks);
-    const operator = await this.repo.getOperatorEmployeeNumber(c);
+    const operator = await this.scope.operatorId();
     const now = new Date();
     await this.repo.updateDeal(
       id,
@@ -247,7 +248,7 @@ export class DealsService {
         linkedAt: now,
       })),
     );
-    c.executionCtx.waitUntil(logAuditEvent(c, "UPDATE_DEAL", RESOURCE_KEY, id, before, body));
+    this.scope.recordAudit("UPDATE_DEAL", RESOURCE_KEY, id, before, body);
     return { success: true, id, message: "商談を更新しました" };
   }
 
@@ -367,38 +368,36 @@ export class DealsService {
   }
 
   // ---------- タスク ----------
-  async setTaskDone(c: AppContext, dealId: string, taskId: string, isDone: boolean) {
+  async setTaskDone(dealId: string, taskId: string, isDone: boolean) {
     const task = await this.repo.findTask(dealId, taskId);
     if (!task) throw new NotFoundError("対象のタスクが見つかりません");
     if (task.isDone !== isDone) await this.repo.setTaskDone(taskId, isDone);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_DEAL_TASK", RESOURCE_KEY, dealId, { taskId, isDone: task.isDone }, { taskId, isDone }),
-    );
+    this.scope.recordAudit("UPDATE_DEAL_TASK", RESOURCE_KEY, dealId, { taskId, isDone: task.isDone }, { taskId, isDone });
     return { success: true, message: isDone ? "タスクを完了にしました" : "タスクを未完了に戻しました" };
   }
 
   // ---------- 削除 ----------
-  async remove(c: AppContext, id: string) {
+  async remove(id: string) {
     const before = await this.getById(id);
     const attachments = await this.repo.findAttachments([id]);
     // R2の実体を先に削除する(DB削除後に失敗すると孤児ファイルが残るため)。R2は存在しないキーの削除も成功する
-    for (const a of attachments) await c.env.DEALS_BUCKET.delete(a.attachmentR2Path);
+    for (const a of attachments) await this.scope.env.DEALS_BUCKET.delete(a.attachmentR2Path);
     await this.repo.deleteDeal(id);
-    c.executionCtx.waitUntil(logAuditEvent(c, "DELETE_DEAL", RESOURCE_KEY, id, before, null));
+    this.scope.recordAudit("DELETE_DEAL", RESOURCE_KEY, id, before, null);
     return { success: true, message: "商談を削除しました" };
   }
 
   // ---------- 添付ファイル(専用バケット DEALS_BUCKET) ----------
-  async uploadAttachment(c: AppContext, dealId: string, file: File) {
+  async uploadAttachment(dealId: string, file: File) {
     if (!(await this.repo.existsId(dealId))) throw new NotFoundError("対象の商談が見つかりません");
     if (file.size > MAX_ATTACHMENT_BYTES) {
       throw new BadRequestError("ファイルサイズは20MB以下にしてください");
     }
     // BUG-088: 見積(quotes/<見積番号>)と同じく、商談番号のフォルダに入れる(保存済みのファイルは DB にキーを持つため動かさない)
     const key = generateAttachmentKey(`deals/${dealId}`, file.name);
-    await c.env.DEALS_BUCKET.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+    await this.scope.env.DEALS_BUCKET.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
 
-    const operator = await this.repo.getOperatorEmployeeNumber(c);
+    const operator = await this.scope.operatorId();
     const id = crypto.randomUUID();
     try {
       await this.repo.insertAttachment({
@@ -411,19 +410,17 @@ export class DealsService {
         uploadedAt: new Date(),
       });
     } catch (err) {
-      await c.env.DEALS_BUCKET.delete(key);
+      await this.scope.env.DEALS_BUCKET.delete(key);
       throw err;
     }
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPLOAD_DEAL_ATTACHMENT", RESOURCE_KEY, dealId, null, { attachmentId: id, fileName: file.name }),
-    );
+    this.scope.recordAudit("UPLOAD_DEAL_ATTACHMENT", RESOURCE_KEY, dealId, null, { attachmentId: id, fileName: file.name });
     return { success: true, id, fileName: file.name, message: "ファイルを添付しました" };
   }
 
-  async getAttachment(c: AppContext, dealId: string, attachmentId: string) {
+  async getAttachment(dealId: string, attachmentId: string) {
     const attachment: DealAttachmentRow | null = await this.repo.findAttachment(dealId, attachmentId);
     if (!attachment) return null;
-    const object = await c.env.DEALS_BUCKET.get(attachment.attachmentR2Path);
+    const object = await this.scope.env.DEALS_BUCKET.get(attachment.attachmentR2Path);
     if (!object) return null;
     const contentType = object.httpMetadata?.contentType || "application/octet-stream";
     const previewable = contentType.startsWith("image/") || contentType === "application/pdf";
@@ -436,14 +433,12 @@ export class DealsService {
     };
   }
 
-  async removeAttachment(c: AppContext, dealId: string, attachmentId: string) {
+  async removeAttachment(dealId: string, attachmentId: string) {
     const attachment = await this.repo.findAttachment(dealId, attachmentId);
     if (!attachment) throw new NotFoundError("対象の添付ファイルが見つかりません");
-    await c.env.DEALS_BUCKET.delete(attachment.attachmentR2Path);
+    await this.scope.env.DEALS_BUCKET.delete(attachment.attachmentR2Path);
     await this.repo.deleteAttachment(attachmentId);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_DEAL_ATTACHMENT", RESOURCE_KEY, dealId, { attachmentId, fileName: attachment.fileName }, null),
-    );
+    this.scope.recordAudit("DELETE_DEAL_ATTACHMENT", RESOURCE_KEY, dealId, { attachmentId, fileName: attachment.fileName }, null);
     return { success: true, message: "添付ファイルを削除しました" };
   }
 
@@ -452,11 +447,11 @@ export class DealsService {
     return this.repo.findProspectContacts(partnerId);
   }
 
-  async createProspectContact(c: AppContext, body: ProspectContactInput) {
+  async createProspectContact(body: ProspectContactInput) {
     if (!(await this.repo.partnerExists(body.partnerId))) {
       throw new BadRequestError(`取引先[${body.partnerId}]が見つかりません`);
     }
-    const operator = await this.repo.getOperatorEmployeeNumber(c);
+    const operator = await this.scope.operatorId();
     const now = new Date();
     const id = crypto.randomUUID();
     await this.repo.insertProspectContact({
@@ -473,18 +468,18 @@ export class DealsService {
       updatedBy: operator,
       updatedAt: now,
     });
-    c.executionCtx.waitUntil(logAuditEvent(c, "CREATE_PROSPECT_CONTACT", RESOURCE_KEY, id, null, body));
+    this.scope.recordAudit("CREATE_PROSPECT_CONTACT", RESOURCE_KEY, id, null, body);
     return { success: true, id, message: "見込客担当者を登録しました" };
   }
 
-  async updateProspectContact(c: AppContext, id: string, body: ProspectContactInput) {
+  async updateProspectContact(id: string, body: ProspectContactInput) {
     const before = await this.repo.findProspectContact(id);
     if (!before) throw new NotFoundError("対象の見込客担当者が見つかりません");
     // 商談の面談者から参照されている可能性があるため、所属する取引先は変更させない
     if (before.partnerId !== body.partnerId) {
       throw new BadRequestError("見込客担当者の取引先は変更できません");
     }
-    const operator = await this.repo.getOperatorEmployeeNumber(c);
+    const operator = await this.scope.operatorId();
     await this.repo.updateProspectContact(id, {
       name: body.name.trim(),
       departmentName: body.departmentName || null,
@@ -495,16 +490,16 @@ export class DealsService {
       updatedBy: operator,
       updatedAt: new Date(),
     });
-    c.executionCtx.waitUntil(logAuditEvent(c, "UPDATE_PROSPECT_CONTACT", RESOURCE_KEY, id, before, body));
+    this.scope.recordAudit("UPDATE_PROSPECT_CONTACT", RESOURCE_KEY, id, before, body);
     return { success: true, id, message: "見込客担当者を更新しました" };
   }
 
   // 面談者の氏名はスナップショットで商談に保存済みのため、担当者を削除しても過去の商談記録は読める
-  async removeProspectContact(c: AppContext, id: string) {
+  async removeProspectContact(id: string) {
     const before = await this.repo.findProspectContact(id);
     if (!before) throw new NotFoundError("対象の見込客担当者が見つかりません");
     await this.repo.deleteProspectContact(id);
-    c.executionCtx.waitUntil(logAuditEvent(c, "DELETE_PROSPECT_CONTACT", RESOURCE_KEY, id, before, null));
+    this.scope.recordAudit("DELETE_PROSPECT_CONTACT", RESOURCE_KEY, id, before, null);
     return { success: true, message: "見込客担当者を削除しました" };
   }
 }

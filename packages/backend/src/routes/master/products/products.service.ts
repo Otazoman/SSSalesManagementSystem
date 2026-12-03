@@ -51,9 +51,7 @@ export class ProductsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  // 注意: c は残す。マスタコード自動採番(generateUniqueMasterCode)が c を要るため(RequestScope に無い)
   async registerProduct(
-    c: AppContext,
     input: RegisterProductInput,
   ) {
     const opId = await this.scope.operatorId();
@@ -61,7 +59,7 @@ export class ProductsService {
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const newItemId =
       input.id?.trim() ||
-      (await generateUniqueMasterCode(c, "products", (id) =>
+      (await generateUniqueMasterCode(this.scope.env, "products", (id) =>
         this.repo.findProductById(id).then((r) => !!r),
       ));
 

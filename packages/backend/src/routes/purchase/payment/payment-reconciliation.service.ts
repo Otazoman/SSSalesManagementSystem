@@ -3,7 +3,6 @@ import { assertPaymentApprovedIfRequired } from "./payment-approval.service";
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { PaymentDisbursementPayload } from "./payment.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
@@ -23,7 +22,6 @@ import { isJournalSourcePosted } from "../../../platform/journal/journal-sources
 import { CashDisbursementsRepository } from "../cash-disbursements/cash-disbursements.repository";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10 Phase5: 手動消込(支払実績記録)を担当する。銀行データCSV自動取込・全銀形式対応は
@@ -39,7 +37,6 @@ export class PaymentReconciliationService {
 
   // cashDisbursementId: 単体支払の紐づけから呼ぶ時だけ指定する(REQ-030 手順3b。仕訳で単体支払由来の支払消込を見分けるため)
   async recordDisbursement(
-    c: AppContext,
     paymentHeaderId: string,
     body: PaymentDisbursementPayload,
     cashDisbursementId?: string,
@@ -111,7 +108,7 @@ export class PaymentReconciliationService {
         approvalStatus: "PENDING",
       });
       await startReconciliationApproval(
-        c,
+        this.scope,
         {
           targetType: RECONCILIATION_TARGET_TYPES.paymentDisbursement,
           targetId: disbursementId,
@@ -142,7 +139,7 @@ export class PaymentReconciliationService {
     const cashDisbursementsRepo = new CashDisbursementsRepository(this.scope.env.DB);
     const excessCashDisbursementId =
       excessAmount > 0
-        ? await resolveConfiguredDocumentId(c, "cash_disbursement", (id) => cashDisbursementsRepo.existsId(id), null)
+        ? await resolveConfiguredDocumentId(this.scope.env, "cash_disbursement", (id) => cashDisbursementsRepo.existsId(id), null)
         : null;
     const reconciledAmount = reconciledAmountAfterRecord(currentReconciled, reconcileAmount, adjustmentAmount);
     const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
@@ -245,7 +242,6 @@ export class PaymentReconciliationService {
    */
   // viaCashDisbursement: 単体支払の紐づけの解除から呼ぶ時だけ true(単体支払から作った支払消込は、支払の画面からは取り消せない)
   async cancelDisbursement(
-    c: AppContext,
     paymentHeaderId: string,
     disbursementId: string,
     options: { viaCashDisbursement?: boolean } = {},
@@ -306,7 +302,7 @@ export class PaymentReconciliationService {
       const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
       await workflowTx.repo.updateDisbursementApprovalStatus(disbursement.id, "PENDING_DELETION");
       await startReconciliationApproval(
-        c,
+        this.scope,
         {
           targetType: RECONCILIATION_TARGET_TYPES.paymentDisbursement,
           targetId: disbursement.id,

@@ -20,7 +20,6 @@ import type { DirectShipmentCompletionInput } from "./purchase-order.schema";
 import { confirmDirectShipmentOfReceipt } from "./purchase-order-direct-shipment-confirm";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_stock";
@@ -32,10 +31,7 @@ const RESOURCE_KEY = "inventory_stock";
 export class PurchaseOrderDirectShipmentService {
   constructor(private readonly scope: RequestScope) {}
 
-  // c は、採番(resolveConfiguredDocumentId)・承認(WorkflowEngine.startWorkflow・通知)・セッション(getSession)・
-  // 入庫の確定(confirmDirectShipmentOfReceipt)で使うため残す。それ以外の c の値は scope から読む(段階D)
   async completeDirectShipment(
-    c: AppContext,
     orderId: string,
     input: DirectShipmentCompletionInput,
   ) {
@@ -110,7 +106,7 @@ export class PurchaseOrderDirectShipmentService {
     const memo = input.memo || `直送完了(発注 ${orderId} → 受注 ${salesOrder.id})`;
 
     const receiptId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "receipt",
       (id) => receiptsRepo.findHeaderById(id).then((row) => !!row),
       null,
@@ -144,7 +140,7 @@ export class PurchaseOrderDirectShipmentService {
     );
 
     const shipmentId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "shipment",
       (id) => shipmentsRepo.findHeaderById(id).then((row) => !!row),
       null,
@@ -177,7 +173,7 @@ export class PurchaseOrderDirectShipmentService {
 
     if (!workflowTx) {
       await confirmDirectShipmentReceipt(db, receiptId, operatorId, now);
-      await confirmDirectShipmentOfReceipt(db, receiptId, operatorId, now, c);
+      await confirmDirectShipmentOfReceipt(db, receiptId, operatorId, now);
       this.scope.recordAudit("CONFIRM_DIRECT_SHIPMENT", RESOURCE_KEY, receiptId, null, {
         status: "APPROVED",
         orderId,
@@ -192,7 +188,7 @@ export class PurchaseOrderDirectShipmentService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) throw new BadRequestError("認証情報が確認できません");
     const comment = `直送完了[入庫 ${receiptId} / 出庫 ${shipmentId}](発注 ${orderId} → 受注 ${salesOrder.id})の承認申請`;
@@ -208,12 +204,12 @@ export class PurchaseOrderDirectShipmentService {
         applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
         flowTarget: INVENTORY_FLOW_TARGETS.RECEIPT,
       },
-      c,
+      this.scope,
     );
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment,

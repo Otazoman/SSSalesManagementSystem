@@ -11,7 +11,6 @@ import { WarehousesRepository } from "../../master/warehouses/warehouses.reposit
 import { LocationsRepository } from "../../master/locations/locations.repository";
 import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -21,7 +20,6 @@ import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_AUDIT_FLOW_TARGET } from "../../../workflow-engine/target-adapters/inventory-audit.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_audit";
@@ -92,7 +90,7 @@ export class AuditsService {
   // CSV一括登録: generateCsv()が出力した形式をそのまま再取込できる。1行=1棚卸として
   // createAudit()をループ呼び出しすることで、品目/倉庫/ロケーション検証・承認要否判定・
   // 在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: AppContext, csvData: string) {
+  async bulkImportCsv(csvData: string) {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
@@ -141,7 +139,7 @@ export class AuditsService {
         memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
       });
 
-      const result = await this.createAudit(c, input);
+      const result = await this.createAudit(input);
       importedCount += 1;
       lastAuditId = result.auditId;
     }
@@ -212,12 +210,12 @@ export class AuditsService {
     };
   }
 
-  async createAudit(c: AppContext, input: CreateAuditInput) {
+  async createAudit(input: CreateAuditInput) {
     const { record } = await this.resolveAuditTarget(input);
 
     const operatorId = await this.scope.operatorId();
     const auditId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "audit",
       (id) => this.repo.findById(id).then((r) => !!r),
       null,
@@ -262,7 +260,7 @@ export class AuditsService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -277,13 +275,13 @@ export class AuditsService {
       comment: `棚卸[${auditId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
       flowTarget: INVENTORY_AUDIT_FLOW_TARGET,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `棚卸[${auditId}]の承認申請`,
@@ -306,7 +304,7 @@ export class AuditsService {
   // 修正して再提出: 差戻し(REMANDED)された棚卸を、新規レコードを作らず同じidのまま
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
-  async resubmitAudit(c: AppContext, auditId: string, input: CreateAuditInput) {
+  async resubmitAudit(auditId: string, input: CreateAuditInput) {
     const existing = await this.repo.findById(auditId);
     if (!existing) throw new NotFoundError("対象の棚卸が見つかりません");
     if (existing.status !== "REMANDED") {
@@ -355,7 +353,7 @@ export class AuditsService {
     const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateAudit(auditId, record, "UNAPPROVED");
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -369,13 +367,13 @@ export class AuditsService {
       amount: 0,
       comment: `棚卸[${auditId}]の再申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `棚卸[${auditId}]の再申請`,

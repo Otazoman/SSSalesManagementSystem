@@ -19,7 +19,6 @@ import {
   sumCountedAdjustmentAmount,
 } from "../../../platform/reconciliation/refund-amounts";
 import { recalcBilling } from "../../../workflow-engine/target-adapters/reconciliation.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "sales_refunds";
@@ -32,7 +31,7 @@ const DIRECTION = "TO_CUSTOMER";
  * 入金の承認が有効なら承認の申請を作り、承認された時に請求の消込額を計算し直し、仕訳を自動で起こす
  */
 export class RefundsService {
-  // TSK-019 段階D: scope(操作者・DB・環境・監査ログ)はコンストラクタで受け取る。c を取るのは register だけ(下記)
+  // TSK-019 段階D: scope(操作者・DB・環境・監査ログ)はコンストラクタで受け取る
   constructor(private repo: RefundsRepository, private scope: RequestScope) {}
 
   list(query: SearchRefundsQuery) {
@@ -82,15 +81,14 @@ export class RefundsService {
     return { partnerId: header.partnerId, refundable, label: `請求[${sourceId}]` };
   }
 
-  // c は次の2つの呼び出しだけに使う(RequestScope に無い値): 採番の会社設定を読む resolveConfiguredDocumentId(c)、
-  // 承認の申請の操作者の session を読む startReconciliationApproval(c)。他の値は scope から取る
-  async register(c: AppContext, body: RegisterRefundPayload) {
+  // 承認の申請は scope から操作者の session を読む(c は不要)
+  async register(body: RegisterRefundPayload) {
     const refundDate = parseRefundDate(body.refundDate);
     const source = await this.resolveSource(body.sourceType, body.sourceId);
     assertRefundWithinRefundable({ label: source.label, amount: body.amount, refundable: source.refundable });
 
     const operator = await this.scope.operatorId();
-    const id = await resolveConfiguredDocumentId(c, "refund", (candidate) => this.repo.existsId(candidate), null);
+    const id = await resolveConfiguredDocumentId(this.scope.env, "refund", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
@@ -114,9 +112,7 @@ export class RefundsService {
     this.scope.recordAudit("CREATE_REFUND", RESOURCE_KEY, id, null, { ...body, id, approvalStatus: approvalEnabled ? "PENDING" : "APPROVED" });
 
     if (approvalEnabled) {
-      await startReconciliationApproval(
-        c,
-        {
+      await startReconciliationApproval(this.scope, {
           targetType: RECONCILIATION_TARGET_TYPES.customerRefund,
           targetId: id,
           amount: body.amount,

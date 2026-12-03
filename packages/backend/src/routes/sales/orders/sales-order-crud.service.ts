@@ -23,7 +23,6 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { SalesOrderWarningService } from "./sales-order-warning.service";
 import type { RequestScope } from "../../../platform/http/request-scope";
-import type { AppContext } from "../../../platform/http/app-context";
 
 // Item7: quote-crud.service.tsと同じ分割方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // 受注固有の差分は「見積からの明細組み立て」(createOrder)と「与信確認」(下書き保存・確定の両方)の2点
@@ -54,8 +53,7 @@ export class SalesOrderCrudService {
     return buildSalesOrderItemsFromQuote(quoteItems, selections ?? null);
   }
 
-  // c: 受注番号の書式の解決(resolveConfiguredDocumentId が AppContext を要求する)
-  async createOrder(c: AppContext, formData: FormData, body: SalesOrderPayload) {
+  async createOrder(formData: FormData, body: SalesOrderPayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     // REQ-015: 失注の見積からは受注を作れない
     if (body.sourceQuoteId) {
@@ -92,7 +90,7 @@ export class SalesOrderCrudService {
       }
     } else {
       orderId = await resolveConfiguredDocumentId(
-        c,
+        this.scope.env,
         "sales_order",
         (id) => this.repo.existsOrder(id),
         null,
@@ -177,11 +175,11 @@ export class SalesOrderCrudService {
     await tx.commit();
 
     this.scope.recordAudit("CREATE_SALES_ORDER", RESOURCE_KEY, orderId, null, {
-        id: orderId,
-        partnerId: body.partnerId,
-        sourceQuoteId: body.sourceQuoteId,
-        totalAmount: body.totalAmount,
-      });
+      id: orderId,
+      partnerId: body.partnerId,
+      sourceQuoteId: body.sourceQuoteId,
+      totalAmount: body.totalAmount,
+    });
 
     const creditWarning = await this.warning.buildCreditWarning(body.partnerId, body.totalAmount || 0);
     const stockWarning = await this.warning.buildStockPreviewWarning(items);
@@ -333,10 +331,10 @@ export class SalesOrderCrudService {
     }
 
     this.scope.recordAudit("UPDATE_SALES_ORDER", RESOURCE_KEY, id, oldSnapshot, {
-        id,
-        partnerId: body.partnerId,
-        totalAmount: body.totalAmount,
-      });
+      id,
+      partnerId: body.partnerId,
+      totalAmount: body.totalAmount,
+    });
 
     const creditWarning = await this.warning.buildCreditWarning(body.partnerId, body.totalAmount || 0, id);
 

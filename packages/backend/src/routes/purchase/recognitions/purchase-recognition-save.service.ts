@@ -14,7 +14,6 @@ import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-
 import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-document-totals";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
-import type { AppContext } from "../../../platform/http/app-context";
 import { PurchaseRecognitionSaveValidationService } from "./purchase-recognition-save-validation.service";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
@@ -30,7 +29,7 @@ export class PurchaseRecognitionSaveService {
     this.validation = new PurchaseRecognitionSaveValidationService(repo, scope);
   }
 
-  async createRecognition(c: AppContext, formData: FormData, body: PurchaseRecognitionPayload) {
+  async createRecognition(formData: FormData, body: PurchaseRecognitionPayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).supplierId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
@@ -51,7 +50,7 @@ export class PurchaseRecognitionSaveService {
 
     if (!recognitionId) {
       recognitionId = await resolveConfiguredDocumentId(
-        c,
+        this.scope.env,
         "purchase_recognition",
         (id) => this.repo.existsRecognition(id),
         null,

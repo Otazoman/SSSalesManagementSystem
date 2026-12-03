@@ -20,7 +20,6 @@ import { assertBillingNotPendingApproval } from "./billing-approval.service";
 import { asc, eq } from "drizzle-orm";
 import { findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: 既にAPPROVED確定済みのsales_invoicesを束ねて請求(billing_headers)を作成する。
@@ -28,7 +27,7 @@ import type { RequestScope } from "../../../platform/http/request-scope";
 export class BillingCrudService {
   private repo: BillingRepository;
 
-  // TSK-019 段階D: scope(操作者・DB・環境・監査ログ)はコンストラクタで受け取る。c は採番(resolveConfiguredDocumentId)を使う2つだけに残す
+  // TSK-019 段階D: scope(操作者・DB・環境・監査ログ)はコンストラクタで受け取る
   constructor(repo: BillingRepository, private scope: RequestScope) {
     this.repo = repo;
   }
@@ -112,8 +111,7 @@ export class BillingCrudService {
     }
   }
 
-  // c は resolveConfiguredDocumentId(c) に渡すためだけに残す(採番の会社設定を読む。RequestScope に無い値)
-  async createBilling(c: AppContext, body: CreateBillingPayload) {
+  async createBilling(body: CreateBillingPayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     // 直接service層を呼ぶテスト等でvalibotのデフォルト値([])を経由しないケースに備える
     const manualItems = body.manualItems ?? [];
@@ -160,7 +158,7 @@ export class BillingCrudService {
 
     const opId = await this.scope.operatorId();
     const billingId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "billing",
       (id) => this.repo.existsHeader(id),
       null,
@@ -270,8 +268,7 @@ export class BillingCrudService {
    * REQ-030 手順6: 前受の受注から前受請求を作る(受注1件に1つ)。明細は受注の明細を写し、金額は明細から計算する
    * (請求書の税率ごとの消費税の計算。受注と同じ計算のため、受注の合計と同じになる)。承認・発行・入金消込は今の請求と同じ
    */
-  // c は resolveConfiguredDocumentId(c) に渡すためだけに残す
-  async createAdvanceBilling(c: AppContext, salesOrderId: string) {
+  async createAdvanceBilling(salesOrderId: string) {
     const db = this.scope.db;
     const [order] = await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, salesOrderId)).limit(1);
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
@@ -314,7 +311,7 @@ export class BillingCrudService {
     );
 
     const opId = await this.scope.operatorId();
-    const billingId = await resolveConfiguredDocumentId(c, "billing", (id) => this.repo.existsHeader(id), null);
+    const billingId = await resolveConfiguredDocumentId(this.scope.env, "billing", (id) => this.repo.existsHeader(id), null);
     const now = new Date();
     await this.repo.insertHeaderWithItems(
       {

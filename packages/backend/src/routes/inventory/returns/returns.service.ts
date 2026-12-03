@@ -8,7 +8,6 @@ import { WarehousesRepository } from "../../master/warehouses/warehouses.reposit
 import { LocationsRepository } from "../../master/locations/locations.repository";
 import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -19,7 +18,6 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
@@ -93,7 +91,7 @@ export class ReturnsService {
   // CSV一括登録: generateCsv()が出力した形式をそのまま再取込できる。1行=1返品として
   // createReturn()をループ呼び出しすることで、品目/倉庫/ロケーション検証・承認要否判定・
   // 在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: AppContext, csvData: string) {
+  async bulkImportCsv(csvData: string) {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
@@ -150,7 +148,7 @@ export class ReturnsService {
         memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
       });
 
-      const result = await this.createReturn(c, input);
+      const result = await this.createReturn(input);
       importedCount += 1;
       lastReturnId = result.returnId;
     }
@@ -215,12 +213,12 @@ export class ReturnsService {
     };
   }
 
-  async createReturn(c: AppContext, input: CreateReturnInput) {
+  async createReturn(input: CreateReturnInput) {
     const record = await this.resolveReturnRecord(input);
 
     const operatorId = await this.scope.operatorId();
     const returnId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "return",
       (id) => this.repo.findById(id).then((r) => !!r),
       null,
@@ -252,7 +250,7 @@ export class ReturnsService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -267,13 +265,13 @@ export class ReturnsService {
       comment: `返品[${returnId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
       flowTarget: INVENTORY_FLOW_TARGETS.RETURN,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `返品[${returnId}]の承認申請`,
@@ -297,7 +295,7 @@ export class ReturnsService {
   // 修正して再提出: 差戻し(REMANDED)された返品を、新規レコードを作らず同じidのまま
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
-  async resubmitReturn(c: AppContext, returnId: string, input: CreateReturnInput) {
+  async resubmitReturn(returnId: string, input: CreateReturnInput) {
     const existing = await this.repo.findById(returnId);
     if (!existing) throw new NotFoundError("対象の返品が見つかりません");
     if (existing.status !== "REMANDED") {
@@ -333,7 +331,7 @@ export class ReturnsService {
     const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateReturn(returnId, record, "UNAPPROVED");
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -347,13 +345,13 @@ export class ReturnsService {
       amount: 0,
       comment: `返品[${returnId}]の再申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `返品[${returnId}]の再申請`,

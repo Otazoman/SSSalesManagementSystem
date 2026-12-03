@@ -1,7 +1,5 @@
 import { and, desc, eq, inArray, like, or } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { createDb } from "../../../platform/db/create-db";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
@@ -22,8 +20,7 @@ import {
 import { receivedByTransferItem, recalculateTransfer } from "./transfers.ledger";
 import { requireWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import type { AppContext } from "../../../platform/http/app-context";
-import { createRequestScope, type RequestScope } from "../../../platform/http/request-scope";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "inventory_stock_transfers";
 
@@ -119,7 +116,7 @@ export class StockTransfersService {
       .filter((r) => r.quantity > 1e-9);
   }
 
-  async create(c: AppContext, input: CreateStockTransferInput) {
+  async create(input: CreateStockTransferInput) {
     const db = this.scope.db;
     if (input.sourceWarehouseId === input.destinationWarehouseId) {
       throw new BadRequestError("移動元と移動先の倉庫が同じです");
@@ -148,7 +145,7 @@ export class StockTransfersService {
 
     const operator = await this.scope.operatorId();
     const id = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "stock_transfer",
       async (candidate) => (await db.select({ id: schema.stockTransfers.id }).from(schema.stockTransfers).where(eq(schema.stockTransfers.id, candidate))).length > 0,
       null,
@@ -178,17 +175,17 @@ export class StockTransfersService {
       if (sourceExternal) {
         // 移動元が外部倉庫: 出荷指示(宛先は移動先の倉庫)。実績の取込で出庫が作られる
         const partnerId = shipmentInstructionPartnerId!;
-        const result = await new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createInstruction(c, {
+        const result = await new ShipmentInstructionsService(new ShipmentInstructionsRepository(this.scope.env.DB), this.scope).createInstruction({
           partnerId,
           warehouseId: source.id,
           instructedShipDate: input.shippedDate,
           items: input.items.map((i) => ({ itemId: i.itemId, lotNumber: i.lotNumber || "NONE", instructedQuantity: i.quantity })),
           memo,
           applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-        } as Parameters<ShipmentInstructionsService["createInstruction"]>[1]);
+        } as Parameters<ShipmentInstructionsService["createInstruction"]>[0]);
         shipmentInstructionId = result.headerId;
       } else {
-        const result = await new ShipmentsService(new ShipmentsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createShipment(c, {
+        const result = await new ShipmentsService(new ShipmentsRepository(this.scope.env.DB), this.scope).createShipment({
           shippedDate: input.shippedDate,
           items: input.items.map((i) => ({
             itemId: i.itemId,
@@ -200,20 +197,20 @@ export class StockTransfersService {
           memo,
           destinationWarehouseId: destination.id,
           applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-        } as Parameters<ShipmentsService["createShipment"]>[1]);
+        } as Parameters<ShipmentsService["createShipment"]>[0]);
         shipmentId = result.headerId;
       }
       if (destinationExternal) {
         // 移動先が外部倉庫: 入荷指示(送り主は移動元の倉庫)。実績の取込で作られた入庫を、移動の明細に消し込む
         const partnerId = receiptInstructionPartnerId!;
-        const result = await new ReceiptInstructionsService(new ReceiptInstructionsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createInstruction(c, {
+        const result = await new ReceiptInstructionsService(new ReceiptInstructionsRepository(this.scope.env.DB), this.scope).createInstruction({
           partnerId,
           warehouseId: destination.id,
           instructedReceiveDate: input.shippedDate,
           items: input.items.map((i) => ({ itemId: i.itemId, lotNumber: i.lotNumber || "NONE", instructedQuantity: i.quantity })),
           memo,
           applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-        } as Parameters<ReceiptInstructionsService["createInstruction"]>[1]);
+        } as Parameters<ReceiptInstructionsService["createInstruction"]>[0]);
         receiptInstructionId = result.headerId;
       }
 
@@ -266,7 +263,7 @@ export class StockTransfersService {
     };
   }
 
-  async receive(c: AppContext, id: string, input: ReceiveStockTransferInput) {
+  async receive(id: string, input: ReceiveStockTransferInput) {
     const detail = await this.getDetail(id);
     if (detail.receiptInstructionId) {
       throw new BadRequestError("移動先が外部倉庫のため、入荷指示の実績の取込で入庫してください");
@@ -285,13 +282,13 @@ export class StockTransfersService {
         stockTransferItemId: item.id,
       };
     });
-    const result = await new ReceiptsService(new ReceiptsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createReceipt(c, {
+    const result = await new ReceiptsService(new ReceiptsRepository(this.scope.env.DB), this.scope).createReceipt({
       receivedDate: input.receivedDate,
       items,
       memo: `倉庫間移動[${id}]の入庫`,
       sourceWarehouseId: detail.sourceWarehouseId,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-    } as Parameters<ReceiptsService["createReceipt"]>[1]);
+    } as Parameters<ReceiptsService["createReceipt"]>[0]);
     const db = this.scope.db;
     await recalculateTransfer(db, id);
     const [after] = await db.select().from(schema.stockTransfers).where(eq(schema.stockTransfers.id, id));

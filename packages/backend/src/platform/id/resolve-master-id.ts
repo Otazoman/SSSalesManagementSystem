@@ -1,15 +1,15 @@
 import { getCompanySettings } from "../kv/company-settings-cache";
 import { generateFormattedCode, DocumentNumberFormatConfig } from "./generate-short-code";
 import { MASTER_TYPES } from "shared/id/master-types";
-import type { AppContext } from "../http/app-context";
+import type { Env } from "../../types/env";
 
 // resolve-document-id.tsと同じ方針(会社設定master_code_formatsから、指定したマスタ種別の
 // フォーマット設定を読む。未設定の種別はその種別の既定プレフィックス+4桁にフォールバック)
 export async function getMasterCodeFormatConfig(
-  c: AppContext,
+  env: Env,
   masterTypeKey: string,
 ): Promise<DocumentNumberFormatConfig> {
-  const settings = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+  const settings = (await getCompanySettings(env.COMPANY_SETTINGS)) ?? {};
   const formats = (settings as Record<string, any>).master_code_formats || {};
   const def = MASTER_TYPES.find((m) => m.key === masterTypeKey);
   return (
@@ -26,11 +26,11 @@ export async function getMasterCodeFormatConfig(
 // 従来通り明示的なエラーで弾く挙動を維持するため、ここでは「自動生成コードが重複した場合のみ」
 // -1, -2... を付与して再試行する
 export async function generateUniqueMasterCode(
-  c: AppContext,
+  env: Env,
   masterTypeKey: string,
   existsFn: (id: string) => Promise<boolean>,
 ): Promise<string> {
-  const config = await getMasterCodeFormatConfig(c, masterTypeKey);
+  const config = await getMasterCodeFormatConfig(env, masterTypeKey);
   const id = generateFormattedCode(config);
   if (!(await existsFn(id))) return id;
 

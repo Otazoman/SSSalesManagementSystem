@@ -2,12 +2,12 @@ import { DealsRepository, type BulkDealOperation, type DealTaskRow } from "./dea
 import { ATTENDEE_KINDS, DEAL_STATUSES, type AttendeeKind, type DealStatus } from "./deals.schema";
 import { RESOURCE_KEY } from "./deals.service";
 import { parseCsvRecords, type CsvRecord } from "../../../platform/csv/csv-parser";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { getDocumentNumberFormatConfig } from "../../../platform/id/resolve-document-id";
 import { generateFormattedCode } from "../../../platform/id/generate-short-code";
 import { formatJstDate } from "shared/date/jst-date";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import type { Env } from "../../../types/env";
 
 // 商談のCSV一括取込。1商談を複数行に展開する形式(同じgroupKeyの行を1商談にまとめる):
 //   - 商談本体の項目(取引先・件名・日付など)は先頭行の値を使う。以降の行は空欄か同じ値のみ可
@@ -279,11 +279,14 @@ export function parseDealsCsv(text: string): ParsedDealGroup[] {
 export class DealsCsvImportService {
   private repo: DealsRepository;
 
-  constructor(repo: DealsRepository) {
+  private scope: RequestScope;
+
+  constructor(repo: DealsRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async importCsv(c: AppContext, file: File) {
+  async importCsv(file: File) {
     const groups = parseDealsCsv(await file.text());
     const errors: string[] = [];
     const fail = (group: ParsedDealGroup, message: string) =>
@@ -374,8 +377,8 @@ export class DealsCsvImportService {
 
     // --- 新規商談の番号をまとめて採番(1ラウンド1クエリ。衝突分だけ末尾に-1,-2...を付けて再試行) ---
     const newCount = groups.filter((g) => !g.dealId).length;
-    const newIds = await this.allocateDealIds(c, newCount);
-    const operator = await this.repo.getOperatorEmployeeNumber(c);
+    const newIds = await this.allocateDealIds(this.scope.env, newCount);
+    const operator = await this.scope.operatorId();
     const now = new Date();
 
     const doneTasksByDeal = new Map<string, typeof existingTasks>();
@@ -432,13 +435,11 @@ export class DealsCsvImportService {
 
     const created = ops.filter((o) => o.mode === "insert").length;
     const updated = ops.length - created;
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "IMPORT_DEALS_CSV", RESOURCE_KEY, "BULK_IMPORT", null, {
-        created,
-        updated,
-        dealIds: ops.map((o) => o.deal.id),
-      }),
-    );
+    this.scope.recordAudit("IMPORT_DEALS_CSV", RESOURCE_KEY, "BULK_IMPORT", null, {
+      created,
+      updated,
+      dealIds: ops.map((o) => o.deal.id),
+    });
     return {
       success: true,
       created,
@@ -448,9 +449,9 @@ export class DealsCsvImportService {
   }
 
   // 会社設定の伝票番号ルール(種別deal)で、未使用の商談番号をcount件まとめて用意する
-  private async allocateDealIds(c: AppContext, count: number): Promise<string[]> {
+  private async allocateDealIds(env: Env, count: number): Promise<string[]> {
     if (count === 0) return [];
-    const config = await getDocumentNumberFormatConfig(c, "deal");
+    const config = await getDocumentNumberFormatConfig(env, "deal");
     const ids: string[] = [];
     const used = new Set<string>();
     for (let round = 0; ids.length < count; round++) {

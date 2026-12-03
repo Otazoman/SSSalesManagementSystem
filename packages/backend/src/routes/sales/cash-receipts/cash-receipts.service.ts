@@ -16,7 +16,6 @@ import { isJournalSourcePosted } from "../../../platform/journal/journal-sources
 import { RefundsRepository } from "../refunds/refunds.repository";
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "sales_cash_receipts";
@@ -60,9 +59,7 @@ export class CashReceiptsService {
     return receipt;
   }
 
-  // c は次の2つの呼び出しだけに使う(RequestScope に無い値): 採番の会社設定を読む resolveConfiguredDocumentId(c)、
-  // 承認の申請の操作者の session を読む startReconciliationApproval(c)。他の値は scope から取る
-  async register(c: AppContext, body: RegisterCashReceiptPayload) {
+  async register(body: RegisterCashReceiptPayload) {
     if (!(await this.repo.partnerExists(body.partnerId))) {
       throw new BadRequestError(`取引先[${body.partnerId}]が見つかりません`);
     }
@@ -71,7 +68,7 @@ export class CashReceiptsService {
     if (Number.isNaN(receiptDate.getTime())) throw new BadRequestError("入金日が不正です");
 
     const operator = await this.scope.operatorId();
-    const id = await resolveConfiguredDocumentId(c, "cash_receipt", (candidate) => this.repo.existsId(candidate), null);
+    const id = await resolveConfiguredDocumentId(this.scope.env, "cash_receipt", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     // REQ-018: 入金の承認が ON の時は「申請中」で登録し、承認の申請を作る(承認されるまで請求への紐づけ・仕訳はできない)
     const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
@@ -95,9 +92,7 @@ export class CashReceiptsService {
     });
 
     if (approvalEnabled) {
-      await startReconciliationApproval(
-        c,
-        {
+      await startReconciliationApproval(this.scope, {
           targetType: RECONCILIATION_TARGET_TYPES.cashReceipt,
           targetId: id,
           amount: body.amount,
@@ -128,8 +123,7 @@ export class CashReceiptsService {
 
   // 請求へ紐づけて消込する。①未紐づけの場合のみ紐づけ済みにする(二重紐づけ防止)→②既存の入金消込を実行。
   // ②に失敗した場合は紐づけを元に戻す
-  // c は recordPaymentReceipt(c, ...) に渡すためだけに残す(請求の消込の承認の申請に session が要る。billing-reconciliation の判断に従う)
-  async link(c: AppContext, id: string, body: LinkCashReceiptPayload) {
+  async link(id: string, body: LinkCashReceiptPayload) {
     const receipt = await this.getById(id);
     if (receipt.status === "LINKED") throw new BadRequestError("この入金は既に請求へ紐づけ済みです");
     // REQ-018: 承認されていない(申請中・差戻し)単体入金は紐づけない
@@ -155,7 +149,7 @@ export class CashReceiptsService {
     }
 
     try {
-      const result = await new BillingReconciliationService(billingRepo, this.scope).recordPaymentReceipt(c, body.billingHeaderId, {
+      const result = await new BillingReconciliationService(billingRepo, this.scope).recordPaymentReceipt(body.billingHeaderId, {
         receivedDate: receipt.receiptDate.toISOString(),
         amount: linkAmount,
         method: receipt.method as "BANK_TRANSFER" | "CASH" | "OTHER",
@@ -190,8 +184,7 @@ export class CashReceiptsService {
    * REQ-030 手順2: 単体入金の紐づけの解除。紐づけで作った請求への入金を取り消し(承認機能が有効なら取消の承認を申請し)、
    * 単体入金を未紐づけに戻す(請求の入金消込の取消と同じ処理を使う)。単体入金そのものの仕訳(前受金)はそのまま残る
    */
-  // c は cancelPaymentReceipt(c, ...) に渡すためだけに残す(取消の承認の申請に session が要る)
-  async unlink(c: AppContext, id: string) {
+  async unlink(id: string) {
     const receipt = await this.getById(id);
     if (receipt.status !== "LINKED" || !receipt.billingHeaderId) {
       throw new BadRequestError("この入金は請求へ紐づけられていません");
@@ -206,7 +199,6 @@ export class CashReceiptsService {
       return { success: true, message: "入金の紐づけを解除しました" };
     }
     const result = await new BillingReconciliationService(billingRepo, this.scope).cancelPaymentReceipt(
-      c,
       paymentReceipt.billingHeaderId,
       paymentReceipt.id,
       { viaCashReceipt: true },

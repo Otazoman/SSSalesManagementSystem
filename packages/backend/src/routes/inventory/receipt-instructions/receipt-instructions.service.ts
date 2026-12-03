@@ -15,7 +15,6 @@ import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { PurchaseOrderRepository } from "../../purchase/orders/purchase-order.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isReceivingInstructionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -25,7 +24,6 @@ import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_instructions";
@@ -223,7 +221,7 @@ export class ReceiptInstructionsService {
     return resolvedItems;
   }
 
-  async createInstruction(c: AppContext, input: CreateReceiptInstructionInput) {
+  async createInstruction(input: CreateReceiptInstructionInput) {
     const db = this.scope.db;
     const resolvedItems = await this.validateAndResolveItems(input);
     // REQ-030 手順7: 前払の発注で支払が済んでいない時は、入荷指示は止めずに知らせる
@@ -231,7 +229,7 @@ export class ReceiptInstructionsService {
 
     const operatorId = await this.scope.operatorId();
     const headerId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "receipt_instruction",
       (id) => this.repo.findHeaderById(id).then((row) => !!row),
       input.id,
@@ -269,7 +267,7 @@ export class ReceiptInstructionsService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -284,13 +282,13 @@ export class ReceiptInstructionsService {
       comment: `入荷指示[${headerId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
       flowTarget: INVENTORY_FLOW_TARGETS.RECEIPT_INSTRUCTION,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `入荷指示[${headerId}]の承認申請`,
@@ -309,7 +307,6 @@ export class ReceiptInstructionsService {
   }
 
   async resubmitInstruction(
-    c: AppContext,
     headerId: string,
     input: CreateReceiptInstructionInput,
   ) {
@@ -361,7 +358,7 @@ export class ReceiptInstructionsService {
       "UNAPPROVED",
     );
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -375,13 +372,13 @@ export class ReceiptInstructionsService {
       amount: 0,
       comment: `入荷指示[${headerId}]の再申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `入荷指示[${headerId}]の再申請`,

@@ -3,7 +3,7 @@ import * as schema from "../db/schema";
 import { resolveEmployeeNumberByUserId } from "../platform/repository/fallback-operator";
 import { resolveConfiguredDocumentId } from "../platform/id/resolve-document-id";
 import { resolveFlowTarget, type FlowTarget } from "./target-adapters/registry";
-import type { AppContext } from "../platform/http/app-context";
+import type { RequestScope } from "../platform/http/request-scope";
 import type { AppDb } from "../platform/db/create-db";
 import type { BatchItem } from "drizzle-orm/batch";
 
@@ -58,7 +58,7 @@ export const WorkflowEngine = {
   async startWorkflow(
     db: AppDb,
     params: StartWorkflowParams,
-    c: AppContext,
+    scope: RequestScope,
   ): Promise<{
     success: boolean;
     message: string;
@@ -125,7 +125,7 @@ export const WorkflowEngine = {
     }
 
     const requestId = await resolveConfiguredDocumentId(
-      c,
+      scope.env,
       "approval_request",
       (id) =>
         db

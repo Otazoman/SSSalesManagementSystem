@@ -13,7 +13,6 @@ import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/setting
 import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-document-totals";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item4-f: quote.service.tsから分割。見積の作成・更新(保存)を担当。
@@ -28,7 +27,7 @@ export class QuoteCrudService {
   }
 
   // 5. 新規登録
-  async createQuote(c: AppContext, formData: FormData, body: QuotePayload) {
+  async createQuote(formData: FormData, body: QuotePayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).customerId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
@@ -39,7 +38,7 @@ export class QuoteCrudService {
     // ベース番号を生成したうえで、末尾に版数"-1"を付与する(1版から開始、ユーザー確認済み)。
     // 下のexists判定+再試行ループが、Ver.UP(改訂)時に自動で"-2","-3"...と採番する
     if (!quoteId) {
-      const config = await getDocumentNumberFormatConfig(c, "quote");
+      const config = await getDocumentNumberFormatConfig(this.scope.env, "quote");
       quoteId = `${generateFormattedCode(config)}-1`;
     }
 

@@ -7,7 +7,6 @@ import {
 import { PaymentRepository } from "../payment/payment.repository";
 import { PaymentReconciliationService } from "../payment/payment-reconciliation.service";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
@@ -21,7 +20,6 @@ import { isJournalSourcePosted } from "../../../platform/journal/journal-sources
 import { RefundsRepository } from "../../sales/refunds/refunds.repository";
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "purchase_cash_disbursements";
@@ -68,7 +66,7 @@ export class CashDisbursementsService {
     return disbursement;
   }
 
-  async register(c: AppContext, body: RegisterCashDisbursementPayload) {
+  async register(body: RegisterCashDisbursementPayload) {
     if (!(await this.repo.partnerExists(body.partnerId))) {
       throw new BadRequestError(`取引先[${body.partnerId}]が見つかりません`);
     }
@@ -77,7 +75,7 @@ export class CashDisbursementsService {
     if (Number.isNaN(disbursementDate.getTime())) throw new BadRequestError("支払日が不正です");
 
     const operator = await this.scope.operatorId();
-    const id = await resolveConfiguredDocumentId(c, "cash_disbursement", (candidate) => this.repo.existsId(candidate), null);
+    const id = await resolveConfiguredDocumentId(this.scope.env, "cash_disbursement", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     // 支払消込の承認が ON の時は「申請中」で登録し、承認の申請を作る(承認されるまで支払への紐づけ・仕訳はできない)
     const approvalEnabled = await isPaymentDisbursementWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
@@ -101,7 +99,7 @@ export class CashDisbursementsService {
 
     if (approvalEnabled) {
       await startReconciliationApproval(
-        c,
+        this.scope,
         {
           targetType: RECONCILIATION_TARGET_TYPES.cashDisbursement,
           targetId: id,
@@ -132,14 +130,14 @@ export class CashDisbursementsService {
   }
 
   // 支払へ紐づけて消込する。①未紐づけの場合のみ紐づけ済みにする(二重紐づけ防止)→②今の支払消込を実行。②に失敗した場合は紐づけを元に戻す
-  async link(c: AppContext, id: string, body: LinkCashDisbursementPayload) {
+  async link(id: string, body: LinkCashDisbursementPayload) {
     const disbursement = await this.getById(id);
     if (disbursement.status === "LINKED") throw new BadRequestError("この単体支払は既に支払へ紐づけ済みです");
     if (disbursement.approvalStatus !== "APPROVED") {
       throw new BadRequestError("承認されていない単体支払は支払へ紐づけできません");
     }
 
-    const paymentRepo = new PaymentRepository(c.env.DB);
+    const paymentRepo = new PaymentRepository(this.scope.env.DB);
     const payment = await paymentRepo.findHeaderById(body.paymentHeaderId);
     if (!payment) throw new NotFoundError("紐づけ先の支払が見つかりません");
     if (payment.partnerId !== disbursement.partnerId) {
@@ -147,17 +145,16 @@ export class CashDisbursementsService {
     }
 
     // REQ-030 手順4b: 返金してもらった分(承認申請中を含む)を引いた残りだけを紐づける
-    const linkAmount = disbursement.amount - (await new RefundsRepository(c.env.DB).sumBySource("CASH_DISBURSEMENT", id));
+    const linkAmount = disbursement.amount - (await new RefundsRepository(this.scope.env.DB).sumBySource("CASH_DISBURSEMENT", id));
     if (linkAmount <= 0) throw new BadRequestError("全額の返金を受けた単体支払は、支払へ紐づけできません");
 
-    const operator = await this.repo.getFallbackOperatorId(c);
+    const operator = await this.scope.operatorId();
     if (!(await this.repo.markLinked(id, body.paymentHeaderId, operator))) {
       throw new BadRequestError("この単体支払は既に支払へ紐づけ済みです");
     }
 
     try {
       const result = await new PaymentReconciliationService(paymentRepo, this.scope).recordDisbursement(
-        c,
         body.paymentHeaderId,
         {
           paidDate: disbursement.disbursementDate.toISOString(),
@@ -167,12 +164,10 @@ export class CashDisbursementsService {
         },
         id,
       );
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "LINK_CASH_DISBURSEMENT", RESOURCE_KEY, id, disbursement, {
-          paymentHeaderId: body.paymentHeaderId,
-          reconciliationStatus: result.reconciliationStatus,
-        }),
-      );
+      this.scope.recordAudit("LINK_CASH_DISBURSEMENT", RESOURCE_KEY, id, disbursement, {
+        paymentHeaderId: body.paymentHeaderId,
+        reconciliationStatus: result.reconciliationStatus,
+      });
       if ("approvalPending" in result && result.approvalPending) {
         return { ...result, message: "単体支払を支払へ紐づけ、承認を申請しました(承認されると消込に反映し、仕訳を作ります)" };
       }
@@ -180,8 +175,8 @@ export class CashDisbursementsService {
       const linked = await paymentRepo.findDisbursementByCashDisbursementId(id);
       const journal = linked
         ? await autoPostJournal({
-            db: c.env.DB,
-            dbJournal: c.env.DB_JOURNAL,
+            db: this.scope.env.DB,
+            dbJournal: this.scope.env.DB_JOURNAL,
             kind: "cash_disbursement_link",
             sourceRefId: linked.id,
             performedById: operator,
@@ -198,32 +193,28 @@ export class CashDisbursementsService {
    * 支払への紐づけの解除。紐づけで作った支払消込を取り消し(支払消込の承認が有効なら取消の承認を申請し)、単体支払を未紐づけに戻す。
    * 振替の仕訳を作った紐づけは解除できない。単体支払そのものの仕訳(仮払金)はそのまま残る
    */
-  async unlink(c: AppContext, id: string) {
+  async unlink(id: string) {
     const disbursement = await this.getById(id);
     if (disbursement.status !== "LINKED" || !disbursement.paymentHeaderId) {
       throw new BadRequestError("この単体支払は支払へ紐づけられていません");
     }
-    const paymentRepo = new PaymentRepository(c.env.DB);
+    const paymentRepo = new PaymentRepository(this.scope.env.DB);
     const linked = await paymentRepo.findDisbursementByCashDisbursementId(id);
     if (!linked) {
       // 紐づけの支払消込が無い(差戻しで既に戻っている等)時は、単体支払だけ未紐づけに戻す
-      const operator = await this.repo.getFallbackOperatorId(c);
+      const operator = await this.scope.operatorId();
       await this.repo.revertLinked(id, operator);
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UNLINK_CASH_DISBURSEMENT", RESOURCE_KEY, id, disbursement, { paymentHeaderId: disbursement.paymentHeaderId }),
-      );
+      this.scope.recordAudit("UNLINK_CASH_DISBURSEMENT", RESOURCE_KEY, id, disbursement, { paymentHeaderId: disbursement.paymentHeaderId });
       return { success: true, message: "単体支払の紐づけを解除しました" };
     }
-    const result = await new PaymentReconciliationService(paymentRepo, this.scope).cancelDisbursement(c, linked.paymentHeaderId, linked.id, {
+    const result = await new PaymentReconciliationService(paymentRepo, this.scope).cancelDisbursement(linked.paymentHeaderId, linked.id, {
       viaCashDisbursement: true,
     });
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UNLINK_CASH_DISBURSEMENT", RESOURCE_KEY, id, disbursement, {
-        paymentHeaderId: linked.paymentHeaderId,
-        disbursementId: linked.id,
-        approvalPending: "approvalPending" in result ? result.approvalPending : false,
-      }),
-    );
+    this.scope.recordAudit("UNLINK_CASH_DISBURSEMENT", RESOURCE_KEY, id, disbursement, {
+      paymentHeaderId: linked.paymentHeaderId,
+      disbursementId: linked.id,
+      approvalPending: "approvalPending" in result ? result.approvalPending : false,
+    });
     return {
       ...result,
       message:

@@ -17,7 +17,6 @@ import { DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "report-renderer
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 async function calcAmounts(
@@ -92,7 +91,7 @@ export class PurchaseOrderSaveService {
     return requisition;
   }
 
-  async createOrder(c: AppContext, formData: FormData, body: PurchaseOrderPayload) {
+  async createOrder(formData: FormData, body: PurchaseOrderPayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     const opId = await this.scope.operatorId();
 
@@ -103,7 +102,7 @@ export class PurchaseOrderSaveService {
 
     let orderId = body.id;
     if (!orderId) {
-      const config = await getDocumentNumberFormatConfig(c, "purchase_order");
+      const config = await getDocumentNumberFormatConfig(this.scope.env, "purchase_order");
       orderId = generateFormattedCode(config);
     }
     if (await this.repo.existsOrder(orderId)) {

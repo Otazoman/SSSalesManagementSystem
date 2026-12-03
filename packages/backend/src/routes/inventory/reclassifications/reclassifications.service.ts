@@ -6,14 +6,12 @@ import { WarehousesRepository } from "../../master/warehouses/warehouses.reposit
 import { LocationsRepository } from "../../master/locations/locations.repository";
 import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isDamageWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
@@ -79,12 +77,12 @@ export class ReclassificationsService {
     };
   }
 
-  async createReclassification(c: AppContext, input: CreateReclassificationInput) {
+  async createReclassification(input: CreateReclassificationInput) {
     const record = await this.resolveReclassificationRecord(input);
 
     const operatorId = await this.scope.operatorId();
     const reclassificationId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "reclassification",
       (id) => this.repo.findById(id).then((r) => !!r),
       null,
@@ -117,7 +115,7 @@ export class ReclassificationsService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -132,13 +130,13 @@ export class ReclassificationsService {
       comment: `品質区分変更[${reclassificationId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
       flowTarget: INVENTORY_FLOW_TARGETS.RECLASSIFICATION,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `品質区分変更[${reclassificationId}]の承認申請`,
@@ -164,7 +162,6 @@ export class ReclassificationsService {
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
   async resubmitReclassification(
-    c: AppContext,
     reclassificationId: string,
     input: CreateReclassificationInput,
   ) {
@@ -204,7 +201,7 @@ export class ReclassificationsService {
     const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateReclassification(reclassificationId, record, "UNAPPROVED");
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -218,13 +215,13 @@ export class ReclassificationsService {
       amount: 0,
       comment: `品質区分変更[${reclassificationId}]の再申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `品質区分変更[${reclassificationId}]の再申請`,

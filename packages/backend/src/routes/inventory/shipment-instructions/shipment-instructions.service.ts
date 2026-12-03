@@ -16,7 +16,6 @@ import { PartnersRepository } from "../../master/partners/partners.repository";
 import { SalesOrderRepository } from "../../sales/orders/sales-order.repository";
 import { SalesOrderShipmentService } from "../../sales/orders/sales-order-shipment.service";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isShippingInstructionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -26,7 +25,6 @@ import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_instructions";
@@ -216,13 +214,13 @@ export class ShipmentInstructionsService {
     return { resolvedItems, salesOrderId };
   }
 
-  async createInstruction(c: AppContext, input: CreateShipmentInstructionInput) {
+  async createInstruction(input: CreateShipmentInstructionInput) {
     const db = this.scope.db;
     const { resolvedItems, salesOrderId } = await this.validateAndResolveItems(input);
 
     const operatorId = await this.scope.operatorId();
     const headerId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "shipment_instruction",
       (id) => this.repo.findHeaderById(id).then((row) => !!row),
       input.id,
@@ -260,7 +258,7 @@ export class ShipmentInstructionsService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -275,13 +273,13 @@ export class ShipmentInstructionsService {
       comment: `出荷指示[${headerId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
       flowTarget: INVENTORY_FLOW_TARGETS.SHIPMENT_INSTRUCTION,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `出荷指示[${headerId}]の承認申請`,
@@ -302,7 +300,6 @@ export class ShipmentInstructionsService {
   // 修正して再提出: 差戻し(REMANDED)された出荷指示を、新規レコードを作らず同じheaderIdのまま
   // 内容を書き換えて再申請する
   async resubmitInstruction(
-    c: AppContext,
     headerId: string,
     input: CreateShipmentInstructionInput,
   ) {
@@ -354,7 +351,7 @@ export class ShipmentInstructionsService {
       salesOrderId,
     );
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -368,13 +365,13 @@ export class ShipmentInstructionsService {
       amount: 0,
       comment: `出荷指示[${headerId}]の再申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `出荷指示[${headerId}]の再申請`,

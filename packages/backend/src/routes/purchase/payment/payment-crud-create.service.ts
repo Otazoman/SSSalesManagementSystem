@@ -8,7 +8,6 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { signedAmount } from "../../../platform/documents/red-slip";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
-import type { AppContext } from "../../../platform/http/app-context";
 import { PaymentReceiptLinkService } from "./payment-crud-receipt-link.service";
 
 // 役割: 支払の登録(検収記録・仕入・手入力の明細の検証と保存)
@@ -44,7 +43,7 @@ export class PaymentCreateService {
     }
   }
 
-  async createPayment(c: AppContext, body: CreatePaymentPayload) {
+  async createPayment(body: CreatePaymentPayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     const itemReceiptSelections = body.itemReceipts ?? [];
     const manualItems = body.manualItems ?? [];
@@ -100,7 +99,7 @@ export class PaymentCreateService {
 
     const opId = await this.scope.operatorId();
     const paymentId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "payment",
       (id) => this.repo.existsHeader(id),
       null,

@@ -10,7 +10,6 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 発注の前払の支払の作成
@@ -27,7 +26,7 @@ export class PaymentAdvanceService {
    * REQ-030 手順6: 前払の発注から前払の支払を作る(発注1件に1つ)。明細は発注の全額の1行(税込・消費税は発注の値)。
    * 承認・支払消込・総合振込データは今の支払と同じ
    */
-  async createAdvancePayment(c: AppContext, orderId: string) {
+  async createAdvancePayment(orderId: string) {
     const db = createDb(this.scope.env.DB);
     const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
@@ -44,7 +43,7 @@ export class PaymentAdvanceService {
     await assertPartnerNotSuspended(this.scope.env.DB, order.partnerId);
 
     const opId = await this.scope.operatorId();
-    const paymentId = await resolveConfiguredDocumentId(c, "payment", (id) => this.repo.existsHeader(id), null);
+    const paymentId = await resolveConfiguredDocumentId(this.scope.env, "payment", (id) => this.repo.existsHeader(id), null);
     const now = new Date();
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.insertHeader({
