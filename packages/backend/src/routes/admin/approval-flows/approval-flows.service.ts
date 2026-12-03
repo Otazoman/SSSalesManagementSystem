@@ -1,6 +1,4 @@
 import { ApprovalFlowsRepository } from "./approval-flows.repository";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { CreateApprovalFlowInput } from "./approval-flows.schema";
@@ -12,16 +10,16 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "approval_flows";
 
 export class ApprovalFlowsService {
-  private repo: ApprovalFlowsRepository;
-
-  constructor(env: Env) {
-    this.repo = new ApprovalFlowsRepository(env);
-  }
+  // repo・scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(段階D で全 service を統一)
+  constructor(
+    private readonly repo: ApprovalFlowsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   // 1. 一覧取得
   async getAllFlowsWithSteps(sort?: SortQuery) {
@@ -48,7 +46,6 @@ export class ApprovalFlowsService {
 
   // 2. 新規作成
   async createFlow(
-    c: AppContext,
     body: CreateApprovalFlowInput,
   ) {
     const { name, requestType, minAmount, maxAmount, steps, matchField, matchValue } = body;
@@ -83,7 +80,7 @@ export class ApprovalFlowsService {
 
     await this.repo.executeBatch(inserts);
 
-    await logAuditEvent(c, "CREATE_APPROVAL_FLOW", RESOURCE_KEY, newFlowId, null, {
+    await this.scope.recordAuditNow("CREATE_APPROVAL_FLOW", RESOURCE_KEY, newFlowId, null, {
       name,
       requestType,
       minAmount,
@@ -101,7 +98,6 @@ export class ApprovalFlowsService {
 
   // 3. 更新 (PUT)
   async updateFlow(
-    c: AppContext,
     id: string,
     body: CreateApprovalFlowInput,
   ) {
@@ -143,7 +139,7 @@ export class ApprovalFlowsService {
 
     await this.repo.executeBatch(batchQueries);
 
-    await logAuditEvent(c, "UPDATE_APPROVAL_FLOW", RESOURCE_KEY, id, oldSnapshot, {
+    await this.scope.recordAuditNow("UPDATE_APPROVAL_FLOW", RESOURCE_KEY, id, oldSnapshot, {
       name,
       requestType,
       minAmount,
@@ -158,7 +154,7 @@ export class ApprovalFlowsService {
   }
 
   // 4. 無効化 (POST)
-  async suspendFlow(c: AppContext, id: string) {
+  async suspendFlow(id: string) {
     const oldFlowHeader = await this.repo.findFlowById(id);
     const oldFlowSteps = await this.repo.findStepsByFlowId(id);
     const oldSnapshot = { header: oldFlowHeader, steps: oldFlowSteps };
@@ -167,7 +163,7 @@ export class ApprovalFlowsService {
       this.repo.buildUpdateFlowQuery(id, { isActive: false }),
     ]);
 
-    await logAuditEvent(c, "SUSPEND_APPROVAL_FLOW", RESOURCE_KEY, id, oldSnapshot, {
+    await this.scope.recordAuditNow("SUSPEND_APPROVAL_FLOW", RESOURCE_KEY, id, oldSnapshot, {
       isActive: false,
     });
 
@@ -175,7 +171,7 @@ export class ApprovalFlowsService {
   }
 
   // 5. 完全物理削除 (PURGE)
-  async purgeFlow(c: AppContext, id: string) {
+  async purgeFlow(id: string) {
     const currentBefore = await this.repo.findFlowById(id);
 
     if (!currentBefore) {
@@ -195,17 +191,17 @@ export class ApprovalFlowsService {
       this.repo.buildDeleteFlowQuery(id),
     ]);
 
-    await logAuditEvent(c, "PURGE_APPROVAL_FLOW", RESOURCE_KEY, id, oldSnapshot, null);
+    await this.scope.recordAuditNow("PURGE_APPROVAL_FLOW", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "承認フロー設定を完全に消去しました" };
   }
 
   // 6. CSVダウンロード
-  async generateCsv(c: AppContext) {
+  async generateCsv() {
     const rawFlows = await this.repo.findAllFlows();
     const rawSteps = await this.repo.findAllStepsWithDetails();
 
-    await logAuditEvent(c, "EXPORT_APPROVAL_FLOWS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    await this.scope.recordAuditNow("EXPORT_APPROVAL_FLOWS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rawFlows.length,
     });
 
@@ -257,7 +253,7 @@ export class ApprovalFlowsService {
   }
 
   // 7. 一括登録（インポート）
-  async bulkRegister(c: AppContext, file: File) {
+  async bulkRegister(file: File) {
     const text = await file.text();
     const allRows = parseCsv(text);
 
@@ -386,7 +382,7 @@ export class ApprovalFlowsService {
       await this.repo.executeBatch(batchQueries);
     }
 
-    await logAuditEvent(c, "BULK_REGISTER_APPROVAL_FLOWS", RESOURCE_KEY, "BATCH_PROCESS", null, {
+    await this.scope.recordAuditNow("BULK_REGISTER_APPROVAL_FLOWS", RESOURCE_KEY, "BATCH_PROCESS", null, {
       successCount,
       totalFlows: flowIdMap.size,
     });

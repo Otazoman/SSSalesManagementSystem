@@ -1,7 +1,5 @@
 import { RolesRepository } from "./roles.repository";
-import { writeAuditLogs } from "../../../platform/audit/audit-logger";
 import { checkAuditLogEnabled } from "../../../platform/audit/audit-check";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { CreateRoleInput, UpdateRoleInput } from "./roles.schema";
@@ -14,8 +12,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
-import type { RequestScope } from "../../../platform/http/request-scope";
+import type { AuditLogEntry, RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_roles";
 
@@ -42,7 +39,7 @@ export class RolesService {
   }
 
   // 2. 新規作成
-  async createRole(c: AppContext, input: CreateRoleInput) {
+  async createRole(input: CreateRoleInput) {
     const { id, name, description } = input;
 
     await this.repo.insertRole({
@@ -52,7 +49,7 @@ export class RolesService {
       createdAt: new Date(),
     });
 
-    await logAuditEvent(c, "CREATE_ROLE", RESOURCE_KEY, id, null, {
+    await this.scope.recordAuditNow("CREATE_ROLE", RESOURCE_KEY, id, null, {
       id,
       name,
       description: description ?? null,
@@ -63,7 +60,6 @@ export class RolesService {
 
   // 3. 変更 (PUT)
   async updateRole(
-    c: AppContext,
     id: string,
     input: UpdateRoleInput,
   ) {
@@ -87,7 +83,7 @@ export class RolesService {
       description: cleanDescription,
     });
 
-    await logAuditEvent(c, "UPDATE_ROLE", RESOURCE_KEY, id, oldSnapshot, {
+    await this.scope.recordAuditNow("UPDATE_ROLE", RESOURCE_KEY, id, oldSnapshot, {
       id,
       name,
       description: cleanDescription,
@@ -97,7 +93,7 @@ export class RolesService {
   }
 
   // 4. 削除 (DELETE)
-  async deleteRole(c: AppContext, id: string) {
+  async deleteRole(id: string) {
     if (id === "admin") {
       throw new BadRequestError("システム基本ロールは削除できません");
     }
@@ -107,7 +103,7 @@ export class RolesService {
 
       await this.repo.deleteRole(id);
 
-      await logAuditEvent(c, "DELETE_ROLE", RESOURCE_KEY, id, oldSnapshot, null);
+      await this.scope.recordAuditNow("DELETE_ROLE", RESOURCE_KEY, id, oldSnapshot, null);
 
       return { success: true, message: "ロールを削除しました" };
     } catch (err) {
@@ -126,14 +122,12 @@ export class RolesService {
   }
 
   // 5. CSVダウンロード
-  async generateCsv(c: AppContext) {
+  async generateCsv() {
     const result = await this.repo.findAll();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_ROLES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_ROLES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: result.length,
-    }),
-    );
+    });
 
     const headers = ["id", "name", "description"];
     const rows = result.map((r) => {
@@ -147,7 +141,7 @@ export class RolesService {
   }
 
   // 6. CSVインポート
-  async importCsv(c: AppContext, file: File) {
+  async importCsv(file: File) {
     const text = await file.text();
     const allRows = parseCsv(text);
 
@@ -161,12 +155,12 @@ export class RolesService {
 
     const dataRows = allRows.slice(1);
     let successCount = 0;
-    const isAuditEnabled = await checkAuditLogEnabled(c.env.COMPANY_SETTINGS);
+    const isAuditEnabled = await checkAuditLogEnabled(this.scope.env.COMPANY_SETTINGS);
 
     // TSK-016: ロールの書き込みは記録だけして最後に1回の batch で、監査ログもまとめて1回の batch で書き込む
     // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
-    const auditEntries: Parameters<typeof writeAuditLogs>[1][number][] = [];
+    const auditEntries: AuditLogEntry[] = [];
     for (const columns of dataRows) {
       const [id, name, description] = columns;
       if (!id || !name) continue;
@@ -190,7 +184,7 @@ export class RolesService {
       successCount++;
     }
     await tx.commit();
-    await writeAuditLogs(c, auditEntries, isAuditEnabled);
+    await this.scope.recordAuditsNow(auditEntries, isAuditEnabled);
 
     return {
       success: true,

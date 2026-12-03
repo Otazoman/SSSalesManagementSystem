@@ -2,6 +2,10 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { ApprovalFlowsService } from "./approval-flows.service";
+import { ApprovalFlowsRepository } from "./approval-flows.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -15,15 +19,20 @@ import {
 import {
   createApprovalFlowSchema,
   previewRouteQuerySchema,
+  approvalFlowListResponseSchema,
+  previewApprovalRouteResponseSchema,
 } from "./approval-flows.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const approvalFlowsRouter = new Hono<{ Bindings: Env }>();
 
-// DIヘルパー関数
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(段階D で units と同じ形に統一)。
+// 承認フローの service は操作者の ID を使わない(監査ログは scope.recordAuditNow が書く)ため、操作者の解決は実際の DB で行う
 function getService(c: AppContext) {
-  return new ApprovalFlowsService(c.env);
+  const repo = new ApprovalFlowsRepository(c.env);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new ApprovalFlowsService(repo, scope);
 }
 
 // 1. 全ての承認フローを一覧取得
@@ -34,6 +43,7 @@ approvalFlowsRouter.get(
     summary: "承認フロー一覧取得",
     tags: ["approval-flows"],
     itemDescription: "承認フロー(ステップ込み)",
+    responseSchema: approvalFlowListResponseSchema,
   }),
   async (c) => {
   const service = getService(c);
@@ -63,7 +73,7 @@ approvalFlowsRouter.post(
     const body = c.req.valid("json");
     try {
       const service = getService(c);
-      const result = await service.createFlow(c, body);
+      const result = await service.createFlow(body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "データベースへの永続化に失敗しました");
@@ -88,7 +98,7 @@ approvalFlowsRouter.put(
 
     try {
       const service = getService(c);
-      const result = await service.updateFlow(c, id, body);
+      const result = await service.updateFlow(id, body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "承認フローの更新に失敗しました");
@@ -109,7 +119,7 @@ approvalFlowsRouter.post(
 
   try {
     const service = getService(c);
-    const result = await service.suspendFlow(c, id);
+    const result = await service.suspendFlow(id);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "承認フローの無効化に失敗しました");
@@ -130,7 +140,7 @@ approvalFlowsRouter.delete(
 
   try {
     const service = getService(c);
-    const result = await service.purgeFlow(c, id);
+    const result = await service.purgeFlow(id);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "承認フローの完全削除に失敗しました");
@@ -144,7 +154,7 @@ approvalFlowsRouter.get(
   async (c) => {
   try {
     const service = getService(c);
-    const responseBody = await service.generateCsv(c);
+    const responseBody = await service.generateCsv();
 
     return c.body(responseBody, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -177,7 +187,7 @@ approvalFlowsRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.bulkRegister(c, file);
+    const result = await service.bulkRegister(file);
 
     return c.json(result);
   } catch (err) {
@@ -192,7 +202,8 @@ approvalFlowsRouter.get(
     summary: "承認フローの申請経路プレビュー(ユーザー・書類種別・仮の金額から経路をシミュレーション)",
     tags: ["approval-flows"],
     query: previewRouteQuerySchema,
-    responses: { 200: { description: "シミュレーション結果" } },
+    responseSchema: previewApprovalRouteResponseSchema,
+    responses: { 200: { description: "シミュレーション結果", schema: previewApprovalRouteResponseSchema } },
   }),
   vValidator("query", previewRouteQuerySchema, validationHook()),
   async (c) => {

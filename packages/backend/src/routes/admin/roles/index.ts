@@ -15,6 +15,7 @@ import {
   createRoleSchema,
   updateRoleSchema,
   roleParamSchema,
+  roleListResponseSchema,
 } from "./roles.schema";
 import type { AppContext } from "../../../platform/http/app-context";
 import { RolesRepository } from "./roles.repository";
@@ -39,6 +40,7 @@ rolesRouter.get(
     summary: "ロールマスタ一覧取得",
     tags: ["roles"],
     itemDescription: "ロールマスタ",
+    responseSchema: roleListResponseSchema,
   }),
   async (c) => {
   const service = getService(c);
@@ -68,7 +70,7 @@ rolesRouter.post(
 
     try {
       const service = getService(c);
-      const result = await service.createRole(c, validatedBody);
+      const result = await service.createRole(validatedBody);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "ロールの登録に失敗しました");
@@ -94,7 +96,7 @@ rolesRouter.put(
 
     try {
       const service = getService(c);
-      const result = await service.updateRole(c, id, validatedBody);
+      const result = await service.updateRole(id, validatedBody);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "ロール情報の更新に失敗しました");
@@ -119,7 +121,7 @@ rolesRouter.delete(
 
     try {
       const service = getService(c);
-      const result = await service.deleteRole(c, id);
+      const result = await service.deleteRole(id);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "ロールの削除に失敗しました");
@@ -134,7 +136,7 @@ rolesRouter.get(
   async (c) => {
   try {
     const service = getService(c);
-    const responseBody = await service.generateCsv(c);
+    const responseBody = await service.generateCsv();
 
     return c.body(responseBody, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -167,7 +169,7 @@ rolesRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.importCsv(c, file);
+    const result = await service.importCsv(file);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "ロールのインポートに失敗しました");

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { useAccounts } from "./useAccounts";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { registerAccountFixture } from "../_test-support/account-api-fixtures";
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 const renderHook = <P, R>(callback: (props: P) => R, options?: RenderHookOptions<P>) =>
   rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
@@ -94,7 +95,7 @@ describe("useAccounts", () => {
       calledUrls.push(url.toString());
       if (url.toString().includes("/api/accounts/register")) {
         expect(init?.method).toBe("POST");
-        return jsonResponse({});
+        return jsonResponse(registerAccountFixture());
       }
       return jsonResponse([]);
     });

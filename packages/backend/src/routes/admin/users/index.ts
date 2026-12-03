@@ -28,6 +28,7 @@ import {
   forgotPasswordSchema,
   resetPasswordViaTokenSchema,
   userIdParamSchema,
+  userListResponseSchema,
 } from "./user.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -76,7 +77,7 @@ usersRouter.post(
     const body = c.req.valid("json");
 
     try {
-      await service.setupInitialAdmin(c, body);
+      await service.setupInitialAdmin(body);
       return c.json({ success: true, message: "初期管理者を登録しました" });
     } catch (err) {
       return respondError(c, err, "初期化に失敗しました");
@@ -92,6 +93,7 @@ usersRouter.get(
     tags: ["users"],
     query: userListQuerySchema,
     itemDescription: "ユーザー(所属・権限マトリクス込み)",
+    responseSchema: userListResponseSchema,
   }),
   vValidator("query", userListQuerySchema, validationHook()),
   async (c) => {
@@ -123,7 +125,7 @@ usersRouter.post(
     const body = c.req.valid("json");
 
     try {
-      await service.registerUser(c, body);
+      await service.registerUser(body);
       return c.json({
         success: true,
         message: "ユーザーと所属・権限情報を登録しました",
@@ -143,7 +145,7 @@ usersRouter.get(
   const service = getUserService(c);
   try {
     const query = c.req.valid("query");
-    const buffer = await service.exportCsvBuffer(c, query);
+    const buffer = await service.exportCsvBuffer(query);
 
     return c.body(buffer, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -175,7 +177,7 @@ usersRouter.post(
       );
     }
 
-    const count = await service.bulkRegisterFromCsv(c, file);
+    const count = await service.bulkRegisterFromCsv(file);
     return c.json({
       success: true,
       message: `CSVから ${count} 行の所属・配属権限データを完全同期しました`,
@@ -206,7 +208,7 @@ usersRouter.put(
     const operatorUserId = (await getSession(c))?.userId || "";
 
     try {
-      await service.updateUserProfile(c, id, body, operatorUserId);
+      await service.updateUserProfile(id, body, operatorUserId);
       return c.json({ success: true, message: "ユーザー情報を更新しました" });
     } catch (err) {
       return respondError(c, err, "ユーザー情報の更新に失敗しました");
@@ -231,7 +233,7 @@ usersRouter.post(
     const operatorUserId = (await getSession(c))?.userId || "";
 
     try {
-      await service.suspendUser(c, id, operatorUserId);
+      await service.suspendUser(id, operatorUserId);
       return c.json({
         success: true,
         message: "ユーザーを無効化し、所属・権限を解除しました",
@@ -259,7 +261,7 @@ usersRouter.delete(
     const operatorUserId = (await getSession(c))?.userId || "";
 
     try {
-      await service.purgeUser(c, id, operatorUserId);
+      await service.purgeUser(id, operatorUserId);
       return c.json({
         success: true,
         message: "ユーザーアカウントを完全に消去しました",

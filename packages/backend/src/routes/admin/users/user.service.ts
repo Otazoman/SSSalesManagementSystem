@@ -2,7 +2,6 @@
 import { UserRepository } from "./user.repository";
 import { Env } from "../../../types/env";
 import { PaginationParams } from "../../../platform/http/pagination";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import type { SetupAdminInput, RegisterUserInput, UpdateUserInput, UserListQueryInput } from "./user.schema";
 import { UserListService } from "./user-list.service";
@@ -21,12 +20,12 @@ export class UserService {
 
   constructor(repo: UserRepository, env: Env, scope: RequestScope) {
     this.list = new UserListService(repo);
-    this.csvExport = new UserCsvExportService(this.list);
+    this.csvExport = new UserCsvExportService(this.list, scope);
     this.account = new UserAccountService(repo, env, scope);
   }
 
-  setupInitialAdmin(c: AppContext, input: SetupAdminInput) {
-    return this.account.setupInitialAdmin(c, input);
+  setupInitialAdmin(input: SetupAdminInput) {
+    return this.account.setupInitialAdmin(input);
   }
 
   getUserList(query: UserListQueryInput) {
@@ -37,27 +36,27 @@ export class UserService {
     return this.list.getUserListPage(query, params);
   }
 
-  registerUser(c: AppContext, input: RegisterUserInput) {
-    return this.account.registerUser(c, input);
+  registerUser(input: RegisterUserInput) {
+    return this.account.registerUser(input);
   }
 
-  exportCsvBuffer(c: AppContext, query: UserListQueryInput) {
-    return this.csvExport.exportCsvBuffer(c, query);
+  exportCsvBuffer(query: UserListQueryInput) {
+    return this.csvExport.exportCsvBuffer(query);
   }
 
-  bulkRegisterFromCsv(c: AppContext, file: File) {
-    return this.account.bulkRegisterFromCsv(c, file);
+  bulkRegisterFromCsv(file: File) {
+    return this.account.bulkRegisterFromCsv(file);
   }
 
-  updateUserProfile(c: AppContext, id: string, input: UpdateUserInput, operatorUserId?: string) {
-    return this.account.updateUserProfile(c, id, input, operatorUserId);
+  updateUserProfile(id: string, input: UpdateUserInput, operatorUserId?: string) {
+    return this.account.updateUserProfile(id, input, operatorUserId);
   }
 
-  suspendUser(c: AppContext, id: string, operatorUserId?: string) {
-    return this.account.suspendUser(c, id, operatorUserId);
+  suspendUser(id: string, operatorUserId?: string) {
+    return this.account.suspendUser(id, operatorUserId);
   }
 
-  purgeUser(c: AppContext, id: string, operatorUserId?: string) {
-    return this.account.purgeUser(c, id, operatorUserId);
+  purgeUser(id: string, operatorUserId?: string) {
+    return this.account.purgeUser(id, operatorUserId);
   }
 }

@@ -5,6 +5,7 @@ import * as schema from "../../../db/schema";
 import { accountsRouter as accountsRouterBase } from "./index";
 import { AccountsService } from "./accounts.service";
 import type { AccountsRepository } from "./accounts.repository";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
@@ -181,9 +182,9 @@ describe("AccountsService.deleteAccount のFK制約違反ブランチ(repoモッ
         }),
       ),
     };
-    const service = new AccountsService(fakeRepo as AccountsRepository);
+    const service = new AccountsService(fakeRepo as AccountsRepository, createTestRequestScope(env));
     await expect(
-      service.deleteAccount({ req: {} } as any, "1000"),
+      service.deleteAccount("1000"),
     ).rejects.toMatchObject({
       status: 400,
       message:
@@ -198,9 +199,9 @@ describe("AccountsService.deleteAccount のFK制約違反ブランチ(repoモッ
         .fn()
         .mockRejectedValue(new Error("SQLITE_CONSTRAINT: foreign key mismatch")),
     };
-    const service = new AccountsService(fakeRepo as AccountsRepository);
+    const service = new AccountsService(fakeRepo as AccountsRepository, createTestRequestScope(env));
     await expect(
-      service.deleteAccount({ req: {} } as any, "1000"),
+      service.deleteAccount("1000"),
     ).rejects.toMatchObject({
       status: 400,
       message:

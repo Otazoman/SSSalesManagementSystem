@@ -5,6 +5,7 @@ import { JournalPostingRulesService } from "./journal-posting-rules.service";
 import {
   JournalEventTypeSchema,
   UpdateJournalPostingRuleSchema,
+  journalPostingRuleListResponseSchema,
 } from "./journal-posting-rules.schema";
 import { validationHook, respondError } from "../../../platform/http/error-handler";
 import * as v from "valibot";
@@ -13,6 +14,8 @@ import {
   describeMutationRoute,
 } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { JournalPostingRulesRepository } from "./journal-posting-rules.repository";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const journalPostingRulesRouter = new Hono<{ Bindings: Env }>();
@@ -22,8 +25,11 @@ const permission = screenPermissions("accounting_journal_rules");
 
 journalPostingRulesRouter.onError((err, c) => respondError(c, err));
 
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(段階D で units と同じ形に統一)
 function getService(c: AppContext): JournalPostingRulesService {
-  return new JournalPostingRulesService(c.env.DB);
+  const repo = new JournalPostingRulesRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new JournalPostingRulesService(repo, scope);
 }
 
 // ==========================================
@@ -35,6 +41,7 @@ journalPostingRulesRouter.get(
     summary: "仕訳ルールマスタ一覧取得(固定4件)",
     tags: ["journal-posting-rules"],
     itemDescription: "仕訳ルール(会計事象ごとの勘定科目設定)",
+    responseSchema: journalPostingRuleListResponseSchema,
   }),
   async (c) => {
     const result = await getService(c).getAll();
@@ -64,7 +71,7 @@ journalPostingRulesRouter.put(
       );
     }
     const input = c.req.valid("json");
-    const result = await getService(c).update(c, parsedEventType.output, input);
+    const result = await getService(c).update(parsedEventType.output, input);
     return c.json(result);
   },
 );

@@ -5,6 +5,7 @@ import { AccountsRepository } from "./accounts.repository";
 import { AccountsService } from "./accounts.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeListRoute,
@@ -18,6 +19,8 @@ import {
   RegisterAccountBodySchema,
   UpdateAccountBodySchema,
   CodeParamSchema,
+  accountListResponseSchema,
+  registerAccountResponseSchema,
 } from "./accounts.schema";
 import type { AppContext } from "../../../platform/http/app-context";
 
@@ -26,10 +29,12 @@ const accountsRouter = new Hono<{ Bindings: Env }>();
 // TSK-008: 書き込みの API は画面(master_accounts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("master_accounts");
 
-// DIヘルパー関数
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(段階D で units と同じ形に統一)。
+// c から取る値(操作者の解決・監査ログ)は、ここで作る scope だけが持つ
 function getService(c: AppContext) {
   const repo = new AccountsRepository(c.env.DB);
-  return new AccountsService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new AccountsService(repo, scope);
 }
 
 // 1. 一覧取得
@@ -41,6 +46,7 @@ accountsRouter.get(
     tags: ["accounts"],
     query: GetAccountsQuerySchema,
     itemDescription: "勘定科目マスタ",
+    responseSchema: accountListResponseSchema,
   }),
   vValidator("query", GetAccountsQuerySchema, validationHook()),
   async (c) => {
@@ -71,13 +77,14 @@ accountsRouter.post(
     tags: ["accounts"],
     json: RegisterAccountBodySchema,
     successDescription: "仮登録成功(有効化には申請承認が必要)",
+    successSchema: registerAccountResponseSchema,
   }),
   vValidator("json", RegisterAccountBodySchema, validationHook()),
   async (c) => {
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.registerAccount(c, body);
+      const result = await service.registerAccount(body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -102,7 +109,7 @@ accountsRouter.put(
       const { code } = c.req.valid("param");
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.updateAccount(c, code, body);
+      const result = await service.updateAccount(code, body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -124,7 +131,7 @@ accountsRouter.post(
     try {
       const { code } = c.req.valid("param");
       const service = getService(c);
-      const result = await service.suspendAccount(c, code);
+      const result = await service.suspendAccount(code);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -149,7 +156,7 @@ accountsRouter.delete(
     try {
       const { code } = c.req.valid("param");
       const service = getService(c);
-      const result = await service.deleteAccount(c, code);
+      const result = await service.deleteAccount(code);
 
       return c.json(result);
     } catch (e) {
@@ -167,7 +174,7 @@ accountsRouter.get(
   try {
     const query = c.req.valid("query");
     const service = getService(c);
-    const csvContent = await service.downloadCsv(c, query);
+    const csvContent = await service.downloadCsv(query);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="accounts.csv"`,
@@ -201,7 +208,7 @@ accountsRouter.post(
 
     const text = await file.text();
     const service = getService(c);
-    const result = await service.bulkRegisterCsv(c, text);
+    const result = await service.bulkRegisterCsv(text);
     return c.json(result);
   } catch (e) {
     return respondError(c, e);

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AccountForm } from "./AccountForm";
+import { accountRecordFixture } from "../_test-support/account-api-fixtures";
 
 function baseProps() {
   return {
@@ -24,13 +25,13 @@ describe("AccountForm", () => {
     render(
       <AccountForm
         {...baseProps()}
-        editingAccount={{
+        editingAccount={accountRecordFixture({
           code: "1111",
           name: "現金",
           externalMappingCode: "OB_1111",
           status: "active",
           memo: "メモ",
-        }}
+        })}
       />,
     );
     expect(screen.getByDisplayValue("現金")).toBeInTheDocument();
@@ -42,13 +43,13 @@ describe("AccountForm", () => {
       <AccountForm
         {...baseProps()}
         isAccountWfEnabled
-        editingAccount={{
+        editingAccount={accountRecordFixture({
           code: "1111",
           name: "現金",
           externalMappingCode: null,
           status: "active",
           memo: null,
-        }}
+        })}
       />,
     );
     expect(
@@ -61,13 +62,13 @@ describe("AccountForm", () => {
       <AccountForm
         {...baseProps()}
         isLocked
-        editingAccount={{
+        editingAccount={accountRecordFixture({
           code: "1111",
           name: "現金",
           externalMappingCode: null,
           status: "temporary",
           memo: null,
-        }}
+        })}
       />,
     );
     expect(

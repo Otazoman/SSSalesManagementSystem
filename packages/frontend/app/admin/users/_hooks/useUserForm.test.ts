@@ -16,6 +16,9 @@ const existingUser: UserRecord = {
   name: "山田 太郎",
   email: "yamada@example.com",
   isActive: true,
+  slackUserId: null,
+  notificationChannel: "email",
+  loginOtpEnabled: false,
   relations: [
     { departmentId: "d1", departmentName: "開発部", roleId: "general_user", roleName: "一般" },
   ],

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useJournalPostingRules } from "./useJournalPostingRules";
+import { journalPostingRuleFixture, journalPostingRuleListFixture } from "../_test-support/journal-posting-rule-api-fixtures";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -9,87 +10,25 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const RULES = [
-  {
-    eventType: "PREPAYMENT",
-    variableAccountPriority: "ITEM_MASTER_FIRST",
-    variableAccountFallbackCode: null,
-    prepaidAccountCode: null,
-    advanceReceivedAccountCode: null,
-    cashAccountCode: null,
-    payableAccountCode: null,
-    receivableAccountCode: null,
-    taxAccountCode: null,
-    enabled: false,
-    memo: null,
-    updatedBy: null,
-    updatedAt: null,
-  },
-  {
+const RULES = journalPostingRuleListFixture([
+  journalPostingRuleFixture({ eventType: "PREPAYMENT" }),
+  journalPostingRuleFixture({
     eventType: "PURCHASE",
-    variableAccountPriority: "ITEM_MASTER_FIRST",
     variableAccountFallbackCode: "5101",
-    prepaidAccountCode: null,
-    advanceReceivedAccountCode: null,
-    cashAccountCode: null,
     payableAccountCode: "2101",
-    receivableAccountCode: null,
     taxAccountCode: "1181",
     enabled: true,
-    memo: null,
     updatedBy: "EMP001",
     updatedAt: "2026-09-09T00:00:00.000Z",
     patterns: [
       { documentType: "PURCHASE", lineKind: "BODY", debitFromItem: true, debitAccountCode: "5101", creditFromItem: false, creditAccountCode: "2101" },
       { documentType: "PURCHASE", lineKind: "TAX", debitFromItem: false, debitAccountCode: "1181", creditFromItem: false, creditAccountCode: "2101" },
     ],
-  },
-  {
-    eventType: "ADVANCE_RECEIPT",
-    variableAccountPriority: "ITEM_MASTER_FIRST",
-    variableAccountFallbackCode: null,
-    prepaidAccountCode: null,
-    advanceReceivedAccountCode: null,
-    cashAccountCode: null,
-    payableAccountCode: null,
-    receivableAccountCode: null,
-    taxAccountCode: null,
-    enabled: false,
-    memo: null,
-    updatedBy: null,
-    updatedAt: null,
-  },
-  {
-    eventType: "SALES",
-    variableAccountPriority: "ITEM_MASTER_FIRST",
-    variableAccountFallbackCode: null,
-    prepaidAccountCode: null,
-    advanceReceivedAccountCode: null,
-    cashAccountCode: null,
-    payableAccountCode: null,
-    receivableAccountCode: null,
-    taxAccountCode: null,
-    enabled: false,
-    memo: null,
-    updatedBy: null,
-    updatedAt: null,
-  },
-  ...(["RECEIPT", "DISBURSEMENT"] as const).map((eventType) => ({
-    eventType,
-    variableAccountPriority: "ITEM_MASTER_FIRST",
-    variableAccountFallbackCode: null,
-    prepaidAccountCode: null,
-    advanceReceivedAccountCode: null,
-    cashAccountCode: null,
-    payableAccountCode: null,
-    receivableAccountCode: null,
-    taxAccountCode: null,
-    enabled: false,
-    memo: null,
-    updatedBy: null,
-    updatedAt: null,
-  })),
-];
+  }),
+  journalPostingRuleFixture({ eventType: "ADVANCE_RECEIPT" }),
+  journalPostingRuleFixture({ eventType: "SALES" }),
+  ...(["RECEIPT", "DISBURSEMENT"] as const).map((eventType) => journalPostingRuleFixture({ eventType })),
+]);
 
 const ACCOUNTS = [
   { code: "5101", name: "仕入高" },

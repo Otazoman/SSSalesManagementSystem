@@ -4,7 +4,6 @@ import {
   RegisterAccountInput,
   UpdateAccountInput,
 } from "./accounts.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -16,12 +15,24 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { determineAccountInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_accounts";
 
+/**
+ * service が使うリポジトリの形(組み立てはルーターで行う)。テストでは、必要なメソッドだけを持つ偽物を渡せる。
+ */
+export type AccountsServiceRepository = Pick<
+  AccountsRepository,
+  "findMany" | "findManyPage" | "countMany" | "findByCode" | "insert" | "update" | "delete" | "bulkUpsert"
+>;
+
 export class AccountsService {
-  constructor(private repo: AccountsRepository) {}
+  // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(段階D で全 service を統一)
+  constructor(
+    private readonly repo: AccountsServiceRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getAccounts(query: GetAccountsQuery, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
@@ -39,13 +50,10 @@ export class AccountsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerAccount(
-    c: AppContext,
-    input: RegisterAccountInput,
-  ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async registerAccount(input: RegisterAccountInput) {
+    const opId = await this.scope.operatorId();
     // 承認機能展開: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
-    const status = await determineAccountInitialStatus(c.env.COMPANY_SETTINGS);
+    const status = await determineAccountInitialStatus(this.scope.env.COMPANY_SETTINGS);
 
     await this.repo.insert({
       code: input.code,
@@ -59,15 +67,13 @@ export class AccountsService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_ACCOUNT_SUBJECT", RESOURCE_KEY, input.code, null, {
+    this.scope.recordAudit("CREATE_ACCOUNT_SUBJECT", RESOURCE_KEY, input.code, null, {
       code: input.code,
       name: input.name,
       externalMappingCode: input.externalMappingCode || null,
       status,
       memo: input.memo || null,
-    }),
-    );
+    });
 
     return {
       success: true,
@@ -76,8 +82,8 @@ export class AccountsService {
     };
   }
 
-  async suspendAccount(c: AppContext, code: string) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async suspendAccount(code: string) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findByCode(code);
@@ -91,21 +97,15 @@ export class AccountsService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_ACCOUNT_SUBJECT", RESOURCE_KEY, code, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_ACCOUNT_SUBJECT", RESOURCE_KEY, code, oldSnapshot, {
       status: "suspended",
-    }),
-    );
+    });
 
     return { success: true, message: "該当科目を利用停止しました" };
   }
 
-  async updateAccount(
-    c: AppContext,
-    code: string,
-    input: UpdateAccountInput,
-  ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async updateAccount(code: string, input: UpdateAccountInput) {
+    const opId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findByCode(code);
 
     const nextStatus = input.status || oldSnapshot?.status || "temporary";
@@ -119,20 +119,18 @@ export class AccountsService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_ACCOUNT_SUBJECT", RESOURCE_KEY, code, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_ACCOUNT_SUBJECT", RESOURCE_KEY, code, oldSnapshot, {
       code,
       name: input.name,
       externalMappingCode: input.externalMappingCode || null,
       status: nextStatus,
       memo: input.memo || null,
-    }),
-    );
+    });
 
     return { success: true, message: "科目を更新しました" };
   }
 
-  async deleteAccount(c: AppContext, code: string) {
+  async deleteAccount(code: string) {
     const oldSnapshot = await this.repo.findByCode(code);
 
     if (!oldSnapshot) {
@@ -157,21 +155,17 @@ export class AccountsService {
       throw err; // 予期せぬエラーは上方に投げて 500 キャッチへ導く
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_ACCOUNT_SUBJECT", RESOURCE_KEY, code, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_ACCOUNT_SUBJECT", RESOURCE_KEY, code, oldSnapshot, null);
 
     return { success: true, message: "科目を削除しました" };
   }
 
-  async downloadCsv(c: AppContext, query: GetAccountsQuery) {
+  async downloadCsv(query: GetAccountsQuery) {
     const data = await this.repo.findMany(query);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_ACCOUNTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_ACCOUNTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,
-    }),
-    );
+    });
 
     const headers = ["code", "name", "externalMappingCode", "status", "memo"];
     const rows = data.map((a) =>
@@ -187,13 +181,13 @@ export class AccountsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: AppContext, fileText: string) {
+  async bulkRegisterCsv(fileText: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineAccountInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineAccountInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("勘定科目の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const allRows = parseCsv(fileText);
 
     const recordsToInsert = [];
@@ -217,11 +211,9 @@ export class AccountsService {
 
     const count = await this.repo.bulkUpsert(recordsToInsert);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_ACCOUNTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_ACCOUNTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: count,
-    }),
-    );
+    });
 
     return {
       success: true,

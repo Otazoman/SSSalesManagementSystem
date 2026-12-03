@@ -1,26 +1,25 @@
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import type { UserListQueryInput } from "./user.schema";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { UserListService } from "./user-list.service";
 
 const RESOURCE_KEY = "admin_users";
 
 // ユーザーの CSV の出力(読み取りのみ)。対象の一覧は UserListService と同じ条件で読む
 export class UserCsvExportService {
-  constructor(private list: UserListService) {}
+  constructor(
+    private list: UserListService,
+    private scope: RequestScope,
+  ) {}
 
   async exportCsvBuffer(
-    c: AppContext,
     query: UserListQueryInput,
   ): Promise<Uint8Array<ArrayBuffer>> {
     const users = await this.list.getUserList(query);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_USERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_USERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: users.length,
-    }),
-    );
+    });
 
     const headers = [
       "employeeNumber",

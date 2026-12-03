@@ -3,7 +3,6 @@ import { PermissionsService } from "../permissions/permissions.service";
 import { hashPassword } from "../../../platform/auth/crypto";
 import { LoginStateRepository } from "../../../platform/auth/login-state.repository";
 import { generateInitialPassword, getPasswordPolicy } from "../../../platform/auth/password-policy";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { canSendLoginOtpByEmail } from "../../../platform/auth/login-otp";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
@@ -21,7 +20,6 @@ import {
 } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_users";
@@ -36,7 +34,6 @@ export class UserAccountService {
   ) {}
 
   async setupInitialAdmin(
-    c: AppContext,
     input: SetupAdminInput,
   ) {
     const total = await this.repo.countUsers();
@@ -91,7 +88,7 @@ export class UserAccountService {
     // 標準の権限枠(画面 × 操作)を作る。ロールへの権限の割り当て(画面・CSV)の前提になる(BUG-001)
     await new PermissionsService(this.env).ensureStandardPermissions();
 
-    await logAuditEvent(c, "SETUP_INITIAL_ADMIN", RESOURCE_KEY, rootAdminId, null, {
+    await this.scope.recordAuditNow("SETUP_INITIAL_ADMIN", RESOURCE_KEY, rootAdminId, null, {
       employeeNumber: input.employeeNumber,
       email: input.email,
       name: input.name,
@@ -125,7 +122,7 @@ export class UserAccountService {
     }
   }
 
-  async registerUser(c: AppContext, input: RegisterUserInput) {
+  async registerUser(input: RegisterUserInput) {
     const slackUserId = input.slackUserId?.trim() || null;
     const notificationChannel = input.notificationChannel ?? "email";
     if (notificationChannel === "slack" && !slackUserId) {
@@ -198,7 +195,7 @@ export class UserAccountService {
       }
     }
 
-    await logAuditEvent(c, "CREATE_USER", RESOURCE_KEY, newUserId, null, {
+    await this.scope.recordAuditNow("CREATE_USER", RESOURCE_KEY, newUserId, null, {
       employeeNumber: input.employeeNumber,
       name: input.name,
       email: input.email,
@@ -207,7 +204,6 @@ export class UserAccountService {
   }
 
   async bulkRegisterFromCsv(
-    c: AppContext,
     file: File,
   ): Promise<number> {
     const text = await file.text();
@@ -332,7 +328,7 @@ export class UserAccountService {
     }
     await tx.commit();
 
-    await logAuditEvent(c, "BULK_REGISTER_USERS", RESOURCE_KEY, "BATCH_PROCESS", null, {
+    await this.scope.recordAuditNow("BULK_REGISTER_USERS", RESOURCE_KEY, "BATCH_PROCESS", null, {
       successCount,
     });
 
@@ -340,7 +336,6 @@ export class UserAccountService {
   }
 
   async updateUserProfile(
-    c: AppContext,
     id: string,
     input: UpdateUserInput,
     operatorUserId?: string, // 操作者IDを受け取る引数を追加
@@ -416,7 +411,7 @@ export class UserAccountService {
       await new LoginStateRepository(this.env.DB).revokeSessions(id, now);
     }
 
-    await logAuditEvent(c, "UPDATE_USER_PROFILES", RESOURCE_KEY, id, oldSnapshot, {
+    await this.scope.recordAuditNow("UPDATE_USER_PROFILES", RESOURCE_KEY, id, oldSnapshot, {
       name: input.name,
       email: input.email,
       isActive: input.isActive,
@@ -428,7 +423,6 @@ export class UserAccountService {
   }
 
   async suspendUser(
-    c: AppContext,
     id: string,
     operatorUserId?: string, // 操作者IDを受け取る引数を追加
   ) {
@@ -458,14 +452,13 @@ export class UserAccountService {
     await this.repo.suspendUser(id);
     await new LoginStateRepository(this.env.DB).revokeSessions(id); // BUG-024
 
-    await logAuditEvent(c, "SUSPEND_USER_ACCOUNT", RESOURCE_KEY, id, oldSnapshot, {
+    await this.scope.recordAuditNow("SUSPEND_USER_ACCOUNT", RESOURCE_KEY, id, oldSnapshot, {
       isActive: false,
       autoClearedRelations: true,
     });
   }
 
   async purgeUser(
-    c: AppContext,
     id: string,
     operatorUserId?: string, // 操作者IDを受け取る引数を追加
   ) {
@@ -497,6 +490,6 @@ export class UserAccountService {
       throw err;
     }
 
-    await logAuditEvent(c, "PURGE_USER_ACCOUNT", RESOURCE_KEY, id, oldSnapshot, null);
+    await this.scope.recordAuditNow("PURGE_USER_ACCOUNT", RESOURCE_KEY, id, oldSnapshot, null);
   }
 }

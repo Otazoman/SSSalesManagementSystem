@@ -2,15 +2,15 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { AccountCsvImport } from "./AccountCsvImport";
-import { AccountRecord } from "../_types";
+import { accountRecordFixture } from "../_test-support/account-api-fixtures";
 
-const editingAccount: AccountRecord = {
+const editingAccount = accountRecordFixture({
   code: "1111",
   name: "現金",
   externalMappingCode: null,
   status: "active",
   memo: null,
-};
+});
 
 function getFileInput(container: HTMLElement) {
   return container.querySelector("input[type=file]") as HTMLInputElement;
