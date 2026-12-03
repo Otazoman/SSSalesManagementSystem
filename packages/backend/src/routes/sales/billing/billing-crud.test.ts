@@ -482,7 +482,7 @@ describe("BillingCrudService.createBilling: K-4-3 完全手動入力", () => {
 
 describe("BillingCrudService.getBillingDetail", () => {
   it("存在しないIDはnullを返す", async () => {
-    const detail = await withContext((c) => getService(c).getBillingDetail(c, "NOPE"));
+    const detail = await withContext((c) => getService(c).getBillingDetail("NOPE"));
     expect(detail).toBeNull();
   });
 
@@ -501,7 +501,7 @@ describe("BillingCrudService.getBillingDetail", () => {
       }),
     );
 
-    const detail = await withContext((c) => getService(c).getBillingDetail(c, created.id));
+    const detail = await withContext((c) => getService(c).getBillingDetail(created.id));
     expect(detail?.items).toHaveLength(1);
     expect(detail?.items[0].salesInvoice.id).toBe("SI-1");
     expect(detail?.paymentReceipts).toEqual([]);
@@ -532,7 +532,7 @@ describe("BillingCrudService.getBillingDetail", () => {
       }),
     );
 
-    const detail = await withContext((c) => getService(c).getBillingDetail(c, created.id));
+    const detail = await withContext((c) => getService(c).getBillingDetail(created.id));
     expect(detail?.items[0].invoiceItems).toHaveLength(1);
     expect(detail?.items[0].invoiceItems[0].itemName).toBe("品目A");
     expect(detail?.items[0].invoiceItems[0].quantity).toBe(2);
@@ -555,7 +555,7 @@ describe("BillingCrudService.getBillingDetail", () => {
       }),
     );
 
-    const detail = await withContext((c) => getService(c).getBillingDetail(c, created.id));
+    const detail = await withContext((c) => getService(c).getBillingDetail(created.id));
     expect(detail?.items).toHaveLength(1);
     expect(detail?.items[0].salesInvoice).toBeNull();
     expect(detail?.items[0].itemName).toBe("手動明細");

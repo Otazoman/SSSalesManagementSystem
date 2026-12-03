@@ -3,6 +3,7 @@ import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-librar
 import { CashReceiptsPanel } from "./CashReceiptsPanel";
 import type { CashReceipt } from "../_types/cash-receipts";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { cashReceiptFixture } from "../_test-support/cash-receipt-api-fixtures";
 
 const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
 
@@ -13,19 +14,7 @@ const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
 function receipt(overrides: Partial<CashReceipt>): CashReceipt {
-  return {
-    id: "CR-1",
-    partnerId: "P-1",
-    receiptDate: "2026-09-10T00:00:00.000Z",
-    amount: 3000,
-    method: "BANK_TRANSFER",
-    memo: null,
-    status: "UNLINKED",
-    billingHeaderId: null,
-    linkedAt: null,
-    approvalStatus: "APPROVED",
-    ...overrides,
-  };
+  return cashReceiptFixture(overrides);
 }
 
 function stubFetch(rows: CashReceipt[]) {

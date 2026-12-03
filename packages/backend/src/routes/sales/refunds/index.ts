@@ -4,7 +4,13 @@ import { Env } from "../../../types/env";
 import { RefundsRepository } from "./refunds.repository";
 import { RefundsService } from "./refunds.service";
 import { createRequestScope } from "../../../platform/http/request-scope";
-import { RegisterRefundSchema, SearchRefundsQuerySchema } from "./refunds.schema";
+import {
+  RegisterRefundSchema,
+  SearchRefundsQuerySchema,
+  refundListResponseSchema,
+  registerRefundResponseSchema,
+  deleteRefundResponseSchema,
+} from "./refunds.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
@@ -27,6 +33,7 @@ refundsRouter.get(
     summary: "得意先への返金の一覧(取引先・元の伝票で絞り込み)",
     tags: ["sales-refunds"],
     query: SearchRefundsQuerySchema,
+    responseSchema: refundListResponseSchema,
     responses: { 200: { description: "返金の配列(返金日の新しい順)" } },
   }),
   async (c) => {
@@ -43,6 +50,7 @@ refundsRouter.post(
     summary: "得意先への返金の登録(入金の承認が有効な時は承認の申請)",
     tags: ["sales-refunds"],
     json: RegisterRefundSchema,
+    responseSchema: registerRefundResponseSchema,
     responses: {
       200: { description: "登録成功" },
       400: { description: "返金できる残りを超える・合計がマイナスでない請求・紐づけ済みの単体入金など" },
@@ -63,9 +71,10 @@ refundsRouter.delete(
     permission: permission.delete,
     summary: "得意先への返金の削除(仕訳にする前だけ)",
     tags: ["sales-refunds"],
+    responseSchema: deleteRefundResponseSchema,
     responses: { 200: { description: "削除成功" }, 400: { description: "承認申請中・仕訳済み" }, 404: { description: "存在しない" } },
   }),
-  async (c) => c.json(await getService(c).remove(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).remove(c.req.param("id"))),
 );
 
 export { refundsRouter };

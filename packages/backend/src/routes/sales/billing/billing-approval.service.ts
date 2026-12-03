@@ -19,11 +19,11 @@ export const BILLING_TARGET_TYPE = "sales_billing";
 
 // 承認が ON の時、承認済み(または発行済み)でない請求の操作を断る
 export async function assertBillingApprovedIfRequired(
-  c: AppContext,
+  companySettings: KVNamespace,
   header: { status: string },
   action: string,
 ): Promise<void> {
-  if (!(await isBillingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))) return;
+  if (!(await isBillingWorkflowGloballyEnabled(companySettings))) return;
   if (header.status !== "APPROVED" && header.status !== "ISSUED") {
     throw new BadRequestError(`承認機能が有効なため、承認された請求だけが${action}できます(先に承認を申請してください)`);
   }

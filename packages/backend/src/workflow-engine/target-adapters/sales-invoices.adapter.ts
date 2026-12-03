@@ -52,7 +52,7 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
     }
     const invoiceRepo = new SalesInvoiceRepository(c.env.DB);
     const service = new SalesInvoiceService(invoiceRepo, createRequestScope(c, () => invoiceRepo.getFallbackOperatorId(c)));
-    await service.performInvoiceDeletion(c, reqParent.targetId);
+    await service.performInvoiceDeletion(reqParent.targetId);
     return;
   }
 

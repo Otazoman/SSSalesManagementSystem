@@ -27,51 +27,50 @@ export class SalesInvoiceService {
 
   constructor(repo: SalesInvoiceRepository, scope: RequestScope) {
     this.crud = new SalesInvoiceCrudService(repo, scope);
-    this.query = new SalesInvoiceQueryService(repo);
+    this.query = new SalesInvoiceQueryService(repo, scope);
     this.deletion = new SalesInvoiceDeleteService(repo, scope);
     this.approval = new SalesInvoiceApprovalService(repo, scope);
     this.csv = new SalesInvoiceCsvService(repo, scope);
-    this.pdf = new SalesInvoicePdfService(repo);
+    this.pdf = new SalesInvoicePdfService(repo, scope);
     this.download = new SalesInvoiceDownloadService(repo);
-    this.mail = new SalesInvoiceMailService(repo, this.pdf);
+    this.mail = new SalesInvoiceMailService(repo, this.pdf, scope);
   }
 
   // --- 検索/CRUD ---
-  searchInvoices(c: AppContext, query: SearchSalesInvoicesQuery, sort?: SortQuery) {
-    return this.query.searchInvoices(c, query, sort);
+  searchInvoices(query: SearchSalesInvoicesQuery, sort?: SortQuery) {
+    return this.query.searchInvoices(query, sort);
   }
 
   searchInvoicesPage(
-    c: AppContext,
     query: SearchSalesInvoicesQuery,
     params: PaginationParams,
     sort?: SortQuery,
   ) {
-    return this.query.searchInvoicesPage(c, query, params, sort);
+    return this.query.searchInvoicesPage(query, params, sort);
   }
 
   getInvoiceDetail(c: AppContext, id: string) {
     return this.query.getInvoiceDetail(c, id);
   }
 
-  getOrderInvoiceProgress(c: AppContext, salesOrderId: string) {
-    return this.query.getOrderInvoiceProgress(c, salesOrderId);
+  getOrderInvoiceProgress(salesOrderId: string) {
+    return this.query.getOrderInvoiceProgress(salesOrderId);
   }
 
   createInvoice(c: AppContext, formData: FormData, body: SalesInvoicePayload) {
     return this.crud.createInvoice(c, formData, body);
   }
 
-  updateInvoice(c: AppContext, id: string, formData: FormData, body: SalesInvoicePayload) {
-    return this.crud.updateInvoice(c, id, formData, body);
+  updateInvoice(id: string, formData: FormData, body: SalesInvoicePayload) {
+    return this.crud.updateInvoice(id, formData, body);
   }
 
-  deleteInvoice(c: AppContext, id: string) {
-    return this.deletion.deleteInvoice(c, id);
+  deleteInvoice(id: string) {
+    return this.deletion.deleteInvoice(id);
   }
 
-  performInvoiceDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.deletion.performInvoiceDeletion(c, id, knownSnapshot);
+  performInvoiceDeletion(id: string, knownSnapshot?: any) {
+    return this.deletion.performInvoiceDeletion(id, knownSnapshot);
   }
 
   submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
@@ -83,12 +82,12 @@ export class SalesInvoiceService {
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: AppContext) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: AppContext, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
   // --- PDF生成 ---
@@ -123,15 +122,14 @@ export class SalesInvoiceService {
   }
 
   // --- K-4-1: メール送信 ---
-  bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
-    return this.mail.bulkSendEmail(c, payload);
+  bulkSendEmail(payload: BulkSendEmailInput) {
+    return this.mail.bulkSendEmail(payload);
   }
 
   singleSendEmail(
-    c: AppContext,
     id: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
-    return this.mail.singleSendEmail(c, id, payload);
+    return this.mail.singleSendEmail(id, payload);
   }
 }

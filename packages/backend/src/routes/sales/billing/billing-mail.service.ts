@@ -5,10 +5,9 @@ import { RESOURCE_KEY } from "./billing-constants";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // K-4-4: 請求書の送信・再送付。sales-invoice-mail.service.tsと同じ方針。
 // mail_template_settingsのid"billing_invoice"は事前に用意済みだったが、これまでどこからも
@@ -25,19 +24,18 @@ export class BillingMailService {
   private repo: BillingRepository;
   private pdfService: BillingPdfService;
 
-  constructor(repo: BillingRepository, pdfService: BillingPdfService) {
+  constructor(repo: BillingRepository, pdfService: BillingPdfService, private scope: RequestScope) {
     this.repo = repo;
     this.pdfService = pdfService;
   }
 
   async singleSendEmail(
-    c: AppContext,
     billingHeaderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate(MAIL_TEMPLATE_ID);
@@ -83,7 +81,7 @@ export class BillingMailService {
     );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "sales_billing",
       documentId: header.id,
@@ -95,12 +93,10 @@ export class BillingMailService {
       performedById: header.updatedBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_BILLING_EMAIL", RESOURCE_KEY, "SINGLE", null, {
-        billingHeaderId,
-        recipientEmail,
-      }),
-    );
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_BILLING_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+      billingHeaderId,
+      recipientEmail,
+    });
 
     return {
       success: true,
@@ -109,10 +105,10 @@ export class BillingMailService {
   }
 
   // 追加要望: 一覧からの複数請求まとめてのメール送信(sales-invoice-mail.service.tsのbulkSendEmailと同型)
-  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
+  async bulkSendEmail(payload: BulkSendEmailInput) {
     const { billingHeaderIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate(MAIL_TEMPLATE_ID);
@@ -155,7 +151,7 @@ export class BillingMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "sales_billing",
           documentId: target.id,
           smtpFrom: "",
@@ -201,7 +197,7 @@ export class BillingMailService {
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "sales_billing",
           documentId: target.id,
@@ -221,14 +217,12 @@ export class BillingMailService {
       }
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_BULK_SEND_BILLING_EMAIL", RESOURCE_KEY, "BULK", null, {
-        requestedCount: billingHeaderIds.length,
-        successCount,
-        failCount,
-        details: executionResults,
-      }),
-    );
+    this.scope.recordAudit("EXECUTE_BULK_SEND_BILLING_EMAIL", RESOURCE_KEY, "BULK", null, {
+      requestedCount: billingHeaderIds.length,
+      successCount,
+      failCount,
+      details: executionResults,
+    });
 
     return {
       success: true,

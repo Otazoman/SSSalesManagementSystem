@@ -8,6 +8,10 @@ import {
   LinkCashReceiptSchema,
   RegisterCashReceiptSchema,
   SearchCashReceiptsQuerySchema,
+  cashReceiptListResponseSchema,
+  cashReceiptRecordSchema,
+  registerCashReceiptResponseSchema,
+  deleteCashReceiptResponseSchema,
 } from "./cash-receipts.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
@@ -36,6 +40,7 @@ cashReceiptsRouter.get(
     summary: "単体入金の一覧(取引先・状態・期間で絞り込み)",
     tags: ["sales-cash-receipts"],
     query: SearchCashReceiptsQuerySchema,
+    responseSchema: cashReceiptListResponseSchema,
     responses: { 200: { description: "入金の配列(入金日の新しい順)" } },
   }),
   async (c) => {
@@ -51,7 +56,7 @@ cashReceiptsRouter.get(
   async (c) => {
     const parsed = v.safeParse(SearchCashReceiptsQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    const csv = await getService(c).exportCsv(c, parsed.output);
+    const csv = await getService(c).exportCsv(parsed.output);
     return c.body(csv, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="cash_receipts_export_${todayJst()}.csv"`,
@@ -64,6 +69,7 @@ cashReceiptsRouter.get(
   describeApiRoute({
     summary: "単体入金の詳細",
     tags: ["sales-cash-receipts"],
+    responseSchema: cashReceiptRecordSchema,
     responses: { 200: { description: "入金" }, 404: { description: "存在しない" } },
   }),
   async (c) => c.json(await getService(c).getById(c.req.param("id"))),
@@ -76,6 +82,7 @@ cashReceiptsRouter.post(
     summary: "単体入金の登録",
     tags: ["sales-cash-receipts"],
     json: RegisterCashReceiptSchema,
+    responseSchema: registerCashReceiptResponseSchema,
     responses: { 200: { description: "登録成功({success, id})" }, 400: { description: "入力不正" } },
   }),
   async (c) => {
@@ -127,9 +134,10 @@ cashReceiptsRouter.delete(
     permission: permission.delete,
     summary: "未紐づけの単体入金を削除",
     tags: ["sales-cash-receipts"],
+    responseSchema: deleteCashReceiptResponseSchema,
     responses: { 200: { description: "削除成功" }, 400: { description: "紐づけ済みは削除不可" }, 404: { description: "存在しない" } },
   }),
-  async (c) => c.json(await getService(c).remove(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).remove(c.req.param("id"))),
 );
 
 export { cashReceiptsRouter };

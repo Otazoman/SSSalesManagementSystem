@@ -99,7 +99,7 @@ describe("BillingCsvService: 請求データのエクスポート・インポー
 
     const csvText = await withContext((c) => {
       const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
-      return service.exportCsv(c);
+      return service.exportCsv();
     });
     expect(csvText).toContain("BL-CSV-1");
     expect(csvText).toContain("SI-1");
@@ -110,7 +110,7 @@ describe("BillingCsvService: 請求データのエクスポート・インポー
     const file = new File([csvText], "export.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
       const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
-      return service.bulkImportCsv(c, file);
+      return service.bulkImportCsv(file);
     });
     expect(importResult.success).toBe(true);
 
@@ -164,7 +164,7 @@ describe("BillingCsvService: 入金消込データのエクスポート・イン
     const file = new File([csvText], "receipts.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
       const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
-      return service.bulkImportPaymentReceiptsCsv(c, file);
+      return service.bulkImportPaymentReceiptsCsv(file);
     });
     expect(importResult.success).toBe(true);
 
@@ -216,7 +216,7 @@ describe("入金消込CSVインポート: 二重インポート・不正な行�
     app.get("/run", async (c) => {
       try {
         const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
-        result = await service.bulkImportPaymentReceiptsCsv(c, new File([text], "recon.csv", { type: "text/csv" }));
+        result = await service.bulkImportPaymentReceiptsCsv(new File([text], "recon.csv", { type: "text/csv" }));
       } catch (e) {
         error = e;
       }

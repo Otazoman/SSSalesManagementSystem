@@ -1,8 +1,6 @@
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
-import { createDb } from "../../../platform/db/create-db";
 import { getSession } from "../../../platform/auth/get-session";
 import { assertSalesInvoiceDeletable } from "../../../platform/documents/deletion-guards";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
@@ -23,17 +21,17 @@ export class SalesInvoiceDeleteService {
     this.scope = scope;
   }
 
-  async deleteInvoice(c: AppContext, id: string) {
+  async deleteInvoice(id: string) {
     const oldSnapshot = await this.repo.findInvoiceById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の売上を削除するには削除申請が必要です");
     }
-    return this.performInvoiceDeletion(c, id, oldSnapshot);
+    return this.performInvoiceDeletion(id, oldSnapshot);
   }
 
-  async performInvoiceDeletion(c: AppContext, id: string, knownSnapshot?: any) {
+  async performInvoiceDeletion(id: string, knownSnapshot?: any) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
-    await assertSalesInvoiceDeletable(c.env, id);
+    await assertSalesInvoiceDeletable(this.scope.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findInvoiceById(id));
     const associatedAttachments = await this.repo.findInvoiceAttachments(id);
 
@@ -47,7 +45,7 @@ export class SalesInvoiceDeleteService {
     for (const att of associatedAttachments) {
       if (att.storageType === "R2" && att.attachmentR2Path) {
         try {
-          await deleteFromPair({ primary: c.env.SALES_INVOICES_BUCKET, legacy: c.env.QUATES_BUCKET }, att.attachmentR2Path);
+          await deleteFromPair({ primary: this.scope.env.SALES_INVOICES_BUCKET, legacy: this.scope.env.QUATES_BUCKET }, att.attachmentR2Path);
         } catch (r2Err) {
           console.error("R2 delete error during sales invoice removal:", r2Err);
         }
@@ -55,11 +53,9 @@ export class SalesInvoiceDeleteService {
     }
     // 差戻しで下書きに戻った伝票の場合、残っている差戻しの申請を閉じる(BUG-015)。
     // 直接削除・削除申請(下書きは直接削除)・承認不要時・削除の承認確定の、どの経路で消しても閉じる
-    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), "sales_invoices", id);
+    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(this.scope.db, "sales_invoices", id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_SALES_INVOICE", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_SALES_INVOICE", RESOURCE_KEY, id, oldSnapshot, null);
 
     return {
       success: true,
@@ -72,14 +68,14 @@ export class SalesInvoiceDeleteService {
     if (!invoice) throw new NotFoundError("対象の売上が見つかりません");
 
     if (invoice.status === "DRAFT") {
-      return this.performInvoiceDeletion(c, id, invoice);
+      return this.performInvoiceDeletion(id, invoice);
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
-    const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const employeeNumber = await this.scope.operatorId();
+    const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
-      return this.performInvoiceDeletion(c, id, invoice);
+      return this.performInvoiceDeletion(id, invoice);
     }
 
     if (invoice.status !== "APPROVED") {
@@ -89,7 +85,7 @@ export class SalesInvoiceDeleteService {
     }
 
     // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
-    await assertSalesInvoiceDeletable(c.env, id);
+    await assertSalesInvoiceDeletable(this.scope.env, id);
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
     const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateInvoice(id, {
@@ -104,7 +100,7 @@ export class SalesInvoiceDeleteService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const wfResult = await WorkflowEngine.startWorkflow(
       workflowTx.db,
       {
@@ -129,11 +125,9 @@ export class SalesInvoiceDeleteService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_SALES_INVOICE_DELETION", RESOURCE_KEY, id, invoice, {
-        status: "PENDING_DELETION",
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_SALES_INVOICE_DELETION", RESOURCE_KEY, id, invoice, {
+      status: "PENDING_DELETION",
+    });
 
     return { success: true, message: "売上の削除を申請しました" };
   }

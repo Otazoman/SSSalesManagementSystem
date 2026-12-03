@@ -27,25 +27,25 @@ export class BillingService {
   private download: BillingDownloadService;
 
   constructor(repo: BillingRepository, scope: RequestScope) {
-    this.crud = new BillingCrudService(repo);
+    this.crud = new BillingCrudService(repo, scope);
     this.csv = new BillingCsvService(repo, scope);
-    this.pdf = new BillingPdfService(repo);
+    this.pdf = new BillingPdfService(repo, scope);
     this.reconciliation = new BillingReconciliationService(repo, scope);
-    this.mail = new BillingMailService(repo, this.pdf);
+    this.mail = new BillingMailService(repo, this.pdf, scope);
     this.download = new BillingDownloadService(repo);
   }
 
   // --- 検索/CRUD ---
-  searchHeaders(c: AppContext, query: SearchBillingQuery, sort?: SortQuery) {
-    return this.crud.searchHeaders(c, query, sort);
+  searchHeaders(query: SearchBillingQuery, sort?: SortQuery) {
+    return this.crud.searchHeaders(query, sort);
   }
 
-  searchHeadersPage(c: AppContext, query: SearchBillingQuery, params: PaginationParams, sort?: SortQuery) {
-    return this.crud.searchHeadersPage(c, query, params, sort);
+  searchHeadersPage(query: SearchBillingQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.crud.searchHeadersPage(query, params, sort);
   }
 
-  getBillingDetail(c: AppContext, id: string) {
-    return this.crud.getBillingDetail(c, id);
+  getBillingDetail(id: string) {
+    return this.crud.getBillingDetail(id);
   }
 
   createBilling(c: AppContext, body: CreateBillingPayload) {
@@ -57,8 +57,8 @@ export class BillingService {
     return this.crud.createAdvanceBilling(c, salesOrderId);
   }
 
-  deleteBilling(c: AppContext, id: string) {
-    return this.crud.deleteBilling(c, id);
+  deleteBilling(id: string) {
+    return this.crud.deleteBilling(id);
   }
 
   // --- 消込 ---
@@ -72,20 +72,20 @@ export class BillingService {
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: AppContext) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: AppContext, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
-  exportPaymentReceiptsCsv(c: AppContext) {
-    return this.csv.exportPaymentReceiptsCsv(c);
+  exportPaymentReceiptsCsv() {
+    return this.csv.exportPaymentReceiptsCsv();
   }
 
-  bulkImportPaymentReceiptsCsv(c: AppContext, file: File) {
-    return this.csv.bulkImportPaymentReceiptsCsv(c, file);
+  bulkImportPaymentReceiptsCsv(file: File) {
+    return this.csv.bulkImportPaymentReceiptsCsv(file);
   }
 
   // --- PDF発行 ---
@@ -105,16 +105,15 @@ export class BillingService {
   }
 
   sendEmail(
-    c: AppContext,
     id: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
-    return this.mail.singleSendEmail(c, id, payload);
+    return this.mail.singleSendEmail(id, payload);
   }
 
   // --- 追加要望: 一覧からの一括メール送信 ---
-  sendBulkEmail(c: AppContext, payload: BulkSendEmailInput) {
-    return this.mail.bulkSendEmail(c, payload);
+  sendBulkEmail(payload: BulkSendEmailInput) {
+    return this.mail.bulkSendEmail(payload);
   }
 
   // --- 追加要望: OTPダウンロード(外部公開) ---

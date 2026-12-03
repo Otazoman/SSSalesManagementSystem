@@ -4,13 +4,11 @@ import { RESOURCE_KEY } from "./billing-constants";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
 import { assertReconRowsAreNew, parseReconCells, reconKey, type ReconLimit, type ReconRow } from "../../../platform/csv/reconciliation-rows";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isBillingWorkflowGloballyEnabled, isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: quote-csv.service.tsと同じ方針。billing_headers+billing_items(1行1明細の
@@ -24,14 +22,12 @@ export class BillingCsvService {
     this.scope = scope;
   }
 
-  async exportCsv(c: AppContext) {
+  async exportCsv() {
     const rawData = await this.repo.findExportHeadersWithItems();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_BILLING_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rawData.length,
-      }),
-    );
+    this.scope.recordAudit("EXPORT_BILLING_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rawData.length,
+    });
 
     const headers = [
       "id",
@@ -81,13 +77,13 @@ export class BillingCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: AppContext, file: File) {
+  async bulkImportCsv(file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isBillingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isBillingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("請求の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
     const allLines = parseCsvImportLines(text);
@@ -180,11 +176,9 @@ export class BillingCsvService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_BILLING_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-      }),
-    );
+    this.scope.recordAudit("BULK_IMPORT_BILLING_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+    });
 
     return {
       success: true,
@@ -192,14 +186,12 @@ export class BillingCsvService {
     };
   }
 
-  async exportPaymentReceiptsCsv(c: AppContext) {
+  async exportPaymentReceiptsCsv() {
     const rows = await this.repo.findExportPaymentReceipts();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PAYMENT_RECEIPTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rows.length,
-      }),
-    );
+    this.scope.recordAudit("EXPORT_PAYMENT_RECEIPTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rows.length,
+    });
 
     const headers = [
       "id",
@@ -228,12 +220,12 @@ export class BillingCsvService {
     return withBom(buildCsvContent(headers, csvRows));
   }
 
-  async bulkImportPaymentReceiptsCsv(c: AppContext, file: File) {
+  async bulkImportPaymentReceiptsCsv(file: File) {
     // REQ-018: 承認機能が ON の時は、CSV からは取り込まない(1行ごとに申請を作ると、DB の問い合わせ回数の上限に当たるため)
-    if (await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isCashReceiptWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("入金の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ記録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
     const allLines = parseCsvImportLines(text);
@@ -350,14 +342,12 @@ export class BillingCsvService {
     await tx.commit();
     // REQ-030 手順7: 取り込んだ入金で前受請求の消込が変わったら、元の受注の前受済を付け直す(前受請求の分だけ)
     for (const billingHeaderId of affectedHeaderIds) {
-      if (headerById.get(billingHeaderId)?.billingType === "ADVANCE") await syncAdvanceFromBilling(c.env.DB, billingHeaderId);
+      if (headerById.get(billingHeaderId)?.billingType === "ADVANCE") await syncAdvanceFromBilling(this.scope.env.DB, billingHeaderId);
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PAYMENT_RECEIPTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-      }),
-    );
+    this.scope.recordAudit("BULK_IMPORT_PAYMENT_RECEIPTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+    });
 
     return {
       success: true,

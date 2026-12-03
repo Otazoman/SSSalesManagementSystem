@@ -1,7 +1,5 @@
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import { createDb } from "../../../platform/db/create-db";
 import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -32,8 +30,8 @@ export class SalesInvoiceApprovalService {
       throw new BadRequestError("下書き状態の売上のみ承認申請できます");
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
-    const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const employeeNumber = await this.scope.operatorId();
+    const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.updateInvoice(id, {
@@ -41,11 +39,9 @@ export class SalesInvoiceApprovalService {
         updatedBy: employeeNumber,
         updatedAt: new Date(),
       });
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "APPROVE_SALES_INVOICE_DIRECT", RESOURCE_KEY, id, invoice, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("APPROVE_SALES_INVOICE_DIRECT", RESOURCE_KEY, id, invoice, {
+        status: "APPROVED",
+      });
       return { success: true, message: "承認機能が無効のため、売上を確定しました" };
     }
 
@@ -63,7 +59,7 @@ export class SalesInvoiceApprovalService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const wfResult = await WorkflowEngine.startWorkflow(
       workflowTx.db,
       {
@@ -89,11 +85,9 @@ export class SalesInvoiceApprovalService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_SALES_INVOICE_FOR_APPROVAL", RESOURCE_KEY, id, invoice, {
-        status: "PENDING_APPROVAL",
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_SALES_INVOICE_FOR_APPROVAL", RESOURCE_KEY, id, invoice, {
+      status: "PENDING_APPROVAL",
+    });
 
     return { success: true, message: "売上の承認を申請しました" };
   }

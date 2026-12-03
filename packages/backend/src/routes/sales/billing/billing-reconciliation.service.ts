@@ -2,7 +2,6 @@ import { assertAdvanceBillingNotConsumed, syncAdvanceFromBilling } from "../../.
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { PaymentReceiptPayload } from "./billing.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
@@ -19,7 +18,6 @@ import { CashReceiptsRepository } from "../cash-receipts/cash-receipts.repositor
 import { isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { createDb } from "../../../platform/db/create-db";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -57,7 +55,7 @@ export class BillingReconciliationService {
     const amount = Number(body.amount) || 0;
     const currentReconciled = await this.repo.sumReconciledAmount(billingHeaderId);
     // REQ-018: 入金の承認が ON の時は、承認申請中の入金も未消込額から引く(承認待ちの間に二重に記録しないように)
-    const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const pendingAmount = approvalEnabled ? await this.repo.sumPendingAmount(billingHeaderId) : 0;
     const remaining = remainingUnreconciledAmount(header.totalAmount, currentReconciled, pendingAmount);
     // BUG-051: 単体入金の紐づけは1件の入金をそのまま1つの請求へ消し込むため、未消込額を超える場合は紐づけない
@@ -112,9 +110,9 @@ export class BillingReconciliationService {
     // (超過分まで消込にすると、入金の仕訳で売掛金がマイナスになるため)
     const { reconcileAmount, excessAmount: advanceAmount } = splitByRemaining(amount, remaining);
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const receiptId = crypto.randomUUID();
-    const cashReceiptsRepo = new CashReceiptsRepository(c.env.DB);
+    const cashReceiptsRepo = new CashReceiptsRepository(this.scope.env.DB);
     const advanceCashReceiptId =
       advanceAmount > 0
         ? await resolveConfiguredDocumentId(c, "cash_receipt", (id) => cashReceiptsRepo.existsId(id), null)
@@ -167,37 +165,35 @@ export class BillingReconciliationService {
     });
     await tx.commit();
     // REQ-030 手順7: 前受請求・前払の支払なら、元の受注・発注の前受済・前払済を付け直す
-    await syncAdvanceFromBilling(c.env.DB, billingHeaderId);
+    await syncAdvanceFromBilling(this.scope.env.DB, billingHeaderId);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "RECORD_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, header, {
-        receiptId,
-        amount: body.amount,
-        adjustment,
-        reconciledAmount,
-        reconciliationStatus,
-        advanceAmount,
-        advanceCashReceiptId,
-      }),
-    );
+    this.scope.recordAudit("RECORD_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, header, {
+      receiptId,
+      amount: body.amount,
+      adjustment,
+      reconciledAmount,
+      reconciliationStatus,
+      advanceAmount,
+      advanceCashReceiptId,
+    });
 
     // REQ-030 手順4a: 差額の仕訳(理由ごとの勘定 / 売掛金)を自動で起こす
     const adjustmentJournal =
       adjustmentAmount > 0
         ? await autoPostJournal({
-            db: c.env.DB,
-            dbJournal: c.env.DB_JOURNAL,
+            db: this.scope.env.DB,
+            dbJournal: this.scope.env.DB_JOURNAL,
             kind: "payment_receipt_adjustment",
             sourceRefId: receiptId,
             performedById: opId,
-            companySettings: c.env.COMPANY_SETTINGS,
+            companySettings: this.scope.env.COMPANY_SETTINGS,
           })
         : null;
     // REQ-030 手順3: 超えた分で作った単体入金は、仮受金の仕訳を自動で起こす
     const advanceJournal = advanceCashReceiptId
       ? await autoPostJournal({
-          db: c.env.DB,
-          dbJournal: c.env.DB_JOURNAL,
+          db: this.scope.env.DB,
+          dbJournal: this.scope.env.DB_JOURNAL,
           kind: "cash_receipt",
           sourceRefId: advanceCashReceiptId,
           performedById: opId,
@@ -228,7 +224,7 @@ export class BillingReconciliationService {
     cashReceiptId: string | undefined,
     adjustment: { reason: "FEE" | "DISCOUNT" | "OTHER"; amount: number } | null = null,
   ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const receiptId = crypto.randomUUID();
     const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.insertPaymentReceipt({
@@ -256,13 +252,11 @@ export class BillingReconciliationService {
       workflowTx,
     );
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "RECORD_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, header.id, header, {
-        receiptId,
-        amount,
-        approvalStatus: "PENDING",
-      }),
-    );
+    this.scope.recordAudit("RECORD_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, header.id, header, {
+      receiptId,
+      amount,
+      approvalStatus: "PENDING",
+    });
     return {
       success: true,
       message: "入金を記録し、承認を申請しました(承認されると消込に反映します)",
@@ -299,8 +293,8 @@ export class BillingReconciliationService {
       viaLinkedDocument: Boolean(options.viaCashReceipt),
     });
 
-    const opId = await this.repo.getFallbackOperatorId(c);
-    const cashReceiptsRepo = new CashReceiptsRepository(c.env.DB);
+    const opId = await this.scope.operatorId();
+    const cashReceiptsRepo = new CashReceiptsRepository(this.scope.env.DB);
 
     // 差し戻された入金(消込額に数えていない)は、そのまま消す。残っている差戻しの申請も閉じる
     if (receipt.approvalStatus === "REMANDED") {
@@ -308,31 +302,29 @@ export class BillingReconciliationService {
       await tx.repo.deletePaymentReceipt(receipt.id);
       await tx.commit();
       await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(
-        createDb(c.env.DB),
+        this.scope.db,
         RECONCILIATION_TARGET_TYPES.paymentReceipt,
         receipt.id,
       );
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, { receiptId: receipt.id }),
-      );
+      this.scope.recordAudit("CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, { receiptId: receipt.id });
       return { success: true, message: "差し戻された入金を削除しました" };
     }
 
     // REQ-030 手順7: 前受請求の元の受注で売上を作った後は、入金を取り消せない(前受金を充当済みのため)
-    await assertAdvanceBillingNotConsumed(c.env.DB, billingHeaderId, "入金を取り消す");
-    if (await isJournalSourcePosted(createDb(c.env.DB), "payment_receipt", receipt.id)) {
+    await assertAdvanceBillingNotConsumed(this.scope.env.DB, billingHeaderId, "入金を取り消す");
+    if (await isJournalSourcePosted(this.scope.db, "payment_receipt", receipt.id)) {
       throw new BadRequestError("この入金は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
     }
     // REQ-030 手順4a: 差額の仕訳を作った入金は取り消せない
-    if (receipt.adjustmentAmount > 0 && (await isJournalSourcePosted(createDb(c.env.DB), "payment_receipt_adjustment", receipt.id))) {
+    if (receipt.adjustmentAmount > 0 && (await isJournalSourcePosted(this.scope.db, "payment_receipt_adjustment", receipt.id))) {
       throw new BadRequestError("この入金の差額は既に仕訳になっているため取り消せません。仕訳を反対仕訳で戻してから取り消してください");
     }
     // REQ-030 手順3: 単体入金の紐づけの仕訳(仮受金の振替)を作った後は、紐づけを解除できない
-    if (receipt.cashReceiptId && (await isJournalSourcePosted(createDb(c.env.DB), "cash_receipt_link", receipt.id))) {
+    if (receipt.cashReceiptId && (await isJournalSourcePosted(this.scope.db, "cash_receipt_link", receipt.id))) {
       throw new BadRequestError("この紐づけは既に仕訳(仮受金の振替)になっているため解除できません");
     }
 
-    if (await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isCashReceiptWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
       await workflowTx.repo.updatePaymentReceiptApprovalStatus(receipt.id, "PENDING_DELETION");
       await startReconciliationApproval(
@@ -346,11 +338,9 @@ export class BillingReconciliationService {
         },
         workflowTx,
       );
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "REQUEST_CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {
-          receiptId: receipt.id,
-        }),
-      );
+      this.scope.recordAudit("REQUEST_CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {
+        receiptId: receipt.id,
+      });
       return {
         success: true,
         message: "入金の取消を申請しました(承認されると取り消します)",
@@ -373,15 +363,13 @@ export class BillingReconciliationService {
     await tx.repo.updateHeader(billingHeaderId, { reconciledAmount, reconciliationStatus, updatedBy: opId, updatedAt: new Date() });
     await tx.commit();
     // REQ-030 手順7: 前受請求・前払の支払なら、元の受注・発注の前受済・前払済を付け直す
-    await syncAdvanceFromBilling(c.env.DB, billingHeaderId);
+    await syncAdvanceFromBilling(this.scope.env.DB, billingHeaderId);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {
-        receiptId: receipt.id,
-        reconciledAmount,
-        reconciliationStatus,
-      }),
-    );
+    this.scope.recordAudit("CANCEL_BILLING_PAYMENT_RECEIPT", RESOURCE_KEY, billingHeaderId, receipt, {
+      receiptId: receipt.id,
+      reconciledAmount,
+      reconciliationStatus,
+    });
     return { success: true, message: "入金消込を取り消しました", reconciledAmount, reconciliationStatus };
   }
 }

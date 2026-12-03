@@ -7,7 +7,6 @@ import {
   buildSalesInvoiceItemInsertRow,
   SalesInvoiceItemInput,
 } from "./sales-invoice-item-mapper";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { syncAttachments } from "../../../platform/r2/sync-attachments";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
@@ -57,7 +56,6 @@ export class SalesInvoiceCrudService {
   // (is_sales_invoice_requires_shipment)により、受注数量基準/出荷済数量基準を切り替える。
   // SALE以外(返品/値引/赤伝)は数量消込の対象外とする
   private async validateRemainingQuantities(
-    c: AppContext,
     documentType: string,
     items: SalesInvoiceItemInput[],
   ) {
@@ -66,7 +64,7 @@ export class SalesInvoiceCrudService {
     const targetItems = items.filter((item) => !!item.sourceOrderItemId);
     if (targetItems.length === 0) return;
 
-    const settings = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const requiresShipment = settings.is_sales_invoice_requires_shipment === true;
 
     const orderItemIds = targetItems.map((item) => item.sourceOrderItemId!);
@@ -108,15 +106,16 @@ export class SalesInvoiceCrudService {
     }
   }
 
+  // c は resolveConfiguredDocumentId(c) に渡すためだけに残す(採番の会社設定を読む。RequestScope に無い値)
   async createInvoice(c: AppContext, formData: FormData, body: SalesInvoicePayload) {
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId || (body as any).customerId || null);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).customerId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
-    body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
+    body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validateDocumentType(body);
     // REQ-030 手順7: 前受の受注で入金が済んでいない間は、売上を作れない(返品・値引・赤伝は作れる)
-    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(c.env.DB, body.salesOrderId, "売上を登録");
+    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(this.scope.env.DB, body.salesOrderId, "売上を登録");
     const items = (body.items || []) as SalesInvoiceItemInput[];
-    await this.validateRemainingQuantities(c, documentType, items);
+    await this.validateRemainingQuantities(documentType, items);
     await assertSalesOrderPartnerMatches(
       this.repo,
       body.partnerId || (body as any).customerId || null,
@@ -124,7 +123,7 @@ export class SalesInvoiceCrudService {
       items.map((item) => item.sourceOrderItemId),
     );
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     let invoiceId = body.id;
 
     if (!invoiceId) {
@@ -188,7 +187,7 @@ export class SalesInvoiceCrudService {
           const fileObj = formData.get(`files[${att.fileName}]`) as File;
           if (fileObj) {
             r2Path = generateAttachmentKey(`sales-invoices/${invoiceId}`, fileObj.name);
-            await c.env.SALES_INVOICES_BUCKET.put(r2Path, fileObj.stream(), {
+            await this.scope.env.SALES_INVOICES_BUCKET.put(r2Path, fileObj.stream(), {
               httpMetadata: { contentType: fileObj.type },
             });
           }
@@ -211,21 +210,19 @@ export class SalesInvoiceCrudService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_SALES_INVOICE", RESOURCE_KEY, invoiceId, null, {
-        id: invoiceId,
-        partnerId: targetPartnerId,
-        totalAmount: body.totalAmount,
-        documentType,
-      }),
-    );
+    this.scope.recordAudit("CREATE_SALES_INVOICE", RESOURCE_KEY, invoiceId, null, {
+      id: invoiceId,
+      partnerId: targetPartnerId,
+      totalAmount: body.totalAmount,
+      documentType,
+    });
 
     return { success: true, message: "売上情報を新規保存しました", id: invoiceId };
   }
 
-  async updateInvoice(c: AppContext, id: string, formData: FormData, body: SalesInvoicePayload) {
+  async updateInvoice(id: string, formData: FormData, body: SalesInvoicePayload) {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
-    body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
+    body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const oldSnapshot = await this.repo.findInvoiceById(id);
     if (!oldSnapshot) throw new NotFoundError("対象の売上が見つかりません");
 
@@ -237,7 +234,7 @@ export class SalesInvoiceCrudService {
       );
     }
 
-    const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     if (wfEnabled) {
       if (
         oldSnapshot.status === "PENDING_APPROVAL" ||
@@ -254,9 +251,9 @@ export class SalesInvoiceCrudService {
 
     const documentType = this.validateDocumentType(body);
     // REQ-030 手順7: 前受の受注で入金が済んでいない間は、売上を作れない(返品・値引・赤伝は作れる)
-    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(c.env.DB, body.salesOrderId, "売上を登録");
+    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(this.scope.env.DB, body.salesOrderId, "売上を登録");
     const items = (body.items || []) as SalesInvoiceItemInput[];
-    await this.validateRemainingQuantities(c, documentType, items);
+    await this.validateRemainingQuantities(documentType, items);
     await assertSalesOrderPartnerMatches(
       this.repo,
       body.partnerId || (body as any).customerId || null,
@@ -264,7 +261,7 @@ export class SalesInvoiceCrudService {
       items.map((item) => item.sourceOrderItemId),
     );
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const targetPartnerId = body.partnerId || (body as any).customerId || null;
     const targetDepartment = body.companyDepartment || body.company_department || null;
     const targetSalesPersonEmployeeNumber = body.salesPersonEmployeeNumber || null;
@@ -312,7 +309,7 @@ export class SalesInvoiceCrudService {
         existing: existingAttachments,
         incoming: body.attachments,
         formData,
-        bucket: c.env.SALES_INVOICES_BUCKET,
+        bucket: this.scope.env.SALES_INVOICES_BUCKET,
         keyPrefix: `sales-invoices/${id}`,
         operatorId: opId,
         hasFileType: true,
@@ -343,20 +340,18 @@ export class SalesInvoiceCrudService {
 
     if (body.attachments && Array.isArray(body.attachments)) {
       await deleteOrphanedR2Attachments(
-        c.env.SALES_INVOICES_BUCKET,
+        this.scope.env.SALES_INVOICES_BUCKET,
         existingAttachments,
         keptR2Paths,
-        c.env.QUATES_BUCKET,
+        this.scope.env.QUATES_BUCKET,
       );
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_SALES_INVOICE", RESOURCE_KEY, id, oldSnapshot, {
-        id,
-        partnerId: targetPartnerId,
-        totalAmount: body.totalAmount,
-      }),
-    );
+    this.scope.recordAudit("UPDATE_SALES_INVOICE", RESOURCE_KEY, id, oldSnapshot, {
+      id,
+      partnerId: targetPartnerId,
+      totalAmount: body.totalAmount,
+    });
 
     return { success: true, message: "売上情報を更新しました" };
   }

@@ -16,6 +16,8 @@ import {
   VerifyDownloadOtpSchema,
   BulkSendEmailSchema,
   SingleSendEmailSchema,
+  salesInvoiceListResponseSchema,
+  salesInvoiceDetailSchema,
 } from "./sales-invoice.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import { todayJst } from "shared/date/jst-date";
@@ -49,6 +51,7 @@ salesInvoicesRouter.get(
     tags: ["sales-invoices"],
     query: SearchSalesInvoicesQuerySchema,
     itemDescription: "売上(添付ファイル込み)",
+    responseSchema: salesInvoiceListResponseSchema,
   }),
   async (c) => {
     const queryParams = c.req.query();
@@ -60,11 +63,11 @@ salesInvoicesRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchInvoices(c, parsed.output, sort);
+      const result = await getService(c).searchInvoices(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
-    const result = await getService(c).searchInvoicesPage(c, parsed.output, paginationParams, sort);
+    const result = await getService(c).searchInvoicesPage(parsed.output, paginationParams, sort);
     return c.json(result);
   },
 );
@@ -76,7 +79,7 @@ salesInvoicesRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "売上CSVダウンロード", tags: ["sales-invoices"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="sales_invoices_export_${todayJst()}.csv"`,
@@ -104,7 +107,7 @@ salesInvoicesRouter.post(
     if (!file) {
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -124,7 +127,7 @@ salesInvoicesRouter.get(
   }),
   async (c) => {
     const salesOrderId = c.req.param("salesOrderId");
-    const result = await getService(c).getOrderInvoiceProgress(c, salesOrderId);
+    const result = await getService(c).getOrderInvoiceProgress(salesOrderId);
     return c.json(result);
   },
 );
@@ -137,6 +140,7 @@ salesInvoicesRouter.get(
   describeApiRoute({
     summary: "売上個別詳細取得",
     tags: ["sales-invoices"],
+    responseSchema: salesInvoiceDetailSchema,
     responses: {
       200: { description: "売上詳細" },
       404: { description: "対象の売上が見つからない" },
@@ -224,7 +228,7 @@ salesInvoicesRouter.put(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).updateInvoice(c, id, formData, parsed.output);
+    const result = await getService(c).updateInvoice(id, formData, parsed.output);
     return c.json(result);
   },
 );
@@ -242,7 +246,7 @@ salesInvoicesRouter.delete(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).deleteInvoice(c, id);
+    const result = await getService(c).deleteInvoice(id);
     return c.json(result);
   },
 );
@@ -305,8 +309,8 @@ registerBrowserPdfRoutes(salesInvoicesRouter, {
   tag: "sales-invoices",
   label: "売上計上書",
   resource: "sales_invoices",
-  build: (c, id, withLayout) => getService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
@@ -455,7 +459,7 @@ salesInvoicesRouter.post(
     }
 
     try {
-      const result = await getService(c).bulkSendEmail(c, parsed.output);
+      const result = await getService(c).bulkSendEmail(parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -489,7 +493,7 @@ salesInvoicesRouter.post(
     }
 
     try {
-      const result = await getService(c).singleSendEmail(c, id, parsed.output);
+      const result = await getService(c).singleSendEmail(id, parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);

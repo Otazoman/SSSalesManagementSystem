@@ -18,6 +18,8 @@ import {
   BulkSendEmailSchema,
   RequestDownloadOtpSchema,
   VerifyDownloadOtpSchema,
+  billingListResponseSchema,
+  billingDetailSchema,
 } from "./billing.schema";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
@@ -52,6 +54,7 @@ billingRouter.get(
     tags: ["sales-billing"],
     query: SearchBillingQuerySchema,
     itemDescription: "請求",
+    responseSchema: billingListResponseSchema,
   }),
   async (c) => {
     const queryParams = c.req.query();
@@ -63,11 +66,11 @@ billingRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchHeaders(c, parsed.output, sort);
+      const result = await getService(c).searchHeaders(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
-    const result = await getService(c).searchHeadersPage(c, parsed.output, paginationParams, sort);
+    const result = await getService(c).searchHeadersPage(parsed.output, paginationParams, sort);
     return c.json(result);
   },
 );
@@ -79,7 +82,7 @@ billingRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "請求CSVダウンロード", tags: ["sales-billing"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="billing_export_${todayJst()}.csv"`,
@@ -107,7 +110,7 @@ billingRouter.post(
     if (!file) {
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -119,7 +122,7 @@ billingRouter.get(
   "/payment-receipts/csv-download",
   describeCsvDownloadRoute({ summary: "入金消込CSVダウンロード", tags: ["sales-billing"] }),
   async (c) => {
-    const csvContent = await getService(c).exportPaymentReceiptsCsv(c);
+    const csvContent = await getService(c).exportPaymentReceiptsCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="payment_receipts_export_${todayJst()}.csv"`,
@@ -144,7 +147,7 @@ billingRouter.post(
     if (!file) {
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
-    const result = await getService(c).bulkImportPaymentReceiptsCsv(c, file);
+    const result = await getService(c).bulkImportPaymentReceiptsCsv(file);
     return c.json(result);
   },
 );
@@ -157,6 +160,7 @@ billingRouter.get(
   describeApiRoute({
     summary: "請求個別詳細取得",
     tags: ["sales-billing"],
+    responseSchema: billingDetailSchema,
     responses: {
       200: { description: "請求詳細(明細・入金消込履歴込み)" },
       404: { description: "対象の請求が見つからない" },
@@ -164,7 +168,7 @@ billingRouter.get(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getBillingDetail(c, id);
+    const detail = await getService(c).getBillingDetail(id);
     if (!detail) {
       return c.json({ success: false, message: "対象の請求が見つかりません" }, 404);
     }
@@ -221,7 +225,7 @@ billingRouter.delete(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).deleteBilling(c, id);
+    const result = await getService(c).deleteBilling(id);
     return c.json(result);
   },
 );
@@ -311,8 +315,8 @@ registerBrowserPdfRoutes(billingRouter, {
   tag: "sales-billing",
   label: "請求書",
   resource: "sales_billing",
-  build: (c, id, withLayout) => getService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
@@ -367,7 +371,7 @@ billingRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).sendEmail(c, id, parsed.output);
+    const result = await getService(c).sendEmail(id, parsed.output);
     return c.json(result);
   },
 );
@@ -395,7 +399,7 @@ billingRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).sendBulkEmail(c, parsed.output);
+    const result = await getService(c).sendBulkEmail(parsed.output);
     return c.json(result);
   },
 );

@@ -4,12 +4,10 @@ import { RegisterRefundPayload, SearchRefundsQuery } from "./refunds.schema";
 import { BillingRepository } from "../billing/billing.repository";
 import { CashReceiptsRepository } from "../cash-receipts/cash-receipts.repository";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { RECONCILIATION_TARGET_TYPES, startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import {
@@ -34,6 +32,7 @@ const DIRECTION = "TO_CUSTOMER";
  * 入金の承認が有効なら承認の申請を作り、承認された時に請求の消込額を計算し直し、仕訳を自動で起こす
  */
 export class RefundsService {
+  // TSK-019 段階D: scope(操作者・DB・環境・監査ログ)はコンストラクタで受け取る。c を取るのは register だけ(下記)
   constructor(private repo: RefundsRepository, private scope: RequestScope) {}
 
   list(query: SearchRefundsQuery) {
@@ -47,21 +46,21 @@ export class RefundsService {
   }
 
   // 元の伝票の取引先と、返せる残り(承認申請中の返金も引く)
-  private async resolveSource(c: AppContext, sourceType: string, sourceId: string) {
+  private async resolveSource(sourceType: string, sourceId: string) {
     if (sourceType === "CASH_RECEIPT") {
-      const receipt = await new CashReceiptsRepository(c.env.DB).findById(sourceId);
+      const receipt = await new CashReceiptsRepository(this.scope.env.DB).findById(sourceId);
       if (!receipt) throw new NotFoundError("返金の元の単体入金が見つかりません");
       if (receipt.status !== "UNLINKED") throw new BadRequestError("請求へ紐づけた単体入金は返金できません(紐づけを解除してから返金してください)");
       if (receipt.approvalStatus !== "APPROVED") throw new BadRequestError("承認されていない単体入金は返金できません");
       const refundable = receipt.amount - (await this.repo.sumBySource("CASH_RECEIPT", sourceId));
       return { partnerId: receipt.partnerId, refundable, label: `単体入金[${sourceId}]` };
     }
-    const billingRepo = new BillingRepository(c.env.DB);
+    const billingRepo = new BillingRepository(this.scope.env.DB);
     const header = await billingRepo.findHeaderById(sourceId);
     if (!header) throw new NotFoundError("返金の元の請求が見つかりません");
     // REQ-030 手順6: 前受請求は、受け取った前受金(返金済み・承認申請中の返金を引く)まで返金できる(元の受注で売上を作る前だけ)
     if (header.billingType === "ADVANCE") {
-      await assertAdvanceBillingNotConsumed(c.env.DB, sourceId, "前受金を返金");
+      await assertAdvanceBillingNotConsumed(this.scope.env.DB, sourceId, "前受金を返金");
       // 差額(振込手数料など)は受け取っていないため、返せる額に入れない
       const adjusted = sumCountedAdjustmentAmount(await billingRepo.findPaymentReceiptsByHeaderId(sourceId));
       const refundable = refundableOfAdvance(
@@ -83,15 +82,17 @@ export class RefundsService {
     return { partnerId: header.partnerId, refundable, label: `請求[${sourceId}]` };
   }
 
+  // c は次の2つの呼び出しだけに使う(RequestScope に無い値): 採番の会社設定を読む resolveConfiguredDocumentId(c)、
+  // 承認の申請の操作者の session を読む startReconciliationApproval(c)。他の値は scope から取る
   async register(c: AppContext, body: RegisterRefundPayload) {
     const refundDate = parseRefundDate(body.refundDate);
-    const source = await this.resolveSource(c, body.sourceType, body.sourceId);
+    const source = await this.resolveSource(body.sourceType, body.sourceId);
     assertRefundWithinRefundable({ label: source.label, amount: body.amount, refundable: source.refundable });
 
-    const operator = await this.repo.getFallbackOperatorId(c);
+    const operator = await this.scope.operatorId();
     const id = await resolveConfiguredDocumentId(c, "refund", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
-    const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).insert({
       id,
@@ -110,9 +111,7 @@ export class RefundsService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_REFUND", RESOURCE_KEY, id, null, { ...body, id, approvalStatus: approvalEnabled ? "PENDING" : "APPROVED" }),
-    );
+    this.scope.recordAudit("CREATE_REFUND", RESOURCE_KEY, id, null, { ...body, id, approvalStatus: approvalEnabled ? "PENDING" : "APPROVED" });
 
     if (approvalEnabled) {
       await startReconciliationApproval(
@@ -129,11 +128,11 @@ export class RefundsService {
     }
 
     if (body.sourceType === "BILLING") {
-      await recalcBilling(createDb(c.env.DB), body.sourceId, operator, now);
+      await recalcBilling(this.scope.db, body.sourceId, operator, now);
     }
     const journal = await autoPostJournal({
-      db: c.env.DB,
-      dbJournal: c.env.DB_JOURNAL,
+      db: this.scope.env.DB,
+      dbJournal: this.scope.env.DB_JOURNAL,
       kind: "refund_to_customer",
       sourceRefId: id,
       performedById: operator,
@@ -142,23 +141,23 @@ export class RefundsService {
   }
 
   // 仕訳にする前の返金だけ削除できる(承認申請中は申請を取り下げてから)
-  async remove(c: AppContext, id: string) {
+  async remove(id: string) {
     const refund = await this.getById(id);
     await assertRefundRemovable({
-      db: createDb(c.env.DB),
+      db: this.scope.db,
       refundId: id,
       approvalStatus: refund.approvalStatus,
       journalKind: "refund_to_customer",
     });
     await this.repo.delete(id);
-    const operator = await this.repo.getFallbackOperatorId(c);
+    const operator = await this.scope.operatorId();
     if (refund.sourceType === "BILLING" && refund.approvalStatus === "APPROVED") {
-      await recalcBilling(createDb(c.env.DB), refund.sourceId, operator, new Date());
+      await recalcBilling(this.scope.db, refund.sourceId, operator, new Date());
     }
     if (refund.approvalStatus === "REMANDED") {
-      await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), RECONCILIATION_TARGET_TYPES.customerRefund, id);
+      await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(this.scope.db, RECONCILIATION_TARGET_TYPES.customerRefund, id);
     }
-    c.executionCtx.waitUntil(logAuditEvent(c, "DELETE_REFUND", RESOURCE_KEY, id, refund, null));
+    this.scope.recordAudit("DELETE_REFUND", RESOURCE_KEY, id, refund, null);
     return { success: true, message: "返金を削除しました" };
   }
 }

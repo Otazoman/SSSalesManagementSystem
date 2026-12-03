@@ -5,10 +5,9 @@ import { SalesInvoicePdfService } from "./sales-invoice-pdf.service";
 import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // K-4-1: mail_template_settingsのid"sales_invoice"は既に納品書(delivery-note-mail.service.ts)が
 // 使用済みのため、本機能(売上計上の個別/一括メール送信)は新規id"sales_recognition"を使う
@@ -19,15 +18,15 @@ export class SalesInvoiceMailService {
   private repo: SalesInvoiceRepository;
   private pdfService: SalesInvoicePdfService;
 
-  constructor(repo: SalesInvoiceRepository, pdfService: SalesInvoicePdfService) {
+  constructor(repo: SalesInvoiceRepository, pdfService: SalesInvoicePdfService, private scope: RequestScope) {
     this.repo = repo;
     this.pdfService = pdfService;
   }
 
-  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
+  async bulkSendEmail(payload: BulkSendEmailInput) {
     const { invoiceIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate(MAIL_TEMPLATE_ID);
@@ -71,7 +70,7 @@ export class SalesInvoiceMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "sales_invoice",
           documentId: invoice.id,
           smtpFrom: "",
@@ -116,7 +115,7 @@ export class SalesInvoiceMailService {
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "sales_invoice",
           documentId: invoice.id,
@@ -136,12 +135,12 @@ export class SalesInvoiceMailService {
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_SALES_INVOICES_EMAIL", RESOURCE_KEY, "BULK", null, {
-      requestedCount: invoiceIds.length,
-      successCount,
-      failCount,
-      details: executionResults,
-    });
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_SALES_INVOICES_EMAIL", RESOURCE_KEY, "BULK", null, {
+    requestedCount: invoiceIds.length,
+    successCount,
+    failCount,
+    details: executionResults,
+  });
 
     return {
       success: true,
@@ -151,13 +150,12 @@ export class SalesInvoiceMailService {
   }
 
   async singleSendEmail(
-    c: AppContext,
     invoiceId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate(MAIL_TEMPLATE_ID);
@@ -204,7 +202,7 @@ export class SalesInvoiceMailService {
     );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "sales_invoice",
       documentId: invoice.id,
@@ -216,12 +214,10 @@ export class SalesInvoiceMailService {
       performedById: invoice.updatedBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_SALES_INVOICE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
-        invoiceId,
-        recipientEmail,
-      }),
-    );
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_SALES_INVOICE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+      invoiceId,
+      recipientEmail,
+    });
 
     return {
       success: true,

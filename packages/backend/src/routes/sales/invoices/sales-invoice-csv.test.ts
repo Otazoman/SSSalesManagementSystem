@@ -91,7 +91,7 @@ describe("SalesInvoiceCsvService: エクスポート・インポートの往復"
 
     const csvText = await withContext((c) => {
       const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB), createTestRequestScope(c.env));
-      return service.exportCsv(c);
+      return service.exportCsv();
     });
     expect(csvText).toContain("SI-CSV-1");
     expect(csvText).toContain("品目A");
@@ -103,7 +103,7 @@ describe("SalesInvoiceCsvService: エクスポート・インポートの往復"
     const file = new File([csvText], "export.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
       const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB), createTestRequestScope(c.env));
-      return service.bulkImportCsv(c, file);
+      return service.bulkImportCsv(file);
     });
     expect(importResult.success).toBe(true);
 
@@ -170,7 +170,7 @@ describe("SalesInvoiceCsvService: BUG-050 受注の得意先との一致", () =>
   const importCsv = (rows: string[]) =>
     withContext((c) => {
       const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB), createTestRequestScope(c.env));
-      return service.bulkImportCsv(c, new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
+      return service.bulkImportCsv(new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
     });
 
   it("受注の得意先と異なる取引先の行があるとエラーになり、1件も取り込まれない", async () => {

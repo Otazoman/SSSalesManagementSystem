@@ -3,6 +3,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import type { Env } from "../../../types/env";
 import { BillingRepository } from "./billing.repository";
 import { BillingPdfService } from "./billing-pdf.service";
@@ -105,8 +106,8 @@ beforeEach(async () => {
 describe("BillingPdfService.buildPdfSource", () => {
   it("PER_TRANSACTIONモードでも(売上自体のPDFを流用せず)請求書(INVOICE)のレイアウトで作るデータを返す", async () => {
     const built = await withContext((c) => {
-      const service = new BillingPdfService(new BillingRepository(c.env.DB));
-      return service.buildPdfSource(c, "BL-1");
+      const service = new BillingPdfService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.buildPdfSource("BL-1");
     });
     expect(built!.source.documentType).toBe("billing_invoice");
     expect(built!.source.fallback).toMatchObject({ kind: "document", data: { templateType: "INVOICE", code: "BL-1" } });
@@ -114,16 +115,16 @@ describe("BillingPdfService.buildPdfSource", () => {
 
   it("BUG-092: 担当者に、固定の文言ではなく請求の作成者の氏名を渡す", async () => {
     const built = await withContext((c) => {
-      const service = new BillingPdfService(new BillingRepository(c.env.DB));
-      return service.buildPdfSource(c, "BL-1");
+      const service = new BillingPdfService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.buildPdfSource("BL-1");
     });
     expect(built!.source.fallback).toMatchObject({ kind: "document", data: { salesPersonName: "テストユーザー" } });
   });
 
   it("対象の請求が存在しない場合はnullを返す", async () => {
     const result = await withContext((c) => {
-      const service = new BillingPdfService(new BillingRepository(c.env.DB));
-      return service.buildPdfSource(c, "NOPE");
+      const service = new BillingPdfService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.buildPdfSource("NOPE");
     });
     expect(result).toBeNull();
   });
@@ -132,8 +133,8 @@ describe("BillingPdfService.buildPdfSource", () => {
     await db.delete(schema.billingItems);
     await expect(
       withContext((c) => {
-        const service = new BillingPdfService(new BillingRepository(c.env.DB));
-        return service.buildPdfSource(c, "BL-1");
+        const service = new BillingPdfService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+        return service.buildPdfSource("BL-1");
       }),
     ).rejects.toThrow("請求に紐づく売上明細がありません");
   });

@@ -1,28 +1,13 @@
+import type { BillingHeaderRecord } from "shared/sales/billing";
+
 export type BillingMode = "PER_TRANSACTION" | "PERIODIC";
 // REQ-017: 承認申請中(PENDING_APPROVAL)・承認済み(APPROVED)は、請求の承認が ON の時だけ使う
 export type BillingStatus = "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "ISSUED";
 export type ReconciliationStatus = "UNRECONCILED" | "PARTIALLY_RECONCILED" | "RECONCILED";
 export type PaymentReceiptMethod = "BANK_TRANSFER" | "CASH" | "OTHER";
 
-export interface BillingRecord {
-  id: string;
-  partnerId: string;
-  title: string | null;
-  billingDate: string;
-  mode: BillingMode;
-  periodStart?: string | null;
-  periodEnd?: string | null;
-  status: BillingStatus;
-  totalAmount: number;
-  taxAmount: number;
-  reconciledAmount: number;
-  reconciliationStatus: ReconciliationStatus;
-  invoicePdfR2Path?: string | null;
-  memo?: string | null;
-  // REQ-030 手順6: 請求の種別(ADVANCE=前受請求)と、前受請求の元の受注
-  billingType?: "NORMAL" | "ADVANCE";
-  salesOrderId?: string | null;
-}
+// 請求1件の型は packages/shared/src/sales/billing.ts(backend の応答の定義)から作る(画面で使う名前は BillingRecord のまま)
+export type BillingRecord = BillingHeaderRecord;
 
 // K-4-2: 消込画面で展開表示する売上明細行(sales_invoice_itemsの一部)
 export interface BillingInvoiceLineItem {

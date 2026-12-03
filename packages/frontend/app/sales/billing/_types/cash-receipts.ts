@@ -1,19 +1,8 @@
-// 追加要望L-1-a: 単体入金(請求を介さない入金。後から請求へ紐づけて消込する)
-export interface CashReceipt {
-  id: string;
-  partnerId: string;
-  receiptDate: string;
-  amount: number;
-  method: "BANK_TRANSFER" | "CASH" | "OTHER";
-  memo: string | null;
-  status: "UNLINKED" | "LINKED";
-  billingHeaderId: string | null;
-  linkedAt: string | null;
-  // REQ-018: 承認の状態(承認済みだけを請求へ紐づけられる)
-  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
-  // REQ-030 手順4a: 返金した額(承認申請中を含む)。返していない残りだけを請求へ紐づけ・返金できる
-  refundedAmount?: number;
-}
+import type { CashReceiptListRecord } from "shared/sales/cash-receipts";
+
+// 追加要望L-1-a: 単体入金の型。packages/shared/src/sales/cash-receipts.ts(backend の応答の定義)から作る
+// (一覧の1件は返金した額(refundedAmount)つき)。画面で使う名前は今までどおり CashReceipt
+export type CashReceipt = CashReceiptListRecord;
 
 export interface PartnerLookup {
   id: string;

@@ -1,5 +1,5 @@
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { NotFoundError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
@@ -14,26 +14,23 @@ import type { AppContext } from "../../../platform/http/app-context";
 export class SalesInvoiceQueryService {
   private repo: SalesInvoiceRepository;
 
-  constructor(repo: SalesInvoiceRepository) {
+  constructor(repo: SalesInvoiceRepository, private scope: RequestScope) {
     this.repo = repo;
   }
 
-  async searchInvoices(c: AppContext, query: SearchSalesInvoicesQuery, sort?: SortQuery) {
+  async searchInvoices(query: SearchSalesInvoicesQuery, sort?: SortQuery) {
     const result = await this.repo.findInvoices(query, sort);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_SALES_INVOICES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-        matchedInvoiceIds: result.map((r) => r.id),
-      }),
-    );
+    this.scope.recordAudit("SEARCH_SALES_INVOICES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+      matchedInvoiceIds: result.map((r) => r.id),
+    });
 
     return await this.attachFilesToInvoices(result);
   }
 
   async searchInvoicesPage(
-    c: AppContext,
     query: SearchSalesInvoicesQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -43,13 +40,11 @@ export class SalesInvoiceQueryService {
       this.repo.countInvoices(query),
     ]);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_SALES_INVOICES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-        matchedInvoiceIds: result.map((r) => r.id),
-      }),
-    );
+    this.scope.recordAudit("SEARCH_SALES_INVOICES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+      matchedInvoiceIds: result.map((r) => r.id),
+    });
 
     const data = await this.attachFilesToInvoices(result);
     return buildListResponse(data, buildPaginationMeta(params, total));
@@ -71,14 +66,14 @@ export class SalesInvoiceQueryService {
   // Item8: フロントの「受注から選択」ピッカー用。受注の各明細について、会社設定
   // (is_sales_invoice_requires_shipment)に応じた基準数量(受注数量/出荷済数量)と
   // 既売上済数量(APPROVED、RETURN分は減算)から残数量を計算して返す
-  async getOrderInvoiceProgress(c: AppContext, salesOrderId: string) {
+  async getOrderInvoiceProgress(salesOrderId: string) {
     const order = await this.repo.findSalesOrderById(salesOrderId);
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
 
     const items = await this.repo.findSalesOrderItems(salesOrderId);
     const itemIds = items.map((i: any) => i.id);
 
-    const settings = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const requiresShipment = settings.is_sales_invoice_requires_shipment === true;
 
     const [shippedRows, invoicedByOrderItem] = await Promise.all([
