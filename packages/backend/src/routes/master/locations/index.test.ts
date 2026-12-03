@@ -181,7 +181,7 @@ describe("POST /bulk-register (CSV)", () => {
     const body = await res.json();
     expect(body).toMatchObject({
       success: false,
-      message: "3行目: status(状態)は active・temporary・suspended のいずれかにしてください",
+      message: "3行目: ステータスは active・temporary・suspended のいずれかを指定してください",
     });
 
     const rows = await db.select().from(schema.locations);

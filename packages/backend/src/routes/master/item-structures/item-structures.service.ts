@@ -15,8 +15,12 @@ import { determineItemStructureInitialStatus } from "../../../workflow-engine/se
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
+import { CSV_STATUS_ERROR_CODE, csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
+
+// 品目構成の CSV の状態の列で受け付ける値(画面の選択肢・DB の status と同じ3つ)
+const ITEM_STRUCTURE_CSV_STATUSES = ["active", "temporary", "suspended"] as const;
 
 const RESOURCE_KEY = "master_structures";
 
@@ -238,6 +242,16 @@ export class ItemStructuresService {
       const allRows = parseCsv(fileText);
       // TSK-015: 書き込みの前に数量の列(4列目)を全行確かめる
       assertCsvQuantityColumn(allRows, 3);
+      // 状態の列も、書き込みの前に全行確かめる(不正な値はその行の誤り。BUG-039)。空欄は今までどおり
+      // (新規は temporary、既存は今の状態のまま)
+      const statusErrors: string[] = [];
+      allRows.slice(1).forEach((cols, i) => {
+        if (!cols[1] || !cols[2]) return;
+        if (!readCsvStatus(cols[8], ITEM_STRUCTURE_CSV_STATUSES)) {
+          statusErrors.push(csvStatusErrorMessage(i + 2, ITEM_STRUCTURE_CSV_STATUSES));
+        }
+      });
+      if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"), CSV_STATUS_ERROR_CODE);
 
       // TSK-016: 品目と既存の構成は、行ごとではなく最初にまとめて読む。書き込みは記録だけして、最後に1回の batch で書き込む
       // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
@@ -283,8 +297,9 @@ export class ItemStructuresService {
         const vFrom = validFrom ? new Date(validFrom) : now;
         const vTo = validTo ? new Date(validTo) : null;
         const targetRev = revision || "1.0";
-        const targetStatus =
-          status === "active" || status === "suspended" ? status : "temporary";
+        // 状態は明示された時だけ使う(空欄は null。新規は temporary、既存は今の状態のまま)
+        const explicitStatus = readCsvStatus(status, ITEM_STRUCTURE_CSV_STATUSES)?.status ?? null;
+        const targetStatus = explicitStatus ?? "temporary";
 
         const pCheck = itemById.get(parentItemId);
         const cCheck = itemById.get(childItemId);
@@ -295,14 +310,14 @@ export class ItemStructuresService {
         const checkEx = structureByKey.get(matchKey);
 
         if (checkEx) {
-          if (status) checkEx.status = targetStatus;
+          if (explicitStatus) checkEx.status = targetStatus;
           await tx.repo.update(checkEx.id, {
             quantityRequired: Number(quantityRequired || 1),
             validFrom: vFrom,
             validTo: vTo,
             memo: memo || null,
             // statusが明示指定されている行のみ上書きし、未指定なら既存値を維持する
-            status: status ? targetStatus : checkEx.status,
+            status: explicitStatus ? targetStatus : checkEx.status,
             updatedBy: opId,
             updatedAt: now,
           });
@@ -344,7 +359,7 @@ export class ItemStructuresService {
         message: `CSVから ${count} 件の品目構成(BOM)データを正常に同期しました`,
       };
     } catch (e) {
-      if (e instanceof BadRequestError && e.code === QUANTITY_DECIMALS_ERROR_CODE) throw e;
+      if (e instanceof BadRequestError && (e.code === QUANTITY_DECIMALS_ERROR_CODE || e.code === CSV_STATUS_ERROR_CODE)) throw e;
       throw new BadRequestError(
         `CSV解析エラー(${lineIdx}行目付近 [${currentId}]): データ構造を確認してください`,
       );

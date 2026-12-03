@@ -6,6 +6,7 @@ import {
 } from "./accounts.schema";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
   BadRequestError,
   NotFoundError,
@@ -18,6 +19,9 @@ import { SortQuery } from "../../../platform/http/sort";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_accounts";
+
+// 勘定科目の CSV の status 列で受け付ける値(画面の選択肢・DB の status と同じ3つ)
+const ACCOUNT_CSV_STATUSES = ["active", "temporary", "suspended"] as const;
 
 /**
  * service が使うリポジトリの形(組み立てはルーターで行う)。テストでは、必要なメソッドだけを持つ偽物を渡せる。
@@ -191,23 +195,27 @@ export class AccountsService {
     const allRows = parseCsv(fileText);
 
     const recordsToInsert = [];
-    for (const [code, name, externalMappingCode, status, memo] of allRows.slice(
-      1,
-    )) {
+    // BUG-039 と同じ方針: 1行でも status が不正なら何も書き込まない(行番号はファイル上の行)。空欄は temporary(従来どおり)
+    const statusErrors: string[] = [];
+    for (const [i, [code, name, externalMappingCode, status, memo]] of allRows.slice(1).entries()) {
       if (!code || !name) continue;
 
-      const targetStatus =
-        status === "active" || status === "suspended" ? status : "temporary";
+      const parsedStatus = readCsvStatus(status, ACCOUNT_CSV_STATUSES);
+      if (!parsedStatus) {
+        statusErrors.push(csvStatusErrorMessage(i + 2, ACCOUNT_CSV_STATUSES));
+        continue;
+      }
 
       recordsToInsert.push({
         code,
         name,
         externalMappingCode: externalMappingCode || null,
-        status: targetStatus,
+        status: parsedStatus.status ?? "temporary",
         memo: memo || null,
         opId,
       });
     }
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
 
     const count = await this.repo.bulkUpsert(recordsToInsert);
 

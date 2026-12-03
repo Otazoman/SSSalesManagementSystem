@@ -2,22 +2,25 @@ import { ProjectsRepository } from "./projects.repository";
 import type { ProjectListQuery as GetProjectsQuery, RegisterProjectInput, UpdateProjectInput } from "./projects.schema";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { determineProjectInitialStatus } from "../../../workflow-engine/settings";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_projects";
+
+// プロジェクトの CSV の status 列で受け付ける値(CSV の出力には suspended の行もあるため、更新の API と違い3つ)
+const PROJECT_CSV_STATUSES = ["active", "temporary", "suspended"] as const;
 
 // J-2-e(2026-09-13ユーザー確認済み): プロジェクトマスタ。
 // BUG-097: 会社設定の承認(is_project_approval_enabled)が ON の時は、単位マスタと同じく新規登録を仮登録(temporary)で保存し、
 // 承認で有効にする。OFF の間は今まで通り、新規登録は有効(active)として即時反映する
 export class ProjectsService {
-  // repo・scope はルーターから、コンストラクタで受け取る(段階D)。c は採番(generateUniqueMasterCode)が使う登録の時だけ残す
+  // repo・scope はルーターから、コンストラクタで受け取る(段階D)
   constructor(
     private readonly repo: ProjectsRepository,
     private readonly scope: RequestScope,
@@ -35,7 +38,7 @@ export class ProjectsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerProject(c: AppContext, input: RegisterProjectInput) {
+  async registerProject(input: RegisterProjectInput) {
     const now = new Date();
     const operatorId = await this.scope.operatorId();
 
@@ -43,7 +46,7 @@ export class ProjectsService {
     // 手入力されたコードが重複していた場合は明示的なエラーで弾く(partners.service.tsと同じ方針)
     const resolvedId =
       input.id?.trim() ||
-      (await generateUniqueMasterCode(c, "projects", (id) =>
+      (await generateUniqueMasterCode(this.scope.env, "projects", (id) =>
         this.repo.findById(id).then((r) => !!r),
       ));
 
@@ -183,7 +186,9 @@ export class ProjectsService {
     const idxMemo = header.indexOf("memo");
 
     const recordsToInsert = [];
-    for (const cols of allRows.slice(1)) {
+    // BUG-039 と同じ方針: 1行でも status が不正なら何も書き込まない(行番号はファイル上の行)。空欄は active(従来どおり)
+    const statusErrors: string[] = [];
+    for (const [i, cols] of allRows.slice(1).entries()) {
       const id = idxId !== -1 ? cols[idxId] : undefined;
       const name = idxName !== -1 ? cols[idxName] : undefined;
       if (!id || !name) continue;
@@ -191,17 +196,24 @@ export class ProjectsService {
       const rawStart = idxStartDate !== -1 ? cols[idxStartDate] : "";
       const rawEnd = idxEndDate !== -1 ? cols[idxEndDate] : "";
 
+      const parsedStatus = readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, PROJECT_CSV_STATUSES);
+      if (!parsedStatus) {
+        statusErrors.push(csvStatusErrorMessage(i + 2, PROJECT_CSV_STATUSES));
+        continue;
+      }
+
       recordsToInsert.push({
         id,
         name,
         memo: (idxMemo !== -1 ? cols[idxMemo] : null) || null,
         startDate: rawStart ? new Date(rawStart) : null,
         endDate: rawEnd ? new Date(rawEnd) : null,
-        status: (idxStatus !== -1 ? cols[idxStatus] : "") || "active",
+        status: parsedStatus.status ?? "active",
         opId: operatorId,
         now,
       });
     }
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
 
     const successCount = await this.repo.bulkUpsert(recordsToInsert);
 

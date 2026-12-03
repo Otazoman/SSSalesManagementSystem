@@ -6,6 +6,7 @@ import {
 } from "./locations.schema";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { determineLocationInitialStatus } from "../../../workflow-engine/settings";
@@ -193,12 +194,12 @@ export class LocationsService {
       if (!id || !warehouseId || !name) continue;
 
       // status は任意。空欄・列なしは "active"。3つ以外の値はその行の誤りとして報告する(大文字・前後の空白は受け付ける)
-      const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
-      const status = rawStatus === "" ? "active" : rawStatus;
-      if (!LOCATION_CSV_STATUSES.includes(status)) {
-        errors.push(`${i + 1}行目: status(状態)は active・temporary・suspended のいずれかにしてください`);
+      const parsedStatus = readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, LOCATION_CSV_STATUSES);
+      if (!parsedStatus) {
+        errors.push(csvStatusErrorMessage(i + 1, LOCATION_CSV_STATUSES));
         continue;
       }
+      const status = parsedStatus.status ?? "active";
 
       recordsToInsert.push({
         id,

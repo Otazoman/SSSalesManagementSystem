@@ -4,6 +4,7 @@ import { WAREHOUSE_STATUSES } from "shared/master/warehouses";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
   BadRequestError,
@@ -16,7 +17,6 @@ import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { syncWarehousePartner, WAREHOUSE_PARTNER_TYPE } from "../../../platform/partners/warehouse-partner";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_warehouses";
@@ -49,7 +49,6 @@ export class WarehousesService {
   }
 
   async registerWarehouse(
-    c: AppContext,
     body: WarehouseUpsertInput,
   ) {
     const operatorId = await this.scope.operatorId();
@@ -58,7 +57,7 @@ export class WarehousesService {
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const resolvedId =
       body.id?.trim() ||
-      (await generateUniqueMasterCode(c, "warehouses", (id) =>
+      (await generateUniqueMasterCode(this.scope.env, "warehouses", (id) =>
         this.repo.findById(id).then((r) => !!r),
       ));
     await this.repo.createWarehouse({ ...body, id: resolvedId, status }, operatorId);
@@ -229,9 +228,8 @@ export class WarehousesService {
     const statusErrors: string[] = [];
     allRows.slice(1).forEach((cols, i) => {
       if (!cols[idxId] || !cols[idxName]) return;
-      const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
-      if (rawStatus !== "" && !(WAREHOUSE_STATUSES as readonly string[]).includes(rawStatus)) {
-        statusErrors.push(`${i + 2}行目: ステータスは active・temporary・suspended のいずれかを指定してください`);
+      if (!readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, WAREHOUSE_STATUSES)) {
+        statusErrors.push(csvStatusErrorMessage(i + 2, WAREHOUSE_STATUSES));
       }
     });
     if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
@@ -256,7 +254,7 @@ export class WarehousesService {
         if (!rawId || !rawName) continue;
         currentProcessingId = rawId;
 
-        const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
+        const parsedStatus = readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, WAREHOUSE_STATUSES);
         const row = {
           id: rawId,
           name: rawName,
@@ -273,7 +271,7 @@ export class WarehousesService {
             idxWarehouseType !== -1
               ? cols[idxWarehouseType] || "INTERNAL"
               : "INTERNAL",
-          status: rawStatus === "" ? "active" : rawStatus,
+          status: parsedStatus?.status ?? "active",
           memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
         };
 

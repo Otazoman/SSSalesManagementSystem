@@ -3,6 +3,7 @@ import { BusinessLocationUpsertInput } from "./business-locations.schema";
 import { BUSINESS_LOCATION_STATUSES } from "shared/master/business-locations";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
   BadRequestError,
   NotFoundError,
@@ -13,7 +14,6 @@ import { determineBusinessLocationInitialStatus } from "../../../workflow-engine
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_business_locations";
@@ -46,7 +46,6 @@ export class BusinessLocationsService {
   }
 
   async registerBusinessLocation(
-    c: AppContext,
     body: BusinessLocationUpsertInput,
   ) {
     const operatorId = await this.scope.operatorId();
@@ -55,7 +54,7 @@ export class BusinessLocationsService {
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const resolvedId =
       body.id?.trim() ||
-      (await generateUniqueMasterCode(c, "business_locations", (id) =>
+      (await generateUniqueMasterCode(this.scope.env, "business_locations", (id) =>
         this.repo.findById(id).then((r) => !!r),
       ));
     await this.repo.createBusinessLocation({ ...body, id: resolvedId, status }, operatorId);
@@ -187,8 +186,8 @@ export class BusinessLocationsService {
     allRows.slice(1).forEach((cols, i) => {
       if (!cols[idxId] || !cols[idxName]) return;
       const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
-      if (rawStatus !== "" && !(BUSINESS_LOCATION_STATUSES as readonly string[]).includes(rawStatus)) {
-        statusErrors.push(`${i + 2}行目: ステータスは active・temporary・suspended のいずれかを指定してください`);
+      if (!readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, BUSINESS_LOCATION_STATUSES)) {
+        statusErrors.push(csvStatusErrorMessage(i + 2, BUSINESS_LOCATION_STATUSES));
       }
     });
     if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
@@ -206,7 +205,7 @@ export class BusinessLocationsService {
         if (!rawId || !rawName) continue;
         currentProcessingId = rawId;
 
-        const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
+        const parsedStatus = readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, BUSINESS_LOCATION_STATUSES);
         const row = {
           id: rawId,
           name: rawName,
@@ -215,7 +214,7 @@ export class BusinessLocationsService {
           phoneNumber: idxPhone !== -1 ? cols[idxPhone] || null : null,
           // REQ-003: faxNumber の列が無い CSV(以前の形式)では FAX を変えない
           faxNumber: idxFax !== -1 ? cols[idxFax] || null : undefined,
-          status: rawStatus === "" ? "active" : rawStatus,
+          status: parsedStatus?.status ?? "active",
           memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
         };
 

@@ -159,4 +159,27 @@ describe("projectsRouter", () => {
     const list = (await listRes.json()) as Array<{ id: string }>;
     expect(list.some((p) => p.id === "PJ-100")).toBe(true);
   });
+
+  it("POST /bulk-register で status が3つ以外の行があると400で、1件も取り込まない", async () => {
+    const csv = "id,name,memo,startDate,endDate,status\nPJ-101,取込A,,,,active\nPJ-102,取込B,,,,deleted\n";
+    const formData = new FormData();
+    formData.append("file", new Blob([csv], { type: "text/csv" }), "projects.csv");
+    const ctx = createExecutionContext();
+    const res = await projectsRouter.request(
+      "/bulk-register",
+      { method: "POST", body: formData },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "3行目: ステータスは active・temporary・suspended のいずれかを指定してください",
+    });
+
+    const listRes = await reqJson("/", "GET");
+    const list = (await listRes.json()) as Array<{ id: string }>;
+    expect(list.some((p) => p.id === "PJ-101")).toBe(false);
+  });
 });

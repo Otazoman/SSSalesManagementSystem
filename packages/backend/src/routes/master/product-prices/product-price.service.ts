@@ -5,6 +5,7 @@ import {
 } from "./product-price.schema";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
@@ -16,6 +17,9 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_prices";
+
+// 単価の CSV の状態の列で受け付ける値(ItemPriceStatus と同じ3つ)
+const PRODUCT_PRICE_CSV_STATUSES = ["active", "temporary", "suspended"] as const;
 
 export class ProductPriceService {
   private repo: ProductPriceRepository;
@@ -279,6 +283,16 @@ export class ProductPriceService {
     const allRows = parseCsv(text);
     // TSK-015: 書き込みの前に数量の列(5列目)を全行確かめる
     assertCsvQuantityColumn(allRows, 4);
+    // 状態の列も、書き込みの前に全行確かめる(不正な値はその行の誤り。BUG-039)。空欄は今までどおり
+    // (取引先つきの単価は temporary、取引先なしの標準単価は active)
+    const statusErrors: string[] = [];
+    allRows.slice(1).forEach((cols, i) => {
+      if (!cols[1] || !cols[2]) return;
+      if (!readCsvStatus(cols[7], PRODUCT_PRICE_CSV_STATUSES)) {
+        statusErrors.push(csvStatusErrorMessage(i + 2, PRODUCT_PRICE_CSV_STATUSES));
+      }
+    });
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
 
     // TSK-016: 品目と既存の単価は、行ごとではなく最初にまとめて読む。書き込みは記録だけして、最後に1回の batch で書き込む
     // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
@@ -320,10 +334,7 @@ export class ProductPriceService {
       const targetPartner = partnerId || null; // customerId -> partnerId
       const targetQty = Number(minQuantity || 0);
 
-      let parsedStatus: ItemPriceStatus = "temporary";
-      if (status === "active" || status === "suspended") {
-        parsedStatus = status;
-      }
+      const parsedStatus: ItemPriceStatus = readCsvStatus(status, PRODUCT_PRICE_CSV_STATUSES)?.status ?? "temporary";
       const rowStatus: ItemPriceStatus =
         targetPartner === null ? "active" : parsedStatus;
 

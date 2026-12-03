@@ -2,6 +2,7 @@ import type { UnitsRepository } from "./units.repository";
 import type { CreateUnitInput, UpdateUnitInput, UnitRecordRow, UnitPageRow } from "./units.schema";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
   BadRequestError,
   NotFoundError,
@@ -191,19 +192,26 @@ export class UnitsService {
     const parsedRows = [];
     const allCodes: string[] = [];
 
-    for (const cols of allLines.slice(1)) {
+    // BUG-039 と同じ方針: 1行でも不正なら何も書き込まない(行番号はファイル上の行)
+    const statusErrors: string[] = [];
+    for (const [i, cols] of allLines.slice(1).entries()) {
       if (cols.length <= idxCode || !cols[idxCode]) continue;
 
       const code = cols[idxCode].trim().toUpperCase();
       const name = cols[idxName] ? cols[idxName].trim() : "";
-      const rawStatus = idxStatus === -1 ? "" : (cols[idxStatus] ?? "").trim().toLowerCase();
-      const status = UNIT_CSV_STATUSES.includes(rawStatus) ? rawStatus : null;
 
       if (!code || code === "CODE" || !name) continue;
 
-      parsedRows.push({ code, name, status });
+      const parsedStatus = readCsvStatus(idxStatus === -1 ? null : cols[idxStatus], UNIT_CSV_STATUSES);
+      if (!parsedStatus) {
+        statusErrors.push(csvStatusErrorMessage(i + 2, UNIT_CSV_STATUSES));
+        continue;
+      }
+
+      parsedRows.push({ code, name, status: parsedStatus.status });
       allCodes.push(code);
     }
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
 
     if (parsedRows.length === 0) {
       return 0;

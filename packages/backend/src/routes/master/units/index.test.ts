@@ -286,13 +286,30 @@ describe("POST /csv/import", () => {
     expect(await statusOf("BOX")).toBe("active");
   });
 
-  it("status 列があれば、その状態で登録・更新する(不正な値は無視する)", async () => {
-    await importCsv("code,name,status\nBOX,箱,suspended\nKG,キログラム,unknown");
+  it("status 列があれば、その状態で登録・更新する(大文字・前後の空白は受け付ける)", async () => {
+    await importCsv("code,name,status\nBOX,箱,suspended\nKG,キログラム, ACTIVE ");
     expect(await statusOf("BOX")).toBe("suspended");
     expect(await statusOf("KG")).toBe("active");
 
     await importCsv("code,name,status\nBOX,箱,active");
     expect(await statusOf("BOX")).toBe("active");
+  });
+
+  it("不正な status の行があれば400で、1件も登録しない(行番号付きの文言)", async () => {
+    const formData = new FormData();
+    formData.set(
+      "file",
+      new File(["code,name,status\nBOX,箱,active\nKG,キログラム,unknown"], "units.csv", { type: "text/csv" }),
+    );
+    const ctx = createExecutionContext();
+    const res = await unitsRouter.request("/bulk-register", { method: "POST", body: formData }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "3行目: ステータスは active・temporary・suspended のいずれかを指定してください",
+    });
+    expect(await statusOf("BOX")).toBeUndefined();
   });
 
   it("既存の単位は、status が空欄なら今の状態のままにする", async () => {

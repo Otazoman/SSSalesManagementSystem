@@ -9,6 +9,7 @@ import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphane
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
   BadRequestError,
   NotFoundError,
@@ -24,13 +25,11 @@ import * as schema from "../../../db/schema";
 import { inArray } from "drizzle-orm";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_partners";
 
 // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)。
-// 注意: c は create だけに残す。マスタコード自動採番(generateUniqueMasterCode)が c を要るため(RequestScope に無い)。
 export class PartnersService {
   constructor(
     private readonly repo: PartnersRepository,
@@ -53,14 +52,14 @@ export class PartnersService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async create(c: AppContext, data: CreatePartnerInput) {
+  async create(data: CreatePartnerInput) {
     const operatorId = await this.scope.operatorId();
 
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する。
     // 手入力されたコードが重複していた場合は従来通り明示的なエラーで弾く(黙って差し替えない)
     const resolvedId =
       data.id?.trim() ||
-      (await generateUniqueMasterCode(c, "partners", (id) =>
+      (await generateUniqueMasterCode(this.scope.env, "partners", (id) =>
         this.repo.findById(id).then((r) => !!r),
       ));
     // REQ-006: 種類「倉庫」・倉庫コードと同じ番号の取引先は、取引先マスタからは登録しない(倉庫マスタに合わせて自動で作る)
@@ -342,9 +341,8 @@ export class PartnersService {
       const [id, name, type] = cols;
       if (!id || !name) return;
       if (type?.trim() === "WAREHOUSE" || existingById.get(id)?.type === "WAREHOUSE") return;
-      const status = (cols[12] ?? "").trim();
-      if (status !== "" && !(PARTNER_STATUSES as readonly string[]).includes(status)) {
-        statusErrors.push(`${index + 2}行目: ステータスは active・temporary・suspended のいずれかを指定してください`);
+      if (!readCsvStatus(cols[12], PARTNER_STATUSES)) {
+        statusErrors.push(csvStatusErrorMessage(index + 2, PARTNER_STATUSES));
       }
     });
     if (statusErrors.length > 0) {
@@ -383,8 +381,7 @@ export class PartnersService {
       const normalizedQualified = (qualifiedInvoiceNumber || "").trim();
       const normalizedCorporate = (corporateNumber || "").trim();
 
-      const safeStatus =
-        status && status.trim() !== "" ? status.trim() : "active";
+      const safeStatus = readCsvStatus(status, PARTNER_STATUSES)?.status ?? "active";
 
       await tx.repo.upsertBulkItem(
         {
