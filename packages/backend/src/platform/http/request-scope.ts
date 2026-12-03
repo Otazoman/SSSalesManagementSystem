@@ -1,12 +1,22 @@
 import { logAuditEvent } from "../audit/log-audit-event";
+import { writeAuditLogs } from "../audit/audit-logger";
 import type { AppContext } from "./app-context";
 import type { Env } from "../../types/env";
 import { createDb, type AppDb } from "../db/create-db";
 
+/** writeAuditLogs と同じ、1件分の監査ログの内容 */
+export type AuditLogEntry = {
+  action: string;
+  tableName: string;
+  recordId: string;
+  oldValues?: any;
+  newValues?: any;
+};
+
 /**
  * 1リクエストの間だけ使う、service が必要とする値の入れ物(19-07 案B・19-08 案C の試作)。
  * service は Hono の Context(c)を受け取らず、この型だけを受け取る。
- * ルーターで1回だけ作る(createRequestScope)。
+ * ルーターで1回だけ作る(createRequestScope)。service へはコンストラクタで渡す。
  */
 export interface RequestScope {
   /** Worker の環境(バインディング)。読み取りだけに使う */
@@ -25,6 +35,19 @@ export interface RequestScope {
     oldValues?: unknown,
     newValues?: unknown,
   ): void;
+  /** 監査ログを、呼び出し元が await する形で書き込む(今までの `await logAuditEvent(c, ...)` と同じ。書き込みが終わってから戻る) */
+  recordAuditNow(
+    action: string,
+    tableName: string,
+    recordId: string,
+    oldValues?: unknown,
+    newValues?: unknown,
+  ): Promise<void>;
+  /**
+   * 複数件の監査ログを、呼び出し元が await する形でまとめて書き込む(今までの `await writeAuditLogs(c, entries, force)` と同じ)。
+   * forceAuditEnabled を渡すと、会社設定の確認を省いてその値で書く(CSV 一括登録が最初に読んだ値を使う時)
+   */
+  recordAuditsNow(entries: ReadonlyArray<AuditLogEntry>, forceAuditEnabled?: boolean): Promise<void>;
 }
 
 /**
@@ -45,6 +68,12 @@ export function createRequestScope(
       c.executionCtx.waitUntil(
         logAuditEvent(c, action, tableName, recordId, oldValues, newValues),
       );
+    },
+    async recordAuditNow(action, tableName, recordId, oldValues, newValues) {
+      await logAuditEvent(c, action, tableName, recordId, oldValues, newValues);
+    },
+    async recordAuditsNow(entries, forceAuditEnabled) {
+      await writeAuditLogs(c, entries, forceAuditEnabled);
     },
   };
 }

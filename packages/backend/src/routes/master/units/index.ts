@@ -33,7 +33,7 @@ const permission = screenPermissions("master_units");
 function assemble(c: AppContext) {
   const repo = new UnitsRepository(c.env.DB);
   const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
-  return { scope, service: new UnitsService(repo) };
+  return { service: new UnitsService(repo, scope) };
 }
 
 // 1. 一覧取得 (GET /)
@@ -81,8 +81,8 @@ unitsRouter.post(
   async (c) => {
     try {
       const input = c.req.valid("json");
-      const { scope, service } = assemble(c);
-      const result = await service.registerUnit(scope, input);
+      const { service } = assemble(c);
+      const result = await service.registerUnit(input);
       return c.json({
         success: true,
         message: "単位を登録しました",
@@ -107,8 +107,8 @@ unitsRouter.delete(
   async (c) => {
   const code = c.req.param("code");
   try {
-    const { scope, service } = assemble(c);
-    await service.deleteUnit(scope, code);
+    const { service } = assemble(c);
+    await service.deleteUnit(code);
     return c.json({ success: true, message: "単位を削除しました" });
   } catch (err) {
     return respondError(c, err, "削除失敗");
@@ -131,8 +131,8 @@ unitsRouter.put(
   const code = c.req.param("code").toUpperCase().trim();
   try {
     const input = c.req.valid("json");
-    const { scope, service } = assemble(c);
-    await service.updateUnit(scope, code, input);
+    const { service } = assemble(c);
+    await service.updateUnit(code, input);
     return c.json({ success: true, message: "単位を更新しました" });
   } catch (err) {
     return respondError(c, err, "更新失敗、または不正な入力です");
@@ -152,8 +152,8 @@ unitsRouter.post(
   async (c) => {
   const code = c.req.param("code");
   try {
-    const { scope, service } = assemble(c);
-    await service.suspendUnit(scope, code);
+    const { service } = assemble(c);
+    await service.suspendUnit(code);
     return c.json({ success: true, message: "単位を無効化しました" });
   } catch (err) {
     return respondError(c, err, "無効化に失敗しました");
@@ -192,8 +192,8 @@ unitsRouter.post(
   }),
   async (c) => {
   try {
-    const { scope, service } = assemble(c);
-    const successCount = await service.importCsv(scope);
+    const { service } = assemble(c);
+    const successCount = await service.importCsv();
 
     if (successCount === 0) {
       return c.json({

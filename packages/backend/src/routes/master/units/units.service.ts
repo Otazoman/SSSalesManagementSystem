@@ -20,7 +20,7 @@ const UNIT_CSV_STATUSES = ["active", "temporary", "suspended"];
 
 /**
  * service が使うリポジトリの形(組み立てはルーターで行う)。テストでは、必要なメソッドだけを持つ偽物を渡せる。
- * 注意: 書き込みをまとめる recordWritesForBatch には scope.db を渡す(repo.db は読まない)。
+ * 注意: 書き込みをまとめる recordWritesForBatch には this.scope.db を渡す(repo.db は読まない)。
  */
 export type UnitsServiceRepository = Pick<
   UnitsRepository,
@@ -37,7 +37,11 @@ export type UnitsServiceRepository = Pick<
 >;
 
 export class UnitsService {
-  constructor(private readonly repo: UnitsServiceRepository) {}
+  // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)
+  constructor(
+    private readonly repo: UnitsServiceRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getAllUnits(status?: string, sort?: SortQuery): Promise<UnitRecordRow[]> {
     return await this.repo.getAllUnits(status, sort);
@@ -51,12 +55,12 @@ export class UnitsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerUnit(scope: RequestScope, input: CreateUnitInput) {
-    const opId = await scope.operatorId();
+  async registerUnit(input: CreateUnitInput) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     // Item5: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
-    const status = await determineUnitInitialStatus(scope.env.COMPANY_SETTINGS);
+    const status = await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS);
 
     try {
       await this.repo.createUnit(input, opId, now, status);
@@ -64,7 +68,7 @@ export class UnitsService {
       throw new BadRequestError("重複した単位コード、または不正な入力です");
     }
 
-    scope.recordAudit("CREATE_UNIT", RESOURCE_KEY, input.code, null, {
+    this.scope.recordAudit("CREATE_UNIT", RESOURCE_KEY, input.code, null, {
       code: input.code,
       name: input.name,
       status,
@@ -73,8 +77,8 @@ export class UnitsService {
     return { status };
   }
 
-  async suspendUnit(scope: RequestScope, code: string) {
-    const opId = await scope.operatorId();
+  async suspendUnit(code: string) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findUnitByCode(code);
@@ -84,14 +88,14 @@ export class UnitsService {
 
     await this.repo.updateStatus(code, "suspended", opId, now);
 
-    scope.recordAudit("SUSPEND_UNIT", RESOURCE_KEY, code, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_UNIT", RESOURCE_KEY, code, oldSnapshot, {
       code,
       status: "suspended",
     });
   }
 
-  async updateUnit(scope: RequestScope, code: string, input: UpdateUnitInput) {
-    const opId = await scope.operatorId();
+  async updateUnit(code: string, input: UpdateUnitInput) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findUnitByCode(code);
@@ -101,13 +105,13 @@ export class UnitsService {
 
     await this.repo.updateUnit(code, input, opId, now);
 
-    scope.recordAudit("UPDATE_UNIT", RESOURCE_KEY, code, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_UNIT", RESOURCE_KEY, code, oldSnapshot, {
       code: code,
       name: input.name,
     });
   }
 
-  async deleteUnit(scope: RequestScope, code: string) {
+  async deleteUnit(code: string) {
     const oldSnapshot = await this.repo.findUnitByCode(code);
 
     if (!oldSnapshot) {
@@ -133,7 +137,7 @@ export class UnitsService {
       throw err;
     }
 
-    scope.recordAudit("DELETE_UNIT", RESOURCE_KEY, code, oldSnapshot, null);
+    this.scope.recordAudit("DELETE_UNIT", RESOURCE_KEY, code, oldSnapshot, null);
   }
 
   async exportCsv() {
@@ -149,16 +153,16 @@ export class UnitsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async importCsv(scope: RequestScope) {
+  async importCsv() {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineUnitInitialStatus(scope.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("単位の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const operatorId = await scope.operatorId();
+    const operatorId = await this.scope.operatorId();
     const now = new Date();
 
-    const formData = await scope.readFormData();
+    const formData = await this.scope.readFormData();
     const file = formData.get("file") as File | null;
     if (!file) {
       throw new BadRequestError("ファイルがありません");
@@ -206,11 +210,11 @@ export class UnitsService {
     }
 
     const existingCodeSet = await this.repo.findExistingCodes(allCodes);
-    const initialStatus = await determineUnitInitialStatus(scope.env.COMPANY_SETTINGS);
+    const initialStatus = await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS);
     let successCount = 0;
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
-    const tx = recordWritesForBatch(this.repo, scope.db);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const row of parsedRows) {
       const isExisting = existingCodeSet.has(row.code);
       await tx.repo.upsertUnitFromCsv(
@@ -224,7 +228,7 @@ export class UnitsService {
     await tx.commit();
 
     try {
-      scope.recordAudit("IMPORT_UNITS_CSV", RESOURCE_KEY, `BULK_${successCount}`, null, {
+      this.scope.recordAudit("IMPORT_UNITS_CSV", RESOURCE_KEY, `BULK_${successCount}`, null, {
         count: successCount,
       });
     } catch (e) {}

@@ -4,7 +4,7 @@ import type { RequestScope } from "../../../platform/http/request-scope";
 import type { AppDb } from "../../../db/create-db";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 
-// 19-07 案B・19-08 案C の確認: service を、DB・Hono の Context を使わず、偽物のリポジトリと偽物のリクエストの入れ物で直接テストする。
+// 19-07 案B・19-08 案C の確認: service を、DB・Hono の Context を使わず、偽物のリポジトリと偽物のリクエストの入れ物(コンストラクタで渡す)で直接テストする。
 
 /** 設定(KV)の偽物。承認機能の有効・無効だけを返す */
 function fakeKv(approvalEnabled: boolean): KVNamespace {
@@ -52,9 +52,9 @@ describe("UnitsService.registerUnit(偽物のリポジトリ)", () => {
   it("操作者と承認フラグ由来の状態で作成し、監査ログを記録する(DB は偽物)", async () => {
     const repo = fakeRepo();
     const scope = fakeScope({ operatorId: "EMP-A" });
-    const service = new UnitsService(repo);
+    const service = new UnitsService(repo, scope);
 
-    const result = await service.registerUnit(scope, { code: "BOX", name: "箱" } as never);
+    const result = await service.registerUnit({ code: "BOX", name: "箱" } as never);
 
     expect(result).toEqual({ status: "active" });
     expect(repo.createUnit).toHaveBeenCalledWith({ code: "BOX", name: "箱" }, "EMP-A", expect.any(Date), "active");
@@ -68,9 +68,9 @@ describe("UnitsService.registerUnit(偽物のリポジトリ)", () => {
   it("承認機能が有効なら temporary で作る(クライアントの送信値は使わない)", async () => {
     const repo = fakeRepo();
     const scope = fakeScope({ approvalEnabled: true });
-    const service = new UnitsService(repo);
+    const service = new UnitsService(repo, scope);
 
-    const result = await service.registerUnit(scope, { code: "BOX", name: "箱", status: "active" } as never);
+    const result = await service.registerUnit({ code: "BOX", name: "箱", status: "active" } as never);
 
     expect(result).toEqual({ status: "temporary" });
     expect(repo.createUnit.mock.calls[0][3]).toBe("temporary");
@@ -79,9 +79,9 @@ describe("UnitsService.registerUnit(偽物のリポジトリ)", () => {
   it("重複などでリポジトリが失敗したら 400 にし、監査ログは記録しない", async () => {
     const repo = fakeRepo({ createUnit: vi.fn(async () => { throw new Error("UNIQUE"); }) });
     const scope = fakeScope();
-    const service = new UnitsService(repo);
+    const service = new UnitsService(repo, scope);
 
-    await expect(service.registerUnit(scope, { code: "BOX", name: "箱" } as never)).rejects.toBeInstanceOf(BadRequestError);
+    await expect(service.registerUnit({ code: "BOX", name: "箱" } as never)).rejects.toBeInstanceOf(BadRequestError);
     expect(scope.recordAudit).not.toHaveBeenCalled();
   });
 });
@@ -90,7 +90,7 @@ describe("UnitsService.updateUnit / suspendUnit / deleteUnit(偽物のリポジ�
   it("存在しない単位の更新は NotFound で、更新しない", async () => {
     const repo = fakeRepo();
     const scope = fakeScope();
-    await expect(new UnitsService(repo).updateUnit(scope, "NOPE", { name: "x", status: "active" } as never))
+    await expect(new UnitsService(repo, scope).updateUnit("NOPE", { name: "x", status: "active" } as never))
       .rejects.toBeInstanceOf(NotFoundError);
     expect(repo.updateUnit).not.toHaveBeenCalled();
   });
@@ -100,7 +100,7 @@ describe("UnitsService.updateUnit / suspendUnit / deleteUnit(偽物のリポジ�
     const repo = fakeRepo({ findUnitByCode: vi.fn(async () => old) });
     const scope = fakeScope({ operatorId: "EMP-B" });
 
-    await new UnitsService(repo).updateUnit(scope, "BOX", { name: "箱(改)", status: "active" } as never);
+    await new UnitsService(repo, scope).updateUnit("BOX", { name: "箱(改)", status: "active" } as never);
 
     expect(repo.updateUnit).toHaveBeenCalledWith("BOX", { name: "箱(改)", status: "active" }, "EMP-B", expect.any(Date));
     expect(scope.recordAudit).toHaveBeenCalledWith("UPDATE_UNIT", "master_units", "BOX", old, {
@@ -112,7 +112,7 @@ describe("UnitsService.updateUnit / suspendUnit / deleteUnit(偽物のリポジ�
   it("無効化されていない単位は削除拒否(400)で、削除しない", async () => {
     const repo = fakeRepo({ findUnitByCode: vi.fn(async () => ({ code: "BOX", name: "箱", status: "active" })) });
     const scope = fakeScope();
-    await expect(new UnitsService(repo).deleteUnit(scope, "BOX")).rejects.toBeInstanceOf(BadRequestError);
+    await expect(new UnitsService(repo, scope).deleteUnit("BOX")).rejects.toBeInstanceOf(BadRequestError);
     expect(repo.deleteUnit).not.toHaveBeenCalled();
   });
 
@@ -120,7 +120,7 @@ describe("UnitsService.updateUnit / suspendUnit / deleteUnit(偽物のリポジ�
     const old = { code: "BOX", name: "箱", status: "suspended" };
     const repo = fakeRepo({ findUnitByCode: vi.fn(async () => old) });
     const scope = fakeScope();
-    await new UnitsService(repo).deleteUnit(scope, "BOX");
+    await new UnitsService(repo, scope).deleteUnit("BOX");
     expect(repo.deleteUnit).toHaveBeenCalledWith("BOX");
     expect(scope.recordAudit).toHaveBeenCalledWith("DELETE_UNIT", "master_units", "BOX", old, null);
   });
@@ -129,7 +129,7 @@ describe("UnitsService.updateUnit / suspendUnit / deleteUnit(偽物のリポジ�
     const old = { code: "BOX", name: "箱", status: "active" };
     const repo = fakeRepo({ findUnitByCode: vi.fn(async () => old) });
     const scope = fakeScope({ operatorId: "EMP-C" });
-    await new UnitsService(repo).suspendUnit(scope, "BOX");
+    await new UnitsService(repo, scope).suspendUnit("BOX");
     expect(repo.updateStatus).toHaveBeenCalledWith("BOX", "suspended", "EMP-C", expect.any(Date));
     expect(scope.recordAudit).toHaveBeenCalledWith("SUSPEND_UNIT", "master_units", "BOX", old, {
       code: "BOX",
@@ -141,13 +141,13 @@ describe("UnitsService.updateUnit / suspendUnit / deleteUnit(偽物のリポジ�
 describe("UnitsService.importCsv(偽物のリポジトリ・偽物のリクエストの入れ物)", () => {
   it("承認機能が有効な時は、フォームを読む前に断る", async () => {
     const scope = fakeScope({ approvalEnabled: true, formData: csvForm("code,name\nBOX,箱\n") });
-    await expect(new UnitsService(fakeRepo()).importCsv(scope)).rejects.toBeInstanceOf(BadRequestError);
+    await expect(new UnitsService(fakeRepo(), scope).importCsv()).rejects.toBeInstanceOf(BadRequestError);
     expect(scope.readFormData).not.toHaveBeenCalled();
   });
 
   it("ファイルが無ければ 400", async () => {
     const scope = fakeScope({ formData: new FormData() });
-    await expect(new UnitsService(fakeRepo()).importCsv(scope)).rejects.toBeInstanceOf(BadRequestError);
+    await expect(new UnitsService(fakeRepo(), scope).importCsv()).rejects.toBeInstanceOf(BadRequestError);
   });
 
   it("新規は承認フラグ由来の状態、既存は CSV の状態(空欄なら今のまま)で書き込み、件数を返す", async () => {
@@ -156,7 +156,7 @@ describe("UnitsService.importCsv(偽物のリポジトリ・偽物のリクエ�
     });
     const scope = fakeScope({ operatorId: "EMP-D", formData: csvForm("code,name,status\nBOX,箱,\nPCS,個,suspended\n") });
 
-    const count = await new UnitsService(repo).importCsv(scope);
+    const count = await new UnitsService(repo, scope).importCsv();
 
     expect(count).toBe(2);
     expect(repo.upsertUnitFromCsv).toHaveBeenNthCalledWith(
@@ -179,7 +179,7 @@ describe("UnitsService.importCsv(偽物のリポジトリ・偽物のリクエ�
   it("有効な行が無ければ 0 を返し、書き込まない", async () => {
     const repo = fakeRepo();
     const scope = fakeScope({ formData: csvForm("code,name\n,\n") });
-    expect(await new UnitsService(repo).importCsv(scope)).toBe(0);
+    expect(await new UnitsService(repo, scope).importCsv()).toBe(0);
     expect(repo.upsertUnitFromCsv).not.toHaveBeenCalled();
     expect(scope.recordAudit).not.toHaveBeenCalled();
   });
@@ -191,7 +191,8 @@ describe("UnitsService.getUnitsPage(偽物のリポジトリ)", () => {
       getUnitsPage: vi.fn(async () => [{ code: "BOX" }]),
       countUnits: vi.fn(async () => 1),
     });
-    const result = await new UnitsService(repo).getUnitsPage({ page: 1, limit: 10 } as never, "active");
+    const scope = fakeScope();
+    const result = await new UnitsService(repo, scope).getUnitsPage({ page: 1, limit: 10 } as never, "active");
     expect(repo.getUnitsPage).toHaveBeenCalledWith({ page: 1, limit: 10 }, "active", undefined);
     expect(repo.countUnits).toHaveBeenCalledWith("active");
     expect(result).toMatchObject({ data: [{ code: "BOX" }] });

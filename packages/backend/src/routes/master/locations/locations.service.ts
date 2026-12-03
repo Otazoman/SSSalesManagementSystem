@@ -4,7 +4,6 @@ import {
   RegisterLocationInput,
   UpdateLocationInput,
 } from "./locations.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -12,12 +11,16 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineLocationInitialStatus } from "../../../workflow-engine/settings";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_locations";
 
 export class LocationsService {
-  constructor(private repo: LocationsRepository) {}
+  // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)
+  constructor(
+    private readonly repo: LocationsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getLocations(query: GetLocationsQuery, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
@@ -35,16 +38,13 @@ export class LocationsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerLocation(
-    c: AppContext,
-    input: RegisterLocationInput,
-  ) {
+  async registerLocation(input: RegisterLocationInput) {
     const now = new Date();
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
 
     // Item5: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
     const status = await determineLocationInitialStatus(
-      c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
 
     await this.repo.insert({
@@ -59,21 +59,19 @@ export class LocationsService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_LOCATION", RESOURCE_KEY, input.id, null, {
+    this.scope.recordAudit("CREATE_LOCATION", RESOURCE_KEY, input.id, null, {
       id: input.id,
       warehouseId: input.warehouseId,
       name: input.name,
       memo: input.memo || null,
       status,
-    }),
-    );
+    });
 
     return { success: true, message: "ロケーションを登録しました", status };
   }
 
-  async suspendLocation(c: AppContext, id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  async suspendLocation(id: string) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象のロケーションが見つかりません");
@@ -85,22 +83,16 @@ export class LocationsService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
       id,
       status: "suspended",
-    }),
-    );
+    });
 
     return { success: true, message: "ロケーションを無効化しました" };
   }
 
-  async updateLocation(
-    c: AppContext,
-    id: string,
-    input: UpdateLocationInput,
-  ) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  async updateLocation(id: string, input: UpdateLocationInput) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
 
     await this.repo.update(id, {
@@ -112,20 +104,18 @@ export class LocationsService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
       id,
       warehouseId: input.warehouseId,
       name: input.name,
       memo: input.memo || null,
       status: input.status,
-    }),
-    );
+    });
 
     return { success: true, message: "ロケーション情報を更新しました" };
   }
 
-  async deleteLocation(c: AppContext, id: string) {
+  async deleteLocation(id: string) {
     const oldSnapshot = await this.repo.findById(id);
 
     if (!oldSnapshot) {
@@ -141,21 +131,17 @@ export class LocationsService {
 
     await this.repo.delete(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_LOCATION", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_LOCATION", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "ロケーションを削除しました" };
   }
 
-  async downloadCsv(c: AppContext, query: GetLocationsQuery) {
+  async downloadCsv(query: GetLocationsQuery) {
     const data = await this.repo.findMany(query);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_LOCATIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_LOCATIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,
-    }),
-    );
+    });
 
     const headers = ["id", "warehouseId", "name", "status", "memo"];
     const rows = data.map((l) =>
@@ -171,14 +157,14 @@ export class LocationsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: AppContext, fileText: string) {
+  async bulkRegisterCsv(fileText: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineLocationInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineLocationInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("ロケーションの承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
     const now = new Date();
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
 
     const allRows = parseCsv(fileText);
 
@@ -213,11 +199,9 @@ export class LocationsService {
 
     const successCount = await this.repo.bulkUpsert(recordsToInsert);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_LOCATIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_LOCATIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: successCount,
-    }),
-    );
+    });
 
     return {
       success: true,
