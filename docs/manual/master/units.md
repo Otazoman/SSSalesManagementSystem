@@ -38,6 +38,8 @@ CSV の1行目(見出し)は、次の形にします。
 - `status`(状態)は省略できます。`active`(有効)・`temporary`(仮登録)・`suspended`(無効)のどれかです。
   空欄の場合、新しい単位は有効で登録し、登録済みの単位は今の状態のままにします。
 
+- `status`(状態)に `active`・`temporary`・`suspended` 以外の値を書いた行があると、その行の誤りとして報告し、ファイル全体を取り込みません(大文字・前後の空白は無視します)。
+
 見本: [`sampledata/units_import_sample.csv`](../../../sampledata/units_import_sample.csv)
 
 ## 補足

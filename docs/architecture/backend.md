@@ -196,7 +196,11 @@ workflow-engine/engine.ts(対象の種類を知らない)
 
 ### 4-3. RequestScope(全 service へ渡す形)
 
-- `platform/http/request-scope.ts` の `RequestScope` は、service が `c` の代わりに受け取る1リクエスト分の入れ物です(env・db・操作者・FormData・監査ログ)。
+- `platform/http/request-scope.ts` の `RequestScope` は、service が `c` の代わりに受け取る1リクエスト分の入れ物です。持つ値は次のとおりです。
+  - `env`・`db`(業務DB)・`operatorId()`(操作者の社員番号。呼ばれた時に解決)・`readFormData()`(CSV 取込の multipart)
+  - `session()`(`getSession` の結果。同じリクエストの中では1回だけ読み、使い回す)
+  - `requestUrl`(リクエストの URL)・`requestHeader(name)`(リクエストのヘッダー)・`hasExecutionContext`・`waitUntil(promise)`
+  - 監査ログ: `recordAudit`・`recordAuditNow`・`recordAuditsNow`(下の「監査ログの書き方」を参照)
 - 全ての service が、RequestScope をコンストラクタで受け取ります(`new XService(repo, scope)`。段階D で単位・ロケーションを含めて統一)。
   メソッドは `scope` も `c` も引数に取らず、`this.scope` を使います。ルーターで1リクエストに1回だけ `createRequestScope(c, resolver)` を呼び、repo と一緒に service に渡します。
   resolver は `() => repo.getFallbackOperatorId(c)`、または `() => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))` です(同じ動き)。
@@ -209,20 +213,34 @@ workflow-engine/engine.ts(対象の種類を知らない)
   - `StocksService` は db を直接受け取ります(c を使わない fromDb の経路から呼ばれるため)。
   - 独立した関数(支払・請求の承認の申請)は `createDb(c.env.DB)` を使います。
   - ワークフローの承認は、自分の db を渡します。
-- service のメソッドが `c` を受け取るのは、RequestScope に無い値(セッション `getSession(c)`・`c.req.header` など)を使う場合だけです。その場合は理由を書いてそのメソッドだけに残します。
+- service のメソッドは `c` を受け取りません(段階D の続き・2026-12-03)。`c` が残るのは、次の4つの処理だけです(理由をコードのコメントに書きます)。
+  - ログイン: `auth.service` の login・verifyLoginOtp、`auth-login`・`auth-login-otp`・`auth-login-failure`、`auth-session` の completeLogin。cookie を書く処理の順番(revocation・監査ログとの前後)を変えないため。
+  - パスワード変更: cookie を書く処理と、取り消し・監査ログの順番を変えないため。
+  - 商品(products)の importCsv: リクエストの本文を Content-Type で判定して直接読むため。
+  - 承認の権限の解決(approval-permission): JSON の本文を直接読むため。
+  - リポジトリの `getFallbackOperatorId(c)` は、ルーターの resolver としてだけ使います。
 - 段階D(2026-12-03)の時点: 共用の定義は、全てのマスタと伝票にそろえました。
   - マスタ(`packages/shared/src/master/`): 品目・単価・品目構成・発注点・取引先・取引先担当者・納品先・倉庫・倉庫担当者・事業所・プロジェクト・勘定科目・仕訳ルール・ロケーション・単位(段階Dまでに置いたもの)。
   - 管理(`packages/shared/src/admin/`): 承認フロー・ロール・ユーザー。
   - 伝票(`packages/shared/src/sales/`・`purchase/`・`inventory/`): 見積・受注・売上・請求・入金・返金、購買申請・発注・仕入・支払・返金・単体支払、入庫・出庫・入荷指示・出荷指示、棚卸・廃棄・品質区分・返品・在庫・一時保管・倉庫間移動。
   - 数量の小数の決まりは `packages/shared/src/validation/quantity-decimals.ts` に移しました(backend の `platform/quantity` は再公開だけ)。
-  - service のメソッドが `c` を残すのは、RequestScope に無い値を使う次の共通の関数だけです。セッション(`getSession`)・ワークフロー(`WorkflowEngine.startWorkflow`)・承認申請の通知(`notifyApprovalRequestSubmitted`)・伝票番号とマスタコード(`resolveConfiguredDocumentId`・`getDocumentNumberFormatConfig`・`generateUniqueMasterCode`)・伝票の OTP の共通処理・`c.req.url`。
+  - 段階D の続き(2026-12-03)で、次の共通の処理は `c` を受け取らなくなりました。
+    - ワークフロー・通知・OTP・照合(reconciliation)の処理は、`scope`(RequestScope)を受け取ります。`ApplyApprovedParams` も `scope` を持ちます。
+    - セッション(`session()`)・リクエストの URL・ヘッダーは RequestScope の値を使います。
+    - 伝票番号・マスタコードの共通の関数(`resolveConfiguredDocumentId`・`getDocumentNumberFormatConfig`・`generateUniqueMasterCode` など)は、`env` を受け取ります(`platform/id/resolve-document-id.ts`・`resolve-master-id.ts`)。
 - 共用の定義(段階D の試し: 部門・税区分・ロケーション。単位は段階4A から同じ形):
   - `packages/shared/src/master/<name>.ts` に、入力(作成・更新)・1件の形(監査の項目を含む)・一覧・登録などの応答の定義を書きます(valibot)。
   - backend の `<name>.schema.ts` は shared から再公開するだけです(ルートの読み込み先を変えないため)。
   - ルートは `describe*` に `responseSchema`(一覧)・`successSchema`(応答の形が決まった書き込み)・`query`(一覧の検索条件・page/limit)を渡します。
   - frontend の `_types` は shared の定義から `v.InferOutput` で作り、コンポーネントの名前は変えません。`_test-support` の fixture は shared の定義で検査します。
   - 確かめ: `response-schema.test.ts` が実際の API の応答を shared の定義で検査します(`ENABLE_RESPONSE_VALIDATION` を有効にして実行)。
-  - CSV の status 列は、その master の状態の値(単位・ロケーションは active・temporary・suspended の3つ)だけを受け付けます。空欄は active(ロケーション)、それ以外は行の誤りとして全件を止めます(BUG-039 と同じ。段階D)。
+  - CSV の status 列の決まり(`platform/csv/csv-status.ts`。段階D の続きで全マスタにそろえました):
+    - 受け付ける値は、マスタごとに決めた集合だけです(単位・ロケーション・品目構成・単価・プロジェクト・勘定科目・取引先・倉庫・事業所は active・temporary・suspended の3つ)。
+    - 空欄(列なし含む)は、マスタの既定値にします。
+    - 前後の空白を除き、小文字にしてから判定します(取引先は大文字の入力も受け付けます)。
+    - 許可されていない値は、その行の誤りとして報告し、全件を書きません(BUG-039 と同じ。全件か無しか)。
+    - 誤りの文言は1種類です(`csvStatusErrorMessage`。「N行目: ステータスは active・temporary・suspended のいずれかを指定してください」)。
+  - 応答の確かめ: 登録・更新・削除・CSV 取込などの書き込みのルートは、応答の定義(`responseSchema`・`successSchema`)を持ちます。ファイルのダウンロード(JSON ではない応答)は対象外です。
 
 ## 5. 共通処理(platform)
 

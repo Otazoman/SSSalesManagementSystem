@@ -36,6 +36,8 @@ CSV の1行目(見出し)は、次の形にします。
 "id","name","status","startDate","endDate","memo"
 ```
 
+- `status`(状態)に `active`・`temporary`・`suspended` 以外の値を書いた行があると、その行の誤りとして報告し、ファイル全体を取り込みません(大文字・前後の空白は無視します)。
+
 見本: [`sampledata/projects_import_sample.csv`](../../../sampledata/projects_import_sample.csv)
 
 ## 補足
