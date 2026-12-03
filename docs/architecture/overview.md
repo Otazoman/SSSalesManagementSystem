@@ -119,6 +119,8 @@ D1(データベース) / R2(ファイル) / KV(設定・キャッシュ) / Secre
 |---|---|---|---|
 | `API_KEY` | Frontend・Backend | Secrets Store | Frontend から Backend を呼ぶときの認証キー |
 | `SESSION_SECRET` | Frontend・Backend | Secrets Store | ログインセッション(cookie)の署名キー |
+| `TURNSTILE_SECRET_KEY` | Frontend | Secrets Store | Turnstile(ボット対策)の確認(Siteverify)に使う秘密の値。無い時は確認しない(TSK-021。Staging は未設定) |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Frontend(ビルド時) | ビルドの環境変数 | Turnstile のサイトキー(公開してよい値)。無い時は確認欄を出さない。秘密の値と必ず両方そろえて設定する(TSK-021) |
 | `SETUP_TOKEN` | Backend | Secrets Store | 初期管理者を作成するときに入力するトークン |
 | `FRONTEND_URL` | Backend | Worker の Secret | Frontend の URL(CORS で許可する接続元) |
 | `FRONTEND_BASE_URL` | Backend | Worker の Secret | Frontend の URL(通知メール内のリンク) |
@@ -151,6 +153,12 @@ Secrets Store はアカウントに1つだけで、Staging は名前の末尾に
 
 Backend Worker は公開していません(`workers_dev: false`・`preview_urls: false`)。
 外部からは Frontend Worker 経由でしか届かず、さらに `X-API-KEY` とセッションの確認を通る必要があります。
+
+### 4-4. ログイン前の回数の制限と Turnstile(TSK-021)
+
+- 回数の制限(Workers Rate Limiting・`proxy.ts`): ログイン・OTP の確認などは 10 回/60 秒、OTP の再送・パスワード再設定の依頼・初期管理者の登録などは 5 回/60 秒(IP ごと。数えるのは Cloudflare の場所ごと)。超えると 429 を返します。
+- Turnstile: ログイン・パスワード再設定・初期管理者の登録の画面に確認欄を出し、送信時の token を Frontend Worker が Siteverify で確かめます。
+- どちらも、設定(binding・秘密の値・サイトキー)が無い時は動きません。有効化の手順は [バグ票](../manual/bug-list.md) の「2026-12-03 残課題の整理と対応」を参照してください。
 
 ## 5. 主な仕組み
 

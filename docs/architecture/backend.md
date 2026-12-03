@@ -262,6 +262,7 @@ workflow-engine/engine.ts(対象の種類を知らない)
 | `platform/report-templates` | 帳票テンプレートの変換。PDF の描画は共有パッケージ `packages/report-renderer`(`report-renderer/〇〇` で読み込む) |
 | `platform/documents` | 帳票の既定値・ファイル名、赤伝(取消伝票) |
 | `platform/journal` | 仕訳の作成・計上・訂正、勘定科目の解決 |
+| `platform/refunds` | 返金のリポジトリ(販売・購買で共用していた `RefundsRepository` を移した。19-13) |
 | `platform/inventory` | 在庫の引当 |
 | `platform/firm-banking` | 全銀形式の振込ファイルの作成 |
 | `packages/shared`(`shared/date/jst-date`) | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。Worker は UTC で動くため、**「今日」や日時からの日付は必ずこれで作る**(BUG-043)。Frontend と同じものを使う |
@@ -331,6 +332,12 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
   確認コードの本文の並びが想定と違う場合は、中身が分からないため、本文全体を伏せ字にします。
 - 帳票の確認コードの本文は、`buildDocumentOtpMailBody`(`document-otp.ts` の6件の呼び出し元が使う)で組み立てます。入荷指示書・出荷指示書・納品書は直接登録しているため、本文の並びで判定します。
 - 2026-12-03 より前に送った行の本文は書き換えていません。保存期間で消えるまで残ります。
+
+### 5-6. 日付の決まり(日本時間・19-33)
+
+- 「今日」・日時からの日付・CSV と PDF の日付は、`packages/shared` の `shared/date/jst-date`(`todayJst`・`formatJstDate`)で作ります。Worker は UTC で動くため、`toISOString().slice(0, 10)` で日付を作りません。
+- 仕訳の期間の絞り込み(仕訳の未転記・会計への出力・画面)は、`platform/journal/journal-source-posted.ts` の `journalDateBounds` で日本時間の日付の境界を作ります。日時の列(入金・支払の日時など)も、同じ境界で絞ります。
+- 消込日など、日時のまま扱う値は、表示・出力の時点で日本時間に直します。
 
 ## 6. 承認ワークフロー(workflow-engine)
 
