@@ -16,6 +16,9 @@ vi.mock("../../../workflow-engine/notifier", () => ({
 
 import { WorkflowTasksBulkService } from "./workflow-tasks-bulk.service";
 import { sendWorkflowMail } from "../../../workflow-engine/notifier";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const mockedSendWorkflowMail = vi.mocked(sendWorkflowMail);
 
@@ -31,13 +34,13 @@ function buildTestApp() {
 
   app.post("/bulk-approve", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksBulkService.bulkApprove(c, db, body);
+    const result = await new WorkflowTasksBulkService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).bulkApprove(db, body);
     return c.json(result);
   });
 
   app.post("/bulk-remand", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksBulkService.bulkRemand(c, db, body);
+    const result = await new WorkflowTasksBulkService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).bulkRemand(db, body);
     return c.json(result);
   });
 

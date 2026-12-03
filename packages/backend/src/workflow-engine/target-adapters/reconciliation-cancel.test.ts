@@ -13,6 +13,9 @@ import { WorkflowTasksService } from "../../routes/workflow/workflow-tasks/workf
 import { listUnpostedJournalSources } from "../../platform/journal/journal-sources";
 import { grantScreenPermissionsToRole, BUSINESS_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
 import { respondError } from "../../platform/http/error-handler";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
+import { createDb } from "../../platform/db/create-db";
 
 // REQ-030 手順2: 誤入力の訂正(入金消込・支払消込の取消、支払の削除、単体入金の紐づけの解除)。
 // 承認機能が無効ならすぐに取り消し、有効なら取消の承認を申請する(申請中は取消申請中で、消込額には数え、仕訳の候補には出さない)。
@@ -47,8 +50,8 @@ function workflowApp() {
   const app = new Hono<{ Bindings: Env }>();
   // 本番の承認の API(routes/workflow/workflow-tasks)と同じく、業務のエラーは 400 などで返す
   app.onError((err, c) => respondError(c, err));
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
-  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   return app;
 }
 

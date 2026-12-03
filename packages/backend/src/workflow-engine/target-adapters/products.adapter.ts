@@ -27,7 +27,7 @@ async function applyApproved({
   reqParent,
   userId,
   now,
-  c,
+  scope,
 }: ApplyApprovedParams): Promise<void> {
   const repo = ProductsRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
@@ -45,7 +45,7 @@ async function applyApproved({
             ? snapshot.status
             : "active";
 
-        if (c?.env?.PRODUCTS_BUCKET) {
+        if (scope?.env?.PRODUCTS_BUCKET) {
           const updateInput: UpdateProductInput = {
             name: snapshot.name,
             isPurchased: !!snapshot.isPurchased,
@@ -68,7 +68,7 @@ async function applyApproved({
             updateInput,
             approverEmployeeNumber,
             now,
-            c.env.PRODUCTS_BUCKET,
+            scope.env.PRODUCTS_BUCKET,
           );
         } else {
           await repo.updateStatus(

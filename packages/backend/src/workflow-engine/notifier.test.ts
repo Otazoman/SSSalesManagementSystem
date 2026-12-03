@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { env, createExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/schema";
 import * as logSchema from "../db/audit-schema";
 import { sendWorkflowMail } from "./notifier";
+import { createTestRequestScope } from "../platform/http/request-scope.test-helper";
 
 /**
  * 追加要望C(承認通知のSlack/Mail重複送信バグ)の回帰テスト。
@@ -14,10 +15,6 @@ import { sendWorkflowMail } from "./notifier";
 const db = drizzle(env.DB, { schema });
 const logDb = drizzle(env.DB_LOG, { schema: logSchema });
 const now = new Date();
-
-function makeContext() {
-  return { env, executionCtx: createExecutionContext() } as unknown as import("hono").Context;
-}
 
 async function seedUser(opts: {
   id: string;
@@ -53,7 +50,7 @@ describe("追加要望C: sendWorkflowMail Slack/Mail重複送信バグ修正", (
     });
 
     await sendWorkflowMail({
-      c: makeContext(),
+      scope: createTestRequestScope(env),
       category: "workflow_request",
       documentId: "doc-1",
       to: "slack-user@example.com",
@@ -76,7 +73,7 @@ describe("追加要望C: sendWorkflowMail Slack/Mail重複送信バグ修正", (
     });
 
     await sendWorkflowMail({
-      c: makeContext(),
+      scope: createTestRequestScope(env),
       category: "workflow_request",
       documentId: "doc-2",
       to: "mail-user@example.com",
@@ -100,7 +97,7 @@ describe("追加要望C: sendWorkflowMail Slack/Mail重複送信バグ修正", (
     });
 
     await sendWorkflowMail({
-      c: makeContext(),
+      scope: createTestRequestScope(env),
       category: "workflow_request",
       documentId: "doc-3",
       to: "fallback-user@example.com",
@@ -129,7 +126,7 @@ describe("追加要望C: sendWorkflowMail Slack/Mail重複送信バグ修正", (
     });
 
     await sendWorkflowMail({
-      c: makeContext(),
+      scope: createTestRequestScope(env),
       category: "workflow_result",
       documentId: "doc-4",
       to: "slack2@example.com, mail2@example.com",

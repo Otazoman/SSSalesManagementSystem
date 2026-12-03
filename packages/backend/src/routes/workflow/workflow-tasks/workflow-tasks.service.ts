@@ -9,9 +9,11 @@ import type {
   FlowProgressStep,
   HistoryItem,
 } from "./workflow-tasks-shared";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import type { AppDb } from "../../../platform/db/create-db";
 
+// 承認・差戻し・取消・一括は RequestScope(リクエストの env・操作者など)を第1引数で受け取り、
+// 実処理の WorkflowTasksApprovalService / WorkflowTasksBulkService へコンストラクタで渡す。
 // #14-2⑥: 承認ワークフローの中核(元々1851行の単一ファイル)を、機能単位で4ファイルへ分割した
 // (workflow-tasks-queue/approval/bulk/history.service.ts)。このファイルはsales-order.service.ts
 // と同じ「薄いファサード」方針で残し、静的メソッドの名前・シグネチャ・戻り値は一切変更していない。
@@ -32,7 +34,7 @@ export class WorkflowTasksService {
   }
 
   static approveTask(
-    c: AppContext,
+    scope: RequestScope,
     db: AppDb,
     params: {
       logId: string;
@@ -41,11 +43,11 @@ export class WorkflowTasksService {
       comment?: string | null;
     },
   ) {
-    return WorkflowTasksApprovalService.approveTask(c, db, params);
+    return new WorkflowTasksApprovalService(scope).approveTask(db, params);
   }
 
   static remandTask(
-    c: AppContext,
+    scope: RequestScope,
     db: AppDb,
     params: {
       logId: string;
@@ -54,23 +56,23 @@ export class WorkflowTasksService {
       comment?: string | null;
     },
   ) {
-    return WorkflowTasksApprovalService.remandTask(c, db, params);
+    return new WorkflowTasksApprovalService(scope).remandTask(db, params);
   }
 
   static bulkApprove(
-    c: AppContext,
+    scope: RequestScope,
     db: AppDb,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
-    return WorkflowTasksBulkService.bulkApprove(c, db, params);
+    return new WorkflowTasksBulkService(scope).bulkApprove(db, params);
   }
 
   static bulkRemand(
-    c: AppContext,
+    scope: RequestScope,
     db: AppDb,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
-    return WorkflowTasksBulkService.bulkRemand(c, db, params);
+    return new WorkflowTasksBulkService(scope).bulkRemand(db, params);
   }
 
   static buildFlowProgress(
@@ -121,11 +123,11 @@ export class WorkflowTasksService {
   }
 
   static cancelTask(
-    c: AppContext,
+    scope: RequestScope,
     db: AppDb,
     params: { targetId: string; logId: string; userId: string },
   ) {
-    return WorkflowTasksApprovalService.cancelTask(c, db, params);
+    return new WorkflowTasksApprovalService(scope).cancelTask(db, params);
   }
 
   static resolveEditPath(

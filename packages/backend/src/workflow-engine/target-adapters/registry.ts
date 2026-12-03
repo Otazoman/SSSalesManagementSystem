@@ -14,7 +14,6 @@
  * 変更せず、新しいadapterファイルを追加してregistryに登録するだけで済む設計とする。
  */
 
-import type { Context } from "hono";
 import { partnersAdapter } from "./partners.adapter";
 import { quotesAdapter } from "./quotes.adapter";
 import { salesOrdersAdapter } from "./sales-orders.adapter";
@@ -48,6 +47,7 @@ import { itemStructuresAdapter } from "./item-structures.adapter";
 import { inventoryStockAdapter } from "./inventory-stock.adapter";
 import { inventoryAuditAdapter } from "./inventory-audit.adapter";
 import type { AppDb } from "../../platform/db/create-db";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 export interface ResolveAmountParams {
   db: AppDb;
@@ -67,8 +67,11 @@ export interface ApplyApprovedParams {
   };
   userId: string;
   now: Date;
-  /** R2等のbindingが必要なadapter(例: 見積のDELETE承認確定)向け。既存adapterは未使用で問題ない */
-  c?: Context;
+  /**
+   * R2等のbindingが必要なadapter(例: 見積のDELETE承認確定)・承認確定中の service 構築向けの、リクエストの値(env・操作者など)。
+   * 承認・差戻し・取下げの呼び出し元(WorkflowTasks*Service)が必ず渡す。無い場合(テストで直接呼ぶ等)は従来どおり c 無しと同じ動き
+   */
+  scope?: RequestScope;
   /**
    * applyRemandedの呼び出し元が「承認者による差戻し(REMAND)」「申請者による取り下げ(CANCEL)」の
    * どちらかを明示するための追加コンテキスト(workflow-tasks.service.tsのremandTask/cancelTaskが設定する)。

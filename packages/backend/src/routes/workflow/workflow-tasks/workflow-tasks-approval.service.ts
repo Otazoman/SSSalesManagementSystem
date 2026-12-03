@@ -3,7 +3,6 @@ import { sendWorkflowMail } from "../../../workflow-engine/notifier";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
 import { SCREEN_MASTER } from "../../../constants/screens";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import {
   WorkflowTasksRepository,
   type ApprovalFlowStep,
@@ -19,7 +18,7 @@ import {
 } from "./workflow-tasks-authorization";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々1851行あったworkflow-tasks.service.tsから、単一タスクの承認・差戻し・取消(取り下げ)・
@@ -31,8 +30,9 @@ const EDIT_PATH_SCREEN_ALIASES: Record<string, string> = {
 };
 
 export class WorkflowTasksApprovalService {
-  static async approveTask(
-    c: AppContext,
+  constructor(private readonly scope: RequestScope) {}
+
+  async approveTask(
     db: AppDb,
     params: {
       logId: string;
@@ -103,8 +103,8 @@ export class WorkflowTasksApprovalService {
 
     // KVからsite_urlを取得してベースURLを準備
     const systemConfig =
-      (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const rawBaseUrl = systemConfig.site_url || c.env.FRONTEND_BASE_URL || "";
+      (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const rawBaseUrl = systemConfig.site_url || this.scope.env.FRONTEND_BASE_URL || "";
     const baseUrl = rawBaseUrl.replace(/\/+$/, "");
 
     if (nextStep) {
@@ -153,7 +153,7 @@ export class WorkflowTasksApprovalService {
 
           afterCommit.push(() =>
             sendWorkflowMail({
-            c,
+            scope: this.scope,
             category: "workflow_request",
             documentId: requestId,
             to: nextEmails.join(", "),
@@ -177,9 +177,9 @@ export class WorkflowTasksApprovalService {
       if (approvalAdapter?.requiresImmediateWrites) {
         // 書き込みの結果を使うアダプター(在庫など)は、まとめられないため先に実行する。在庫不足などで失敗した場合は
         // 手番・申請も書き込まない(承認待ちのまま残り、差戻しなどで対応できる)。成功したら、下の commit で手番・申請を書き込む
-        await approvalAdapter.applyApproved({ db, reqParent, userId, now, c });
+        await approvalAdapter.applyApproved({ db, reqParent, userId, now, scope: this.scope });
       } else if (approvalAdapter) {
-        await approvalAdapter.applyApproved({ db: wdb, reqParent, userId, now, c });
+        await approvalAdapter.applyApproved({ db: wdb, reqParent, userId, now, scope: this.scope });
       }
 
       // 3. 申請者へ【承認完了】通知メール送信
@@ -204,7 +204,7 @@ export class WorkflowTasksApprovalService {
 
         afterCommit.push(() =>
           sendWorkflowMail({
-          c,
+            scope: this.scope,
           category: "workflow_result",
           documentId: requestId,
           to: applicantEmail,
@@ -219,15 +219,19 @@ export class WorkflowTasksApprovalService {
     await tx.commit();
     for (const send of afterCommit) await send();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "APPROVE_TASK", RESOURCE_KEY_TASKS, logId, oldSnapshot, {
+    this.scope.recordAudit(
+      "APPROVE_TASK",
+      RESOURCE_KEY_TASKS,
+      logId,
+      oldSnapshot,
+      {
         logId,
         requestId,
         approverId: userId,
         comment: comment || null,
         layer: oldSnapshot ? oldSnapshot.layer : null,
         isFinalApproval,
-      }),
+      },
     );
 
     // REQ-023: 次の段に回った時は、その段のロール名(ロールマスタの名称。無ければロール ID)を返し、メッセージでも知らせる
@@ -243,8 +247,7 @@ export class WorkflowTasksApprovalService {
     return { success: true, message: "承認処理が完了しました", nextStepRoleName: null };
   }
 
-  static async remandTask(
-    c: AppContext,
+  async remandTask(
     db: AppDb,
     params: {
       logId: string;
@@ -298,7 +301,7 @@ export class WorkflowTasksApprovalService {
           reqParent,
           userId,
           now,
-          c,
+          scope: this.scope,
           action: "REMAND",
         });
       } else if (remandAdapter?.applyRemanded) {
@@ -307,7 +310,7 @@ export class WorkflowTasksApprovalService {
           reqParent,
           userId,
           now,
-          c,
+          scope: this.scope,
           action: "REMAND",
         });
       }
@@ -319,9 +322,9 @@ export class WorkflowTasksApprovalService {
 
       if (applicantEmail) {
         const systemConfig =
-          (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+          (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
         const rawBaseUrl =
-          systemConfig.site_url || c.env.FRONTEND_BASE_URL || "";
+          systemConfig.site_url || this.scope.env.FRONTEND_BASE_URL || "";
         const baseUrl = rawBaseUrl.replace(/\/+$/, "");
 
         const historyLink = `${baseUrl}/workflow/histories`;
@@ -339,7 +342,7 @@ export class WorkflowTasksApprovalService {
 
         afterCommit.push(() =>
           sendWorkflowMail({
-          c,
+            scope: this.scope,
           category: "workflow_result",
           documentId: requestId,
           to: applicantEmail,
@@ -354,21 +357,24 @@ export class WorkflowTasksApprovalService {
     await tx.commit();
     for (const send of afterCommit) await send();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "REMAND_TASK", RESOURCE_KEY_TASKS, logId, oldSnapshot, {
+    this.scope.recordAudit(
+      "REMAND_TASK",
+      RESOURCE_KEY_TASKS,
+      logId,
+      oldSnapshot,
+      {
         logId,
         requestId,
         remandById: userId,
         comment: comment || "差戻し",
         layer: oldSnapshot ? oldSnapshot.layer : null,
-      }),
+      },
     );
 
     return { success: true, message: "申請元へ差戻しました" };
   }
 
-  static async cancelTask(
-    c: AppContext,
+  async cancelTask(
     db: AppDb,
     params: { targetId: string; logId: string; userId: string },
   ) {
@@ -431,7 +437,7 @@ export class WorkflowTasksApprovalService {
           reqParent: targetRequest,
           userId,
           now,
-          c,
+          scope: this.scope,
           action: "CANCEL",
         });
       } else if (cancelAdapter?.applyRemanded) {
@@ -440,7 +446,7 @@ export class WorkflowTasksApprovalService {
           reqParent: targetRequest,
           userId,
           now,
-          c,
+          scope: this.scope,
           action: "CANCEL",
         });
       }
@@ -449,21 +455,18 @@ export class WorkflowTasksApprovalService {
     await tx.commit();
     for (const send of afterCommit) await send();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-        c,
-        "CANCEL_TASK",
-        RESOURCE_KEY_HISTORIES,
-        logId,
-        oldSnapshot,
-        {
+    this.scope.recordAudit(
+      "CANCEL_TASK",
+      RESOURCE_KEY_HISTORIES,
+      logId,
+      oldSnapshot,
+      {
           logId,
           targetId,
           canceledById: userId,
           comment: "申請者による取下げ",
           layer: oldSnapshot ? oldSnapshot.layer : null,
         },
-      ),
     );
 
     return { success: true, message: "申請を取下げました" };

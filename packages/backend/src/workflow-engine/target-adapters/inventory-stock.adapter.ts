@@ -47,7 +47,6 @@ async function applyApproved({
   reqParent,
   userId,
   now,
-  c,
 }: ApplyApprovedParams): Promise<void> {
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
   const stocksService = StocksService.fromDb(db);
@@ -94,7 +93,7 @@ async function applyApproved({
       await receiptInstructionsRepo.recalculateFulfillment(receiptHeader.receiptInstructionId);
     }
     // REQ-005: 直送完了の入庫なら、対になる出庫(直送用の倉庫から得意先へ)も確定する
-    await confirmDirectShipmentOfReceipt(db, reqParent.targetId, approverEmployeeNumber, now, c as any);
+    await confirmDirectShipmentOfReceipt(db, reqParent.targetId, approverEmployeeNumber, now);
     // REQ-011(3): 一時保管から在庫へ移す入庫なら、台帳を「在庫へ移行済」にする
     await confirmMoveToStockOfReceipt(db, reqParent.targetId, approverEmployeeNumber, now);
     // REQ-006: 倉庫間移動の入庫なら、移動の入庫済み数・状態を計算し直す

@@ -7,6 +7,9 @@ import * as schema from "../../db/schema";
 import type { Env } from "../../types/env";
 import { salesOrdersAdapter } from "./sales-orders.adapter";
 import type { AppContext } from "../../platform/http/app-context";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
+import { createDb } from "../../platform/db/create-db";
 
 // BUG-048: 承認済みの受注の変更申請の承認時に、ヘッダー・明細・引当の記録・履歴を1回の batch で反映する
 const db = drizzle(env.DB, { schema });
@@ -117,7 +120,7 @@ const approve = () =>
       reqParent: { id: "REQ-1", targetId: "SO-1", targetType: "sales_orders", requestType: "UPDATE", applicantId: "user-001" },
       userId: "user-001",
       now,
-      c,
+      scope: createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
     }),
   );
 

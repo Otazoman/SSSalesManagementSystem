@@ -14,6 +14,9 @@ import { WorkflowTasksService } from "./workflow-tasks.service";
 import { WorkflowTasksRepository, createWorkflowTasksDb } from "./workflow-tasks.repository";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { getSession } from "../../../platform/auth/get-session";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeApiRoute,
@@ -22,7 +25,13 @@ import {
 } from "../../../platform/openapi/describe-route";
 import type { AppContext } from "../../../platform/http/app-context";
 
+import { workflowTaskApproveResponseSchema, workflowTaskBulkApproveResponseSchema, workflowTaskBulkRemandResponseSchema } from "shared/workflow/workflow-tasks";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 const workflowTasksRouter = new Hono<{ Bindings: Env }>();
+
+// 承認系(承認・差戻し・取下げ・一括)へ渡すリクエストの値。操作者はセッションの実ユーザーを優先する(従来の mail と同じ)
+const requestScopeOf = (c: AppContext) =>
+  createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
 
 // PERF-02: 申請履歴(GET /history)の1ページの上限(他の一覧 API の上限 500 より小さくする)
 const HISTORY_MAX_LIMIT = 50;
@@ -82,6 +91,7 @@ workflowTasksRouter.get(
 workflowTasksRouter.post(
   "/approve",
   describeMutationRoute({
+    successSchema: workflowTaskApproveResponseSchema,
     summary: "ワークフロータスク承認処理",
     tags: ["workflow-tasks"],
     json: ApproveRequestSchema,
@@ -100,7 +110,7 @@ workflowTasksRouter.post(
     if (!userId) return unauthorized(c);
 
     const db = createWorkflowTasksDb(c.env.DB);
-    const result = await WorkflowTasksService.approveTask(c, db, {
+    const result = await WorkflowTasksService.approveTask(requestScopeOf(c), db, {
       ...parseResult.output,
       userId,
     });
@@ -114,6 +124,7 @@ workflowTasksRouter.post(
 workflowTasksRouter.post(
   "/remand",
   describeMutationRoute({
+    successSchema: successMessageResponseSchema,
     summary: "ワークフロータスク差戻し処理",
     tags: ["workflow-tasks"],
     json: RemandRequestSchema,
@@ -132,7 +143,7 @@ workflowTasksRouter.post(
     if (!userId) return unauthorized(c);
 
     const db = createWorkflowTasksDb(c.env.DB);
-    const result = await WorkflowTasksService.remandTask(c, db, {
+    const result = await WorkflowTasksService.remandTask(requestScopeOf(c), db, {
       ...parseResult.output,
       userId,
     });
@@ -211,6 +222,7 @@ workflowTasksRouter.get(
 workflowTasksRouter.post(
   "/bulk-approve",
   describeMutationRoute({
+    successSchema: workflowTaskBulkApproveResponseSchema,
     summary: "ワークフロータスク一括承認処理",
     tags: ["workflow-tasks"],
     json: BulkApproveRequestSchema,
@@ -231,7 +243,7 @@ workflowTasksRouter.post(
 
     const db = createWorkflowTasksDb(c.env.DB);
     // 第1引数に c を渡すように修正
-    const result = await WorkflowTasksService.bulkApprove(c, db, {
+    const result = await WorkflowTasksService.bulkApprove(requestScopeOf(c), db, {
       ...parseResult.output,
       userId,
     });
@@ -245,6 +257,7 @@ workflowTasksRouter.post(
 workflowTasksRouter.post(
   "/bulk-remand",
   describeMutationRoute({
+    successSchema: workflowTaskBulkRemandResponseSchema,
     summary: "ワークフロータスク一括差戻し処理",
     tags: ["workflow-tasks"],
     json: BulkRemandRequestSchema,
@@ -264,7 +277,7 @@ workflowTasksRouter.post(
     if (!userId) return unauthorized(c);
 
     const db = createWorkflowTasksDb(c.env.DB);
-    const result = await WorkflowTasksService.bulkRemand(c, db, {
+    const result = await WorkflowTasksService.bulkRemand(requestScopeOf(c), db, {
       ...parseResult.output,
       userId,
     });
@@ -341,6 +354,7 @@ workflowTasksRouter.get(
 workflowTasksRouter.post(
   "/cancel",
   describeMutationRoute({
+    successSchema: successMessageResponseSchema,
     summary: "申請の取下げ(クローズ)処理",
     tags: ["workflow-tasks"],
     json: CancelRequestSchema,
@@ -359,7 +373,7 @@ workflowTasksRouter.post(
     if (!userId) return unauthorized(c);
 
     const db = createWorkflowTasksDb(c.env.DB);
-    const result = await WorkflowTasksService.cancelTask(c, db, {
+    const result = await WorkflowTasksService.cancelTask(requestScopeOf(c), db, {
       ...parseResult.output,
       userId,
     });

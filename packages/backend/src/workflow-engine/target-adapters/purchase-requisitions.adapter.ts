@@ -23,7 +23,6 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
-import { createRequestScope } from "../../platform/http/request-scope";
 
 interface PurchaseRequisitionUpdateSnapshot {
   header?: Record<string, any>;
@@ -56,20 +55,20 @@ async function applyApproved({
   reqParent,
   userId,
   now,
-  c,
+  scope,
 }: ApplyApprovedParams): Promise<void> {
   const repo = PurchaseRequisitionRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
 
   if (reqParent.requestType === "DELETE") {
-    if (!c) {
+    if (!scope) {
       console.error(
-        "購買申請の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません",
+        "購買申請の削除承認確定にはRequestScope(R2バインディング)が必要ですが渡されていません",
       );
       return;
     }
-    const repo = new PurchaseRequisitionRepository(c.env.DB);
-    const service = new PurchaseRequisitionService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
+    const repo = new PurchaseRequisitionRepository(scope.env.DB);
+    const service = new PurchaseRequisitionService(repo, scope);
     await service.performRequisitionDeletion(reqParent.targetId);
     return;
   }
@@ -111,10 +110,10 @@ async function applyApproved({
   }
   const header = snapshot.header || {};
 
-  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。Context が無い場合は申請時の値
-  const totals = c
+  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。RequestScope が無い場合は申請時の値
+  const totals = scope
     ? await recalculateDocumentTotals(
-        c.env.COMPANY_SETTINGS,
+        scope.env.COMPANY_SETTINGS,
         { items: (snapshot.items as any[] | undefined)?.map((i) => ({ ...i, unitPrice: i.estimatedUnitPrice })), totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )

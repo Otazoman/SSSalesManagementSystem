@@ -2,14 +2,13 @@ import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { sendWorkflowMail } from "../../../workflow-engine/notifier";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import {
   WorkflowTasksRepository,
   type ApprovalFlowStep,
 } from "./workflow-tasks.repository";
 import { RESOURCE_KEY_TASKS, resolveTargetAmountForFlow } from "./workflow-tasks-shared";
 import { assertCanDecideTask } from "./workflow-tasks-authorization";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々1851行あったworkflow-tasks.service.tsから、一括承認・一括差戻し(bulkApprove/
@@ -17,8 +16,9 @@ import type { AppDb } from "../../../platform/db/create-db";
 // 薄いファサードとして残す(sales-order.service.tsと同じ方針)。
 
 export class WorkflowTasksBulkService {
-  static async bulkApprove(
-    c: AppContext, // ★ 第1引数に c を追加
+  constructor(private readonly scope: RequestScope) {}
+
+  async bulkApprove(
     db: AppDb,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
@@ -33,8 +33,8 @@ export class WorkflowTasksBulkService {
 
     // ★ KVよりsite_urlを取得してベースURLを準備
     const systemConfig =
-      (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const rawBaseUrl = systemConfig.site_url || c.env.FRONTEND_BASE_URL || "";
+      (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const rawBaseUrl = systemConfig.site_url || this.scope.env.FRONTEND_BASE_URL || "";
     const baseUrl = rawBaseUrl.replace(/\/+$/, "");
 
     for (const logId of logIds) {
@@ -144,7 +144,7 @@ export class WorkflowTasksBulkService {
                     `----------------------------------------\n`;
 
                   await sendWorkflowMail({
-                    c,
+                    scope: this.scope,
                     category: "workflow_request",
                     documentId: reqParent.id,
                     to: nextEmails.join(", "),
@@ -170,7 +170,7 @@ export class WorkflowTasksBulkService {
                   reqParent,
                   userId,
                   now,
-                  c,
+                  scope: this.scope,
                 });
               }
 
@@ -195,7 +195,7 @@ export class WorkflowTasksBulkService {
                   `----------------------------------------\n`;
 
                 await sendWorkflowMail({
-                  c,
+                  scope: this.scope,
                   category: "workflow_result",
                   documentId: reqParent.id,
                   to: applicantEmail,
@@ -208,23 +208,14 @@ export class WorkflowTasksBulkService {
           }
         }
 
-        c.executionCtx.waitUntil(
-          logAuditEvent(
-            c,
-            "APPROVE_TASK",
-            RESOURCE_KEY_TASKS,
-            logId,
-            oldSnapshot,
-            {
+        this.scope.recordAudit("APPROVE_TASK", RESOURCE_KEY_TASKS, logId, oldSnapshot, {
               logId,
               requestId: reqParent?.id ?? null,
               approverId: userId,
               comment: finalComment,
               layer: oldSnapshot.layer,
               bulk: true,
-            },
-          ),
-        );
+            });
 
         results.successCount++;
         if (movedToRoleId) {
@@ -257,8 +248,7 @@ export class WorkflowTasksBulkService {
     };
   }
 
-  static async bulkRemand(
-    c: AppContext, // ★ 第1引数に c を追加
+  async bulkRemand(
     db: AppDb,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
@@ -271,8 +261,8 @@ export class WorkflowTasksBulkService {
 
     // ★ KVよりsite_urlを取得してベースURLを準備
     const systemConfig =
-      (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const rawBaseUrl = systemConfig.site_url || c.env.FRONTEND_BASE_URL || "";
+      (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const rawBaseUrl = systemConfig.site_url || this.scope.env.FRONTEND_BASE_URL || "";
     const baseUrl = rawBaseUrl.replace(/\/+$/, "");
 
     for (const logId of logIds) {
@@ -322,7 +312,7 @@ export class WorkflowTasksBulkService {
               reqParent,
               userId,
               now,
-              c,
+              scope: this.scope,
               action: "REMAND",
             });
           }
@@ -348,7 +338,7 @@ export class WorkflowTasksBulkService {
               `----------------------------------------\n`;
 
             await sendWorkflowMail({
-              c,
+              scope: this.scope,
               category: "workflow_result",
               documentId: reqParent.id,
               to: applicantEmail,
@@ -359,23 +349,14 @@ export class WorkflowTasksBulkService {
           }
         }
 
-        c.executionCtx.waitUntil(
-          logAuditEvent(
-            c,
-            "REMAND_TASK",
-            RESOURCE_KEY_TASKS,
-            logId,
-            oldSnapshot,
-            {
+        this.scope.recordAudit("REMAND_TASK", RESOURCE_KEY_TASKS, logId, oldSnapshot, {
               logId,
               requestId: reqParent?.id ?? null,
               remandById: userId,
               comment: finalComment,
               layer: oldSnapshot.layer,
               bulk: true,
-            },
-          ),
-        );
+            });
 
         results.successCount++;
       } catch {

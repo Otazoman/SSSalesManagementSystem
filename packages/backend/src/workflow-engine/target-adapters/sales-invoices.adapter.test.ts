@@ -7,6 +7,9 @@ import * as schema from "../../db/schema";
 import type { Env } from "../../types/env";
 import { salesInvoicesAdapter } from "./sales-invoices.adapter";
 import type { AppContext } from "../../platform/http/app-context";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
+import { createDb } from "../../platform/db/create-db";
 
 /**
  * REGISTER/UPDATE/DELETEの各分岐を、engine/workflow-tasks.serviceの汎用配線を経由せず
@@ -118,7 +121,7 @@ describe("salesInvoicesAdapter.applyApproved: REGISTER", () => {
         },
         userId: "user-001",
         now,
-        c,
+        scope: createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
       }),
     );
 
@@ -143,7 +146,7 @@ describe("salesInvoicesAdapter.applyApproved: DELETE", () => {
         },
         userId: "user-001",
         now,
-        c,
+        scope: createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
       }),
     );
 
@@ -219,7 +222,7 @@ describe("salesInvoicesAdapter.applyApproved: UPDATE", () => {
         },
         userId: "user-001",
         now,
-        c,
+        scope: createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
       }),
     );
 

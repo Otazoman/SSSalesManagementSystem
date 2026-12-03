@@ -4,11 +4,12 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { WorkflowEngine } from "./engine";
+import { createTestRequestScope } from "../platform/http/request-scope.test-helper";
 
 // BUG-044: 申請の開始は、書き込みを1回の batch で行う。承認フローが見つからない場合は何も書き込まない
 const db = drizzle(env.DB, { schema });
 const past = new Date("2026-09-01T00:00:00Z");
-const c = { env } as any;
+const scope = createTestRequestScope(env);
 
 async function requestsOf(targetId: string) {
   return db
@@ -43,7 +44,7 @@ describe("WorkflowEngine.startWorkflow", () => {
     const result = await WorkflowEngine.startWorkflow(
       db,
       { targetType: "sales_quotes", targetId: "Q-1", applicantId: "user-001", requestType: "UPDATE", amount: 1000 },
-      c,
+      scope,
     );
 
     expect(result.success).toBe(false);
@@ -78,7 +79,7 @@ describe("WorkflowEngine.startWorkflow", () => {
         amount: 1000,
         contextData: { generalMemo: "{}" },
       },
-      c,
+      scope,
     );
 
     expect(result.success).toBe(true);

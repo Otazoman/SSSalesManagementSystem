@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { getSession } from "../../../platform/auth/get-session";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import type { AppDb } from "../../../platform/db/create-db";
 
 export type PartnerRecord = typeof schema.partners.$inferSelect;
@@ -12,10 +11,10 @@ export class ApprovalRepository {
    * 署名付きセッションcookie、または users テーブルの先頭ユーザーを取得
    */
   static async getAuthenticatedOperatorId(
-    c: AppContext,
+    scope: RequestScope,
     db: AppDb,
   ): Promise<string> {
-    const session = await getSession(c as any);
+    const session = await scope.session();
     if (session?.userId) {
       return session.userId;
     }

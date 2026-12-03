@@ -19,6 +19,9 @@ import { WorkflowTasksApprovalService } from "./workflow-tasks-approval.service"
 import { sendWorkflowMail } from "../../../workflow-engine/notifier";
 import { WorkflowTasksRepository } from "./workflow-tasks.repository";
 import type { AppDb } from "../../../platform/db/create-db";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const mockedSendWorkflowMail = vi.mocked(sendWorkflowMail);
 
@@ -37,19 +40,19 @@ function buildTestApp() {
 
   app.post("/cancel", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksApprovalService.cancelTask(c, db, body);
+    const result = await new WorkflowTasksApprovalService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).cancelTask(db, body);
     return c.json(result);
   });
 
   app.post("/approve", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksApprovalService.approveTask(c, db, body);
+    const result = await new WorkflowTasksApprovalService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).approveTask(db, body);
     return c.json(result);
   });
 
   app.post("/remand", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksApprovalService.remandTask(c, db, body);
+    const result = await new WorkflowTasksApprovalService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).remandTask(db, body);
     return c.json(result);
   });
 

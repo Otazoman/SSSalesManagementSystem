@@ -8,6 +8,9 @@ import { createDb } from "../../../platform/db/create-db";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
 import { approvalRequestScreenPermission } from "./approval-permission";
 
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 const approvalsRouter = new Hono<{ Bindings: Env }>();
 
 /**
@@ -16,6 +19,7 @@ const approvalsRouter = new Hono<{ Bindings: Env }>();
 approvalsRouter.post(
   "/request-update",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "承認申請(UPDATE/DELETE等)の一括受付",
     tags: ["approvals"],
     json: ApprovalRequestSchema,
@@ -36,12 +40,8 @@ approvalsRouter.post(
       return respondValidationError(c, parseResult.issues);
     }
 
-    const db = createDb(c.env.DB);
-    const result = await ApprovalService.handleRequestUpdate(
-      c,
-      db,
-      parseResult.output,
-    );
+    const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+    const result = await ApprovalService.handleRequestUpdate(scope, parseResult.output);
 
     return c.json(result.data, result.status);
   } catch (err) {

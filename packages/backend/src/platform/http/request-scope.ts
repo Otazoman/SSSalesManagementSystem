@@ -3,6 +3,8 @@ import { writeAuditLogs } from "../audit/audit-logger";
 import type { AppContext } from "./app-context";
 import type { Env } from "../../types/env";
 import { createDb, type AppDb } from "../db/create-db";
+import { getSession } from "../auth/get-session";
+import type { SessionPayload } from "../auth/session-token";
 
 /** writeAuditLogs と同じ、1件分の監査ログの内容 */
 export type AuditLogEntry = {
@@ -27,6 +29,22 @@ export interface RequestScope {
   operatorId(): Promise<string>;
   /** リクエストの multipart/form-data(CSV 取込)。呼ばれた時に初めて読む */
   readFormData(): Promise<FormData>;
+  /**
+   * セッション(getSession(c)の結果)。呼ばれた時に初めて読み、同じリクエストの中では同じ結果を返す。
+   * 検証の中身・cookie の読み方は getSession と同じ(ここでは再実装しない)
+   */
+  session(): Promise<SessionPayload | null>;
+  /** リクエストの URL(c.req.url)。例: 帳票の download URL の基点を作る時に使う */
+  readonly requestUrl: string;
+  /** リクエストのヘッダー(c.req.header(name))。名前の大小は c.req.header と同じ扱い */
+  requestHeader(name: string): string | undefined;
+  /**
+   * 実行環境(c.executionCtx)があるか。テストでルーターを直接呼んだ時など、無い時は false。
+   * 無い時に waitUntil を呼んだ場合の挙動は、今までの c.executionCtx と同じ(例外)
+   */
+  readonly hasExecutionContext: boolean;
+  /** 応答の後も完了を待つ処理を登録する(c.executionCtx.waitUntil と同じ。実行環境が無ければ例外) */
+  waitUntil(promise: Promise<unknown>): void;
   /** 監査ログをレスポンスの後に書き込む(c.executionCtx.waitUntil に登録する)。監査ログの内容は logAuditEvent と同じ */
   recordAudit(
     action: string,
@@ -58,11 +76,32 @@ export function createRequestScope(
   c: AppContext,
   resolveOperatorId: () => Promise<string>,
 ): RequestScope {
+  let pendingSession: Promise<SessionPayload | null> | undefined;
   return {
     env: c.env,
     db: createDb(c.env.DB),
     operatorId: resolveOperatorId,
     readFormData: () => c.req.formData(),
+    session() {
+      // getSession(c) は1回だけ呼ぶ(結果は同じリクエスト内で使い回す)
+      pendingSession ??= getSession(c);
+      return pendingSession;
+    },
+    get requestUrl() {
+      return c.req.url;
+    },
+    requestHeader: (name) => c.req.header(name),
+    get hasExecutionContext() {
+      try {
+        void c.executionCtx;
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    waitUntil(promise) {
+      c.executionCtx.waitUntil(promise);
+    },
     recordAudit(action, tableName, recordId, oldValues, newValues) {
       // 評価の順序は今までの `c.executionCtx.waitUntil(logAuditEvent(...))` と同じ(executionCtx が無い時は logAuditEvent を呼ばない)
       c.executionCtx.waitUntil(

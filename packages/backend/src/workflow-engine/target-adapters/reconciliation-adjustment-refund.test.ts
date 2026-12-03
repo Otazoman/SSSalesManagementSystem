@@ -16,6 +16,9 @@ import { WorkflowTasksService } from "../../routes/workflow/workflow-tasks/workf
 import { listUnpostedJournalSources } from "../../platform/journal/journal-sources";
 import { grantScreenPermissionsToRole, BUSINESS_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
 import { respondError } from "../../platform/http/error-handler";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
+import { createDb } from "../../platform/db/create-db";
 
 // REQ-030 手順4a: 入金消込の差額(不足を理由つきで消込に含める)・得意先への返金(単体入金・合計がマイナスの請求)。
 // ヘルパーは cash-receipt-temporary-journal.test.ts と同じ形(複製)
@@ -50,8 +53,8 @@ function workflowApp() {
   const app = new Hono<{ Bindings: Env }>();
   // 本番の承認の API(routes/workflow/workflow-tasks)と同じく、業務のエラーは 400 などで返す
   app.onError((err, c) => respondError(c, err));
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
-  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   return app;
 }
 

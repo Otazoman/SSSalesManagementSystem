@@ -7,7 +7,6 @@
  */
 import { QuoteRepository } from "../../routes/sales/quotes/quote.repository";
 import { QuoteService } from "../../routes/sales/quotes/quote.service";
-import { createRequestScope } from "../../platform/http/request-scope";
 import { QuoteItemInput } from "../../routes/sales/quotes/quote-item-mapper";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
 import { NotFoundError } from "../../platform/http/http-error";
@@ -53,7 +52,7 @@ async function applyApproved({
   reqParent,
   userId,
   now,
-  c,
+  scope,
 }: ApplyApprovedParams): Promise<void> {
   const repo = QuoteRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(
@@ -62,14 +61,14 @@ async function applyApproved({
   );
 
   if (reqParent.requestType === "DELETE") {
-    if (!c) {
+    if (!scope) {
       console.error(
-        "見積の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません",
+        "見積の削除承認確定にはRequestScope(R2バインディング)が必要ですが渡されていません",
       );
       return;
     }
-    const repo = new QuoteRepository(c.env.DB);
-    const service = new QuoteService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
+    const repo = new QuoteRepository(scope.env.DB);
+    const service = new QuoteService(repo, scope);
     await service.performQuoteDeletion(reqParent.targetId);
     return;
   }
@@ -117,10 +116,10 @@ async function applyApproved({
   }
   const header = snapshot.header || {};
 
-  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。Context が無い場合は申請時の値
-  const totals = c
+  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。RequestScope が無い場合は申請時の値
+  const totals = scope
     ? await recalculateDocumentTotals(
-        c.env.COMPANY_SETTINGS,
+        scope.env.COMPANY_SETTINGS,
         { items: snapshot.items as any[] | undefined, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )

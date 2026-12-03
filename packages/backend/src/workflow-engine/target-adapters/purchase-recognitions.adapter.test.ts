@@ -7,6 +7,9 @@ import * as schema from "../../db/schema";
 import type { Env } from "../../types/env";
 import { purchaseRecognitionsAdapter } from "./purchase-recognitions.adapter";
 import type { AppContext } from "../../platform/http/app-context";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
+import { createDb } from "../../platform/db/create-db";
 
 /**
  * sales-invoices.adapter.test.tsと同じ方針。REGISTER/UPDATE/DELETEの各分岐を、
@@ -118,7 +121,7 @@ describe("purchaseRecognitionsAdapter.applyApproved: REGISTER", () => {
         },
         userId: "user-001",
         now,
-        c,
+        scope: createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
       }),
     );
 
@@ -146,7 +149,7 @@ describe("purchaseRecognitionsAdapter.applyApproved: DELETE", () => {
         },
         userId: "user-001",
         now,
-        c,
+        scope: createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
       }),
     );
 
@@ -228,7 +231,7 @@ describe("purchaseRecognitionsAdapter.applyApproved: UPDATE", () => {
         },
         userId: "user-001",
         now,
-        c,
+        scope: createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
       }),
     );
 
