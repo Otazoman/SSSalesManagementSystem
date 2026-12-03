@@ -1,5 +1,5 @@
 // hooks/use-auth-and-menu.ts
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { UserState, MenuItem, MenuSection } from "../../types";
 import { apiFetchShared, ApiFetchError } from "../hooks/use-api-fetch";
@@ -23,12 +23,26 @@ export function useAuthAndMenu(isAuthPage: boolean) {
   const [loading, setLoading] = useState(true);
   const [menuSections, setMenuSections] = useState<MenuSection[]>([]);
   const [flatScreens, setFlatScreens] = useState<MenuItem[]>([]);
+  // 直前の画面が認証画面(ログイン等)だったかどうか。layout は画面を移っても作り直されないため、
+  // ログアウト→ログイン後に前の人のユーザー・メニューが残ったまま表示されるのを防ぐ判定に使う
+  const wasAuthPageRef = useRef(false);
 
   useEffect(() => {
     async function fetchUserProfileAndMenus() {
       if (isAuthPage) {
+        // 認証画面では前の人のユーザー・メニューを捨てる(次に非認証画面を開くまで残さない)
+        wasAuthPageRef.current = true;
+        setUser(null);
+        setMenuSections([]);
+        setFlatScreens([]);
         setLoading(false);
         return;
+      }
+      // 認証画面から来た直後は、新しいユーザーの取得が終わるまで「確認中」に戻す
+      // (画面を移るだけの通常の遷移では loading を変えない)
+      if (wasAuthPageRef.current) {
+        wasAuthPageRef.current = false;
+        setLoading(true);
       }
       try {
         // PERF-06: 画面を移るたびに呼ばれるため、30秒間は同じ結果を使い回す(apiFetchShared)。
