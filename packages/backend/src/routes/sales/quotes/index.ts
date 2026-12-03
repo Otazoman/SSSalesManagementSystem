@@ -6,7 +6,6 @@ import { QuoteService } from "./quote.service";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
-import { markQuoteLost, cancelQuoteLost } from "./quote-lost.service";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -17,6 +16,8 @@ import {
 import {
   SearchQuotesQuerySchema,
   QuotePayloadSchema,
+  quoteListResponseSchema,
+  quoteDetailResponseSchema,
   BulkSendEmailSchema,
   SingleSendEmailSchema,
   RequestDownloadOtpSchema,
@@ -56,6 +57,7 @@ quotesRouter.get(
     tags: ["quotes"],
     query: SearchQuotesQuerySchema,
     itemDescription: "見積(添付ファイル込み)",
+    responseSchema: quoteListResponseSchema,
   }),
   async (c) => {
   const queryParams = c.req.query();
@@ -67,12 +69,11 @@ quotesRouter.get(
   const rawQuery = c.req.query();
   const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
   if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-    const result = await getService(c).searchQuotes(c, parsed.output, sort);
+    const result = await getService(c).searchQuotes(parsed.output, sort);
     return c.json(result);
   }
   const paginationParams = parsePaginationParams(rawQuery);
   const result = await getService(c).searchQuotesPage(
-    c,
     parsed.output,
     paginationParams,
     sort,
@@ -87,7 +88,7 @@ quotesRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "見積CSVダウンロード", tags: ["quotes"] }),
   async (c) => {
-  const csvContent = await getService(c).exportCsv(c);
+  const csvContent = await getService(c).exportCsv();
   return c.body(csvContent, 200, {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="quotes_export_${todayJst()}.csv"`,
@@ -118,7 +119,7 @@ quotesRouter.post(
     );
   }
 
-  const result = await getService(c).bulkImportCsv(c, file);
+  const result = await getService(c).bulkImportCsv(file);
   return c.json(result);
 });
 
@@ -131,7 +132,7 @@ quotesRouter.get(
     summary: "見積個別詳細取得",
     tags: ["quotes"],
     responses: {
-      200: { description: "見積詳細" },
+      200: { description: "見積詳細", schema: quoteDetailResponseSchema },
       404: { description: "対象の見積が見つからない" },
     },
   }),
@@ -238,7 +239,6 @@ quotesRouter.put(
   }
 
   const result = await getService(c).updateQuote(
-    c,
     id,
     formData,
     parsed.output,
@@ -259,7 +259,7 @@ quotesRouter.delete(
   }),
   async (c) => {
   const id = c.req.param("id");
-  const result = await getService(c).deleteQuote(c, id);
+  const result = await getService(c).deleteQuote(id);
   return c.json(result);
 });
 
@@ -320,11 +320,11 @@ registerBrowserPdfRoutes(quotesRouter, {
   label: "見積書",
   resource: "sales_quotes",
   build: (c, id, withLayout) =>
-    getService(c).buildPdfSource(c, id, {
+    getService(c).buildPdfSource(id, {
       includeOrderForm: c.req.query("includeOrderForm") === "true",
       withLayout,
     }),
-  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(c, id, pdf, built, uploadedBy),
+  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
@@ -480,7 +480,7 @@ quotesRouter.post(
   }
 
   try {
-    const result = await getService(c).bulkSendEmail(c, parsed.output);
+    const result = await getService(c).bulkSendEmail(parsed.output);
     return c.json(result);
   } catch (err) {
     return respondError(c, err);
@@ -513,7 +513,7 @@ quotesRouter.post(
   }
 
   try {
-    const result = await getService(c).singleSendEmail(c, id, parsed.output);
+    const result = await getService(c).singleSendEmail(id, parsed.output);
     return c.json(result);
   } catch (err) {
     return respondError(c, err);
@@ -548,7 +548,7 @@ quotesRouter.post(
     try {
       const parsed = v.safeParse(MarkQuoteLostSchema, await c.req.json());
       if (!parsed.success) return respondValidationError(c, parsed.issues);
-      return c.json(await markQuoteLost(c as never, c.req.param("id"), parsed.output));
+      return c.json(await getService(c).markQuoteLost(c.req.param("id"), parsed.output));
     } catch (err) {
       return respondError(c, err);
     }
@@ -569,7 +569,7 @@ quotesRouter.post(
   }),
   async (c) => {
     try {
-      return c.json(await cancelQuoteLost(c as never, c.req.param("id")));
+      return c.json(await getService(c).cancelQuoteLost(c.req.param("id")));
     } catch (err) {
       return respondError(c, err);
     }

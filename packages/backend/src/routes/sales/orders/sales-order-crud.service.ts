@@ -8,7 +8,6 @@ import {
   buildSalesOrderItemInsertRow,
   buildSalesOrderItemsFromQuote,
 } from "./sales-order-item-mapper";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { syncAttachments } from "../../../platform/r2/sync-attachments";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
@@ -23,8 +22,8 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { SalesOrderWarningService } from "./sales-order-warning.service";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item7: quote-crud.service.tsと同じ分割方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // 受注固有の差分は「見積からの明細組み立て」(createOrder)と「与信確認」(下書き保存・確定の両方)の2点
@@ -38,7 +37,7 @@ export class SalesOrderCrudService {
   constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
     this.scope = scope;
-    this.warning = new SalesOrderWarningService(repo);
+    this.warning = new SalesOrderWarningService(repo, scope);
   }
 
   // Item7: 見積から作成する場合、body.itemsが未指定ならbody.sourceQuoteIdの見積明細から
@@ -55,15 +54,16 @@ export class SalesOrderCrudService {
     return buildSalesOrderItemsFromQuote(quoteItems, selections ?? null);
   }
 
+  // c: 受注番号の書式の解決(resolveConfiguredDocumentId が AppContext を要求する)
   async createOrder(c: AppContext, formData: FormData, body: SalesOrderPayload) {
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     // REQ-015: 失注の見積からは受注を作れない
     if (body.sourceQuoteId) {
       assertQuoteNotLost(await this.repo.findQuoteForOrderCreation(body.sourceQuoteId), "受注にすることは");
     }
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
-    body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
-    const opId = await this.repo.getFallbackOperatorId(c);
+    body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
+    const opId = await this.scope.operatorId();
     let orderId = body.id;
 
     if (orderId) {
@@ -99,7 +99,7 @@ export class SalesOrderCrudService {
       );
     }
 
-    const fallbackId = await this.repo.getFallbackOperatorId(c);
+    const fallbackId = await this.scope.operatorId();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
@@ -153,7 +153,7 @@ export class SalesOrderCrudService {
           const fileObj = formData.get(`files[${att.fileName}]`) as File;
           if (fileObj) {
             r2Path = generateAttachmentKey(`orders/${orderId}`, fileObj.name);
-            await c.env.SALES_ORDERS_BUCKET.put(r2Path, fileObj.stream(), {
+            await this.scope.env.SALES_ORDERS_BUCKET.put(r2Path, fileObj.stream(), {
               httpMetadata: { contentType: fileObj.type },
             });
           }
@@ -176,17 +176,15 @@ export class SalesOrderCrudService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_SALES_ORDER", RESOURCE_KEY, orderId, null, {
+    this.scope.recordAudit("CREATE_SALES_ORDER", RESOURCE_KEY, orderId, null, {
         id: orderId,
         partnerId: body.partnerId,
         sourceQuoteId: body.sourceQuoteId,
         totalAmount: body.totalAmount,
-      }),
-    );
+      });
 
     const creditWarning = await this.warning.buildCreditWarning(body.partnerId, body.totalAmount || 0);
-    const stockWarning = await this.warning.buildStockPreviewWarning(c, items);
+    const stockWarning = await this.warning.buildStockPreviewWarning(items);
 
     return {
       success: true,
@@ -197,18 +195,17 @@ export class SalesOrderCrudService {
   }
 
   async updateOrder(
-    c: AppContext,
     id: string,
     formData: FormData,
     body: SalesOrderPayload,
   ) {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
-    body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
-    const opId = await this.repo.getFallbackOperatorId(c);
+    body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
+    const opId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findOrderById(id);
 
     if (oldSnapshot) {
-      const wfEnabled = await isSalesOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+      const wfEnabled = await isSalesOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
       if (wfEnabled) {
         if (
           oldSnapshot.status === "PENDING_APPROVAL" ||
@@ -224,7 +221,7 @@ export class SalesOrderCrudService {
       }
     }
 
-    const fallbackId = await this.repo.getFallbackOperatorId(c);
+    const fallbackId = await this.scope.operatorId();
     // Item7残課題2-5フォローアップ2: 承認機能OFF時はAPPROVED済み受注もこのメソッドで直接編集できてしまう
     // (上のガードはwfEnabled時のみ)。その場合、明細を差し替えても在庫引当が再計算されないまま
     // 放置される不整合があったため、更新後の状態がAPPROVEDになる場合は引当を再実行する
@@ -232,7 +229,7 @@ export class SalesOrderCrudService {
     // REQ-030 手順6: 前受請求を作った後は、金額・明細・取引区分を変えられない
     if (oldSnapshot) {
       assertAdvanceDocumentUnchanged({
-        documentId: (await findAdvanceBillingOfOrder(c.env.DB, id))?.id ?? null,
+        documentId: (await findAdvanceBillingOfOrder(this.scope.env.DB, id))?.id ?? null,
         label: "前受請求",
         old: oldSnapshot,
         next: {
@@ -297,7 +294,7 @@ export class SalesOrderCrudService {
         existing: existingAttachments,
         incoming: body.attachments,
         formData,
-        bucket: c.env.SALES_ORDERS_BUCKET,
+        bucket: this.scope.env.SALES_ORDERS_BUCKET,
         keyPrefix: `orders/${id}`,
         operatorId: opId,
         hasFileType: true,
@@ -328,20 +325,18 @@ export class SalesOrderCrudService {
 
     if (body.attachments && Array.isArray(body.attachments)) {
       await deleteOrphanedR2Attachments(
-        c.env.SALES_ORDERS_BUCKET,
+        this.scope.env.SALES_ORDERS_BUCKET,
         existingAttachments,
         keptR2Paths,
-        c.env.QUATES_BUCKET,
+        this.scope.env.QUATES_BUCKET,
       );
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_SALES_ORDER", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_SALES_ORDER", RESOURCE_KEY, id, oldSnapshot, {
         id,
         partnerId: body.partnerId,
         totalAmount: body.totalAmount,
-      }),
-    );
+      });
 
     const creditWarning = await this.warning.buildCreditWarning(body.partnerId, body.totalAmount || 0, id);
 
@@ -351,7 +346,7 @@ export class SalesOrderCrudService {
     let stockWarning: string | undefined;
     if (resolvedStatus === "APPROVED") {
       const orderItems = await this.repo.findOrderItems(id);
-      const warehouseReservationRepo = new WarehouseStockReservationRepository(c.env.DB);
+      const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
       const reservationResults = await reserveOrderItemsWarehouseAware(
         warehouseReservationRepo,
         orderItems,
@@ -362,7 +357,7 @@ export class SalesOrderCrudService {
       }
       stockWarning = this.warning.buildBackorderWarning(reservationResults);
     } else {
-      stockWarning = await this.warning.buildStockPreviewWarning(c, (body.items as any[]) || []);
+      stockWarning = await this.warning.buildStockPreviewWarning((body.items as any[]) || []);
     }
 
     return {

@@ -6,12 +6,10 @@ import { buildSalesOrderItemInsertRow } from "./sales-order-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity, roundQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote-csv.service.tsと同じ方針。sourceQuoteId/sourceQuoteItemId列を追加した以外は同型
@@ -24,14 +22,12 @@ export class SalesOrderCsvService {
     this.scope = scope;
   }
 
-  async exportCsv(c: AppContext) {
+  async exportCsv() {
     const rawData = await this.repo.findExportOrdersWithDetails();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
         recordCount: rawData.length,
-      }),
-    );
+      });
 
     const headers = [
       "id",
@@ -106,13 +102,13 @@ export class SalesOrderCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: AppContext, file: File) {
+  async bulkImportCsv(file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isSalesOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isSalesOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("受注の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
     const allLines = parseCsvImportLines(text);
@@ -299,11 +295,9 @@ export class SalesOrderCsvService {
     await tx.commit();
 
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
         processedCount: count,
-      }),
-    );
+      });
 
     const lockedNote =
       itemsLockedOrderIds.size > 0

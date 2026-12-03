@@ -3,7 +3,6 @@ import { assertQuoteNotLost } from "./quote-lost.service";
 import { QuotePayload } from "./quote.schema";
 import { RESOURCE_KEY } from "./quote-constants";
 import { buildQuoteItemInsertRow, QuoteItemInput } from "./quote-item-mapper";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { syncAttachments } from "../../../platform/r2/sync-attachments";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
@@ -30,10 +29,10 @@ export class QuoteCrudService {
 
   // 5. 新規登録
   async createQuote(c: AppContext, formData: FormData, body: QuotePayload) {
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId || (body as any).customerId || null);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).customerId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
-    body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
-    const opId = await this.repo.getFallbackOperatorId(c);
+    body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
+    const opId = await this.scope.operatorId();
     let quoteId = body.id;
 
     // 伝票番号フォーマット統一化: 新規作成時(候補IDが無い場合)は、会社設定を反映した
@@ -71,7 +70,7 @@ export class QuoteCrudService {
     }
 
     const targetPartnerId = body.partnerId || (body as any).customerId || null;
-    const fallbackId = await this.repo.getFallbackOperatorId(c);
+    const fallbackId = await this.scope.operatorId();
     const targetDepartment =
       body.companyDepartment || body.company_department || null;
     // Item4-d: 自社担当者(employeeNumber)は監査用のcreatedBy/updatedByとは別の専用列へ保存する
@@ -131,7 +130,7 @@ export class QuoteCrudService {
           const fileObj = formData.get(`files[${att.fileName}]`) as File;
           if (fileObj) {
             r2Path = generateAttachmentKey(`quotes/${quoteId}`, fileObj.name);
-            await c.env.QUATES_BUCKET.put(r2Path, fileObj.stream(), {
+            await this.scope.env.QUATES_BUCKET.put(r2Path, fileObj.stream(), {
               httpMetadata: { contentType: fileObj.type },
             });
           }
@@ -154,13 +153,11 @@ export class QuoteCrudService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_QUOTE", RESOURCE_KEY, quoteId, null, {
+    this.scope.recordAudit("CREATE_QUOTE", RESOURCE_KEY, quoteId, null, {
       id: quoteId,
       partnerId: body.partnerId, // customerId -> partnerId
       totalAmount: body.totalAmount,
-    }),
-    );
+    });
 
     return {
       success: true,
@@ -171,14 +168,13 @@ export class QuoteCrudService {
 
   // 6. 見積更新
   async updateQuote(
-    c: AppContext,
     id: string,
     formData: FormData,
     body: QuotePayload,
   ) {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
-    body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
-    const opId = await this.repo.getFallbackOperatorId(c);
+    body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
+    const opId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findQuoteById(id);
 
     // REQ-015: 失注の見積は、承認の有無にかかわらず編集できない
@@ -188,7 +184,7 @@ export class QuoteCrudService {
       // 承認機能が無効な場合はpartners(取引先マスタ)と同様、ステータスに関わらず直接編集できる
       // (会社設定で無効化した時点で、審査待ち状態自体の意味が無くなるため)
       const wfEnabled = await isQuoteWorkflowGloballyEnabled(
-        c.env.COMPANY_SETTINGS,
+        this.scope.env.COMPANY_SETTINGS,
       );
       if (wfEnabled) {
         if (
@@ -205,7 +201,7 @@ export class QuoteCrudService {
       }
     }
 
-    const fallbackId = await this.repo.getFallbackOperatorId(c);
+    const fallbackId = await this.scope.operatorId();
     const targetPartnerId = body.partnerId || (body as any).customerId || null;
 
     const targetDepartment =
@@ -264,7 +260,7 @@ export class QuoteCrudService {
         existing: existingAttachments,
         incoming: body.attachments,
         formData,
-        bucket: c.env.QUATES_BUCKET,
+        bucket: this.scope.env.QUATES_BUCKET,
         keyPrefix: `quotes/${id}`,
         operatorId: opId,
         hasFileType: true,
@@ -298,19 +294,17 @@ export class QuoteCrudService {
 
     if (body.attachments && Array.isArray(body.attachments)) {
       await deleteOrphanedR2Attachments(
-        c.env.QUATES_BUCKET,
+        this.scope.env.QUATES_BUCKET,
         existingAttachments,
         keptR2Paths,
       );
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_QUOTE", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_QUOTE", RESOURCE_KEY, id, oldSnapshot, {
       id,
       partnerId: body.partnerId, // customerId -> partnerId
       totalAmount: body.totalAmount,
-    }),
-    );
+    });
 
     return { success: true, message: "見積情報を更新しました" };
   }

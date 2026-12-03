@@ -1,37 +1,36 @@
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { QuoteRepository } from "./quote.repository";
 import { SearchQuotesQuery } from "./quote.schema";
 import { RESOURCE_KEY } from "./quote-constants";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // 見積の検索・詳細取得(書き込みはしない)。quote-crud.service.ts から分けた
 export class QuoteQueryService {
   private repo: QuoteRepository;
+  private scope: RequestScope;
 
-  constructor(repo: QuoteRepository) {
+  constructor(repo: QuoteRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // 1. 一覧検索
-  async searchQuotes(c: AppContext, query: SearchQuotesQuery, sort?: SortQuery) {
+  async searchQuotes(query: SearchQuotesQuery, sort?: SortQuery) {
     const result = await this.repo.findQuotes(query, sort);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_QUOTES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+    this.scope.recordAudit("SEARCH_QUOTES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
       searchConditions: { ...query },
       viewedRecordCount: result.length,
       matchedQuoteIds: result.map((q) => q.id),
-    }),
-    );
+    });
 
     return await this.attachFilesToQuotes(result);
   }
 
   async searchQuotesPage(
-    c: AppContext,
     query: SearchQuotesQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -41,13 +40,11 @@ export class QuoteQueryService {
       this.repo.countQuotes(query),
     ]);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_QUOTES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+    this.scope.recordAudit("SEARCH_QUOTES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
       searchConditions: { ...query },
       viewedRecordCount: result.length,
       matchedQuoteIds: result.map((q) => q.id),
-    }),
-    );
+    });
 
     const data = await this.attachFilesToQuotes(result);
 

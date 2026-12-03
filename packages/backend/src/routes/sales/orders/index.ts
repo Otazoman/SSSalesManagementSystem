@@ -18,6 +18,8 @@ import {
 import {
   SearchOrdersQuerySchema,
   SalesOrderPayloadSchema,
+  salesOrderListResponseSchema,
+  salesOrderDetailResponseSchema,
   BulkSendEmailSchema,
   BulkShipmentPlanSchema,
   SingleSendEmailSchema,
@@ -57,6 +59,7 @@ salesOrdersRouter.get(
     tags: ["sales-orders"],
     query: SearchOrdersQuerySchema,
     itemDescription: "受注(添付ファイル込み)",
+    responseSchema: salesOrderListResponseSchema,
   }),
   async (c) => {
     const queryParams = c.req.query();
@@ -68,11 +71,11 @@ salesOrdersRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchOrders(c, parsed.output, sort);
+      const result = await getService(c).searchOrders(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
-    const result = await getService(c).searchOrdersPage(c, parsed.output, paginationParams, sort);
+    const result = await getService(c).searchOrdersPage(parsed.output, paginationParams, sort);
     return c.json(result);
   },
 );
@@ -84,7 +87,7 @@ salesOrdersRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "受注CSVダウンロード", tags: ["sales-orders"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="sales_orders_export_${todayJst()}.csv"`,
@@ -113,7 +116,7 @@ salesOrdersRouter.post(
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
 
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -131,7 +134,7 @@ salesOrdersRouter.get(
     },
   }),
   async (c) => {
-    const result = await getService(c).getBackorderedItems(c);
+    const result = await getService(c).getBackorderedItems();
     return c.json(result);
   },
 );
@@ -145,7 +148,7 @@ salesOrdersRouter.get(
     summary: "受注個別詳細取得",
     tags: ["sales-orders"],
     responses: {
-      200: { description: "受注詳細" },
+      200: { description: "受注詳細", schema: salesOrderDetailResponseSchema },
       404: { description: "対象の受注が見つからない" },
     },
   }),
@@ -234,7 +237,7 @@ salesOrdersRouter.put(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).updateOrder(c, id, formData, parsed.output);
+    const result = await getService(c).updateOrder(id, formData, parsed.output);
     return c.json(result);
   },
 );
@@ -252,7 +255,7 @@ salesOrdersRouter.delete(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).deleteOrder(c, id);
+    const result = await getService(c).deleteOrder(id);
     return c.json(result);
   },
 );
@@ -361,7 +364,7 @@ salesOrdersRouter.get(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).getShipmentProgress(c, id);
+    const result = await getService(c).getShipmentProgress(id);
     return c.json(result);
   },
 );
@@ -380,7 +383,7 @@ salesOrdersRouter.get(
   }),
   async (c) => {
     const itemId = c.req.param("itemId");
-    const result = await getService(c).getWarehouseStock(c, itemId);
+    const result = await getService(c).getWarehouseStock(itemId);
     return c.json(result);
   },
 );
@@ -421,7 +424,7 @@ salesOrdersRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).retryBackorder(c, id);
+    const result = await getService(c).retryBackorder(id);
     return c.json(result);
   },
 );
@@ -457,8 +460,8 @@ registerBrowserPdfRoutes(salesOrdersRouter, {
   tag: "sales-orders",
   label: "注文請書",
   resource: "sales_orders",
-  build: (c, id, withLayout) => getService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
@@ -600,7 +603,7 @@ salesOrdersRouter.post(
     }
 
     try {
-      const result = await getService(c).bulkSendEmail(c, parsed.output);
+      const result = await getService(c).bulkSendEmail(parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -630,7 +633,7 @@ salesOrdersRouter.post(
     }
 
     try {
-      const results = await getService(c).computeBulkShipmentPlan(c, parsed.output.orderIds);
+      const results = await getService(c).computeBulkShipmentPlan(parsed.output.orderIds);
       return c.json({ success: true, results });
     } catch (err) {
       return respondError(c, err);
@@ -695,7 +698,7 @@ salesOrdersRouter.post(
     }
 
     try {
-      const result = await getService(c).singleSendEmail(c, id, parsed.output);
+      const result = await getService(c).singleSendEmail(id, parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);

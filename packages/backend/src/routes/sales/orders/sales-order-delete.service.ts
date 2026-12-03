@@ -1,5 +1,4 @@
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import {
   StockReservationRepository,
@@ -30,15 +29,15 @@ export class SalesOrderDeleteService {
     this.scope = scope;
   }
 
-  async deleteOrder(c: AppContext, id: string) {
+  async deleteOrder(id: string) {
     const oldSnapshot = await this.repo.findOrderById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の受注を削除するには削除申請が必要です");
     }
-    return this.performOrderDeletion(c, id, oldSnapshot);
+    return this.performOrderDeletion(id, oldSnapshot);
   }
 
-  async performOrderDeletion(c: AppContext, id: string, knownSnapshot?: any) {
+  async performOrderDeletion(id: string, knownSnapshot?: any) {
     const oldSnapshot = knownSnapshot ?? (await this.repo.findOrderById(id));
     const associatedAttachments = await this.repo.findOrderAttachments(id);
 
@@ -65,14 +64,14 @@ export class SalesOrderDeleteService {
     // BUG-049: 引当の解放と、明細・添付・受注の削除は1回の batch で書き込む(削除に失敗した時に、引当だけが解放されたままにならないように)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     if (oldSnapshot && (oldSnapshot.status === "APPROVED" || oldSnapshot.status === "PENDING_DELETION")) {
-      const warehouseReservationRepo = tx.include(new WarehouseStockReservationRepository(c.env.DB));
+      const warehouseReservationRepo = tx.include(new WarehouseStockReservationRepository(this.scope.env.DB));
       const warehouseReservations = await warehouseReservationRepo.findReservationsByOrderItemIds(
         existingItems.map((i: any) => i.id),
       );
       if (warehouseReservations.length > 0) {
         await releaseOrderItemsWarehouseAware(warehouseReservationRepo, existingItems, new Date());
       } else {
-        const stockReservationRepo = tx.include(new StockReservationRepository(c.env.DB));
+        const stockReservationRepo = tx.include(new StockReservationRepository(this.scope.env.DB));
         await releaseOrderItems(stockReservationRepo, existingItems, new Date());
       }
     }
@@ -87,7 +86,7 @@ export class SalesOrderDeleteService {
     for (const att of associatedAttachments) {
       if (att.storageType === "R2" && att.attachmentR2Path) {
         try {
-          await deleteFromPair({ primary: c.env.SALES_ORDERS_BUCKET, legacy: c.env.QUATES_BUCKET }, att.attachmentR2Path);
+          await deleteFromPair({ primary: this.scope.env.SALES_ORDERS_BUCKET, legacy: this.scope.env.QUATES_BUCKET }, att.attachmentR2Path);
         } catch (r2Err) {
           console.error("R2 delete error during sales order removal:", r2Err);
         }
@@ -95,11 +94,9 @@ export class SalesOrderDeleteService {
     }
     // 差戻しで下書きに戻った伝票の場合、残っている差戻しの申請を閉じる(BUG-015)。
     // 直接削除・削除申請(下書きは直接削除)・承認不要時・削除の承認確定の、どの経路で消しても閉じる
-    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), "sales_orders", id);
+    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(this.scope.env.DB), "sales_orders", id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_SALES_ORDER", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_SALES_ORDER", RESOURCE_KEY, id, oldSnapshot, null);
 
     return {
       success: true,
@@ -112,14 +109,14 @@ export class SalesOrderDeleteService {
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
 
     if (order.status === "DRAFT") {
-      return this.performOrderDeletion(c, id, order);
+      return this.performOrderDeletion(id, order);
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
-    const wfEnabled = await isSalesOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const employeeNumber = await this.scope.operatorId();
+    const wfEnabled = await isSalesOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
-      return this.performOrderDeletion(c, id, order);
+      return this.performOrderDeletion(id, order);
     }
 
     if (order.status !== "APPROVED") {
@@ -142,7 +139,7 @@ export class SalesOrderDeleteService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(c.env.DB);
+    const db = createDb(this.scope.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "sales_orders",
       targetId: id,
@@ -163,11 +160,9 @@ export class SalesOrderDeleteService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_SALES_ORDER_DELETION", RESOURCE_KEY, id, order, {
+    this.scope.recordAudit("SUBMIT_SALES_ORDER_DELETION", RESOURCE_KEY, id, order, {
         status: "PENDING_DELETION",
-      }),
-    );
+      });
 
     return { success: true, message: "受注の削除を申請しました" };
   }

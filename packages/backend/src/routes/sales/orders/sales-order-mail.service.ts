@@ -5,25 +5,26 @@ import { SalesOrderPdfService } from "./sales-order-pdf.service";
 import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote-mail.service.tsと同じ方針(PDF未生成の受注に対してその場でPDF自動生成を試みる)
 export class SalesOrderMailService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
   private pdfService: SalesOrderPdfService;
 
-  constructor(repo: SalesOrderRepository, pdfService: SalesOrderPdfService) {
+  constructor(repo: SalesOrderRepository, pdfService: SalesOrderPdfService, scope: RequestScope) {
     this.repo = repo;
     this.pdfService = pdfService;
+    this.scope = scope;
   }
 
-  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
+  async bulkSendEmail(payload: BulkSendEmailInput) {
     const { orderIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     // mail-settings.service.tsのINITIAL_TEMPLATESで予約されているid("order_acknowledgement")と
@@ -69,7 +70,7 @@ export class SalesOrderMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "sales_order",
           documentId: order.id,
           smtpFrom: "",
@@ -114,7 +115,7 @@ export class SalesOrderMailService {
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "sales_order",
           documentId: order.id,
@@ -134,7 +135,7 @@ export class SalesOrderMailService {
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_SALES_ORDERS_EMAIL", RESOURCE_KEY, "BULK", null, {
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_SALES_ORDERS_EMAIL", RESOURCE_KEY, "BULK", null, {
       requestedCount: orderIds.length,
       successCount,
       failCount,
@@ -149,13 +150,12 @@ export class SalesOrderMailService {
   }
 
   async singleSendEmail(
-    c: AppContext,
     orderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("order_acknowledgement");
@@ -202,7 +202,7 @@ export class SalesOrderMailService {
     );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "sales_order",
       documentId: order.id,
@@ -214,12 +214,10 @@ export class SalesOrderMailService {
       performedById: order.updatedBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_SALES_ORDER_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_SALES_ORDER_EMAIL", RESOURCE_KEY, "SINGLE", null, {
         orderId,
         recipientEmail,
-      }),
-    );
+      });
 
     return {
       success: true,

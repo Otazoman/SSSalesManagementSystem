@@ -6,25 +6,25 @@ import { resolveQuotePlaceholders } from "../../../platform/report-templates/res
 import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
 
 // Item4-f: quote.service.tsから分割。PDF生成(標準レイアウト・カスタムExcelテンプレート両対応)を担当
 export class QuotePdfService {
   private repo: QuoteRepository;
+  private scope: RequestScope;
 
-  constructor(repo: QuoteRepository) {
+  constructor(repo: QuoteRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source。ブラウザが renderReportPdf で描く)。見積が無ければ null
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
   async buildPdfSource(
-    c: AppContext,
     id: string,
     options: { includeOrderForm?: boolean; withLayout?: boolean } = {},
   ) {
@@ -36,7 +36,7 @@ export class QuotePdfService {
     const partnerMaster = rows[0].partners; // customers -> partners
     const userMaster = rows[0].users;
 
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const resolvedPartnerName = partnerMaster?.name || "ご担当者";
 
     const items = await this.repo.findQuoteItems(id);
@@ -97,7 +97,7 @@ export class QuotePdfService {
 
     // Item4-a Stage2: 帳票Excelテンプレートがコンパイル済み(reportLayoutStatus==='READY')であれば
     // layout.json駆動でPDFを生成する。テンプレート未登録・未コンパイル・描画失敗時は既定のレイアウトで描く
-    const customLayout = options.withLayout === false ? null : await loadCustomLayoutSource(c.env, "sales_quote", () =>
+    const customLayout = options.withLayout === false ? null : await loadCustomLayoutSource(this.scope.env, "sales_quote", () =>
       resolveQuotePlaceholders({
         quote: hData,
         partnerName: resolvedPartnerName,
@@ -133,7 +133,6 @@ export class QuotePdfService {
 
   // PERF-07 B-4: できた PDF を保存し、見積履歴への記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: { hData: { updatedBy: string | null; totalAmount: number } & Record<string, any>; resolvedPartnerName: string },
@@ -141,18 +140,18 @@ export class QuotePdfService {
   ) {
     const { hData, resolvedPartnerName } = built;
     const r2Path = generateAttachmentKey(`quotes/${id}`, "generated_quote.pdf");
-    await c.env.QUATES_BUCKET.put(r2Path, pdfBinary, {
+    await this.scope.env.QUATES_BUCKET.put(r2Path, pdfBinary, {
       httpMetadata: { contentType: "application/pdf" },
     });
 
-    const fallbackId = await this.repo.getFallbackOperatorId(c);
+    const fallbackId = await this.scope.operatorId();
     const actualUserId = hData.updatedBy || fallbackId;
     const attachmentId = crypto.randomUUID();
 
     await this.repo.insertQuoteAttachment({
       id: attachmentId,
       quoteId: id,
-      fileName: await resolveDocumentFileName(c.env.DB, "sales_quote", id),
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "sales_quote", id),
       storageType: "R2",
       attachmentR2Path: r2Path,
       externalUrl: null,
@@ -161,15 +160,13 @@ export class QuotePdfService {
       uploadedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "GENERATE_QUOTE_PDF", RESOURCE_KEY, id, hData, {
+    this.scope.recordAudit("GENERATE_QUOTE_PDF", RESOURCE_KEY, id, hData, {
       attachmentId,
-      fileName: await resolveDocumentFileName(c.env.DB, "sales_quote", id),
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "sales_quote", id),
       totalAmount: hData.totalAmount,
       customerName: resolvedPartnerName,
       ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
-    }),
-    );
+    });
 
     return {
       success: true,

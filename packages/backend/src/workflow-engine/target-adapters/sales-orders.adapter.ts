@@ -80,7 +80,7 @@ async function applyApproved({
     }
     const orderRepo = new SalesOrderRepository(c.env.DB);
     const service = new SalesOrderService(orderRepo, createRequestScope(c, () => orderRepo.getFallbackOperatorId(c)));
-    await service.performOrderDeletion(c, reqParent.targetId);
+    await service.performOrderDeletion(reqParent.targetId);
     return;
   }
 

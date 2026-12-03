@@ -70,7 +70,7 @@ async function applyApproved({
     }
     const repo = new QuoteRepository(c.env.DB);
     const service = new QuoteService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
-    await service.performQuoteDeletion(c, reqParent.targetId);
+    await service.performQuoteDeletion(reqParent.targetId);
     return;
   }
 

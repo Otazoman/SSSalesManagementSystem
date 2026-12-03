@@ -10,13 +10,13 @@ import { ShipmentsRepository } from "../../inventory/shipments/shipments.reposit
 import { CreateShipmentInstructionInput } from "../../inventory/shipment-instructions/shipment-instructions.schema";
 import { CreateShipmentInput } from "../../inventory/shipments/shipments.schema";
 import { createDb } from "../../../platform/db/create-db";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { todayJst } from "shared/date/jst-date";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export interface BulkPlanManualItem {
   salesOrderItemId: string;
@@ -67,16 +67,19 @@ export interface BulkExecuteOrderResult {
 // ShipmentInstructionsService.createInstruction / ShipmentsService.createShipmentをそのまま呼ぶため、
 // 承認ワークフロー分岐・在庫反映・監査ログ等の既存ロジックは一切複製しない
 export class SalesOrderBulkShipmentService {
-  constructor(private repo: SalesOrderRepository) {}
+  constructor(
+    private repo: SalesOrderRepository,
+    private scope: RequestScope,
+  ) {}
 
   // 副作用なし(DB書き込みを一切行わない)。確認モーダル表示用のプレビュー計算
-  async computeBulkShipmentPlan(c: AppContext, orderIds: string[]): Promise<BulkPlanOrderResult[]> {
+  async computeBulkShipmentPlan(orderIds: string[]): Promise<BulkPlanOrderResult[]> {
     const shipmentSvc = new SalesOrderShipmentService(this.repo);
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const db = createDb(c.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
+    const db = createDb(this.scope.env.DB);
     const stockRepo = StockRepository.fromDb(db);
     const warehouseNameCache = new Map<string, string>();
-    const reservationRepo = new WarehouseStockReservationRepository(c.env.DB);
+    const reservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
 
     const results: BulkPlanOrderResult[] = [];
     for (const orderId of orderIds) {
@@ -106,7 +109,7 @@ export class SalesOrderBulkShipmentService {
         continue;
       }
 
-      const progress = await shipmentSvc.getShipmentProgress(orderId, c.env.DB);
+      const progress = await shipmentSvc.getShipmentProgress(orderId, this.scope.env.DB);
       // BUG-056: サービス品目(isService)は在庫を持たず出荷しないため、一括作成の対象(要手動対応を含む)から除く
       const serviceItemIds = await reservationRepo.findServiceItemIds(progress.map((p) => p.itemId));
       const remaining = progress.filter(
@@ -236,11 +239,11 @@ export class SalesOrderBulkShipmentService {
   // 在庫/受注状態が変わっている可能性があるための防御)。既存のcreateInstruction/createShipment
   // をそのまま呼ぶことで、承認要否判定・在庫反映・監査ログ等を複製しない
   async executeBulkShipmentPlan(c: AppContext, orderIds: string[]) {
-    const db = createDb(c.env.DB);
+    const db = createDb(this.scope.env.DB);
     const instructionsService = new ShipmentInstructionsService(ShipmentInstructionsRepository.fromDb(db), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, db)));
     const shipmentsService = new ShipmentsService(ShipmentsRepository.fromDb(db), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, db)));
 
-    const plan = await this.computeBulkShipmentPlan(c, orderIds);
+    const plan = await this.computeBulkShipmentPlan(orderIds);
     const results: BulkExecuteOrderResult[] = [];
 
     let instructionSuccessCount = 0;
@@ -315,16 +318,14 @@ export class SalesOrderBulkShipmentService {
       }
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_BULK_SHIPMENT_FROM_SALES_ORDERS", RESOURCE_KEY, "BULK", null, {
+    this.scope.recordAudit("EXECUTE_BULK_SHIPMENT_FROM_SALES_ORDERS", RESOURCE_KEY, "BULK", null, {
         requestedCount: orderIds.length,
         instructionSuccessCount,
         instructionFailCount,
         shipmentSuccessCount,
         shipmentFailCount,
         details: results,
-      }),
-    );
+      });
 
     return {
       success: true,

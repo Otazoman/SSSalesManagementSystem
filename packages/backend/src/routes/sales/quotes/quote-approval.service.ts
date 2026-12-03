@@ -1,5 +1,4 @@
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { createDb } from "../../../platform/db/create-db";
 import { getSession } from "../../../platform/auth/get-session";
@@ -33,9 +32,9 @@ export class QuoteApprovalService {
       throw new BadRequestError("下書き状態の見積のみ承認申請できます");
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
+    const employeeNumber = await this.scope.operatorId();
     const wfEnabled = await isQuoteWorkflowGloballyEnabled(
-      c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
 
     if (!wfEnabled) {
@@ -44,11 +43,9 @@ export class QuoteApprovalService {
         updatedBy: employeeNumber,
         updatedAt: new Date(),
       });
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "APPROVE_QUOTE_DIRECT", RESOURCE_KEY, id, quote, {
+      this.scope.recordAudit("APPROVE_QUOTE_DIRECT", RESOURCE_KEY, id, quote, {
         status: "APPROVED",
-      }),
-      );
+      });
       return {
         success: true,
         message: "承認機能が無効のため、見積を確定しました",
@@ -69,7 +66,7 @@ export class QuoteApprovalService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(c.env.DB);
+    const db = createDb(this.scope.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "sales_quotes",
       targetId: id,
@@ -91,11 +88,9 @@ export class QuoteApprovalService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_QUOTE_FOR_APPROVAL", RESOURCE_KEY, id, quote, {
+    this.scope.recordAudit("SUBMIT_QUOTE_FOR_APPROVAL", RESOURCE_KEY, id, quote, {
       status: "PENDING_APPROVAL",
-    }),
-    );
+    });
 
     return { success: true, message: "見積の承認を申請しました" };
   }

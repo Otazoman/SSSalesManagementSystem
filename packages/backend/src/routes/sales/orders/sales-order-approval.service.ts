@@ -1,5 +1,4 @@
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { findAdvanceBillingOfOrder, assertAdvanceDocumentUnchanged } from "../../../platform/documents/advance-settlement";
 import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-document-totals";
 import {
@@ -32,7 +31,7 @@ export class SalesOrderApprovalService {
   constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
     this.scope = scope;
-    this.warning = new SalesOrderWarningService(repo);
+    this.warning = new SalesOrderWarningService(repo, scope);
   }
 
   // Item7: 受注の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)。
@@ -49,8 +48,8 @@ export class SalesOrderApprovalService {
       throw new BadRequestError("下書き状態の受注のみ承認申請できます");
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
-    const wfEnabled = await isSalesOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const employeeNumber = await this.scope.operatorId();
+    const wfEnabled = await isSalesOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const creditWarning = await this.warning.buildCreditWarning(order.partnerId, order.totalAmount || 0, id);
 
     if (!wfEnabled) {
@@ -58,7 +57,7 @@ export class SalesOrderApprovalService {
       // 非ブロッキング方針に変更(以前は在庫不足時に400エラーで確定自体をブロックしていたが、
       // 一部倉庫・全倉庫で不足しても承認は通し、不足分をbackorderedQuantityとして記録する)
       const orderItems = await this.repo.findOrderItems(id);
-      const warehouseReservationRepo = new WarehouseStockReservationRepository(c.env.DB);
+      const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
       const reservationResults = await reserveOrderItemsWarehouseAware(
         warehouseReservationRepo,
         orderItems,
@@ -74,11 +73,9 @@ export class SalesOrderApprovalService {
         updatedBy: employeeNumber,
         updatedAt: new Date(),
       });
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "APPROVE_SALES_ORDER_DIRECT", RESOURCE_KEY, id, order, {
+      this.scope.recordAudit("APPROVE_SALES_ORDER_DIRECT", RESOURCE_KEY, id, order, {
           status: "APPROVED",
-        }),
-      );
+        });
       return {
         success: true,
         message: "承認機能が無効のため、受注を確定しました",
@@ -99,7 +96,7 @@ export class SalesOrderApprovalService {
     // (ユーザー確認済み)。明細行は既にDRAFTとしてDB上に実在するため、通常の引当処理と同じ関数を
     // そのまま使える(承認確定時には再度引当を行わない、二重引当になるため)
     const orderItems = await this.repo.findOrderItems(id);
-    const warehouseReservationRepo = new WarehouseStockReservationRepository(c.env.DB);
+    const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
     const reservationResults = await reserveOrderItemsWarehouseAware(
       warehouseReservationRepo,
       orderItems,
@@ -146,11 +143,9 @@ export class SalesOrderApprovalService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_SALES_ORDER_FOR_APPROVAL", RESOURCE_KEY, id, order, {
+    this.scope.recordAudit("SUBMIT_SALES_ORDER_FOR_APPROVAL", RESOURCE_KEY, id, order, {
         status: "PENDING_APPROVAL",
-      }),
-    );
+      });
 
     return {
       success: true,
@@ -179,10 +174,10 @@ export class SalesOrderApprovalService {
       throw new BadRequestError("確定済みの受注のみ変更申請できます");
     }
     // REQ-030 手順6: 前受請求を作った後は、変更の申請でも金額・明細・取引区分を変えられない
-    const advanceBilling = await findAdvanceBillingOfOrder(c.env.DB, id);
+    const advanceBilling = await findAdvanceBillingOfOrder(this.scope.env.DB, id);
     if (advanceBilling) {
       const totals = await recalculateDocumentTotals(
-        c.env.COMPANY_SETTINGS,
+        this.scope.env.COMPANY_SETTINGS,
         { items: body.items, totalAmount: Number(body.header.totalAmount) || 0, taxAmount: Number(body.header.taxAmount) || 0 },
         await this.repo.findTaxCategoryRates(),
       );
@@ -198,7 +193,7 @@ export class SalesOrderApprovalService {
       });
     }
 
-    const db = createDb(c.env.DB);
+    const db = createDb(this.scope.env.DB);
     const activeRequest = await WorkflowTasksRepository.getActiveMasterApprovalRequest(
       db,
       id,
@@ -217,7 +212,7 @@ export class SalesOrderApprovalService {
     }
 
     const oldItems = await this.repo.findOrderItems(id);
-    const warehouseReservationRepo = new WarehouseStockReservationRepository(c.env.DB);
+    const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
     const now = new Date();
     const newItems = Array.isArray(body.items) ? body.items : [];
     const reservationOutcome: PendingUpdateReservationOutcome = await adjustReservationForUpdateSubmission(
@@ -261,11 +256,9 @@ export class SalesOrderApprovalService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "REQUEST_UPDATE_SALES_ORDER", RESOURCE_KEY, id, order, {
+    this.scope.recordAudit("REQUEST_UPDATE_SALES_ORDER", RESOURCE_KEY, id, order, {
         requestId: wfResult.requestId,
-      }),
-    );
+      });
 
     const backorderedCount = reservationOutcome.items.filter((i) => i.backorderedQuantity > 0).length;
     const backorderWarning =

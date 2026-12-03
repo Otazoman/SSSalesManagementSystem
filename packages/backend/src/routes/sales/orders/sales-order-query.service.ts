@@ -1,5 +1,4 @@
 import { NotFoundError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
@@ -10,44 +9,42 @@ import { SalesOrderRepository } from "./sales-order.repository";
 import { SearchOrdersQuery } from "./sales-order.schema";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 受注の検索・詳細取得・見積からの受注作成の参照(書き込みはしない)
 export class SalesOrderQueryService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: SalesOrderRepository) {
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
+  async searchOrders(query: SearchOrdersQuery, sort?: SortQuery) {
     const result = await this.repo.findOrders(query, sort);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_SALES_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+    this.scope.recordAudit("SEARCH_SALES_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
         searchConditions: { ...query },
         viewedRecordCount: result.length,
         matchedOrderIds: result.map((o) => o.id),
-      }),
-    );
+      });
 
     return await this.attachFilesToOrders(result);
   }
 
   // Item9 Phase6: 欠品自動提案①(受注紐付け方式)。承認済み受注を横断した欠品明細のフラット一覧
-  async getBackorderedItems(c: AppContext) {
+  async getBackorderedItems() {
     const result = await this.repo.findBackorderedItemsAcrossOrders();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_SALES_ORDERS_BACKORDERED_ITEMS", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+    this.scope.recordAudit("SEARCH_SALES_ORDERS_BACKORDERED_ITEMS", RESOURCE_KEY, "SEARCH_OPERATION", null, {
         viewedRecordCount: result.length,
-      }),
-    );
+      });
 
     return result;
   }
 
   async searchOrdersPage(
-    c: AppContext,
     query: SearchOrdersQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -57,13 +54,11 @@ export class SalesOrderQueryService {
       this.repo.countOrders(query),
     ]);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_SALES_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+    this.scope.recordAudit("SEARCH_SALES_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
         searchConditions: { ...query },
         viewedRecordCount: result.length,
         matchedOrderIds: result.map((o) => o.id),
-      }),
-    );
+      });
 
     const data = await this.attachFilesToOrders(result);
     return buildListResponse(data, buildPaginationMeta(params, total));
@@ -99,7 +94,7 @@ export class SalesOrderQueryService {
     });
 
     // REQ-030 手順6: 前受請求(作っていれば、番号・状態・消込の状況)
-    const advance = await findAdvanceBillingOfOrder(c.env.DB, id);
+    const advance = await findAdvanceBillingOfOrder(this.scope.env.DB, id);
     const advanceBilling = advance
       ? {
           id: advance.id,

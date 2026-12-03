@@ -1,13 +1,15 @@
 import { previewStockShortage, WarehouseStockReservationRepository } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { SalesOrderRepository } from "./sales-order.repository";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 受注の与信・在庫の警告(いずれも非ブロッキング。保存・承認申請の結果の warning に含める)
 export class SalesOrderWarningService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: SalesOrderRepository) {
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // Item7: 与信確認は警告のみ(保存・確定自体はブロックしない)。承認ワークフローのON/OFFに
@@ -45,8 +47,8 @@ export class SalesOrderWarningService {
   // Item7残課題2-5: 与信警告と同じ非ブロッキングの事前チェック。実際の引当は行わず、
   // 「まず全体(全倉庫合算)で足りるか」→「倉庫内訳を指定している場合はその倉庫単体でも足りるか」を
   // 保存(新規作成/更新)・承認申請提出のいずれの時点でも、承認フラグのON/OFFに関わらず表示する
-  async buildStockPreviewWarning(c: AppContext, items: any[]): Promise<string | undefined> {
-    const warehouseReservationRepo = new WarehouseStockReservationRepository(c.env.DB);
+  async buildStockPreviewWarning(items: any[]): Promise<string | undefined> {
+    const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
     const shortages = await previewStockShortage(warehouseReservationRepo, items);
     if (shortages.length === 0) return undefined;
 

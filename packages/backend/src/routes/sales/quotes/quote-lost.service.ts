@@ -1,10 +1,8 @@
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { createDb } from "../../../platform/db/create-db";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "sales_quotes";
 
@@ -14,19 +12,19 @@ const RESOURCE_KEY = "sales_quotes";
  */
 export const QUOTE_LOST_STATUS = "LOST";
 
-async function loadQuote(c: AppContext, id: string) {
-  const db = createDb(c.env.DB);
+async function loadQuote(scope: RequestScope, id: string) {
+  const db = createDb(scope.env.DB);
   const [quote] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
   if (!quote) throw new NotFoundError("対象の見積が見つかりません");
   return { db, quote };
 }
 
 export async function markQuoteLost(
-  c: AppContext,
+  scope: RequestScope,
   id: string,
   input: { lostDate: string; lostReason?: string | null },
 ) {
-  const { db, quote } = await loadQuote(c, id);
+  const { db, quote } = await loadQuote(scope, id);
   if (quote.status !== "APPROVED") {
     throw new BadRequestError("失注にできるのは、承認済み(確定済み)の見積だけです");
   }
@@ -39,31 +37,29 @@ export async function markQuoteLost(
     throw new BadRequestError(`受注(${order.id})に使われている見積は、失注にできません`);
   }
 
-  const operatorId = await resolveOperatorEmployeeNumber(c, db);
+  const operatorId = await scope.operatorId();
   const lostReason = input.lostReason?.trim() || null;
   await db
     .update(schema.quotes)
     .set({ status: QUOTE_LOST_STATUS, lostDate: input.lostDate, lostReason, updatedBy: operatorId, updatedAt: new Date() })
     .where(eq(schema.quotes.id, id));
 
-  c.executionCtx.waitUntil(
-    logAuditEvent(c, "MARK_QUOTE_LOST", RESOURCE_KEY, id, quote, { status: QUOTE_LOST_STATUS, lostDate: input.lostDate, lostReason }),
-  );
+  scope.recordAudit("MARK_QUOTE_LOST", RESOURCE_KEY, id, quote, { status: QUOTE_LOST_STATUS, lostDate: input.lostDate, lostReason });
   return { success: true, message: "見積を失注にしました" };
 }
 
-export async function cancelQuoteLost(c: AppContext, id: string) {
-  const { db, quote } = await loadQuote(c, id);
+export async function cancelQuoteLost(scope: RequestScope, id: string) {
+  const { db, quote } = await loadQuote(scope, id);
   if (quote.status !== QUOTE_LOST_STATUS) {
     throw new BadRequestError("失注の見積ではありません");
   }
-  const operatorId = await resolveOperatorEmployeeNumber(c, db);
+  const operatorId = await scope.operatorId();
   await db
     .update(schema.quotes)
     .set({ status: "APPROVED", lostDate: null, lostReason: null, updatedBy: operatorId, updatedAt: new Date() })
     .where(eq(schema.quotes.id, id));
 
-  c.executionCtx.waitUntil(logAuditEvent(c, "CANCEL_QUOTE_LOST", RESOURCE_KEY, id, quote, { status: "APPROVED" }));
+  scope.recordAudit("CANCEL_QUOTE_LOST", RESOURCE_KEY, id, quote, { status: "APPROVED" });
   return { success: true, message: "見積の失注を取り消しました(承認済みに戻しました)" };
 }
 

@@ -5,27 +5,28 @@ import { QuotePdfService } from "./quote-pdf.service";
 import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item4-f: quote.service.tsから分割。見積書メールの一括送信・単独送信を担当。
 // bulkSendEmailはPDF未生成の見積に対してその場でPDF自動生成を試みるため、QuotePdfServiceに依存する
 export class QuoteMailService {
   private repo: QuoteRepository;
+  private scope: RequestScope;
   private pdfService: QuotePdfService;
 
-  constructor(repo: QuoteRepository, pdfService: QuotePdfService) {
+  constructor(repo: QuoteRepository, pdfService: QuotePdfService, scope: RequestScope) {
     this.repo = repo;
     this.pdfService = pdfService;
+    this.scope = scope;
   }
 
   // 10. メール一括送信
-  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
+  async bulkSendEmail(payload: BulkSendEmailInput) {
     const { quoteIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("sales_quote");
@@ -77,7 +78,7 @@ export class QuoteMailService {
             "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "sales_quote",
           documentId: quote.id,
           smtpFrom: "",
@@ -126,7 +127,7 @@ export class QuoteMailService {
       // 記載する方式へ変更(attachedR2Pathを渡さないため、Cron側での添付ファイル読み込みは発生しない)
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "sales_quote",
           documentId: quote.id,
@@ -150,7 +151,7 @@ export class QuoteMailService {
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_QUOTES_EMAIL", RESOURCE_KEY, "BULK", null, {
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_QUOTES_EMAIL", RESOURCE_KEY, "BULK", null, {
       requestedCount: quoteIds.length,
       successCount,
       failCount,
@@ -166,13 +167,12 @@ export class QuoteMailService {
 
   // 11. 単独メール送信
   async singleSendEmail(
-    c: AppContext,
     quoteId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("sales_quote");
@@ -223,7 +223,7 @@ export class QuoteMailService {
     // Item4-c: PDFをメール添付(base64)する方式から、OTP付きダウンロードリンクを本文に
     // 記載する方式へ変更(attachedR2Pathを渡さないため、Cron側での添付ファイル読み込みは発生しない)
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "sales_quote",
       documentId: quote.id,
@@ -235,12 +235,10 @@ export class QuoteMailService {
       performedById: quote.updatedBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_QUOTE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_QUOTE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
       quoteId,
       recipientEmail,
-    }),
-    );
+    });
 
     return {
       success: true,
