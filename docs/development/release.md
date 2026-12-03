@@ -182,3 +182,4 @@ npx wrangler d1 migrations list DB --env staging --remote   # 適用済みの mi
 
 Worker を1つ前のバージョンに戻す方法と、D1 を過去の時点に戻す方法は、[README の8章](../../README.md#8-問題が起きたときロールバック) を参照してください。
 Worker を戻しても、適用済みの migration と DB のデータは戻りません。
+D1 の書き出し(バックアップ)と、復元の手順は [バックアップと復元の手順](backup-restore.md) を参照してください。
