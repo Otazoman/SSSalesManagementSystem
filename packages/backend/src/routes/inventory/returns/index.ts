@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { ReturnsRepository } from "./returns.repository";
 import { ReturnsService } from "./returns.service";
 import { respondError } from "../../../platform/http/error-handler";
+import { returnRecordSchema, returnMutationResponseSchema, returnListResponseSchema } from "./returns.schema";
 // TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
 import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -36,6 +37,7 @@ const getService = (c: AppContext) =>
 stockReturnsRouter.get(
   "/",
   describeListRoute({
+    responseSchema: returnListResponseSchema,
     summary: "返品履歴一覧取得",
     tags: ["stock-returns"],
     query: GetReturnsQuerySchema,
@@ -103,6 +105,7 @@ stockReturnsRouter.post(
 stockReturnsRouter.get(
   "/:id",
   describeApiRoute({
+    responseSchema: returnRecordSchema,
     summary: "返品詳細取得",
     tags: ["stock-returns"],
     responses: {
@@ -128,6 +131,7 @@ stockReturnsRouter.post(
   "/register",
   describeMutationRoute({
     permission: stockAdjustmentFromInquiryPermission,
+    successSchema: returnMutationResponseSchema,
     summary: "在庫の返品登録",
     tags: ["stock-returns"],
     json: createReturnSchema,
@@ -154,6 +158,7 @@ stockReturnsRouter.put(
   "/:id",
   describeMutationRoute({
     permission: auditPermission.update,
+    successSchema: returnMutationResponseSchema,
     summary: "返品の修正・再申請",
     tags: ["stock-returns"],
     json: createReturnSchema,

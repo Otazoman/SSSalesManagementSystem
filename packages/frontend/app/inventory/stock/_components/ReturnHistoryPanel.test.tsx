@@ -25,7 +25,7 @@ vi.mock("../../../_shared/hooks/use-csv-download", () => ({
 }));
 
 const rows: ReturnRecord[] = [
-  {
+  { approvalFlowId: null, currentApprovalLayer: 1,
     id: "RET-1",
     itemId: "ITEM-1",
     warehouseId: "WH-1",
@@ -42,7 +42,7 @@ const rows: ReturnRecord[] = [
     createdBy: "E001",
     createdAt: "2026-11-20T00:00:00.000Z",
   },
-  {
+  { approvalFlowId: null, currentApprovalLayer: 1,
     id: "RET-2",
     itemId: "ITEM-2",
     warehouseId: "WH-1",

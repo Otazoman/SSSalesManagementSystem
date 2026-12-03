@@ -26,7 +26,7 @@ const stock: StockRecord = {
   updatedAt: "2026-11-01T00:00:00.000Z",
 };
 
-const returnRecord: ReturnRecord = {
+const returnRecord: ReturnRecord = { approvalFlowId: null, currentApprovalLayer: 1,
   id: "RET-1",
   itemId: "ITEM-2",
   warehouseId: "WH-1",

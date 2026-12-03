@@ -1,41 +1,26 @@
+import type {
+  TemporaryHoldingMovementRecord,
+  TemporaryHoldingRecord,
+} from "shared/inventory/temporary-holdings";
+
 // REQ-011(2): 一時保管の台帳(品目マスタに無い物を、在庫とは別に管理する)
 export type HoldingCategory = "OWN" | "CUSTODY";
 export type HoldingStatus = "HOLDING" | "RELEASED" | "MOVED_TO_STOCK";
 export type HoldingMovementType = "RECEIVE" | "RELEASE" | "ADJUST" | "MOVE_TO_STOCK";
 export type HoldingApprovalStatus = "PENDING" | "CONFIRMED" | "REMANDED";
 
-export interface TemporaryHolding {
-  id: string;
+// 台帳・動きの1件の形は packages/shared/src/inventory/temporary-holdings.ts(backend の応答の定義から作る)。
+// 区分・状態・動きの種類・承認の状態は、画面で値ごとに表示を分けるため、ここで値の集合に絞る
+export interface TemporaryHolding extends Omit<TemporaryHoldingRecord, "category" | "status"> {
   category: HoldingCategory;
-  itemName: string;
-  spec: string | null;
-  quantity: number;
-  /** 承認待ちの増減(台帳の数量にはまだ入っていない) */
-  pendingQuantity?: number;
-  unitName: string | null;
-  warehouseId: string;
-  locationId: string | null;
-  sourceType: string | null;
-  sourceId: string | null;
-  sourceItemId: string | null;
-  partnerId: string | null;
-  receivedDate: string;
-  plannedReleaseDate: string | null;
   status: HoldingStatus;
+  /** 承認待ちの増減(台帳の数量にはまだ入っていない)。一覧の応答にだけ付く */
+  pendingQuantity?: number;
 }
 
-export interface TemporaryHoldingMovement {
-  id: string;
-  holdingId: string;
+export interface TemporaryHoldingMovement extends Omit<TemporaryHoldingMovementRecord, "movementType" | "approvalStatus"> {
   movementType: HoldingMovementType;
-  quantity: number;
-  movementDate: string;
-  memo: string | null;
-  sourceType: string | null;
-  sourceId: string | null;
-  sourceItemId: string | null;
   approvalStatus: HoldingApprovalStatus;
-  createdBy: string;
 }
 
 export interface TemporaryHoldingDetail extends TemporaryHolding {

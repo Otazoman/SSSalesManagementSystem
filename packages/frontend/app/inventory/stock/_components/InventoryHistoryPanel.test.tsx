@@ -3,6 +3,12 @@ import { render as rtlRender, screen, fireEvent, waitFor, type RenderOptions } f
 import type { ReactElement } from "react";
 import { InventoryHistoryPanel } from "./InventoryHistoryPanel";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import {
+  receiptDetailFixture,
+  receiptHeaderFixture,
+  receiptItemFixture,
+  receiptListFixture,
+} from "../_test-support/receipt-api-fixtures";
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 const render = (ui: ReactElement, options?: RenderOptions) =>
   rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
@@ -49,10 +55,9 @@ const warehouses = [
   { id: "WH-2", name: "第2倉庫", warehouseType: "EXTERNAL", status: "active" },
 ];
 
-const receiptHeader = {
+const receiptHeader = receiptHeaderFixture({
   id: "R1",
   receivedDate: "2026-11-05T00:00:00.000Z",
-  supplierInvoiceNumber: null,
   status: "REMANDED",
   memo: "前回入庫",
   createdBy: "E001",
@@ -60,28 +65,23 @@ const receiptHeader = {
   partnerId: "P-SUP",
   orderId: "PO-1",
   sourceWarehouseId: "WH-2",
-};
+});
 
-const receiptDetail = {
-  header: receiptHeader,
-  items: [
-    {
-      id: "RI1",
-      itemId: "ITEM-1",
-      warehouseId: "WH-1",
-      locationId: "LOC-1",
-      lotNumber: "NONE",
-      receivedQuantity: 6,
-      accountCode: "ACC-1",
-      inspectionStatus: "PASSED",
-    },
-  ],
-};
+const receiptDetail = receiptDetailFixture(receiptHeader, [
+  receiptItemFixture({
+    id: "RI1",
+    itemId: "ITEM-1",
+    warehouseId: "WH-1",
+    locationId: "LOC-1",
+    receivedQuantity: 6,
+    accountCode: "ACC-1",
+  }),
+]);
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   const url = String(input);
   if (url.startsWith("/api/stock-receipts/R1")) return json(receiptDetail);
-  if (url.startsWith("/api/stock-receipts")) return json([receiptHeader]);
+  if (url.startsWith("/api/stock-receipts")) return json(receiptListFixture([receiptHeader]));
   if (url.startsWith("/api/stock-shipments")) return json([]);
   if (url.startsWith("/api/warehouses")) return json(warehouses);
   return json([]);

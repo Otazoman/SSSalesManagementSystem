@@ -124,7 +124,7 @@ describe("StockInquiryTab", () => {
         {...baseProps}
         initialReclassifyEditTarget={{
           reclassificationId: "RC-1",
-          record: {
+          record: { currentApprovalLayer: 1, approvalFlowId: null,
             id: "RC-1",
             itemId: "ITEM-1",
             warehouseId: "WH-1",

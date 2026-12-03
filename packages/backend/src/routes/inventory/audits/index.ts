@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { AuditsRepository } from "./audits.repository";
 import { AuditsService } from "./audits.service";
 import { respondError } from "../../../platform/http/error-handler";
+import { auditListResponseSchema, auditRecordSchema, auditMutationResponseSchema } from "./audits.schema";
 // TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
 import { auditPermission } from "../inventory-permissions";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -36,6 +37,7 @@ const getService = (c: AppContext) =>
 stockAuditsRouter.get(
   "/",
   describeListRoute({
+    responseSchema: auditListResponseSchema,
     summary: "棚卸履歴一覧取得",
     tags: ["stock-audits"],
     query: GetAuditsQuerySchema,
@@ -103,6 +105,7 @@ stockAuditsRouter.post(
 stockAuditsRouter.get(
   "/:id",
   describeApiRoute({
+    responseSchema: auditRecordSchema,
     summary: "棚卸詳細取得",
     tags: ["stock-audits"],
     responses: {
@@ -127,6 +130,7 @@ stockAuditsRouter.post(
   "/register",
   describeMutationRoute({
     permission: auditPermission.create,
+    successSchema: auditMutationResponseSchema,
     summary: "棚卸確定",
     tags: ["stock-audits"],
     json: createAuditSchema,
@@ -153,6 +157,7 @@ stockAuditsRouter.put(
   "/:id",
   describeMutationRoute({
     permission: auditPermission.update,
+    successSchema: auditMutationResponseSchema,
     summary: "棚卸の修正・再申請",
     tags: ["stock-audits"],
     json: createAuditSchema,

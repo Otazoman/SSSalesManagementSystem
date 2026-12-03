@@ -26,7 +26,7 @@ const stock: StockRecord = {
   updatedAt: "2026-11-01T00:00:00.000Z",
 };
 
-const disposalRecord: DisposalRecord = {
+const disposalRecord: DisposalRecord = { currentApprovalLayer: 1, approvalFlowId: null,
   id: "DSP-1",
   itemId: "ITEM-2",
   warehouseId: "WH-1",

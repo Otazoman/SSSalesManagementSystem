@@ -43,8 +43,12 @@ function holding(overrides: Partial<TemporaryHoldingDetail> = {}): TemporaryHold
     receivedDate: "2026-11-01",
     plannedReleaseDate: null,
     status: "HOLDING",
+    createdBy: "EMP001",
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedBy: "EMP001",
+    updatedAt: "2026-11-01T00:00:00.000Z",
     movements: [
-      {
+      { createdAt: "2026-11-15T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-11-15T00:00:00.000Z",
         id: "M1",
         holdingId: "H1",
         movementType: "RECEIVE",
@@ -164,7 +168,7 @@ describe("TemporaryHoldingDetailModal", () => {
   it("在庫へ移す入庫が承認待ちの間は払出フォームを出さず、承認待ちの案内を出す", async () => {
     const pending = holding({
       movements: [
-        {
+        { createdAt: "2026-11-15T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-11-15T00:00:00.000Z",
           id: "M2",
           holdingId: "H1",
           movementType: "MOVE_TO_STOCK",
@@ -196,7 +200,7 @@ describe("TemporaryHoldingDetailModal", () => {
   it("全ての履歴が差戻しなら削除でき、押すと DELETE して閉じる", async () => {
     const remanded = holding({
       movements: [
-        {
+        { createdAt: "2026-11-15T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-11-15T00:00:00.000Z",
           id: "M1",
           holdingId: "H1",
           movementType: "RECEIVE",

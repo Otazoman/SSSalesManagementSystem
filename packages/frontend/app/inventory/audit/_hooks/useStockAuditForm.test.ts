@@ -176,7 +176,7 @@ describe("useStockAuditForm", () => {
   });
 
   it("修正再申請(editTarget)では元の値を復元し、PUTで auditId のURLへ送る", async () => {
-    const audit: AuditRecord = {
+    const audit: AuditRecord = { currentApprovalLayer: 1, approvalFlowId: null, qrCodeKey: null,
       id: "A1",
       itemId: "ITEM-2",
       warehouseId: "WH-1",

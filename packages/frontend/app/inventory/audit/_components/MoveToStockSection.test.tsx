@@ -8,7 +8,7 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
-const HOLDING: TemporaryHolding = {
+const HOLDING: TemporaryHolding = { createdBy: "EMP001", createdAt: "2026-11-15T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-11-15T00:00:00.000Z",
   id: "TH-1", category: "OWN", itemName: "仮置きの部材", spec: null, quantity: 4, unitName: "個", warehouseId: "WH1", locationId: null,
   sourceType: null, sourceId: null, sourceItemId: null, partnerId: null, receivedDate: "2026-11-15", plannedReleaseDate: null, status: "HOLDING",
 };

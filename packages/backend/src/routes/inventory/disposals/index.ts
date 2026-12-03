@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { DisposalsRepository } from "./disposals.repository";
 import { DisposalsService } from "./disposals.service";
 import { respondError } from "../../../platform/http/error-handler";
+import { disposalRecordSchema, disposalMutationResponseSchema, disposalListResponseSchema } from "./disposals.schema";
 // TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
 import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import {
@@ -36,6 +37,7 @@ const getService = (c: AppContext) =>
 stockDisposalsRouter.get(
   "/",
   describeListRoute({
+    responseSchema: disposalListResponseSchema,
     summary: "廃棄履歴一覧取得",
     tags: ["stock-disposals"],
     query: GetDisposalsQuerySchema,
@@ -103,6 +105,7 @@ stockDisposalsRouter.post(
 stockDisposalsRouter.get(
   "/:id",
   describeApiRoute({
+    responseSchema: disposalRecordSchema,
     summary: "廃棄詳細取得",
     tags: ["stock-disposals"],
     responses: {
@@ -128,6 +131,7 @@ stockDisposalsRouter.post(
   "/register",
   describeMutationRoute({
     permission: stockAdjustmentFromInquiryPermission,
+    successSchema: disposalMutationResponseSchema,
     summary: "在庫の廃棄決定",
     tags: ["stock-disposals"],
     json: createDisposalSchema,
@@ -154,6 +158,7 @@ stockDisposalsRouter.put(
   "/:id",
   describeMutationRoute({
     permission: auditPermission.update,
+    successSchema: disposalMutationResponseSchema,
     summary: "廃棄の修正・再申請",
     tags: ["stock-disposals"],
     json: createDisposalSchema,

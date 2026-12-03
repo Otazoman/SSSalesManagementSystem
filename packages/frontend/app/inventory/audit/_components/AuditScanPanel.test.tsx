@@ -158,6 +158,9 @@ describe("AuditScanPanel", () => {
     h.perms.canUpdate = false;
     const audit = {
       id: "A1",
+      currentApprovalLayer: 1,
+      approvalFlowId: null,
+      qrCodeKey: null,
       itemId: "ITEM-2",
       warehouseId: "WH-1",
       locationId: "LOC-2",
