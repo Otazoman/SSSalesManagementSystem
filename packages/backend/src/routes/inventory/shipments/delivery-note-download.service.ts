@@ -14,9 +14,7 @@ import {
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import type { AppContext } from "../../../platform/http/app-context";
-import { createRequestScope } from "../../../platform/http/request-scope";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { createDb } from "../../../platform/db/create-db";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const DOCUMENT_TYPE = "delivery_note";
 
@@ -26,10 +24,13 @@ const DOCUMENT_TYPE = "delivery_note";
 // 概念が無く(1出庫=1納品書PDF、パスはitemShipmentHeaders.deliveryNoteR2Pathに直接保存)専用の
 // 添付テーブルが存在しないため、shipmentHeaderId自体をdocumentId/attachmentIdの両方に使い回す
 export class DeliveryNoteDownloadService {
-  constructor(private repo: ShipmentsRepository) {}
+  constructor(
+    private repo: ShipmentsRepository,
+    private scope: RequestScope,
+  ) {}
 
-  private async resolveRecipientEmails(c: AppContext, partnerId: string): Promise<string[]> {
-    const contactsRepo = new PartnerContactsRepository(c.env.DB);
+  private async resolveRecipientEmails(partnerId: string): Promise<string[]> {
+    const contactsRepo = new PartnerContactsRepository(this.scope.env.DB);
     const contacts = await contactsRepo.findActiveContactsForDocument(partnerId, "delivery_note");
     const emails = contacts
       .map((ct) => ct.email?.trim().toLowerCase())
@@ -47,9 +48,9 @@ export class DeliveryNoteDownloadService {
     if (!header || !header.partnerId) throw new NotFoundError("指定された出庫が見つかりません");
     if (!header.deliveryNoteR2Path) throw new NotFoundError("納品書PDFがまだ生成されていません");
 
-    const emails = await this.resolveRecipientEmails(c, header.partnerId);
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const otpRepo = new OtpRepository(c.env.DB_OTP);
+    const emails = await this.resolveRecipientEmails(header.partnerId);
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const otpRepo = new OtpRepository(this.scope.env.DB_OTP);
     const now = new Date();
 
     const windowStart = new Date(now.getTime() - OTP_REQUEST_RATE_LIMIT_WINDOW_MINUTES * 60_000);
@@ -74,7 +75,7 @@ export class DeliveryNoteDownloadService {
         });
 
         const notificationId = await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           category: "delivery_note_download_otp",
           documentId: headerId,
           recipientTo: email,
@@ -108,11 +109,11 @@ export class DeliveryNoteDownloadService {
 
     // Item7残課題7: PDFと一緒に納品予定データCSVもOTPダウンロードページから取得できるようにする
     // (CSVはR2に保存せず、出荷指示書と同じくverify時点のDB状態からその場で生成する)
-    const csv = await new ShipmentsService(this.repo, createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).generateDeliveryScheduleCsv(c, headerId);
+    const csv = await new ShipmentsService(this.repo, this.scope).generateDeliveryScheduleCsv(headerId);
 
     return {
       r2Path: header.deliveryNoteR2Path as string,
-      fileName: await resolveDocumentFileName(c.env.DB, "sales_invoice", headerId),
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "sales_invoice", headerId),
       csv,
     };
   }

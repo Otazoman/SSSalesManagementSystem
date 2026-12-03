@@ -1,5 +1,5 @@
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { findUserName } from "../../../platform/repository/common-queries";
-import { createDb } from "../../../platform/db/create-db";
 import { ShipmentsRepository } from "./shipments.repository";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
@@ -12,8 +12,6 @@ import { loadCustomLayoutSource } from "../../../platform/report-templates/load-
 import { resolveInstructionPlaceholders } from "../../../platform/report-templates/resolve-instruction-placeholders";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { todayJst } from "shared/date/jst-date";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import type { AppContext } from "../../../platform/http/app-context";
 
 const REPORT_TEMPLATE_CATEGORY = "sales_invoice";
 
@@ -24,11 +22,14 @@ const REPORT_TEMPLATE_CATEGORY = "sales_invoice";
 // Item7残課題7: 得意先へのOTPダウンロード配布に対応。得意先への案内メールは「選択して送信(方式A)」
 // (delivery-note-mail.service.tsのDeliveryNoteMailService)で、PDF が未発行なら送らない。
 export class DeliveryNotePdfService {
-  constructor(private repo: ShipmentsRepository) {}
+  constructor(
+    private repo: ShipmentsRepository,
+    private scope: RequestScope,
+  ) {}
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。作れない場合は理由をエラーで返す。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: AppContext, shipmentHeaderId: string, withLayout = true) {
+  async buildPdfSource(shipmentHeaderId: string, withLayout = true) {
     const header = await this.repo.findHeaderById(shipmentHeaderId);
     if (!header) throw new NotFoundError("対象の出庫が見つかりません");
     if (!header.partnerId) throw new BadRequestError("得意先が設定されていない出庫には、納品書を作成できません");
@@ -36,9 +37,9 @@ export class DeliveryNotePdfService {
     const items = await this.repo.findItemsWithPricingByHeaderId(shipmentHeaderId);
     if (items.length === 0) throw new BadRequestError("明細の無い出庫には、納品書を作成できません");
 
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const partnersRepo = new PartnersRepository(c.env.DB);
-    const productsRepo = new ProductsRepository(c.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
+    const productsRepo = new ProductsRepository(this.scope.env.DB);
 
     const [warehouse, partner] = await Promise.all([
       warehousesRepo.findById((items[0] as any).warehouseId),
@@ -52,7 +53,7 @@ export class DeliveryNotePdfService {
     // 従来通りpartner.addressにフォールバックする
     let orderDeliveryPlace: string | null = null;
     if (header.salesOrderId) {
-      const salesOrderRepo = new SalesOrderRepository(c.env.DB);
+      const salesOrderRepo = new SalesOrderRepository(this.scope.env.DB);
       const salesOrder = await salesOrderRepo.findOrderById(header.salesOrderId);
       orderDeliveryPlace = salesOrder?.deliveryPlace || null;
     }
@@ -75,9 +76,9 @@ export class DeliveryNotePdfService {
       }),
     );
 
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     // BUG-092: 納品書の担当は出庫の作成者の氏名(引けない時は担当の行を描かない)
-    const staffName = await findUserName(createDb(c.env.DB), header.createdBy);
+    const staffName = await findUserName(this.scope.db, header.createdBy);
 
     const deliveryNoteData: InstructionPdfData = {
       documentTitle: "納品書",
@@ -112,7 +113,7 @@ export class DeliveryNotePdfService {
     // 元々表示していなかった見た目を維持する)
     const customLayout = !withLayout
       ? null
-      : await loadCustomLayoutSource(c.env, REPORT_TEMPLATE_CATEGORY, () =>
+      : await loadCustomLayoutSource(this.scope.env, REPORT_TEMPLATE_CATEGORY, () =>
           resolveInstructionPlaceholders(deliveryNoteData),
         );
 
@@ -152,7 +153,6 @@ export class DeliveryNotePdfService {
 
   // PERF-07 B-4: できた PDF を保存し、出庫に納品書として記録する(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: AppContext,
     shipmentHeaderId: string,
     pdfBinary: Uint8Array,
     _built?: unknown,
@@ -162,20 +162,18 @@ export class DeliveryNotePdfService {
       `inventory-documents/delivery-notes/${shipmentHeaderId}`,
       "delivery_note.pdf",
     );
-    await c.env.DELIVERY_NOTES_BUCKET.put(r2Path, pdfBinary, {
+    await this.scope.env.DELIVERY_NOTES_BUCKET.put(r2Path, pdfBinary, {
       httpMetadata: { contentType: "application/pdf" },
     });
     await this.repo.updateDeliveryNotePath(shipmentHeaderId, r2Path);
     // 納品書はこれまで監査ログを残していなかった。ブラウザから受け取った時は、誰がどの大きさの PDF を上げたかを残す(PERF-07 B-4)
     if (uploadedBy) {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPLOAD_DELIVERY_NOTE_PDF", "inventory_stock", shipmentHeaderId, null, {
-          r2Path,
-          generatedIn: "browser",
-          uploadedBy: uploadedBy.userId,
-          pdfBytes: uploadedBy.size,
-        }),
-      );
+      this.scope.recordAudit("UPLOAD_DELIVERY_NOTE_PDF", "inventory_stock", shipmentHeaderId, null, {
+        r2Path,
+        generatedIn: "browser",
+        uploadedBy: uploadedBy.userId,
+        pdfBytes: uploadedBy.size,
+      });
     }
     return { success: true as const, message: "納品書PDFを作成しました" };
   }

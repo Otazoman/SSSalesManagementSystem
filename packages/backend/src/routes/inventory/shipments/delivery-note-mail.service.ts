@@ -1,3 +1,4 @@
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { ShipmentsRepository } from "./shipments.repository";
 import { BulkSendDeliveryNoteEmailInput } from "./shipments.schema";
 import { PartnersRepository } from "../../master/partners/partners.repository";
@@ -5,10 +6,8 @@ import { PartnerContactsRepository } from "../../master/partner-contacts/partner
 import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
-import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -16,14 +15,17 @@ const RESOURCE_KEY = "inventory_stock";
 // 従来はdelivery-note-pdf.service.ts側で出庫確定時に登録済み連絡先全員へ自動一斉送信していたが、
 // ユーザー判断により自動送信は廃止し、本サービス経由の手動送信(個別/一括)に一本化した。
 export class DeliveryNoteMailService {
-  constructor(private repo: ShipmentsRepository) {}
+  constructor(
+    private repo: ShipmentsRepository,
+    private scope: RequestScope,
+  ) {}
 
   // BUG-030: 納品書の PDF が無ければ、その場で作る(承認時の自動作成に失敗した場合など)。
   // 作れた場合は header の R2 パスを更新する。得意先が無い・作成に失敗した場合は何もしない(呼び出し側で送信エラーにする)
-  async bulkSendEmail(c: AppContext, payload: BulkSendDeliveryNoteEmailInput) {
+  async bulkSendEmail(payload: BulkSendDeliveryNoteEmailInput) {
     const { shipmentHeaderIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("sales_invoice");
@@ -36,8 +38,8 @@ export class DeliveryNoteMailService {
       throw new NotFoundError("承認済みかつ有効な出庫データが見つかりませんでした");
     }
 
-    const partnersRepo = new PartnersRepository(c.env.DB);
-    const contactsRepo = new PartnerContactsRepository(c.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
+    const contactsRepo = new PartnerContactsRepository(this.scope.env.DB);
 
     let successCount = 0;
     let failCount = 0;
@@ -56,7 +58,7 @@ export class DeliveryNoteMailService {
         // 得意先が設定されていない出庫は送れないため、今までどおり記録を残す
         if (!header.partnerId) {
           await writeMailDeliveryLog({
-            dbLogBinding: c.env.DB_LOG,
+            dbLogBinding: this.scope.env.DB_LOG,
             category: "delivery_note",
             documentId: header.id,
             smtpFrom: "",
@@ -84,7 +86,7 @@ export class DeliveryNoteMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "delivery_note",
           documentId: header.id,
           smtpFrom: "",
@@ -130,7 +132,7 @@ export class DeliveryNoteMailService {
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "delivery_note",
           documentId: header.id,
@@ -150,7 +152,7 @@ export class DeliveryNoteMailService {
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_DELIVERY_NOTES_EMAIL", RESOURCE_KEY, "BULK", null, {
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_DELIVERY_NOTES_EMAIL", RESOURCE_KEY, "BULK", null, {
       requestedCount: shipmentHeaderIds.length,
       successCount,
       failCount,
@@ -165,13 +167,12 @@ export class DeliveryNoteMailService {
   }
 
   async singleSendEmail(
-    c: AppContext,
     shipmentHeaderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("sales_invoice");
@@ -194,7 +195,7 @@ export class DeliveryNoteMailService {
       );
     }
 
-    const partnersRepo = new PartnersRepository(c.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
     const partner = header.partnerId ? await partnersRepo.findById(header.partnerId) : null;
 
     const targetToEmails = recipientEmail.trim();
@@ -224,7 +225,7 @@ export class DeliveryNoteMailService {
     );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "delivery_note",
       documentId: header.id,
@@ -236,12 +237,10 @@ export class DeliveryNoteMailService {
       performedById: header.createdBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_DELIVERY_NOTE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
-        shipmentHeaderId,
-        recipientEmail,
-      }),
-    );
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_DELIVERY_NOTE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+      shipmentHeaderId,
+      recipientEmail,
+    });
 
     return {
       success: true,

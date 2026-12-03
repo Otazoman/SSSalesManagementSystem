@@ -15,10 +15,7 @@ import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { PurchaseOrderRepository } from "../../purchase/orders/purchase-order.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isReceivingInstructionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -156,13 +153,12 @@ export class ReceiptInstructionsService {
   }
 
   private async validateAndResolveItems(
-    c: AppContext,
     input: CreateReceiptInstructionInput,
   ): Promise<ResolvedReceiptInstructionItem[]> {
-    const productsRepo = new ProductsRepository(c.env.DB);
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const accountsRepo = new AccountsRepository(c.env.DB);
-    const partnersRepo = new PartnersRepository(c.env.DB);
+    const productsRepo = new ProductsRepository(this.scope.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
+    const accountsRepo = new AccountsRepository(this.scope.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
 
     const partner = await partnersRepo.findById(input.partnerId);
     if (!partner) throw new NotFoundError(`取引先が見つかりません: ${input.partnerId}`);
@@ -176,7 +172,7 @@ export class ReceiptInstructionsService {
 
     // BUG-071: 発注から作った入荷指示は、発注・発注明細とのつながりを記録する(入庫へ引き継ぎ、
     // 発注の入荷済数量に数えるため)。仕入先は発注の仕入先と一致させ、明細は同じ発注・同じ品目の発注明細に限る
-    const orderRepo = PurchaseOrderRepository.fromDb(createDb(c.env.DB));
+    const orderRepo = PurchaseOrderRepository.fromDb(this.scope.db);
     if (input.orderId) {
       const order = await orderRepo.findOrderById(input.orderId);
       if (!order) throw new NotFoundError(`発注が見つかりません: ${input.orderId}`);
@@ -228,12 +224,12 @@ export class ReceiptInstructionsService {
   }
 
   async createInstruction(c: AppContext, input: CreateReceiptInstructionInput) {
-    const db = createDb(c.env.DB);
-    const resolvedItems = await this.validateAndResolveItems(c, input);
+    const db = this.scope.db;
+    const resolvedItems = await this.validateAndResolveItems(input);
     // REQ-030 手順7: 前払の発注で支払が済んでいない時は、入荷指示は止めずに知らせる
-    const advanceWarning = await purchaseOrderAdvanceWarning(c.env.DB, input.orderId);
+    const advanceWarning = await purchaseOrderAdvanceWarning(this.scope.env.DB, input.orderId);
 
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const operatorId = await this.scope.operatorId();
     const headerId = await resolveConfiguredDocumentId(
       c,
       "receipt_instruction",
@@ -242,7 +238,7 @@ export class ReceiptInstructionsService {
     );
     const now = new Date();
 
-    const wfEnabled = await isReceivingInstructionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isReceivingInstructionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
     const workflowTx = wfEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
@@ -262,11 +258,9 @@ export class ReceiptInstructionsService {
     if (!wfEnabled) {
       await this.repo.updateHeaderStatus(headerId, "APPROVED");
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_RECEIPT_INSTRUCTION_DIRECT", RESOURCE_KEY, headerId, null, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_RECEIPT_INSTRUCTION_DIRECT", RESOURCE_KEY, headerId, null, {
+        status: "APPROVED",
+      });
 
       return {
         success: true,
@@ -303,11 +297,9 @@ export class ReceiptInstructionsService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_RECEIPT_INSTRUCTION_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
-        status: "UNAPPROVED",
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_RECEIPT_INSTRUCTION_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
+      status: "UNAPPROVED",
+    });
 
     return {
       success: true,
@@ -321,17 +313,17 @@ export class ReceiptInstructionsService {
     headerId: string,
     input: CreateReceiptInstructionInput,
   ) {
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const header = await this.repo.findHeaderById(headerId);
     if (!header) throw new NotFoundError("対象の入荷指示が見つかりません");
     if (header.status !== "REMANDED") {
       throw new BadRequestError("差戻し状態の入荷指示のみ修正して再申請できます");
     }
 
-    const resolvedItems = await this.validateAndResolveItems(c, input);
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const resolvedItems = await this.validateAndResolveItems(input);
+    const operatorId = await this.scope.operatorId();
 
-    const wfEnabled = await isReceivingInstructionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isReceivingInstructionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.replaceInstructionItems(
@@ -345,11 +337,9 @@ export class ReceiptInstructionsService {
         "APPROVED",
       );
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_RECEIPT_INSTRUCTION_DIRECT", RESOURCE_KEY, headerId, null, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_RECEIPT_INSTRUCTION_DIRECT", RESOURCE_KEY, headerId, null, {
+        status: "APPROVED",
+      });
 
       return {
         success: true,
@@ -398,11 +388,9 @@ export class ReceiptInstructionsService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "RESUBMIT_RECEIPT_INSTRUCTION_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
-        status: "UNAPPROVED",
-      }),
-    );
+    this.scope.recordAudit("RESUBMIT_RECEIPT_INSTRUCTION_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
+      status: "UNAPPROVED",
+    });
 
     return {
       success: true,
@@ -412,7 +400,7 @@ export class ReceiptInstructionsService {
   }
 
   // Item6 Phase6-4追加: shipment-instructions.service.tsのcancelInstructionと対称
-  async cancelInstruction(c: AppContext, headerId: string) {
+  async cancelInstruction(headerId: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header) throw new NotFoundError("対象の入荷指示が見つかりません");
     if (!["APPROVED", "PARTIALLY_FULFILLED", "REMANDED"].includes(header.status)) {
@@ -423,11 +411,9 @@ export class ReceiptInstructionsService {
 
     await this.repo.updateHeaderStatus(headerId, "CANCELED");
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CANCEL_RECEIPT_INSTRUCTION", RESOURCE_KEY, headerId, header, {
-        status: "CANCELED",
-      }),
-    );
+    this.scope.recordAudit("CANCEL_RECEIPT_INSTRUCTION", RESOURCE_KEY, headerId, header, {
+      status: "CANCELED",
+    });
 
     return { success: true, message: "入荷指示を取消しました", headerId };
   }

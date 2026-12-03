@@ -26,6 +26,9 @@ import {
   VerifyDeliveryNoteDownloadOtpSchema,
   BulkSendDeliveryNoteEmailSchema,
   SingleSendDeliveryNoteEmailSchema,
+  shipmentListResponseSchema,
+  shipmentDetailResponseSchema,
+  shipmentSubmitResponseSchema,
 } from "./shipments.schema";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
@@ -36,13 +39,12 @@ import { createDb } from "../../../platform/db/create-db";
 
 const stockShipmentsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: AppContext) =>
-  new ShipmentsService(
-    new ShipmentsRepository(c.env.DB),
-    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
-  );
-const getDownloadService = (c: AppContext) => new DeliveryNoteDownloadService(new ShipmentsRepository(c.env.DB));
-const getMailService = (c: AppContext) => new DeliveryNoteMailService(new ShipmentsRepository(c.env.DB));
+// リクエストの入れ物(scope)は、操作者の解決・監査ログ・環境の値を service に渡すためにルーターで作る
+const scopeOf = (c: AppContext) => createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+const getService = (c: AppContext) => new ShipmentsService(new ShipmentsRepository(c.env.DB), scopeOf(c));
+const getDownloadService = (c: AppContext) => new DeliveryNoteDownloadService(new ShipmentsRepository(c.env.DB), scopeOf(c));
+const getMailService = (c: AppContext) => new DeliveryNoteMailService(new ShipmentsRepository(c.env.DB), scopeOf(c));
+const getPdfService = (c: AppContext) => new DeliveryNotePdfService(new ShipmentsRepository(c.env.DB), scopeOf(c));
 
 // 出庫履歴一覧 (GET /)
 stockShipmentsRouter.get(
@@ -51,6 +53,7 @@ stockShipmentsRouter.get(
     summary: "出庫履歴一覧取得",
     tags: ["stock-shipments"],
     query: GetShipmentsQuerySchema,
+    responseSchema: shipmentListResponseSchema,
     itemDescription: "出庫ヘッダー",
   }),
   async (c) => {
@@ -117,6 +120,7 @@ stockShipmentsRouter.get(
   describeApiRoute({
     summary: "出庫詳細取得",
     tags: ["stock-shipments"],
+    responseSchema: shipmentDetailResponseSchema,
     responses: {
       200: { description: "出庫ヘッダー+明細" },
       404: { description: "対象の出庫が見つからない" },
@@ -143,6 +147,7 @@ stockShipmentsRouter.post(
     tags: ["stock-shipments"],
     json: createShipmentSchema,
     successDescription: "出庫確定成功(承認機能ONの場合は承認を申請)",
+    successSchema: shipmentSubmitResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -169,6 +174,7 @@ stockShipmentsRouter.put(
     tags: ["stock-shipments"],
     json: createShipmentSchema,
     successDescription: "再申請成功(承認機能ONの場合は承認を申請)",
+    successSchema: shipmentSubmitResponseSchema,
     errors: [
       { status: 400, description: "入力データ検証エラー、または差戻し状態以外の対象" },
       { status: 404, description: "対象の出庫が見つからない" },
@@ -238,10 +244,10 @@ registerBrowserPdfRoutes(stockShipmentsRouter, {
     if (header.status !== "APPROVED") {
       throw new BadRequestError("出庫が確定(承認済み)していないため、納品書を作成できません");
     }
-    return new DeliveryNotePdfService(repo).buildPdfSource(c, id, withLayout);
+    return new DeliveryNotePdfService(repo, scopeOf(c)).buildPdfSource(id, withLayout);
   },
   store: (c, id, pdf, built, uploadedBy) =>
-    new DeliveryNotePdfService(new ShipmentsRepository(c.env.DB)).storePdf(c, id, pdf, built, uploadedBy),
+    getPdfService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // 納品予定データCSVダウンロード (GET /:id/delivery-schedule-csv) : 出庫確定済み(APPROVED)かつ
@@ -261,7 +267,7 @@ stockShipmentsRouter.get(
     try {
       const id = c.req.param("id");
       const service = getService(c);
-      const csvContent = await service.generateDeliveryScheduleCsv(c, id);
+      const csvContent = await service.generateDeliveryScheduleCsv(id);
       return c.body(csvContent, 200, {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="delivery_schedule_${id}.csv"`,
@@ -386,7 +392,7 @@ stockShipmentsRouter.post(
     }
 
     try {
-      const result = await getMailService(c).bulkSendEmail(c, parsed.output);
+      const result = await getMailService(c).bulkSendEmail(parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -420,7 +426,7 @@ stockShipmentsRouter.post(
     }
 
     try {
-      const result = await getMailService(c).singleSendEmail(c, id, parsed.output);
+      const result = await getMailService(c).singleSendEmail(id, parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);

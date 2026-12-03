@@ -4,10 +4,9 @@ import { PartnerContactsRepository } from "../../master/partner-contacts/partner
 import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -16,12 +15,13 @@ export class AcceptanceInspectionMailService {
   constructor(
     private repo: ReceiptsRepository,
     private pdfService: AcceptanceInspectionPdfService,
+    private scope: RequestScope,
   ) {}
 
-  async bulkSendEmail(c: AppContext, payload: { receiptIds: string[]; fallbackOperatorId?: string }) {
+  async bulkSendEmail(payload: { receiptIds: string[]; fallbackOperatorId?: string }) {
     const { receiptIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("acceptance_inspection");
@@ -34,7 +34,7 @@ export class AcceptanceInspectionMailService {
       throw new NotFoundError("承認済みかつ有効な入庫データが見つかりませんでした");
     }
 
-    const contactsRepo = new PartnerContactsRepository(c.env.DB);
+    const contactsRepo = new PartnerContactsRepository(this.scope.env.DB);
     let successCount = 0;
     let failCount = 0;
     const executionResults = [];
@@ -72,7 +72,7 @@ export class AcceptanceInspectionMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "acceptance_inspection",
           documentId: receipt.id,
           smtpFrom: "",
@@ -115,7 +115,7 @@ export class AcceptanceInspectionMailService {
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "acceptance_inspection",
           documentId: receipt.id,
@@ -135,7 +135,7 @@ export class AcceptanceInspectionMailService {
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_ACCEPTANCE_INSPECTIONS_EMAIL", RESOURCE_KEY, "BULK", null, {
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_ACCEPTANCE_INSPECTIONS_EMAIL", RESOURCE_KEY, "BULK", null, {
       requestedCount: receiptIds.length,
       successCount,
       failCount,
@@ -150,13 +150,12 @@ export class AcceptanceInspectionMailService {
   }
 
   async singleSendEmail(
-    c: AppContext,
     receiptId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("acceptance_inspection");
@@ -199,7 +198,7 @@ export class AcceptanceInspectionMailService {
     );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "acceptance_inspection",
       documentId: receipt.id,
@@ -211,12 +210,10 @@ export class AcceptanceInspectionMailService {
       performedById: receipt.createdBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_ACCEPTANCE_INSPECTION_EMAIL", RESOURCE_KEY, "SINGLE", null, {
-        receiptId,
-        recipientEmail,
-      }),
-    );
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_ACCEPTANCE_INSPECTION_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+      receiptId,
+      recipientEmail,
+    });
 
     return {
       success: true,

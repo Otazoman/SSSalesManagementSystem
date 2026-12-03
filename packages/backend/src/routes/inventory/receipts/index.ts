@@ -26,6 +26,9 @@ import {
   VerifyAcceptanceInspectionDownloadOtpSchema,
   BulkSendAcceptanceInspectionEmailSchema,
   SingleSendAcceptanceInspectionEmailSchema,
+  receiptListResponseSchema,
+  receiptDetailResponseSchema,
+  receiptSubmitResponseSchema,
 } from "./receipts.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -35,16 +38,15 @@ import { createDb } from "../../../platform/db/create-db";
 
 const stockReceiptsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: AppContext) =>
-  new ReceiptsService(
-    new ReceiptsRepository(c.env.DB),
-    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
-  );
-const getPdfService = (c: AppContext) => new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB));
+// リクエストの入れ物(scope)は、操作者の解決・監査ログ・環境の値を service に渡すためにルーターで作る
+const scopeOf = (c: AppContext) => createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+const getService = (c: AppContext) => new ReceiptsService(new ReceiptsRepository(c.env.DB), scopeOf(c));
+const getPdfService = (c: AppContext) =>
+  new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB), scopeOf(c));
 const getDownloadService = (c: AppContext) =>
-  new AcceptanceInspectionDownloadService(new ReceiptsRepository(c.env.DB));
+  new AcceptanceInspectionDownloadService(new ReceiptsRepository(c.env.DB), scopeOf(c));
 const getMailService = (c: AppContext) =>
-  new AcceptanceInspectionMailService(new ReceiptsRepository(c.env.DB), getPdfService(c));
+  new AcceptanceInspectionMailService(new ReceiptsRepository(c.env.DB), getPdfService(c), scopeOf(c));
 
 // 入庫履歴一覧 (GET /)
 stockReceiptsRouter.get(
@@ -53,6 +55,7 @@ stockReceiptsRouter.get(
     summary: "入庫履歴一覧取得",
     tags: ["stock-receipts"],
     query: GetReceiptsQuerySchema,
+    responseSchema: receiptListResponseSchema,
     itemDescription: "入庫ヘッダー",
   }),
   async (c) => {
@@ -119,6 +122,7 @@ stockReceiptsRouter.get(
   describeApiRoute({
     summary: "入庫詳細取得",
     tags: ["stock-receipts"],
+    responseSchema: receiptDetailResponseSchema,
     responses: {
       200: { description: "入庫ヘッダー+明細" },
       404: { description: "対象の入庫が見つからない" },
@@ -145,6 +149,7 @@ stockReceiptsRouter.post(
     tags: ["stock-receipts"],
     json: createReceiptSchema,
     successDescription: "入庫確定成功(承認機能ONの場合は承認を申請)",
+    successSchema: receiptSubmitResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -171,6 +176,7 @@ stockReceiptsRouter.put(
     tags: ["stock-receipts"],
     json: createReceiptSchema,
     successDescription: "再申請成功(承認機能ONの場合は承認を申請)",
+    successSchema: receiptSubmitResponseSchema,
     errors: [
       { status: 400, description: "入力データ検証エラー、または差戻し状態以外の対象" },
       { status: 404, description: "対象の入庫が見つからない" },
@@ -202,8 +208,8 @@ registerBrowserPdfRoutes(stockReceiptsRouter, {
   tag: "stock-receipts",
   label: "検収書",
   resource: "inventory_receiving",
-  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
@@ -348,7 +354,7 @@ stockReceiptsRouter.post(
     }
 
     try {
-      const result = await getMailService(c).bulkSendEmail(c, parsed.output);
+      const result = await getMailService(c).bulkSendEmail(parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -382,7 +388,7 @@ stockReceiptsRouter.post(
     }
 
     try {
-      const result = await getMailService(c).singleSendEmail(c, id, parsed.output);
+      const result = await getMailService(c).singleSendEmail(id, parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);

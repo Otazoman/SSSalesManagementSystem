@@ -5,10 +5,7 @@ import { CreateReceiptInput } from "./receipts.schema";
 import { StocksService } from "../stocks/stocks.service";
 import { ReceiptInstructionsRepository } from "../receipt-instructions/receipt-instructions.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -37,25 +34,22 @@ export class ReceiptsSubmitService {
   ) {}
 
   async createReceipt(c: AppContext, rawInput: CreateReceiptInput) {
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     // REQ-006: 倉庫間移動の入荷指示の実績なら、明細に移動の明細を付ける(輸送中の残りの確認・消し込みに使う)
     const input: CreateReceiptInput = {
       ...rawInput,
       items: await assignTransferItemsToReceiptLines(db, rawInput.receiptInstructionId, rawInput.items),
     };
-    const { resolvedItems, warehouseType, effectivePartnerId, effectiveOrderId } = await this.resolver.validateAndResolveItems(
-      c,
-      input,
-    );
+    const { resolvedItems, warehouseType, effectivePartnerId, effectiveOrderId } = await this.resolver.validateAndResolveItems(input);
     const persistedInput: CreateReceiptInput = {
       ...input,
       partnerId: effectivePartnerId,
       orderId: effectiveOrderId,
     };
     // REQ-030 手順7: 前払の発注で支払が済んでいない時は、入庫は止めずに知らせる
-    const advanceWarning = await purchaseOrderAdvanceWarning(c.env.DB, effectiveOrderId);
+    const advanceWarning = await purchaseOrderAdvanceWarning(this.scope.env.DB, effectiveOrderId);
 
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const operatorId = await this.scope.operatorId();
     const headerId = await resolveConfiguredDocumentId(
       c,
       "receipt",
@@ -66,8 +60,8 @@ export class ReceiptsSubmitService {
 
     const wfEnabled =
       warehouseType === "EXTERNAL"
-        ? await isReceivingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
-        : await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+        ? await isReceivingResultWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)
+        : await isReceivingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
     const workflowTx = wfEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
@@ -107,11 +101,9 @@ export class ReceiptsSubmitService {
       // REQ-006: 倉庫間移動の入庫なら、移動の入庫済み数・状態を計算し直す
       await recalculateTransfersOfReceipt(db, headerId, now);
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_STOCK_RECEIPT_DIRECT", RESOURCE_KEY, headerId, null, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_STOCK_RECEIPT_DIRECT", RESOURCE_KEY, headerId, null, {
+        status: "APPROVED",
+      });
 
       return {
         success: true,
@@ -149,11 +141,9 @@ export class ReceiptsSubmitService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_STOCK_RECEIPT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
-        status: "UNAPPROVED",
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_STOCK_RECEIPT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
+      status: "UNAPPROVED",
+    });
 
     return {
       success: true,
@@ -167,7 +157,7 @@ export class ReceiptsSubmitService {
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
   async resubmitReceipt(c: AppContext, headerId: string, input: CreateReceiptInput) {
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const header = await this.repo.findHeaderById(headerId);
     if (!header) throw new NotFoundError("対象の入庫が見つかりません");
     if (header.status !== "REMANDED") {
@@ -182,22 +172,19 @@ export class ReceiptsSubmitService {
       throw new BadRequestError("倉庫間移動の入庫は修正して再提出できません。申請を取り下げて、倉庫間移動の画面から入庫し直してください");
     }
 
-    const { resolvedItems, warehouseType, effectivePartnerId, effectiveOrderId } = await this.resolver.validateAndResolveItems(
-      c,
-      input,
-    );
+    const { resolvedItems, warehouseType, effectivePartnerId, effectiveOrderId } = await this.resolver.validateAndResolveItems(input);
     const persistedInput: CreateReceiptInput = {
       ...input,
       partnerId: effectivePartnerId,
       orderId: effectiveOrderId,
     };
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const operatorId = await this.scope.operatorId();
     const now = new Date();
 
     const wfEnabled =
       warehouseType === "EXTERNAL"
-        ? await isReceivingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
-        : await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+        ? await isReceivingResultWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)
+        : await isReceivingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.replaceReceiptItems(headerId, persistedInput, resolvedItems, "APPROVED");
@@ -218,11 +205,9 @@ export class ReceiptsSubmitService {
         now,
       );
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_STOCK_RECEIPT_DIRECT", RESOURCE_KEY, headerId, null, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_STOCK_RECEIPT_DIRECT", RESOURCE_KEY, headerId, null, {
+        status: "APPROVED",
+      });
 
       return {
         success: true,
@@ -263,11 +248,9 @@ export class ReceiptsSubmitService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "RESUBMIT_STOCK_RECEIPT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
-        status: "UNAPPROVED",
-      }),
-    );
+    this.scope.recordAudit("RESUBMIT_STOCK_RECEIPT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
+      status: "UNAPPROVED",
+    });
 
     return {
       success: true,

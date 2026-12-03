@@ -5,6 +5,7 @@ import {
   issueReportPdf,
   bulkSendWithIssuedPdf,
 } from "../../../_shared/report-pdf/issue-report-pdf";
+import { receiptHeaderFixture } from "../_test-support/receipt-api-fixtures";
 
 // TSK-019: AcceptanceInspectionPanel のテスト(承認済みの行だけ発行・送信を出す・未発行時の最新版エラー・一括送信の選択と確認・更新権限による無効化)
 // 履歴の取得・権限・確認ダイアログ・PDF発行は差し替え、画面の条件分岐と操作の送信内容を確かめる
@@ -41,30 +42,22 @@ function json(body: unknown, status = 200) {
 }
 
 const headers = [
-  {
+  receiptHeaderFixture({
     id: "RC-1",
     receivedDate: "2026-11-20T00:00:00.000Z",
-    supplierInvoiceNumber: null,
     status: "APPROVED",
-    memo: null,
     createdBy: "E001",
     createdAt: "2026-11-20T00:00:00.000Z",
     partnerId: "SUP-1",
     orderId: "PO-1",
-    sourceWarehouseId: null,
-  },
-  {
+  }),
+  receiptHeaderFixture({
     id: "RC-2",
     receivedDate: "2026-11-21T00:00:00.000Z",
-    supplierInvoiceNumber: null,
     status: "UNAPPROVED",
-    memo: null,
     createdBy: "E002",
     createdAt: "2026-11-21T00:00:00.000Z",
-    partnerId: null,
-    orderId: null,
-    sourceWarehouseId: null,
-  },
+  }),
 ];
 
 function makeHistory(overrides: Record<string, unknown> = {}) {

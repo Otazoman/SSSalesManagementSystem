@@ -1,3 +1,4 @@
+import type { RequestScope } from "../../../platform/http/request-scope";
 import * as v from "valibot";
 import { ShipmentsRepository } from "./shipments.repository";
 import { GetShipmentsQuery, createShipmentSchema } from "./shipments.schema";
@@ -17,6 +18,7 @@ export class ShipmentsCsvService {
   constructor(
     private repo: ShipmentsRepository,
     private submit: ShipmentsSubmitService,
+    private scope: RequestScope,
   ) {}
 
   // Item6 Phase6-4: 納品予定データ(CSV)。ユーザー確定要件「出荷実績を取り込んだり、
@@ -24,7 +26,7 @@ export class ShipmentsCsvService {
   // 減算された)かつ得意先(partnerId)が設定されている場合のみオンデマンドで生成する
   // (自社倉庫の即時確定・外部倉庫実績取込・ワークフロー確定のいずれの経路でも同じDB状態から
   // 生成できるため、確定時に固定生成せず都度組み立てる設計にしている)
-  async generateDeliveryScheduleCsv(c: AppContext, id: string) {
+  async generateDeliveryScheduleCsv(id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) throw new NotFoundError("対象の出庫が見つかりません");
     if (header.status !== "APPROVED") {
@@ -34,7 +36,7 @@ export class ShipmentsCsvService {
       throw new BadRequestError("得意先が設定されていない出庫には納品予定データを出力できません");
     }
 
-    const partnersRepo = new PartnersRepository(c.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
     const partner = await partnersRepo.findById(header.partnerId);
     const items = await this.repo.findItemsWithPricingByHeaderId(id);
 
@@ -121,8 +123,8 @@ export class ShipmentsCsvService {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
-      (await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) ||
-      (await isShippingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))
+      (await isShippingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) ||
+      (await isShippingResultWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS))
     ) {
       throw new BadRequestError("出庫・出荷実績の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }

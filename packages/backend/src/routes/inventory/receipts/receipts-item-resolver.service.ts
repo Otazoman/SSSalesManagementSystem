@@ -6,25 +6,27 @@ import { ReceiptInstructionsRepository } from "../receipt-instructions/receipt-i
 import { PurchaseOrderRepository } from "../../purchase/orders/purchase-order.repository";
 import { PurchaseOrderReceiptService } from "../../purchase/orders/purchase-order-receipt.service";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { createDb } from "../../../platform/db/create-db";
 import { loadItemsById, loadWarehousesById, loadLocationsById, loadAccountsByCode } from "../../../platform/inventory/line-lookups";
 import { assertTransferReceiptLine } from "../transfers/transfers.ledger";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 入庫の明細の検証と勘定科目の解決(品目・倉庫・ロケーション・発注の残数量など)。
 // 登録(createReceipt)と再申請(resubmitReceipt)の両方から使う
 export class ReceiptsItemResolverService {
-  constructor(private repo: ReceiptsRepository) {}
+  constructor(
+    private repo: ReceiptsRepository,
+    private scope: RequestScope,
+  ) {}
 
   // createReceipt/resubmitReceiptの両方から呼ぶ共通の明細検証+勘定科目解決ロジック。
   // Item6 Phase6-4: 明細の倉庫種別(INTERNAL/EXTERNAL)もあわせて返し、呼び出し元が
   // 参照する承認フラグ(自社入庫承認 or 外部倉庫入荷実績反映承認)を選べるようにする。
   // 1伝票内で倉庫種別が混在すると承認フラグの判定が一意にできないため、混在時はエラーとする。
-  async validateAndResolveItems(c: AppContext, input: CreateReceiptInput) {
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
+  async validateAndResolveItems(input: CreateReceiptInput) {
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
 
     if (input.partnerId) {
-      const partnersRepo = new PartnersRepository(c.env.DB);
+      const partnersRepo = new PartnersRepository(this.scope.env.DB);
       const partner = await partnersRepo.findById(input.partnerId);
       if (!partner) throw new NotFoundError(`取引先が見つかりません: ${input.partnerId}`);
     }
@@ -47,7 +49,7 @@ export class ReceiptsItemResolverService {
     // BUG-071: 発注から作った入荷指示から入庫する場合、入庫の発注は入荷指示の発注にする(未指定の場合)
     let effectiveOrderId = input.orderId || null;
     if (input.receiptInstructionId) {
-      const db = createDb(c.env.DB);
+      const db = this.scope.db;
       const instructionsRepo = ReceiptInstructionsRepository.fromDb(db);
       const instruction = await instructionsRepo.findHeaderById(input.receiptInstructionId);
       if (!instruction) {
@@ -73,7 +75,7 @@ export class ReceiptsItemResolverService {
       if (input.sourceWarehouseId) {
         throw new BadRequestError("発注と移動元倉庫は同時に指定できません");
       }
-      const order = await PurchaseOrderRepository.fromDb(createDb(c.env.DB)).findOrderById(effectiveOrderId);
+      const order = await PurchaseOrderRepository.fromDb(this.scope.db).findOrderById(effectiveOrderId);
       if (!order) throw new NotFoundError(`発注が見つかりません: ${effectiveOrderId}`);
       if (input.partnerId && input.partnerId !== order.partnerId) {
         throw new BadRequestError(
@@ -86,12 +88,12 @@ export class ReceiptsItemResolverService {
     // Item9: 「発注から選ぶ」で紐付けた明細は、発注数量の残数量を超えていないか検証する
     // (受注→出荷指示/出庫のvalidateRemainingQuantityと同じ方針)
     const purchaseOrderReceiptService = new PurchaseOrderReceiptService(
-      PurchaseOrderRepository.fromDb(createDb(c.env.DB)),
+      PurchaseOrderRepository.fromDb(this.scope.db),
       this.repo,
     );
 
     // TSK-016: 品目・倉庫・ロケーション・勘定科目は、明細ごとではなく全明細の分をまとめて読む(D1 を使う回数を明細の数によらず一定にする)
-    const lookupDb = createDb(c.env.DB);
+    const lookupDb = this.scope.db;
     const findProduct = await loadItemsById(lookupDb, input.items.map((item) => item.itemId));
     const findWarehouse = await loadWarehousesById(lookupDb, input.items.map((item) => item.warehouseId));
     const findLocation = await loadLocationsById(lookupDb, input.items.map((item) => item.locationId));
@@ -108,7 +110,7 @@ export class ReceiptsItemResolverService {
       }
       // REQ-006: 倉庫間移動の入庫は、輸送中の残りを超えないこと
       if (item.stockTransferItemId) {
-        await assertTransferReceiptLine(createDb(c.env.DB), {
+        await assertTransferReceiptLine(this.scope.db, {
           stockTransferItemId: item.stockTransferItemId,
           itemId: item.itemId,
           warehouseId: item.warehouseId,

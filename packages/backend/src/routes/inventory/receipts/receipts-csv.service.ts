@@ -9,6 +9,7 @@ import {
 } from "../../../workflow-engine/settings";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { ReceiptsSubmitService } from "./receipts-submit.service";
 
 // 入庫の CSV の入出力(入出庫履歴の出力・CSV の一括登録)
@@ -16,6 +17,7 @@ export class ReceiptsCsvService {
   constructor(
     private repo: ReceiptsRepository,
     private submit: ReceiptsSubmitService,
+    private scope: RequestScope,
   ) {}
 
   // 入出庫履歴一覧のCSV出力(検索条件に一致する全件、1行1明細のフラット形式)
@@ -72,8 +74,8 @@ export class ReceiptsCsvService {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
-      (await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) ||
-      (await isReceivingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))
+      (await isReceivingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) ||
+      (await isReceivingResultWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS))
     ) {
       throw new BadRequestError("入庫・入荷実績の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }

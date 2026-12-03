@@ -2,10 +2,7 @@ import { ShipmentsRepository, ResolvedShipmentItem } from "./shipments.repositor
 import { CreateShipmentInput } from "./shipments.schema";
 import { ShipmentInstructionsRepository } from "../shipment-instructions/shipment-instructions.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import {
@@ -34,11 +31,11 @@ export class ShipmentsSubmitService {
   ) {}
 
   async createShipment(c: AppContext, input: CreateShipmentInput) {
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const { resolvedItems, warehouseType, effectivePartnerId, destinationWarehouseId, salesOrderId } =
-      await this.resolver.resolveShipmentItems(c, input);
+      await this.resolver.resolveShipmentItems(input);
 
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const operatorId = await this.scope.operatorId();
     // Item7フィードバック: 従来UUIDだったIDを、会社設定(document_number_formats)で
     // 制御可能な管理番号形式に変更(既存レコードはUUIDのまま、新規作成分のみこの形式になる)
     const headerId = await resolveConfiguredDocumentId(
@@ -51,8 +48,8 @@ export class ShipmentsSubmitService {
 
     const wfEnabled =
       warehouseType === "EXTERNAL"
-        ? await isShippingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
-        : await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+        ? await isShippingResultWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)
+        : await isShippingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
     const workflowTx = wfEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
@@ -85,11 +82,9 @@ export class ShipmentsSubmitService {
       }
       // PERF-07 B-6: 納品書 PDF は自動では作らない(サーバーで作ると無料プランの CPU 時間の上限を超えるため)。出荷の画面の「納品書PDFを作成」でブラウザが作る
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_STOCK_SHIPMENT_DIRECT", RESOURCE_KEY, headerId, null, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_STOCK_SHIPMENT_DIRECT", RESOURCE_KEY, headerId, null, {
+        status: "APPROVED",
+      });
 
       return {
         success: true,
@@ -127,11 +122,9 @@ export class ShipmentsSubmitService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_STOCK_SHIPMENT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
-        status: "UNAPPROVED",
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_STOCK_SHIPMENT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
+      status: "UNAPPROVED",
+    });
 
     return {
       success: true,
@@ -145,7 +138,7 @@ export class ShipmentsSubmitService {
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
   async resubmitShipment(c: AppContext, headerId: string, input: CreateShipmentInput) {
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const header = await this.repo.findHeaderById(headerId);
     if (!header) throw new NotFoundError("対象の出庫が見つかりません");
     if (header.status !== "REMANDED") {
@@ -161,14 +154,14 @@ export class ShipmentsSubmitService {
     }
 
     const { resolvedItems, warehouseType, effectivePartnerId, destinationWarehouseId, salesOrderId } =
-      await this.resolver.resolveShipmentItems(c, input);
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+      await this.resolver.resolveShipmentItems(input);
+    const operatorId = await this.scope.operatorId();
     const now = new Date();
 
     const wfEnabled =
       warehouseType === "EXTERNAL"
-        ? await isShippingResultWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
-        : await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+        ? await isShippingResultWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)
+        : await isShippingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.replaceShipmentItems(
@@ -186,11 +179,9 @@ export class ShipmentsSubmitService {
       await this.resolver.releaseReservationsForShippedItems(db, resolvedItems, now);
       // PERF-07 B-6: 納品書 PDF は自動では作らない(サーバーで作ると無料プランの CPU 時間の上限を超えるため)。出荷の画面の「納品書PDFを作成」でブラウザが作る
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_STOCK_SHIPMENT_DIRECT", RESOURCE_KEY, headerId, null, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_STOCK_SHIPMENT_DIRECT", RESOURCE_KEY, headerId, null, {
+        status: "APPROVED",
+      });
 
       return {
         success: true,
@@ -240,11 +231,9 @@ export class ShipmentsSubmitService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "RESUBMIT_STOCK_SHIPMENT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
-        status: "UNAPPROVED",
-      }),
-    );
+    this.scope.recordAudit("RESUBMIT_STOCK_SHIPMENT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
+      status: "UNAPPROVED",
+    });
 
     return {
       success: true,

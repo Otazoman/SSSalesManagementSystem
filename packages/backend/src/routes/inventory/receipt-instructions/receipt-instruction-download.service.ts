@@ -14,9 +14,7 @@ import {
 } from "../../../platform/otp/download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
 import type { AppContext } from "../../../platform/http/app-context";
-import { createRequestScope } from "../../../platform/http/request-scope";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { createDb } from "../../../platform/db/create-db";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const DOCUMENT_TYPE = "receipt_instruction";
 
@@ -24,20 +22,22 @@ const DOCUMENT_TYPE = "receipt_instruction";
 // (宛先は倉庫の登録済み連絡先、未登録時は倉庫マスタ.emailへフォールバック。複数連絡先へ同じ
 // OTPコードを一斉送信するため、チャレンジの検索・レート制限はemailで絞り込まない)
 export class ReceiptInstructionDownloadService {
-  constructor(private repo: ReceiptInstructionsRepository) {}
+  constructor(
+    private repo: ReceiptInstructionsRepository,
+    private scope: RequestScope,
+  ) {}
 
   private async resolveRecipientEmails(
-    c: AppContext,
     warehouseId: string,
   ): Promise<string[]> {
-    const contactsRepo = new WarehouseContactsRepository(c.env.DB);
+    const contactsRepo = new WarehouseContactsRepository(this.scope.env.DB);
     const contacts = await contactsRepo.findActiveContactsForDocument(warehouseId, "receipt_instruction");
     const contactEmails = contacts
       .map((ct) => ct.email?.trim().toLowerCase())
       .filter((email): email is string => !!email);
     if (contactEmails.length > 0) return Array.from(new Set(contactEmails));
 
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
     const warehouse = await warehousesRepo.findById(warehouseId);
     if (!warehouse || !warehouse.email) {
       throw new BadRequestError(
@@ -56,9 +56,9 @@ export class ReceiptInstructionDownloadService {
       throw new NotFoundError("指定されたファイルレコードが見つかりません");
     }
 
-    const emails = await this.resolveRecipientEmails(c, header.warehouseId);
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const otpRepo = new OtpRepository(c.env.DB_OTP);
+    const emails = await this.resolveRecipientEmails(header.warehouseId);
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const otpRepo = new OtpRepository(this.scope.env.DB_OTP);
     const now = new Date();
 
     const windowStart = new Date(now.getTime() - OTP_REQUEST_RATE_LIMIT_WINDOW_MINUTES * 60_000);
@@ -88,7 +88,7 @@ export class ReceiptInstructionDownloadService {
         });
 
         const notificationId = await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           category: "receipt_instruction_download_otp",
           documentId: instructionId,
           recipientTo: email,
@@ -131,9 +131,7 @@ export class ReceiptInstructionDownloadService {
     }
 
     // Item6 Phase6-4: PDFと一緒に指示データCSVもOTPダウンロードページから取得できるようにする
-    const csv = await new ReceiptInstructionsService(this.repo, createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).generateCsvForInstruction(
-      instructionId,
-    );
+    const csv = await new ReceiptInstructionsService(this.repo, this.scope).generateCsvForInstruction(instructionId);
 
     return { attachment, csv };
   }

@@ -1,3 +1,4 @@
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { ResolvedShipmentItem } from "./shipments.repository";
 import { CreateShipmentInput } from "./shipments.schema";
@@ -14,17 +15,17 @@ import { NotFoundError, BadRequestError, ConflictError } from "../../../platform
 import { createDb } from "../../../platform/db/create-db";
 import { loadWarehousesById, loadAvailableStocksByLocation } from "../../../platform/inventory/line-lookups";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import type { AppContext } from "../../../platform/http/app-context";
 
 // 出庫の明細の在庫の解決(ロケーション・品目・ロット・品質区分から在庫を1つに決める)と、
 // 出庫の確定時の受注の在庫引当の解放。登録(createShipment)と再申請(resubmitShipment)の両方から使う
 export class ShipmentsItemResolverService {
+  constructor(private scope: RequestScope) {}
+
   // createShipment/resubmitShipmentの両方から呼ぶ共通のロケーション在庫解決ロジック。
   // Item6 Phase6-4: 明細の倉庫種別(INTERNAL/EXTERNAL)もあわせて返し、呼び出し元が
   // 参照する承認フラグ(自社出庫承認 or 外部倉庫出荷実績反映承認)を選べるようにする。
   // 1伝票内で倉庫種別が混在すると承認フラグの判定が一意にできないため、混在時はエラーとする。
   async resolveShipmentItems(
-    c: AppContext,
     input: CreateShipmentInput,
   ): Promise<{
     resolvedItems: ResolvedShipmentItem[];
@@ -33,13 +34,13 @@ export class ShipmentsItemResolverService {
     destinationWarehouseId: string | null;
     salesOrderId: string | null;
   }> {
-    const db = createDb(c.env.DB);
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const salesOrderRepo = new SalesOrderRepository(c.env.DB);
+    const db = this.scope.db;
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
+    const salesOrderRepo = new SalesOrderRepository(this.scope.env.DB);
     const salesOrderShipmentService = new SalesOrderShipmentService(salesOrderRepo);
 
     if (input.partnerId) {
-      const partnersRepo = new PartnersRepository(c.env.DB);
+      const partnersRepo = new PartnersRepository(this.scope.env.DB);
       const partner = await partnersRepo.findById(input.partnerId);
       if (!partner) throw new NotFoundError(`取引先が見つかりません: ${input.partnerId}`);
     }
@@ -163,7 +164,7 @@ export class ShipmentsItemResolverService {
     }
 
     // REQ-030 手順7: 前受の受注で入金が済んでいない間は、出庫を登録できない
-    await assertSalesOrderAdvanceSettled(c.env.DB, salesOrderId, "出庫を登録");
+    await assertSalesOrderAdvanceSettled(this.scope.env.DB, salesOrderId, "出庫を登録");
     return {
       resolvedItems,
       warehouseType: warehouseType || "INTERNAL",

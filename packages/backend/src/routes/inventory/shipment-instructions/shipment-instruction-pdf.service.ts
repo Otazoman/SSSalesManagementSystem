@@ -10,12 +10,9 @@ import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-
 import { type ReportPdfSource, type InstructionPdfData } from "report-renderer";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { resolveInstructionPlaceholders } from "../../../platform/report-templates/resolve-instruction-placeholders";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { createDb } from "../../../platform/db/create-db";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { todayJst } from "shared/date/jst-date";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_instructions";
 const REPORT_TEMPLATE_CATEGORY = "shipping_instruction";
@@ -24,11 +21,14 @@ const REPORT_TEMPLATE_CATEGORY = "shipping_instruction";
 // (承認確定後、画面から明示的に叩く方式)。承認機能OFF時はUNAPPROVED→APPROVED即時遷移直後から
 // 発行可能、ON時は承認確定後(status==="APPROVED")にのみ発行可能とする
 export class ShipmentInstructionPdfService {
-  constructor(private repo: ShipmentInstructionsRepository) {}
+  constructor(
+    private repo: ShipmentInstructionsRepository,
+    private scope: RequestScope,
+  ) {}
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無い・発行できない状態ならエラー。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: AppContext, instructionId: string, withLayout = true) {
+  async buildPdfSource(instructionId: string, withLayout = true) {
     const header = await this.repo.findHeaderById(instructionId);
     if (!header) throw new NotFoundError("対象の出荷指示が見つかりません");
     if (header.status === "UNAPPROVED" || header.status === "REMANDED") {
@@ -38,11 +38,11 @@ export class ShipmentInstructionPdfService {
     }
 
     const items = await this.repo.findItemsByHeaderId(instructionId);
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const partnersRepo = new PartnersRepository(c.env.DB);
-    const productsRepo = new ProductsRepository(c.env.DB);
-    const unitsRepo = new UnitsRepository(c.env.DB);
-    const usersRepo = new UserRepository(c.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
+    const productsRepo = new ProductsRepository(this.scope.env.DB);
+    const unitsRepo = new UnitsRepository(this.scope.env.DB);
+    const usersRepo = new UserRepository(this.scope.env.DB);
 
     const [warehouse, partner, staffUser] = await Promise.all([
       warehousesRepo.findById(header.warehouseId),
@@ -70,7 +70,7 @@ export class ShipmentInstructionPdfService {
       }),
     );
 
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
 
     const instructionData: InstructionPdfData = {
       documentTitle: "出荷指示書",
@@ -100,7 +100,7 @@ export class ShipmentInstructionPdfService {
 
     const customLayout = !withLayout
       ? null
-      : await loadCustomLayoutSource(c.env, REPORT_TEMPLATE_CATEGORY, () => resolveInstructionPlaceholders(instructionData));
+      : await loadCustomLayoutSource(this.scope.env, REPORT_TEMPLATE_CATEGORY, () => resolveInstructionPlaceholders(instructionData));
     const source: ReportPdfSource = {
       documentType: REPORT_TEMPLATE_CATEGORY,
       customLayout,
@@ -111,7 +111,6 @@ export class ShipmentInstructionPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(REQ-012: 案内メールは送らない)(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: AppContext,
     instructionId: string,
     pdfBinary: Uint8Array,
     built: Omit<Awaited<ReturnType<ShipmentInstructionPdfService["buildPdfSource"]>>, "source">,
@@ -123,18 +122,18 @@ export class ShipmentInstructionPdfService {
       `shipment-instructions/${instructionId}`,
       "generated_instruction.pdf",
     );
-    await c.env.SHIPMENT_INSTRUCTIONS_BUCKET.put(r2Path, pdfBinary, {
+    await this.scope.env.SHIPMENT_INSTRUCTIONS_BUCKET.put(r2Path, pdfBinary, {
       httpMetadata: { contentType: "application/pdf" },
     });
 
-    const db = createDb(c.env.DB);
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const db = this.scope.db;
+    const operatorId = await this.scope.operatorId();
     const attachmentId = crypto.randomUUID();
 
     await this.repo.insertAttachment({
       id: attachmentId,
       instructionId,
-      fileName: await resolveDocumentFileName(c.env.DB, "shipping_instruction", instructionId),
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "shipping_instruction", instructionId),
       storageType: "R2",
       attachmentR2Path: r2Path,
       fileType: "PDF",
@@ -145,14 +144,12 @@ export class ShipmentInstructionPdfService {
 
     // REQ-012: 以前はここで倉庫の登録済み連絡先へ案内メールを自動で送っていた。今は画面の「メール送信」(POST /:id/send-email)で送る
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "GENERATE_SHIPMENT_INSTRUCTION_PDF", RESOURCE_KEY, instructionId, null, {
-        attachmentId,
-        warehouseId: header.warehouseId,
-        partnerId: header.partnerId,
-        ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
-      }),
-    );
+    this.scope.recordAudit("GENERATE_SHIPMENT_INSTRUCTION_PDF", RESOURCE_KEY, instructionId, null, {
+      attachmentId,
+      warehouseId: header.warehouseId,
+      partnerId: header.partnerId,
+      ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
+    });
 
     return { success: true, message: "出荷指示書PDFを生成しました", attachmentId };
   }

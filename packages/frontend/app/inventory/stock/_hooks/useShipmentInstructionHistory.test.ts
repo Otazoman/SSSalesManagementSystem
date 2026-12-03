@@ -2,6 +2,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { useShipmentInstructionHistory } from "./useShipmentInstructionHistory";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import {
+  shipmentInstructionHeaderFixture,
+  shipmentInstructionListFixture,
+} from "../_test-support/shipment-instruction-api-fixtures";
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 const renderHook = <P, R>(callback: (props: P) => R, options?: RenderHookOptions<P>) =>
   rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
@@ -45,22 +49,15 @@ describe("useShipmentInstructionHistory", () => {
   });
 
   it("取得結果を instructions に入れる", async () => {
-    const record = {
+    const record = shipmentInstructionHeaderFixture({
       id: "SI-1",
-      partnerId: "P1",
-      warehouseId: "WH-1",
-      instructedShipDate: "2026-12-01",
       status: "PENDING",
-      memo: null,
-      instructionDocumentR2Path: null,
       createdBy: "E001",
-      createdAt: "2026-11-20T00:00:00.000Z",
-      salesOrderId: null,
-    };
+    });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) =>
-        String(input).startsWith("/api/shipment-instructions") ? json([record]) : json([]),
+        String(input).startsWith("/api/shipment-instructions") ? json(shipmentInstructionListFixture([record])) : json([]),
       ),
     );
     const { result } = renderHook(() => useShipmentInstructionHistory(false, true));

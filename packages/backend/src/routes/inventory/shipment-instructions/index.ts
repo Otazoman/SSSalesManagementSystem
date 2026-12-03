@@ -21,6 +21,9 @@ import {
   createShipmentInstructionSchema,
   GetShipmentInstructionsQuerySchema,
   VerifyInstructionDownloadOtpSchema,
+  shipmentInstructionListResponseSchema,
+  shipmentInstructionDetailResponseSchema,
+  shipmentInstructionSubmitResponseSchema,
 } from "./shipment-instructions.schema";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -30,15 +33,13 @@ import { createDb } from "../../../platform/db/create-db";
 
 const shipmentInstructionsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: AppContext) =>
-  new ShipmentInstructionsService(
-    new ShipmentInstructionsRepository(c.env.DB),
-    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
-  );
+// リクエストの入れ物(scope)は、操作者の解決・監査ログ・環境の値を service に渡すためにルーターで作る
+const scopeOf = (c: AppContext) => createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+const getService = (c: AppContext) => new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB), scopeOf(c));
 const getPdfService = (c: AppContext) =>
-  new ShipmentInstructionPdfService(new ShipmentInstructionsRepository(c.env.DB));
+  new ShipmentInstructionPdfService(new ShipmentInstructionsRepository(c.env.DB), scopeOf(c));
 const getDownloadService = (c: AppContext) =>
-  new ShipmentInstructionDownloadService(new ShipmentInstructionsRepository(c.env.DB));
+  new ShipmentInstructionDownloadService(new ShipmentInstructionsRepository(c.env.DB), scopeOf(c));
 
 // 出荷指示一覧 (GET /)
 shipmentInstructionsRouter.get(
@@ -47,6 +48,7 @@ shipmentInstructionsRouter.get(
     summary: "出荷指示一覧取得",
     tags: ["shipment-instructions"],
     query: GetShipmentInstructionsQuerySchema,
+    responseSchema: shipmentInstructionListResponseSchema,
     itemDescription: "出荷指示ヘッダー",
   }),
   async (c) => {
@@ -88,6 +90,7 @@ shipmentInstructionsRouter.get(
   describeApiRoute({
     summary: "出荷指示詳細取得",
     tags: ["shipment-instructions"],
+    responseSchema: shipmentInstructionDetailResponseSchema,
     responses: {
       200: { description: "出荷指示ヘッダー+明細" },
       404: { description: "対象の出荷指示が見つからない" },
@@ -114,6 +117,7 @@ shipmentInstructionsRouter.post(
     tags: ["shipment-instructions"],
     json: createShipmentInstructionSchema,
     successDescription: "作成成功(承認機能ONの場合は承認を申請)",
+    successSchema: shipmentInstructionSubmitResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -140,6 +144,7 @@ shipmentInstructionsRouter.put(
     tags: ["shipment-instructions"],
     json: createShipmentInstructionSchema,
     successDescription: "再申請成功(承認機能ONの場合は承認を申請)",
+    successSchema: shipmentInstructionSubmitResponseSchema,
     errors: [
       { status: 400, description: "入力データ検証エラー、または差戻し状態以外の対象" },
       { status: 404, description: "対象の出荷指示が見つからない" },
@@ -178,7 +183,7 @@ shipmentInstructionsRouter.post(
   async (c) => {
     try {
       const id = c.req.param("id");
-      const result = await getService(c).cancelInstruction(c, id);
+      const result = await getService(c).cancelInstruction(id);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "出荷指示の取消に失敗しました");
@@ -193,8 +198,8 @@ registerBrowserPdfRoutes(shipmentInstructionsRouter, {
   tag: "shipment-instructions",
   label: "出荷指示書",
   resource: "inventory_shipping",
-  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 

@@ -160,11 +160,15 @@ describe("useShipmentInstructionForm", () => {
       items: [
         {
           id: "I1",
+          instructionHeaderId: "SI-9",
           itemId: "ITEM-1",
+          salesOrderItemId: null,
           lotNumber: "NONE",
           instructedQuantity: 2,
           accountCode: "ACC-1",
           memo: null,
+          fulfilledQuantity: 0,
+          remainingQuantity: 2,
         },
       ],
     });

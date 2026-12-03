@@ -6,15 +6,12 @@ import { resolveAcceptanceInspectionPlaceholders } from "../../../platform/repor
 import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { createDb } from "../../../platform/db/create-db";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { todayJst } from "shared/date/jst-date";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -24,11 +21,14 @@ const RESOURCE_KEY = "inventory_stock";
 // (orderItemId経由のleftJoin)+ProductsRepositoryでの品名解決を組み合わせる(delivery-note-pdf.service.ts
 // と同じ方針)
 export class AcceptanceInspectionPdfService {
-  constructor(private repo: ReceiptsRepository) {}
+  constructor(
+    private repo: ReceiptsRepository,
+    private scope: RequestScope,
+  ) {}
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無ければ null(発行できない状態ならエラー)。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: AppContext, id: string, withLayout = true) {
+  async buildPdfSource(id: string, withLayout = true) {
     const rows = await this.repo.findReceiptWithPartner(id);
     if (rows.length === 0) return null;
 
@@ -41,15 +41,15 @@ export class AcceptanceInspectionPdfService {
     const items = await this.repo.findItemsWithPricingByHeaderId(id);
     if (items.length === 0) throw new NotFoundError("対象の入庫明細が見つかりません");
 
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const resolvedPartnerName = partner?.name || "ご担当者";
 
-    const db = createDb(c.env.DB);
-    const fallbackId = await resolveOperatorEmployeeNumber(c, db);
+    const db = this.scope.db;
+    const fallbackId = await this.scope.operatorId();
     // BUG-092: 検収担当者は入庫の作成者の氏名(以前は従業員番号を出していた)。引けない時は空欄
     const staffName = await findUserName(db, header.createdBy);
 
-    const productsRepo = new ProductsRepository(c.env.DB);
+    const productsRepo = new ProductsRepository(this.scope.env.DB);
     const itemsWithNames = await Promise.all(
       items.map(async (item: any) => {
         const product = await productsRepo.findProductById(item.itemId);
@@ -104,7 +104,7 @@ export class AcceptanceInspectionPdfService {
 
     const customLayout = !withLayout
       ? null
-      : await loadCustomLayoutSource(c.env, "acceptance_inspection", () =>
+      : await loadCustomLayoutSource(this.scope.env, "acceptance_inspection", () =>
           resolveAcceptanceInspectionPlaceholders({
             header,
             partnerName: resolvedPartnerName,
@@ -127,7 +127,6 @@ export class AcceptanceInspectionPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: Omit<NonNullable<Awaited<ReturnType<AcceptanceInspectionPdfService["buildPdfSource"]>>>, "source">,
@@ -135,7 +134,7 @@ export class AcceptanceInspectionPdfService {
   ) {
     const { header, resolvedPartnerName, items, staffName, fallbackId, totalAmount } = built;
     const r2Path = generateAttachmentKey(`inventory-documents/acceptance-inspections/${id}`, "acceptance_inspection.pdf");
-    await c.env.ACCEPTANCE_INSPECTIONS_BUCKET.put(r2Path, pdfBinary, {
+    await this.scope.env.ACCEPTANCE_INSPECTIONS_BUCKET.put(r2Path, pdfBinary, {
       httpMetadata: { contentType: "application/pdf" },
     });
 
@@ -144,7 +143,7 @@ export class AcceptanceInspectionPdfService {
       id: attachmentId,
       receiptHeaderId: id,
       receiptItemId: null,
-      fileName: await resolveDocumentFileName(c.env.DB, "acceptance_inspection", id),
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "acceptance_inspection", id),
       storageType: "R2",
       attachmentR2Path: r2Path,
       externalUrl: null,
@@ -153,15 +152,13 @@ export class AcceptanceInspectionPdfService {
       uploadedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "GENERATE_ACCEPTANCE_INSPECTION_PDF", RESOURCE_KEY, id, header, {
-        attachmentId,
-        fileName: await resolveDocumentFileName(c.env.DB, "acceptance_inspection", id),
-        totalAmount,
-        partnerName: resolvedPartnerName,
-        ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
-      }),
-    );
+    this.scope.recordAudit("GENERATE_ACCEPTANCE_INSPECTION_PDF", RESOURCE_KEY, id, header, {
+      attachmentId,
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "acceptance_inspection", id),
+      totalAmount,
+      partnerName: resolvedPartnerName,
+      ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
+    });
 
     return {
       success: true,

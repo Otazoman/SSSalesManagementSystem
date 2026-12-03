@@ -18,10 +18,13 @@ export class ReceiptsService {
   private submit: ReceiptsSubmitService;
   private csv: ReceiptsCsvService;
 
-  constructor(private repo: ReceiptsRepository, scope: RequestScope) {
-    this.resolver = new ReceiptsItemResolverService(repo);
+  constructor(
+    private repo: ReceiptsRepository,
+    scope: RequestScope,
+  ) {
+    this.resolver = new ReceiptsItemResolverService(repo, scope);
     this.submit = new ReceiptsSubmitService(repo, this.resolver, scope);
-    this.csv = new ReceiptsCsvService(repo, this.submit);
+    this.csv = new ReceiptsCsvService(repo, this.submit, scope);
   }
 
   async listReceipts(

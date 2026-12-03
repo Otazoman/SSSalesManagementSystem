@@ -21,12 +21,9 @@ export type StockTransactionType = (typeof STOCK_TRANSACTION_TYPES)[number];
 
 export const stockTransactionTypeSchema = v.picklist(STOCK_TRANSACTION_TYPES);
 
-/**
- * stocks.qualityStatus / stock_transactions.qualityStatus の許容値。
- * NORMAL(良品) / DAMAGED(破損品) / QUARANTINE(検品待ち)
- */
-export const STOCK_QUALITY_STATUSES = ["NORMAL", "DAMAGED", "QUARANTINE"] as const;
-
-export type StockQualityStatus = (typeof STOCK_QUALITY_STATUSES)[number];
-
-export const stockQualityStatusSchema = v.picklist(STOCK_QUALITY_STATUSES);
+// stocks.qualityStatus / stock_transactions.qualityStatus の許容値は packages/shared/src/inventory/stock-quality-status.ts に置く(ここは再公開)
+export {
+  STOCK_QUALITY_STATUSES,
+  stockQualityStatusSchema,
+  type StockQualityStatus,
+} from "shared/inventory/stock-quality-status";

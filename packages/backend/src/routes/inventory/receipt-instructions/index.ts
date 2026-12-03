@@ -21,6 +21,9 @@ import {
   createReceiptInstructionSchema,
   GetReceiptInstructionsQuerySchema,
   VerifyInstructionDownloadOtpSchema,
+  receiptInstructionListResponseSchema,
+  receiptInstructionDetailResponseSchema,
+  receiptInstructionSubmitResponseSchema,
 } from "./receipt-instructions.schema";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -30,15 +33,13 @@ import { createDb } from "../../../platform/db/create-db";
 
 const receiptInstructionsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: AppContext) =>
-  new ReceiptInstructionsService(
-    new ReceiptInstructionsRepository(c.env.DB),
-    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
-  );
+// リクエストの入れ物(scope)は、操作者の解決・監査ログ・環境の値を service に渡すためにルーターで作る
+const scopeOf = (c: AppContext) => createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+const getService = (c: AppContext) => new ReceiptInstructionsService(new ReceiptInstructionsRepository(c.env.DB), scopeOf(c));
 const getPdfService = (c: AppContext) =>
-  new ReceiptInstructionPdfService(new ReceiptInstructionsRepository(c.env.DB));
+  new ReceiptInstructionPdfService(new ReceiptInstructionsRepository(c.env.DB), scopeOf(c));
 const getDownloadService = (c: AppContext) =>
-  new ReceiptInstructionDownloadService(new ReceiptInstructionsRepository(c.env.DB));
+  new ReceiptInstructionDownloadService(new ReceiptInstructionsRepository(c.env.DB), scopeOf(c));
 
 // 入荷指示一覧 (GET /)
 receiptInstructionsRouter.get(
@@ -47,6 +48,7 @@ receiptInstructionsRouter.get(
     summary: "入荷指示一覧取得",
     tags: ["receipt-instructions"],
     query: GetReceiptInstructionsQuerySchema,
+    responseSchema: receiptInstructionListResponseSchema,
     itemDescription: "入荷指示ヘッダー",
   }),
   async (c) => {
@@ -88,6 +90,7 @@ receiptInstructionsRouter.get(
   describeApiRoute({
     summary: "入荷指示詳細取得",
     tags: ["receipt-instructions"],
+    responseSchema: receiptInstructionDetailResponseSchema,
     responses: {
       200: { description: "入荷指示ヘッダー+明細" },
       404: { description: "対象の入荷指示が見つからない" },
@@ -114,6 +117,7 @@ receiptInstructionsRouter.post(
     tags: ["receipt-instructions"],
     json: createReceiptInstructionSchema,
     successDescription: "作成成功(承認機能ONの場合は承認を申請)",
+    successSchema: receiptInstructionSubmitResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -140,6 +144,7 @@ receiptInstructionsRouter.put(
     tags: ["receipt-instructions"],
     json: createReceiptInstructionSchema,
     successDescription: "再申請成功(承認機能ONの場合は承認を申請)",
+    successSchema: receiptInstructionSubmitResponseSchema,
     errors: [
       { status: 400, description: "入力データ検証エラー、または差戻し状態以外の対象" },
       { status: 404, description: "対象の入荷指示が見つからない" },
@@ -178,7 +183,7 @@ receiptInstructionsRouter.post(
   async (c) => {
     try {
       const id = c.req.param("id");
-      const result = await getService(c).cancelInstruction(c, id);
+      const result = await getService(c).cancelInstruction(id);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "入荷指示の取消に失敗しました");
@@ -193,8 +198,8 @@ registerBrowserPdfRoutes(receiptInstructionsRouter, {
   tag: "receipt-instructions",
   label: "入荷指示書",
   resource: "inventory_receiving",
-  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 

@@ -11,6 +11,7 @@ import { shipmentInstructionsRouter as shipmentInstructionsRouterBase } from "./
 import { ReceiptInstructionPdfService } from "./receipt-instructions/receipt-instruction-pdf.service";
 import { ReceiptInstructionsRepository } from "./receipt-instructions/receipt-instructions.repository";
 import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
+import { createTestRequestScope } from "../../platform/http/request-scope.test-helper";
 
 // TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ
 const receiptInstructionsRouter = asUserWithScreenPermissions(receiptInstructionsRouterBase, INVENTORY_SCREEN_RESOURCES);
@@ -103,9 +104,9 @@ describe("指示書の案内メール(REQ-012)", () => {
   it("PDF を発行(保存)しても、案内メールは登録されない(以前は倉庫の連絡先へ自動で送っていた)", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.get("/run", async (c) => {
-      const service = new ReceiptInstructionPdfService(new ReceiptInstructionsRepository(c.env.DB));
+      const service = new ReceiptInstructionPdfService(new ReceiptInstructionsRepository(c.env.DB), createTestRequestScope(c.env));
       const header = (await db.select().from(schema.itemReceiptInstructions).where(eq(schema.itemReceiptInstructions.id, "RI-NOPDF")))[0];
-      await service.storePdf(c, "RI-NOPDF", new Uint8Array([37, 80, 68, 70]), { header } as never);
+      await service.storePdf("RI-NOPDF", new Uint8Array([37, 80, 68, 70]), { header } as never);
       return c.json({});
     });
     const ctx = createExecutionContext();

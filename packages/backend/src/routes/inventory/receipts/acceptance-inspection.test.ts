@@ -10,6 +10,7 @@ import { Hono } from "hono";
 import type { Env } from "../../../types/env";
 import { AcceptanceInspectionPdfService } from "./acceptance-inspection-pdf.service";
 import { ReceiptsRepository } from "./receipts.repository";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
 import { latestDownloadOtpCodeFromMail } from "../../../../test/support/otp-mail";
 import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
@@ -365,7 +366,7 @@ describe("BUG-092: 検収書の検収担当者", () => {
       accountCode: "ACC1",
     });
     const built = await buildSourceInContext((c) =>
-      new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB)).buildPdfSource(c, HEADER_APPROVED_ID, false),
+      new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB), createTestRequestScope(c.env)).buildPdfSource(HEADER_APPROVED_ID, false),
     );
     expect(built!.staffName).toBe("倉庫花子");
     expect(built!.source.fallback).toMatchObject({ kind: "document", data: { salesPersonName: "倉庫花子" } });

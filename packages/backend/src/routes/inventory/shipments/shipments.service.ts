@@ -18,10 +18,13 @@ export class ShipmentsService {
   private submit: ShipmentsSubmitService;
   private csv: ShipmentsCsvService;
 
-  constructor(private repo: ShipmentsRepository, scope: RequestScope) {
-    this.resolver = new ShipmentsItemResolverService();
+  constructor(
+    private repo: ShipmentsRepository,
+    scope: RequestScope,
+  ) {
+    this.resolver = new ShipmentsItemResolverService(scope);
     this.submit = new ShipmentsSubmitService(repo, this.resolver, scope);
-    this.csv = new ShipmentsCsvService(repo, this.submit);
+    this.csv = new ShipmentsCsvService(repo, this.submit, scope);
   }
 
   async listShipments(
@@ -42,8 +45,8 @@ export class ShipmentsService {
     const items = await this.repo.findItemsByHeaderId(id);
     return { header, items };
   }
-  generateDeliveryScheduleCsv(c: AppContext, id: string) {
-    return this.csv.generateDeliveryScheduleCsv(c, id);
+  generateDeliveryScheduleCsv(id: string) {
+    return this.csv.generateDeliveryScheduleCsv(id);
   }
 
   generateCsv(searchParams: GetShipmentsQuery) {
