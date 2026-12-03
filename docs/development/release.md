@@ -95,10 +95,12 @@ npx wrangler deploy --env staging
 
 ```bash
 cd ../frontend
+export NEXT_PUBLIC_TURNSTILE_SITE_KEY="$(grep '^NEXT_PUBLIC_TURNSTILE_SITE_KEY=' .env.staging.local | cut -d= -f2-)"
 npm run build
 npx wrangler deploy --env staging
 ```
 
+- ビルドの前に、Turnstile のサイトキーを環境変数に読み込みます(`.env.staging.local` は Git 管理外)。読み込まずに作ると確認欄が表示されず、ログインは 403(ボット対策の確認に失敗)になります(Worker が token を必須にしているため)。
 - `npm run build` は、`next build` の後に `scripts/csp/generate-csp-headers.mjs` を実行し、ページごとのスクリプトの実行元の制限
   (Content-Security-Policy)を `out/_headers` に追記します(BUG-083)。`next build` だけで済ませると、この制限が付かないため、必ず `npm run build` を使ってください。
 
@@ -119,6 +121,27 @@ npx wrangler tail --env staging
 `wrangler tail` は、見ている間に起きたことだけを表示します。過去のエラーは、下の「7. 問題が起きたとき」の Workers Logs で探します。
 
 見つかった不具合は、その場で直さず、バグ票の一覧に記録してから、直す内容を相談して決めます。
+
+### 3-6. Turnstile(ボット対策)の設定(Staging)
+
+ログイン・パスワード再設定・初期管理者の登録に使う Turnstile は、Terraform では作りません(秘密の値が tfstate に平文で残るため)。次の手順で作り、値は Git 管理外の場所と Secrets Store に置きます(TSK-021)。
+
+- ウィジェットの作成(Staging の Frontend の workers.dev のホスト名を指定)
+
+  ```bash
+  npx wrangler turnstile widget create my-erp-login-staging --domain my-erp-frontend-staging.tohonokai.workers.dev --mode managed --json
+  ```
+
+- サイトキーと秘密の値は `packages/frontend/.env.staging.local` に書きます(サイトキーは `NEXT_PUBLIC_TURNSTILE_SITE_KEY`)。このファイルは Git 管理外で、ファイルの権限は 600 にします。
+- 秘密の値は Secrets Store に登録します。値は画面に出さず、標準入力で渡します。`<store-id>` は `wrangler.jsonc` の Secrets Store の store_id です。
+
+  ```bash
+  npx wrangler secrets-store secret create <store-id> --name TURNSTILE_SECRET_KEY_STAGING --scopes workers --remote
+  ```
+
+- 秘密の値を見直すとき: ダッシュボードの Turnstile → 該当のウィジェットを開く、または `npx wrangler turnstile widget get <サイトキー>`(秘密の値が表示されるため、画面共有やログに残る場所では実行しない)。
+- 秘密の値を作り直す(ローテーション)とき: ダッシュボードでシークレットを回転させ、新しい値で Secrets Store を更新します(`npx wrangler secrets-store secret update <store-id> ...`。引数は `npx wrangler secrets-store secret update --help` で確認)。あわせて `.env.staging.local` の値も更新し、Frontend を作り直して反映します。
+- サイトキーと秘密の値は必ず両方そろえて設定します。秘密の値だけだと、確認欄が出ないのにログインできなくなります。サイトキーだけだと、確認欄は出ても確認は行われません。
 
 ## 4. 本番に反映する
 
