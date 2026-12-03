@@ -12,6 +12,7 @@ import {
   generate,
   inlineScriptHashes,
   pagePathToUrl,
+  TURNSTILE_PAGE_URLS,
 } from "./generate-csp-headers.mjs";
 
 const sha = (s) => createHash("sha256").update(s, "utf8").digest("base64");
@@ -26,6 +27,15 @@ test("ポリシーは自分のサイトと、ページのインラインスク�
     buildPolicy(["AAA", "BBB"]),
     "script-src 'self' 'sha256-AAA' 'sha256-BBB'; object-src 'none'; base-uri 'self'; form-action 'self'",
   );
+});
+
+test("Turnstile の画面だけ、challenges.cloudflare.com のスクリプトと枠を許可する", () => {
+  assert.equal(
+    buildPolicy(["AAA"], { turnstile: true }),
+    "script-src 'self' 'sha256-AAA' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+  );
+  assert.deepEqual([...TURNSTILE_PAGE_URLS].sort(), ["/forgot-password", "/login", "/setup-init-admin"]);
+  assert.doesNotMatch(buildPolicy(["AAA"]), /challenges\.cloudflare\.com/);
 });
 
 test("ページのファイルを URL にする", () => {

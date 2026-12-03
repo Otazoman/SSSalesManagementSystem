@@ -4,6 +4,11 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { UserCountResponse } from "../_types";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import {
+  TURNSTILE_NOT_READY_MESSAGE,
+  TURNSTILE_SCRIPT_ERROR_MESSAGE,
+  useTurnstile,
+} from "../../_shared/hooks/use-turnstile";
 
 export function useSetupAdmin() {
   const router = useRouter();
@@ -22,6 +27,7 @@ export function useSetupAdmin() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const turnstile = useTurnstile();
 
   // 完了後の画面移動(setTimeout)のIDを保持し、画面を離れたら止める
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -60,12 +66,18 @@ export function useSetupAdmin() {
   // フォーム送信処理
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const turnstileHeaders = turnstile.getHeaders();
+    if (!turnstileHeaders) {
+      setError(TURNSTILE_NOT_READY_MESSAGE);
+      return;
+    }
     setError("");
     setIsLoading(true);
 
     if (password !== confirmPassword) {
       setError("パスワードと確認用パスワードが一致しません");
       setIsLoading(false);
+      turnstile.reset();
       return;
     }
 
@@ -73,6 +85,7 @@ export function useSetupAdmin() {
       await apiFetch("/api/users/setup-admin", {
         method: "POST",
         json: { setupToken, employeeNumber: empNum, name, email, password },
+        headers: turnstileHeaders,
         defaultErrorMessage: "管理者登録に失敗しました",
       });
 
@@ -88,6 +101,7 @@ export function useSetupAdmin() {
       }
     } finally {
       setIsLoading(false);
+      turnstile.reset();
     }
   };
 
@@ -104,9 +118,11 @@ export function useSetupAdmin() {
     setPassword,
     confirmPassword,
     setConfirmPassword,
-    error,
+    error: error || (turnstile.scriptError ? TURNSTILE_SCRIPT_ERROR_MESSAGE : ""),
     success,
     isLoading,
     handleSubmit,
+    turnstileEnabled: turnstile.enabled,
+    turnstileContainerRef: turnstile.containerRef,
   };
 }

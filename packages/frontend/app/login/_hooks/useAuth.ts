@@ -3,6 +3,11 @@ import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { useRouter } from "next/navigation";
 import { LoginResponse, OtpChallenge, UserData } from "../_types";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import {
+  TURNSTILE_NOT_READY_MESSAGE,
+  TURNSTILE_SCRIPT_ERROR_MESSAGE,
+  useTurnstile,
+} from "../../_shared/hooks/use-turnstile";
 
 export type LoginMode = "email" | "employeeNumber";
 
@@ -20,6 +25,8 @@ export function useAuth() {
   const [info, setInfo] = useState("");
   const [resendAvailableAt, setResendAvailableAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  // ボット対策(Turnstile)。パスワードの確認の送信にだけ token を付ける(OTP の確認・再送には付けない)
+  const turnstile = useTurnstile();
 
   // 再送できるまでの残り秒数の表示のため、OTP の入力中だけ1秒ごとに時刻を進める
   useEffect(() => {
@@ -65,6 +72,11 @@ export function useAuth() {
   // 2. ログイン処理
   const handleSignIn = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    const turnstileHeaders = turnstile.getHeaders();
+    if (!turnstileHeaders) {
+      setError(TURNSTILE_NOT_READY_MESSAGE);
+      return;
+    }
     setLoading(true);
     setError("");
 
@@ -72,6 +84,7 @@ export function useAuth() {
       const data = await apiFetch<LoginResponse>("/api/auth/login", {
         method: "POST",
         json: loginMode === "email" ? { email, password } : { employeeNumber, password },
+        headers: turnstileHeaders,
         defaultErrorMessage: "ログインに失敗しました",
       });
 
@@ -102,6 +115,7 @@ export function useAuth() {
       }
     } finally {
       setLoading(false);
+      turnstile.reset();
     }
   };
 
@@ -178,10 +192,12 @@ export function useAuth() {
     setEmployeeNumber,
     password,
     setPassword,
-    error,
+    error: error || (turnstile.scriptError ? TURNSTILE_SCRIPT_ERROR_MESSAGE : ""),
     loading,
     handleSignIn,
     router,
+    turnstileEnabled: turnstile.enabled,
+    turnstileContainerRef: turnstile.containerRef,
     otpChallenge,
     otpCode,
     setOtpCode,

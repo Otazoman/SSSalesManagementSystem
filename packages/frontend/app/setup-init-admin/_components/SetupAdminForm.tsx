@@ -27,6 +27,8 @@ export function SetupAdminForm() {
     success,
     isLoading,
     handleSubmit,
+    turnstileEnabled,
+    turnstileContainerRef,
   } = useSetupAdmin();
 
   // APIチェック中は暗い背景(PublicPage)にインジケータのみを出し、フォームが一瞬でも視界に入る「チラつき」を防ぐ
@@ -118,6 +120,10 @@ export function SetupAdminForm() {
           />
         </PublicField>
       </div>
+
+      {turnstileEnabled && (
+        <div ref={turnstileContainerRef} className="flex justify-center" />
+      )}
 
       <button
         type="submit"

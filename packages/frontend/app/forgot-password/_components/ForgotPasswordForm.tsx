@@ -16,6 +16,8 @@ export function ForgotPasswordForm() {
     loading,
     handleRequestReset,
     router,
+    turnstileEnabled,
+    turnstileContainerRef,
   } = useForgotPassword();
 
   return (
@@ -39,6 +41,10 @@ export function ForgotPasswordForm() {
           onChange={(e) => setEmail(e.target.value)}
         />
       </PublicField>
+
+      {turnstileEnabled && (
+        <div ref={turnstileContainerRef} className="flex justify-center" />
+      )}
 
       <button
         type="submit"

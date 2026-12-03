@@ -29,6 +29,8 @@ export function LoginForm() {
     handleVerifyOtp,
     handleResendOtp,
     backToPassword,
+    turnstileEnabled,
+    turnstileContainerRef,
   } = useAuth();
 
   // REQ-004: パスワードが合った後、確認コード(OTP)の入力を待つ画面
@@ -173,6 +175,10 @@ export function LoginForm() {
           </button>
         </div>
       </div>
+
+      {turnstileEnabled && (
+        <div ref={turnstileContainerRef} className="flex justify-center" />
+      )}
 
       <button
         type="submit"

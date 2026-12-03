@@ -5,6 +5,18 @@ import type {
   Response as CFResponse,
 } from "@cloudflare/workers-types";
 import { isPublicPagePath } from "./app/_shared/app/public-paths";
+import {
+  checkRateLimit,
+  type RateLimitBinding,
+} from "./app/_shared/security/rate-limit";
+import {
+  TURNSTILE_FAILED_MESSAGE,
+  TURNSTILE_TOKEN_HEADER,
+  TURNSTILE_UNAVAILABLE_MESSAGE,
+  isTurnstileProtectedRequest,
+  verifyTurnstileToken,
+  warnTurnstileNotConfiguredOnce,
+} from "./app/_shared/security/turnstile";
 
 // @cloudflare/workers-typesのSecretsStoreSecretはexportされていないambientな型のため、
 // (frontendのtsconfigはこのパッケージを"types"に含めておらず、他の型もimport type {}で
@@ -26,6 +38,48 @@ export interface Env {
   // .get()は未設定/取得失敗時にthrowする(呼び出し側でtry/catchして扱う)
   API_KEY: SecretsStoreSecret;
   SESSION_SECRET: SecretsStoreSecret;
+  // ログイン前の API の回数の制限(Workers Rate Limiting)。無い時(ローカル開発・テスト)は制限しない
+  RATE_LIMIT_AUTH?: RateLimitBinding;
+  RATE_LIMIT_SENSITIVE?: RateLimitBinding;
+  // Turnstile の秘密の値(Secrets Store)。無い時(ローカル開発・テスト)は確認しない
+  TURNSTILE_SECRET_KEY?: SecretsStoreSecret;
+}
+
+// Turnstile の確認。秘密の値が設定されていない時は確認せず、設定はあるのに値が読めない時は設定不備として止める
+async function guardTurnstile(
+  request: CFRequest,
+  url: URL,
+  secret: SecretsStoreSecret | undefined,
+): Promise<CFResponse | null> {
+  if (!secret) {
+    warnTurnstileNotConfiguredOnce();
+    return null;
+  }
+  const secretValue = await readSecret(secret);
+  if (!secretValue) {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        message: "ボット対策の設定が不足しています(TURNSTILE_SECRET_KEY)",
+      }),
+      { status: 500, headers: { "Content-Type": "application/json" } },
+    ) as unknown as CFResponse;
+  }
+  const result = await verifyTurnstileToken({
+    token: request.headers.get(TURNSTILE_TOKEN_HEADER),
+    secret: secretValue,
+    requestUrl: url,
+    remoteIp: request.headers.get("CF-Connecting-IP"),
+  });
+  if (result.ok) return null;
+  const message =
+    result.reason === "unavailable"
+      ? TURNSTILE_UNAVAILABLE_MESSAGE
+      : TURNSTILE_FAILED_MESSAGE;
+  return new Response(JSON.stringify({ success: false, message }), {
+    status: result.reason === "unavailable" ? 503 : 403,
+    headers: { "Content-Type": "application/json" },
+  }) as unknown as CFResponse;
 }
 
 // Secrets Store未設定・取得失敗時はnullを返す(呼び出し元で「設定不備」として扱う)
@@ -189,6 +243,22 @@ export default {
         ) as unknown as CFResponse;
       }
 
+      // ログイン前の API の回数の制限(IP ごと。Backend へ転送する前に止める)
+      if (request.method === "POST") {
+        const limited = await checkRateLimit(request, pathname, {
+          RATE_LIMIT_AUTH: env.RATE_LIMIT_AUTH,
+          RATE_LIMIT_SENSITIVE: env.RATE_LIMIT_SENSITIVE,
+        });
+        if (limited) return limited as unknown as CFResponse;
+      }
+
+      // ログイン画面などからの送信は、Turnstile の確認に通ったものだけを転送する(確認の token は
+      // ヘッダーで届き、Backend へは渡さない)
+      if (isTurnstileProtectedRequest(request.method, pathname)) {
+        const failed = await guardTurnstile(request, url, env.TURNSTILE_SECRET_KEY);
+        if (failed) return failed;
+      }
+
       // ログイン不要なパス以外は、有効な署名付きセッションcookieが無ければBackendへ転送しない。
       //    (以前はここでのセッションチェックが漏れており、未ログインでもAPIキーが裏側で付与されて
       //     Backendへ到達できてしまっていた)
@@ -212,6 +282,9 @@ export default {
 
       // 安全にAPIキーを裏側で付与
       newHeaders.set("X-API-KEY", apiKey);
+
+      // Turnstile の token は Frontend で確認済みのため、Backend へは渡さない
+      newHeaders.delete(TURNSTILE_TOKEN_HEADER);
 
       // リクエストボディの型競合を型アサーションで回避
       const requestBody = request.body as unknown as BodyInit | null;

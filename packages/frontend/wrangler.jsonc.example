@@ -28,6 +28,15 @@
   "secrets_store_secrets": [
     { "binding": "API_KEY", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "API_KEY" },
     { "binding": "SESSION_SECRET", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "SESSION_SECRET" },
+    // Turnstile の秘密の値(ボット対策の Siteverify で使う)。Secrets Store に登録されていない時は確認しない(ローカル開発)
+    { "binding": "TURNSTILE_SECRET_KEY", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "TURNSTILE_SECRET_KEY" },
+  ],
+  // ログイン前の API(/api/auth/login・OTP・パスワード再設定など)の、IP ごとの回数の制限(proxy.ts)。
+  // 数えるのは Cloudflare の場所(データセンター)ごと。namespace_id は同じアカウント内で重複しない数字にする。
+  // 上限(limit)は proxy.ts の rate-limit.ts の説明と合わせること。period は 10 か 60 秒のみ指定できる。
+  "ratelimits": [
+    { "name": "RATE_LIMIT_AUTH", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RATE_LIMIT_SENSITIVE", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } },
   ],
   // #14-2①: Staging環境(本番と同一Cloudflareアカウント内)。bindings(assets・secrets_store_secrets)は
   // 環境ごとに継承されないため書き直しが必要(内容は本番と同じ。secret_nameだけ"_STAGING"を付けて区別)
@@ -42,6 +51,12 @@
       "secrets_store_secrets": [
         { "binding": "API_KEY", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "API_KEY_STAGING" },
         { "binding": "SESSION_SECRET", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "SESSION_SECRET_STAGING" },
+        { "binding": "TURNSTILE_SECRET_KEY", "store_id": "SECRETS_STORE_ID_PLACEHOLDER", "secret_name": "TURNSTILE_SECRET_KEY_STAGING" },
+      ],
+      // ratelimits も環境ごとに引き継がれないため書き直す。Staging は本番と別の namespace_id(カウンターを分ける)
+      "ratelimits": [
+        { "name": "RATE_LIMIT_AUTH", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RATE_LIMIT_SENSITIVE", "namespace_id": "1004", "simple": { "limit": 5, "period": 60 } },
       ],
     },
   },
