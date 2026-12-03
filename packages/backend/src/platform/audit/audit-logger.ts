@@ -3,6 +3,7 @@ import * as logSchema from "../../db/audit-schema";
 import { getSession } from "../auth/get-session";
 import { enqueueAuditLogRetry, type AuditLogRow } from "../../queue/audit-log-retry";
 import type { AppContext } from "../http/app-context";
+import { getAuditRequestInfo } from "./audit-request-info";
 
 export async function writeAuditLog(
   c: AppContext,
@@ -44,6 +45,7 @@ export async function writeAuditLog(
     oldValues: oldValues ? JSON.stringify(oldValues) : null,
     newValues: newValues ? JSON.stringify(newValues) : null,
     performedAt: new Date(),
+    ...getAuditRequestInfo(c),
   };
   try {
     const logDb = drizzle(c.env.DB_LOG, { schema: logSchema });
@@ -69,6 +71,8 @@ export async function writeAuditLogs(
   if (!isAuditEnabled) return;
 
   const userId = session?.employeeNumber || "SYSTEM";
+  // 1回の batch の全行に、同じリクエストの情報を入れる
+  const requestInfo = getAuditRequestInfo(c);
   const rows: AuditLogRow[] = entries.map((entry) => ({
     id: crypto.randomUUID(),
     userId,
@@ -78,6 +82,7 @@ export async function writeAuditLogs(
     oldValues: entry.oldValues ? JSON.stringify(entry.oldValues) : null,
     newValues: entry.newValues ? JSON.stringify(entry.newValues) : null,
     performedAt: new Date(),
+    ...requestInfo,
   }));
   try {
     const logDb = drizzle(c.env.DB_LOG, { schema: logSchema });

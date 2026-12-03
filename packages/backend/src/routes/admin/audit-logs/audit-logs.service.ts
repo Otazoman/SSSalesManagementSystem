@@ -21,6 +21,10 @@ function formatLog(log: {
   oldValues: unknown;
   newValues: unknown;
   performedAt: unknown;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  requestMethod?: string | null;
+  requestPath?: string | null;
 }) {
   let resolvedScreenName =
     SCREEN_TRANSLATION[log.tableName] || `その他業務領域 (${log.tableName})`;
@@ -39,6 +43,11 @@ function formatLog(log: {
     oldValues: log.oldValues,
     newValues: log.newValues,
     performedAt: log.performedAt,
+    // リクエストの情報(TSK-019 段階C)。古い行は null
+    ipAddress: log.ipAddress ?? null,
+    userAgent: log.userAgent ?? null,
+    requestMethod: log.requestMethod ?? null,
+    requestPath: log.requestPath ?? null,
   };
 }
 

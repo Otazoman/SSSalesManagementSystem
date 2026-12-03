@@ -89,6 +89,10 @@ erDiagram
 | `old_values` | 文字列 |  |  |  | 変更前の値(JSON) |
 | `new_values` | 文字列 |  |  |  | 変更後の値(JSON) |
 | `performed_at` | 日時 | ○ |  |  | 実施日時 |
+| `ip_address` | 文字列 |  |  |  |  |
+| `user_agent` | 文字列 |  |  |  | User-Agent ヘッダ(長さは書き込み時に切り詰める) |
+| `request_method` | 文字列 |  |  |  | HTTP メソッド(GET・POST など) |
+| `request_path` | 文字列 |  |  |  | パスのみ(クエリ文字列は含めない) |
 
 <a id="login_otp_challenges"></a>
 

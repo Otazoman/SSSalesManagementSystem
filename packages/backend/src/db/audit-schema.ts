@@ -10,6 +10,11 @@ export const auditLogs = sqliteTable("audit_logs", {
   oldValues: text("old_values"), // JSON文字列を格納
   newValues: text("new_values"), // JSON文字列を格納
   performedAt: integer("performed_at", { mode: "timestamp" }).notNull(),
+  // 操作したリクエストの情報(TSK-019 段階C)。古い行・リクエストが無い処理(キューやCron)では null
+  ipAddress: text("ip_address"), // 接続元 IP(CF-Connecting-IP → X-Forwarded-For)
+  userAgent: text("user_agent"), // User-Agent ヘッダ(長さは書き込み時に切り詰める)
+  requestMethod: text("request_method"), // HTTP メソッド(GET・POST など)
+  requestPath: text("request_path"), // パスのみ(クエリ文字列は含めない)
 });
 
 // Item0: 通知送信キュー兼配信ログ。email送信は従来通りここに結果を記録するのに加え、

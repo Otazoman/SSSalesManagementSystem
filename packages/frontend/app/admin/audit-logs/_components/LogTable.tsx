@@ -19,6 +19,7 @@ export function LogTable({ logs, sortBy, sortDirection, sortKeys, onSortChange }
         { key: "userId", label: "実行ユーザー", sortable: true },
         { key: "tableName", label: "対象アプリケーション・画面", sortable: true },
         { key: "action", label: "操作 (Action)", sortable: true },
+        { key: "request", label: "接続元・リクエスト (IP / ブラウザ / 操作)", className: "max-w-[260px]" },
         { key: "diff", label: "詳細なデータ変更履歴 (JSON)", className: "max-w-[300px]" },
       ]}
       data={logs}
@@ -57,6 +58,26 @@ export function LogTable({ logs, sortBy, sortDirection, sortKeys, onSortChange }
             >
               {log.action}
             </span>
+          </td>
+          <td className="px-4 py-3 max-w-[260px] text-[10px] leading-snug text-slate-700">
+            <div className="font-mono">
+              <span className="font-semibold text-slate-800">IP:</span>{" "}
+              {log.ipAddress || <span className="text-slate-500">-</span>}
+            </div>
+            <div className="truncate" title={log.userAgent ?? undefined}>
+              <span className="font-semibold text-slate-800">ブラウザ:</span>{" "}
+              {log.userAgent || <span className="text-slate-500">-</span>}
+            </div>
+            <div className="font-mono break-all">
+              <span className="font-semibold text-slate-800">操作:</span>{" "}
+              {log.requestMethod || log.requestPath ? (
+                <>
+                  {log.requestMethod} {log.requestPath}
+                </>
+              ) : (
+                <span className="text-slate-500">-</span>
+              )}
+            </div>
           </td>
           <td className="px-4 py-3 max-w-[400px]">
             <div className="space-y-1 text-[10px] font-mono leading-tight max-h-[100px] overflow-y-auto bg-slate-50 p-2 rounded border border-slate-200">

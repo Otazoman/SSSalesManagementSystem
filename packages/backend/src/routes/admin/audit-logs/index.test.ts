@@ -42,6 +42,33 @@ async function postSearch(body: unknown) {
 }
 
 describe("POST /search", () => {
+  it("TSK-019 段階C: リクエストの情報(IP・User-Agent・メソッド・パス)を返す。古い行は null", async () => {
+    await logDb.insert(logSchema.auditLogs).values({
+      id: "log-req",
+      userId: "user-001",
+      action: "UPDATE_UNIT",
+      tableName: "master_units",
+      recordId: "BOX",
+      performedAt: new Date(),
+      ipAddress: "203.0.113.7",
+      userAgent: "TestBrowser/1.0",
+      requestMethod: "PATCH",
+      requestPath: "/api/units/BOX",
+    });
+    await seedLog("log-old", new Date());
+    const res = await postSearch({});
+    const body = (await res.json()) as Array<Record<string, unknown>>;
+    const withReq = body.find((l) => l.id === "log-req");
+    expect(withReq).toMatchObject({
+      ipAddress: "203.0.113.7",
+      userAgent: "TestBrowser/1.0",
+      requestMethod: "PATCH",
+      requestPath: "/api/units/BOX",
+    });
+    const old = body.find((l) => l.id === "log-old");
+    expect(old).toMatchObject({ ipAddress: null, userAgent: null, requestMethod: null, requestPath: null });
+  });
+
   it("page/limit未指定時は配列をそのまま返す", async () => {
     await seedLog("log-1", new Date());
     const res = await postSearch({});

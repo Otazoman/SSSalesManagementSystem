@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
 import type { AppContext } from "../platform/http/app-context";
 import * as logSchema from "../db/audit-schema";
 import type { Env } from "../types/env";
@@ -98,6 +99,28 @@ describe("TSK-017: 監査ログの書き込みに失敗した時", () => {
 });
 
 describe("TSK-017: やり直しのキューを受け取る処理", () => {
+  it("TSK-019 段階C: リクエストの情報が無い古いメッセージも、そのまま書け、項目は null になる", async () => {
+    const batch = fakeBatch("my-erp-audit-log-retry", [message("OLD-1")]);
+    await handleAuditLogRetryBatch(batch as never, env as unknown as Env);
+    expect(batch.ackAll).toHaveBeenCalled();
+    const [row] = await logDb.select().from(logSchema.auditLogs).where(eq(logSchema.auditLogs.id, "OLD-1"));
+    expect(row).toMatchObject({ ipAddress: null, userAgent: null, requestMethod: null, requestPath: null });
+  });
+
+  it("TSK-019 段階C: リクエストの情報を含むメッセージは、その値を書く", async () => {
+    const withInfo: AuditLogRetryMessage = {
+      ...message("NEW-1"),
+      ipAddress: "203.0.113.7",
+      userAgent: "TestBrowser/1.0",
+      requestMethod: "DELETE",
+      requestPath: "/api/things/T-1",
+    };
+    const batch = fakeBatch("my-erp-audit-log-retry", [withInfo]);
+    await handleAuditLogRetryBatch(batch as never, env as unknown as Env);
+    const [row] = await logDb.select().from(logSchema.auditLogs).where(eq(logSchema.auditLogs.id, "NEW-1"));
+    expect(row).toMatchObject({ ipAddress: "203.0.113.7", userAgent: "TestBrowser/1.0", requestMethod: "DELETE", requestPath: "/api/things/T-1" });
+  });
+
   it("監査ログを書き込み、全て受け取ったことにする。同じ ID が既にあれば二重に書かない", async () => {
     const batch = fakeBatch("my-erp-audit-log-retry", [message("L-1"), message("L-2")]);
     await handleAuditLogRetryBatch(batch as never, env as unknown as Env);
