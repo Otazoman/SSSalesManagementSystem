@@ -1,4 +1,5 @@
 import type { TaxRoundingMode } from "../../../_shared/tax-amounts";
+import { DOCUMENT_TYPES as ALL_DOCUMENT_TYPES } from "shared/id/document-types";
 
 export interface SystemSettings {
   company_name: string;
@@ -105,36 +106,11 @@ export interface DocumentNumberFormat {
   digitCount: number;
 }
 
-export interface DocumentTypeDefinition {
-  key: string;
-  label: string;
-  defaultPrefix: string;
-}
+export type { DocumentTypeDefinition } from "shared/id/document-types";
 
-// 伝票番号の種類の一覧(表示用にフロント側にも複製)。backend/src/platform/id/document-types.ts とは内容が違う:
-// backend にあって、ここに無いもの: cash_disbursement・refund・temporary_holding・stock_transfer(未統一。別途判断)
-export const DOCUMENT_TYPES: DocumentTypeDefinition[] = [
-  { key: "quote", label: "見積", defaultPrefix: "QT" },
-  { key: "sales_order", label: "受注", defaultPrefix: "SO" },
-  { key: "purchase_requisition", label: "購買申請", defaultPrefix: "PR" },
-  { key: "purchase_order", label: "発注", defaultPrefix: "PO" },
-  { key: "shipment_instruction", label: "出荷指示書", defaultPrefix: "SI" },
-  { key: "receipt_instruction", label: "入荷指示書", defaultPrefix: "RI" },
-  { key: "shipment", label: "出庫(出荷実績含む)", defaultPrefix: "SH" },
-  { key: "receipt", label: "入庫(入荷実績含む)", defaultPrefix: "RC" },
-  { key: "audit", label: "棚卸", defaultPrefix: "TK" },
-  { key: "disposal", label: "廃棄", defaultPrefix: "DP" },
-  { key: "reclassification", label: "品質区分変更", defaultPrefix: "RQ" },
-  { key: "return", label: "返品", defaultPrefix: "RT" },
-  { key: "approval_request", label: "承認申請", defaultPrefix: "AP" },
-  { key: "sales_invoice", label: "売上", defaultPrefix: "UR" },
-  { key: "purchase_recognition", label: "仕入", defaultPrefix: "SR" },
-  { key: "billing", label: "請求", defaultPrefix: "BL" },
-  { key: "payment", label: "支払", defaultPrefix: "PM" },
-  { key: "cash_receipt", label: "入金(単体入金)", defaultPrefix: "RV" },
-  // 追加要望M-1: 商談管理(backend/src/platform/id/document-types.tsと同じ)
-  { key: "deal", label: "商談", defaultPrefix: "DL" },
-];
+// 伝票番号の種類の一覧は packages/shared/src/id/document-types.ts に1つだけ置く(backend の採番と共有)。
+// 画面の会社設定に出すのは configurableOnScreen が true のもの(19種類。単体支払・返金・一時保管・倉庫間移動は出さない)
+export const DOCUMENT_TYPES = ALL_DOCUMENT_TYPES.filter((d) => d.configurableOnScreen);
 
 export interface UserProfile {
   id: string;
