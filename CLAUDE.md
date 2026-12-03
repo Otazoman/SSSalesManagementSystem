@@ -151,6 +151,7 @@ sampledata/ 配下は取込用データである。
 npm install、npm uninstall、package.json変更は、ユーザーの明示的な指示なしに実行しない。
 
 依存関係は npm workspaces で管理している。インストールはリポジトリの一番上で `npm ci` を1回実行する(packages/* ごとに実行しない)。
+esbuild・workerd のインストール時の処理(install スクリプト)は、ルートの package.json の `allowScripts` で許可している。
 
 ---
 
