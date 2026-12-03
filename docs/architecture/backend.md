@@ -210,6 +210,12 @@ workflow-engine/engine.ts(対象の種類を知らない)
   - 独立した関数(支払・請求の承認の申請)は `createDb(c.env.DB)` を使います。
   - ワークフローの承認は、自分の db を渡します。
 - service のメソッドが `c` を受け取るのは、RequestScope に無い値(セッション `getSession(c)`・`c.req.header` など)を使う場合だけです。その場合は理由を書いてそのメソッドだけに残します。
+- 段階D(2026-12-03)の時点: 共用の定義は、全てのマスタと伝票にそろえました。
+  - マスタ(`packages/shared/src/master/`): 品目・単価・品目構成・発注点・取引先・取引先担当者・納品先・倉庫・倉庫担当者・事業所・プロジェクト・勘定科目・仕訳ルール・ロケーション・単位(段階Dまでに置いたもの)。
+  - 管理(`packages/shared/src/admin/`): 承認フロー・ロール・ユーザー。
+  - 伝票(`packages/shared/src/sales/`・`purchase/`・`inventory/`): 見積・受注・売上・請求・入金・返金、購買申請・発注・仕入・支払・返金・単体支払、入庫・出庫・入荷指示・出荷指示、棚卸・廃棄・品質区分・返品・在庫・一時保管・倉庫間移動。
+  - 数量の小数の決まりは `packages/shared/src/validation/quantity-decimals.ts` に移しました(backend の `platform/quantity` は再公開だけ)。
+  - service のメソッドが `c` を残すのは、RequestScope に無い値を使う次の共通の関数だけです。セッション(`getSession`)・ワークフロー(`WorkflowEngine.startWorkflow`)・承認申請の通知(`notifyApprovalRequestSubmitted`)・伝票番号とマスタコード(`resolveConfiguredDocumentId`・`getDocumentNumberFormatConfig`・`generateUniqueMasterCode`)・伝票の OTP の共通処理・`c.req.url`。
 - 共用の定義(段階D の試し: 部門・税区分・ロケーション。単位は段階4A から同じ形):
   - `packages/shared/src/master/<name>.ts` に、入力(作成・更新)・1件の形(監査の項目を含む)・一覧・登録などの応答の定義を書きます(valibot)。
   - backend の `<name>.schema.ts` は shared から再公開するだけです(ルートの読み込み先を変えないため)。
