@@ -55,6 +55,8 @@ packages/backend/
 | 承認 | `routes/workflow` | 承認申請・承認タスク(承認・差戻し・一括承認・履歴) |
 | その他 | `routes/progress` ほか | 進捗確認、伝票の完了/進行中の手動設定、ユーザーの表示設定 |
 
+認証(`routes/auth`)の入口は `auth.service.ts`。処理は役割ごとに `auth-login.service.ts`・`auth-login-failure.service.ts`・`auth-session.service.ts`・`auth-login-otp.service.ts`・`auth-profile.service.ts`・`auth-profile-otp.service.ts` に分けている(外から呼ぶ関数の形は `auth.service.ts` のまま)。
+
 ### 3-2. URL の決まり方(自動割り当て)
 
 `src/routes/index.ts` で公開したルーターは、`src/index.ts` が自動で `/api/{名前}` に割り当てます。
