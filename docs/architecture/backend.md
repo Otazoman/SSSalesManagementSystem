@@ -194,12 +194,17 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - service などが受け取る Hono の `c` の型は、`platform/http/app-context.ts` の `AppContext`(Bindings のみ)にそろえます。`Context` を直接書きません(TSK-019 19-06・19-07)。
 - ルーターが `c.set` する変数の型は、`routes/context-variables.ts` の `ContextVariableMap` に宣言します(型だけの宣言。実行時の動きは変わりません)。
 
-### 4-3. RequestScope(試作中・単位マスタのみ)
+### 4-3. RequestScope(全 service へ渡す形)
 
-- `platform/http/request-scope.ts` の `RequestScope` は、service が `c` の代わりに受け取る1リクエスト分の入れ物です(env・操作者・FormData・監査ログ)。ルーターで `createRequestScope` を1回だけ呼びます。
-- 今は単位マスタ(`routes/master/units/`)だけで試しています(TSK-019 19-07・19-08)。他の機能への展開は、全ての service へ RequestScope を渡して一斉に移す方針です(2026-12-03 決定)。
-- RequestScope には `db`(書き込みに使う DB の接続)も入っています(TSK-019 段階4 C1)。
-- `recordWritesForBatch(repo, db)` が新しい形です。引数を1つだけ渡す形は移行中で、移行が終わるまで両方が残ります。
+- `platform/http/request-scope.ts` の `RequestScope` は、service が `c` の代わりに受け取る1リクエスト分の入れ物です(env・db・操作者・FormData・監査ログ)。
+- 全ての service が、RequestScope をコンストラクタで受け取ります。ルーターで1リクエストに1回だけ `createRequestScope(c, resolver)` を呼び、service に渡します。
+  resolver は `() => repo.getFallbackOperatorId(c)`、または `() => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))` です(同じ動き)。
+- `recordWritesForBatch(repo, db)` が唯一の形です。db は必須で、`repo.db` は読みません(TSK-019 19-07・19-08。2026-12-03)。
+- 例外:
+  - `StocksService` は db を直接受け取ります(c を使わない fromDb の経路から呼ばれるため)。
+  - 独立した関数(支払・請求の承認の申請)は `createDb(c.env.DB)` を使います。
+  - ワークフローの承認は、自分の db を渡します。
+- service のメソッドの引数は、まだ `c` のままです。次の段階で、`c` を使っている所を `this.scope` に置き換えます(段階D)。
 
 ## 5. 共通処理(platform)
 
@@ -242,7 +247,7 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 
 - リポジトリの中で完結する場合は `this.db.batch([...])` を使う。
 - サービスで複数のリポジトリのメソッドを呼ぶ場合は `recordWritesForBatch`(`platform/repository/record-writes-for-batch.ts`)を使う。
-  新しい形は `recordWritesForBatch(repo, db)`(db を渡す。TSK-019 段階4 C1)。一引数の形は移行中。
+  `recordWritesForBatch(repo, db)` の形だけを使う(db は必須。TSK-019 段階4 C1・19-07・19-08)。
   `const tx = recordWritesForBatch(this.repo, this.db);` → `await tx.repo.〇〇()`(書き込みは記録だけされる)→ `await tx.commit();`。
   別のリポジトリの書き込みは `tx.include(repo)` で同じ batch に加える。承認の処理(`workflow-tasks-approval.service.ts`)も
   手番・申請と、アダプターの反映を1回の batch にしている。書き込み直後の再集計や R2 の後始末を含むアダプター(在庫・棚卸・受注・品目)は
