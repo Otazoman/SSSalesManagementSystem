@@ -88,3 +88,66 @@ describe("recordWritesForBatch: リポジトリの中の batch", () => {
     expect((await db.select().from(schema.units)).map((r) => r.code).sort()).toEqual(["X", "Y"]);
   });
 });
+
+describe("recordWritesForBatch(db を渡す形)", () => {
+  it("書き込みは commit まで反映されず、commit で1回の batch として書き込む", async () => {
+    await new UnitsRepo(db).insertUnit("A", "変更前");
+    // repo は db を持たない(undefined)。書き込みは渡した db で行う
+    const tx = recordWritesForBatch(new UnitsRepo(undefined as never), db);
+
+    await tx.repo.insertUnit("B", "追加");
+    await tx.repo.renameAll("変更後"); // 中の select は、記録前の A だけを読む
+    expect(await new UnitsRepo(db).count()).toBe(1);
+
+    await tx.commit();
+    const rows = await db.select().from(schema.units);
+    expect(rows.map((r) => [r.code, r.name]).sort()).toEqual([
+      ["A", "変更後"],
+      ["B", "追加"],
+    ]);
+  });
+
+  it("途中の書き込みが失敗した場合は、記録した書き込みを全て取り消す", async () => {
+    await new UnitsRepo(db).insertUnit("A", "既存");
+    const tx = recordWritesForBatch(new UnitsRepo(undefined as never), db);
+    await tx.repo.insertUnit("B", "追加");
+    await tx.repo.insertUnit("A", "重複"); // 主キーの重複で失敗する
+
+    await expect(tx.commit()).rejects.toThrow();
+    expect((await db.select().from(schema.units)).map((r) => r.code)).toEqual(["A"]);
+  });
+
+  it("repo.db は読まれず、書き込みの実行と記録は渡した db で行う", async () => {
+    // repo.db は、読まれたら(メソッドを呼んだら)失敗する db
+    const brokenDb = new Proxy({}, { get() { throw new Error("repo.db が使われた"); } });
+    const repo = new UnitsRepo(brokenDb as never);
+    const tx = recordWritesForBatch(repo, db);
+
+    await tx.repo.insertUnit("C", "渡した db");
+    expect(await new UnitsRepo(db).count()).toBe(0);
+    await tx.commit();
+    expect((await db.select().from(schema.units)).map((r) => r.code)).toEqual(["C"]);
+  });
+
+  it("include で渡したリポジトリの書き込みも、同じ batch に加えて渡した db で実行する", async () => {
+    await new UnitsRepo(db).insertUnit("A", "既存");
+    const tx = recordWritesForBatch(new UnitsRepo(undefined as never), db);
+    const other = tx.include(new UnitsRepo(undefined as never));
+
+    await tx.repo.insertUnit("B", "本体");
+    await other.insertUnit("D", "別のリポジトリ");
+    expect(await new UnitsRepo(db).count()).toBe(1);
+
+    await tx.commit();
+    expect((await db.select().from(schema.units)).map((r) => r.code).sort()).toEqual(["A", "B", "D"]);
+  });
+
+  it("db を渡さない古い形は、今まで通り repo.db を使う", async () => {
+    const repo = new UnitsRepo(db);
+    const tx = recordWritesForBatch(repo);
+    await tx.repo.insertUnit("E", "古い形");
+    expect(await repo.count()).toBe(0);
+    await tx.commit();
+    expect((await repo.count())).toBe(1);
+  });
+});

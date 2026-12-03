@@ -15,6 +15,8 @@ function fakeKv(approvalEnabled: boolean): KVNamespace {
 function fakeScope(opts: { approvalEnabled?: boolean; operatorId?: string; formData?: FormData } = {}) {
   const scope = {
     env: { COMPANY_SETTINGS: fakeKv(opts.approvalEnabled ?? false) },
+    // importCsv の書き込みは偽物のリポジトリが記録しないため、commit は db を使わない(空の batch は実行しない)
+    db: {} as AppDb,
     operatorId: vi.fn(async () => opts.operatorId ?? "EMP-TEST"),
     readFormData: vi.fn(async () => opts.formData ?? new FormData()),
     recordAudit: vi.fn(),
@@ -22,10 +24,9 @@ function fakeScope(opts: { approvalEnabled?: boolean; operatorId?: string; formD
   return scope as typeof scope & RequestScope;
 }
 
-/** 偽物のリポジトリ。必要なメソッドだけを vi.fn で持つ。db は recordWritesForBatch が実行時に読むため、ダミーを置く */
+/** 偽物のリポジトリ。必要なメソッドだけを vi.fn で持つ */
 function fakeRepo(overrides: Partial<Record<keyof UnitsServiceRepository, unknown>> = {}) {
   const repo = {
-    db: {} as AppDb,
     getAllUnits: vi.fn(async () => []),
     getUnitsPage: vi.fn(async () => []),
     countUnits: vi.fn(async () => 0),

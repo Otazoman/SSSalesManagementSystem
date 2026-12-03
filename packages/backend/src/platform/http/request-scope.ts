@@ -1,6 +1,7 @@
 import { logAuditEvent } from "../audit/log-audit-event";
 import type { AppContext } from "./app-context";
 import type { Env } from "../../types/env";
+import { createDb, type AppDb } from "../db/create-db";
 
 /**
  * 1リクエストの間だけ使う、service が必要とする値の入れ物(19-07 案B・19-08 案C の試作)。
@@ -10,6 +11,8 @@ import type { Env } from "../../types/env";
 export interface RequestScope {
   /** Worker の環境(バインディング)。読み取りだけに使う */
   readonly env: Env;
+  /** 業務DB(c.env.DB)の Drizzle インスタンス。書き込みを1回の batch にまとめる時の実行先(recordWritesForBatch に渡す) */
+  readonly db: AppDb;
   /** 操作者の employeeNumber(セッションの実ユーザー優先・無ければフォールバック)。呼ばれた時に初めて解決する */
   operatorId(): Promise<string>;
   /** リクエストの multipart/form-data(CSV 取込)。呼ばれた時に初めて読む */
@@ -34,6 +37,7 @@ export function createRequestScope(
 ): RequestScope {
   return {
     env: c.env,
+    db: createDb(c.env.DB),
     operatorId: resolveOperatorId,
     readFormData: () => c.req.formData(),
     recordAudit(action, tableName, recordId, oldValues, newValues) {
