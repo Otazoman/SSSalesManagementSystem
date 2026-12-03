@@ -35,20 +35,8 @@ module "cloudflare" {
       bindings = ["DB_LOG", "DB_OTP", "DB_JOURNAL", "DB_DEALS", "DB_UI"]
     }
   }
-
-  # Turnstile のウィジェットを置くホスト名(Staging の Frontend の workers.dev のホスト名)。terraform.tfvars で指定する
-  turnstile_domains = var.turnstile_domains
 }
 
 output "wrangler_bindings" {
   value = module.cloudflare.wrangler_bindings
-}
-
-output "turnstile_site_key" {
-  value = module.cloudflare.turnstile_site_key
-}
-
-output "turnstile_secret_key" {
-  value     = module.cloudflare.turnstile_secret_key
-  sensitive = true
 }

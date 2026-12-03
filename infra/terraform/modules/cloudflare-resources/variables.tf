@@ -41,11 +41,3 @@ variable "d1_groups" {
     DB_UI      = { name = "my-erp-ui-db", bindings = ["DB_UI"] }
   }
 }
-
-# Turnstile のウィジェットを置くホスト名(Frontend Worker の workers.dev のホスト名など)。
-# 空(既定)の時はウィジェットを作らない。例: ["my-erp-frontend-staging.<サブドメイン>.workers.dev"]
-variable "turnstile_domains" {
-  description = "Turnstile のウィジェットを置くホスト名の一覧。空の時はウィジェットを作らない"
-  type        = list(string)
-  default     = []
-}

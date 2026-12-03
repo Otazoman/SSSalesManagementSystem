@@ -4,6 +4,3 @@ account_id = "ここにCloudflareのアカウントIDを入れる"
 # 配置地域(任意。日本から使うなら apac)。作成後は変更できないので、決めてから設定する
 # d1_location_hint = "apac"
 # r2_location      = "apac"
-
-# Turnstile(ボット対策)を置く Staging の Frontend のホスト名(任意。空のままなら作らない)
-# turnstile_domains = ["my-erp-frontend-staging.<サブドメイン>.workers.dev"]
