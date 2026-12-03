@@ -11,6 +11,7 @@ import { ThemeProvider, THEME_INIT_SCRIPT } from "./_shared/app/theme";
 import { ConfirmProvider } from "./_shared/ui/ConfirmDialog";
 import { ReportPdfIssuingNotice } from "./_shared/report-pdf/ReportPdfIssuingNotice";
 import { SwrProvider } from "./_shared/data/swr-provider";
+import { isPublicPagePath } from "./_shared/app/public-paths";
 
 // 同一階層およびhooksから必要なパーツをインポート
 import { useAuthAndMenu } from "./_shared/app/use-auth-and-menu";
@@ -36,30 +37,7 @@ export default function RootLayout({
   // 同じ URL への router.push では画面が作り直されず、画面ごとの表示の状態(一覧/フォーム)が残るため
   const [samePageReloadKey, setSamePageReloadKey] = useState(0);
 
-  const isAuthPage =
-    pathname === "/login" ||
-    pathname === "/setup-init-admin" ||
-    pathname === "/forgot-password" ||
-    pathname === "/force-password-change" ||
-    pathname === "/password-reset" ||
-    // Item4-c: 見積書OTPダウンロード公開ページ(quoteId/attachmentIdはクエリパラメータで受け取る)
-    pathname === "/quote-download" ||
-    // Item6 Phase6-4: 出荷指示書/入荷指示書OTPダウンロード公開ページ(外部倉庫向け)
-    pathname === "/shipment-instruction-download" ||
-    pathname === "/receipt-instruction-download" ||
-    // Item7: 注文請書OTPダウンロード公開ページ(取引先向け)
-    pathname === "/order-download" ||
-    // Item7残課題7: 納品書OTPダウンロード公開ページ(取引先向け)
-    pathname === "/delivery-note-download" ||
-    // Item9 Phase5: 発注書OTPダウンロード公開ページ(仕入先向け)。既存のisAuthPageリストから
-    // 漏れていた(proxy.ts側は対応済みだったため実害は無いが、本来ここにも必要)
-    pathname === "/purchase-order-download" ||
-    // 検収書発行フォローアップ: 検収書OTPダウンロード公開ページ(仕入先向け)
-    pathname === "/acceptance-inspection-download" ||
-    // K-4-1: 売上関連書類OTPダウンロード公開ページ(取引先向け)
-    pathname === "/sales-invoice-download" ||
-    // 追加要望: 請求書OTPダウンロード公開ページ(取引先向け)
-    pathname === "/billing-download";
+  const isAuthPage = isPublicPagePath(pathname);
 
   // 1. 状態管理とデータフェッチは _shared/app/use-auth-and-menu.ts に一任
   const { user, loading, menuSections, flatScreens } =

@@ -4,6 +4,7 @@ import type {
   Request as CFRequest,
   Response as CFResponse,
 } from "@cloudflare/workers-types";
+import { isPublicPagePath } from "./app/_shared/app/public-paths";
 
 // @cloudflare/workers-typesのSecretsStoreSecretはexportされていないambientな型のため、
 // (frontendのtsconfigはこのパッケージを"types"に含めておらず、他の型もimport type {}で
@@ -238,29 +239,7 @@ export default {
     const userRole = session?.role || "general_user";
 
     // 1. 公開ルート
-    const isPublicPage =
-      pathname === "/login" ||
-      pathname === "/setup-init-admin" ||
-      pathname === "/forgot-password" ||
-      pathname === "/force-password-change" ||
-      pathname === "/password-reset" ||
-      // Item4-c: 見積書OTPダウンロード公開ページ(quoteId/attachmentIdはクエリパラメータで受け取る)
-      pathname === "/quote-download" ||
-      // Item6 Phase6-4: 出荷指示書/入荷指示書OTPダウンロード公開ページ(外部倉庫向け)
-      pathname === "/shipment-instruction-download" ||
-      pathname === "/receipt-instruction-download" ||
-      // Item7: 注文請書OTPダウンロード公開ページ(取引先向け)
-      pathname === "/order-download" ||
-      // Item7残課題7: 納品書OTPダウンロード公開ページ(取引先向け)
-      pathname === "/delivery-note-download" ||
-      // Item9 Phase5: 発注書OTPダウンロード公開ページ(仕入先向け)
-      pathname === "/purchase-order-download" ||
-      // 検収書発行フォローアップ: 検収書OTPダウンロード公開ページ(仕入先向け)
-      pathname === "/acceptance-inspection-download" ||
-      // K-4-1: 売上関連書類OTPダウンロード公開ページ(取引先向け)
-      pathname === "/sales-invoice-download" ||
-      // 追加要望: 請求書OTPダウンロード公開ページ(取引先向け)
-      pathname === "/billing-download";
+    const isPublicPage = isPublicPagePath(pathname);
 
     // 2. 純粋なシステム共通資産
     const isStaticAsset =
