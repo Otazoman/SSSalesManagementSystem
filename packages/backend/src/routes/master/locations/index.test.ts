@@ -173,6 +173,29 @@ describe("POST /bulk-register (CSV)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe("suspended");
   });
+
+  it("status が3つ以外の行があると、行番号つきの400で、1件も取り込まない(BUG-039 と同じ全件確認)", async () => {
+    const csv = `id,warehouseId,name,status,memo\nLOC3,WH1,棚C,active,\nLOC4,WH1,棚D,deleted,\nLOC5,WH1,棚E,,`;
+    const res = await importCsv(csv);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      success: false,
+      message: "3行目: status(状態)は active・temporary・suspended のいずれかにしてください",
+    });
+
+    const rows = await db.select().from(schema.locations);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("status の大文字・前後の空白は受け付け、小文字の3つの値で保存する", async () => {
+    const res = await importCsv(`id,warehouseId,name,status,memo\nLOC6,WH1,棚F, ACTIVE ,`);
+    expect(res.status).toBe(200);
+
+    const rows = await db.select().from(schema.locations);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("active");
+  });
 });
 
 describe("PUT /:id の status(3つの値だけ受け付ける)", () => {

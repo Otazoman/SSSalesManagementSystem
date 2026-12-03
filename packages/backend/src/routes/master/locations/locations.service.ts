@@ -15,6 +15,9 @@ import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_locations";
 
+// CSV の status 列で受け付ける値(units の UNIT_CSV_STATUSES・画面の選択肢・DB の status と同じ3つ)
+const LOCATION_CSV_STATUSES = ["active", "temporary", "suspended"];
+
 export class LocationsService {
   // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)
   constructor(
@@ -178,24 +181,36 @@ export class LocationsService {
     const idxStatus = header.indexOf("status");
     const idxMemo = header.indexOf("memo");
 
+    // BUG-039 と同じ方針: 全行を確かめてから書き込む(1行でも不正なら何も登録しない)
     const recordsToInsert = [];
-    for (const cols of allRows.slice(1)) {
+    const errors: string[] = [];
+    for (let i = 1; i < allRows.length; i++) {
+      const cols = allRows[i];
       const id = idxId !== -1 ? cols[idxId] : undefined;
       const warehouseId = idxWarehouseId !== -1 ? cols[idxWarehouseId] : undefined;
       const name = idxName !== -1 ? cols[idxName] : undefined;
 
       if (!id || !warehouseId || !name) continue;
 
+      // status は任意。空欄・列なしは "active"。3つ以外の値はその行の誤りとして報告する(大文字・前後の空白は受け付ける)
+      const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
+      const status = rawStatus === "" ? "active" : rawStatus;
+      if (!LOCATION_CSV_STATUSES.includes(status)) {
+        errors.push(`${i + 1}行目: status(状態)は active・temporary・suspended のいずれかにしてください`);
+        continue;
+      }
+
       recordsToInsert.push({
         id,
         warehouseId,
         name,
         memo: (idxMemo !== -1 ? cols[idxMemo] : null) || null,
-        status: (idxStatus !== -1 ? cols[idxStatus] : "") || "active",
+        status,
         opId: operatorId,
         now,
       });
     }
+    if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
 
     const successCount = await this.repo.bulkUpsert(recordsToInsert);
 
