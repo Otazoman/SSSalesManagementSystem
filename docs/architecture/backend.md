@@ -197,14 +197,26 @@ workflow-engine/engine.ts(対象の種類を知らない)
 ### 4-3. RequestScope(全 service へ渡す形)
 
 - `platform/http/request-scope.ts` の `RequestScope` は、service が `c` の代わりに受け取る1リクエスト分の入れ物です(env・db・操作者・FormData・監査ログ)。
-- 全ての service が、RequestScope をコンストラクタで受け取ります。ルーターで1リクエストに1回だけ `createRequestScope(c, resolver)` を呼び、service に渡します。
+- 全ての service が、RequestScope をコンストラクタで受け取ります(`new XService(repo, scope)`。段階D で単位・ロケーションを含めて統一)。
+  メソッドは `scope` も `c` も引数に取らず、`this.scope` を使います。ルーターで1リクエストに1回だけ `createRequestScope(c, resolver)` を呼び、repo と一緒に service に渡します。
   resolver は `() => repo.getFallbackOperatorId(c)`、または `() => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))` です(同じ動き)。
+- 監査ログの書き方(段階D。内容は `logAuditEvent` / `writeAuditLogs` と同じ):
+  - `this.scope.recordAudit(...)`: レスポンスの後に書く(`waitUntil`)。今までの `c.executionCtx.waitUntil(logAuditEvent(...))` と同じ。
+  - `await this.scope.recordAuditNow(...)`: 書き終えてから戻る。今までの `await logAuditEvent(c, ...)` と同じ。
+  - `await this.scope.recordAuditsNow(entries, force?)`: 複数件をまとめて書く。今までの `await writeAuditLogs(c, entries, force)` と同じ。
 - `recordWritesForBatch(repo, db)` が唯一の形です。db は必須で、`repo.db` は読みません(TSK-019 19-07・19-08。2026-12-03)。
 - 例外:
   - `StocksService` は db を直接受け取ります(c を使わない fromDb の経路から呼ばれるため)。
   - 独立した関数(支払・請求の承認の申請)は `createDb(c.env.DB)` を使います。
   - ワークフローの承認は、自分の db を渡します。
-- service のメソッドの引数は、まだ `c` のままです。次の段階で、`c` を使っている所を `this.scope` に置き換えます(段階D)。
+- service のメソッドが `c` を受け取るのは、RequestScope に無い値(セッション `getSession(c)`・`c.req.header` など)を使う場合だけです。その場合は理由を書いてそのメソッドだけに残します。
+- 共用の定義(段階D の試し: 部門・税区分・ロケーション。単位は段階4A から同じ形):
+  - `packages/shared/src/master/<name>.ts` に、入力(作成・更新)・1件の形(監査の項目を含む)・一覧・登録などの応答の定義を書きます(valibot)。
+  - backend の `<name>.schema.ts` は shared から再公開するだけです(ルートの読み込み先を変えないため)。
+  - ルートは `describe*` に `responseSchema`(一覧)・`successSchema`(応答の形が決まった書き込み)・`query`(一覧の検索条件・page/limit)を渡します。
+  - frontend の `_types` は shared の定義から `v.InferOutput` で作り、コンポーネントの名前は変えません。`_test-support` の fixture は shared の定義で検査します。
+  - 確かめ: `response-schema.test.ts` が実際の API の応答を shared の定義で検査します(`ENABLE_RESPONSE_VALIDATION` を有効にして実行)。
+  - CSV の status 列は、その master の状態の値(単位・ロケーションは active・temporary・suspended の3つ)だけを受け付けます。空欄は active(ロケーション)、それ以外は行の誤りとして全件を止めます(BUG-039 と同じ。段階D)。
 
 ## 5. 共通処理(platform)
 
