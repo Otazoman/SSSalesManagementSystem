@@ -9,8 +9,8 @@ export type AuditLogEntry = {
   action: string;
   tableName: string;
   recordId: string;
-  oldValues?: any;
-  newValues?: any;
+  oldValues?: unknown;
+  newValues?: unknown;
 };
 
 /**
