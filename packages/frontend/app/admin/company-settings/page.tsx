@@ -8,6 +8,7 @@ import { BasicSettings } from "./_components/BasicSettings";
 import { SmtpSettings } from "./_components/SmtpSettings";
 import { NotificationOutboxSettings } from "./_components/NotificationOutboxSettings";
 import { SecuritySettings } from "./_components/SecuritySettings";
+import { AuditLogRetentionSettings } from "./_components/AuditLogRetentionSettings";
 import { DocumentNumberSettings } from "./_components/DocumentNumberSettings";
 import { MasterCodeSettings } from "./_components/MasterCodeSettings";
 import { FirmBankingSettings } from "./_components/FirmBankingSettings";
@@ -124,6 +125,13 @@ export default function AdminCompanySettingsPage() {
 
         {/* 内部統制・承認機能設定セクション */}
         <SecuritySettings
+          settings={settings}
+          setSettings={setSettings}
+          canWrite={canWrite}
+        />
+
+        {/* 監査ログの保存期間(空欄は削除しない) */}
+        <AuditLogRetentionSettings
           settings={settings}
           setSettings={setSettings}
           canWrite={canWrite}

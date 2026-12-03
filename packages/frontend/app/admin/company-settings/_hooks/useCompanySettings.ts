@@ -50,6 +50,7 @@ export function useCompanySettings() {
     is_damage_approval_enabled: false,
     is_return_approval_enabled: false,
     is_pagination_enabled: false,
+    audit_log_retention_days: null,
     tax_rounding_mode: "floor",
     is_otp_download_restricted_to_contacts: true,
     otp_digit_count: "4",

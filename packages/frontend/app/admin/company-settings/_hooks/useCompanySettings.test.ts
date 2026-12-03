@@ -119,6 +119,25 @@ describe("useCompanySettings", () => {
     expect(result.current.message).toBe("Cloudflare KVマスタ設定を上書き更新しました");
   });
 
+  it("監査ログの保存期間(audit_log_retention_days)は、PUTの本文に数値・null のまま含まれる", async () => {
+    const fetchSpy = mockFetch({ roleId: "admin" });
+    const { result } = renderHook(() => useCompanySettings());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      result.current.setSettings((prev) => ({ ...prev, audit_log_retention_days: 90 }));
+    });
+    await act(async () => {
+      await result.current.saveSettings();
+    });
+
+    const call = fetchSpy.mock.calls.find(
+      (c) => c[0] === "/api/company-settings" && (c[1] as RequestInit).method === "PUT",
+    );
+    const body = JSON.parse((call?.[1] as RequestInit).body as string);
+    expect(body.audit_log_retention_days).toBe(90);
+  });
+
   it("saveSettings失敗時はdata.messageをerrorへ設定する", async () => {
     vi.stubGlobal(
       "fetch",

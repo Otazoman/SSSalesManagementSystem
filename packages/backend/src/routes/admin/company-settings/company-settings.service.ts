@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS: UpdateCompanySettingsInput = {
   company_fax: "",
   company_invoice_registration_no: "",
   is_audit_log_enabled: true,
+  audit_log_retention_days: null,
   is_partner_approval_enabled: false,
   is_partner_contact_approval_enabled: false,
   is_product_approval_enabled: false,
@@ -158,6 +159,7 @@ export class CompanySettingsService {
       company_invoice_registration_no:
         body.company_invoice_registration_no.trim(),
       is_audit_log_enabled: body.is_audit_log_enabled,
+      audit_log_retention_days: body.audit_log_retention_days,
       is_partner_approval_enabled: body.is_partner_approval_enabled,
       is_partner_contact_approval_enabled:
         body.is_partner_contact_approval_enabled,

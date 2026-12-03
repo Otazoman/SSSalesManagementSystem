@@ -10,6 +10,7 @@ export interface SystemSettings {
   company_fax?: string;
   company_invoice_registration_no?: string;
   is_audit_log_enabled: boolean;
+  audit_log_retention_days?: number | null; // 監査ログの保存期間(日)。null は無期限(削除しない)。毎日の Cron で期間を過ぎた行を削除
   is_partner_approval_enabled: boolean; // ★取引先マスタ承認フラグ(実際に機能する。旧is_master_approval_enabledから改名)
   // Item4-e: マスタ単位の承認フラグ(取引先=is_partner_approval_enabledは既存のまま、他9マスタ分を追加)。
   // 現時点で実際に機能するのは取引先のみ(他9項目は画面のみ整備、詳細実装は後日)。

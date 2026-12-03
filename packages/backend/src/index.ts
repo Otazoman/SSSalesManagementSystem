@@ -19,6 +19,10 @@ import {
   type AuditLogRetryMessage,
 } from "./queue/audit-log-retry";
 import { processReportTemplateCompiles } from "./scheduled/process-report-template-compiles";
+import {
+  AUDIT_LOG_PURGE_CRON,
+  runScheduledAuditLogPurge,
+} from "./platform/audit/audit-log-purge";
 import type { AppContext } from "./platform/http/app-context";
 // Hono の c.get / c.set の型(ContextVariableMap)を読み込む。型だけで、実行時の処理は無い
 import type {} from "./routes/context-variables";
@@ -256,6 +260,11 @@ Object.assign(app, {
     env: Env,
     ctx: ExecutionContext,
   ) {
+    // 毎日の監査ログの削除(会社設定の保存期間。未設定なら何もしない)は、日次の Cron だけで動かす
+    if (controller.cron === AUDIT_LOG_PURGE_CRON) {
+      ctx.waitUntil(runScheduledAuditLogPurge(env));
+      return;
+    }
     ctx.waitUntil(processNotificationOutbox(env));
     ctx.waitUntil(processReportTemplateCompiles(env));
   },
