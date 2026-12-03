@@ -4,7 +4,12 @@ import { Env } from "../../../types/env";
 import { ItemReorderSettingsService } from "./item-reorder-settings.service";
 import { ItemReorderSettingsRepository } from "./item-reorder-settings.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
-import { ItemReorderSettingPayloadSchema } from "./item-reorder-settings.schema";
+import {
+  ItemReorderSettingPayloadSchema,
+  itemReorderSettingListResponseSchema,
+  registerItemReorderSettingResponseSchema,
+  itemReorderSettingMessageResponseSchema,
+} from "./item-reorder-settings.schema";
 import { validationHook, respondError } from "../../../platform/http/error-handler";
 import {
   describeListRoute,
@@ -39,6 +44,7 @@ itemReorderSettingsRouter.get(
     summary: "発注点/安全在庫マスタ一覧取得",
     tags: ["item-reorder-settings"],
     itemDescription: "発注点/安全在庫マスタ(品目×倉庫)",
+    responseSchema: itemReorderSettingListResponseSchema,
   }),
   async (c) => {
     const query = c.req.query();
@@ -77,7 +83,7 @@ itemReorderSettingsRouter.post(
     },
   }),
   async (c) => {
-    const count = await getService(c).importCsv(c);
+    const count = await getService(c).importCsv();
     return c.json({ success: true, message: `${count}件のデータをインポートしました` });
   },
 );
@@ -111,11 +117,12 @@ itemReorderSettingsRouter.post(
     tags: ["item-reorder-settings"],
     json: ItemReorderSettingPayloadSchema,
     successDescription: "登録成功",
+    successSchema: registerItemReorderSettingResponseSchema,
   }),
   vValidator("json", ItemReorderSettingPayloadSchema, validationHook()),
   async (c) => {
     const input = c.req.valid("json");
-    const result = await getService(c).create(c, input);
+    const result = await getService(c).create(input);
     return c.json({ success: true, message: "発注点/安全在庫設定を登録しました", id: result.id, status: result.status });
   },
 );
@@ -131,12 +138,13 @@ itemReorderSettingsRouter.put(
     tags: ["item-reorder-settings"],
     json: ItemReorderSettingPayloadSchema,
     successDescription: "更新成功",
+    successSchema: itemReorderSettingMessageResponseSchema,
   }),
   vValidator("json", ItemReorderSettingPayloadSchema, validationHook()),
   async (c) => {
     const id = c.req.param("id");
     const input = c.req.valid("json");
-    await getService(c).update(c, id, input);
+    await getService(c).update(id, input);
     return c.json({ success: true, message: "発注点/安全在庫設定を更新しました" });
   },
 );
@@ -154,7 +162,7 @@ itemReorderSettingsRouter.delete(
   }),
   async (c) => {
     const id = c.req.param("id");
-    await getService(c).delete(c, id);
+    await getService(c).delete(id);
     return c.json({ success: true, message: "発注点/安全在庫設定を削除しました" });
   },
 );

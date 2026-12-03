@@ -21,6 +21,7 @@ import {
   IdParamSchema,
 } from "./item-structures.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { itemStructureListResponseSchema, registerItemStructureResponseSchema, itemStructureMessageResponseSchema } from "./item-structures.schema";
 
 const itemStructuresRouter = new Hono<{ Bindings: Env }>();
 
@@ -43,6 +44,7 @@ itemStructuresRouter.get(
     tags: ["item-structures"],
     query: GetItemStructuresQuerySchema,
     itemDescription: "品目構成(親子品目・単価結合)",
+    responseSchema: itemStructureListResponseSchema,
   }),
   vValidator("query", GetItemStructuresQuerySchema, validationHook()),
   async (c) => {
@@ -73,6 +75,7 @@ itemStructuresRouter.post(
     tags: ["item-structures"],
     json: RegisterItemStructureBodySchema,
     successDescription: "登録・更新成功",
+    successSchema: registerItemStructureResponseSchema,
     errors: [
       { status: 400, description: "自分自身を構成部品にできない、子部品が存在しない、または取引停止中" },
     ],
@@ -82,7 +85,7 @@ itemStructuresRouter.post(
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.registerItemStructure(c, body);
+      const result = await service.registerItemStructure(body);
 
       return c.json(result);
     } catch (e) {
@@ -105,7 +108,7 @@ itemStructuresRouter.delete(
     try {
       const { id } = c.req.valid("param");
       const service = getService(c);
-      const result = await service.deleteItemStructure(c, id);
+      const result = await service.deleteItemStructure(id);
 
       return c.json(result);
     } catch (e) {
@@ -122,13 +125,14 @@ itemStructuresRouter.post(
     summary: "品目構成(BOM)無効化",
     tags: ["item-structures"],
     successDescription: "無効化成功",
+    successSchema: itemStructureMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   async (c) => {
     try {
       const { id } = c.req.valid("param");
       const service = getService(c);
-      const result = await service.suspendItemStructure(c, id);
+      const result = await service.suspendItemStructure(id);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -145,7 +149,7 @@ itemStructuresRouter.get(
   try {
     const query = c.req.valid("query");
     const service = getService(c);
-    const csvContent = await service.downloadCsv(c, query);
+    const csvContent = await service.downloadCsv(query);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="products_bom_cost_export.csv"`,
@@ -179,7 +183,7 @@ itemStructuresRouter.post(
 
     const text = await file.text();
     const service = getService(c);
-    const result = await service.bulkRegisterCsv(c, text);
+    const result = await service.bulkRegisterCsv(text);
 
     return c.json(result);
   } catch (e) {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { priceRecordFixture } from "./_test-support/price-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -86,16 +87,14 @@ describe("AdminProductPricesPage", () => {
     const fetchSpy = vi.fn();
     mockAllFetches(fetchSpy, {
       prices: [
-        {
+        priceRecordFixture({
           id: "PRICE-1",
           itemId: "ITEM-1",
           priceType: "SALES",
-          partnerId: null,
-          minQuantity: 1,
           unitPrice: 100,
           unitCode: "KG",
           status: "active",
-        },
+        }),
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);

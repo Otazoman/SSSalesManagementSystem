@@ -19,6 +19,10 @@ import {
 } from "./product-price.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import {
+  productPriceListResponseSchema,
+  registerProductPriceResponseSchema,
+} from "./product-price.schema";
 
 const productPricesRouter = new Hono<{ Bindings: Env }>();
 
@@ -41,6 +45,7 @@ productPricesRouter.get(
     summary: "特値マスタ一覧取得(計算モード/マスタ管理モード)",
     tags: ["product-prices"],
     query: GetProductPricesQuerySchema,
+    responseSchema: productPriceListResponseSchema,
     responses: {
       200: {
         description:
@@ -81,13 +86,14 @@ productPricesRouter.post(
     tags: ["product-prices"],
     json: RegisterProductPriceSchema,
     successDescription: "登録・更新成功",
+    successSchema: registerProductPriceResponseSchema,
   }),
   vValidator("json", RegisterProductPriceSchema, validationHook()),
   async (c) => {
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.registerPrice(c, body);
+      const result = await service.registerPrice(body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e, "システムエラーが発生しました");
@@ -108,7 +114,7 @@ productPricesRouter.delete(
   const id = c.req.param("id");
   try {
     const service = getService(c);
-    const result = await service.deletePrice(c, id);
+    const result = await service.deletePrice(id);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "削除エラーが発生しました");
@@ -124,7 +130,7 @@ productPricesRouter.get(
   try {
     const query = c.req.valid("query");
     const service = getService(c);
-    const csvContent = await service.exportCsv(c, query);
+    const csvContent = await service.exportCsv(query);
 
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -154,7 +160,7 @@ productPricesRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.bulkRegisterCsv(c, file);
+    const result = await service.bulkRegisterCsv(file);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "インポート内部エラーが発生しました。");

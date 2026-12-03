@@ -3,7 +3,6 @@ import {
   GetItemStructuresQuery,
   RegisterItemStructureInput,
 } from "./item-structures.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -17,7 +16,6 @@ import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_structures";
@@ -44,10 +42,7 @@ export class ItemStructuresService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerItemStructure(
-    c: AppContext,
-    input: RegisterItemStructureInput,
-  ) {
+  async registerItemStructure(input: RegisterItemStructureInput) {
     const parentItemId = input.parentItemId.trim();
     const childItemId = input.childItemId.trim();
     const revision = input.revision?.trim() || "1.0";
@@ -73,7 +68,7 @@ export class ItemStructuresService {
       );
     }
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const checkEx = await this.repo.findByParentChildRev(
       parentItemId,
       childItemId,
@@ -97,15 +92,13 @@ export class ItemStructuresService {
         updatedAt: now,
       });
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPDATE_STRUCTURE", RESOURCE_KEY, checkEx.id, oldSnapshot, {
+      this.scope.recordAudit("UPDATE_STRUCTURE", RESOURCE_KEY, checkEx.id, oldSnapshot, {
         parentItemId,
         childItemId,
         revision,
         quantityRequired,
         status: nextStatus,
-      }),
-      );
+      });
 
       return {
         success: true,
@@ -117,7 +110,7 @@ export class ItemStructuresService {
     // 承認機能展開: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で
     // 強制する(フロント側が承認申請時に明示的にstatus="temporary"を送ってくる場合はそちらを優先する)
     const status =
-      input.status || (await determineItemStructureInitialStatus(c.env.COMPANY_SETTINGS));
+      input.status || (await determineItemStructureInitialStatus(this.scope.env.COMPANY_SETTINGS));
 
     const newId = `BOM-${parentItemId}-${childItemId}-${revision.replace(/\./g, "_")}-${Date.now()}`;
     await this.repo.insert({
@@ -136,15 +129,13 @@ export class ItemStructuresService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_STRUCTURE", RESOURCE_KEY, newId, null, {
+    this.scope.recordAudit("CREATE_STRUCTURE", RESOURCE_KEY, newId, null, {
       parentItemId,
       childItemId,
       revision,
       quantityRequired,
       status,
-    }),
-    );
+    });
 
     return {
       success: true,
@@ -153,8 +144,8 @@ export class ItemStructuresService {
     };
   }
 
-  async suspendItemStructure(c: AppContext, id: string) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async suspendItemStructure(id: string) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findById(id);
@@ -164,16 +155,14 @@ export class ItemStructuresService {
 
     await this.repo.updateStatus(id, "suspended", opId, now);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_STRUCTURE", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_STRUCTURE", RESOURCE_KEY, id, oldSnapshot, {
       status: "suspended",
-    }),
-    );
+    });
 
     return { success: true, message: "品目構成の定義を無効化しました" };
   }
 
-  async deleteItemStructure(c: AppContext, id: string) {
+  async deleteItemStructure(id: string) {
     const before = await this.repo.findById(id);
     if (!before) {
       throw new NotFoundError("該当構成レコードが見つかりません");
@@ -188,21 +177,17 @@ export class ItemStructuresService {
 
     await this.repo.delete(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_STRUCTURE", RESOURCE_KEY, id, { ...before }, null),
-    );
+    this.scope.recordAudit("DELETE_STRUCTURE", RESOURCE_KEY, id, { ...before }, null);
 
     return { success: true, message: "品目構成の定義を削除しました" };
   }
 
-  async downloadCsv(c: AppContext, query: GetItemStructuresQuery) {
+  async downloadCsv(query: GetItemStructuresQuery) {
     const list = await this.repo.findAllForCsv(query);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_BOM_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_BOM_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       count: list.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -238,13 +223,13 @@ export class ItemStructuresService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: AppContext, fileText: string) {
+  async bulkRegisterCsv(fileText: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineItemStructureInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineItemStructureInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("品目構成の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const now = new Date();
     let lineIdx = 1;
     let currentId = "不明";
@@ -350,11 +335,9 @@ export class ItemStructuresService {
       currentId = "不明";
       await tx.commit();
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "BULK_IMPORT_BOM_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      this.scope.recordAudit("BULK_IMPORT_BOM_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
         processedCount: count,
-      }),
-      );
+      });
 
       return {
         success: true,

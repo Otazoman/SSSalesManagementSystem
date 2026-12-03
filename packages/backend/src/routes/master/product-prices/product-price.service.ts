@@ -3,7 +3,6 @@ import {
   RegisterProductPriceInput,
   ItemPriceStatus,
 } from "./product-price.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
@@ -14,7 +13,6 @@ import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_prices";
@@ -95,11 +93,8 @@ export class ProductPriceService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerPrice(
-    c: AppContext,
-    input: RegisterProductPriceInput,
-  ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async registerPrice(input: RegisterProductPriceInput) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const partnerId = input.partnerId || null; // input.customerId -> input.partnerId
@@ -141,7 +136,7 @@ export class ProductPriceService {
       targetStatus = existingRecord.status as ItemPriceStatus;
     } else {
       targetStatus = await determineProductPriceInitialStatus(
-        c.env.COMPANY_SETTINGS,
+        this.scope.env.COMPANY_SETTINGS,
       );
     }
 
@@ -157,8 +152,7 @@ export class ProductPriceService {
         updatedAt: now,
       });
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPDATE_PRODUCT_PRICE", RESOURCE_KEY, existingRecord.id, oldSnapshot, {
+      this.scope.recordAudit("UPDATE_PRODUCT_PRICE", RESOURCE_KEY, existingRecord.id, oldSnapshot, {
         id: existingRecord.id,
         itemId: input.itemId,
         priceType: input.priceType,
@@ -166,8 +160,7 @@ export class ProductPriceService {
         minQuantity,
         unitPrice,
         unitCode,
-      }),
-      );
+      });
 
       return {
         success: true,
@@ -196,8 +189,7 @@ export class ProductPriceService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_PRODUCT_PRICE", RESOURCE_KEY, newPriceId, null, {
+    this.scope.recordAudit("CREATE_PRODUCT_PRICE", RESOURCE_KEY, newPriceId, null, {
       id: newPriceId,
       itemId: input.itemId,
       priceType: input.priceType,
@@ -205,8 +197,7 @@ export class ProductPriceService {
       minQuantity,
       unitPrice,
       unitCode,
-    }),
-    );
+    });
 
     return {
       success: true,
@@ -218,7 +209,7 @@ export class ProductPriceService {
     };
   }
 
-  async deletePrice(c: AppContext, id: string) {
+  async deletePrice(id: string) {
     const oldSnapshot = await this.repo.findPriceById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("削除対象の単価設定が存在しません");
@@ -230,15 +221,12 @@ export class ProductPriceService {
     }
     await this.repo.deletePrice(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_PRODUCT_PRICE", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_PRODUCT_PRICE", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "単価設定を削除しました" };
   }
 
   async exportCsv(
-    c: AppContext,
     query: {
       itemId?: string;
       priceType?: string;
@@ -248,11 +236,9 @@ export class ProductPriceService {
   ) {
     const data = await this.repo.getPricesForMaster(this.toMasterParams(query));
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -280,13 +266,13 @@ export class ProductPriceService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: AppContext, file: File) {
+  async bulkRegisterCsv(file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineProductPriceInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineProductPriceInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("品目単価の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const text = await file.text();
@@ -378,12 +364,10 @@ export class ProductPriceService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: count,
       skippedCount: skipCount,
-    }),
-    );
+    });
 
     return {
       success: true,

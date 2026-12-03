@@ -21,6 +21,7 @@ const items: ItemRecord[] = [
     status: "active",
     supplierId: null,
     supplierPartNumber: null,
+    attachments: [],
   },
   {
     id: "ITEM-2",
@@ -33,9 +34,12 @@ const items: ItemRecord[] = [
     productBarcode: null,
     accountCode: null,
     memo: null,
+    standardSalesPrice: 0,
+    standardPurchasePrice: 0,
     status: "suspended",
     supplierId: null,
     supplierPartNumber: null,
+    attachments: [],
   },
 ];
 

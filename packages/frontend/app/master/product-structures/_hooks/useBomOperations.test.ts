@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useBomOperations, getPeriodStatus, formatToInputDate } from "./useBomOperations";
 import { StructureRecord } from "../_types";
+import { structureRecordFixture } from "../_test-support/bom-api-fixtures";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -16,23 +17,7 @@ function defaultProps() {
 }
 
 function makeStructure(overrides: Partial<StructureRecord> = {}): StructureRecord {
-  return {
-    id: "STR-1",
-    parentItemId: "ITEM-PARENT",
-    parentItemName: "完成品A",
-    childItemId: "ITEM-CHILD",
-    childItemName: "部品B",
-    childItemStatus: "active",
-    quantityRequired: 2,
-    revision: "1.0",
-    validFrom: "2026-01-01",
-    validTo: null,
-    memo: null,
-    childUnitPrice: 100,
-    subTotalCost: 200,
-    status: "active",
-    ...overrides,
-  };
+  return structureRecordFixture(overrides);
 }
 
 function mockLookupsAndStructures(

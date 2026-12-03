@@ -1,19 +1,7 @@
-export interface StructureRecord {
-  id: string;
-  parentItemId: string;
-  parentItemName: string;
-  childItemId: string;
-  childItemName: string;
-  childItemStatus: string;
-  quantityRequired: number;
-  revision: string;
-  validFrom: string | number;
-  validTo: string | number | null;
-  memo: string | null;
-  childUnitPrice: number;
-  subTotalCost: number;
-  status: "temporary" | "active" | "suspended";
-}
+import type { ItemStructureRecord } from "shared/master/item-structures";
+
+// 品目構成(BOM)1件の型は packages/shared/src/master/item-structures.ts(Backend の応答の定義から作る)を使う
+export type StructureRecord = ItemStructureRecord;
 
 // 商品構成ツリーの多階層表示用ノード。孫部品以下も再帰的に展開できるよう、
 // structuresの親子エッジ(StructureRecord)をツリー状に組み替えたもの。

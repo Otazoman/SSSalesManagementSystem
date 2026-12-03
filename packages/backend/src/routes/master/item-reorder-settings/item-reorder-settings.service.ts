@@ -1,6 +1,5 @@
 import { ItemReorderSettingsRepository } from "./item-reorder-settings.repository";
 import { ItemReorderSettingPayload } from "./item-reorder-settings.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
@@ -9,20 +8,18 @@ import { SortQuery } from "../../../platform/http/sort";
 import { determineItemReorderSettingInitialStatus } from "../../../workflow-engine/settings";
 import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_item_reorder_settings";
 
 export class ItemReorderSettingsService {
-  private repo: ItemReorderSettingsRepository;
   private stockRepo: WarehouseStockReservationRepository;
 
-  private scope: RequestScope;
-
-  constructor(repo: ItemReorderSettingsRepository, scope: RequestScope) {
-    this.repo = repo;
-    this.scope = scope;
+  // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)
+  constructor(
+    private readonly repo: ItemReorderSettingsRepository,
+    private readonly scope: RequestScope,
+  ) {
     this.stockRepo = new WarehouseStockReservationRepository(scope.env.DB);
   }
 
@@ -30,27 +27,25 @@ export class ItemReorderSettingsService {
     return await this.repo.findAll(sort);
   }
 
-  async create(c: AppContext, input: ItemReorderSettingPayload) {
+  async create(input: ItemReorderSettingPayload) {
     const existing = await this.repo.findByItemAndWarehouse(input.itemId, input.warehouseId);
     if (existing) {
       throw new BadRequestError("この品目×倉庫の組み合わせは既に登録されています");
     }
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const now = new Date();
     const id = crypto.randomUUID();
     // BUG-098: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で決める(単位マスタと同じ)
-    const status = await determineItemReorderSettingInitialStatus(c.env.COMPANY_SETTINGS);
+    const status = await determineItemReorderSettingInitialStatus(this.scope.env.COMPANY_SETTINGS);
     await this.repo.insert(id, { ...input, status: undefined }, opId, now, status);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_ITEM_REORDER_SETTING", RESOURCE_KEY, id, null, { ...input, status }),
-    );
+    this.scope.recordAudit("CREATE_ITEM_REORDER_SETTING", RESOURCE_KEY, id, null, { ...input, status });
 
     return { id, status };
   }
 
-  async update(c: AppContext, id: string, input: ItemReorderSettingPayload) {
+  async update(id: string, input: ItemReorderSettingPayload) {
     const existing = await this.repo.findById(id);
     if (!existing) {
       throw new NotFoundError("対象の発注点/安全在庫設定が見つかりません");
@@ -61,15 +56,13 @@ export class ItemReorderSettingsService {
       throw new BadRequestError("この品目×倉庫の組み合わせは既に登録されています");
     }
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     await this.repo.update(id, input, opId, new Date());
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_ITEM_REORDER_SETTING", RESOURCE_KEY, id, existing, { ...input }),
-    );
+    this.scope.recordAudit("UPDATE_ITEM_REORDER_SETTING", RESOURCE_KEY, id, existing, { ...input });
   }
 
-  async delete(c: AppContext, id: string) {
+  async delete(id: string) {
     const existing = await this.repo.findById(id);
     if (!existing) {
       throw new NotFoundError("対象の発注点/安全在庫設定が見つかりません");
@@ -77,9 +70,7 @@ export class ItemReorderSettingsService {
 
     await this.repo.delete(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_ITEM_REORDER_SETTING", RESOURCE_KEY, id, existing, null),
-    );
+    this.scope.recordAudit("DELETE_ITEM_REORDER_SETTING", RESOURCE_KEY, id, existing, null);
   }
 
   async exportCsv() {
@@ -101,15 +92,15 @@ export class ItemReorderSettingsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async importCsv(c: AppContext) {
+  async importCsv() {
     // BUG-098: 承認 ON の間は、CSV で取り込むと承認を通さずに登録・変更できてしまうため受け付けない
-    if ((await determineItemReorderSettingInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineItemReorderSettingInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("承認機能が有効な間は、CSV で発注点/安全在庫を取り込めません。画面から登録して申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
-    const formData = await c.req.formData();
+    const formData = await this.scope.readFormData();
     const file = formData.get("file") as File | null;
     if (!file) {
       throw new BadRequestError("ファイルがありません");
@@ -185,11 +176,9 @@ export class ItemReorderSettingsService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "IMPORT_ITEM_REORDER_SETTINGS_CSV", RESOURCE_KEY, `BULK_${successCount}`, null, {
-        count: successCount,
-      }),
-    );
+    this.scope.recordAudit("IMPORT_ITEM_REORDER_SETTINGS_CSV", RESOURCE_KEY, `BULK_${successCount}`, null, {
+      count: successCount,
+    });
 
     return successCount;
   }
