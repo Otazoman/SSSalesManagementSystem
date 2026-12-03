@@ -19,6 +19,10 @@ import { todayJst } from "shared/date/jst-date";
 import { screenPermissions } from "../../platform/auth/screen-permission";
 import type { AppContext } from "../../platform/http/app-context";
 
+import { progressSuccessResponseSchema, stageOwnersCsvImportResponseSchema } from "shared/progress/progress";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { createDb } from "../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
 const progressRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(progress_overview)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)。
@@ -48,12 +52,12 @@ progressRouter.get(
     if (!parsed.success) {
       return respondValidationError(c, parsed.issues);
     }
-    const service = new ProgressService(new ProgressRepository(c.env.DB));
+    const service = new ProgressService(new ProgressRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
     return c.json(await service.getProgress(parsed.output));
   },
 );
 
-const getService = (c: AppContext) => new ProgressService(new ProgressRepository(c.env.DB));
+const getService = (c: AppContext) => new ProgressService(new ProgressRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 
 // 追加要望M-2-c: 検索結果のCSVエクスポート(同じ検索条件。件数上限あり)
 progressRouter.get(
@@ -64,7 +68,7 @@ progressRouter.get(
     if (!parsed.success) {
       return respondValidationError(c, parsed.issues);
     }
-    const csv = await getService(c).exportCsv(c, parsed.output);
+    const csv = await getService(c).exportCsv(parsed.output);
     return c.body(csv, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="progress_export_${todayJst()}.csv"`,
@@ -86,6 +90,7 @@ progressRouter.get(
 progressRouter.put(
   "/stage-owners",
   describeApiRoute({
+    responseSchema: progressSuccessResponseSchema,
     summary: "進捗確認: 工程ごとの既定担当の一括保存(指定の無い工程は未設定になる)",
     tags: ["progress"],
     json: StageOwnersPayloadSchema,
@@ -94,7 +99,7 @@ progressRouter.put(
   async (c) => {
     const parsed = v.safeParse(StageOwnersPayloadSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).saveStageOwners(c, parsed.output));
+    return c.json(await getService(c).saveStageOwners(parsed.output));
   },
 );
 
@@ -117,6 +122,7 @@ progressRouter.get(
 progressRouter.post(
   "/stage-owners/bulk-register",
   describeCsvImportRoute({
+    successSchema: stageOwnersCsvImportResponseSchema,
     summary: "進捗確認: 工程ごとの既定担当のCSV一括インポート(CSVに含まれる工程のみ更新。担当が空欄の工程は未設定に戻す)",
     tags: ["progress"],
     successDescription: "CSVインポート成功({success, updated, cleared, message})",
@@ -128,7 +134,7 @@ progressRouter.post(
     if (!(file instanceof File)) {
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
-    return c.json(await new StageOwnersCsvService(getService(c)).importCsv(c, file));
+    return c.json(await new StageOwnersCsvService(getService(c)).importCsv(file));
   },
 );
 
@@ -136,6 +142,7 @@ progressRouter.post(
 progressRouter.put(
   "/case-assignment",
   describeApiRoute({
+    responseSchema: progressSuccessResponseSchema,
     permission: permission.update,
     summary: "進捗確認: 案件×工程の担当者の個別割当(employeeNumber=nullで解除)",
     tags: ["progress"],
@@ -145,7 +152,7 @@ progressRouter.put(
   async (c) => {
     const parsed = v.safeParse(CaseAssignmentPayloadSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).saveCaseAssignment(c, parsed.output));
+    return c.json(await getService(c).saveCaseAssignment(parsed.output));
   },
 );
 

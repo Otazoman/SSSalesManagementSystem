@@ -80,6 +80,7 @@ stockReturnsRouter.get(
 stockReturnsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    successSchema: returnMutationResponseSchema,
     permission: auditPermission.create,
     summary: "返品CSVインポート",
     tags: ["stock-returns"],
@@ -92,7 +93,7 @@ stockReturnsRouter.post(
       const parsed = v.parse(bulkRegisterReturnSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.bulkImportCsv(c, parsed.csvData);
+      const result = await service.bulkImportCsv(parsed.csvData);
 
       return c.json(result);
     } catch (err) {
@@ -144,7 +145,7 @@ stockReturnsRouter.post(
       const parsed = v.parse(createReturnSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createReturn(c, parsed);
+      const result = await service.createReturn(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -175,7 +176,7 @@ stockReturnsRouter.put(
       const parsed = v.parse(createReturnSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitReturn(c, id, parsed);
+      const result = await service.resubmitReturn(id, parsed);
 
       return c.json(result);
     } catch (err) {

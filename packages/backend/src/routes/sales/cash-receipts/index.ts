@@ -19,6 +19,8 @@ import { describeApiRoute, describeCsvDownloadRoute } from "../../../platform/op
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
+import { cashReceiptLinkResponseSchema } from "shared/sales/cash-receipts";
+import { billingPaymentReceiptCancelResponseSchema } from "shared/sales/billing-mutation";
 const cashReceiptsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_billing)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -88,13 +90,14 @@ cashReceiptsRouter.post(
   async (c) => {
     const parsed = v.safeParse(RegisterCashReceiptSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).register(c, parsed.output));
+    return c.json(await getService(c).register(parsed.output));
   },
 );
 
 cashReceiptsRouter.post(
   "/:id/link",
   describeApiRoute({
+    responseSchema: cashReceiptLinkResponseSchema,
     permission: permission.update,
     summary: "単体入金を請求へ紐づけて消込する",
     tags: ["sales-cash-receipts"],
@@ -108,7 +111,7 @@ cashReceiptsRouter.post(
   async (c) => {
     const parsed = v.safeParse(LinkCashReceiptSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).link(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).link(c.req.param("id"), parsed.output));
   },
 );
 
@@ -116,6 +119,7 @@ cashReceiptsRouter.post(
 cashReceiptsRouter.post(
   "/:id/unlink",
   describeApiRoute({
+    responseSchema: billingPaymentReceiptCancelResponseSchema,
     permission: permission.delete,
     summary: "単体入金の紐づけの解除",
     tags: ["sales-cash-receipts"],
@@ -125,7 +129,7 @@ cashReceiptsRouter.post(
       404: { description: "存在しない" },
     },
   }),
-  async (c) => c.json(await getService(c).unlink(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).unlink(c.req.param("id"))),
 );
 
 cashReceiptsRouter.delete(

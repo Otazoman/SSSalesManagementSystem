@@ -4,7 +4,8 @@ import { drizzle } from "drizzle-orm/d1";
 import * as v from "valibot";
 import * as schema from "../../../db/schema";
 import { rolesRouter } from "./index";
-import { roleListResponseSchema } from "shared/admin/roles";
+import { roleListResponseSchema } from "shared/admin/roles";import { successMessageResponseSchema } from "shared/validation/success-message";
+
 
 // TSK-019 段階D(テスト時の検査): ロールマスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -56,5 +57,36 @@ describe("ロールマスタの応答が shared の定義に合う(検査フラ�
     const body = await res.json();
     expect(body).toHaveProperty("pagination");
     expect(v.safeParse(roleListResponseSchema, body).success).toBe(true);
+  });
+});
+
+describe("ロールマスタの登録・更新・削除・CSV取込の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
+  it("POST /register の応答は successMessageResponseSchema に合う", async () => {
+    const res = await reqJson("/register", "POST", { id: "sales", name: "営業" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("PUT /:id の応答は successMessageResponseSchema に合う", async () => {
+    await reqJson("/register", "POST", { id: "sales", name: "営業" });
+    const res = await reqJson("/sales", "PUT", { name: "営業部" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("DELETE /:id の応答は successMessageResponseSchema に合う", async () => {
+    await reqJson("/register", "POST", { id: "sales", name: "営業" });
+    const res = await reqJson("/sales", "DELETE");
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /bulk-register の応答は successMessageResponseSchema に合う", async () => {
+    const csv = "id,name,description\nsales-csv,CSV営業,説明\n";
+    const form = new FormData();
+    form.set("file", new File([csv], "roles.csv", { type: "text/csv" }));
+    const res = await rolesRouter.request("/bulk-register", { method: "POST", body: form }, validatingEnv);
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
   });
 });

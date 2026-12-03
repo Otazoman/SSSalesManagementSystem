@@ -80,6 +80,7 @@ stockDisposalsRouter.get(
 stockDisposalsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    successSchema: disposalMutationResponseSchema,
     permission: auditPermission.create,
     summary: "廃棄CSVインポート",
     tags: ["stock-disposals"],
@@ -92,7 +93,7 @@ stockDisposalsRouter.post(
       const parsed = v.parse(bulkRegisterDisposalSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.bulkImportCsv(c, parsed.csvData);
+      const result = await service.bulkImportCsv(parsed.csvData);
 
       return c.json(result);
     } catch (err) {
@@ -144,7 +145,7 @@ stockDisposalsRouter.post(
       const parsed = v.parse(createDisposalSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createDisposal(c, parsed);
+      const result = await service.createDisposal(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -175,7 +176,7 @@ stockDisposalsRouter.put(
       const parsed = v.parse(createDisposalSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitDisposal(c, id, parsed);
+      const result = await service.resubmitDisposal(id, parsed);
 
       return c.json(result);
     } catch (err) {

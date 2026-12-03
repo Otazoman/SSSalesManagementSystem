@@ -24,6 +24,7 @@ import {
 } from "./locations.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const locationsRouter = new Hono<{ Bindings: Env }>();
 
@@ -102,6 +103,7 @@ locationsRouter.put(
     tags: ["locations"],
     json: updateLocationSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   vValidator("json", updateLocationSchema, validationHook()),
@@ -126,6 +128,7 @@ locationsRouter.post(
     summary: "ロケーションマスタ無効化",
     tags: ["locations"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   async (c) => {
@@ -148,6 +151,7 @@ locationsRouter.delete(
     summary: "ロケーションマスタ削除",
     tags: ["locations"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   async (c) => {
@@ -189,6 +193,7 @@ locationsRouter.post(
     summary: "ロケーションマスタCSVインポート",
     tags: ["locations"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {

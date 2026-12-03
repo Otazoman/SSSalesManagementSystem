@@ -235,3 +235,10 @@ export const registerPartnerResponseSchema = v.object({
 export type PartnerRecord = v.InferInput<typeof partnerRecordSchema>;
 /** backend の repository が返す取引先1件(DB の行。日時は Date) */
 export type PartnerRecordRow = v.InferOutput<typeof partnerRecordSchema>;
+
+// 添付ファイルアップロードの応答(POST /upload)。成功時は { success, fileName, attachmentR2Path }
+export const attachmentUploadResponseSchema = v.object({
+  success: v.literal(true),
+  fileName: v.string(),
+  attachmentR2Path: v.string(),
+});

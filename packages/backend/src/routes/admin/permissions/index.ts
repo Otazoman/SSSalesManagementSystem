@@ -17,12 +17,16 @@ import {
   updateRolePermissionsSchema,
 } from "./permissions.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 const permissionsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new PermissionsService(c.env);
+  return new PermissionsService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 }
 
 // 1. 共通マスタ定義の全画面データを取得
@@ -68,13 +72,14 @@ permissionsRouter.post(
     json: bulkCreatePermissionsSchema,
     successDescription: "生成成功",
     errors: [{ status: 400, description: "データ形式が不正" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", bulkCreatePermissionsSchema, validationHook("一括自動生成のデータ形式が不正です")),
   async (c) => {
     try {
       const { items } = c.req.valid("json");
       const service = getService(c);
-      const result = await service.bulkCreatePermissions(c, items);
+      const result = await service.bulkCreatePermissions(items);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "権限の一括自動生成に失敗しました");
@@ -98,7 +103,7 @@ permissionsRouter.get(
     try {
       const { roleId } = c.req.valid("param");
       const service = getService(c);
-      const permissionIds = await service.getPermissionsByRoleId(c, roleId);
+      const permissionIds = await service.getPermissionsByRoleId(roleId);
       return c.json(permissionIds);
     } catch (err) {
       return respondError(c, err, "権限一覧の取得に失敗しました");
@@ -115,6 +120,7 @@ permissionsRouter.put(
     json: updateRolePermissionsSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "ロールIDが指定されていない、またはデータ形式が不正" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", getRolePermissionsParamSchema, validationHook("ロールIDが指定されていません")),
   vValidator("json", updateRolePermissionsSchema, validationHook()),
@@ -124,7 +130,6 @@ permissionsRouter.put(
       const { permissionIds } = c.req.valid("json");
       const service = getService(c);
       const result = await service.updateRolePermissions(
-        c,
         roleId,
         permissionIds,
       );
@@ -145,7 +150,7 @@ permissionsRouter.get(
   async (c) => {
   try {
     const service = getService(c);
-    const responseBody = await service.generateCsv(c);
+    const responseBody = await service.generateCsv();
 
     return c.body(responseBody, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -164,6 +169,7 @@ permissionsRouter.post(
     tags: ["permissions"],
     successDescription: "インポート成功",
     errors: [{ status: 400, description: "ファイル未添付などの入力エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -178,7 +184,7 @@ permissionsRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.importCsv(c, file);
+    const result = await service.importCsv(file);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "インポート処理に失敗しました");

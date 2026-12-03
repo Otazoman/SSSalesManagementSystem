@@ -162,3 +162,10 @@ export type ProductRecord = v.InferInput<typeof productRecordSchema>;
 export type ProductRecordRow = v.InferOutput<typeof productRecordSchema>;
 /** JSON で受け取る検索の応答(frontend が使う型) */
 export type ProductListResponse = v.InferInput<typeof productListResponseSchema>;
+
+// 添付ファイルアップロードの応答(POST /upload)。成功時は { success, fileName, attachmentR2Path }
+export const attachmentUploadResponseSchema = v.object({
+  success: v.literal(true),
+  fileName: v.string(),
+  attachmentR2Path: v.string(),
+});

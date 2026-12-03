@@ -22,6 +22,7 @@ import {
 } from "./item-structures.schema";
 import type { AppContext } from "../../../platform/http/app-context";
 import { itemStructureListResponseSchema, registerItemStructureResponseSchema, itemStructureMessageResponseSchema } from "./item-structures.schema";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const itemStructuresRouter = new Hono<{ Bindings: Env }>();
 
@@ -102,6 +103,7 @@ itemStructuresRouter.delete(
     summary: "品目構成(BOM)個別削除",
     tags: ["item-structures"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   async (c) => {
@@ -167,6 +169,7 @@ itemStructuresRouter.post(
     summary: "品目構成(BOM)CSVインポート",
     tags: ["item-structures"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {

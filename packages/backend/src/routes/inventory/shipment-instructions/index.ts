@@ -31,6 +31,8 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { createDb } from "../../../platform/db/create-db";
 
+import { instructionCancelResponseSchema, instructionBulkEmailResponseSchema } from "shared/inventory/document-response";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 const shipmentInstructionsRouter = new Hono<{ Bindings: Env }>();
 
 // リクエストの入れ物(scope)は、操作者の解決・監査ログ・環境の値を service に渡すためにルーターで作る
@@ -126,7 +128,7 @@ shipmentInstructionsRouter.post(
       const parsed = v.parse(createShipmentInstructionSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createInstruction(c, parsed);
+      const result = await service.createInstruction(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -157,7 +159,7 @@ shipmentInstructionsRouter.put(
       const parsed = v.parse(createShipmentInstructionSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitInstruction(c, id, parsed);
+      const result = await service.resubmitInstruction(id, parsed);
 
       return c.json(result);
     } catch (err) {
@@ -171,6 +173,7 @@ shipmentInstructionsRouter.put(
 shipmentInstructionsRouter.post(
   "/:id/cancel",
   describeMutationRoute({
+    successSchema: instructionCancelResponseSchema,
     permission: shippingPermission.update,
     summary: "出荷指示の取消",
     tags: ["shipment-instructions"],
@@ -294,6 +297,7 @@ shipmentInstructionsRouter.get(
 shipmentInstructionsRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "出荷指示書ダウンロード用OTPの発行(外部公開)",
     tags: ["shipment-instructions"],
     responses: {
@@ -305,7 +309,7 @@ shipmentInstructionsRouter.post(
     const id = c.req.param("id");
     const attachmentId = c.req.param("attachmentId");
     try {
-      const result = await getDownloadService(c).requestDownloadOtp(c, id, attachmentId);
+      const result = await getDownloadService(c).requestDownloadOtp(id, attachmentId);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -336,7 +340,6 @@ shipmentInstructionsRouter.post(
 
     try {
       const { attachment, csv } = await getDownloadService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.otp,
@@ -391,6 +394,7 @@ const SendInstructionEmailSchema = v.looseObject({
 shipmentInstructionsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: shippingPermission.update,
     summary: "出荷指示書の案内メール送信",
     tags: ["shipment-instructions"],
@@ -405,7 +409,7 @@ shipmentInstructionsRouter.post(
     const parsed = v.safeParse(SendInstructionEmailSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
     try {
-      return c.json(await sendInstructionEmail(c, "shipment", c.req.param("id"), parsed.output.recipientEmail));
+      return c.json(await sendInstructionEmail(scopeOf(c), "shipment", c.req.param("id"), parsed.output.recipientEmail));
     } catch (err) {
       return respondError(c, err);
     }
@@ -416,6 +420,7 @@ shipmentInstructionsRouter.post(
 shipmentInstructionsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: instructionBulkEmailResponseSchema,
     permission: shippingPermission.update,
     summary: "出荷指示書の案内メールの一括送信(倉庫の登録済みの担当者へ)",
     tags: ["shipment-instructions"],
@@ -426,7 +431,7 @@ shipmentInstructionsRouter.post(
     const parsed = v.safeParse(BulkSendInstructionEmailSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
     try {
-      return c.json(await sendInstructionEmailsToRegisteredContacts(c, "shipment", parsed.output.ids));
+      return c.json(await sendInstructionEmailsToRegisteredContacts(scopeOf(c), "shipment", parsed.output.ids));
     } catch (err) {
       return respondError(c, err);
     }

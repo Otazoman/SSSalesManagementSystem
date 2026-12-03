@@ -23,6 +23,8 @@ import {
 } from "./partners.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { attachmentUploadResponseSchema } from "shared/master/partners";
 
 const partnersRouter = new Hono<{ Bindings: Env }>();
 
@@ -93,7 +95,7 @@ partnersRouter.post(
     const validatedData = v.parse(createPartnerSchema, body);
 
     const service = getService(c);
-    const result = await service.create(c, validatedData);
+    const result = await service.create(validatedData);
     return c.json(result);
   } catch (err) {
     if (isForeignKeyConstraintError(err)) {
@@ -118,6 +120,7 @@ partnersRouter.put(
     tags: ["partners"],
     json: updatePartnerSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -141,6 +144,7 @@ partnersRouter.post(
     summary: "取引先取引停止処理",
     tags: ["partners"],
     successDescription: "停止成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -164,6 +168,7 @@ partnersRouter.delete(
       200: { description: "削除成功" },
       400: { description: "担当者や他データから参照されているため削除不可" },
     },
+    responseSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -221,6 +226,7 @@ partnersRouter.post(
     summary: "取引先マスタCSV一括流し込み",
     tags: ["partners"],
     successDescription: "取り込み成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {
@@ -253,6 +259,7 @@ partnersRouter.post(
       200: { description: "アップロード成功" },
       400: { description: "ファイルが見つからない" },
     },
+    responseSchema: attachmentUploadResponseSchema,
   }),
   async (c) => {
   try {

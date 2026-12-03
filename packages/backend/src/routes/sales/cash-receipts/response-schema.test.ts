@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { eq } from "drizzle-orm";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
@@ -11,6 +12,8 @@ import {
   deleteCashReceiptResponseSchema,
 } from "shared/sales/cash-receipts";
 import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { billingPaymentReceiptCancelResponseSchema } from "shared/sales/billing-mutation";
+import { cashReceiptLinkResponseSchema } from "shared/sales/cash-receipts";
 
 // TSK-019 段階D(テスト時の検査): 単体入金の実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -25,6 +28,7 @@ beforeEach(async () => {
   await db.delete(schema.refunds);
   await db.delete(schema.paymentReceipts);
   await db.delete(schema.cashReceipts);
+  await db.delete(schema.billingHeaders);
   await db.delete(schema.partners);
   await db.delete(schema.users);
   await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
@@ -90,5 +94,66 @@ describe("単体入金の応答が shared の定義に合う(検査フラグ on)
     const del = await call(`/${id}`, "DELETE");
     expect(del.status).toBe(200);
     expect(v.safeParse(deleteCashReceiptResponseSchema, await del.json()).success).toBe(true);
+  });
+});
+
+// ---- 単体入金の紐づけ(消込)・紐づけの解除の応答(段階D)。承認 OFF の時と、承認待ちの時の両方を確かめる ----
+
+async function seedIssuedBilling(id: string) {
+  await db.insert(schema.billingHeaders).values({
+    id,
+    partnerId: "P-1",
+    billingDate: now,
+    mode: "PER_TRANSACTION",
+    status: "ISSUED",
+    totalAmount: 11000,
+    taxAmount: 0,
+    reconciledAmount: 0,
+    reconciliationStatus: "UNRECONCILED",
+    createdBy: "EMP001",
+    createdAt: now,
+    updatedBy: "EMP001",
+    updatedAt: now,
+  });
+}
+
+async function registerReceipt(amount: number) {
+  const reg = await call("/register", "POST", { partnerId: "P-1", receiptDate: "2026-09-10", amount });
+  return ((await reg.json()) as { id: string }).id;
+}
+
+describe("単体入金の紐づけ・解除の応答が shared の定義に合う(検査フラグ on・段階D)", () => {
+  it("POST /:id/link(承認 OFF)と POST /:id/unlink の応答は各スキーマに合う", async () => {
+    await seedIssuedBilling("BL-LINK");
+    const id = await registerReceipt(11000);
+    const linked = await call(`/${id}/link`, "POST", { billingHeaderId: "BL-LINK" });
+    expect(linked.status).toBe(200);
+    const linkBody = await linked.json();
+    expect(v.safeParse(cashReceiptLinkResponseSchema, linkBody).success).toBe(true);
+    expect(linkBody).toMatchObject({ reconciliationStatus: "RECONCILED" });
+
+    const unlinked = await call(`/${id}/unlink`, "POST");
+    expect(unlinked.status).toBe(200);
+    expect(v.safeParse(billingPaymentReceiptCancelResponseSchema, await unlinked.json()).success).toBe(true);
+  });
+
+  it("紐づけ・解除が承認待ちになる時(承認 ON)の応答は approvalPending を含み、各スキーマに合う", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_cash_receipt_approval_enabled: true }));
+    await db.insert(schema.roles).values({ id: "approver_cash", name: "approver_cash", createdAt: now }).onConflictDoNothing();
+    await db.insert(schema.approvalFlows).values({
+      id: "flow_cash", name: "flow_cash", requestType: "sales_billing", minAmount: 0, maxAmount: 999999999, isActive: true,
+    }).onConflictDoNothing();
+    await db.insert(schema.approvalFlowSteps).values({
+      id: "flow_cash-step-1", flowId: "flow_cash", stepOrder: 1, approverRoleId: "approver_cash",
+    }).onConflictDoNothing();
+    await seedIssuedBilling("BL-LINK-APV");
+    const id = await registerReceipt(11000);
+    // 承認された入金だけ紐づけできる。承認 ON の紐づけは承認を申請する(approvalPending)
+    await db.update(schema.cashReceipts).set({ approvalStatus: "APPROVED" }).where(eq(schema.cashReceipts.id, id));
+    const linked = await call(`/${id}/link`, "POST", { billingHeaderId: "BL-LINK-APV" });
+    expect(linked.status).toBe(200);
+    const linkBody = await linked.json();
+    expect(v.safeParse(cashReceiptLinkResponseSchema, linkBody).success).toBe(true);
+    expect(linkBody).toMatchObject({ approvalPending: true });
   });
 });

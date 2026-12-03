@@ -24,6 +24,7 @@ import {
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const projectsRouter = new Hono<{ Bindings: Env }>();
 
@@ -83,7 +84,7 @@ projectsRouter.post(
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.registerProject(c, body);
+      const result = await service.registerProject(body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -148,6 +149,7 @@ projectsRouter.delete(
     summary: "プロジェクトマスタ削除",
     tags: ["projects"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   async (c) => {
@@ -190,6 +192,7 @@ projectsRouter.post(
     summary: "プロジェクトマスタCSVインポート",
     tags: ["projects"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {

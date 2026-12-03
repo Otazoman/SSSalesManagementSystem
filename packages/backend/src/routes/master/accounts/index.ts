@@ -23,6 +23,7 @@ import {
   registerAccountResponseSchema,
 } from "./accounts.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const accountsRouter = new Hono<{ Bindings: Env }>();
 
@@ -101,6 +102,7 @@ accountsRouter.put(
     tags: ["accounts"],
     json: UpdateAccountBodySchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", CodeParamSchema, validationHook()),
   vValidator("json", UpdateAccountBodySchema, validationHook()),
@@ -125,6 +127,7 @@ accountsRouter.post(
     summary: "勘定科目マスタ無効化",
     tags: ["accounts"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", CodeParamSchema, validationHook()),
   async (c) => {
@@ -147,6 +150,7 @@ accountsRouter.delete(
     summary: "勘定科目マスタ削除",
     tags: ["accounts"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [
       { status: 400, description: "有効は直接削除不可、または他データから参照されているため削除不可" },
     ],
@@ -192,6 +196,7 @@ accountsRouter.post(
     summary: "勘定科目マスタCSV一括同期",
     tags: ["accounts"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {

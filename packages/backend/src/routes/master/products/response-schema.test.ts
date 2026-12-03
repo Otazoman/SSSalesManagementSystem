@@ -10,6 +10,8 @@ import {
 } from "shared/master/products";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { attachmentUploadResponseSchema } from "shared/master/products";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階D(テスト時の検査): 品目マスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -102,4 +104,15 @@ describe("品目マスタの応答が shared の定義に合う(検査フラグ 
     expect(body).toHaveProperty("pagination");
     expect(v.safeParse(productListResponseSchema, body).success).toBe(true);
   });
+});
+
+describe("品目マスタの添付アップロードの応答が attachmentUploadResponseSchema に合う(検査フラグ on)", () => {
+  it("POST /upload の応答は attachmentUploadResponseSchema に合う", async () => {
+    const form = new FormData();
+    form.append("file", new File(["dummy"], "a.pdf", { type: "application/pdf" }));
+    const res = await call("/upload", { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(attachmentUploadResponseSchema, await res.json()).success).toBe(true);
+  });
+
 });

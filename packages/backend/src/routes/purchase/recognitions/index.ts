@@ -22,6 +22,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 
 
 
+import { successMessageResponseSchema } from "shared/validation/success-message";
 const purchaseRecognitionsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_receipts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -90,6 +91,7 @@ purchaseRecognitionsRouter.get(
 purchaseRecognitionsRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "仕入CSVインポート",
     tags: ["purchase-recognitions"],
@@ -145,7 +147,7 @@ purchaseRecognitionsRouter.get(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getRecognitionDetail(c, id);
+    const detail = await getService(c).getRecognitionDetail(id);
     if (!detail) {
       return c.json({ success: false, message: "対象の仕入が見つかりません" }, 404);
     }
@@ -190,7 +192,7 @@ purchaseRecognitionsRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).createRecognition(c, formData, parsed.output);
+    const result = await getService(c).createRecognition(formData, parsed.output);
     return c.json(result);
   },
 );
@@ -260,6 +262,7 @@ purchaseRecognitionsRouter.delete(
 purchaseRecognitionsRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "仕入の承認申請",
     tags: ["purchase-recognitions"],
@@ -273,7 +276,6 @@ purchaseRecognitionsRouter.post(
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
     const result = await getService(c).submitForApproval(
-      c,
       id,
       body?.applicantDepartmentSurrogateId || null,
     );
@@ -287,6 +289,7 @@ purchaseRecognitionsRouter.post(
 purchaseRecognitionsRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "仕入の削除申請(または未申請DRAFTの直接削除)",
     tags: ["purchase-recognitions"],
@@ -298,7 +301,7 @@ purchaseRecognitionsRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).requestRecognitionDeletion(c, id);
+    const result = await getService(c).requestRecognitionDeletion(id);
     return c.json(result);
   },
 );

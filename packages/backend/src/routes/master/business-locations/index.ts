@@ -23,6 +23,7 @@ import {
   registerBusinessLocationResponseSchema,
 } from "./business-locations.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const businessLocationsRouter = new Hono<{ Bindings: Env }>();
 
@@ -85,7 +86,7 @@ businessLocationsRouter.post(
       const parsed = v.parse(businessLocationUpsertSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.registerBusinessLocation(c, parsed);
+      const result = await service.registerBusinessLocation(parsed);
 
       return c.json({ success: true, message: "営業拠点情報を登録しました", id: result?.id });
     } catch (err) {
@@ -104,6 +105,7 @@ businessLocationsRouter.put(
     json: businessLocationUpsertSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "入力データ検証エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     const id = c.req.param("id");
@@ -129,6 +131,7 @@ businessLocationsRouter.post(
     summary: "営業拠点マスタ無効化",
     tags: ["business-locations"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     const id = c.req.param("id");
@@ -151,6 +154,7 @@ businessLocationsRouter.delete(
     summary: "営業拠点マスタ削除",
     tags: ["business-locations"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "suspended状態でない営業拠点は削除不可" }],
   }),
   async (c) => {
@@ -195,6 +199,7 @@ businessLocationsRouter.post(
     summary: "営業拠点マスタCSVインポート",
     tags: ["business-locations"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {

@@ -8,6 +8,7 @@ import {
   approvalFlowListResponseSchema,
   previewApprovalRouteResponseSchema,
 } from "shared/admin/approval-flows";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階D(テスト時の検査): 承認フローの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -94,5 +95,67 @@ describe("承認フローの応答が shared の定義に合う(検査フラグ 
     expect(some.status).toBe(200);
     const body = await some.json();
     expect(v.safeParse(previewApprovalRouteResponseSchema, body).success).toBe(true);
+  });
+});
+
+describe("承認フローの登録・更新・無効化・削除・CSV取込の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
+  const flowBody = {
+    name: "標準フロー",
+    requestType: "master_partners",
+    minAmount: 0,
+    maxAmount: 100000,
+    steps: [{ approverRoleId: "manager" }],
+  };
+
+  async function firstFlowId(): Promise<string> {
+    const list = (await (await reqJson("/", "GET")).json()) as Array<{ id: string }>;
+    return list[0].id;
+  }
+
+  it("POST /register の応答は successMessageResponseSchema に合う", async () => {
+    const res = await reqJson("/register", "POST", flowBody);
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("PUT /:id の応答は successMessageResponseSchema に合う", async () => {
+    await reqJson("/register", "POST", flowBody);
+    const id = await firstFlowId();
+    const res = await reqJson(`/${id}`, "PUT", { ...flowBody, name: "変更後フロー" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /:id/suspend の応答は successMessageResponseSchema に合う", async () => {
+    await reqJson("/register", "POST", flowBody);
+    const id = await firstFlowId();
+    const res = await reqJson(`/${id}/suspend`, "POST");
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("DELETE /:id/purge(無効化済みのフローを消去)の応答は successMessageResponseSchema に合う", async () => {
+    await reqJson("/register", "POST", flowBody);
+    const id = await firstFlowId();
+    await reqJson(`/${id}/suspend`, "POST");
+    const res = await reqJson(`/${id}/purge`, "DELETE");
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /bulk-register の応答は successMessageResponseSchema に合う", async () => {
+    const csv = [
+      "name,requestType,minAmount,maxAmount,isActive,matchField,matchValue,approverRoleId,targetDepartmentId,stepName,stepMemo",
+      "フローA,master_partners,0,100000,1,,,manager,,ステップ1,",
+    ].join("\n");
+    const formData = new FormData();
+    formData.set("file", new File([csv], "flows.csv", { type: "text/csv" }));
+    const res = await approvalFlowsRouter.request(
+      "/bulk-register",
+      { method: "POST", body: formData },
+      validatingEnv,
+    );
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
   });
 });

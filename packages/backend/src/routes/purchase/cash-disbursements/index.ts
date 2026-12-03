@@ -17,6 +17,9 @@ import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 
+import { cashDisbursementLinkResponseSchema } from "shared/purchase/cash-disbursements";
+import { paymentDisbursementCancelResponseSchema } from "shared/purchase/payment-mutation";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 const cashDisbursementsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_payment)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -85,13 +88,14 @@ cashDisbursementsRouter.post(
   async (c) => {
     const parsed = v.safeParse(RegisterCashDisbursementSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).register(c, parsed.output));
+    return c.json(await getService(c).register(parsed.output));
   },
 );
 
 cashDisbursementsRouter.post(
   "/:id/link",
   describeApiRoute({
+    responseSchema: cashDisbursementLinkResponseSchema,
     permission: permission.update,
     summary: "単体支払を支払へ紐づけて消込する",
     tags: ["purchase-cash-disbursements"],
@@ -105,7 +109,7 @@ cashDisbursementsRouter.post(
   async (c) => {
     const parsed = v.safeParse(LinkCashDisbursementSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).link(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).link(c.req.param("id"), parsed.output));
   },
 );
 
@@ -113,6 +117,7 @@ cashDisbursementsRouter.post(
 cashDisbursementsRouter.post(
   "/:id/unlink",
   describeApiRoute({
+    responseSchema: paymentDisbursementCancelResponseSchema,
     permission: permission.delete,
     summary: "単体支払の紐づけの解除",
     tags: ["purchase-cash-disbursements"],
@@ -122,12 +127,13 @@ cashDisbursementsRouter.post(
       404: { description: "存在しない" },
     },
   }),
-  async (c) => c.json(await getService(c).unlink(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).unlink(c.req.param("id"))),
 );
 
 cashDisbursementsRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "未紐づけの単体支払を削除",
     tags: ["purchase-cash-disbursements"],

@@ -99,4 +99,31 @@ describe("返金の応答が shared の定義に合う(検査フラグ on)", () 
     expect(del.status).toBe(200);
     expect(v.safeParse(deleteRefundResponseSchema, await del.json()).success).toBe(true);
   });
+
+  it("返金の登録が承認待ちになる時(承認 ON)の応答は journalPosted を含まず、各スキーマに合う", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_cash_receipt_approval_enabled: true }));
+    await db.insert(schema.roles).values({ id: "approver_refund", name: "approver_refund", createdAt: now }).onConflictDoNothing();
+    await db.insert(schema.approvalFlows).values({
+      id: "flow_refund", name: "flow_refund", requestType: "sales_billing", minAmount: 0, maxAmount: 999999999, isActive: true,
+    }).onConflictDoNothing();
+    await db.insert(schema.approvalFlowSteps).values({
+      id: "flow_refund-step-1", flowId: "flow_refund", stepOrder: 1, approverRoleId: "approver_refund",
+    }).onConflictDoNothing();
+    await db.insert(schema.cashReceipts).values({
+      id: "CR-APV", partnerId: "P-1", receiptDate: now, amount: 5000, method: "BANK_TRANSFER",
+      status: "UNLINKED", approvalStatus: "APPROVED", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now,
+    } as typeof schema.cashReceipts.$inferInsert);
+    const reg = await call(refundsRouter, "/register", "POST", {
+      sourceType: "CASH_RECEIPT",
+      sourceId: "CR-APV",
+      refundDate: "2026-09-11",
+      amount: 1000,
+      method: "CASH",
+      memo: null,
+    });
+    expect(reg.status).toBe(200);
+    const body = await reg.json();
+    expect(v.safeParse(registerRefundResponseSchema, body).success).toBe(true);
+    expect(body).not.toHaveProperty("journalPosted");
+  });
 });

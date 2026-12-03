@@ -8,6 +8,7 @@ import {
   taxCategoryMessageResponseSchema,
 } from "shared/master/tax-categories";
 import * as v from "valibot";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階D(テスト時の検査): 消費税区分マスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -73,5 +74,27 @@ describe("消費税区分マスタの応答が shared の定義に合う(検査�
     const body = await res.json();
     expect(body).toHaveProperty("pagination");
     expect(v.safeParse(taxCategoryListResponseSchema, body).success).toBe(true);
+  });
+});
+
+describe("消費税区分マスタの削除・CSV取込の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
+  it("DELETE /:code の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", "POST", payload);
+    const res = await call(`/${payload.code}`, { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /bulk-register の応答は successMessageResponseSchema に合う", async () => {
+    const form = new FormData();
+    form.append(
+      "file",
+      new File(["code,name,taxType,taxRate,validFrom,validTo\nTAX_CSV,CSV税区分,STANDARD,0.1,2019-10-01,\n"], "tax.csv", {
+        type: "text/csv",
+      }),
+    );
+    const res = await call("/bulk-register", { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
   });
 });

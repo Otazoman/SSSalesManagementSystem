@@ -23,6 +23,7 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { attachmentUploadResponseSchema } from "shared/master/products";
 
 const productsRouter = new Hono<{ Bindings: Env }>();
 
@@ -86,7 +87,7 @@ productsRouter.post(
     try {
       const input = c.req.valid("json");
       const { service } = getService(c);
-      const result = await service.registerProduct(c, input);
+      const result = await service.registerProduct(input);
 
       return c.json({
         success: true,
@@ -233,6 +234,7 @@ productsRouter.post(
       200: { description: "アップロード成功(R2キーを含む)" },
       400: { description: "ファイルが見つからない" },
     },
+    responseSchema: attachmentUploadResponseSchema,
   }),
   async (c) => {
   try {

@@ -25,6 +25,8 @@ import type { AppContext } from "../../../platform/http/app-context";
 
 
 
+import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 const salesInvoicesRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_invoices)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -93,6 +95,7 @@ salesInvoicesRouter.get(
 salesInvoicesRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "売上CSVインポート",
     tags: ["sales-invoices"],
@@ -148,7 +151,7 @@ salesInvoicesRouter.get(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getInvoiceDetail(c, id);
+    const detail = await getService(c).getInvoiceDetail(id);
     if (!detail) {
       return c.json({ success: false, message: "対象の売上が見つかりません" }, 404);
     }
@@ -162,6 +165,7 @@ salesInvoicesRouter.get(
 salesInvoicesRouter.post(
   "/register",
   describeApiRoute({
+    responseSchema: successIdMessageResponseSchema,
     permission: permission.create,
     summary: "売上新規登録",
     tags: ["sales-invoices"],
@@ -189,7 +193,7 @@ salesInvoicesRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).createInvoice(c, formData, parsed.output);
+    const result = await getService(c).createInvoice(formData, parsed.output);
     return c.json(result);
   },
 );
@@ -200,6 +204,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.put(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "売上修正",
     tags: ["sales-invoices"],
@@ -239,6 +244,7 @@ salesInvoicesRouter.put(
 salesInvoicesRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "売上削除",
     tags: ["sales-invoices"],
@@ -257,6 +263,7 @@ salesInvoicesRouter.delete(
 salesInvoicesRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "売上の承認申請",
     tags: ["sales-invoices"],
@@ -270,7 +277,6 @@ salesInvoicesRouter.post(
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
     const result = await getService(c).submitForApproval(
-      c,
       id,
       body?.applicantDepartmentSurrogateId || null,
     );
@@ -284,6 +290,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "売上の削除申請(または未申請DRAFTの直接削除)",
     tags: ["sales-invoices"],
@@ -295,7 +302,7 @@ salesInvoicesRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).requestInvoiceDeletion(c, id);
+    const result = await getService(c).requestInvoiceDeletion(id);
     return c.json(result);
   },
 );
@@ -353,6 +360,7 @@ salesInvoicesRouter.get(
 salesInvoicesRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "売上関連書類ダウンロード用OTPの発行(外部公開)",
     tags: ["sales-invoices"],
     json: RequestDownloadOtpSchema,
@@ -373,7 +381,6 @@ salesInvoicesRouter.post(
 
     try {
       const result = await getService(c).requestDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -408,7 +415,6 @@ salesInvoicesRouter.post(
 
     try {
       const { attachment } = await getService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -441,6 +447,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: permission.update,
     summary: "承認済み売上関連書類の一括メール送信",
     tags: ["sales-invoices"],
@@ -473,6 +480,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "個別売上関連書類の個別メール送信",
     tags: ["sales-invoices"],

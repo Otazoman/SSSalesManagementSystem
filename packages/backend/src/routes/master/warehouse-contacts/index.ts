@@ -20,6 +20,7 @@ import {
 } from "./warehouse-contacts.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const warehouseContactsRouter = new Hono<{ Bindings: Env }>();
 
@@ -138,6 +139,7 @@ warehouseContactsRouter.delete(
     summary: "倉庫連絡先削除",
     tags: ["warehouse-contacts"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "無効化済み以外は削除不可" }],
   }),
   async (c) => {

@@ -22,6 +22,7 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const unitsRouter = new Hono<{ Bindings: Env }>();
 
@@ -102,6 +103,7 @@ unitsRouter.delete(
     summary: "単位マスタ削除",
     tags: ["units"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "他マスタから参照されているため削除不可" }],
   }),
   async (c) => {
@@ -125,6 +127,7 @@ unitsRouter.put(
     json: updateUnitSchema,
     successDescription: "更新成功",
     errors: [{ status: 404, description: "対象の単位が見つからない" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", updateUnitSchema, validationHook()),
   async (c) => {
@@ -148,6 +151,7 @@ unitsRouter.post(
     tags: ["units"],
     successDescription: "無効化成功",
     errors: [{ status: 404, description: "対象の単位が見つからない" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const code = c.req.param("code");
@@ -188,6 +192,7 @@ unitsRouter.post(
     summary: "単位マスタCSVインポート",
     tags: ["units"],
     successDescription: "インポート成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付などの入力エラー" }],
   }),
   async (c) => {

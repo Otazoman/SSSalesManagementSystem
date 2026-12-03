@@ -32,6 +32,7 @@ import {
 } from "./user.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const usersRouter = new Hono<{ Bindings: Env }>();
 
@@ -44,7 +45,8 @@ function getUserService(c: AppContext) {
   return new UserService(getRepo(c), c.env, scope);
 }
 function getPasswordService(c: AppContext) {
-  return new PasswordService(getRepo(c), c.env);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new PasswordService(getRepo(c), c.env, scope);
 }
 
 // 1. カウント
@@ -70,6 +72,7 @@ usersRouter.post(
     json: setupAdminSchema,
     successDescription: "登録成功",
     errors: [{ status: 403, description: "初期セットアップトークンが正しくない" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", setupAdminSchema, validationHook()),
   async (c) => {
@@ -118,6 +121,7 @@ usersRouter.post(
     tags: ["users"],
     json: registerUserSchema,
     successDescription: "登録成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", registerUserSchema, validationHook()),
   async (c) => {
@@ -164,6 +168,7 @@ usersRouter.post(
     tags: ["users"],
     successDescription: "同期成功",
     errors: [{ status: 400, description: "CSVファイル未添付" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const service = getUserService(c);
@@ -197,6 +202,7 @@ usersRouter.put(
     json: updateUserSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "無効なID形式" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", userIdParamSchema, validationHook("無効なID形式です")),
   vValidator("json", updateUserSchema, validationHook()),
@@ -224,6 +230,7 @@ usersRouter.post(
     tags: ["users"],
     successDescription: "無効化成功(所属・権限も解除)",
     errors: [{ status: 400, description: "無効なID形式" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", userIdParamSchema, validationHook("無効なID形式です")),
   async (c) => {
@@ -252,6 +259,7 @@ usersRouter.delete(
     tags: ["users"],
     successDescription: "消去成功",
     errors: [{ status: 400, description: "無効なID形式" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", userIdParamSchema, validationHook("無効なID形式です")),
   async (c) => {
@@ -280,6 +288,7 @@ usersRouter.post(
     tags: ["users"],
     json: changePasswordSchema,
     successDescription: "変更成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", changePasswordSchema, validationHook()),
   async (c) => {
@@ -303,6 +312,7 @@ usersRouter.post(
     tags: ["users"],
     json: forgotPasswordSchema,
     successDescription: "送信成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", forgotPasswordSchema, validationHook()),
   async (c) => {
@@ -310,7 +320,7 @@ usersRouter.post(
     const { email } = c.req.valid("json");
 
     try {
-      await service.forgotPassword(c, email);
+      await service.forgotPassword(email);
       return c.json({
         success: true,
         message: "入力されたメールアドレス宛に再設定の案内の送信を予約しました",
@@ -330,6 +340,7 @@ usersRouter.post(
     json: resetPasswordViaTokenSchema,
     successDescription: "再設定成功",
     errors: [{ status: 400, description: "URLの有効期限切れ、または既に利用済み" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", resetPasswordViaTokenSchema, validationHook()),
   async (c) => {
@@ -337,7 +348,7 @@ usersRouter.post(
     const body = c.req.valid("json");
 
     try {
-      await service.resetPasswordViaToken(c, body);
+      await service.resetPasswordViaToken(body);
       return c.json({
         success: true,
         message:

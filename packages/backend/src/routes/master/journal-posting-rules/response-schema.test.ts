@@ -6,6 +6,7 @@ import { journalPostingRulesRouter as journalPostingRulesRouterBase } from "./in
 import { journalPostingRuleListResponseSchema } from "shared/master/journal-posting-rules";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階D(テスト時の検査): 仕訳ルールマスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -69,4 +70,17 @@ describe("仕訳ルールマスタの応答が shared の定義に合う(検査�
     const body = await res.json();
     expect(v.safeParse(journalPostingRuleListResponseSchema, body).success).toBe(true);
   });
+});
+
+describe("仕訳ルールマスタの更新の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
+  it("PUT /:eventType の応答は successMessageResponseSchema に合う", async () => {
+    const res = await call("/PURCHASE", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variableAccountFallbackCode: "5101", taxAccountCode: "1181", payableAccountCode: "2101", enabled: false }),
+    });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
 });

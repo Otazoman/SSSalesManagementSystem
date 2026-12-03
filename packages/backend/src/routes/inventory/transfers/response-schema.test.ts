@@ -121,4 +121,25 @@ describe("倉庫間移動の応答が shared の定義に合う(検査フラグ 
     expect(close.status).toBe(200);
     expect(v.safeParse(stockTransferCloseResponseSchema, await close.json()).success).toBe(true);
   });
+
+  it("全数を受領した時の入庫の応答は stockTransferReceiveResponseSchema に合う(差異の無い完了)", async () => {
+    const create = await post(stockTransfersRouter, "/register", {
+      sourceWarehouseId: "WH-A",
+      destinationWarehouseId: "WH-B",
+      shippedDate: "2026-11-15",
+      items: [{ itemId: "ITEM1", locationId: "LOC-A", quantity: 6 }],
+    });
+    expect(create.status).toBe(200);
+    const id = ((await create.json()) as { id: string }).id;
+    const detail = await call(stockTransfersRouter, `/${id}`);
+    const transferItemId = ((await detail.json()) as { items: Array<{ id: string }> }).items[0].id;
+
+    const receive = await post(stockTransfersRouter, `/${id}/receive`, {
+      receivedDate: "2026-11-16",
+      items: [{ transferItemId, locationId: "LOC-B", quantity: 6 }],
+    });
+    expect(receive.status).toBe(200);
+    const body = await receive.json();
+    expect(v.safeParse(stockTransferReceiveResponseSchema, body).success).toBe(true);
+  });
 });

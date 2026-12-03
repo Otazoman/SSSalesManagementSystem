@@ -15,6 +15,7 @@ import { describeApiRoute } from "../../../platform/openapi/describe-route";
 import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 
+import { successMessageResponseSchema } from "shared/validation/success-message";
 // REQ-030 手順4b: 仕入先からの返金(単体支払・合計がマイナスの支払とつなぐ)。支払管理の画面(purchase_payment)の権限で確かめる
 const purchaseRefundsRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("purchase_payment");
@@ -60,13 +61,14 @@ purchaseRefundsRouter.post(
     const body = await c.req.json().catch(() => null);
     const parsed = v.safeParse(RegisterPurchaseRefundSchema, body);
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).register(c, parsed.output));
+    return c.json(await getService(c).register(parsed.output));
   },
 );
 
 purchaseRefundsRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "仕入先からの返金の削除(仕訳にする前だけ)",
     tags: ["purchase-refunds"],

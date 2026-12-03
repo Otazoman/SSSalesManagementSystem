@@ -9,6 +9,7 @@ import {
 } from "shared/master/warehouse-contacts";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階D(テスト時の検査): 倉庫担当者マスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -95,5 +96,22 @@ describe("倉庫担当者マスタの応答が shared の定義に合う(検査�
     const suspend = await call(`/${row.id}/suspend`, { method: "POST" });
     expect(suspend.status).toBe(200);
     expect(v.safeParse(warehouseContactMutationResponseSchema, await suspend.json()).success).toBe(true);
+  });
+
+  it("POST /:id/suspend の後の DELETE /:id の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", {
+      warehouseId: "W-1",
+      name: "担当A",
+      email: "a@example.com",
+      phone: null,
+      isEmailTarget: true,
+      memo: null,
+    });
+    const list = (await (await call("/?warehouseId=W-1")).json()) as { id: string }[];
+    const id = list[0].id;
+    expect((await call(`/${id}/suspend`, { method: "POST" })).status).toBe(200);
+    const res = await call(`/${id}`, { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
   });
 });

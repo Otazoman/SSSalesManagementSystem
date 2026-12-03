@@ -28,6 +28,8 @@ import type { AppContext } from "../../../platform/http/app-context";
 
 
 
+import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 const quotesRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_quotes)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -101,6 +103,7 @@ quotesRouter.get(
 quotesRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "見積CSVインポート",
     tags: ["quotes"],
@@ -138,7 +141,7 @@ quotesRouter.get(
   }),
   async (c) => {
   const id = c.req.param("id");
-  const detail = await getService(c).getQuoteDetail(c, id);
+  const detail = await getService(c).getQuoteDetail(id);
   if (!detail) {
     return c.json(
       { success: false, message: "対象の見積が見つかりません" },
@@ -154,6 +157,7 @@ quotesRouter.get(
 quotesRouter.post(
   "/register",
   describeApiRoute({
+    responseSchema: successIdMessageResponseSchema,
     permission: permission.create,
     summary: "見積新規登録",
     tags: ["quotes"],
@@ -194,7 +198,7 @@ quotesRouter.post(
     return respondValidationError(c, parsed.issues);
   }
 
-  const result = await getService(c).createQuote(c, formData, parsed.output);
+  const result = await getService(c).createQuote(formData, parsed.output);
   return c.json(result);
 });
 
@@ -204,6 +208,7 @@ quotesRouter.post(
 quotesRouter.put(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "見積修正",
     tags: ["quotes"],
@@ -252,6 +257,7 @@ quotesRouter.put(
 quotesRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "見積削除",
     tags: ["quotes"],
@@ -269,6 +275,7 @@ quotesRouter.delete(
 quotesRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "見積の承認申請",
     tags: ["quotes"],
@@ -282,7 +289,6 @@ quotesRouter.post(
   const id = c.req.param("id");
   const body = await c.req.json().catch(() => ({}));
   const result = await getService(c).submitForApproval(
-    c,
     id,
     body?.applicantDepartmentSurrogateId || null,
   );
@@ -295,6 +301,7 @@ quotesRouter.post(
 quotesRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "見積の削除申請(または未申請DRAFTの直接削除)",
     tags: ["quotes"],
@@ -306,7 +313,7 @@ quotesRouter.post(
   }),
   async (c) => {
   const id = c.req.param("id");
-  const result = await getService(c).requestQuoteDeletion(c, id);
+  const result = await getService(c).requestQuoteDeletion(id);
   return c.json(result);
 });
 
@@ -372,6 +379,7 @@ quotesRouter.get(
 quotesRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "見積書ダウンロード用OTPの発行(外部公開)",
     tags: ["quotes"],
     json: RequestDownloadOtpSchema,
@@ -392,7 +400,6 @@ quotesRouter.post(
 
     try {
       const result = await getService(c).requestDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -427,7 +434,6 @@ quotesRouter.post(
 
     try {
       const { attachment } = await getService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -462,6 +468,7 @@ quotesRouter.post(
 quotesRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: permission.update,
     summary: "承認済み見積書の一括メール送信",
     tags: ["quotes"],
@@ -493,6 +500,7 @@ quotesRouter.post(
 quotesRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "個別見積書の個別メール送信",
     tags: ["quotes"],
@@ -534,6 +542,7 @@ const lostPermission = { ...permission.update, message: "見積を変更する�
 quotesRouter.post(
   "/:id/mark-lost",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "見積を失注にする",
     tags: ["quotes"],
     permission: lostPermission,
@@ -558,6 +567,7 @@ quotesRouter.post(
 quotesRouter.post(
   "/:id/cancel-lost",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "見積の失注を取り消す(承認済みに戻す)",
     tags: ["quotes"],
     permission: lostPermission,

@@ -37,6 +37,9 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { createDb } from "../../../platform/db/create-db";
 
+import { shipmentBulkImportResponseSchema } from "shared/inventory/shipments";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 const stockShipmentsRouter = new Hono<{ Bindings: Env }>();
 
 // リクエストの入れ物(scope)は、操作者の解決・監査ログ・環境の値を service に渡すためにルーターで作る
@@ -93,6 +96,7 @@ stockShipmentsRouter.get(
 stockShipmentsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    successSchema: shipmentBulkImportResponseSchema,
     permission: shippingPermission.create,
     summary: "出庫CSVインポート",
     tags: ["stock-shipments"],
@@ -105,7 +109,7 @@ stockShipmentsRouter.post(
       const parsed = v.parse(bulkRegisterShipmentSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.bulkImportCsv(c, parsed.csvData);
+      const result = await service.bulkImportCsv(parsed.csvData);
 
       return c.json(result);
     } catch (err) {
@@ -156,7 +160,7 @@ stockShipmentsRouter.post(
       const parsed = v.parse(createShipmentSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createShipment(c, parsed);
+      const result = await service.createShipment(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -187,7 +191,7 @@ stockShipmentsRouter.put(
       const parsed = v.parse(createShipmentSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitShipment(c, id, parsed);
+      const result = await service.resubmitShipment(id, parsed);
 
       return c.json(result);
     } catch (err) {
@@ -288,6 +292,7 @@ stockShipmentsRouter.get(
 stockShipmentsRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "納品書ダウンロード用OTPの発行(外部公開)",
     tags: ["stock-shipments"],
     responses: {
@@ -299,7 +304,7 @@ stockShipmentsRouter.post(
     const id = c.req.param("id");
     const attachmentId = c.req.param("attachmentId");
     try {
-      const result = await getDownloadService(c).requestDownloadOtp(c, id, attachmentId);
+      const result = await getDownloadService(c).requestDownloadOtp(id, attachmentId);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -330,7 +335,6 @@ stockShipmentsRouter.post(
 
     try {
       const { r2Path, fileName, csv } = await getDownloadService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.otp,
@@ -374,6 +378,7 @@ stockShipmentsRouter.post(
 stockShipmentsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: shippingPermission.update,
     summary: "承認済み出庫(納品書)の一括メール送信",
     tags: ["stock-shipments"],
@@ -406,6 +411,7 @@ stockShipmentsRouter.post(
 stockShipmentsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: shippingPermission.update,
     summary: "個別出庫(納品書)の個別メール送信",
     tags: ["stock-shipments"],

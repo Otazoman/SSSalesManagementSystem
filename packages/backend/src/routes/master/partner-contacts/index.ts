@@ -23,6 +23,7 @@ import {
 } from "./partner-contacts.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const partnerContactsRouter = new Hono<{ Bindings: Env }>();
 
@@ -91,7 +92,7 @@ partnerContactsRouter.post(
     const validatedData = v.parse(createContactSchema, body);
 
     const service = getService(c);
-    const result = await service.create(c, validatedData);
+    const result = await service.create(validatedData);
     return c.json(result);
   } catch (err) {
     if (isForeignKeyConstraintError(err)) {
@@ -117,6 +118,7 @@ partnerContactsRouter.put(
     tags: ["partner-contacts"],
     json: updateContactSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -141,6 +143,7 @@ partnerContactsRouter.post(
     tags: ["partner-contacts"],
     successDescription: "無効化成功",
     errors: [{ status: 404, description: "対象の担当者が見つからない" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     try {
@@ -162,6 +165,7 @@ partnerContactsRouter.delete(
     summary: "取引先担当者削除",
     tags: ["partner-contacts"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "他データから参照されているため削除不可" }],
   }),
   async (c) => {
@@ -217,6 +221,7 @@ partnerContactsRouter.post(
     summary: "取引先担当者CSV一括流し込み",
     tags: ["partner-contacts"],
     successDescription: "取り込み成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付、または親マスタ未登録によるデータ整合性エラー" }],
   }),
   async (c) => {

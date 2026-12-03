@@ -17,6 +17,7 @@ import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { JournalPostingRulesRepository } from "./journal-posting-rules.repository";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const journalPostingRulesRouter = new Hono<{ Bindings: Env }>();
 
@@ -60,6 +61,7 @@ journalPostingRulesRouter.put(
     tags: ["journal-posting-rules"],
     json: UpdateJournalPostingRuleSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", UpdateJournalPostingRuleSchema, validationHook()),
   async (c) => {

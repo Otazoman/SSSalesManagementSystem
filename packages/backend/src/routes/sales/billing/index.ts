@@ -28,6 +28,9 @@ import type { AppContext } from "../../../platform/http/app-context";
 
 
 
+import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
+import { billingPaymentReceiptRecordResponseSchema, billingPaymentReceiptCancelResponseSchema } from "shared/sales/billing-mutation";
 const billingRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_billing)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -96,6 +99,7 @@ billingRouter.get(
 billingRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "請求CSVインポート",
     tags: ["sales-billing"],
@@ -133,6 +137,7 @@ billingRouter.get(
 billingRouter.post(
   "/payment-receipts/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "入金消込CSVインポート",
     tags: ["sales-billing"],
@@ -182,6 +187,7 @@ billingRouter.get(
 billingRouter.post(
   "/register",
   describeApiRoute({
+    responseSchema: successIdMessageResponseSchema,
     permission: permission.create,
     summary: "請求新規登録",
     tags: ["sales-billing"],
@@ -203,7 +209,7 @@ billingRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).createBilling(c, parsed.output);
+    const result = await getService(c).createBilling(parsed.output);
     return c.json(result);
   },
 );
@@ -214,6 +220,7 @@ billingRouter.post(
 billingRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "請求削除",
     tags: ["sales-billing"],
@@ -236,6 +243,7 @@ billingRouter.delete(
 billingRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "請求の承認申請",
     tags: ["sales-billing"],
@@ -248,9 +256,10 @@ billingRouter.post(
   async (c) => {
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
+    const billingRepo = new BillingRepository(c.env.DB);
     const result = await submitBillingForApproval(
-      c,
-      new BillingRepository(c.env.DB),
+      createRequestScope(c, () => billingRepo.getFallbackOperatorId(c)),
+      billingRepo,
       id,
       body?.applicantDepartmentSurrogateId || null,
     );
@@ -264,6 +273,7 @@ billingRouter.post(
 billingRouter.post(
   "/:id/payment-receipts",
   describeApiRoute({
+    responseSchema: billingPaymentReceiptRecordResponseSchema,
     permission: permission.create,
     summary: "入金消込記録",
     tags: ["sales-billing"],
@@ -285,7 +295,7 @@ billingRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).recordPaymentReceipt(c, id, parsed.output);
+    const result = await getService(c).recordPaymentReceipt(id, parsed.output);
     return c.json(result);
   },
 );
@@ -294,6 +304,7 @@ billingRouter.post(
 billingRouter.delete(
   "/:id/payment-receipts/:receiptId",
   describeApiRoute({
+    responseSchema: billingPaymentReceiptCancelResponseSchema,
     permission: permission.delete,
     summary: "入金消込の取消",
     tags: ["sales-billing"],
@@ -303,7 +314,7 @@ billingRouter.delete(
       404: { description: "対象の請求・入金が見つからない" },
     },
   }),
-  async (c) => c.json(await getService(c).cancelPaymentReceipt(c, c.req.param("id"), c.req.param("receiptId"))),
+  async (c) => c.json(await getService(c).cancelPaymentReceipt(c.req.param("id"), c.req.param("receiptId"))),
 );
 
 // ==========================================
@@ -352,6 +363,7 @@ billingRouter.get(
 billingRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "請求書の送信・再送付(PDF未発行の場合は送信時に自動生成する)",
     tags: ["sales-billing"],
@@ -382,6 +394,7 @@ billingRouter.post(
 billingRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: permission.update,
     summary: "請求書の一括メール送信",
     tags: ["sales-billing"],
@@ -411,6 +424,7 @@ billingRouter.post(
 billingRouter.post(
   "/download-request/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "請求書PDFダウンロード用OTPの発行(外部公開)",
     tags: ["sales-billing"],
     json: RequestDownloadOtpSchema,
@@ -429,7 +443,7 @@ billingRouter.post(
     }
 
     try {
-      const result = await getService(c).requestDownloadOtp(c, id, parsed.output.email);
+      const result = await getService(c).requestDownloadOtp(id, parsed.output.email);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -459,7 +473,6 @@ billingRouter.post(
 
     try {
       const { header } = await getService(c).verifyDownloadOtp(
-        c,
         id,
         parsed.output.email,
         parsed.output.otp,

@@ -24,6 +24,8 @@ import {
 } from "./warehouses.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { attachmentUploadResponseSchema } from "shared/master/warehouses";
 
 const warehousesRouter = new Hono<{ Bindings: Env }>();
 
@@ -85,7 +87,7 @@ warehousesRouter.post(
     const parsed = v.parse(warehouseUpsertSchema, rawBody);
 
     const service = getService(c);
-    const result = await service.registerWarehouse(c, parsed);
+    const result = await service.registerWarehouse(parsed);
 
     return c.json({ success: true, message: "倉庫情報を登録しました", id: result?.id });
   } catch (err) {
@@ -103,6 +105,7 @@ warehousesRouter.put(
     json: warehouseUpsertSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "入力データ検証エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
@@ -127,6 +130,7 @@ warehousesRouter.post(
     summary: "倉庫マスタ無効化",
     tags: ["warehouses"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
@@ -148,6 +152,7 @@ warehousesRouter.delete(
     summary: "倉庫マスタ削除",
     tags: ["warehouses"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [
       { status: 400, description: "suspended状態でない倉庫は削除不可" },
     ],
@@ -192,6 +197,7 @@ warehousesRouter.post(
     summary: "倉庫マスタCSVインポート",
     tags: ["warehouses"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -222,6 +228,7 @@ warehousesRouter.post(
       200: { description: "アップロード成功" },
       400: { description: "ファイルが見つからない" },
     },
+    responseSchema: attachmentUploadResponseSchema,
   }),
   async (c) => {
   try {

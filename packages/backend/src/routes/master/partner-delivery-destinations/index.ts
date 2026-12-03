@@ -20,6 +20,7 @@ import {
 } from "./partner-delivery-destinations.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const partnerDeliveryDestinationsRouter = new Hono<{ Bindings: Env }>();
 
@@ -70,7 +71,7 @@ partnerDeliveryDestinationsRouter.post(
     try {
       const body = await c.req.json();
       const validatedData = v.parse(createPartnerDeliveryDestinationSchema, body);
-      const result = await getService(c).create(c, validatedData);
+      const result = await getService(c).create(validatedData);
       return c.json(result);
     } catch (err) {
       if (isForeignKeyConstraintError(err)) {
@@ -93,13 +94,14 @@ partnerDeliveryDestinationsRouter.put(
     tags: ["partner-delivery-destinations"],
     json: updatePartnerDeliveryDestinationSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     try {
       const id = c.req.param("id");
       const body = await c.req.json();
       const validatedData = v.parse(updatePartnerDeliveryDestinationSchema, body);
-      const result = await getService(c).update(c, id, validatedData);
+      const result = await getService(c).update(id, validatedData);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -116,11 +118,12 @@ partnerDeliveryDestinationsRouter.post(
     tags: ["partner-delivery-destinations"],
     successDescription: "無効化成功",
     errors: [{ status: 404, description: "対象の納品先が見つからない" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     try {
       const id = c.req.param("id");
-      const result = await getService(c).suspend(c, id);
+      const result = await getService(c).suspend(id);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -136,6 +139,7 @@ partnerDeliveryDestinationsRouter.delete(
     summary: "取引先納品先削除",
     tags: ["partner-delivery-destinations"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "無効化済み以外は削除不可" }],
   }),
   async (c) => {

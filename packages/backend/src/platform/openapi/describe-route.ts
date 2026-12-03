@@ -265,6 +265,8 @@ export function describeDeleteRoute(opts: {
   summary: string;
   tags: string[];
   successDescription?: string;
+  /** 成功時の応答の形。省略時は {success, message}。明示した時だけ開発・テストで検査する */
+  successSchema?: AnySchema;
   errors?: ErrorResponseDoc[];
   /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
   permission?: ScreenPermissionRequirement;
@@ -291,12 +293,17 @@ export function describeCsvImportRoute(opts: {
   summary: string;
   tags: string[];
   successDescription?: string;
+  /** 成功時の応答の形。省略時は {success, message}。明示した時だけ開発・テストで検査する */
+  successSchema?: AnySchema;
   errors?: ErrorResponseDoc[];
   /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
   permission?: ScreenPermissionRequirement;
 }) {
   const responses: Record<number, ResponseDoc> = {
-    200: { description: opts.successDescription ?? "インポート成功", schema: successMessageSchema },
+    200: {
+      description: opts.successDescription ?? "インポート成功",
+      schema: opts.successSchema ?? successMessageSchema,
+    },
   };
   for (const err of opts.errors ?? []) {
     responses[err.status] = { description: err.description, schema: successMessageSchema };
@@ -306,5 +313,6 @@ export function describeCsvImportRoute(opts: {
     tags: opts.tags,
     responses,
     permission: opts.permission,
+    responseSchema: opts.successSchema,
   });
 }

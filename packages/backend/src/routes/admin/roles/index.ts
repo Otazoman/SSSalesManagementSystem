@@ -22,6 +22,7 @@ import { RolesRepository } from "./roles.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { createDb } from "../../../platform/db/create-db";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const rolesRouter = new Hono<{ Bindings: Env }>();
 
@@ -63,6 +64,7 @@ rolesRouter.post(
     tags: ["roles"],
     json: createRoleSchema,
     successDescription: "作成成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", createRoleSchema, validationHook()),
   async (c) => {
@@ -87,6 +89,7 @@ rolesRouter.put(
     json: updateRoleSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "無効なIDフォーマット、または入力不備" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", roleParamSchema, validationHook("無効なIDフォーマットです")),
   vValidator("json", updateRoleSchema, validationHook()),
@@ -114,6 +117,7 @@ rolesRouter.delete(
     errors: [
       { status: 400, description: "無効なIDフォーマット、または他マスタから参照されているため削除不可" },
     ],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", roleParamSchema, validationHook("無効なIDフォーマットです")),
   async (c) => {
@@ -155,6 +159,7 @@ rolesRouter.post(
     tags: ["roles"],
     successDescription: "インポート成功",
     errors: [{ status: 400, description: "ファイル未添付などの入力エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {

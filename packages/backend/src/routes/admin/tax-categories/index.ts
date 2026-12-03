@@ -23,6 +23,7 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const taxCategoriesRouter = new Hono<{ Bindings: Env }>();
 
@@ -127,7 +128,11 @@ taxCategoriesRouter.get(
 // BUG-039: CSVインポート (POST /bulk-register)。1行でも不正な行があれば何も登録せず、行番号つきで返す
 taxCategoriesRouter.post(
   "/bulk-register",
-  describeCsvImportRoute({ summary: "消費税マスタCSVインポート", tags: ["tax-categories"] }),
+  describeCsvImportRoute({
+    summary: "消費税マスタCSVインポート",
+    tags: ["tax-categories"],
+    successSchema: successMessageResponseSchema,
+  }),
   async (c) => {
     try {
       const formData = await c.req.formData();
@@ -153,6 +158,7 @@ taxCategoriesRouter.delete(
     errors: [
       { status: 400, description: "品目マスタから参照されているため削除不可" },
     ],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const code = c.req.param("code");

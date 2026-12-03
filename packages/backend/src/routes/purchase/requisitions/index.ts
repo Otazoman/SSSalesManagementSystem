@@ -24,6 +24,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 
 
 
+import { successMessageResponseSchema } from "shared/validation/success-message";
 const purchaseRequisitionsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_requisitions)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -97,6 +98,7 @@ purchaseRequisitionsRouter.get(
 purchaseRequisitionsRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "購買申請CSVインポート",
     tags: ["purchase-requisitions"],
@@ -136,7 +138,7 @@ purchaseRequisitionsRouter.get(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getRequisitionDetail(c, id);
+    const detail = await getService(c).getRequisitionDetail(id);
     if (!detail) {
       return c.json(
         { success: false, message: "対象の購買申請が見つかりません" },
@@ -184,7 +186,7 @@ purchaseRequisitionsRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).createRequisition(c, formData, parsed.output);
+    const result = await getService(c).createRequisition(formData, parsed.output);
     return c.json(result);
   },
 );
@@ -195,6 +197,7 @@ purchaseRequisitionsRouter.post(
 purchaseRequisitionsRouter.put(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "購買申請修正",
     tags: ["purchase-requisitions"],
@@ -234,6 +237,7 @@ purchaseRequisitionsRouter.put(
 purchaseRequisitionsRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "購買申請削除",
     tags: ["purchase-requisitions"],
@@ -252,6 +256,7 @@ purchaseRequisitionsRouter.delete(
 purchaseRequisitionsRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "購買申請の承認申請",
     tags: ["purchase-requisitions"],
@@ -265,7 +270,6 @@ purchaseRequisitionsRouter.post(
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
     const result = await getService(c).submitForApproval(
-      c,
       id,
       body?.applicantDepartmentSurrogateId || null,
     );
@@ -279,6 +283,7 @@ purchaseRequisitionsRouter.post(
 purchaseRequisitionsRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "購買申請の削除申請(または未申請DRAFTの直接削除)",
     tags: ["purchase-requisitions"],
@@ -290,7 +295,7 @@ purchaseRequisitionsRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).requestRequisitionDeletion(c, id);
+    const result = await getService(c).requestRequisitionDeletion(id);
     return c.json(result);
   },
 );

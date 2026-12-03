@@ -24,6 +24,7 @@ import {
 } from "./approval-flows.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const approvalFlowsRouter = new Hono<{ Bindings: Env }>();
 
@@ -67,6 +68,7 @@ approvalFlowsRouter.post(
     json: createApprovalFlowSchema,
     successDescription: "作成成功",
     errors: [{ status: 400, description: "入力パラメータが不正" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", createApprovalFlowSchema, validationHook()),
   async (c) => {
@@ -90,6 +92,7 @@ approvalFlowsRouter.put(
     json: createApprovalFlowSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "入力パラメータが不正" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", createApprovalFlowSchema, validationHook()),
   async (c) => {
@@ -113,6 +116,7 @@ approvalFlowsRouter.post(
     summary: "承認フロー無効化",
     tags: ["approval-flows"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
@@ -134,6 +138,7 @@ approvalFlowsRouter.delete(
     tags: ["approval-flows"],
     successDescription: "削除成功",
     errors: [{ status: 400, description: "有効なフローは削除不可(先に無効化が必要)" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
@@ -173,6 +178,7 @@ approvalFlowsRouter.post(
     tags: ["approval-flows"],
     successDescription: "インポート成功",
     errors: [{ status: 400, description: "ファイル未添付などの入力エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {

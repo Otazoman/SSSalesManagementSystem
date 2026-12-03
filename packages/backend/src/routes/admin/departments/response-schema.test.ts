@@ -9,6 +9,7 @@ import {
   departmentRecordSchema,
 } from "shared/master/departments";
 import * as v from "valibot";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階C(テスト時の検査): 部署マスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -92,5 +93,21 @@ describe("部署マスタの応答が shared の定義に合う(検査フラグ 
     const restored = await call("/DEPT-S/restore", { method: "POST" });
     expect(restored.status).toBe(200);
     expect(v.safeParse(departmentMutationResponseSchema, await restored.json()).success).toBe(true);
+  });
+});
+
+describe("部署マスタのCSV取込の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
+  it("POST /bulk-register の応答は successMessageResponseSchema に合う", async () => {
+    const csv = [
+      "id,name,parentDepartmentId,memo,validFrom,validTo",
+      "DEPT-CSV,CSV部署,,,,",
+    ].join("\n");
+    const form = new FormData();
+    form.set("file", new File([csv], "departments.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await departmentsRouter.request("/bulk-register", { method: "POST", body: form }, validatingEnv, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
   });
 });

@@ -10,6 +10,7 @@ import {
 } from "shared/master/item-reorder-settings";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階D(テスト時の検査): 発注点/安全在庫マスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -79,4 +80,23 @@ describe("発注点/安全在庫マスタの応答が shared の定義に合う(
     expect(body).toHaveLength(1);
     expect(v.safeParse(itemReorderSettingListResponseSchema, body).success).toBe(true);
   });
+
+  it("DELETE /:id の応答は successMessageResponseSchema に合う", async () => {
+    const reg = await sendJson("/register", { itemId: "ITEM-A", warehouseId: "WH-1", reorderPoint: 5, safetyStock: 2 });
+    const { id } = (await reg.json()) as { id: string };
+    const res = await call(`/${id}`, { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+});
+
+describe("発注点/安全在庫マスタのCSV取込の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
+  it("POST /bulk-register (ヘッダーのみ) の応答は successMessageResponseSchema に合う", async () => {
+    const formData = new FormData();
+    formData.append("file", new File(["itemId,warehouseId,reorderPoint,safetyStock,memo\n"], "settings.csv", { type: "text/csv" }));
+    const res = await call("/bulk-register", { method: "POST", body: formData });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
 });

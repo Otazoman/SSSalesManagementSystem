@@ -22,6 +22,7 @@ import {
   updateDepartmentSchema,
 } from "./departments.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 export const departmentsRouter = new Hono<{ Bindings: Env }>();
 
@@ -194,6 +195,7 @@ departmentsRouter.post(
     tags: ["departments"],
     successDescription: "同期成功",
     errors: [{ status: 400, description: "CSVファイル未添付" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {

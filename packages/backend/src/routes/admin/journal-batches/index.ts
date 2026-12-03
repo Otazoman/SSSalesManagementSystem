@@ -9,6 +9,10 @@ import { describeListRoute, describeApiRoute, describeMutationRoute } from "../.
 import { SearchJournalBatchQuerySchema, CorrectJournalBatchPayloadSchema } from "./journal-batches.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { correctJournalBatchResponseSchema } from "shared/admin/journal-batches";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 const journalBatchesRouter = new Hono<{ Bindings: Env }>();
 
@@ -18,7 +22,7 @@ const permission = screenPermissions("accounting_journal_edit");
 journalBatchesRouter.onError((err, c) => respondError(c, err));
 
 const getService = (c: AppContext): JournalBatchesService =>
-  new JournalBatchesService(new JournalBatchesRepository(c.env.DB, c.env.DB_JOURNAL));
+  new JournalBatchesService(new JournalBatchesRepository(c.env.DB, c.env.DB_JOURNAL), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 
 // ==========================================
 // K-6-3: 仕訳バッチ一覧(検索・ページング)
@@ -39,7 +43,7 @@ journalBatchesRouter.get(
     }
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     const paginationParams = parsePaginationParams(queryParams);
-    const result = await getService(c).searchBatchesPage(c, parsed.output, paginationParams, sort);
+    const result = await getService(c).searchBatchesPage(parsed.output, paginationParams, sort);
     return c.json(result);
   },
 );
@@ -82,6 +86,7 @@ journalBatchesRouter.post(
       { status: 400, description: "入力データ検証エラー、既に訂正済み、勘定科目不正等" },
       { status: 404, description: "対象のバッチが見つからない" },
     ],
+    successSchema: correctJournalBatchResponseSchema,
   }),
   async (c) => {
     const id = c.req.param("id");
@@ -93,7 +98,7 @@ journalBatchesRouter.post(
     if (!parsed.success) {
       return respondValidationError(c, parsed.issues);
     }
-    const result = await getService(c).correctBatch(c, id, parsed.output);
+    const result = await getService(c).correctBatch(id, parsed.output);
     return c.json(result);
   },
 );

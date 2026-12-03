@@ -35,6 +35,8 @@ import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { createDb } from "../../../platform/db/create-db";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 
 const stockReceiptsRouter = new Hono<{ Bindings: Env }>();
 
@@ -99,6 +101,7 @@ stockReceiptsRouter.post(
     summary: "入庫CSVインポート",
     tags: ["stock-receipts"],
     successDescription: "登録成功(CSV の伝票ごとに登録する。画面は伝票ごとに分けて1件ずつ送る)",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー、または承認機能が有効なため取り込めない" }],
   }),
   async (c) => {
@@ -107,7 +110,7 @@ stockReceiptsRouter.post(
       const parsed = v.parse(bulkRegisterReceiptSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.bulkImportCsv(c, parsed.csvData);
+      const result = await service.bulkImportCsv(parsed.csvData);
 
       return c.json(result);
     } catch (err) {
@@ -158,7 +161,7 @@ stockReceiptsRouter.post(
       const parsed = v.parse(createReceiptSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createReceipt(c, parsed);
+      const result = await service.createReceipt(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -189,7 +192,7 @@ stockReceiptsRouter.put(
       const parsed = v.parse(createReceiptSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitReceipt(c, id, parsed);
+      const result = await service.resubmitReceipt(id, parsed);
 
       return c.json(result);
     } catch (err) {
@@ -256,6 +259,7 @@ stockReceiptsRouter.get(
 stockReceiptsRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "検収書ダウンロード用OTPの発行(外部公開)",
     tags: ["stock-receipts"],
     json: RequestAcceptanceInspectionDownloadOtpSchema,
@@ -275,7 +279,7 @@ stockReceiptsRouter.post(
     }
 
     try {
-      const result = await getDownloadService(c).requestDownloadOtp(c, id, attachmentId, parsed.output.email);
+      const result = await getDownloadService(c).requestDownloadOtp(id, attachmentId, parsed.output.email);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -306,7 +310,6 @@ stockReceiptsRouter.post(
 
     try {
       const { attachment } = await getDownloadService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -336,6 +339,7 @@ stockReceiptsRouter.post(
 stockReceiptsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: receivingPermission.update,
     summary: "承認済み入庫(検収書)の一括メール送信",
     tags: ["stock-receipts"],
@@ -368,6 +372,7 @@ stockReceiptsRouter.post(
 stockReceiptsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: receivingPermission.update,
     summary: "個別入庫(検収書)の個別メール送信",
     tags: ["stock-receipts"],

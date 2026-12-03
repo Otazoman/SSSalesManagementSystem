@@ -23,6 +23,7 @@ import {
   productPriceListResponseSchema,
   registerProductPriceResponseSchema,
 } from "./product-price.schema";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const productPricesRouter = new Hono<{ Bindings: Env }>();
 
@@ -109,6 +110,7 @@ productPricesRouter.delete(
     summary: "特値マスタ個別削除",
     tags: ["product-prices"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
@@ -149,6 +151,7 @@ productPricesRouter.post(
     summary: "特値マスタCSV一括インポート",
     tags: ["product-prices"],
     successDescription: "インポート成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {

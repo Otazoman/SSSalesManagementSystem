@@ -148,3 +148,17 @@ describe("返品の応答が shared の定義に合う(検査フラグ on)", () 
     expect(v.safeParse(returnMutationResponseSchema, await put.json()).success).toBe(true);
   });
 });
+
+// CSV一括取込(bulk-register)の成功と、データ行が無い時の 400(検査フラグ on)
+describe("返品の CSV 取込の応答が shared の定義に合う(検査フラグ on)", () => {
+  it("POST /bulk-register(成功)の応答は returnMutationResponseSchema に合う", async () => {
+    const res = await call("/bulk-register", "POST", { csvData: "itemId,warehouseId,locationId,direction,quantity,returnDate\nITEM1,WH1,LOC1,OUTBOUND,4,2026-08-21\n" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(returnMutationResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /bulk-register: データ行が無い CSV は 400 を返す(成功の形は検査しない)", async () => {
+    const res = await call("/bulk-register", "POST", { csvData: "itemId\n" });
+    expect(res.status).toBe(400);
+  });
+});

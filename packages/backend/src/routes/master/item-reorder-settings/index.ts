@@ -21,6 +21,7 @@ import {
 import { todayJst } from "shared/date/jst-date";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const itemReorderSettingsRouter = new Hono<{ Bindings: Env }>();
 
@@ -81,6 +82,7 @@ itemReorderSettingsRouter.post(
       200: { description: "インポート成功" },
       400: { description: "CSVファイル未添付" },
     },
+    responseSchema: successMessageResponseSchema,
   }),
   async (c) => {
     const count = await getService(c).importCsv();
@@ -159,6 +161,7 @@ itemReorderSettingsRouter.delete(
     summary: "発注点/安全在庫マスタ削除",
     tags: ["item-reorder-settings"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     const id = c.req.param("id");

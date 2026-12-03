@@ -34,6 +34,9 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 
 
 
+import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
+import { purchaseOrderDirectShipmentResponseSchema } from "shared/purchase/orders";
 const purchaseOrdersRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -103,6 +106,7 @@ purchaseOrdersRouter.get(
 purchaseOrdersRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "発注CSVインポート",
     tags: ["purchase-orders"],
@@ -139,7 +143,7 @@ purchaseOrdersRouter.get(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getOrderDetail(c, id);
+    const detail = await getService(c).getOrderDetail(id);
     if (!detail) {
       return c.json({ success: false, message: "対象の発注が見つかりません" }, 404);
     }
@@ -184,7 +188,7 @@ purchaseOrdersRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).createOrder(c, formData, parsed.output);
+    const result = await getService(c).createOrder(formData, parsed.output);
     return c.json(result);
   },
 );
@@ -195,6 +199,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.put(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "発注修正",
     tags: ["purchase-orders"],
@@ -234,6 +239,7 @@ purchaseOrdersRouter.put(
 purchaseOrdersRouter.put(
   "/:id/delivery-dates",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "発注明細の希望納期・回答納期の更新(受注納期への反映指定可)",
     tags: ["purchase-orders"],
@@ -261,6 +267,7 @@ purchaseOrdersRouter.put(
 purchaseOrdersRouter.post(
   "/:id/direct-shipment-completion",
   describeApiRoute({
+    responseSchema: purchaseOrderDirectShipmentResponseSchema,
     permission: permission.update,
     summary: "直送の発注の直送完了(入庫・出庫の同時確定、または承認申請)",
     tags: ["purchase-orders"],
@@ -279,7 +286,7 @@ purchaseOrdersRouter.post(
     }
     const shipmentRepo = new PurchaseOrderRepository(c.env.DB);
     const shipmentScope = createRequestScope(c, () => shipmentRepo.getFallbackOperatorId(c));
-    const result = await new PurchaseOrderDirectShipmentService(shipmentScope).completeDirectShipment(c as any, id, parsed.output);
+    const result = await new PurchaseOrderDirectShipmentService(shipmentScope).completeDirectShipment(id, parsed.output);
     return c.json(result);
   },
 );
@@ -290,6 +297,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "発注削除",
     tags: ["purchase-orders"],
@@ -309,6 +317,7 @@ purchaseOrdersRouter.delete(
 purchaseOrdersRouter.post(
   "/:id/advance-payment",
   describeApiRoute({
+    responseSchema: successIdMessageResponseSchema,
     permission: paymentPermission.create,
     summary: "前払の発注から前払の支払を作成",
     tags: ["purchase-orders"],
@@ -321,13 +330,14 @@ purchaseOrdersRouter.post(
   async (c) => {
     const paymentRepo = new PaymentRepository(c.env.DB);
     const service = new PaymentService(paymentRepo, createRequestScope(c, () => paymentRepo.getFallbackOperatorId(c)));
-    return c.json(await service.createAdvancePayment(c, c.req.param("id")));
+    return c.json(await service.createAdvancePayment(c.req.param("id")));
   },
 );
 
 purchaseOrdersRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "発注の承認申請",
     tags: ["purchase-orders"],
@@ -341,7 +351,6 @@ purchaseOrdersRouter.post(
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
     const result = await getService(c).submitForApproval(
-      c,
       id,
       body?.applicantDepartmentSurrogateId || null,
     );
@@ -355,6 +364,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "発注の削除申請(または未申請DRAFTの直接削除)",
     tags: ["purchase-orders"],
@@ -366,7 +376,7 @@ purchaseOrdersRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).requestOrderDeletion(c, id);
+    const result = await getService(c).requestOrderDeletion(id);
     return c.json(result);
   },
 );
@@ -452,6 +462,7 @@ purchaseOrdersRouter.get(
 purchaseOrdersRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "発注書ダウンロード用OTPの発行(外部公開)",
     tags: ["purchase-orders"],
     json: RequestDownloadOtpSchema,
@@ -471,7 +482,7 @@ purchaseOrdersRouter.post(
     }
 
     try {
-      const result = await getService(c).requestDownloadOtp(c, id, attachmentId, parsed.output.email);
+      const result = await getService(c).requestDownloadOtp(id, attachmentId, parsed.output.email);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -502,7 +513,6 @@ purchaseOrdersRouter.post(
 
     try {
       const { attachment } = await getService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -535,6 +545,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: permission.update,
     summary: "承認済み発注書の一括メール送信",
     tags: ["purchase-orders"],
@@ -567,6 +578,7 @@ purchaseOrdersRouter.post(
 purchaseOrdersRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "個別発注書の個別メール送信",
     tags: ["purchase-orders"],

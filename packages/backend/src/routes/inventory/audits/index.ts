@@ -80,6 +80,7 @@ stockAuditsRouter.get(
 stockAuditsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    successSchema: auditMutationResponseSchema,
     permission: auditPermission.create,
     summary: "棚卸CSVインポート",
     tags: ["stock-audits"],
@@ -92,7 +93,7 @@ stockAuditsRouter.post(
       const parsed = v.parse(bulkRegisterAuditSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.bulkImportCsv(c, parsed.csvData);
+      const result = await service.bulkImportCsv(parsed.csvData);
 
       return c.json(result);
     } catch (err) {
@@ -143,7 +144,7 @@ stockAuditsRouter.post(
       const parsed = v.parse(createAuditSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createAudit(c, parsed);
+      const result = await service.createAudit(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -174,7 +175,7 @@ stockAuditsRouter.put(
       const parsed = v.parse(createAuditSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitAudit(c, id, parsed);
+      const result = await service.resubmitAudit(id, parsed);
 
       return c.json(result);
     } catch (err) {

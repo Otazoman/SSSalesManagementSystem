@@ -153,3 +153,10 @@ export type WarehouseRecord = v.InferInput<typeof warehouseRecordSchema>;
 export type WarehouseRecordRow = v.InferOutput<typeof warehouseRecordSchema>;
 /** JSON で受け取る一覧の応答(frontend が使う型) */
 export type WarehouseListResponse = v.InferInput<typeof warehouseListResponseSchema>;
+
+// 添付ファイルアップロードの応答(POST /upload)。成功時は { success, fileName, attachmentR2Path }
+export const attachmentUploadResponseSchema = v.object({
+  success: v.literal(true),
+  fileName: v.string(),
+  attachmentR2Path: v.string(),
+});
