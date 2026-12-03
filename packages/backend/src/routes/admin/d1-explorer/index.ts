@@ -16,6 +16,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import type { AppContext } from "../../../platform/http/app-context";
+import { d1RowWriteResponseSchema } from "shared/admin/d1-explorer";
 
 const d1ExplorerRouter = new Hono<{ Bindings: Env }>();
 
@@ -132,7 +133,11 @@ d1ExplorerRouter.post(
     summary: "D1編集: 主キー指定の1行を更新(メインDBのみ)",
     tags: ["d1-explorer"],
     json: UpdateD1RowPayloadSchema,
-    responses: { 200: { description: "{success, changes}" }, 400: { description: "検証エラー・変更不可" } },
+    responseSchema: d1RowWriteResponseSchema,
+    responses: {
+      200: { description: "{success, changes}", schema: d1RowWriteResponseSchema },
+      400: { description: "検証エラー・変更不可" },
+    },
   }),
   async (c) => {
     const parsed = v.safeParse(UpdateD1RowPayloadSchema, await c.req.json());
@@ -147,7 +152,11 @@ d1ExplorerRouter.post(
     summary: "D1編集: 主キー指定の1行を削除(メインDBのみ、テーブル名の再入力が必要)",
     tags: ["d1-explorer"],
     json: DeleteD1RowPayloadSchema,
-    responses: { 200: { description: "{success, changes}" }, 400: { description: "検証エラー・変更不可" } },
+    responseSchema: d1RowWriteResponseSchema,
+    responses: {
+      200: { description: "{success, changes}", schema: d1RowWriteResponseSchema },
+      400: { description: "検証エラー・変更不可" },
+    },
   }),
   async (c) => {
     const parsed = v.safeParse(DeleteD1RowPayloadSchema, await c.req.json());

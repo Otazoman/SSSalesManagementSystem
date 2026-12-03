@@ -18,6 +18,7 @@ import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { mailLogSearchResponseSchema } from "shared/admin/mail-logs";
 
 const mailLogsRouter = new Hono<{ Bindings: Env }>();
 
@@ -33,10 +34,12 @@ mailLogsRouter.post(
     summary: "メール送信履歴ログ検索実行",
     tags: ["mail-logs"],
     json: MailSearchSchema,
+    responseSchema: mailLogSearchResponseSchema,
     responses: {
       200: {
         description:
           "検索条件に一致するメール送信履歴ログ。body.page/body.limit未指定時は配列、指定時のみ{data,pagination}形式で返す。",
+        schema: mailLogSearchResponseSchema,
       },
     },
   }),

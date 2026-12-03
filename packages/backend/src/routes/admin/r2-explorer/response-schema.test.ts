@@ -2,40 +2,32 @@ import { describe, it, expect } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import * as v from "valibot";
 import { r2ExplorerRouter } from "./index";
-import { successMessageResponseSchema } from "shared/validation/success-message";
+import { r2ObjectListResponseSchema, r2UploadResponseSchema } from "shared/admin/r2-explorer";
 
-// TSK-019 段階D(テスト時の検査): R2 エクスプローラーの書き込み系(削除・名前変更)の応答が、shared の定義(valibot)に合うことを確かめる。
-// ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
+// TSK-019 段階D(テスト時の検査): R2エクスプローラーの一覧・アップロードの応答が、shared の定義(valibot)に合うことを確かめる
 const validatingEnv = { ...env, ENABLE_RESPONSE_VALIDATION: "true" };
 
-async function callPost(path: string, body: unknown) {
+async function call(path: string, init: RequestInit = {}) {
   const ctx = createExecutionContext();
-  const res = await r2ExplorerRouter.request(
-    path,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-    validatingEnv,
-    ctx,
-  );
+  const res = await r2ExplorerRouter.request(path, init, validatingEnv, ctx);
   await waitOnExecutionContext(ctx);
   return res;
 }
 
-describe("R2 エクスプローラーの書き込み系の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
-  it("POST /objects/delete の応答は successMessageResponseSchema に合う", async () => {
-    await env.SYSTEM_BUCKET.put("r2-explorer-test/schema/delete.txt", "to-delete");
-    const res = await callPost("/objects/delete", { bucket: "system", key: "r2-explorer-test/schema/delete.txt" });
-    expect(res.status).toBe(200);
-    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
-  });
+describe("R2エクスプローラーの応答が shared の定義に合う(検査フラグ on)", () => {
+  it("POST /objects/upload の応答は r2UploadResponseSchema に合い、GET /objects の一覧はフォルダ・ファイルの形が合う", async () => {
+    const form = new FormData();
+    form.append("bucket", "system");
+    form.append("prefix", "response-test/");
+    form.append("file", new File([new Uint8Array([1, 2, 3])], "sample.txt", { type: "text/plain" }));
+    const uploaded = await call("/objects/upload", { method: "POST", body: form });
+    expect(uploaded.status).toBe(200);
+    expect(v.safeParse(r2UploadResponseSchema, await uploaded.json()).success).toBe(true);
 
-  it("POST /objects/rename の応答は successMessageResponseSchema に合う", async () => {
-    await env.SYSTEM_BUCKET.put("r2-explorer-test/schema/old.txt", "rename-content");
-    const res = await callPost("/objects/rename", {
-      bucket: "system",
-      oldKey: "r2-explorer-test/schema/old.txt",
-      newKey: "r2-explorer-test/schema/new.txt",
-    });
-    expect(res.status).toBe(200);
-    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+    const listed = await call("/objects?bucket=system&prefix=response-test/");
+    expect(listed.status).toBe(200);
+    const body = await listed.json();
+    expect(v.safeParse(r2ObjectListResponseSchema, body).success).toBe(true);
+    expect((body as { items: unknown[] }).items.length).toBeGreaterThan(0);
   });
 });

@@ -9,6 +9,12 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import type { AppContext } from "../../../platform/http/app-context";
+import {
+  announcementDeleteResponseSchema,
+  announcementListResponseSchema,
+  announcementPreviewResponseSchema,
+  announcementResponseItemSchema,
+} from "shared/admin/announcements";
 
 const announcementsRouter = new Hono<{ Bindings: Env }>();
 
@@ -25,7 +31,8 @@ announcementsRouter.get(
   describeApiRoute({
     summary: "システムからのお知らせ(公開中・掲載期間内)",
     tags: ["announcements"],
-    responses: { 200: { description: "重要なものを先頭に、掲載日の新しい順" } },
+    responseSchema: announcementListResponseSchema,
+    responses: { 200: { description: "重要なものを先頭に、掲載日の新しい順", schema: announcementListResponseSchema } },
   }),
   async (c) => c.json(await getService(c).listActive(c.env)),
 );
@@ -36,7 +43,8 @@ announcementsRouter.get(
   describeApiRoute({
     summary: "システムからのお知らせ一覧(管理画面用、全件)",
     tags: ["announcements"],
-    responses: { 200: { description: "掲載日の新しい順" } },
+    responseSchema: announcementListResponseSchema,
+    responses: { 200: { description: "掲載日の新しい順", schema: announcementListResponseSchema } },
   }),
   async (c) => c.json(await getService(c).listAll(c.env)),
 );
@@ -48,7 +56,11 @@ announcementsRouter.post(
     summary: "お知らせ本文(HTML)のプレビュー(無害化後のHTMLを返す)",
     tags: ["announcements"],
     json: AnnouncementPreviewSchema,
-    responses: { 200: { description: "{html}: 実際に表示されるHTML" }, 400: { description: "入力不正" } },
+    responseSchema: announcementPreviewResponseSchema,
+    responses: {
+      200: { description: "{html}: 実際に表示されるHTML", schema: announcementPreviewResponseSchema },
+      400: { description: "入力不正" },
+    },
   }),
   async (c) => {
     const parsed = v.safeParse(AnnouncementPreviewSchema, await c.req.json());
@@ -63,7 +75,11 @@ announcementsRouter.post(
     summary: "システムからのお知らせの登録",
     tags: ["announcements"],
     json: AnnouncementPayloadSchema,
-    responses: { 200: { description: "登録したお知らせ" }, 400: { description: "入力不正" } },
+    responseSchema: announcementResponseItemSchema,
+    responses: {
+      200: { description: "登録したお知らせ", schema: announcementResponseItemSchema },
+      400: { description: "入力不正" },
+    },
   }),
   async (c) => {
     const parsed = v.safeParse(AnnouncementPayloadSchema, await c.req.json());
@@ -78,7 +94,11 @@ announcementsRouter.put(
     summary: "システムからのお知らせの更新",
     tags: ["announcements"],
     json: AnnouncementPayloadSchema,
-    responses: { 200: { description: "更新後のお知らせ" }, 404: { description: "存在しない" } },
+    responseSchema: announcementResponseItemSchema,
+    responses: {
+      200: { description: "更新後のお知らせ", schema: announcementResponseItemSchema },
+      404: { description: "存在しない" },
+    },
   }),
   async (c) => {
     const parsed = v.safeParse(AnnouncementPayloadSchema, await c.req.json());
@@ -92,7 +112,11 @@ announcementsRouter.delete(
   describeApiRoute({
     summary: "システムからのお知らせの削除",
     tags: ["announcements"],
-    responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },
+    responseSchema: announcementDeleteResponseSchema,
+    responses: {
+      200: { description: "削除成功", schema: announcementDeleteResponseSchema },
+      404: { description: "存在しない" },
+    },
   }),
   async (c) => c.json(await getService(c).remove(c.req.param("id"))),
 );

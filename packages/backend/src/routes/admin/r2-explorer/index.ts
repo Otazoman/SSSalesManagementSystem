@@ -11,6 +11,7 @@ import {
   DownloadR2ObjectQuerySchema,
 } from "./r2-explorer.schema";
 import { successMessageResponseSchema } from "shared/validation/success-message";
+import { r2ObjectListResponseSchema, r2UploadResponseSchema } from "shared/admin/r2-explorer";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -59,8 +60,9 @@ r2ExplorerRouter.get(
     summary: "R2オブジェクト一覧取得",
     tags: ["r2-explorer"],
     query: ListR2ObjectsQuerySchema,
+    responseSchema: r2ObjectListResponseSchema,
     responses: {
-      200: { description: "指定バケット・プレフィックス配下のフォルダ・ファイル一覧" },
+      200: { description: "指定バケット・プレフィックス配下のフォルダ・ファイル一覧", schema: r2ObjectListResponseSchema },
       400: { description: "クエリパラメータ不正" },
     },
   }),
@@ -166,8 +168,9 @@ r2ExplorerRouter.post(
   describeApiRoute({
     summary: "R2オブジェクトのアップロード",
     tags: ["r2-explorer"],
+    responseSchema: r2UploadResponseSchema,
     responses: {
-      200: { description: "アップロード成功" },
+      200: { description: "アップロード成功", schema: r2UploadResponseSchema },
       400: { description: "入力不正・同名ファイルあり(上書き未指定)・サイズ超過" },
     },
   }),

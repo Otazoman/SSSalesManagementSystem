@@ -156,6 +156,18 @@ describe("商談の書き込みの応答が shared の定義に合う(検査フ�
     expect(body).toMatchObject({ created: 1, updated: 0 });
   });
 
+  it("POST /bulk-register(CSV取込・既存の商談を dealId で更新)の応答は dealsCsvImportResponseSchema に合い、updated を数える", async () => {
+    await dealsDb.insert(dealsSchema.deals).values({ id: "DL-UPD", partnerId: "PR-1", title: "更新前", dealDate: now, status: "OPEN", ...audit });
+    const csv = buildCsv([{ groupKey: "A", dealId: "DL-UPD", partnerId: "PR-1", title: "更新後", dealDate: "2026-09-10" }]);
+    const form = new FormData();
+    form.append("file", new File([csv], "deals.csv", { type: "text/csv" }));
+    const res = await call("/bulk-register", "POST", form);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(v.safeParse(dealsCsvImportResponseSchema, body).success).toBe(true);
+    expect(body).toMatchObject({ created: 0, updated: 1 });
+  });
+
   it("CSV取込の「データ行が無い」は業務エラー(400)で、2xx の応答の形は対象にならない", async () => {
     const form = new FormData();
     form.append("file", new File([buildCsv([])], "deals.csv", { type: "text/csv" }));

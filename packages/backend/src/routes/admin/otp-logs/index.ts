@@ -16,6 +16,7 @@ import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { otpLogSearchResponseSchema } from "shared/admin/otp-logs";
 
 const otpLogsRouter = new Hono<{ Bindings: Env }>();
 
@@ -31,10 +32,12 @@ otpLogsRouter.post(
     summary: "OTPダウンロードログ検索実行",
     tags: ["otp-logs"],
     json: OtpLogSearchSchema,
+    responseSchema: otpLogSearchResponseSchema,
     responses: {
       200: {
         description:
           "検索条件に一致するOTPダウンロードログ。body.page/body.limit未指定時は配列、指定時のみ{data,pagination}形式で返す。",
+        schema: otpLogSearchResponseSchema,
       },
     },
   }),

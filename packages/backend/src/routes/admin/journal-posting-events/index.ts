@@ -4,6 +4,7 @@ import { JournalPostingEventsService } from "./journal-posting-events.service";
 import { respondError } from "../../../platform/http/error-handler";
 import { describeListRoute, describeApiRoute } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import { journalPostingRetryResponseSchema } from "shared/admin/journal-posting-events";
 import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
@@ -47,8 +48,9 @@ journalPostingEventsRouter.post(
     permission: permission.update,
     summary: "仕訳の再転記(人による明示的な再試行)",
     tags: ["journal-posting-events"],
+    responseSchema: journalPostingRetryResponseSchema,
     responses: {
-      200: { description: "再転記の結果(成功/失敗いずれもレスポンス自体は200)" },
+      200: { description: "再転記の結果(成功/失敗いずれもレスポンス自体は200)", schema: journalPostingRetryResponseSchema },
       400: { description: "既に転記済み" },
       404: { description: "対象の起票イベントが見つからない" },
     },

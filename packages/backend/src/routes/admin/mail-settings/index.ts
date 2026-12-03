@@ -16,6 +16,12 @@ import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import {
+  mailReportTemplateDeleteResponseSchema,
+  mailTemplateUpdateResponseSchema,
+  mailTestEmailResponseSchema,
+  mailUploadFileResponseSchema,
+} from "shared/admin/mail-settings";
 
 export const mailSettingsRouter = new Hono<{ Bindings: Env }>();
 
@@ -57,8 +63,9 @@ mailSettingsRouter.put(
     summary: "帳票メール設定の保存・更新",
     tags: ["mail-settings"],
     json: updateTemplateSchema,
+    responseSchema: mailTemplateUpdateResponseSchema,
     responses: {
-      200: { description: "更新成功" },
+      200: { description: "更新成功", schema: mailTemplateUpdateResponseSchema },
       400: { description: "入力内容に不備がある" },
     },
   }),
@@ -82,8 +89,9 @@ mailSettingsRouter.post(
     summary: "テストメール送信",
     tags: ["mail-settings"],
     json: sendTestEmailSchema,
+    responseSchema: mailTestEmailResponseSchema,
     responses: {
-      200: { description: "送信成功" },
+      200: { description: "送信成功", schema: mailTestEmailResponseSchema },
       400: { description: "入力内容に不備がある" },
       500: { description: "SMTP接続または認証エラー" },
     },
@@ -142,8 +150,9 @@ mailSettingsRouter.post(
     summary: "アセットファイル(フォント・ロゴ・印影)のアップロード",
     tags: ["mail-settings"],
     form: uploadFileSchema,
+    responseSchema: mailUploadFileResponseSchema,
     responses: {
-      200: { description: "アップロード成功" },
+      200: { description: "アップロード成功", schema: mailUploadFileResponseSchema },
       400: { description: "アップロードパラメータに不備がある" },
       500: { description: "R2へのアップロードに失敗" },
     },
@@ -171,8 +180,9 @@ mailSettingsRouter.delete(
   describeApiRoute({
     summary: "帳票Excelテンプレートの削除(既定のpdf-lib描画へフォールバック)",
     tags: ["mail-settings"],
+    responseSchema: mailReportTemplateDeleteResponseSchema,
     responses: {
-      200: { description: "削除成功" },
+      200: { description: "削除成功", schema: mailReportTemplateDeleteResponseSchema },
       400: { description: "テンプレートが未登録" },
       404: { description: "指定された帳票マスタが存在しない" },
     },

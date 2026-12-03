@@ -13,6 +13,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import type { AppContext } from "../../../platform/http/app-context";
+import { auditLogResourceOptionsResponseSchema, auditLogSearchResponseSchema } from "shared/admin/audit-logs";
 
 const auditLogsRouter = new Hono<{ Bindings: Env }>();
 
@@ -27,7 +28,8 @@ auditLogsRouter.get(
   describeApiRoute({
     summary: "操作ログ検索用の選択肢自動生成",
     tags: ["audit-logs"],
-    responses: { 200: { description: "リソース選択肢一覧" } },
+    responseSchema: auditLogResourceOptionsResponseSchema,
+    responses: { 200: { description: "リソース選択肢一覧", schema: auditLogResourceOptionsResponseSchema } },
   }),
   async (c) => {
   const service = getService(c);
@@ -42,10 +44,12 @@ auditLogsRouter.post(
     summary: "操作ログ検索実行",
     tags: ["audit-logs"],
     json: searchAuditLogsSchema,
+    responseSchema: auditLogSearchResponseSchema,
     responses: {
       200: {
         description:
           "検索条件に一致する操作ログ。body.page/body.limit未指定時は配列、指定時のみ{data,pagination}形式で返す。",
+        schema: auditLogSearchResponseSchema,
       },
       400: { description: "検索パラメータのフォーマットが不正" },
     },

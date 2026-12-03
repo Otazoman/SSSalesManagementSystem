@@ -13,6 +13,11 @@ import {
 import { respondError } from "../../../platform/http/error-handler";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import {
+  journalSourceListResponseSchema,
+  journalSourcePostResponseSchema,
+  journalSourcePreviewResponseSchema,
+} from "shared/admin/journal-sources";
 
 const journalSourcesRouter = new Hono<{ Bindings: Env }>();
 
@@ -33,7 +38,8 @@ journalSourcesRouter.get(
     summary: "仕訳にしていない伝票の一覧(前払・前受・売上・仕入・入金・支払)",
     tags: ["journal-sources"],
     query: listJournalSourcesQuerySchema,
-    responses: { 200: { description: "未転記の伝票の配列" }, 400: { description: "入力不備" } },
+    responseSchema: journalSourceListResponseSchema,
+    responses: { 200: { description: "未転記の伝票の配列", schema: journalSourceListResponseSchema }, 400: { description: "入力不備" } },
   }),
   async (c) => {
     const query = v.parse(listJournalSourcesQuerySchema, c.req.query());
@@ -48,8 +54,9 @@ journalSourcesRouter.post(
     summary: "選んだ伝票の仕訳の内容を確認する(保存しない)",
     tags: ["journal-sources"],
     json: postJournalSourceSchema,
+    responseSchema: journalSourcePreviewResponseSchema,
     responses: {
-      200: { description: "摘要・計上日と、借方・貸方の組の配列" },
+      200: { description: "摘要・計上日と、借方・貸方の組の配列", schema: journalSourcePreviewResponseSchema },
       400: { description: "入力不備・仕訳にできない伝票・仕訳ルールが無効" },
       404: { description: "対象の伝票が見つからない" },
     },
@@ -68,8 +75,9 @@ journalSourcesRouter.post(
     summary: "選んだ伝票を仕訳にする(1件)",
     tags: ["journal-sources"],
     json: postJournalSourceSchema,
+    responseSchema: journalSourcePostResponseSchema,
     responses: {
-      200: { description: "転記の結果(成功/失敗いずれもレスポンス自体は200)" },
+      200: { description: "転記の結果(成功/失敗いずれもレスポンス自体は200)", schema: journalSourcePostResponseSchema },
       400: { description: "入力不備・仕訳にできない伝票・仕訳ルールが無効" },
       404: { description: "対象の伝票が見つからない" },
     },
