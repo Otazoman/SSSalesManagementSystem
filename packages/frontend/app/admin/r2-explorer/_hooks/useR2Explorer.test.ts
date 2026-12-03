@@ -271,6 +271,25 @@ describe("useR2Explorer: ダウンロード", () => {
     expect(revokeSpy).toHaveBeenCalledWith("blob:r2-dummy");
   });
 
+  it("保存用のリンクはページに付けてから押し、押したあとに外す(他の保存処理と同じ手順)", async () => {
+    stubFetch((url) =>
+      url.startsWith("/api/r2-explorer/objects/download?") ? new Response(new Blob(["a,b"]), { status: 200 }) : undefined,
+    );
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:r2-attached"), revokeObjectURL: vi.fn() }));
+    const attachedOnClick: boolean[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      attachedOnClick.push(this.isConnected);
+    });
+    const { result } = await mountReady();
+
+    await act(async () => {
+      await result.current.handleDownload({ name: "logo.png", path: "logo.png", type: "file" });
+    });
+
+    expect(attachedOnClick).toEqual([true]);
+    expect(document.querySelectorAll("a[download]").length).toBe(0);
+  });
+
   it("日本語のファイル名も URL の key にそのまま載せ、保存名は item.name を使う", async () => {
     const spy = stubFetch((url) =>
       url.startsWith("/api/r2-explorer/objects/download?") ? new Response(new Blob(["x"]), { status: 200 }) : undefined,

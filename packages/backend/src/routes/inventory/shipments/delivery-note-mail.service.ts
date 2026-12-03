@@ -112,6 +112,8 @@ export class DeliveryNoteMailService {
       let replacedBody = mailTemplate.bodyTemplate
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, header.id);
+      // 添付の表が無いため出庫ID(shipmentHeaderId)を instructionId と attachmentId の両方に使う(delivery-note-download.service.ts と同じ扱い)。
+      // attachmentId は照合用(ワンタイムパスワード・回数制限のキー)にだけ使う。
       // リンクは納品書の既存の形式を踏襲する(shipmentHeaderId を instructionId と attachmentId の両方に使う)
       replacedBody = appendOrInjectDownloadLink(
         replacedBody,
@@ -205,6 +207,8 @@ export class DeliveryNoteMailService {
     let replacedBody = mailTemplate.bodyTemplate
       .replace(/{company_name}/g, samplePartnerName)
       .replace(/{doc_id}/g, header.id);
+    // 添付の表が無いため出庫ID(shipmentHeaderId)を instructionId と attachmentId の両方に使う(delivery-note-download.service.ts と同じ扱い)。
+    // attachmentId は照合用(ワンタイムパスワード・回数制限のキー)にだけ使う。
     // リンクは納品書の既存の形式を踏襲する(shipmentHeaderId を instructionId と attachmentId の両方に使う)
     replacedBody = appendOrInjectDownloadLink(
       replacedBody,

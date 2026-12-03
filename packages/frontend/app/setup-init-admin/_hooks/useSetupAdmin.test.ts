@@ -137,6 +137,29 @@ describe("useSetupAdmin: 登録の送信", () => {
     expect(mockPush).toHaveBeenCalledWith("/login");
   });
 
+  it("完了後の移動を待つ間に画面を離れたら、ログイン画面への移動は行わない", async () => {
+    const spy = vi.fn<FetchMock>(async (input) => {
+      const url = String(input);
+      if (url === "/api/users/count") return jsonResponse({ totalUsers: 0 });
+      return jsonResponse({ message: "ok" });
+    });
+    vi.stubGlobal("fetch", spy);
+    const { result, unmount } = renderHook(() => useSetupAdmin());
+    await waitFor(() => expect(result.current.isChecking).toBe(false));
+    fillForm(result);
+
+    vi.useFakeTimers();
+    await act(async () => {
+      await result.current.handleSubmit(event);
+    });
+    unmount();
+
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("サーバーがエラーを返したら、そのメッセージをエラーとして表示する", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url === "/api/users/count") return jsonResponse({ totalUsers: 0 });

@@ -3,6 +3,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
@@ -97,6 +98,8 @@ function buildInvoiceListUrl(
 
 export function useSalesInvoices({ canRead, permsLoading }: UseSalesInvoicesProps) {
   const { paginationEnabled } = usePaginationSetting();
+  // 一括送信の操作者(ログイン中のユーザーID)。読み込み前は undefined になり、送信から省かれる
+  const { user: currentUser } = usePermissionContext();
   // 一覧の検索条件・ページ・件数。syncInvoices で更新し、その値の URL を SWR で読む(最初の syncInvoices まで読まない)
   const [listQuery, setListQuery] = useState<{
     filters: Record<string, string>;
@@ -376,7 +379,7 @@ export function useSalesInvoices({ canRead, permsLoading }: UseSalesInvoicesProp
         apiFetch<{ message?: string }>("/api/sales-invoices/bulk-send-email", {
         method: "POST",
         json: { invoiceIds: targetIds,
-          fallbackOperatorId: "CURRENT_USER",
+          fallbackOperatorId: currentUser?.id,
         },
         defaultErrorMessage: "一括送信リレーに失敗しました",
       }),
@@ -424,7 +427,7 @@ export function useSalesInvoices({ canRead, permsLoading }: UseSalesInvoicesProp
     if (!partnerId || !prodID) return null;
     try {
       const data = await apiFetch<{ unitPrice?: number }[]>(
-        `/api/product-prices?partnerId=${partnerId}&itemId=${prodID}&quantity=${quantity}`,
+        `/api/product-prices?partnerId=${encodeURIComponent(partnerId)}&itemId=${encodeURIComponent(prodID)}&quantity=${quantity}`,
       );
       if (data && data.length > 0) {
         return data[0].unitPrice ?? null;

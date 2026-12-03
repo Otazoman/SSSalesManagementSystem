@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ResetPasswordResponse } from "../_types";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
@@ -14,6 +14,14 @@ export function usePasswordReset() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // 完了後の画面移動(setTimeout)のIDを保持し、画面を離れたら止める
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const t = searchParams.get("token");
@@ -51,7 +59,7 @@ export function usePasswordReset() {
       setMessage(
         "パスワードを正常に書き換えました。5秒後にログイン画面へ転送します。",
       );
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         router.push("/login");
       }, 5000);
     } catch (err) {

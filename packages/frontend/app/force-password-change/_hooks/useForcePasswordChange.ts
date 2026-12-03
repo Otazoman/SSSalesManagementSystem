@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ChangePasswordResponse } from "../_types";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
@@ -15,6 +15,14 @@ export function useForcePasswordChange() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // 完了後の画面移動(setTimeout)のIDを保持し、画面を離れたら止める
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     async function loadProfile() {
@@ -51,7 +59,7 @@ export function useForcePasswordChange() {
       setMessage(
         "パスワードを初期化しました。新しいパスワードで再度ログインしてください。",
       );
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         router.push("/login");
       }, 2500);
     } catch (err) {

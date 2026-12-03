@@ -130,7 +130,9 @@ export function useR2Explorer() {
       const a = document.createElement("a");
       a.href = objectUrl;
       a.download = item.name;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       window.URL.revokeObjectURL(objectUrl);
     } catch (err) {
       if (err instanceof Error) setError(err.message);

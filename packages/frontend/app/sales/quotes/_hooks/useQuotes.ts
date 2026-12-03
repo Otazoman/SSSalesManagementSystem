@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
@@ -113,6 +114,8 @@ function buildQuoteListUrl(
 
 export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   const { paginationEnabled } = usePaginationSetting();
+  // 一括送信の操作者(ログイン中のユーザーID)。読み込み前は undefined になり、送信から省かれる
+  const { user: currentUser } = usePermissionContext();
   // 一覧の検索条件・ページ・件数。syncQuotes で更新し、その値の URL を SWR で読む(最初の syncQuotes まで読まない)
   const [listQuery, setListQuery] = useState<{
     filters: Record<string, string>;
@@ -404,7 +407,7 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
         {
           method: "POST",
           json: { quoteIds: targetIds,
-            fallbackOperatorId: "CURRENT_USER",
+            fallbackOperatorId: currentUser?.id,
           },
           defaultErrorMessage: "一括送信リレーに失敗しました",
         },
@@ -429,7 +432,7 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
     if (!custID || !prodID) return null;
     try {
       const data = await apiFetch<{ unitPrice?: number }[]>(
-        `/api/product-prices?partnerId=${custID}&itemId=${prodID}&quantity=${quantity}`,
+        `/api/product-prices?partnerId=${encodeURIComponent(custID)}&itemId=${encodeURIComponent(prodID)}&quantity=${quantity}`,
       );
       if (data && data.length > 0) {
         return data[0].unitPrice ?? null;

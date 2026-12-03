@@ -131,6 +131,33 @@ describe("useForcePasswordChange: パスワード変更の送信", () => {
     expect(mockPush).toHaveBeenCalledWith("/login");
   });
 
+  it("完了後の移動を待つ間に画面を離れたら、ログイン画面への移動は行わない", async () => {
+    const spy = vi.fn(async (url: string) => {
+      if (url === "/api/auth/profile") return jsonResponse({ id: "user-1", name: "テスト太郎" });
+      return jsonResponse({ message: "ok" });
+    });
+    vi.stubGlobal("fetch", spy);
+    const { result, unmount } = renderHook(() => useForcePasswordChange());
+    await waitFor(() => expect(result.current.userName).toBe("テスト太郎"));
+
+    act(() => {
+      result.current.setCurrentPassword("Old#Pass1");
+      result.current.setNewPassword("Password#1");
+      result.current.setConfirmPassword("Password#1");
+    });
+
+    vi.useFakeTimers();
+    await act(async () => {
+      await result.current.handleUpdatePassword(event);
+    });
+    unmount();
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("サーバーがエラーを返したら、そのメッセージを表示しメッセージは出さない", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url === "/api/auth/profile") return jsonResponse({ id: "user-1", name: "テスト太郎" });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { UserCountResponse } from "../_types";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
@@ -22,6 +22,14 @@ export function useSetupAdmin() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  // 完了後の画面移動(setTimeout)のIDを保持し、画面を離れたら止める
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
 
   // 🛡️ クライアント側での直アクセスガード処理
   useEffect(() => {
@@ -71,7 +79,7 @@ export function useSetupAdmin() {
       setSuccess(
         "システム管理者の初期登録が完了しました！ログイン画面へ移動します",
       );
-      setTimeout(() => router.push("/login"), 3000);
+      redirectTimerRef.current = setTimeout(() => router.push("/login"), 3000);
     } catch (err) {
       if (err instanceof Error) {
         setError(err.message);

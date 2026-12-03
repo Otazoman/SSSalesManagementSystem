@@ -90,7 +90,7 @@ export function usePurchaseOrderItems({
       if (!supplierId || !itemId) return null;
       try {
         const data = await apiFetch<{ unitPrice?: number }[]>(
-          `/api/product-prices?partnerId=${supplierId}&itemId=${itemId}&quantity=${quantity}&priceType=PURCHASE`,
+          `/api/product-prices?partnerId=${encodeURIComponent(supplierId)}&itemId=${encodeURIComponent(itemId)}&quantity=${quantity}&priceType=PURCHASE`,
         );
         if (data && data.length > 0) return data[0].unitPrice ?? null;
       } catch (err) {

@@ -468,6 +468,39 @@ describe("usePurchaseRequisitionOperations", () => {
     expect(result.current.items[0].estimatedUnitPrice).toBe(850);
   });
 
+  it("仕入先・品目の番号に記号があっても、登録単価の取得URLでは encodeURIComponent で1回だけ変換する", async () => {
+    const fetchSpy = vi.fn();
+    mockInitialFetches(fetchSpy, {
+      items: [{ id: "ITEM/1", name: "品目B", baseUnitCode: "PCS", taxCategoryCode: "TAX_10" }],
+      suppliers: [{ id: "PARTNER&1 #", name: "仕入先B" }],
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
+    await waitFor(() => expect(result.current.allItems).toHaveLength(1));
+
+    act(() => {
+      result.current.setPartnerId("PARTNER&1 #");
+      result.current.addItemRow();
+    });
+
+    fetchSpy.mockImplementation(async (url: string) => {
+      const u = url.toString();
+      if (u.includes("/api/product-prices")) {
+        return jsonResponse([{ unitPrice: 300 }]);
+      }
+      return jsonResponse([]);
+    });
+
+    await act(async () => {
+      await result.current.onItemMasterSelect(0, "ITEM/1");
+    });
+
+    const priceCall = fetchSpy.mock.calls.map((c) => String(c[0])).find((u) => u.includes("/api/product-prices"));
+    expect(priceCall).toContain("partnerId=PARTNER%261%20%23&itemId=ITEM%2F1&quantity=");
+    expect(result.current.items[0].estimatedUnitPrice).toBe(300);
+  });
+
   it("Phase3フォローアップ: 数量帯によって単価が変わる場合、数量変更時に仕入単価を再取得する", async () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy, {

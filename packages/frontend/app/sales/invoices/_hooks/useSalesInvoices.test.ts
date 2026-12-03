@@ -7,6 +7,54 @@ import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 const renderHook: typeof rtlRenderHook = (callback, options) => rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
+const { mockPermission } = vi.hoisted(() => ({
+  mockPermission: { user: { id: "LOGIN-USER-1" } as { id: string } | null },
+}));
+vi.mock("../../../_shared/app/permission-context", () => ({
+  usePermissionContext: () => ({ user: mockPermission.user }),
+}));
+vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
+  sendWithIssuedPdf: vi.fn(),
+  bulkSendWithIssuedPdf: async (_api: string, ids: string[], send: (ids: string[]) => Promise<unknown>) => send(ids),
+}));
+
+describe("useSalesInvoices: 一括メール送信の操作者", () => {
+  it("操作者にはログイン中のユーザーIDを送る(固定文字列 CURRENT_USER は送らない)", async () => {
+    mockPermission.user = { id: "LOGIN-USER-1" };
+    const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async () => jsonResponse({ message: "ok" }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useSalesInvoices({ canRead: false, permsLoading: false }));
+
+    await act(async () => {
+      await result.current.handleBulkMailSend(["INV-1"]);
+    });
+
+    const call = fetchSpy.mock.calls.find((c) => String(c[0]) === "/api/sales-invoices/bulk-send-email");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ invoiceIds: ["INV-1"], fallbackOperatorId: "LOGIN-USER-1" });
+  });
+
+  it("ログイン情報がまだ読み込めていないときは fallbackOperatorId を送らない", async () => {
+    mockPermission.user = null;
+    const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async () => jsonResponse({ message: "ok" }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useSalesInvoices({ canRead: false, permsLoading: false }));
+
+    await act(async () => {
+      await result.current.handleBulkMailSend(["INV-1"]);
+    });
+
+    const call = fetchSpy.mock.calls.find((c) => String(c[0]) === "/api/sales-invoices/bulk-send-email");
+    const body = JSON.parse(String(call?.[1]?.body));
+    expect(body).toEqual({ invoiceIds: ["INV-1"] });
+    expect(body).not.toHaveProperty("fallbackOperatorId");
+    mockPermission.user = { id: "LOGIN-USER-1" };
+  });
+});
+
 const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
 vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
   usePaginationSetting: () => ({ paginationEnabled: paginationState.enabled, loading: false }),

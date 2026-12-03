@@ -124,6 +124,28 @@ describe("usePasswordReset: 再設定の送信", () => {
     expect(mockPush).toHaveBeenCalledWith("/login");
   });
 
+  it("完了後の移動を待つ間に画面を離れたら、ログイン画面への移動は行わない", async () => {
+    vi.stubGlobal("fetch", vi.fn<FetchMock>(async () => jsonResponse({ message: "ok" })));
+    const { result, unmount } = renderHook(() => usePasswordReset());
+    await waitFor(() => expect(result.current.token).toBe("RESET-TOKEN-DUMMY"));
+
+    act(() => {
+      result.current.setNewPassword("Password#1");
+      result.current.setConfirmPassword("Password#1");
+    });
+
+    vi.useFakeTimers();
+    await act(async () => {
+      await result.current.handleResetSubmit(event);
+    });
+    unmount();
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("サーバーがエラーを返したら、そのメッセージを表示し loading を戻す", async () => {
     vi.stubGlobal("fetch", vi.fn<FetchMock>(async () => jsonResponse({ message: "トークンの有効期限が切れています" }, 400)));
     const { result } = renderHook(() => usePasswordReset());
