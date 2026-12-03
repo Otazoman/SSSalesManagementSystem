@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { JournalExportRepository } from "./journal-export.repository";
 import { JournalExportQuery } from "./journal-export.schema";
 import { withBom, csvField } from "../../../platform/csv/csv-writer";
@@ -6,6 +7,7 @@ import { pairJournalLines } from "../../../platform/journal/pair-journal-lines";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "accounting_journal";
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 function classifyBatch(batch: { reversalOfBatchId: string | null; correctionOfBatchId: string | null }) {
   if (batch.reversalOfBatchId) return "REVERSAL";
@@ -79,12 +81,10 @@ const NUMERIC_COLUMN_KEYS: ReadonlySet<JournalExportColumnKey> = new Set([
 ]);
 
 // Item11-2: entryDate/postedAtの日付部分をフォーマット設定(YYYY-MM-DD等)に合わせて整形する
-function formatDateByPattern(d: unknown, pattern: JournalExportFormat["dateFormat"]): string {
+// 日付は日本時間の日付で出す(計上日・計上の日時は日本時間の日付で絞り込む一覧と同じ)
+export function formatDateByPattern(d: unknown, pattern: JournalExportFormat["dateFormat"]): string {
   if (!d) return "";
-  const date = new Date(d as string);
-  const yyyy = String(date.getUTCFullYear());
-  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(date.getUTCDate()).padStart(2, "0");
+  const [yyyy, mm, dd] = formatJstDate(new Date(d as string)).split("-");
   switch (pattern) {
     case "YYYY/MM/DD":
       return `${yyyy}/${mm}/${dd}`;
@@ -96,9 +96,10 @@ function formatDateByPattern(d: unknown, pattern: JournalExportFormat["dateForma
   }
 }
 
-function formatTime(d: unknown): string {
+// 時刻も日本時間(UTC+9。日本には夏時間が無いため固定の 9時間で足す)
+export function formatTime(d: unknown): string {
   if (!d) return "";
-  const date = new Date(d as string);
+  const date = new Date(new Date(d as string).getTime() + JST_OFFSET_MS);
   const hh = String(date.getUTCHours()).padStart(2, "0");
   const mi = String(date.getUTCMinutes()).padStart(2, "0");
   const ss = String(date.getUTCSeconds()).padStart(2, "0");

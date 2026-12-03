@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { findUserName } from "../../../platform/repository/common-queries";
 import { ReceiptsRepository } from "./receipts.repository";
 import { ProductsRepository } from "../../master/products/products.repository";
@@ -87,7 +88,7 @@ export class AcceptanceInspectionPdfService {
       totalAmount,
       taxAmount,
       memo: header.memo,
-      deliveryDate: new Date(header.receivedDate).toISOString().slice(0, 10),
+      deliveryDate: formatJstDate(new Date(header.receivedDate)),
       purchaseOrderNumber: header.orderId || "",
       salesPersonName: staffName,
       companyInvoiceNo: systemConfig.company_invoice_registration_no

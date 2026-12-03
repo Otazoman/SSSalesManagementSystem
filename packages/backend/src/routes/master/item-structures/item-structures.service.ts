@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { ItemStructuresRepository } from "./item-structures.repository";
 import {
   GetItemStructuresQuery,
@@ -52,7 +53,7 @@ export class ItemStructuresService {
     const revision = input.revision?.trim() || "1.0";
     const quantityRequired = Number(input.quantityRequired || 1);
     const now = new Date();
-    const validFrom = input.validFrom ? new Date(input.validFrom) : now;
+    const validFrom = input.validFrom ? new Date(input.validFrom) : new Date(`${todayJst()}T00:00:00Z`);
     const validTo = input.validTo ? new Date(input.validTo) : null;
     const memo = input.memo || null;
 
@@ -217,8 +218,8 @@ export class ItemStructuresService {
         csvField(`${x.revision}`),
         x.childUnitPrice,
         subTotalCost,
-        csvField(`${x.validFrom ? new Date(x.validFrom).toISOString().split("T")[0] : ""}`),
-        csvField(`${x.validTo ? new Date(x.validTo).toISOString().split("T")[0] : ""}`),
+        csvField(`${x.validFrom ? formatJstDate(new Date(x.validFrom)) : ""}`),
+        csvField(`${x.validTo ? formatJstDate(new Date(x.validTo)) : ""}`),
         csvField(`${x.memo || ""}`),
         csvField(`${x.status || "active"}`),
       ].join(",");
@@ -294,7 +295,7 @@ export class ItemStructuresService {
 
         if (parentItemId === childItemId) continue;
 
-        const vFrom = validFrom ? new Date(validFrom) : now;
+        const vFrom = validFrom ? new Date(validFrom) : new Date(`${todayJst()}T00:00:00Z`);
         const vTo = validTo ? new Date(validTo) : null;
         const targetRev = revision || "1.0";
         // 状態は明示された時だけ使う(空欄は null。新規は temporary、既存は今の状態のまま)

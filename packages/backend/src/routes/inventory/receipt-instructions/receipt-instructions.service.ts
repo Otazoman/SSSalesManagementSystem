@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
 import {
   ReceiptInstructionsRepository,
@@ -99,7 +100,7 @@ export class ReceiptInstructionsService {
         csvField(id),
         csvField(header.partnerId),
         csvField(header.warehouseId),
-        csvField(new Date(header.instructedReceiveDate).toISOString().slice(0, 10)),
+        csvField(formatJstDate(new Date(header.instructedReceiveDate))),
         csvField(header.status),
         csvField(header.memo),
         csvField(header.createdBy),
@@ -135,7 +136,7 @@ export class ReceiptInstructionsService {
         csvField(r.partnerId),
         csvField(r.warehouseId),
         csvField(
-          r.instructedReceiveDate ? new Date(r.instructedReceiveDate).toISOString().slice(0, 10) : "",
+          r.instructedReceiveDate ? formatJstDate(new Date(r.instructedReceiveDate)) : "",
         ),
         csvField(r.status),
         csvField(r.headerMemo),

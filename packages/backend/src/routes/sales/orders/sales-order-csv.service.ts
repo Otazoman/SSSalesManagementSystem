@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { SalesOrderRepository } from "./sales-order.repository";
@@ -64,7 +65,7 @@ export class SalesOrderCsvService {
       const o = row.sales_orders;
       const item = row.sales_order_items;
 
-      const oDate = o.orderDate ? new Date(o.orderDate).toISOString().split("T")[0] : "";
+      const oDate = o.orderDate ? formatJstDate(new Date(o.orderDate)) : "";
       const itemIdVal = item?.itemId || "";
       const inputTypeVal = item?.inputType || "";
       const employeeNoVal = o.salesPersonEmployeeNumber || "";
@@ -228,7 +229,7 @@ export class SalesOrderCsvService {
           partnerId,
           sourceQuoteId: getCellVal(idxSourceQuoteId),
           companyDepartment: getCellVal(idxCompanyDepartment),
-          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(),
+          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(`${todayJst()}T00:00:00Z`),
           status: resolvedStatus,
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,

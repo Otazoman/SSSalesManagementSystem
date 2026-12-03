@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { assertSalesOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { assertSalesOrderPartnerMatches, prefetchSalesOrderPartnerLookups } from "./sales-invoice-source-partner";
@@ -60,7 +61,7 @@ export class SalesInvoiceCsvService {
       const item = row.sales_invoice_items;
 
       const invDate = inv.invoiceDate
-        ? new Date(inv.invoiceDate).toISOString().split("T")[0]
+        ? formatJstDate(new Date(inv.invoiceDate))
         : "";
 
       return [
@@ -199,7 +200,7 @@ export class SalesInvoiceCsvService {
           partnerId,
           salesOrderId: getCellVal(idxSalesOrderId),
           companyDepartment: getCellVal(idxCompanyDepartment),
-          invoiceDate: rawInvoiceDate ? new Date(rawInvoiceDate) : new Date(),
+          invoiceDate: rawInvoiceDate ? new Date(rawInvoiceDate) : new Date(`${todayJst()}T00:00:00Z`),
           status: rawStatus || "DRAFT",
           documentType: rawDocumentType || "SALE",
           originalInvoiceId: getCellVal(idxOriginalInvoiceId),

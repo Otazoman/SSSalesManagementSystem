@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { CashDisbursementsRepository } from "./cash-disbursements.repository";
 import {
   LinkCashDisbursementPayload,
@@ -17,7 +18,7 @@ import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
-import { RefundsRepository } from "../../sales/refunds/refunds.repository";
+import { RefundsRepository } from "../../../platform/refunds/refunds.repository";
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -260,7 +261,7 @@ export class CashDisbursementsService {
       [
         csvField(r.id),
         csvField(r.partnerId),
-        csvField(r.disbursementDate.toISOString().slice(0, 10)),
+        csvField(formatJstDate(r.disbursementDate)),
         r.amount,
         csvField(r.method),
         csvField(r.status),

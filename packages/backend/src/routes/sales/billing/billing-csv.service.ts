@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { syncAdvanceFromBilling } from "../../../platform/documents/advance-settlement";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
@@ -52,7 +53,7 @@ export class BillingCsvService {
       const h = row.billing_headers;
       const item = row.billing_items;
 
-      const fmtDate = (d: unknown) => (d ? new Date(d as string).toISOString().split("T")[0] : "");
+      const fmtDate = (d: unknown) => (d ? formatJstDate(new Date(d as string)) : "");
 
       return [
         csvField(`${h.id}`),
@@ -141,7 +142,7 @@ export class BillingCsvService {
           id,
           title: getCellVal(idxTitle),
           partnerId,
-          billingDate: rawBillingDate ? new Date(rawBillingDate) : new Date(),
+          billingDate: rawBillingDate ? new Date(rawBillingDate) : new Date(`${todayJst()}T00:00:00Z`),
           mode: rawMode || "PER_TRANSACTION",
           periodStart: getCellVal(idxPeriodStart) ? new Date(getCellVal(idxPeriodStart)!) : null,
           periodEnd: getCellVal(idxPeriodEnd) ? new Date(getCellVal(idxPeriodEnd)!) : null,
@@ -208,12 +209,12 @@ export class BillingCsvService {
       return [
         csvField(`${r.id}`),
         csvField(`${r.billingHeaderId}`),
-        csvField(`${new Date(r.receivedDate).toISOString().split("T")[0]}`),
+        csvField(`${formatJstDate(new Date(r.receivedDate))}`),
         r.amount ?? 0,
         csvField(`${r.method}`),
         csvField(r.memo),
         csvField(`${r.reconciledById}`),
-        csvField(`${new Date(r.reconciledAt).toISOString().split("T")[0]}`),
+        csvField(`${formatJstDate(new Date(r.reconciledAt))}`),
       ].join(",");
     });
 

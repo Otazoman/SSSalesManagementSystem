@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
 import { type ReportPdfSource } from "report-renderer";
@@ -66,7 +67,7 @@ export class QuotePdfService {
       templateType: "QUOTATION" as const,
       code: hData.id,
       date: hData.quoteDate
-        ? new Date(hData.quoteDate).toISOString().split("T")[0]
+        ? formatJstDate(new Date(hData.quoteDate))
         : "",
       customerName: resolvedPartnerName,
       totalAmount: hData.totalAmount,
@@ -77,7 +78,7 @@ export class QuotePdfService {
       deliveryPlace: hData.deliveryPlace || "貴社指定場所",
       paymentTerms: hData.paymentTerms || DEFAULT_PAYMENT_TERMS,
       expiryDate: hData.validUntil
-        ? new Date(hData.validUntil).toISOString().split("T")[0]
+        ? formatJstDate(new Date(hData.validUntil))
         : "発行から1ヶ月間",
       salesPersonName: staffName,
       salesPersonDepartment: staffDepartment,

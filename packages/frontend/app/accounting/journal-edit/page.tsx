@@ -1,5 +1,6 @@
 "use client";
 
+import { formatJstDate } from "shared/date/jst-date";
 import { Fragment, useMemo } from "react";
 
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
@@ -178,7 +179,7 @@ export default function JournalEditPage() {
                     {i === 0 && (
                       <>
                         <td rowSpan={span} className="px-4 py-2 align-top text-xs text-slate-700 whitespace-nowrap">
-                          {new Date(b.entryDate).toISOString().split("T")[0]}
+                          {formatJstDate(new Date(b.entryDate))}
                         </td>
                         <td rowSpan={span} className="px-4 py-2 align-top text-xs text-slate-700">
                           {SOURCE_TYPE_LABEL[b.sourceType] || b.sourceType}

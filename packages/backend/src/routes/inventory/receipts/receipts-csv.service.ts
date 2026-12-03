@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import * as v from "valibot";
 import { ReceiptsRepository } from "./receipts.repository";
 import { GetReceiptsQuery, createReceiptSchema } from "./receipts.schema";
@@ -43,7 +44,7 @@ export class ReceiptsCsvService {
     const csvRows = rows.map((r: any) =>
       [
         csvField(r.headerId),
-        csvField(r.receivedDate ? new Date(r.receivedDate).toISOString().slice(0, 10) : ""),
+        csvField(r.receivedDate ? formatJstDate(new Date(r.receivedDate)) : ""),
         csvField(r.supplierInvoiceNumber),
         csvField(r.status),
         csvField(r.headerMemo),

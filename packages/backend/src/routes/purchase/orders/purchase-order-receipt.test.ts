@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { todayJst } from "shared/date/jst-date";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
@@ -141,7 +142,7 @@ async function postReceipt(body: unknown) {
 
 function baseReceiptBody(quantity: number, orderItemId?: string | null) {
   return {
-    receivedDate: now.toISOString().slice(0, 10),
+    receivedDate: todayJst(),
     orderId: ORDER_ID,
     items: [
       {
@@ -251,7 +252,7 @@ describe("BUG-065: サービス品目(isService)は入荷の対象外", () => {
 
   it("サービス品目の発注明細を入庫しようとすると400になる", async () => {
     const res = await postReceipt({
-      receivedDate: now.toISOString().slice(0, 10),
+      receivedDate: todayJst(),
       orderId: ORDER_ID,
       items: [{ itemId: "ITEM-SVC", warehouseId: "WH1", locationId: "LOC1", quantity: 1, orderItemId: SERVICE_ORDER_ITEM_ID }],
     });
@@ -284,7 +285,7 @@ describe("REQ-011(1): 品目マスタに無い明細(直接入力)は入荷の�
 
   it("直接入力の発注明細を入庫しようとすると400になり、一時保管を案内する", async () => {
     const res = await postReceipt({
-      receivedDate: now.toISOString().slice(0, 10),
+      receivedDate: todayJst(),
       orderId: ORDER_ID,
       items: [{ itemId: "FREE-001", warehouseId: "WH1", locationId: "LOC1", quantity: 1, orderItemId: DIRECT_ORDER_ITEM_ID }],
     });

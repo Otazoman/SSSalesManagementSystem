@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
@@ -62,10 +63,10 @@ export class QuoteCsvService {
       const item = row.quote_items;
 
       const qDate = q.quoteDate
-        ? new Date(q.quoteDate).toISOString().split("T")[0]
+        ? formatJstDate(new Date(q.quoteDate))
         : "";
       const vUntil = q.validUntil
-        ? new Date(q.validUntil).toISOString().split("T")[0]
+        ? formatJstDate(new Date(q.validUntil))
         : "";
       const itemIdVal = item?.itemId || "";
       // Item4-d: 以前はitemIdの文字列プレフィックス("PROD"始まり)推測で判定しており、
@@ -226,7 +227,7 @@ export class QuoteCsvService {
           title: getCellVal(idxTitle),
           partnerId, // customerId -> partnerId
           companyDepartment: getCellVal(idxCompanyDepartment),
-          quoteDate: rawQuoteDate ? new Date(rawQuoteDate) : new Date(),
+          quoteDate: rawQuoteDate ? new Date(rawQuoteDate) : new Date(`${todayJst()}T00:00:00Z`),
           validUntil: rawValidUntil ? new Date(rawValidUntil) : null,
           status: rawStatus || "DRAFT",
           totalAmount: rawTotal ? Number(rawTotal) : 0,

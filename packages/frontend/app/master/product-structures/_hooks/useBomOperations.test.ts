@@ -76,6 +76,12 @@ describe("formatToInputDate", () => {
     const ts = new Date("2026-05-01").getTime();
     expect(formatToInputDate(ts)).toBe("2026-05-01");
   });
+
+  // BUG-043 / 19-33: 時刻付きの値(登録時の現在時刻)は日本時間の日付にする。UTC 16:00 は日本時間の翌 01:00
+  it("時刻付きの値は、日本時間の日付にする(UTC 16:00 は翌日)", () => {
+    expect(formatToInputDate("2026-12-02T16:00:00.000Z")).toBe("2026-12-03");
+    expect(formatToInputDate(new Date("2026-12-02T16:00:00Z").getTime())).toBe("2026-12-03");
+  });
 });
 
 describe("useBomOperations", () => {

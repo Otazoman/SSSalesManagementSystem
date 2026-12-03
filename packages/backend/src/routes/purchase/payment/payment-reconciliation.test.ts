@@ -283,4 +283,33 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const rows = await db.select().from(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.paymentHeaderId, paymentId));
     expect(rows).toHaveLength(0);
   });
+
+  // 19-13(支払の状態の確認): 請求の入金と同じく、承認申請中の支払には記録しない(承認が OFF の時も断る)
+  it("承認申請中(PENDING_APPROVAL)の支払は、承認が OFF でも記録を400で断り、記録しない", async () => {
+    const paymentId = await createTestPayment();
+    await db.update(schema.paymentHeaders).set({ status: "PENDING_APPROVAL" }).where(eq(schema.paymentHeaders.id, paymentId));
+
+    await expect(
+      withContext((c) =>
+        getService(c).recordDisbursement(paymentId, { paidDate: now.toISOString(), amount: 5000, method: "BANK_TRANSFER", memo: null }),
+      ),
+    ).rejects.toThrow("承認申請中の支払は記録できません");
+    const rows = await db.select().from(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.paymentHeaderId, paymentId));
+    expect(rows).toHaveLength(0);
+  });
+
+  // 19-13(文言): 支払の承認が ON で未承認の支払は、請求と同じ形の文言で断る
+  it("支払の承認が ON で未承認の支払は、承認を求める文言(請求と同じ形)で記録を断る", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_payment_approval_enabled: true }));
+    try {
+      const paymentId = await createTestPayment();
+      await expect(
+        withContext((c) =>
+          getService(c).recordDisbursement(paymentId, { paidDate: now.toISOString(), amount: 5000, method: "BANK_TRANSFER", memo: null }),
+        ),
+      ).rejects.toThrow("承認機能が有効なため、承認された支払だけが支払を記録できます(先に承認を申請してください)");
+    } finally {
+      await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    }
+  });
 });

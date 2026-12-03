@@ -4,15 +4,24 @@ import type { AppDb } from "../db/create-db";
 import { JOURNAL_SOURCE_DEFINITIONS, type JournalSourceKind, type ListJournalSourcesQuery } from "./journal-source-kinds";
 
 // 仕訳になっているかの判定に使う、一覧の期間の条件・未転記の条件(一覧の各種別で共通)
-export function dateRange(column: Parameters<typeof gte>[0], query: ListJournalSourcesQuery): SQL[] {
-  const conditions: SQL[] = [];
-  if (query.startDate) conditions.push(gte(column, new Date(query.startDate)));
+// 一覧の期間(日本時間の日付)の境界。開始は当日の 0時、終了は「まで」の翌日の 0時(どちらも日本時間)
+// 日時の列(入金・支払の日時など)を日本時間の日付で絞るため、UTC の 0時では 00:00〜09:00 の分が前日になる(BUG-043)
+export function journalDateBounds(query: Pick<ListJournalSourcesQuery, "startDate" | "endDate">): { from?: Date; to?: Date } {
+  const from = query.startDate ? new Date(`${query.startDate}T00:00:00+09:00`) : undefined;
+  let to: Date | undefined;
   if (query.endDate) {
     // 「まで」は当日を含める
-    const end = new Date(query.endDate);
-    end.setUTCDate(end.getUTCDate() + 1);
-    conditions.push(lt(column, end));
+    to = new Date(`${query.endDate}T00:00:00+09:00`);
+    to.setUTCDate(to.getUTCDate() + 1);
   }
+  return { from, to };
+}
+
+export function dateRange(column: Parameters<typeof gte>[0], query: ListJournalSourcesQuery): SQL[] {
+  const { from, to } = journalDateBounds(query);
+  const conditions: SQL[] = [];
+  if (from) conditions.push(gte(column, from));
+  if (to) conditions.push(lt(column, to));
   return conditions;
 }
 

@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import { DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
@@ -56,7 +57,7 @@ export class SalesInvoicePdfService {
     const pdfData = {
       templateType: "SALES_RECOGNITION" as const,
       code: hData.id,
-      date: hData.invoiceDate ? new Date(hData.invoiceDate).toISOString().split("T")[0] : "",
+      date: hData.invoiceDate ? formatJstDate(new Date(hData.invoiceDate)) : "",
       customerName: resolvedPartnerName,
       totalAmount: hData.totalAmount,
       taxAmount: hData.taxAmount,

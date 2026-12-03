@@ -201,3 +201,43 @@ describe("単体支払の紐づけ・解除・削除の応答が shared の定�
     expect(body).toMatchObject({ approvalPending: true });
   });
 });
+
+// 19-13(0円の紐づけ): 返金で残りが0円になった単体支払は、支払へ紐づけできない(販売の単体入金と同じ判定・文言の形)
+describe("全額の返金を受けた単体支払は、支払へ紐づけできない", () => {
+  it("返金で残りが0円の単体支払は紐づけを400で断り、未紐づけのまま残る", async () => {
+    await db.insert(schema.paymentHeaders).values({
+      id: "PM-1",
+      partnerId: "P-1",
+      title: "支払",
+      paymentDate: now,
+      mode: "PER_TRANSACTION",
+      status: "ISSUED",
+      totalAmount: 5000,
+      taxAmount: 0,
+      reconciledAmount: 0,
+      reconciliationStatus: "UNRECONCILED",
+      ...audit,
+    });
+    const reg = await postJson("/register", { partnerId: "P-1", disbursementDate: now.toISOString(), amount: 1000 });
+    expect(reg.status).toBe(200);
+    const id = ((await reg.json()) as { id: string }).id;
+    await db.insert(schema.refunds).values({
+      id: "RF-1",
+      direction: "FROM_SUPPLIER",
+      partnerId: "P-1",
+      refundDate: now,
+      amount: 1000,
+      method: "BANK_TRANSFER",
+      sourceType: "CASH_DISBURSEMENT",
+      sourceId: id,
+      approvalStatus: "APPROVED",
+      ...audit,
+    });
+
+    const res = await postJson(`/${id}/link`, { paymentHeaderId: "PM-1" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ message: "全額の返金を受けた単体支払は、支払へ紐づけできません" });
+    const after = (await (await call(`/${id}`)).json()) as { status: string; paymentHeaderId: string | null };
+    expect(after).toMatchObject({ status: "UNLINKED", paymentHeaderId: null });
+  });
+});

@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { type ReportPdfSource } from "report-renderer";
@@ -58,7 +59,7 @@ export class SalesOrderPdfService {
     const pdfData = {
       templateType: "ORDER_ACKNOWLEDGMENT" as const,
       code: hData.id,
-      date: hData.orderDate ? new Date(hData.orderDate).toISOString().split("T")[0] : "",
+      date: hData.orderDate ? formatJstDate(new Date(hData.orderDate)) : "",
       customerName: resolvedPartnerName,
       totalAmount: hData.totalAmount,
       taxAmount: hData.taxAmount,

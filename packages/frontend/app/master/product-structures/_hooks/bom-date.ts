@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { PeriodStatus } from "../_types";
 
 export const formatToInputDate = (
@@ -5,12 +6,9 @@ export const formatToInputDate = (
 ): string => {
   if (!dateVal) return "";
   try {
-    if (
-      typeof dateVal === "string" &&
-      dateVal.includes("-") &&
-      dateVal.length >= 10
-    ) {
-      return dateVal.split("T")[0];
+    // YYYY-MM-DD(UTC の 0時)はそのまま。時刻付きの値(登録時の現在時刻など)は日本時間の日付にする
+    if (typeof dateVal === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+      return dateVal;
     }
     const parsed = new Date(
       typeof dateVal === "string" && !isNaN(Number(dateVal))
@@ -18,7 +16,7 @@ export const formatToInputDate = (
         : dateVal,
     );
     if (isNaN(parsed.getTime())) return "";
-    return parsed.toISOString().split("T")[0];
+    return formatJstDate(parsed);
   } catch (e) {
     console.error("日付パースエラー:", dateVal, e);
     return "";

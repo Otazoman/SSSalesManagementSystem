@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
@@ -82,7 +83,7 @@ export class PurchaseOrderCsvService {
         csvField(`${o.requestId || ""}`),
         csvField(`${o.partnerId || ""}`),
         csvField(o.title),
-        csvField(`${o.orderDate ? new Date(o.orderDate).toISOString().split("T")[0] : ""}`),
+        csvField(`${o.orderDate ? formatJstDate(new Date(o.orderDate)) : ""}`),
         csvField(`${o.status}`),
         csvField(`${o.projectId || ""}`),
         o.totalAmount ?? 0,
@@ -254,7 +255,7 @@ export class PurchaseOrderCsvService {
           requestId: getCellVal(idxRequestId),
           partnerId: getCellVal(idxPartnerId),
           title: getCellVal(idxTitle),
-          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(),
+          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(`${todayJst()}T00:00:00Z`),
           status: rawStatus || "DRAFT",
           projectId: getCellVal(idxProjectId),
           totalAmount: rawTotal ? Number(rawTotal) : 0,

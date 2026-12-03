@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { findUserName } from "../../../platform/repository/common-queries";
 import { ShipmentsRepository } from "./shipments.repository";
@@ -91,7 +92,7 @@ export class DeliveryNotePdfService {
       partnerLabel: "出荷元倉庫",
       partnerName: warehouse?.name || "-",
       scheduledDateLabel: "出荷日",
-      scheduledDate: new Date(header.shippedDate).toISOString().slice(0, 10),
+      scheduledDate: formatJstDate(new Date(header.shippedDate)),
       companyName: (systemConfig as any).company_name || "",
       companyZip: (systemConfig as any).company_zip || "",
       companyAddress: (systemConfig as any).company_address || "",
@@ -131,7 +132,7 @@ export class DeliveryNotePdfService {
         totalAmount: 0,
         taxAmount: 0,
         memo: header.memo,
-        deliveryDate: new Date(header.shippedDate).toISOString().slice(0, 10),
+        deliveryDate: formatJstDate(new Date(header.shippedDate)),
         deliveryPlace: recipientAddress,
         sourceWarehouseName: warehouse?.name || "-",
         salesOrderNumber: header.salesOrderId || "",

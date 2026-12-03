@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { CashReceiptsRepository } from "./cash-receipts.repository";
 import { LinkCashReceiptPayload, RegisterCashReceiptPayload, SearchCashReceiptsQuery } from "./cash-receipts.schema";
 import { BillingRepository } from "../billing/billing.repository";
@@ -13,7 +14,7 @@ import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
-import { RefundsRepository } from "../refunds/refunds.repository";
+import { RefundsRepository } from "../../../platform/refunds/refunds.repository";
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -141,7 +142,7 @@ export class CashReceiptsService {
     // REQ-030 手順4a: 返金した分(承認申請中を含む)を引いた残りだけを紐づける
     const refunded = await new RefundsRepository(this.scope.env.DB).sumBySource("CASH_RECEIPT", id);
     const linkAmount = receipt.amount - refunded;
-    if (linkAmount <= 0) throw new BadRequestError("全額を返金した入金は、請求へ紐づけできません");
+    if (linkAmount <= 0) throw new BadRequestError("全額の返金を行った単体入金は、請求へ紐づけできません");
 
     const operator = await this.scope.operatorId();
     if (!(await this.repo.markLinked(id, body.billingHeaderId, operator))) {
@@ -251,7 +252,7 @@ export class CashReceiptsService {
       [
         csvField(r.id),
         csvField(r.partnerId),
-        csvField(r.receiptDate.toISOString().slice(0, 10)),
+        csvField(formatJstDate(r.receiptDate)),
         r.amount,
         csvField(r.method),
         csvField(r.status),

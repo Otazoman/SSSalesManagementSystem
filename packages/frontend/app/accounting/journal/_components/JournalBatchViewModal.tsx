@@ -1,5 +1,6 @@
 "use client";
 
+import { formatJstDate } from "shared/date/jst-date";
 import { useMemo } from "react";
 import useSWR from "swr";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
@@ -23,10 +24,11 @@ function fetchAccountNames(url: string): Promise<{ code: string; name: string }[
 }
 
 // 計上日の表示用(YYYY-MM-DD)。日付として読めない値は例外で画面を止めず、そのまま出す(空なら「-」)
-function formatEntryDate(value: string): string {
+// 計上日は日本時間の日付で出す(BUG-043)
+export function formatEntryDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value || "-";
-  return date.toISOString().split("T")[0];
+  return formatJstDate(date);
 }
 
 interface JournalBatchViewModalProps {

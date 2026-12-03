@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { ShipmentInstructionsRepository } from "./shipment-instructions.repository";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
@@ -83,7 +84,7 @@ export class ShipmentInstructionPdfService {
       partnerLabel: "得意先",
       partnerName: partner.name,
       scheduledDateLabel: "出荷予定日",
-      scheduledDate: new Date(header.instructedShipDate).toISOString().slice(0, 10),
+      scheduledDate: formatJstDate(new Date(header.instructedShipDate)),
       companyName: (systemConfig as any).company_name || "",
       companyZip: (systemConfig as any).company_zip || "",
       companyAddress: (systemConfig as any).company_address || "",

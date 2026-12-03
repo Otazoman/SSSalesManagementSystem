@@ -1,3 +1,4 @@
+import { todayJst } from "shared/date/jst-date";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { CreateBillingPayload } from "./billing.schema";
@@ -9,7 +10,7 @@ import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-docume
 import { SearchBillingQuery } from "./billing.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { signedAmount } from "../../../platform/documents/red-slip";
-import { RefundsRepository } from "../refunds/refunds.repository";
+import { RefundsRepository } from "../../../platform/refunds/refunds.repository";
 import { computeDocumentTotals } from "report-renderer/compute-quote-amount-breakdown";
 import { roundTaxAmount } from "report-renderer/compute-tax-amounts";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
@@ -318,7 +319,7 @@ export class BillingCrudService {
         id: billingId,
         partnerId: order.partnerId,
         title: order.title ? `${order.title}(前受金)` : `受注[${order.id}]の前受金`,
-        billingDate: now,
+        billingDate: new Date(`${todayJst()}T00:00:00Z`),
         mode: "PER_TRANSACTION",
         periodStart: null,
         periodEnd: null,

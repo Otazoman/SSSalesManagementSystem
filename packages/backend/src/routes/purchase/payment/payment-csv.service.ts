@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { syncAdvanceFromPayment } from "../../../platform/documents/advance-settlement";
 import { paymentApprovalBlockReason } from "./payment-approval.service";
 import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -58,7 +59,7 @@ export class PaymentCsvService {
       const h = row.payment_headers;
       const item = row.payment_header_items;
 
-      const fmtDate = (d: unknown) => (d ? new Date(d as string).toISOString().split("T")[0] : "");
+      const fmtDate = (d: unknown) => (d ? formatJstDate(new Date(d as string)) : "");
 
       return [
         csvField(`${h.id}`),
@@ -170,7 +171,7 @@ export class PaymentCsvService {
           id,
           title: getCellVal(idxTitle),
           partnerId,
-          paymentDate: rawPaymentDate ? new Date(rawPaymentDate) : new Date(),
+          paymentDate: rawPaymentDate ? new Date(rawPaymentDate) : new Date(`${todayJst()}T00:00:00Z`),
           mode: rawMode || "PER_TRANSACTION",
           periodStart: getCellVal(idxPeriodStart) ? new Date(getCellVal(idxPeriodStart)!) : null,
           periodEnd: getCellVal(idxPeriodEnd) ? new Date(getCellVal(idxPeriodEnd)!) : null,
@@ -241,12 +242,12 @@ export class PaymentCsvService {
       return [
         csvField(`${r.id}`),
         csvField(`${r.paymentHeaderId}`),
-        csvField(`${new Date(r.paidDate).toISOString().split("T")[0]}`),
+        csvField(`${formatJstDate(new Date(r.paidDate))}`),
         r.amount ?? 0,
         csvField(`${r.method}`),
         csvField(r.memo),
         csvField(`${r.reconciledById}`),
-        csvField(`${new Date(r.reconciledAt).toISOString().split("T")[0]}`),
+        csvField(`${formatJstDate(new Date(r.reconciledAt))}`),
       ].join(",");
     });
 

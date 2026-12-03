@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import * as v from "valibot";
 import { ShipmentsRepository } from "./shipments.repository";
@@ -55,7 +56,7 @@ export class ShipmentsCsvService {
     const rows = items.map((item: any) =>
       [
         csvField(id),
-        csvField(new Date(header.shippedDate).toISOString().slice(0, 10)),
+        csvField(formatJstDate(new Date(header.shippedDate))),
         csvField(header.partnerId),
         csvField(partner?.name || ""),
         csvField(header.salesOrderId || ""),
@@ -93,7 +94,7 @@ export class ShipmentsCsvService {
     const csvRows = rows.map((r: any) =>
       [
         csvField(r.headerId),
-        csvField(r.shippedDate ? new Date(r.shippedDate).toISOString().slice(0, 10) : ""),
+        csvField(r.shippedDate ? formatJstDate(new Date(r.shippedDate)) : ""),
         csvField(r.status),
         csvField(r.headerMemo),
         csvField(r.createdBy),

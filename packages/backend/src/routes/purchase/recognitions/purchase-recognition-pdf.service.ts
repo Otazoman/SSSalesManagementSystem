@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
 import { type ReportPdfSource } from "report-renderer";
@@ -55,7 +56,7 @@ export class PurchaseRecognitionPdfService {
       templateType: "PURCHASE_RECOGNITION" as const,
       code: hData.id,
       date: hData.recognitionDate
-        ? new Date(hData.recognitionDate).toISOString().split("T")[0]
+        ? formatJstDate(new Date(hData.recognitionDate))
         : "",
       customerName: resolvedPartnerName,
       totalAmount: hData.totalAmount,
@@ -63,7 +64,7 @@ export class PurchaseRecognitionPdfService {
       memo: hData.memo,
       quoteTitle: hData.title || "仕入計上の件",
       deliveryDate: hData.recognitionDate
-        ? new Date(hData.recognitionDate).toISOString().split("T")[0]
+        ? formatJstDate(new Date(hData.recognitionDate))
         : "",
       purchaseOrderNumber: hData.orderId || "",
       paymentTerms: hData.paymentTerms || DEFAULT_PAYMENT_TERMS,

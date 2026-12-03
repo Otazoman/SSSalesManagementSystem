@@ -1,5 +1,6 @@
 "use client";
 
+import { todayJst } from "shared/date/jst-date";
 import { useState } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
@@ -161,7 +162,7 @@ export default function AdminDepartmentsPage() {
         memo: formState.deptMemo.trim() || null,
         validFrom: formState.deptValidFrom
           ? new Date(formState.deptValidFrom).toISOString()
-          : new Date().toISOString(),
+          : new Date(`${todayJst()}T00:00:00Z`).toISOString(),
         validTo: formState.deptValidTo
           ? new Date(formState.deptValidTo).toISOString()
           : null,

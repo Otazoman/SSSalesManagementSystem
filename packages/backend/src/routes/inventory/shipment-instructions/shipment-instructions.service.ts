@@ -1,3 +1,4 @@
+import { formatJstDate } from "shared/date/jst-date";
 import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import {
   ShipmentInstructionsRepository,
@@ -100,7 +101,7 @@ export class ShipmentInstructionsService {
         csvField(id),
         csvField(header.partnerId),
         csvField(header.warehouseId),
-        csvField(new Date(header.instructedShipDate).toISOString().slice(0, 10)),
+        csvField(formatJstDate(new Date(header.instructedShipDate))),
         csvField(header.status),
         csvField(header.memo),
         csvField(header.createdBy),
@@ -136,7 +137,7 @@ export class ShipmentInstructionsService {
         csvField(r.partnerId),
         csvField(r.warehouseId),
         csvField(
-          r.instructedShipDate ? new Date(r.instructedShipDate).toISOString().slice(0, 10) : "",
+          r.instructedShipDate ? formatJstDate(new Date(r.instructedShipDate)) : "",
         ),
         csvField(r.status),
         csvField(r.headerMemo),

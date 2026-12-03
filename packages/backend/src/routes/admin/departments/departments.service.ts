@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import {
   DepartmentsRepository,
   DepartmentWithParent,
@@ -87,7 +88,7 @@ export class DepartmentsService {
     const db = this.repo.getDbInstance();
     const opId = await this.scope.operatorId();
 
-    const validFromDate = body.validFrom ?? now;
+    const validFromDate = body.validFrom ?? new Date(`${todayJst()}T00:00:00Z`);
     const validToDate = body.validTo ?? null;
     const newSurrogateId = String(crypto.randomUUID());
 
@@ -134,7 +135,7 @@ export class DepartmentsService {
     const db = this.repo.getDbInstance();
     const opId = await this.scope.operatorId();
 
-    const validFromDate = body.validFrom ?? now;
+    const validFromDate = body.validFrom ?? new Date(`${todayJst()}T00:00:00Z`);
     const validToDate = body.validTo ?? null;
 
     const activeDept = await getActiveDepartmentById(db, idOrSurrogate, now);
@@ -257,8 +258,7 @@ export class DepartmentsService {
     const db = this.repo.getDbInstance();
     const opId = await this.scope.operatorId();
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
+    const todayStart = new Date(`${todayJst()}T00:00:00Z`);
 
     const activeDept = await getActiveDepartmentById(db, idOrSurrogate, now);
     const targetSurrogateId = activeDept
@@ -315,7 +315,7 @@ export class DepartmentsService {
       if (d.validFrom) {
         fromStr =
           d.validFrom instanceof Date
-            ? d.validFrom.toISOString().split("T")[0]
+            ? formatJstDate(d.validFrom)
             : String(d.validFrom).split("T")[0];
       }
 
@@ -323,7 +323,7 @@ export class DepartmentsService {
       if (d.validTo) {
         toStr =
           d.validTo instanceof Date
-            ? d.validTo.toISOString().split("T")[0]
+            ? formatJstDate(d.validTo)
             : String(d.validTo).split("T")[0];
       }
 
@@ -382,7 +382,7 @@ export class DepartmentsService {
       const cleanParentId = parentDepartmentId?.trim() || null;
       const cleanMemo = memo?.trim() || null;
 
-      const csvFromDate = validFrom ? new Date(validFrom) : now;
+      const csvFromDate = validFrom ? new Date(validFrom) : new Date(`${todayJst()}T00:00:00Z`);
       const csvToDate = validTo ? new Date(validTo) : null;
 
       const existingExactPeriodDept = initialDepts.find(

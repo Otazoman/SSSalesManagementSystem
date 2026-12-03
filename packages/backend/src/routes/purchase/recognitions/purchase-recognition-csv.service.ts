@@ -1,3 +1,4 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { assertPurchaseOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups } from "./purchase-recognition-source-partner";
@@ -63,7 +64,7 @@ export class PurchaseRecognitionCsvService {
       const item = row.purchase_recognition_items;
 
       const recDate = rec.recognitionDate
-        ? new Date(rec.recognitionDate).toISOString().split("T")[0]
+        ? formatJstDate(new Date(rec.recognitionDate))
         : "";
 
       return [
@@ -202,7 +203,7 @@ export class PurchaseRecognitionCsvService {
           partnerId,
           orderId: getCellVal(idxOrderId),
           companyDepartment: getCellVal(idxCompanyDepartment),
-          recognitionDate: rawRecognitionDate ? new Date(rawRecognitionDate) : new Date(),
+          recognitionDate: rawRecognitionDate ? new Date(rawRecognitionDate) : new Date(`${todayJst()}T00:00:00Z`),
           status: rawStatus || "DRAFT",
           documentType: rawDocumentType || "PURCHASE",
           originalRecognitionId: getCellVal(idxOriginalRecognitionId),

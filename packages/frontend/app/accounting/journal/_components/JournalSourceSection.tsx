@@ -1,5 +1,6 @@
 "use client";
 
+import { formatJstDate } from "shared/date/jst-date";
 import { Fragment } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { DataTable } from "../../../_shared/ui/DataTable";
@@ -21,7 +22,8 @@ const DOCUMENT_TYPE_LABEL: Record<string, string> = {
 };
 
 const yen = (amount: number) => `¥${amount.toLocaleString("ja-JP")}`;
-const formatDate = (iso: string) => iso.slice(0, 10);
+// 日時は日本時間の日付で出す(BUG-043)
+export const formatDate = (iso: string) => formatJstDate(new Date(iso));
 
 interface JournalSourceSectionProps {
   enabled: boolean;
