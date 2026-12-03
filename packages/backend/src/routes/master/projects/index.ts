@@ -13,11 +13,15 @@ import {
   describeCsvImportRoute,
 } from "../../../platform/openapi/describe-route";
 import {
-  GetProjectsQuerySchema,
-  RegisterProjectBodySchema,
-  UpdateProjectBodySchema,
+  projectListQuerySchema,
+  registerProjectBodySchema,
+  updateProjectBodySchema,
+  projectListResponseSchema,
+  registerProjectResponseSchema,
+  projectMutationResponseSchema,
   IdParamSchema,
 } from "./projects.schema";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
 
@@ -26,9 +30,11 @@ const projectsRouter = new Hono<{ Bindings: Env }>();
 // TSK-008: 書き込みの API は画面(master_projects)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("master_projects");
 
+// 1リクエストごとに repo・scope を組み立て、service へコンストラクタで渡す(段階D)
 function getService(c: AppContext) {
   const repo = new ProjectsRepository(c.env.DB);
-  return new ProjectsService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new ProjectsService(repo, scope);
 }
 
 // 1. 一覧取得
@@ -37,10 +43,11 @@ projectsRouter.get(
   describeListRoute({
     summary: "プロジェクトマスタ一覧取得",
     tags: ["projects"],
-    query: GetProjectsQuerySchema,
+    query: projectListQuerySchema,
     itemDescription: "プロジェクトマスタ",
+    responseSchema: projectListResponseSchema,
   }),
-  vValidator("query", GetProjectsQuerySchema, validationHook()),
+  vValidator("query", projectListQuerySchema, validationHook()),
   async (c) => {
     try {
       const query = c.req.valid("query");
@@ -67,10 +74,11 @@ projectsRouter.post(
     permission: permission.create,
     summary: "プロジェクトマスタ個別登録",
     tags: ["projects"],
-    json: RegisterProjectBodySchema,
+    json: registerProjectBodySchema,
     successDescription: "登録成功",
+    successSchema: registerProjectResponseSchema,
   }),
-  vValidator("json", RegisterProjectBodySchema, validationHook()),
+  vValidator("json", registerProjectBodySchema, validationHook()),
   async (c) => {
     try {
       const body = c.req.valid("json");
@@ -90,17 +98,18 @@ projectsRouter.put(
     permission: permission.update,
     summary: "プロジェクトマスタ更新",
     tags: ["projects"],
-    json: UpdateProjectBodySchema,
+    json: updateProjectBodySchema,
     successDescription: "更新成功",
+    successSchema: projectMutationResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
-  vValidator("json", UpdateProjectBodySchema, validationHook()),
+  vValidator("json", updateProjectBodySchema, validationHook()),
   async (c) => {
     try {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.updateProject(c, id, body);
+      const result = await service.updateProject(id, body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -116,13 +125,14 @@ projectsRouter.post(
     summary: "プロジェクトマスタ無効化",
     tags: ["projects"],
     successDescription: "無効化成功",
+    successSchema: projectMutationResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   async (c) => {
     try {
       const { id } = c.req.valid("param");
       const service = getService(c);
-      const result = await service.suspendProject(c, id);
+      const result = await service.suspendProject(id);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -144,7 +154,7 @@ projectsRouter.delete(
     try {
       const { id } = c.req.valid("param");
       const service = getService(c);
-      const result = await service.deleteProject(c, id);
+      const result = await service.deleteProject(id);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -156,12 +166,12 @@ projectsRouter.delete(
 projectsRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "プロジェクトマスタCSVダウンロード", tags: ["projects"] }),
-  vValidator("query", GetProjectsQuerySchema, validationHook()),
+  vValidator("query", projectListQuerySchema, validationHook()),
   async (c) => {
     try {
       const query = c.req.valid("query");
       const service = getService(c);
-      const csvContent = await service.downloadCsv(c, query);
+      const csvContent = await service.downloadCsv(query);
       return c.body(csvContent, 200, {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="projects_export.csv"`,
@@ -191,7 +201,7 @@ projectsRouter.post(
       }
       const text = await file.text();
       const service = getService(c);
-      const result = await service.bulkRegisterCsv(c, text);
+      const result = await service.bulkRegisterCsv(text);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);

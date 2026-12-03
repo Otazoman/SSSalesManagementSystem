@@ -1,6 +1,6 @@
 import { WarehousesRepository } from "./warehouses.repository";
 import { WarehouseUpsertInput } from "./warehouses.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import { WAREHOUSE_STATUSES } from "shared/master/warehouses";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
@@ -16,7 +16,6 @@ import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { syncWarehousePartner, WAREHOUSE_PARTNER_TYPE } from "../../../platform/partners/warehouse-partner";
-import { createDb } from "../../../platform/db/create-db";
 import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
@@ -53,9 +52,9 @@ export class WarehousesService {
     c: AppContext,
     body: WarehouseUpsertInput,
   ) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
     // 承認機能展開: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
-    const status = await determineWarehouseInitialStatus(c.env.COMPANY_SETTINGS);
+    const status = await determineWarehouseInitialStatus(this.scope.env.COMPANY_SETTINGS);
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const resolvedId =
       body.id?.trim() ||
@@ -65,30 +64,27 @@ export class WarehousesService {
     await this.repo.createWarehouse({ ...body, id: resolvedId, status }, operatorId);
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CREATE_WAREHOUSE", RESOURCE_KEY, resolvedId, null, {
+      this.scope.recordAudit("CREATE_WAREHOUSE", RESOURCE_KEY, resolvedId, null, {
         id: resolvedId,
         name: body.name,
         status,
-      }),
-      );
+      });
     } catch (e) {}
 
     return { success: true, id: resolvedId };
   }
 
   async updateWarehouse(
-    c: AppContext,
     id: string,
     body: WarehouseUpsertInput,
   ) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
 
     // R2内の古いファイル自動クリーンアップ
     const oldAttachments = await this.repo.findAttachmentsByWarehouseId(id);
     await deleteOrphanedR2Attachments(
-      c.env.WAREHOUSES_BUCKET,
+      this.scope.env.WAREHOUSES_BUCKET,
       oldAttachments,
       (body.attachments || []).map((att) => att.attachmentR2Path),
     );
@@ -96,17 +92,15 @@ export class WarehousesService {
     await this.repo.updateWarehouse(id, body, operatorId);
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPDATE_WAREHOUSE", RESOURCE_KEY, id, oldSnapshot, {
+      this.scope.recordAudit("UPDATE_WAREHOUSE", RESOURCE_KEY, id, oldSnapshot, {
         id,
         name: body.name,
-      }),
-      );
+      });
     } catch (e) {}
   }
 
-  async suspendWarehouse(c: AppContext, id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  async suspendWarehouse(id: string) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象の倉庫が見つかりません");
@@ -115,15 +109,13 @@ export class WarehousesService {
     await this.repo.updateStatus(id, "suspended", operatorId, new Date());
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "SUSPEND_WAREHOUSE", RESOURCE_KEY, id, oldSnapshot, {
+      this.scope.recordAudit("SUSPEND_WAREHOUSE", RESOURCE_KEY, id, oldSnapshot, {
         status: "suspended",
-      }),
-      );
+      });
     } catch (e) {}
   }
 
-  async deleteWarehouse(c: AppContext, id: string) {
+  async deleteWarehouse(id: string) {
     const oldSnapshot = await this.repo.findById(id);
 
     if (!oldSnapshot) {
@@ -140,7 +132,7 @@ export class WarehousesService {
     for (const att of currentAttachments) {
       if (att.storageType === "R2" && att.attachmentR2Path) {
         try {
-          await c.env.WAREHOUSES_BUCKET.delete(att.attachmentR2Path);
+          await this.scope.env.WAREHOUSES_BUCKET.delete(att.attachmentR2Path);
         } catch (r2Err) {
           console.error(
             `R2ファイル実体削除失敗 (${att.attachmentR2Path}):`,
@@ -153,9 +145,7 @@ export class WarehousesService {
     await this.repo.deleteWarehouse(id);
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "DELETE_WAREHOUSE", RESOURCE_KEY, id, oldSnapshot, null),
-      );
+      this.scope.recordAudit("DELETE_WAREHOUSE", RESOURCE_KEY, id, oldSnapshot, null);
     } catch (e) {}
   }
 
@@ -203,13 +193,13 @@ export class WarehousesService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: AppContext, csvData: string) {
+  async bulkRegisterCsv(csvData: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineWarehouseInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineWarehouseInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("倉庫の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -234,6 +224,18 @@ export class WarehousesService {
       throw new BadRequestError("CSVに必要な列(id, name)がありません");
     }
 
+    // BUG-039 と同じ方針: 全行の status を先に確かめ、1行でも不正なら何も書き込まない(行番号は ファイル上の行)
+    // status は任意。空欄は "active"(従来どおり)。3つ以外の値は、その行の誤りとして報告する(大文字・前後の空白は受け付ける)
+    const statusErrors: string[] = [];
+    allRows.slice(1).forEach((cols, i) => {
+      if (!cols[idxId] || !cols[idxName]) return;
+      const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
+      if (rawStatus !== "" && !(WAREHOUSE_STATUSES as readonly string[]).includes(rawStatus)) {
+        statusErrors.push(`${i + 2}行目: ステータスは active・temporary・suspended のいずれかを指定してください`);
+      }
+    });
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+
     let count = 0;
     let currentProcessingId = "UNKNOWN";
 
@@ -254,6 +256,7 @@ export class WarehousesService {
         if (!rawId || !rawName) continue;
         currentProcessingId = rawId;
 
+        const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
         const row = {
           id: rawId,
           name: rawName,
@@ -270,7 +273,7 @@ export class WarehousesService {
             idxWarehouseType !== -1
               ? cols[idxWarehouseType] || "INTERNAL"
               : "INTERNAL",
-          status: idxStatus !== -1 ? cols[idxStatus] || "active" : "active",
+          status: rawStatus === "" ? "active" : rawStatus,
           memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
         };
 
@@ -291,7 +294,7 @@ export class WarehousesService {
       await tx.commit();
       for (const [id, row] of deferredDirectRows) {
         currentProcessingId = id;
-        await syncWarehousePartner(createDb(c.env.DB), id, operatorId, new Date(), {
+        await syncWarehousePartner(this.scope.db, id, operatorId, new Date(), {
           name: row.name,
           postalCode: row.postalCode,
           address: row.address,
@@ -303,11 +306,9 @@ export class WarehousesService {
       }
 
       try {
-        c.executionCtx.waitUntil(
-          logAuditEvent(c, "BULK_IMPORT_WAREHOUSES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+        this.scope.recordAudit("BULK_IMPORT_WAREHOUSES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
           processedCount: count,
-        }),
-        );
+        });
       } catch (auditErr) {}
 
       return count;
@@ -318,10 +319,10 @@ export class WarehousesService {
     }
   }
 
-  async uploadFile(c: AppContext, file: File) {
+  async uploadFile(file: File) {
     const r2Key = generateAttachmentKey("warehouses", file.name);
 
-    await c.env.WAREHOUSES_BUCKET.put(r2Key, file.stream(), {
+    await this.scope.env.WAREHOUSES_BUCKET.put(r2Key, file.stream(), {
       httpMetadata: { contentType: file.type },
     });
 
@@ -330,7 +331,6 @@ export class WarehousesService {
 
   // DB経由: warehouseId + attachmentId から添付ファイルレコードを引いてR2から配信
   async getFile(
-    c: AppContext,
     warehouseId: string,
     attachmentId: string,
   ) {
@@ -347,7 +347,7 @@ export class WarehousesService {
       return null;
     }
 
-    const object = await c.env.WAREHOUSES_BUCKET.get(
+    const object = await this.scope.env.WAREHOUSES_BUCKET.get(
       attachment.attachmentR2Path,
     );
     if (!object) {

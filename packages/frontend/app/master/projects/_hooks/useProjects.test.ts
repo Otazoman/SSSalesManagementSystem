@@ -57,7 +57,7 @@ describe("useProjects(BUG-097)", () => {
     const calls = stubFetch((c) => (c.url.includes("request-status") ? { status: "APPROVED" } : []));
     const { result } = renderHook(() => useProjects({ ...base, isProjectWfEnabled: true, departments }));
     act(() => {
-      result.current.setEditingProject({ id: "PJ-1", name: "旧名", memo: null, startDate: null, endDate: null, status: "active" });
+      result.current.setEditingProject({ id: "PJ-1", name: "旧名", memo: null, startDate: null, endDate: null, status: "active", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" });
     });
 
     await act(async () => {
@@ -74,7 +74,7 @@ describe("useProjects(BUG-097)", () => {
     const calls = stubFetch((c) => (c.url.includes("request-status") ? { status: "PENDING" } : []));
     const { result } = renderHook(() => useProjects({ ...base, isProjectWfEnabled: true, departments }));
     act(() => {
-      result.current.setEditingProject({ id: "PJ-2", name: "申請中", memo: null, startDate: null, endDate: null, status: "temporary" });
+      result.current.setEditingProject({ id: "PJ-2", name: "申請中", memo: null, startDate: null, endDate: null, status: "temporary", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" });
     });
     await waitFor(() => expect(result.current.isProjectCurrentlyLocked).toBe(true));
 

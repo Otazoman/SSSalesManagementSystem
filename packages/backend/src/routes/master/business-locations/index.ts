@@ -18,7 +18,9 @@ import {
 import {
   businessLocationUpsertSchema,
   bulkRegisterSchema,
-  GetBusinessLocationsQuerySchema,
+  businessLocationListQuerySchema,
+  businessLocationListResponseSchema,
+  registerBusinessLocationResponseSchema,
 } from "./business-locations.schema";
 import type { AppContext } from "../../../platform/http/app-context";
 
@@ -41,10 +43,11 @@ businessLocationsRouter.get(
   describeListRoute({
     summary: "営業拠点マスタ一覧取得",
     tags: ["business-locations"],
-    query: GetBusinessLocationsQuerySchema,
+    query: businessLocationListQuerySchema,
     itemDescription: "営業拠点マスタ",
+    responseSchema: businessLocationListResponseSchema,
   }),
-  vValidator("query", GetBusinessLocationsQuerySchema, validationHook()),
+  vValidator("query", businessLocationListQuerySchema, validationHook()),
   async (c) => {
     try {
       const searchParams = c.req.valid("query");
@@ -73,6 +76,7 @@ businessLocationsRouter.post(
     tags: ["business-locations"],
     json: businessLocationUpsertSchema,
     successDescription: "登録成功",
+    successSchema: registerBusinessLocationResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -108,7 +112,7 @@ businessLocationsRouter.put(
       const parsed = v.parse(businessLocationUpsertSchema, { ...rawBody, id });
 
       const service = getService(c);
-      await service.updateBusinessLocation(c, id, parsed);
+      await service.updateBusinessLocation(id, parsed);
 
       return c.json({ success: true, message: "営業拠点情報を更新しました" });
     } catch (err) {
@@ -130,7 +134,7 @@ businessLocationsRouter.post(
     const id = c.req.param("id");
     try {
       const service = getService(c);
-      await service.suspendBusinessLocation(c, id);
+      await service.suspendBusinessLocation(id);
 
       return c.json({ success: true, message: "該当営業拠点を無効化しました" });
     } catch (err) {
@@ -153,7 +157,7 @@ businessLocationsRouter.delete(
     const id = c.req.param("id");
     try {
       const service = getService(c);
-      await service.deleteBusinessLocation(c, id);
+      await service.deleteBusinessLocation(id);
 
       return c.json({ success: true, message: "営業拠点を削除しました" });
     } catch (err) {
@@ -166,7 +170,7 @@ businessLocationsRouter.delete(
 businessLocationsRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "営業拠点マスタCSVダウンロード", tags: ["business-locations"] }),
-  vValidator("query", GetBusinessLocationsQuerySchema, validationHook()),
+  vValidator("query", businessLocationListQuerySchema, validationHook()),
   async (c) => {
     try {
       const searchParams = c.req.valid("query");
@@ -199,7 +203,7 @@ businessLocationsRouter.post(
       const parsed = v.parse(bulkRegisterSchema, rawBody);
 
       const service = getService(c);
-      const count = await service.bulkRegisterCsv(c, parsed.csvData);
+      const count = await service.bulkRegisterCsv(parsed.csvData);
 
       return c.json({
         success: true,

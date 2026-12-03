@@ -12,6 +12,10 @@ const editingProject: ProjectRecord = {
   startDate: "2026-04-01T00:00:00.000Z",
   endDate: "2026-09-30T00:00:00.000Z",
   status: "active",
+  createdBy: "EMP001",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedBy: "EMP001",
+  updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
 function setup(props: Partial<Parameters<typeof ProjectForm>[0]> = {}) {

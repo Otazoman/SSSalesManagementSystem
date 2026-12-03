@@ -13,6 +13,10 @@ const projects: ProjectRecord[] = [
     startDate: "2026-04-01T00:00:00.000Z",
     endDate: null,
     status: "active",
+    createdBy: "EMP001",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedBy: "EMP001",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
   {
     id: "PJ-002",
@@ -21,6 +25,10 @@ const projects: ProjectRecord[] = [
     startDate: null,
     endDate: null,
     status: "suspended",
+    createdBy: "EMP001",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedBy: "EMP001",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
 ];
 

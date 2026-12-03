@@ -4,28 +4,27 @@ import {
   UpdateWarehouseContactInput,
   QueryInput,
 } from "./warehouse-contacts.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { WAREHOUSE_CONTACT_DOCUMENT_TYPES } from "../../../constants/contact-document-types";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_warehouses";
 
 // Item6 Phase6-4: 倉庫マスタの複数連絡先(出荷指示書/入荷指示書のOTPダウンロード宛先)。
 // 承認ワークフローは持たない(倉庫マスタ本体と異なり、連絡先の追加・変更に承認は不要という判断)
 export class WarehouseContactsService {
-  private repo: WarehouseContactsRepository;
-
-  constructor(private c: AppContext) {
-    this.repo = new WarehouseContactsRepository(c.env.DB);
-  }
+  // repo・scope はルーターから、コンストラクタで受け取る(段階D。c は持たない)
+  constructor(
+    private readonly repo: WarehouseContactsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getList(query: QueryInput) {
     return await this.repo.findMany(query);
   }
 
   async create(data: CreateWarehouseContactInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
 
     const targetWarehouse = await this.repo.findWarehouseById(data.warehouseId);
     if (!targetWarehouse) {
@@ -42,20 +41,18 @@ export class WarehouseContactsService {
       operatorId,
     );
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "CREATE_WAREHOUSE_CONTACT", RESOURCE_KEY, id, null, {
+    this.scope.recordAudit("CREATE_WAREHOUSE_CONTACT", RESOURCE_KEY, id, null, {
         id,
         warehouseId: data.warehouseId,
         name: data.name,
         email: data.email,
-      }),
-    );
+      });
 
     return { success: true, message: "連絡先を登録しました" };
   }
 
   async update(id: string, data: UpdateWarehouseContactInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象の連絡先が見つかりません");
@@ -63,19 +60,17 @@ export class WarehouseContactsService {
 
     await this.repo.update(id, data, operatorId);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "UPDATE_WAREHOUSE_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_WAREHOUSE_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
         id,
         name: data.name,
         email: data.email,
-      }),
-    );
+      });
 
     return { success: true, message: "連絡先情報を更新しました" };
   }
 
   async suspend(id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象の連絡先が見つかりません");
@@ -83,12 +78,10 @@ export class WarehouseContactsService {
 
     await this.repo.updateStatus(id, "suspended", operatorId, new Date());
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "SUSPEND_WAREHOUSE_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_WAREHOUSE_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
         id,
         status: "suspended",
-      }),
-    );
+      });
 
     return { success: true, message: "連絡先を無効化しました" };
   }
@@ -104,9 +97,7 @@ export class WarehouseContactsService {
 
     await this.repo.delete(id);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "DELETE_WAREHOUSE_CONTACT", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_WAREHOUSE_CONTACT", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "連絡先を削除しました" };
   }

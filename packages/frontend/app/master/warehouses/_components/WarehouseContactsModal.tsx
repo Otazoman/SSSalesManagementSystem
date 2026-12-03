@@ -14,23 +14,14 @@ import {
   summarizeDocumentTypes,
 } from "../../../_shared/contact-document-types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import type { WarehouseContactRecord as SharedWarehouseContactRecord } from "shared/master/warehouse-contacts";
 
 const ALL_DOCUMENT_TYPES = WAREHOUSE_CONTACT_DOCUMENT_TYPE_OPTIONS.map(
   (o) => o.value,
 );
 
-interface WarehouseContactRecord {
-  id: string;
-  warehouseId: string;
-  name: string | null;
-  email: string | null;
-  phone: string | null;
-  isEmailTarget: boolean;
-  /** メールで送る帳票(V-5) */
-  documentTypes?: string[];
-  memo: string | null;
-  status: string;
-}
+// 倉庫担当者の型は packages/shared/src/master/warehouse-contacts.ts(Backend の応答の定義から作る)を使う
+type WarehouseContactRecord = SharedWarehouseContactRecord;
 
 const NO_CONTACTS: WarehouseContactRecord[] = [];
 

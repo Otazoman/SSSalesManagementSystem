@@ -1,6 +1,6 @@
 import { BusinessLocationsRepository } from "./business-locations.repository";
 import { BusinessLocationUpsertInput } from "./business-locations.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import { BUSINESS_LOCATION_STATUSES } from "shared/master/business-locations";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -49,9 +49,9 @@ export class BusinessLocationsService {
     c: AppContext,
     body: BusinessLocationUpsertInput,
   ) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
     // 承認機能展開(Item5方式): クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
-    const status = await determineBusinessLocationInitialStatus(c.env.COMPANY_SETTINGS);
+    const status = await determineBusinessLocationInitialStatus(this.scope.env.COMPANY_SETTINGS);
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const resolvedId =
       body.id?.trim() ||
@@ -61,40 +61,35 @@ export class BusinessLocationsService {
     await this.repo.createBusinessLocation({ ...body, id: resolvedId, status }, operatorId);
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CREATE_BUSINESS_LOCATION", RESOURCE_KEY, resolvedId, null, {
+      this.scope.recordAudit("CREATE_BUSINESS_LOCATION", RESOURCE_KEY, resolvedId, null, {
           id: resolvedId,
           name: body.name,
           status,
-        }),
-      );
+        });
     } catch (e) {}
 
     return { success: true, id: resolvedId };
   }
 
   async updateBusinessLocation(
-    c: AppContext,
     id: string,
     body: BusinessLocationUpsertInput,
   ) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
 
     await this.repo.updateBusinessLocation(id, body, operatorId);
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPDATE_BUSINESS_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
+      this.scope.recordAudit("UPDATE_BUSINESS_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
           id,
           name: body.name,
-        }),
-      );
+        });
     } catch (e) {}
   }
 
-  async suspendBusinessLocation(c: AppContext, id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  async suspendBusinessLocation(id: string) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象の営業拠点が見つかりません");
@@ -103,15 +98,13 @@ export class BusinessLocationsService {
     await this.repo.updateStatus(id, "suspended", operatorId, new Date());
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "SUSPEND_BUSINESS_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
+      this.scope.recordAudit("SUSPEND_BUSINESS_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
           status: "suspended",
-        }),
-      );
+        });
     } catch (e) {}
   }
 
-  async deleteBusinessLocation(c: AppContext, id: string) {
+  async deleteBusinessLocation(id: string) {
     const oldSnapshot = await this.repo.findById(id);
 
     if (!oldSnapshot) {
@@ -133,9 +126,7 @@ export class BusinessLocationsService {
     }
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "DELETE_BUSINESS_LOCATION", RESOURCE_KEY, id, oldSnapshot, null),
-      );
+      this.scope.recordAudit("DELETE_BUSINESS_LOCATION", RESOURCE_KEY, id, oldSnapshot, null);
     } catch (e) {}
   }
 
@@ -164,13 +155,13 @@ export class BusinessLocationsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: AppContext, csvData: string) {
+  async bulkRegisterCsv(csvData: string) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineBusinessLocationInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineBusinessLocationInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("営業拠点の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -190,6 +181,18 @@ export class BusinessLocationsService {
       throw new BadRequestError("CSVに必要な列(id, name)がありません");
     }
 
+    // BUG-039 と同じ方針: 全行の status を先に確かめ、1行でも不正なら何も書き込まない(行番号は ファイル上の行)
+    // status は任意。空欄は "active"(従来どおり)。3つ以外の値は、その行の誤りとして報告する(大文字・前後の空白は受け付ける)
+    const statusErrors: string[] = [];
+    allRows.slice(1).forEach((cols, i) => {
+      if (!cols[idxId] || !cols[idxName]) return;
+      const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
+      if (rawStatus !== "" && !(BUSINESS_LOCATION_STATUSES as readonly string[]).includes(rawStatus)) {
+        statusErrors.push(`${i + 2}行目: ステータスは active・temporary・suspended のいずれかを指定してください`);
+      }
+    });
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+
     let count = 0;
     let currentProcessingId = "UNKNOWN";
 
@@ -203,6 +206,7 @@ export class BusinessLocationsService {
         if (!rawId || !rawName) continue;
         currentProcessingId = rawId;
 
+        const rawStatus = idxStatus !== -1 ? (cols[idxStatus] ?? "").trim().toLowerCase() : "";
         const row = {
           id: rawId,
           name: rawName,
@@ -211,7 +215,7 @@ export class BusinessLocationsService {
           phoneNumber: idxPhone !== -1 ? cols[idxPhone] || null : null,
           // REQ-003: faxNumber の列が無い CSV(以前の形式)では FAX を変えない
           faxNumber: idxFax !== -1 ? cols[idxFax] || null : undefined,
-          status: idxStatus !== -1 ? cols[idxStatus] || "active" : "active",
+          status: rawStatus === "" ? "active" : rawStatus,
           memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
         };
 
@@ -223,11 +227,9 @@ export class BusinessLocationsService {
       await tx.commit();
 
       try {
-        c.executionCtx.waitUntil(
-          logAuditEvent(c, "BULK_IMPORT_BUSINESS_LOCATIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+        this.scope.recordAudit("BULK_IMPORT_BUSINESS_LOCATIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
             processedCount: count,
-          }),
-        );
+          });
       } catch (auditErr) {}
 
       return count;

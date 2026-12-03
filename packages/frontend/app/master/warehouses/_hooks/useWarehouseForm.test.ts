@@ -29,7 +29,11 @@ const existingWarehouse: WarehouseRecord = {
   storageRestrictions: null,
   status: "active",
   memo: null,
-  availableDays: [{ availabledayOfWeek: "MON", timeSlotMemo: null }],
+  createdBy: "EMP001",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedBy: "EMP001",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  availableDays: [{ id: "D1", warehouseId: "WH-1", availabledayOfWeek: "MON", timeSlotMemo: null }],
   attachments: [],
 };
 

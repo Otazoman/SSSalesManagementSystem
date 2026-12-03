@@ -18,7 +18,9 @@ import {
 import {
   warehouseUpsertSchema,
   bulkRegisterSchema,
-  GetWarehousesQuerySchema,
+  warehouseListQuerySchema,
+  warehouseListResponseSchema,
+  registerWarehouseResponseSchema,
 } from "./warehouses.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -42,10 +44,11 @@ warehousesRouter.get(
   describeListRoute({
     summary: "倉庫マスタ一覧取得",
     tags: ["warehouses"],
-    query: GetWarehousesQuerySchema,
+    query: warehouseListQuerySchema,
     itemDescription: "倉庫マスタ(添付ファイル・受付可能日込み)",
+    responseSchema: warehouseListResponseSchema,
   }),
-  vValidator("query", GetWarehousesQuerySchema, validationHook()),
+  vValidator("query", warehouseListQuerySchema, validationHook()),
   async (c) => {
   try {
     const searchParams = c.req.valid("query");
@@ -73,6 +76,7 @@ warehousesRouter.post(
     tags: ["warehouses"],
     json: warehouseUpsertSchema,
     successDescription: "登録成功",
+    successSchema: registerWarehouseResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -107,7 +111,7 @@ warehousesRouter.put(
     const parsed = v.parse(warehouseUpsertSchema, { ...rawBody, id });
 
     const service = getService(c);
-    await service.updateWarehouse(c, id, parsed);
+    await service.updateWarehouse(id, parsed);
 
     return c.json({ success: true, message: "倉庫情報を更新しました" });
   } catch (err) {
@@ -128,7 +132,7 @@ warehousesRouter.post(
   const id = c.req.param("id");
   try {
     const service = getService(c);
-    await service.suspendWarehouse(c, id);
+    await service.suspendWarehouse(id);
 
     return c.json({ success: true, message: "該当倉庫を無効化しました" });
   } catch (err) {
@@ -152,7 +156,7 @@ warehousesRouter.delete(
   const id = c.req.param("id");
   try {
     const service = getService(c);
-    await service.deleteWarehouse(c, id);
+    await service.deleteWarehouse(id);
 
     return c.json({ success: true, message: "倉庫を削除しました" });
   } catch (err) {
@@ -164,7 +168,7 @@ warehousesRouter.delete(
 warehousesRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "倉庫マスタCSVダウンロード", tags: ["warehouses"] }),
-  vValidator("query", GetWarehousesQuerySchema, validationHook()),
+  vValidator("query", warehouseListQuerySchema, validationHook()),
   async (c) => {
   try {
     const searchParams = c.req.valid("query");
@@ -196,7 +200,7 @@ warehousesRouter.post(
     const parsed = v.parse(bulkRegisterSchema, rawBody);
 
     const service = getService(c);
-    const count = await service.bulkRegisterCsv(c, parsed.csvData);
+    const count = await service.bulkRegisterCsv(parsed.csvData);
 
     return c.json({
       success: true,
@@ -232,7 +236,7 @@ warehousesRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.uploadFile(c, file);
+    const result = await service.uploadFile(file);
 
     return c.json({
       success: true,
@@ -259,7 +263,7 @@ warehousesRouter.get(
     const warehouseId = c.req.param("warehouseId");
     const attachmentId = c.req.param("attachmentId");
     const service = getService(c);
-    const res = await service.getFile(c, warehouseId, attachmentId);
+    const res = await service.getFile(warehouseId, attachmentId);
 
     if (!res) {
       return c.text("ファイルが見つかりません", 404);

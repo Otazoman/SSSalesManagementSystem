@@ -9,25 +9,8 @@ export interface AvailableDayRecord {
   timeSlotMemo: string | null;
 }
 
-export interface WarehouseRecord {
-  id: string;
-  name: string;
-  // Item6 Phase6-4: 自社倉庫("INTERNAL")/外部倉庫("EXTERNAL")の区分。既存倉庫は全てINTERNAL扱い
-  // REQ-005: "DIRECT"(直送)は直送完了の記録用に、システムが自動で作る倉庫
-  warehouseType: "INTERNAL" | "EXTERNAL" | "DIRECT";
-  postalCode: string | null;
-  address: string | null;
-  phoneNumber: string | null;
-  faxNumber: string | null;
-  email: string | null;
-  businessStartTime: string | null;
-  businessEndTime: string | null;
-  storageRestrictions: string | null;
-  status: string;
-  memo: string | null;
-  availableDays?: AvailableDayRecord[];
-  attachments?: AttachmentRecord[];
-}
+// 倉庫マスタの型は packages/shared/src/master/warehouses.ts(Backend の応答の定義から作る)を使う
+export type { WarehouseRecord } from "shared/master/warehouses";
 
 export const WEEKDAYS = [
   { key: "MON", label: "月曜日" },

@@ -152,7 +152,8 @@ export function useWarehouseForm({
       status: w.status,
       memo: w.memo || "",
       availableDays: initialDays,
-      attachments: w.attachments || [],
+      // 応答の storageType は文字列(R2 以外の値も残りうる)。画面の型 AttachmentRecord として扱う(型だけの変換)
+      attachments: (w.attachments || []) as AttachmentRecord[],
     });
   };
 

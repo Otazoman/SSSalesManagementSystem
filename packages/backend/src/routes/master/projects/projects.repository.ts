@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, count } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { GetProjectsQuery } from "./projects.schema";
+import type { ProjectListQuery as GetProjectsQuery } from "./projects.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";

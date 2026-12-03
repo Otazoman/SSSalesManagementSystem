@@ -1,6 +1,5 @@
 import { ProjectsRepository } from "./projects.repository";
-import { GetProjectsQuery, RegisterProjectInput, UpdateProjectInput } from "./projects.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import type { ProjectListQuery as GetProjectsQuery, RegisterProjectInput, UpdateProjectInput } from "./projects.schema";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -10,6 +9,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { determineProjectInitialStatus } from "../../../workflow-engine/settings";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_projects";
 
@@ -17,7 +17,11 @@ const RESOURCE_KEY = "master_projects";
 // BUG-097: 会社設定の承認(is_project_approval_enabled)が ON の時は、単位マスタと同じく新規登録を仮登録(temporary)で保存し、
 // 承認で有効にする。OFF の間は今まで通り、新規登録は有効(active)として即時反映する
 export class ProjectsService {
-  constructor(private repo: ProjectsRepository) {}
+  // repo・scope はルーターから、コンストラクタで受け取る(段階D)。c は採番(generateUniqueMasterCode)が使う登録の時だけ残す
+  constructor(
+    private readonly repo: ProjectsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getProjects(query: GetProjectsQuery, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
@@ -33,7 +37,7 @@ export class ProjectsService {
 
   async registerProject(c: AppContext, input: RegisterProjectInput) {
     const now = new Date();
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
 
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する。
     // 手入力されたコードが重複していた場合は明示的なエラーで弾く(partners.service.tsと同じ方針)
@@ -49,7 +53,7 @@ export class ProjectsService {
     }
 
     // BUG-097: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で決める(単位マスタと同じ)
-    const status = await determineProjectInitialStatus(c.env.COMPANY_SETTINGS);
+    const status = await determineProjectInitialStatus(this.scope.env.COMPANY_SETTINGS);
 
     await this.repo.insert({
       id: resolvedId,
@@ -64,19 +68,17 @@ export class ProjectsService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_PROJECT", RESOURCE_KEY, resolvedId, null, {
+    this.scope.recordAudit("CREATE_PROJECT", RESOURCE_KEY, resolvedId, null, {
         id: resolvedId,
         name: input.name,
         memo: input.memo || null,
-      }),
-    );
+      });
 
     return { success: true, message: "プロジェクトを登録しました", id: resolvedId, status };
   }
 
-  async updateProject(c: AppContext, id: string, input: UpdateProjectInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  async updateProject(id: string, input: UpdateProjectInput) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象のプロジェクトが見つかりません");
@@ -92,19 +94,17 @@ export class ProjectsService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_PROJECT", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_PROJECT", RESOURCE_KEY, id, oldSnapshot, {
         id,
         name: input.name,
         memo: input.memo || null,
-      }),
-    );
+      });
 
     return { success: true, message: "プロジェクト情報を更新しました" };
   }
 
-  async suspendProject(c: AppContext, id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  async suspendProject(id: string) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象のプロジェクトが見つかりません");
@@ -116,17 +116,15 @@ export class ProjectsService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_PROJECT", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_PROJECT", RESOURCE_KEY, id, oldSnapshot, {
         id,
         status: "suspended",
-      }),
-    );
+      });
 
     return { success: true, message: "プロジェクトを無効化しました" };
   }
 
-  async deleteProject(c: AppContext, id: string) {
+  async deleteProject(id: string) {
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("削除対象のプロジェクトが見つかりません");
@@ -140,21 +138,17 @@ export class ProjectsService {
 
     await this.repo.delete(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_PROJECT", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_PROJECT", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "プロジェクトを削除しました" };
   }
 
-  async downloadCsv(c: AppContext, query: GetProjectsQuery) {
+  async downloadCsv(query: GetProjectsQuery) {
     const data = await this.repo.findMany(query);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PROJECTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_PROJECTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
         recordCount: data.length,
-      }),
-    );
+      });
 
     const headers = ["id", "name", "status", "startDate", "endDate", "memo"];
     const rows = data.map((p) =>
@@ -171,12 +165,12 @@ export class ProjectsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: AppContext, fileText: string) {
+  async bulkRegisterCsv(fileText: string) {
     const now = new Date();
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
 
     // BUG-097: 承認 ON の間は、CSV で取り込むと承認を通さずに登録・変更できてしまうため受け付けない(画面も単位マスタと同じく取込を止める)
-    if ((await determineProjectInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineProjectInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("承認機能が有効な間は、CSV でプロジェクトを取り込めません。画面から登録して申請してください");
     }
     const allRows = parseCsv(fileText);
@@ -211,11 +205,9 @@ export class ProjectsService {
 
     const successCount = await this.repo.bulkUpsert(recordsToInsert);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PROJECTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_PROJECTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
         processedCount: successCount,
-      }),
-    );
+      });
 
     return {
       success: true,
