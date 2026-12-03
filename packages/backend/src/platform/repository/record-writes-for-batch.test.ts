@@ -33,7 +33,7 @@ describe("recordWritesForBatch(BUG-049)", () => {
   it("書き込みは commit まで反映されず、commit で1回の batch として書き込む。select はその場で実行する", async () => {
     const repo = new UnitsRepo(db);
     await repo.insertUnit("A", "変更前");
-    const tx = recordWritesForBatch(repo);
+    const tx = recordWritesForBatch(repo, db);
 
     await tx.repo.insertUnit("B", "追加");
     await tx.repo.renameAll("変更後"); // 中の select は、記録前の A だけを読む
@@ -50,7 +50,7 @@ describe("recordWritesForBatch(BUG-049)", () => {
   it("途中の書き込みが失敗した場合は、記録した書き込みを全て取り消す", async () => {
     const repo = new UnitsRepo(db);
     await repo.insertUnit("A", "既存");
-    const tx = recordWritesForBatch(repo);
+    const tx = recordWritesForBatch(repo, db);
     await tx.repo.insertUnit("B", "追加");
     await tx.repo.insertUnit("A", "重複"); // 主キーの重複で失敗する
 
@@ -60,7 +60,7 @@ describe("recordWritesForBatch(BUG-049)", () => {
 
   it("元のリポジトリの書き込みは、記録されずにその場で実行される", async () => {
     const repo = new UnitsRepo(db);
-    recordWritesForBatch(repo);
+    recordWritesForBatch(repo, db);
     await repo.insertUnit("A", "直接");
     expect(await repo.count()).toBe(1);
   });
@@ -81,7 +81,7 @@ describe("recordWritesForBatch: リポジトリの中の batch", () => {
 
   it("中の batch も記録し、commit まで実行しない", async () => {
     await new UnitsRepo(db).insertUnit("OLD", "既存");
-    const tx = recordWritesForBatch(new BatchRepo(db));
+    const tx = recordWritesForBatch(new BatchRepo(db), db);
     await tx.repo.replaceAll(["X", "Y"]);
     expect((await db.select().from(schema.units)).map((r) => r.code)).toEqual(["OLD"]);
     await tx.commit();
@@ -89,7 +89,7 @@ describe("recordWritesForBatch: リポジトリの中の batch", () => {
   });
 });
 
-describe("recordWritesForBatch(db を渡す形)", () => {
+describe("recordWritesForBatch(repo.db は読まれない)", () => {
   it("書き込みは commit まで反映されず、commit で1回の batch として書き込む", async () => {
     await new UnitsRepo(db).insertUnit("A", "変更前");
     // repo は db を持たない(undefined)。書き込みは渡した db で行う
@@ -140,14 +140,5 @@ describe("recordWritesForBatch(db を渡す形)", () => {
 
     await tx.commit();
     expect((await db.select().from(schema.units)).map((r) => r.code).sort()).toEqual(["A", "B", "D"]);
-  });
-
-  it("db を渡さない古い形は、今まで通り repo.db を使う", async () => {
-    const repo = new UnitsRepo(db);
-    const tx = recordWritesForBatch(repo);
-    await tx.repo.insertUnit("E", "古い形");
-    expect(await repo.count()).toBe(0);
-    await tx.commit();
-    expect((await repo.count())).toBe(1);
   });
 });
