@@ -10,17 +10,8 @@ import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import type { PartnerDeliveryDestinationRecord } from "shared/master/partner-delivery-destinations";
 
-interface PartnerDeliveryDestinationRecord {
-  id: string;
-  partnerId: string;
-  name: string;
-  postalCode: string | null;
-  address: string | null;
-  phone: string | null;
-  memo: string | null;
-  status: string;
-}
 
 interface PartnerDeliveryDestinationsModalProps {
   partnerId: string;

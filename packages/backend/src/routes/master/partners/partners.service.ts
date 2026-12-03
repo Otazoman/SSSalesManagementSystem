@@ -3,8 +3,8 @@ import {
   CreatePartnerInput,
   UpdatePartnerInput,
   QueryInput,
+  PARTNER_STATUSES,
 } from "./partners.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
@@ -20,7 +20,6 @@ import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertNotWarehousePartner } from "../../../platform/partners/warehouse-partner";
-import { createDb } from "../../../platform/db/create-db";
 import * as schema from "../../../db/schema";
 import { inArray } from "drizzle-orm";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
@@ -30,15 +29,13 @@ import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_partners";
 
+// scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)。
+// 注意: c は create だけに残す。マスタコード自動採番(generateUniqueMasterCode)が c を要るため(RequestScope に無い)。
 export class PartnersService {
-  private repo: PartnersRepository;
-
   constructor(
-    private c: AppContext,
-    private scope: RequestScope,
-  ) {
-    this.repo = new PartnersRepository(c.env.DB);
-  }
+    private readonly repo: PartnersRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getList(query: QueryInput, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
@@ -56,18 +53,18 @@ export class PartnersService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async create(data: CreatePartnerInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+  async create(c: AppContext, data: CreatePartnerInput) {
+    const operatorId = await this.scope.operatorId();
 
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する。
     // 手入力されたコードが重複していた場合は従来通り明示的なエラーで弾く(黙って差し替えない)
     const resolvedId =
       data.id?.trim() ||
-      (await generateUniqueMasterCode(this.c, "partners", (id) =>
+      (await generateUniqueMasterCode(c, "partners", (id) =>
         this.repo.findById(id).then((r) => !!r),
       ));
     // REQ-006: 種類「倉庫」・倉庫コードと同じ番号の取引先は、取引先マスタからは登録しない(倉庫マスタに合わせて自動で作る)
-    await assertNotWarehousePartner(createDb(this.c.env.DB), resolvedId, data.type);
+    await assertNotWarehousePartner(this.scope.db, resolvedId, data.type);
 
     const existing = await this.repo.findById(resolvedId);
     if (existing) {
@@ -79,72 +76,66 @@ export class PartnersService {
     // 追加要望A/Item5: クライアントが送ってきたstatusは信用せず、会社設定の承認フラグから
     // サーバー側で強制する(quotesのcreateQuote()がstatus:"DRAFT"を固定するのと同じ考え方)。
     const serverStatus = await determineInitialStatus(
-      this.c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
     const dataWithServerStatus = { ...data, id: resolvedId, status: serverStatus };
 
     await this.repo.create(dataWithServerStatus, operatorId);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "CREATE_PARTNER", RESOURCE_KEY, resolvedId, null, {
+    this.scope.recordAudit("CREATE_PARTNER", RESOURCE_KEY, resolvedId, null, {
       id: resolvedId,
       name: data.name,
       status: serverStatus,
-    }),
-    );
+    });
 
     return { success: true, message: "取引先を登録しました", id: resolvedId };
   }
 
   async update(id: string, data: UpdatePartnerInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
 
     if (!oldSnapshot) {
       throw new NotFoundError("更新対象の取引先が存在しません");
     }
     // REQ-006: 倉庫の取引先は倉庫マスタで直す
-    await assertNotWarehousePartner(createDb(this.c.env.DB), id, data.type);
+    await assertNotWarehousePartner(this.scope.db, id, data.type);
 
     // 【R2クリーンアップ】不要になった旧R2ファイルをバケットから削除
     const oldAttachments = await this.repo.findAttachmentsByPartnerId(id);
     await deleteOrphanedR2Attachments(
-      this.c.env.PARTNERS_BUCKET,
+      this.scope.env.PARTNERS_BUCKET,
       oldAttachments,
       (data.attachments || []).map((att) => att.attachmentR2Path),
     );
 
     await this.repo.update(id, data, operatorId);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "UPDATE_PARTNER", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_PARTNER", RESOURCE_KEY, id, oldSnapshot, {
       id,
       name: data.name,
       status: data.status,
-    }),
-    );
+    });
 
     return { success: true, message: "取引先情報を更新しました" };
   }
 
   async suspend(id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
 
     if (!oldSnapshot) {
       throw new NotFoundError("対象の取引先が存在しません");
     }
     // REQ-006: 倉庫の取引先は倉庫マスタで直す
-    await assertNotWarehousePartner(createDb(this.c.env.DB), id);
+    await assertNotWarehousePartner(this.scope.db, id);
 
     await this.repo.updateStatus(id, "suspended", operatorId);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "SUSPEND_PARTNER", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_PARTNER", RESOURCE_KEY, id, oldSnapshot, {
       id,
       status: "suspended",
-    }),
-    );
+    });
 
     return { success: true, message: "取引先を停止状態に変更しました" };
   }
@@ -156,7 +147,7 @@ export class PartnersService {
       throw new NotFoundError("削除対象の取引先が存在しません");
     }
     // REQ-006: 倉庫の取引先は倉庫マスタで直す
-    await assertNotWarehousePartner(createDb(this.c.env.DB), id);
+    await assertNotWarehousePartner(this.scope.db, id);
 
     if (oldSnapshot.status !== "suspended") {
       throw new BadRequestError(
@@ -170,7 +161,7 @@ export class PartnersService {
       if (att.storageType === "R2" && att.attachmentR2Path) {
         const cleanKey = att.attachmentR2Path.replace(/^partners\//, "");
         try {
-          await this.c.env.PARTNERS_BUCKET.delete(`partners/${cleanKey}`);
+          await this.scope.env.PARTNERS_BUCKET.delete(`partners/${cleanKey}`);
         } catch (e) {
           console.error("物理削除時のR2ファイル削除失敗", e);
         }
@@ -179,9 +170,7 @@ export class PartnersService {
 
     await this.repo.delete(id);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "PURGE_PARTNER", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("PURGE_PARTNER", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "取引先データを完全削除しました" };
   }
@@ -190,7 +179,7 @@ export class PartnersService {
   async uploadFile(file: File) {
     const r2Key = generateAttachmentKey("partners", file.name);
 
-    await this.c.env.PARTNERS_BUCKET.put(r2Key, file.stream(), {
+    await this.scope.env.PARTNERS_BUCKET.put(r2Key, file.stream(), {
       httpMetadata: { contentType: file.type },
     });
 
@@ -228,7 +217,7 @@ export class PartnersService {
       return null;
     }
 
-    const object = await this.c.env.PARTNERS_BUCKET.get(
+    const object = await this.scope.env.PARTNERS_BUCKET.get(
       attachment.attachmentR2Path,
     );
 
@@ -253,11 +242,9 @@ export class PartnersService {
   async downloadCsv(query: QueryInput) {
     const data = await this.repo.findMany(query);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "EXPORT_PARTNERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_PARTNERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -305,10 +292,10 @@ export class PartnersService {
   async bulkRegister(file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineInitialStatus(this.c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determineInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("取引先の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(this.c);
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const text = await file.text();
@@ -331,7 +318,7 @@ export class PartnersService {
     // TSK-016: 既存の取引先と倉庫は、行ごとではなく最初にまとめて読む(D1 を使う回数を行数によらず一定にする)
     const csvIds = allRows.slice(1).map((cols) => cols[0]).filter((id): id is string => !!id);
     const existingById = new Map((await this.repo.findByIds(csvIds)).map((p) => [p.id, p]));
-    const db = createDb(this.c.env.DB);
+    const db = this.scope.db;
     const newIds = csvIds.filter((id) => !existingById.has(id));
     const warehouseIds = new Set(
       (
@@ -346,6 +333,22 @@ export class PartnersService {
       if (cols.length <= 1 || !cols[0] || !cols[1] || cols[2]?.trim() === "WAREHOUSE") continue;
       if (existingById.has(cols[0])) continue;
       if (warehouseIds.has(cols[0])) throw new BadRequestError(`${cols[0]}: 倉庫コードと同じ番号のため、取引先として登録できません`);
+    }
+
+    // ステータスの列は取引先の状態(active・temporary・suspended)だけを受け付ける。空欄は active(従来どおり)。
+    // 不正な値は、1件も書き込む前に行ごとのエラーにまとめて返す(全件か無しか。BUG-039)
+    const statusErrors: string[] = [];
+    allRows.slice(1).forEach((cols, index) => {
+      const [id, name, type] = cols;
+      if (!id || !name) return;
+      if (type?.trim() === "WAREHOUSE" || existingById.get(id)?.type === "WAREHOUSE") return;
+      const status = (cols[12] ?? "").trim();
+      if (status !== "" && !(PARTNER_STATUSES as readonly string[]).includes(status)) {
+        statusErrors.push(`${index + 2}行目: ステータスは active・temporary・suspended のいずれかを指定してください`);
+      }
+    });
+    if (statusErrors.length > 0) {
+      throw new BadRequestError(statusErrors.join("\n"));
     }
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(途中で失敗した時に半端に残らない)
@@ -413,11 +416,9 @@ export class PartnersService {
     }
     await tx.commit();
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "BULK_IMPORT_PARTNERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_PARTNERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: successCount,
-    }),
-    );
+    });
 
     return {
       success: true,

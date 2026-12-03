@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { PartnerDeliveryDestinationsService } from "./partner-delivery-destinations.service";
+import { PartnerDeliveryDestinationsRepository } from "./partner-delivery-destinations.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import {
@@ -13,6 +15,8 @@ import {
   querySchema,
   createPartnerDeliveryDestinationSchema,
   updatePartnerDeliveryDestinationSchema,
+  partnerDeliveryDestinationListResponseSchema,
+  registerPartnerDeliveryDestinationResponseSchema,
 } from "./partner-delivery-destinations.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -22,8 +26,11 @@ const partnerDeliveryDestinationsRouter = new Hono<{ Bindings: Env }>();
 // TSK-008: 書き込みの API は画面(master_partners)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("master_partners");
 
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(19-07 案B・19-08 案C)
 function getService(c: AppContext) {
-  return new PartnerDeliveryDestinationsService(c);
+  const repo = new PartnerDeliveryDestinationsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new PartnerDeliveryDestinationsService(repo, scope);
 }
 
 // 1. 一覧取得(partnerIdで絞り込み)
@@ -34,6 +41,7 @@ partnerDeliveryDestinationsRouter.get(
     tags: ["partner-delivery-destinations"],
     query: querySchema,
     itemDescription: "取引先納品先",
+    responseSchema: partnerDeliveryDestinationListResponseSchema,
   }),
   async (c) => {
     try {
@@ -55,13 +63,14 @@ partnerDeliveryDestinationsRouter.post(
     tags: ["partner-delivery-destinations"],
     json: createPartnerDeliveryDestinationSchema,
     successDescription: "登録成功",
+    successSchema: registerPartnerDeliveryDestinationResponseSchema,
     errors: [{ status: 400, description: "取引先コードがマスタに存在しない" }],
   }),
   async (c) => {
     try {
       const body = await c.req.json();
       const validatedData = v.parse(createPartnerDeliveryDestinationSchema, body);
-      const result = await getService(c).create(validatedData);
+      const result = await getService(c).create(c, validatedData);
       return c.json(result);
     } catch (err) {
       if (isForeignKeyConstraintError(err)) {
@@ -90,7 +99,7 @@ partnerDeliveryDestinationsRouter.put(
       const id = c.req.param("id");
       const body = await c.req.json();
       const validatedData = v.parse(updatePartnerDeliveryDestinationSchema, body);
-      const result = await getService(c).update(id, validatedData);
+      const result = await getService(c).update(c, id, validatedData);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -111,7 +120,7 @@ partnerDeliveryDestinationsRouter.post(
   async (c) => {
     try {
       const id = c.req.param("id");
-      const result = await getService(c).suspend(id);
+      const result = await getService(c).suspend(c, id);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);

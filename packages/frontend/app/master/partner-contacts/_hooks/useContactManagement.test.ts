@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { useContactManagement } from "./useContactManagement";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { partnerContactFixture, partnerContactListFixture } from "../_test-support/partner-contact-api-fixtures";
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 const renderHook = <P, R>(callback: (props: P) => R, options?: RenderHookOptions<P>) =>
   rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
@@ -19,7 +20,7 @@ function defaultProps() {
 
 function mockRoutes(
   fetchSpy: ReturnType<typeof vi.fn>,
-  contacts: unknown[] = [],
+  contacts: Array<Parameters<typeof partnerContactFixture>[0]> = [],
   partners: unknown[] = [],
   users: unknown[] = [],
 ) {
@@ -28,7 +29,7 @@ function mockRoutes(
     if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
     if (u.includes("/api/partners")) return jsonResponse(partners);
     if (u.includes("/api/users")) return jsonResponse(users);
-    if (u.includes("/api/partner-contacts")) return jsonResponse(contacts);
+    if (u.includes("/api/partner-contacts")) return jsonResponse(partnerContactListFixture(contacts.map((c) => partnerContactFixture(c))));
     return jsonResponse({});
   });
 }

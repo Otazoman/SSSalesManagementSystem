@@ -4,7 +4,6 @@ import {
   UpdateContactInput,
   QueryInput,
 } from "./partner-contacts.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
@@ -48,15 +47,13 @@ function parseDocumentTypesCell(cell: string, rowNo: number): PartnerContactDocu
   return normalizeDocumentTypes(PARTNER_CONTACT_DOCUMENT_TYPES, keys);
 }
 
+// scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)。
+// 注意: c は create だけに残す。マスタコード自動採番(generateUniqueMasterCode)が c を要るため(RequestScope に無い)。
 export class PartnerContactsService {
-  private repo: PartnerContactsRepository;
-
   constructor(
-    private c: AppContext,
-    private scope: RequestScope,
-  ) {
-    this.repo = new PartnerContactsRepository(c.env.DB);
-  }
+    private readonly repo: PartnerContactsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getList(query: QueryInput, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
@@ -74,8 +71,8 @@ export class PartnerContactsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async create(data: CreateContactInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+  async create(c: AppContext, data: CreateContactInput) {
+    const operatorId = await this.scope.operatorId();
 
     const targetPartner = await this.repo.findPartnerById(data.partnerId);
     if (!targetPartner) {
@@ -92,13 +89,13 @@ export class PartnerContactsService {
 
     // Item5: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
     const status = await determinePartnerContactInitialStatus(
-      this.c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
 
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const resolvedId =
       data.id?.trim() ||
-      (await generateUniqueMasterCode(this.c, "partner_contacts", (id) =>
+      (await generateUniqueMasterCode(c, "partner_contacts", (id) =>
         this.repo.findById(id).then((r) => !!r),
       ));
     const { documentTypes, ...contactData } = data;
@@ -112,22 +109,20 @@ export class PartnerContactsService {
       status,
     );
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "CREATE_PARTNER_CONTACT", RESOURCE_KEY, resolvedId, null, {
+    this.scope.recordAudit("CREATE_PARTNER_CONTACT", RESOURCE_KEY, resolvedId, null, {
       id: resolvedId,
       partnerId: data.partnerId,
       contactType: data.contactType,
       name: data.name,
       email: data.email,
       status,
-    }),
-    );
+    });
 
     return { success: true, message: "担当者を登録しました", status, id: resolvedId };
   }
 
   async suspend(id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象の担当者が見つかりません");
@@ -135,31 +130,27 @@ export class PartnerContactsService {
 
     await this.repo.updateStatus(id, "suspended", operatorId, new Date());
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "SUSPEND_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
       id,
       status: "suspended",
-    }),
-    );
+    });
 
     return { success: true, message: "担当者を無効化しました" };
   }
 
   async update(id: string, data: UpdateContactInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
 
     await this.repo.update(id, data, operatorId);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "UPDATE_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
       id,
       partnerId: data.partnerId,
       contactType: data.contactType,
       name: data.name,
       email: data.email,
-    }),
-    );
+    });
 
     return { success: true, message: "担当者情報を更新しました" };
   }
@@ -180,9 +171,7 @@ export class PartnerContactsService {
 
     await this.repo.delete(id);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "DELETE_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "担当者を削除しました" };
   }
@@ -190,11 +179,9 @@ export class PartnerContactsService {
   async downloadCsv(query: QueryInput) {
     const data = await this.repo.findMany(query);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "EXPORT_PARTNER_CONTACTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_PARTNER_CONTACTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -234,10 +221,10 @@ export class PartnerContactsService {
   async bulkRegister(file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
     // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determinePartnerContactInitialStatus(this.c.env.COMPANY_SETTINGS)) === "temporary") {
+    if ((await determinePartnerContactInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
       throw new BadRequestError("取引先担当者の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(this.c);
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const text = await file.text();
@@ -258,7 +245,7 @@ export class PartnerContactsService {
     const existingIds = await this.repo.findAllIds();
     // BUG-008: 新規の担当者は、画面の登録と同じく承認機能の有効/無効で状態を決める(無効なら有効)。
     // 以前は状態を設定せず、DB の既定値(仮登録)で登録されていた
-    const initialStatus = await determinePartnerContactInitialStatus(this.c.env.COMPANY_SETTINGS);
+    const initialStatus = await determinePartnerContactInitialStatus(this.scope.env.COMPANY_SETTINGS);
 
     let successCount = 0;
     let skipCount = 0;
@@ -323,19 +310,10 @@ export class PartnerContactsService {
     }
     await tx.commit();
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(
-      this.c,
-      "BULK_IMPORT_PARTNER_CONTACTS_CSV",
-      RESOURCE_KEY,
-      "BULK_OPERATION",
-      null,
-      {
-        processedCount: successCount,
-        skippedSuspendedCount: skipCount,
-      },
-    ),
-    );
+    this.scope.recordAudit("BULK_IMPORT_PARTNER_CONTACTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: successCount,
+      skippedSuspendedCount: skipCount,
+    });
 
     let returnMessage = `CSVから ${successCount} 件の担当者データを同期しました。`;
     if (skipCount > 0) {

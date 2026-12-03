@@ -1,23 +1,9 @@
-export interface ContactRecord {
-  id: string;
-  customerId: string;
-  partnerId: string;
-  contactType:
-    "COMPANY_SALES" | "CUSTOMER_CONTACT" | "COMPANY_BUYER" | "SUPPLIER_CONTACT";
-  internalUserId: string | null;
-  name: string | null;
-  email: string | null;
-  phone: string | null;
-  fax: string | null;
-  departmentName: string | null;
-  isEmailTarget: boolean;
-  /** メールで送る帳票(V-5)。キーは_shared/contact-document-types.ts */
-  documentTypes?: string[];
-  memo: string | null;
-  status?: "temporary" | "active" | "suspended" | string;
-}
-
+import type { PartnerContactRecord } from "shared/master/partner-contacts";
 import { IdNameLookup } from "../../../_shared/types/lookup";
+
+// 担当者1件(GET /api/partner-contacts の応答)。定義元は packages/shared/src/master/partner-contacts.ts
+// (旧: contactType を4種類の union、customerId・status/documentTypes を任意にしていたが、実際の応答に合わせた)
+export type ContactRecord = PartnerContactRecord;
 
 export interface PartnerLookup {
   id: string;

@@ -3,8 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { PartnerContactsService } from "./partner-contacts.service";
 import { createRequestScope } from "../../../platform/http/request-scope";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { createDb } from "../../../platform/db/create-db";
+import { PartnerContactsRepository } from "./partner-contacts.repository";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -19,6 +18,8 @@ import {
   querySchema,
   createContactSchema,
   updateContactSchema,
+  partnerContactListResponseSchema,
+  registerPartnerContactResponseSchema,
 } from "./partner-contacts.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -29,9 +30,11 @@ const partnerContactsRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_contacts");
 
 // DIヘルパー関数
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(19-07 案B・19-08 案C)
 function getService(c: AppContext) {
-  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
-  return new PartnerContactsService(c, scope);
+  const repo = new PartnerContactsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new PartnerContactsService(repo, scope);
 }
 
 // 1. 一覧取得
@@ -42,6 +45,7 @@ partnerContactsRouter.get(
     tags: ["partner-contacts"],
     query: querySchema,
     itemDescription: "取引先担当者",
+    responseSchema: partnerContactListResponseSchema,
   }),
   async (c) => {
   try {
@@ -78,6 +82,7 @@ partnerContactsRouter.post(
     tags: ["partner-contacts"],
     json: createContactSchema,
     successDescription: "登録成功",
+    successSchema: registerPartnerContactResponseSchema,
     errors: [{ status: 400, description: "取引先コードまたは自社ユーザーIDがマスタに存在しない" }],
   }),
   async (c) => {
@@ -86,7 +91,7 @@ partnerContactsRouter.post(
     const validatedData = v.parse(createContactSchema, body);
 
     const service = getService(c);
-    const result = await service.create(validatedData);
+    const result = await service.create(c, validatedData);
     return c.json(result);
   } catch (err) {
     if (isForeignKeyConstraintError(err)) {

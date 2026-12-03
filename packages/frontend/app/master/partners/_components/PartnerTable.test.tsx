@@ -3,9 +3,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PartnerTable from "./PartnerTable";
 import { PartnerRecord } from "../_types";
+import { partnerFixture } from "../_test-support/partner-api-fixtures";
 
 const partners: PartnerRecord[] = [
-  {
+  partnerFixture({
     id: "CUST-001",
     name: "株式会社テスト",
     type: "CUSTOMER",
@@ -17,8 +18,8 @@ const partners: PartnerRecord[] = [
     closingDay: 20,
     paymentMonthOffset: 1,
     paymentDay: 99,
-  },
-  {
+  }),
+  partnerFixture({
     id: "CUST-002",
     name: "廃止取引先",
     type: "SUPPLIER",
@@ -30,7 +31,7 @@ const partners: PartnerRecord[] = [
     closingDay: null,
     paymentMonthOffset: null,
     paymentDay: null,
-  },
+  }),
 ];
 
 function setup(overrides: Partial<Parameters<typeof PartnerTable>[0]> = {}) {

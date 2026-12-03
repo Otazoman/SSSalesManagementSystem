@@ -6,14 +6,18 @@ import { partnerContactDocumentTypeSchema } from "../../../constants/contact-doc
 // (旧クライアント・CSVとの互換)。更新時に省略すると既存の設定を変えない。空配列は「どの帳票も送らない」
 const documentTypesSchema = v.optional(v.array(partnerContactDocumentTypeSchema));
 
-// 検索クエリ用スキーマ
-export const querySchema = v.object({
-  partnerId: v.optional(v.string()),
-  name: v.optional(v.string()),
-  status: v.optional(v.string()),
-  sortBy: v.optional(v.string()),
-  sortOrder: v.optional(v.string()),
-});
+// 検索クエリ用スキーマ・応答の定義は packages/shared/src/master/partner-contacts.ts に置く(ここは再公開)。
+// 単体登録・更新の入力チェック(下の createContactSchema・updateContactSchema)は、documentTypes の選択肢が
+// report-renderer の帳票種別に依存するため、ここに残す。
+import { partnerContactsQuerySchema } from "shared/master/partner-contacts";
+
+export {
+  partnerContactsQuerySchema,
+  partnerContactsQuerySchema as querySchema,
+  partnerContactRecordSchema,
+  partnerContactListResponseSchema,
+  registerPartnerContactResponseSchema,
+} from "shared/master/partner-contacts";
 
 // 単体登録用スキーマ
 export const createContactSchema = v.object({
@@ -54,4 +58,4 @@ export const updateContactSchema = v.object({
 
 export type CreateContactInput = v.InferOutput<typeof createContactSchema>;
 export type UpdateContactInput = v.InferOutput<typeof updateContactSchema>;
-export type QueryInput = v.InferOutput<typeof querySchema>;
+export type QueryInput = v.InferOutput<typeof partnerContactsQuerySchema>;

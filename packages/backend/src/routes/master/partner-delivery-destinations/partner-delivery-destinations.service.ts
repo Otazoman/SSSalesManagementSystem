@@ -4,12 +4,11 @@ import {
   UpdatePartnerDeliveryDestinationInput,
   QueryInput,
 } from "./partner-delivery-destinations.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { isPartnerWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { ApprovalService } from "../../workflow/approvals/approvals.service";
-import { createDb } from "../../../platform/db/create-db";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_partners";
 // BUG-112: 納品先の承認の申請の種類(承認フローは取引先マスタのものを使う)
@@ -17,19 +16,20 @@ const APPROVAL_TARGET_TYPE = "master_delivery_destinations";
 
 // 新規要望(2026-09-23): 取引先マスタの複数納品先(受注の納品先選択で使う)。
 // BUG-112(2026-11-20): 取引先の承認が有効な時は、納品先の追加・無効化も承認の申請にする(取引先の承認に含める)
+// scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)。
+// 承認の申請(ApprovalService.handleRequestUpdate)だけは操作者の取得に session(c)が要るため、c を引数で受ける(RequestScope には足さない)。
 export class PartnerDeliveryDestinationsService {
-  private repo: PartnerDeliveryDestinationsRepository;
-
-  constructor(private c: AppContext) {
-    this.repo = new PartnerDeliveryDestinationsRepository(c.env.DB);
-  }
+  constructor(
+    private readonly repo: PartnerDeliveryDestinationsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getList(query: QueryInput) {
     return await this.repo.findMany(query);
   }
 
-  async create(data: CreatePartnerDeliveryDestinationInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+  async create(c: AppContext, data: CreatePartnerDeliveryDestinationInput) {
+    const operatorId = await this.scope.operatorId();
 
     const targetPartner = await this.repo.findPartnerById(data.partnerId);
     if (!targetPartner) {
@@ -37,21 +37,19 @@ export class PartnerDeliveryDestinationsService {
     }
 
     const id = crypto.randomUUID();
-    const approvalEnabled = await isPartnerWorkflowGloballyEnabled(this.c.env.COMPANY_SETTINGS);
+    const approvalEnabled = await isPartnerWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     await this.repo.create(id, data, operatorId, approvalEnabled ? "temporary" : "active");
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "CREATE_PARTNER_DELIVERY_DESTINATION", RESOURCE_KEY, id, null, {
-        id,
-        partnerId: data.partnerId,
-        name: data.name,
-        status: approvalEnabled ? "temporary" : "active",
-      }),
-    );
+    this.scope.recordAudit("CREATE_PARTNER_DELIVERY_DESTINATION", RESOURCE_KEY, id, null, {
+      id,
+      partnerId: data.partnerId,
+      name: data.name,
+      status: approvalEnabled ? "temporary" : "active",
+    });
 
     if (approvalEnabled) {
       try {
-        await this.requestApproval(id, "REGISTER", { ...data, id, status: "active" }, `取引先の納品先[${data.name}] 追加申請`);
+        await this.requestApproval(c, id, "REGISTER", { ...data, id, status: "active" }, `取引先の納品先[${data.name}] 追加申請`);
       } catch (err) {
         // 申請できなかった(承認フローが無い等)時は、仮登録の行を残さない
         await this.repo.delete(id);
@@ -63,12 +61,13 @@ export class PartnerDeliveryDestinationsService {
   }
 
   private async requestApproval(
+    c: AppContext,
     id: string,
     requestType: "REGISTER" | "UPDATE",
     payload: Record<string, unknown>,
     comment: string,
   ) {
-    const result = await ApprovalService.handleRequestUpdate(this.c, createDb(this.c.env.DB), {
+    const result = await ApprovalService.handleRequestUpdate(c, this.scope.db, {
       targetType: APPROVAL_TARGET_TYPE,
       targetId: id,
       requestType,
@@ -81,8 +80,8 @@ export class PartnerDeliveryDestinationsService {
     }
   }
 
-  async update(id: string, data: UpdatePartnerDeliveryDestinationInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+  async update(c: AppContext, id: string, data: UpdatePartnerDeliveryDestinationInput) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象の納品先が見つかりません");
@@ -92,10 +91,11 @@ export class PartnerDeliveryDestinationsService {
     }
 
     // BUG-112: 取引先の承認が有効な時は、変更を変更申請にする(承認待ちの間は今の内容のまま temporary にしておく)
-    if (await isPartnerWorkflowGloballyEnabled(this.c.env.COMPANY_SETTINGS)) {
+    if (await isPartnerWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       await this.repo.updateStatus(id, "temporary", operatorId, new Date());
       try {
         await this.requestApproval(
+          c,
           id,
           "UPDATE",
           { ...data, id, partnerId: oldSnapshot.partnerId },
@@ -110,18 +110,16 @@ export class PartnerDeliveryDestinationsService {
 
     await this.repo.update(id, data, operatorId);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "UPDATE_PARTNER_DELIVERY_DESTINATION", RESOURCE_KEY, id, oldSnapshot, {
-        id,
-        name: data.name,
-      }),
-    );
+    this.scope.recordAudit("UPDATE_PARTNER_DELIVERY_DESTINATION", RESOURCE_KEY, id, oldSnapshot, {
+      id,
+      name: data.name,
+    });
 
     return { success: true, message: "納品先情報を更新しました" };
   }
 
-  async suspend(id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+  async suspend(c: AppContext, id: string) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象の納品先が見つかりません");
@@ -131,10 +129,11 @@ export class PartnerDeliveryDestinationsService {
     }
 
     // BUG-112: 取引先の承認が有効な時は、無効化を変更申請にする(承認待ちの間は temporary にしておく)
-    if (await isPartnerWorkflowGloballyEnabled(this.c.env.COMPANY_SETTINGS)) {
+    if (await isPartnerWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       await this.repo.updateStatus(id, "temporary", operatorId, new Date());
       try {
         await this.requestApproval(
+          c,
           id,
           "UPDATE",
           {
@@ -158,12 +157,10 @@ export class PartnerDeliveryDestinationsService {
 
     await this.repo.updateStatus(id, "suspended", operatorId, new Date());
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "SUSPEND_PARTNER_DELIVERY_DESTINATION", RESOURCE_KEY, id, oldSnapshot, {
-        id,
-        status: "suspended",
-      }),
-    );
+    this.scope.recordAudit("SUSPEND_PARTNER_DELIVERY_DESTINATION", RESOURCE_KEY, id, oldSnapshot, {
+      id,
+      status: "suspended",
+    });
 
     return { success: true, message: "納品先を無効化しました" };
   }
@@ -179,9 +176,7 @@ export class PartnerDeliveryDestinationsService {
 
     await this.repo.delete(id);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "DELETE_PARTNER_DELIVERY_DESTINATION", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_PARTNER_DELIVERY_DESTINATION", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "納品先を削除しました" };
   }

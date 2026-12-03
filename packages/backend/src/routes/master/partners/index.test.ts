@@ -478,6 +478,22 @@ describe("追加要望L-4-a: 適格事業者番号・法人番号", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("CSV: ステータスが active・temporary・suspended 以外の行があると、1件も書き込まず行ごとのエラーを返す", async () => {
+    const header14 =
+      "id,name,type,postalCode,address,phone,fax,creditLimit,closingDay,paymentMonthOffset,paymentDay,paymentMethod,status,memo";
+    const res = await bulk(
+      [
+        header14,
+        "P-1,取引先1,CUSTOMER,,,,,0,0,0,0,,active,",
+        "P-2,取引先2,CUSTOMER,,,,,0,0,0,0,,PROSPECT,",
+      ].join("\n"),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("3行目");
+    expect(await findPartner("P-1")).toBeUndefined();
+    expect(await findPartner("P-2")).toBeUndefined();
+  });
+
   it("CSVダウンロードに番号の列が含まれる", async () => {
     await reqJson("/register", "POST", {
       ...basePartner,

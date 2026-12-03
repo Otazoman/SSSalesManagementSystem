@@ -2,9 +2,8 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { PartnersService } from "./partners.service";
+import { PartnersRepository } from "./partners.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { createDb } from "../../../platform/db/create-db";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -19,6 +18,8 @@ import {
   querySchema,
   createPartnerSchema,
   updatePartnerSchema,
+  partnerListResponseSchema,
+  registerPartnerResponseSchema,
 } from "./partners.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -29,9 +30,11 @@ const partnersRouter = new Hono<{ Bindings: Env }>();
 const permission = screenPermissions("master_partners");
 
 // DIヘルパー関数
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(19-07 案B・19-08 案C)
 function getService(c: AppContext) {
-  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
-  return new PartnersService(c, scope);
+  const repo = new PartnersRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new PartnersService(repo, scope);
 }
 
 // 1. 一覧取得（💡 パスを "/" に修正）
@@ -42,6 +45,7 @@ partnersRouter.get(
     tags: ["partners"],
     query: querySchema,
     itemDescription: "取引先マスタ(添付ファイル込み)",
+    responseSchema: partnerListResponseSchema,
   }),
   async (c) => {
   try {
@@ -80,6 +84,7 @@ partnersRouter.post(
     tags: ["partners"],
     json: createPartnerSchema,
     successDescription: "登録成功",
+    successSchema: registerPartnerResponseSchema,
     errors: [{ status: 400, description: "重複または不正な入力値" }],
   }),
   async (c) => {
@@ -88,7 +93,7 @@ partnersRouter.post(
     const validatedData = v.parse(createPartnerSchema, body);
 
     const service = getService(c);
-    const result = await service.create(validatedData);
+    const result = await service.create(c, validatedData);
     return c.json(result);
   } catch (err) {
     if (isForeignKeyConstraintError(err)) {
