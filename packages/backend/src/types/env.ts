@@ -21,6 +21,9 @@ export type Env = {
   // APIドキュメント(/api/docs・/api/openapi.json)を公開するか。"true" の時だけ公開する。
   // ローカルの .dev.vars にだけ書き、Staging・本番には登録しない(=404)
   ENABLE_API_DOCS?: string;
+  // API の応答を shared の定義(valibot)で検査するか。"true" の時だけ検査し、一致しなければ 500 を返す(開発・テスト専用)。
+  // ローカルの .dev.vars にだけ書き、Staging・本番には登録しない(未設定なら検査もしない)
+  ENABLE_RESPONSE_VALIDATION?: string;
   COMPANY_SETTINGS: KVNamespace; // ワークフロー等で使用
   // TSK-017: 監査ログの書き込みに失敗した時の、やり直しのキュー(src/queue/audit-log-retry.ts)。
   // 無い環境(テストなど)では、今までどおり失敗をログに出すだけ

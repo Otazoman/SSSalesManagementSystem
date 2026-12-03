@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { unitListFixture } from "./_test-support/unit-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -80,7 +81,7 @@ describe("AdminUnitsPage(units)", () => {
           return jsonResponse({ is_pagination_enabled: false });
         }
         if (url.toString().includes("/api/units")) {
-          return jsonResponse([{ code: "PCS", name: "個", status: "active" }]);
+          return jsonResponse(unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
         }
         return jsonResponse({});
       }),
@@ -178,7 +179,7 @@ describe("AdminUnitsPage(units)", () => {
       "fetch",
       vi.fn(async (url: string) => {
         if (url.toString().includes("/api/units")) {
-          return jsonResponse([{ code: "PCS", name: "個", status: "active" }]);
+          return jsonResponse(unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
         }
         return jsonResponse({});
       }),
