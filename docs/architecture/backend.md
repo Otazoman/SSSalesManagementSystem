@@ -197,7 +197,9 @@ workflow-engine/engine.ts(対象の種類を知らない)
 ### 4-3. RequestScope(試作中・単位マスタのみ)
 
 - `platform/http/request-scope.ts` の `RequestScope` は、service が `c` の代わりに受け取る1リクエスト分の入れ物です(env・操作者・FormData・監査ログ)。ルーターで `createRequestScope` を1回だけ呼びます。
-- 今は単位マスタ(`routes/master/units/`)だけで試しています(TSK-019 19-07・19-08)。他の機能には広げていません。広げるかはユーザーが決めます。
+- 今は単位マスタ(`routes/master/units/`)だけで試しています(TSK-019 19-07・19-08)。他の機能への展開は、全ての service へ RequestScope を渡して一斉に移す方針です(2026-12-03 決定)。
+- RequestScope には `db`(書き込みに使う DB の接続)も入っています(TSK-019 段階4 C1)。
+- `recordWritesForBatch(repo, db)` が新しい形です。引数を1つだけ渡す形は移行中で、移行が終わるまで両方が残ります。
 
 ## 5. 共通処理(platform)
 
@@ -240,7 +242,8 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 
 - リポジトリの中で完結する場合は `this.db.batch([...])` を使う。
 - サービスで複数のリポジトリのメソッドを呼ぶ場合は `recordWritesForBatch`(`platform/repository/record-writes-for-batch.ts`)を使う。
-  `const tx = recordWritesForBatch(this.repo);` → `await tx.repo.〇〇()`(書き込みは記録だけされる)→ `await tx.commit();`。
+  新しい形は `recordWritesForBatch(repo, db)`(db を渡す。TSK-019 段階4 C1)。一引数の形は移行中。
+  `const tx = recordWritesForBatch(this.repo, this.db);` → `await tx.repo.〇〇()`(書き込みは記録だけされる)→ `await tx.commit();`。
   別のリポジトリの書き込みは `tx.include(repo)` で同じ batch に加える。承認の処理(`workflow-tasks-approval.service.ts`)も
   手番・申請と、アダプターの反映を1回の batch にしている。書き込み直後の再集計や R2 の後始末を含むアダプター(在庫・棚卸・受注・品目)は
   `requiresImmediateWrites` とし、先に対象へ反映してから手番・申請を書き込む(失敗した場合は承認待ちのまま残る)。
@@ -258,6 +261,16 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 - 請求は、対象の売上の明細と手入力の明細の全てから、請求書として税率ごとに1回計算する(`billing-tax-lines.ts`。請求書 PDF の内訳も同じ)。
 - 仕訳は、伝票の消費税を明細に割り振る(`allocateDocumentTaxToLines`)。明細の消費税の合計は、伝票に保存された消費税と必ず一致する。
 - 伝票の `totalAmount` は税込、`taxAmount` は消費税(見積・受注・売上・仕入計上・発注・購買申請・請求で共通)。
+
+### 5-4. 監査ログ(platform/audit)
+
+- 監査ログには、操作者に加えて `ip_address`・`user_agent`・`request_method`・`request_path` を残します(TSK-019 段階4 C2。migration は `drizzle/log/0003_odd_tarot.sql`)。
+  これらを集めるのは `platform/audit/audit-request-info.ts` だけです。`request_path` はパスのみで、クエリ文字列は含みません。`user_agent` は書き込み時に長さを切り詰めます。
+- 保存期間(TSK-019 段階4 C4):
+  - 会社設定 `audit_log_retention_days`(KV の `COMPANY_SETTINGS` に保存)。空欄は「無期限(消さない)」です。
+  - 毎日 `0 18 * * *`(日本時間 03:00)の Cron が、期間より古い行を行ごと削除します(`platform/audit/audit-log-purge.ts`)。
+  - 1回の削除は 500 件ずつ、1回の実行で最大 20 回までです。残りは翌日の実行で消えます。
+  - 1行以上消した日だけ、`AUDIT_LOG_PURGE` の行を1つ記録します。
 
 ## 6. 承認ワークフロー(workflow-engine)
 
@@ -287,6 +300,8 @@ workflow-engine/
 - テスト用の D1 はメモリ上に作られ、`test/apply-migrations.ts` が全 DB の migration を適用してから始まります。
 - `vitest.config.ts` でテスト用のバインディング(D1・R2・KV・秘密の値)を定義しています。`wrangler.jsonc` は読みません。
 - 実行方法は README の9章を参照してください。
+- 開発時の応答の確かめ(`ENABLE_RESPONSE_VALIDATION`): `packages/backend/.dev.vars` に `ENABLE_RESPONSE_VALIDATION="true"` を書いた時だけ、`describe〇〇Route()` で `responseSchema` / `successSchema` を宣言したルートの 2xx の JSON 応答を検査します。合わない場合は 500 を返します(`platform/openapi/describe-route.ts`)。
+  ローカルの `.dev.vars` だけで使い、Staging・本番には設定しません(TSK-019 段階4 C3)。書き込みの応答は、`successSchema` を明示したものだけ検査します。
 
 ## 9. 命名のルール
 
