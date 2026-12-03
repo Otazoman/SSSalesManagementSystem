@@ -607,6 +607,27 @@ DB(表・列の追加)・API の追加を含むため、手順ごとに、変更
   - X-Forwarded-For は、複数の値のまま入る。
   - 書き込みの応答の確かめは、successSchema を明示したものだけ行う。
 
+### 2026-12-03　ログの保存期間(メール・OTP)と送信済みメールの本文
+
+- 背景: ユーザーの質問「メールログや OTP のログも削除しないとまずくはないか」。調べると、mail_delivery_logs・otp_challenges・login_otp_challenges は削除の処理が無かった。
+  また、送信済みメールの本文に、パスワード再設定の URL(token を含む)と、帳票ダウンロードの確認コード(平文)が残っていた。管理者は /api/mail-logs の応答と D1 のエクスプローラーで本文を読める。
+- 決めたこと(2026-12-03):
+  - メールログ・OTP は、監査ログとは別の会社設定にする(`mail_log_retention_days`・`otp_log_retention_days`)。初期値は空欄(無期限)。
+  - 日時の列に index を足す(DB_LOG の 0004・DB_OTP の 0002)。
+  - 本文は案A: 送った後に伏せる。API から本文を外す案B は採用しない。
+- 作ったこと:
+  - 会社・システム設定に「ログの保存期間」の3項目を追加。毎日の Cron で、監査ログ・メール・OTP(2表)を表ごとに削除する(共通の処理は `platform/audit/log-retention.ts`)。
+  - 削除の条件: メールは送信済み(SUCCESS)と再送しない失敗(FAILED)だけ。送信待ち(PENDING・PROCESSING)は消さない。OTP は期間より古く、有効期限も過ぎた行だけ。
+  - index を4本足した(audit_logs・mail_delivery_logs の performed_at、otp_challenges・login_otp_challenges の created_at)。
+  - 送信済みメールの本文の伏せ字(`platform/notifications/redact-sent-body.ts`): パスワード再設定の token と、帳票の確認コードを、最終状態にする UPDATE と同じ文で伏せる。送るメールは全文のまま。
+  - マニュアル(会社・システム設定・メール送信履歴ログ)と backend.md(5-4・5-5)を更新。
+- 検証(2026-12-03): backend は型チェック エラー0、テスト 264ファイル・3,102件すべて成功。frontend は型チェック エラー0、テスト node 24件・react 2,807件(422ファイル)すべて成功、lint 84 errors・48 warnings(前回と同じ。増えていない)、ビルド成功。docs/database は生成スクリプトの確認(--check)が成功。
+- Staging: 2026-12-03 に DB_LOG の migration 0004(index)と DB_OTP の migration 0002(index)を適用した。6つの DB すべて未適用なし。backend を反映(Cron は `* * * * *` と `0 18 * * *` の2つ)、frontend を反映(BACKEND は my-erp-backend-staging)。画面での確認(保存期間の入力・保存、送信済みメールの本文の伏せ字、翌日の削除)は未実施
+- 残り・未決定:
+  - 過去に送った行の本文はそのまま(保存期間で消えるまで残る)。一度だけ書き換える処理は未実施。
+  - 入荷・出荷指示書・納品書の確認コードは、本文の並びで判定している(共通の組み立て `buildDocumentOtpMailBody` に寄せていない)。
+  - メールログの API(/api/mail-logs)の応答には、伏せ字の後の本文が残る(本文を API から外す案B は不採用)。
+
 ### TSK-020 画面の権限の出し分け(販売・購買・在庫・マスタ)
 
 TSK-008 の段階3(2026-11-28)の照合で見つかった。段階2(販売)の照合では見落としていた。
