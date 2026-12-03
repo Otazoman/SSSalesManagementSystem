@@ -108,7 +108,7 @@ export function usePurchaseRecognitionInitialLoad({
       const dbCompAddr = initialData.company_address || initialData.companyAddress || "";
       const dbCompTel = initialData.company_tel || initialData.companyTel || "";
       const dbCompFax = initialData.company_fax || initialData.companyFax || "";
-      setPaymentTerms(initialData.payment_terms || initialData.paymentTerms || "貴社お支払基準に準拠");
+      setPaymentTerms(initialData.paymentTerms || "貴社お支払基準に準拠");
 
       if (dbCompName.trim() === "" && dbCompAddr.trim() === "" && dbCompTel.trim() === "") {
         apiFetchShared<CompanySettingsResponse>("/api/company-settings")

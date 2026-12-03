@@ -204,7 +204,7 @@ const jsonDateTime = v.pipe(
 );
 
 // 添付1件(sales_order_attachments 行)
-export const salesOrderAttachmentRecordSchema = v.looseObject({
+export const salesOrderAttachmentRecordSchema = v.object({
   id: v.string(),
   salesOrderId: v.string(),
   fileName: v.string(),
@@ -217,13 +217,13 @@ export const salesOrderAttachmentRecordSchema = v.looseObject({
 });
 
 // 添付1件(詳細の応答。ダウンロード用の URL を足す)
-export const salesOrderAttachmentWithDownloadUrlSchema = v.looseObject({
+export const salesOrderAttachmentWithDownloadUrlSchema = v.object({
   ...salesOrderAttachmentRecordSchema.entries,
   downloadUrl: v.nullable(v.string()),
 });
 
 // 受注ヘッダー1件(sales_orders 行 + 監査列)。明細・添付は含まない
-export const salesOrderHeaderRecordSchema = v.looseObject({
+export const salesOrderHeaderRecordSchema = v.object({
   id: v.string(),
   title: v.nullable(v.string()),
   partnerId: v.string(),
@@ -260,13 +260,13 @@ export const salesOrderHeaderRecordSchema = v.looseObject({
 });
 
 // 一覧の1件(ヘッダー + 添付の配列)
-export const salesOrderRecordSchema = v.looseObject({
+export const salesOrderRecordSchema = v.object({
   ...salesOrderHeaderRecordSchema.entries,
   attachments: v.array(salesOrderAttachmentRecordSchema),
 });
 
 // 明細1行(sales_order_items 行)
-export const salesOrderItemRecordSchema = v.looseObject({
+export const salesOrderItemRecordSchema = v.object({
   id: v.string(),
   salesOrderId: v.string(),
   sourceQuoteItemId: v.nullable(v.string()),
@@ -302,12 +302,12 @@ export const salesOrderListResponseSchema = v.union([
 ]);
 
 // 詳細(GET /api/sales-orders/:id): ヘッダー + 明細 + 添付(downloadUrl 付き) + 前受請求(無ければ null)
-export const salesOrderDetailResponseSchema = v.looseObject({
+export const salesOrderDetailResponseSchema = v.object({
   ...salesOrderHeaderRecordSchema.entries,
   items: v.array(salesOrderItemRecordSchema),
   attachments: v.array(salesOrderAttachmentWithDownloadUrlSchema),
   advanceBilling: v.nullable(
-    v.looseObject({
+    v.object({
       id: v.string(),
       status: v.string(),
       totalAmount: v.number(),
@@ -319,3 +319,98 @@ export const salesOrderDetailResponseSchema = v.looseObject({
 
 export type SalesOrderDetailResponse = v.InferInput<typeof salesOrderDetailResponseSchema>;
 export type SalesOrderListResponse = v.InferInput<typeof salesOrderListResponseSchema>;
+
+// ---- 書き込み API の応答(TSK-019 段階D)。2xx の応答だけを検査する ----
+
+// 登録・更新・承認申請などの応答(与信・在庫・バックオーダーの注意がある時だけ warning を返す)
+export const salesOrderMessageWarningResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  warning: v.optional(v.string()),
+});
+
+// 新規登録の応答(作成した受注の ID と注意)
+export const salesOrderIdMessageWarningResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  id: v.string(),
+  warning: v.optional(v.string()),
+});
+
+// バックオーダー(引当不足分)の再引当の応答
+export const salesOrderRetryBackorderResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  resolvedCount: v.number(),
+});
+
+// 一括出荷指示/出庫の作成のプレビュー(DB への書き込みなし)。受注ごとの計画
+export const salesOrderBulkShipmentPlanResponseSchema = v.object({
+  success: v.literal(true),
+  results: v.array(
+    v.object({
+      orderId: v.string(),
+      partnerId: v.string(),
+      instruction: v.nullable(
+        v.object({
+          warehouseId: v.string(),
+          warehouseName: v.string(),
+          items: v.array(
+            v.object({
+              salesOrderItemId: v.string(),
+              itemId: v.string(),
+              itemName: v.nullable(v.string()),
+              quantity: v.number(),
+            }),
+          ),
+        }),
+      ),
+      shipment: v.nullable(
+        v.object({
+          items: v.array(
+            v.object({
+              salesOrderItemId: v.string(),
+              itemId: v.string(),
+              itemName: v.nullable(v.string()),
+              locationId: v.string(),
+              lotNumber: v.string(),
+              qualityStatus: v.string(),
+              quantity: v.number(),
+            }),
+          ),
+        }),
+      ),
+      manualItems: v.array(
+        v.object({
+          salesOrderItemId: v.string(),
+          itemId: v.nullable(v.string()),
+          itemName: v.nullable(v.string()),
+          remainingQuantity: v.number(),
+          reason: v.picklist(["NO_LOCATION_CANDIDATE", "AMBIGUOUS_LOCATION", "INSUFFICIENT_STOCK"]),
+          candidateCount: v.number(),
+        }),
+      ),
+      skipped: v.boolean(),
+      error: v.nullable(v.string()),
+    }),
+  ),
+});
+
+// 一括出荷指示/出庫の作成の応答(受注ごとの作成結果。失敗は個別に記録する)
+const salesOrderBulkExecuteItemResultSchema = v.object({
+  status: v.picklist(["CREATED", "FAILED"]),
+  headerId: v.optional(v.string()),
+  error: v.optional(v.string()),
+});
+
+export const salesOrderBulkShipmentExecuteResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  results: v.array(
+    v.object({
+      orderId: v.string(),
+      instruction: v.nullable(salesOrderBulkExecuteItemResultSchema),
+      shipment: v.nullable(salesOrderBulkExecuteItemResultSchema),
+    }),
+  ),
+});

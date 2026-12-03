@@ -72,3 +72,15 @@ export const registerCashDisbursementResponseSchema = v.object({
 export type CashDisbursementRecord = v.InferInput<typeof cashDisbursementRecordSchema>;
 /** backend の service が返す単体支払1件(DB の行。日時は Date) */
 export type CashDisbursementRecordRow = v.InferOutput<typeof cashDisbursementRecordSchema>;
+
+// 単体支払の支払への紐づけ(消込)の応答。承認待ちの時は approvalPending、仕訳を作れた時は journalPosted つき(TSK-019 段階D)
+export const cashDisbursementLinkResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  reconciledAmount: v.number(),
+  reconciliationStatus: v.string(),
+  excessAmount: v.optional(v.number()),
+  excessCashDisbursementId: v.optional(v.nullable(v.string())),
+  approvalPending: v.optional(v.literal(true)),
+  journalPosted: v.optional(v.boolean()),
+});

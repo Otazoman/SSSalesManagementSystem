@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { recognitionHeaderFixture } from "../_test-support/recognition-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -135,14 +136,14 @@ describe("PurchaseRecognitionsPage", () => {
       loading: false,
     });
     mockFetch([
-      {
+      recognitionHeaderFixture({
         id: "SR-1",
         title: "テスト仕入",
         partnerId: "P-1",
         status: "DRAFT",
         documentType: "PURCHASE",
         totalAmount: 1000,
-      },
+      }),
     ]);
     const Page = await importPage();
 

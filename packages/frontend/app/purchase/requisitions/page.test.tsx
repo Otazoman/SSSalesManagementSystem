@@ -3,6 +3,7 @@ import { render as rtlRender, screen, waitFor, type RenderOptions } from "@testi
 import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { requisitionHeaderFixture } from "../_test-support/requisition-api-fixtures";
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 const render = (ui: ReactElement, options?: RenderOptions) =>
   rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
@@ -92,7 +93,7 @@ describe("PurchaseRequisitionsPage", () => {
     const fetchSpy = vi.fn();
     mockAllFetches(fetchSpy, {
       requisitions: [
-        {
+        requisitionHeaderFixture({
           id: "PR-1",
           title: "事務用品購入",
           status: "DRAFT",
@@ -101,7 +102,7 @@ describe("PurchaseRequisitionsPage", () => {
           departmentSurrogateId: "dept-a",
           applicantId: "applicant-1",
           memo: null,
-        },
+        }),
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);

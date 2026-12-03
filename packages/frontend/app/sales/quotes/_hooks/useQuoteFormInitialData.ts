@@ -81,7 +81,7 @@ export function useQuoteFormInitialData({
     if (initialData) {
       const isCopy = !editingId;
       setQuoteTitle(initialData.title || "");
-      setCustomerId(initialData.customerId);
+      setCustomerId(initialData.customerId ?? "");
       setCustomerId(initialData.customerId || initialData.partnerId || "");
       setQuoteDate(
         isCopy

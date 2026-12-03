@@ -160,7 +160,7 @@ const jsonDateTime = v.pipe(
 );
 
 // 添付1件(quote_attachments 行)
-export const quoteAttachmentRecordSchema = v.looseObject({
+export const quoteAttachmentRecordSchema = v.object({
   id: v.string(),
   quoteId: v.string(),
   fileName: v.string(),
@@ -173,17 +173,17 @@ export const quoteAttachmentRecordSchema = v.looseObject({
 });
 
 // 添付1件(詳細の応答。ダウンロード用の URL を足す)
-export const quoteAttachmentWithDownloadUrlSchema = v.looseObject({
+export const quoteAttachmentWithDownloadUrlSchema = v.object({
   ...quoteAttachmentRecordSchema.entries,
   downloadUrl: v.nullable(v.string()),
 });
 
 // 見積ヘッダー1件(quotes 行 + 監査列 + 取引先の旧名 customerId)。明細・添付は含まない
-export const quoteHeaderRecordSchema = v.looseObject({
+export const quoteHeaderRecordSchema = v.object({
   id: v.string(),
   title: v.nullable(v.string()),
   partnerId: v.string(),
-  customerId: v.nullable(v.string()),
+  customerId: v.string(),
   quoteDate: jsonDateTime,
   validUntil: v.nullable(jsonDateTime),
   status: v.string(),
@@ -213,13 +213,13 @@ export const quoteHeaderRecordSchema = v.looseObject({
 });
 
 // 一覧の1件(ヘッダー + 添付の配列)
-export const quoteRecordSchema = v.looseObject({
+export const quoteRecordSchema = v.object({
   ...quoteHeaderRecordSchema.entries,
   attachments: v.array(quoteAttachmentRecordSchema),
 });
 
 // 明細1行(quote_items 行)
-export const quoteItemRecordSchema = v.looseObject({
+export const quoteItemRecordSchema = v.object({
   id: v.string(),
   quoteId: v.string(),
   itemId: v.nullable(v.string()),
@@ -250,7 +250,7 @@ export const quoteListResponseSchema = v.union([
 ]);
 
 // 詳細(GET /api/quotes/:id): ヘッダー + 明細 + 添付(downloadUrl 付き)
-export const quoteDetailResponseSchema = v.looseObject({
+export const quoteDetailResponseSchema = v.object({
   ...quoteHeaderRecordSchema.entries,
   items: v.array(quoteItemRecordSchema),
   attachments: v.array(quoteAttachmentWithDownloadUrlSchema),

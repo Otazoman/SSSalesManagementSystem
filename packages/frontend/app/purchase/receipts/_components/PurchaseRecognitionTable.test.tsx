@@ -1,22 +1,25 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { PurchaseRecognitionTable } from "./PurchaseRecognitionTable";
+import { recognitionHeaderFixture } from "../../_test-support/recognition-api-fixtures";
+import type { PurchaseRecognitionRecord } from "../_types";
 
 // TSK-019: PurchaseRecognitionTable のテスト(仕入一覧の表。行の操作(編集・削除・確認・赤伝の起票)の権限、赤伝の表示、並べ替えの操作を確かめる)
 
-const rec = (overrides: Record<string, unknown> = {}) => ({
-  id: "SR-1",
-  title: "定期仕入",
-  partnerId: "P-1",
-  documentType: "PURCHASE",
-  originalRecognitionId: null,
-  purchasePersonEmployeeNumber: "E-1",
-  recognitionDate: "2026-11-01T00:00:00.000Z",
-  paymentStatus: "UNPAID",
-  totalAmount: 1100,
-  status: "APPROVED",
-  ...overrides,
-});
+const rec = (overrides: Partial<PurchaseRecognitionRecord> = {}) =>
+  recognitionHeaderFixture({
+    id: "SR-1",
+    title: "定期仕入",
+    partnerId: "P-1",
+    documentType: "PURCHASE",
+    originalRecognitionId: null,
+    purchasePersonEmployeeNumber: "E-1",
+    recognitionDate: "2026-11-01T00:00:00.000Z",
+    paymentStatus: "UNPAID",
+    totalAmount: 1100,
+    status: "APPROVED",
+    ...overrides,
+  });
 
 const baseProps = {
   recognitions: [rec()] as never,

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { paymentHeaderFixture } from "../_test-support/payment-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -89,18 +90,14 @@ describe("PurchasePaymentPage", () => {
 
   it("支払データがある場合は一覧に反映される", async () => {
     mockFetch([
-      {
+      paymentHeaderFixture({
         id: "PM-1",
         title: "9月度支払",
         partnerId: "P-1",
-        paymentDate: "2026-09-01T00:00:00.000Z",
-        mode: "PER_TRANSACTION",
         status: "DRAFT",
         totalAmount: 11000,
         taxAmount: 1000,
-        reconciledAmount: 0,
-        reconciliationStatus: "UNRECONCILED",
-      },
+      }),
     ]);
     const Page = await importPage();
 
@@ -170,18 +167,14 @@ describe("PurchasePaymentPage", () => {
   });
 
   it("ファームバンキング: 支払を選択し確認するとpreview APIを呼び、結果を表示する", async () => {
-    const paymentRow = {
+    const paymentRow = paymentHeaderFixture({
       id: "PM-1",
       title: "9月度支払",
       partnerId: "P-1",
-      paymentDate: "2026-09-01T00:00:00.000Z",
-      mode: "PER_TRANSACTION",
       status: "DRAFT",
       totalAmount: 11000,
       taxAmount: 1000,
-      reconciledAmount: 0,
-      reconciliationStatus: "UNRECONCILED",
-    };
+    });
     const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
       const u = url.toString();
       if (init?.method === "POST" && u.includes("/firm-banking-preview")) {

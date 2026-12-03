@@ -1,3 +1,6 @@
+import * as v from "valibot";
+import { salesInvoiceLineRecordSchema, salesInvoiceRecordSchema } from "shared/sales/invoices";
+
 // K-2-b: 明細単位の勘定科目選択肢(master/products/_types/index.tsのAccountLookupと同型)
 export interface AccountLookup {
   code: string;
@@ -20,50 +23,42 @@ export interface SalesInvoiceAttachment {
   file_type?: string;
 }
 
-export interface SalesInvoiceItem {
-  itemId: string;
-  itemName?: string;
-  inputType: "MASTER" | "DIRECT";
-  quantity: number;
-  unitPrice: number;
-  costPrice?: number | null;
-  memo?: string | null;
-  unitCode?: string | null;
-  taxCategoryCode?: string | null;
-  // K-2-b: 明細単位で個別セットする勘定科目(未設定なら品目マスタのaccountCodeを使う)
-  accountCode?: string | null;
-  // Item8: 受注明細単位で売上を起こす場合の参照(単独売上/受注ヘッダー単位の場合はnull)
-  sourceOrderItemId?: string | null;
-}
+// 明細行の型(フォームの入力と共用)。応答の定義(salesInvoiceLineRecordSchema)から、画面が読む・書く項目を取る。
+// 入力行には id・金額・順序が無いので Partial にして省けるようにする。品目は入力で必ず選ぶため itemId は string(応答では null もありうる)。
+type SharedSalesInvoiceLine = v.InferInput<typeof salesInvoiceLineRecordSchema>;
+export type SalesInvoiceItem = Partial<
+  Pick<
+    SharedSalesInvoiceLine,
+    | "id"
+    | "salesInvoiceId"
+    | "amount"
+    | "sortOrder"
+    | "costPrice"
+    | "memo"
+    | "unitCode"
+    | "taxCategoryCode"
+    // K-2-b: 明細単位で個別セットする勘定科目(未設定なら品目マスタのaccountCodeを使う)
+    | "accountCode"
+    // Item8: 受注明細単位で売上を起こす場合の参照(単独売上/受注ヘッダー単位の場合はnull)
+    | "sourceOrderItemId"
+  >
+> &
+  Pick<SharedSalesInvoiceLine, "quantity" | "unitPrice"> & {
+    itemId: string;
+    itemName?: string;
+    inputType: "MASTER" | "DIRECT";
+  };
 
 export type SalesInvoiceDocumentType = "SALE" | "RETURN" | "DISCOUNT" | "CORRECTION";
 
-export interface SalesInvoiceRecord {
-  id: string;
-  title: string | null;
-  partnerId: string;
-  salesOrderId?: string | null;
-  invoiceDate: string;
+// 応答の形は packages/shared/src/sales/invoices.ts の一覧の定義(salesInvoiceRecordSchema)から作る。
+// 画面だけが使う項目(明細・添付・旧形式の snake_case など)はこの型に手で足す。
+export interface SalesInvoiceRecord extends Omit<v.InferInput<typeof salesInvoiceRecordSchema>, "status" | "documentType" | "attachments"> {
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
   documentType: SalesInvoiceDocumentType;
-  originalInvoiceId?: string | null;
-  totalAmount: number;
-  taxAmount: number;
-  memo: string | null;
-  billingStatus?: string;
-  items?: SalesInvoiceItem[];
+  // 添付は画面の添付欄で storageType を絞って使うため、フロント側の型を使う
   attachments?: SalesInvoiceAttachment[];
-  companyName?: string;
-  companyDepartment?: string | null;
-  companyAddress?: string;
-  companyTel?: string;
-  companyFax?: string;
-  paymentTerms?: string;
-  updatedBy?: string;
-  salesPersonEmployeeNumber?: string | null;
-  inputPersonEmployeeNumber?: string | null;
-  // 追加要望: プロジェクト。受注からそのまま引き継ぐ
-  projectId?: string | null;
+  items?: SalesInvoiceItem[];
   // 旧形式のデータ(snake_case)の読み替え用。画面の初期値に使う
   company_name?: string;
   company_address?: string;

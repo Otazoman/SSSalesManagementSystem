@@ -4,10 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { PurchaseRequisitionTable } from "./PurchaseRequisitionTable";
 import { PurchaseRequisitionPreview } from "./PurchaseRequisitionPreview";
 import { PurchaseRequisitionRecord } from "../_types";
+import { requisitionHeaderFixture } from "../../_test-support/requisition-api-fixtures";
 
 // BUG-099: 購買申請の一覧に、申請日(作成日)・添付のあり/なし・内容確認を出す
 function record(overrides: Partial<PurchaseRequisitionRecord> = {}): PurchaseRequisitionRecord {
-  return {
+  return requisitionHeaderFixture({
     id: "PR-1",
     title: "文具の購入",
     departmentSurrogateId: "dept-a",
@@ -20,7 +21,7 @@ function record(overrides: Partial<PurchaseRequisitionRecord> = {}): PurchaseReq
     createdAt: "2026-11-14T23:00:00.000Z",
     attachments: [],
     ...overrides,
-  };
+  });
 }
 
 function renderTable(requisitions: PurchaseRequisitionRecord[], onPreview = vi.fn()) {

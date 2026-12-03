@@ -1,5 +1,9 @@
 import * as v from "valibot";
 import { paginationMetaSchema } from "../master/units";
+import { receiptHeaderRecordSchema } from "../inventory/receipts";
+import { purchaseOrderRecordSchema } from "./orders";
+import { purchaseRecognitionHeaderRecordSchema } from "./recognitions";
+import { purchaseRefundRecordSchema } from "./refunds";
 
 
 // Item10 Phase5: billing.schema.tsと同じヘルパー方針
@@ -104,7 +108,7 @@ const jsonDateTime = v.pipe(
 );
 
 // 支払1件(DB の payment_headers 行。監査列を含む)
-export const paymentRecordSchema = v.looseObject({
+export const paymentRecordSchema = v.object({
   id: v.string(),
   partnerId: v.string(),
   title: v.nullable(v.string()),
@@ -126,6 +130,44 @@ export const paymentRecordSchema = v.looseObject({
   updatedAt: jsonDateTime,
 });
 
+// 支払の明細1行(payment_header_items 行)。参照先(仕入・検収・前払の発注)は詳細の応答だけに付く
+const paymentHeaderItemRecordSchema = v.object({
+  id: v.string(),
+  paymentHeaderId: v.string(),
+  purchaseRecognitionId: v.nullable(v.string()),
+  itemReceiptId: v.nullable(v.string()),
+  itemName: v.nullable(v.string()),
+  amount: v.number(),
+  taxAmount: v.number(),
+  sortOrder: v.number(),
+});
+
+// 詳細の明細1行: 明細の行 + 参照先の仕入・検収・前払の発注(参照が無ければ null)。参照先は DB の行そのもの
+// 参照先の仕入・検収・発注は、DB の行そのもの(全列)。前払の発注は isPaid=true の時だけ付く
+const paymentDetailItemSchema = v.object({
+  ...paymentHeaderItemRecordSchema.entries,
+  purchaseRecognition: v.nullable(purchaseRecognitionHeaderRecordSchema),
+  itemReceipt: v.nullable(receiptHeaderRecordSchema),
+  advanceOrder: v.nullable(purchaseOrderRecordSchema),
+});
+
+// 支払消込(payment_disbursements 行)。詳細の応答に付く
+const paymentDisbursementRecordSchema = v.object({
+  id: v.string(),
+  paymentHeaderId: v.string(),
+  paidDate: jsonDateTime,
+  amount: v.number(),
+  // BANK_TRANSFER=銀行振込、CASH=現金、OTHER=その他
+  method: v.string(),
+  memo: v.nullable(v.string()),
+  reconciledById: v.string(),
+  reconciledAt: jsonDateTime,
+  adjustmentAmount: v.number(),
+  adjustmentReason: v.nullable(v.string()),
+  cashDisbursementId: v.nullable(v.string()),
+  approvalStatus: v.string(),
+});
+
 // 一覧: page/limit 未指定時は配列、指定時は {data, pagination}(GET /api/purchase-payments)
 export const paymentListResponseSchema = v.union([
   v.array(paymentRecordSchema),
@@ -136,18 +178,11 @@ export const paymentListResponseSchema = v.union([
 ]);
 
 // 詳細(GET /api/purchase-payments/:id): 支払 + 明細 + 手動消込 + 仕入先からの返金
-export const paymentDetailResponseSchema = v.looseObject({
+export const paymentDetailResponseSchema = v.object({
   ...paymentRecordSchema.entries,
-  items: v.array(
-    v.looseObject({
-      id: v.string(),
-      paymentHeaderId: v.string(),
-      amount: v.number(),
-      taxAmount: v.number(),
-    }),
-  ),
-  disbursements: v.array(v.looseObject({ id: v.string(), paymentHeaderId: v.string() })),
-  refunds: v.array(v.looseObject({ id: v.string() })),
+  items: v.array(paymentDetailItemSchema),
+  disbursements: v.array(paymentDisbursementRecordSchema),
+  refunds: v.array(purchaseRefundRecordSchema),
 });
 
 export type PaymentRecord = v.InferInput<typeof paymentRecordSchema>;

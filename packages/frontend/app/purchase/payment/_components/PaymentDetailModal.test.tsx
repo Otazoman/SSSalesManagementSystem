@@ -2,22 +2,23 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { PaymentDetailModal } from "./PaymentDetailModal";
 import { PaymentDetail } from "../_types";
+import { refundFixture } from "../../../_shared/_test-support/refund-api-fixtures";
+import { paymentHeaderFixture } from "../../_test-support/payment-api-fixtures";
 
 // BUG-045: 確認(useConfirm)は結果を Promise で返すため、クリックの後に確認の結果を待つ
 const flush = () => act(async () => {});
 
 const DETAIL: PaymentDetail = {
-  id: "PAY-1",
-  partnerId: "P-1",
-  title: "テスト支払",
-  paymentDate: "2026-09-01T00:00:00.000Z",
-  mode: "PER_TRANSACTION",
-  status: "DRAFT",
-  totalAmount: 11000,
-  taxAmount: 1000,
-  reconciledAmount: 0,
-  reconciliationStatus: "UNRECONCILED",
-  memo: null,
+  ...paymentHeaderFixture({
+    id: "PAY-1",
+    partnerId: "P-1",
+    title: "テスト支払",
+    paymentDate: "2026-09-01T00:00:00.000Z",
+    mode: "PER_TRANSACTION",
+    status: "DRAFT",
+    totalAmount: 11000,
+    taxAmount: 1000,
+  }),
   items: [],
   disbursements: [],
 };
@@ -187,7 +188,7 @@ describe("PaymentDetailModal: REQ-018 支払の消込の承認", () => {
         detail={{
           ...DETAIL,
           disbursements: [
-            { id: "D-1", paymentHeaderId: "PAY-1", paidDate: "2026-11-15", amount: 6000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", approvalStatus: "PENDING" },
+            { id: "D-1", paymentHeaderId: "PAY-1", paidDate: "2026-11-15", amount: 6000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", memo: null, cashDisbursementId: null, adjustmentAmount: 0, adjustmentReason: null, approvalStatus: "PENDING" },
           ],
         }}
         onClose={vi.fn()}
@@ -259,6 +260,7 @@ describe("PaymentDetailModal: 支払消込の取消・支払の削除", () => {
   const disbursement = {
     id: "PD-1", paymentHeaderId: "PAY-1", paidDate: "2026-09-10T00:00:00.000Z", amount: 1000, method: "BANK_TRANSFER" as const,
     reconciledById: "EMP001", reconciledAt: "2026-09-10T00:00:00.000Z", approvalStatus: "APPROVED" as const,
+    memo: null, cashDisbursementId: null, adjustmentAmount: 0, adjustmentReason: null,
   };
 
   it("承認済みの支払消込に取消を出し、押すと支払と支払消込の番号で取り消す。支払消込がある支払は削除を出さない", () => {
@@ -339,10 +341,10 @@ describe("PaymentDetailModal: REQ-030 手順6 前払の支払の返金", () => {
           totalAmount: 10000,
           reconciledAmount: 10000,
           disbursements: [
-            { id: "D-1", paymentHeaderId: "PAY-1", paidDate: "2026-11-15", amount: 9000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", approvalStatus: "APPROVED", adjustmentAmount: 1000, adjustmentReason: "FEE" },
+            { id: "D-1", paymentHeaderId: "PAY-1", paidDate: "2026-11-15", amount: 9000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", memo: null, cashDisbursementId: null, approvalStatus: "APPROVED", adjustmentAmount: 1000, adjustmentReason: "FEE" },
           ],
           refunds: [
-            { id: "RF-1", direction: "FROM_SUPPLIER", partnerId: "P-1", refundDate: "2026-11-20", amount: 2000, method: "BANK_TRANSFER", sourceType: "PAYMENT", sourceId: "PAY-1", approvalStatus: "PENDING" },
+            refundFixture({ id: "RF-1", direction: "FROM_SUPPLIER", refundDate: "2026-11-20T00:00:00.000Z", amount: 2000, method: "BANK_TRANSFER", sourceType: "PAYMENT", sourceId: "PAY-1", approvalStatus: "PENDING" }),
           ],
         }}
         onClose={vi.fn()}

@@ -154,8 +154,8 @@ const jsonDateTime = v.pipe(
   v.transform((val) => new Date(val)),
 );
 
-// 売上1件(sales_invoices の行。監査列を含む)。既知の列は型をつけ、結合の列などは looseObject で受ける
-export const salesInvoiceRecordSchema = v.looseObject({
+// 売上1件のヘッダー(sales_invoices の全列。監査列を含む)。添付は含まない
+export const salesInvoiceHeaderRecordSchema = v.object({
   id: v.string(),
   title: v.nullable(v.string()),
   partnerId: v.string(),
@@ -183,17 +183,44 @@ export const salesInvoiceRecordSchema = v.looseObject({
   createdAt: jsonDateTime,
   updatedBy: v.string(),
   updatedAt: jsonDateTime,
-  // 添付(一覧・詳細とも付く)。詳細の downloadUrl は looseObject で受ける
-  attachments: v.array(v.looseObject({ id: v.string(), salesInvoiceId: v.string() })),
 });
 
-// 明細1行(sales_invoice_items の行)。詳細の応答に付く
-export const salesInvoiceLineRecordSchema = v.looseObject({
+// 添付1件(sales_invoice_attachments の全列)
+export const salesInvoiceAttachmentRecordSchema = v.object({
   id: v.string(),
   salesInvoiceId: v.string(),
+  fileName: v.string(),
+  storageType: v.string(),
+  attachmentR2Path: v.nullable(v.string()),
+  externalUrl: v.nullable(v.string()),
+  fileType: v.string(),
+  uploadedById: v.string(),
+  uploadedAt: jsonDateTime,
+});
+
+// 売上1件(一覧の要素): ヘッダー + 添付
+export const salesInvoiceRecordSchema = v.object({
+  ...salesInvoiceHeaderRecordSchema.entries,
+  attachments: v.array(salesInvoiceAttachmentRecordSchema),
+});
+
+// 明細1行(sales_invoice_items の全列)。詳細の応答に付く
+export const salesInvoiceLineRecordSchema = v.object({
+  id: v.string(),
+  salesInvoiceId: v.string(),
+  sourceOrderItemId: v.nullable(v.string()),
+  itemId: v.nullable(v.string()),
+  itemName: v.nullable(v.string()),
+  inputType: v.nullable(v.string()),
   quantity: v.number(),
   unitPrice: v.number(),
+  costPrice: v.nullable(v.number()),
   amount: v.number(),
+  unitCode: v.nullable(v.string()),
+  taxCategoryCode: v.nullable(v.string()),
+  accountCode: v.nullable(v.string()),
+  sortOrder: v.number(),
+  memo: v.nullable(v.string()),
 });
 
 // 一覧: page/limit 未指定時は配列、指定時は {data, pagination}(GET /api/sales-invoices)
@@ -211,10 +238,15 @@ export const salesInvoiceListResponseSchema = v.union([
   }),
 ]);
 
-// 詳細(GET /api/sales-invoices/:id): 売上の行に、明細行を加えたもの
-export const salesInvoiceDetailSchema = v.looseObject({
-  ...salesInvoiceRecordSchema.entries,
+// 詳細(GET /api/sales-invoices/:id): 売上の行に、明細行と添付(downloadUrl つき)を加えたもの
+export const salesInvoiceDetailAttachmentSchema = v.object({
+  ...salesInvoiceAttachmentRecordSchema.entries,
+  downloadUrl: v.nullable(v.string()),
+});
+export const salesInvoiceDetailSchema = v.object({
+  ...salesInvoiceHeaderRecordSchema.entries,
   items: v.array(salesInvoiceLineRecordSchema),
+  attachments: v.array(salesInvoiceDetailAttachmentSchema),
 });
 
 /** JSON で受け取る売上1件(frontend が使う型) */

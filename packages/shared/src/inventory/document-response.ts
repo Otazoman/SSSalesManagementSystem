@@ -23,3 +23,23 @@ export function documentListResponseSchema<TRecord extends v.GenericSchema>(reco
     pagination: documentPaginationMetaSchema,
   });
 }
+
+// 入荷指示・出荷指示の取消(成功時: 対象の指示ID つき)(TSK-019 段階D)
+export const instructionCancelResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  headerId: v.string(),
+});
+
+// 入荷指示・出荷指示の一括メール送信(登録済み連絡先宛)の応答。件ごとの結果つき(success は全件成功時のみ true)
+export const instructionBulkEmailResponseSchema = v.object({
+  success: v.boolean(),
+  message: v.string(),
+  results: v.array(
+    v.object({
+      id: v.string(),
+      status: v.picklist(["PENDING", "FAILED"]),
+      error: v.optional(v.string()),
+    }),
+  ),
+});

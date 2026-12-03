@@ -83,3 +83,15 @@ export type CashReceiptRecord = v.InferInput<typeof cashReceiptRecordSchema>;
 export type CashReceiptListRecord = v.InferInput<typeof cashReceiptListItemSchema>;
 /** backend の service が返す単体入金1件(DB の行。日時は Date) */
 export type CashReceiptRecordRow = v.InferOutput<typeof cashReceiptRecordSchema>;
+
+// 単体入金の請求への紐づけ(消込)の応答。承認待ちの時は approvalPending、仕訳を作れた時は journalPosted つき
+export const cashReceiptLinkResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  reconciledAmount: v.number(),
+  reconciliationStatus: v.string(),
+  advanceAmount: v.number(),
+  advanceCashReceiptId: v.nullable(v.string()),
+  approvalPending: v.optional(v.literal(true)),
+  journalPosted: v.optional(v.boolean()),
+});

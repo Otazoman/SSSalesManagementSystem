@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { BillingDetailModal } from "./BillingDetailModal";
 import { BillingDetail } from "../_types";
+import { refundFixture } from "../../../_shared/_test-support/refund-api-fixtures";
 
 // BUG-045: 確認(useConfirm)は結果を Promise で返すため、クリックの後に確認の結果を待つ
 const flush = () => act(async () => {});
@@ -613,7 +614,7 @@ describe("BillingDetailModal: REQ-030 手順6 前受請求の返金", () => {
             { id: "R-1", billingHeaderId: "BL-1", receivedDate: "2026-11-15", amount: 9000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", approvalStatus: "APPROVED", adjustmentAmount: 1000, adjustmentReason: "FEE" },
           ],
           refunds: [
-            { id: "RF-1", direction: "TO_CUSTOMER", partnerId: "P-1", refundDate: "2026-11-20", amount: 2000, method: "BANK_TRANSFER", sourceType: "BILLING", sourceId: "BL-1", approvalStatus: "PENDING" },
+            refundFixture({ id: "RF-1", direction: "TO_CUSTOMER", refundDate: "2026-11-20T00:00:00.000Z", amount: 2000, method: "BANK_TRANSFER", sourceType: "BILLING", sourceId: "BL-1", approvalStatus: "PENDING" }),
           ],
         }}
         onClose={vi.fn()}

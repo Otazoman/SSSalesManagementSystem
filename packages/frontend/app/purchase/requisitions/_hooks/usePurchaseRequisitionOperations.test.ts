@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { usePurchaseRequisitionOperations } from "./usePurchaseRequisitionOperations";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { requisitionHeaderFixture } from "../../_test-support/requisition-api-fixtures";
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 function renderHook<R, P>(callback: (props: P) => R, options: RenderHookOptions<P> = {}) {
   return rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
@@ -286,16 +287,18 @@ describe("usePurchaseRequisitionOperations", () => {
     });
 
     await act(async () => {
-      await result.current.handleDeleteLink({
-        id: "PR-1",
-        title: "x",
-        status: "DRAFT",
-        requestType: "ONE_TIME",
-        totalAmount: 0,
-        departmentSurrogateId: "D001",
-        applicantId: "a",
-        memo: null,
-      });
+      await result.current.handleDeleteLink(
+        requisitionHeaderFixture({
+          id: "PR-1",
+          title: "x",
+          status: "DRAFT",
+          requestType: "ONE_TIME",
+          totalAmount: 0,
+          departmentSurrogateId: "D001",
+          applicantId: "a",
+          memo: null,
+        }),
+      );
     });
 
     expect(calledUrls.some((u) => u.includes("/api/purchase-requisitions/PR-1/request-deletion"))).toBe(true);

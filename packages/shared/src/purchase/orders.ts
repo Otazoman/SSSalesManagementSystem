@@ -357,3 +357,11 @@ export type PurchaseOrderRecordJson = v.InferInput<typeof purchaseOrderRecordSch
 export type PurchaseOrderListResponse = v.InferInput<typeof purchaseOrderListResponseSchema>;
 /** JSON で受け取る詳細の応答(frontend が使う型) */
 export type PurchaseOrderDetailResponse = v.InferInput<typeof purchaseOrderDetailSchema>;
+
+// 直送の発注の直送完了(入庫・出庫の同時確定、または承認申請)の応答(作成した入庫・出庫の ID つき)(TSK-019 段階D)
+export const purchaseOrderDirectShipmentResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  receiptId: v.string(),
+  shipmentId: v.string(),
+});

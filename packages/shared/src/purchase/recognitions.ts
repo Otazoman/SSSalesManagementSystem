@@ -121,7 +121,7 @@ const jsonDateTime = v.pipe(
 );
 
 // 仕入の添付ファイル1件(DB の行)
-export const purchaseRecognitionAttachmentRecordSchema = v.looseObject({
+export const purchaseRecognitionAttachmentRecordSchema = v.object({
   id: v.string(),
   purchaseRecognitionId: v.string(),
   fileName: v.string(),
@@ -133,8 +133,8 @@ export const purchaseRecognitionAttachmentRecordSchema = v.looseObject({
   uploadedAt: jsonDateTime,
 });
 
-// 仕入1件(DB の purchase_recognitions 行 + 添付ファイル)。一覧の要素
-export const purchaseRecognitionRecordSchema = v.looseObject({
+// 仕入1件のヘッダー(DB の purchase_recognitions の全列。監査列を含む)。添付は含まない
+export const purchaseRecognitionHeaderRecordSchema = v.object({
   id: v.string(),
   title: v.nullable(v.string()),
   partnerId: v.string(),
@@ -146,13 +146,45 @@ export const purchaseRecognitionRecordSchema = v.looseObject({
   totalAmount: v.number(),
   taxAmount: v.number(),
   memo: v.nullable(v.string()),
+  // 自社の情報(登録時点の控え。画面の帳票表示で読む)
+  companyName: v.nullable(v.string()),
+  companyDepartment: v.nullable(v.string()),
+  companyAddress: v.nullable(v.string()),
+  companyTel: v.nullable(v.string()),
+  companyFax: v.nullable(v.string()),
+  paymentTerms: v.nullable(v.string()),
+  purchasePersonEmployeeNumber: v.nullable(v.string()),
+  inputPersonEmployeeNumber: v.nullable(v.string()),
   paymentStatus: v.string(),
   projectId: v.nullable(v.string()),
   createdBy: v.string(),
   createdAt: jsonDateTime,
   updatedBy: v.string(),
   updatedAt: jsonDateTime,
+});
+
+// 仕入1件(一覧の要素): ヘッダー + 添付ファイル
+export const purchaseRecognitionRecordSchema = v.object({
+  ...purchaseRecognitionHeaderRecordSchema.entries,
   attachments: v.array(purchaseRecognitionAttachmentRecordSchema),
+});
+
+// 明細1行(purchase_recognition_items の全列)。詳細の応答に付く
+export const purchaseRecognitionItemRecordSchema = v.object({
+  id: v.string(),
+  purchaseRecognitionId: v.string(),
+  sourceOrderItemId: v.nullable(v.string()),
+  itemId: v.nullable(v.string()),
+  itemName: v.nullable(v.string()),
+  inputType: v.nullable(v.string()),
+  quantity: v.number(),
+  unitPrice: v.number(),
+  amount: v.number(),
+  unitCode: v.nullable(v.string()),
+  taxCategoryCode: v.nullable(v.string()),
+  accountCode: v.nullable(v.string()),
+  sortOrder: v.number(),
+  memo: v.nullable(v.string()),
 });
 
 // 一覧: page/limit 未指定時は配列、指定時は {data, pagination}(GET /api/purchase-recognitions)
@@ -165,19 +197,11 @@ export const purchaseRecognitionListResponseSchema = v.union([
 ]);
 
 // 詳細(GET /api/purchase-recognitions/:id): 伝票 + 明細 + 添付(downloadUrl つき)+ 検収の紐づけ
-export const purchaseRecognitionDetailResponseSchema = v.looseObject({
-  ...purchaseRecognitionRecordSchema.entries,
-  items: v.array(
-    v.looseObject({
-      id: v.string(),
-      purchaseRecognitionId: v.string(),
-      itemId: v.string(),
-      quantity: v.number(),
-      unitPrice: v.number(),
-    }),
-  ),
+export const purchaseRecognitionDetailResponseSchema = v.object({
+  ...purchaseRecognitionHeaderRecordSchema.entries,
+  items: v.array(purchaseRecognitionItemRecordSchema),
   attachments: v.array(
-    v.looseObject({
+    v.object({
       ...purchaseRecognitionAttachmentRecordSchema.entries,
       downloadUrl: v.nullable(v.string()),
     }),

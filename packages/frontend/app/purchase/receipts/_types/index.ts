@@ -1,3 +1,9 @@
+import * as v from "valibot";
+import {
+  purchaseRecognitionItemRecordSchema,
+  purchaseRecognitionRecordSchema,
+} from "shared/purchase/recognitions";
+
 // K-2-b: 明細単位の勘定科目選択肢(master/products/_types/index.tsのAccountLookupと同型)
 export interface AccountLookup {
   code: string;
@@ -15,59 +21,43 @@ export interface PurchaseRecognitionAttachment {
   file_type?: string;
 }
 
-export interface PurchaseRecognitionItem {
-  itemId: string;
-  itemName?: string;
-  inputType: "MASTER" | "DIRECT";
-  quantity: number;
-  unitPrice: number;
-  memo?: string | null;
-  unitCode?: string | null;
-  taxCategoryCode?: string | null;
-  // K-2-b: 明細単位で個別セットする勘定科目(未設定なら品目マスタのaccountCodeを使う)
-  accountCode?: string | null;
-  // Item10: 発注明細単位で仕入を起こす場合の参照(単独仕入/発注ヘッダー単位の場合はnull)
-  sourceOrderItemId?: string | null;
-}
+// 明細行の型(フォームの入力と共用)。応答の定義(purchaseRecognitionItemRecordSchema)から、画面が読む・書く項目を取る。
+// 入力行には id・金額・順序が無いので Partial にして省けるようにする。品目は入力で必ず選ぶため itemId は string(応答では null もありうる)。
+type SharedPurchaseRecognitionItem = v.InferInput<typeof purchaseRecognitionItemRecordSchema>;
+export type PurchaseRecognitionItem = Partial<
+  Pick<
+    SharedPurchaseRecognitionItem,
+    "id" | "purchaseRecognitionId" | "amount" | "sortOrder" | "sourceOrderItemId" | "memo" | "unitCode" | "taxCategoryCode" | "accountCode"
+  >
+> &
+  Pick<SharedPurchaseRecognitionItem, "quantity" | "unitPrice"> & {
+    itemId: string;
+    itemName?: string;
+    inputType: "MASTER" | "DIRECT";
+  };
 
 export type PurchaseRecognitionDocumentType = "PURCHASE" | "RETURN" | "DISCOUNT" | "CORRECTION";
 
-export interface PurchaseRecognitionRecord {
-  id: string;
-  title: string | null;
-  partnerId: string;
-  orderId?: string | null;
-  recognitionDate: string;
+// 仕入1件(伝票ヘッダー)の型は packages/shared/src/purchase/recognitions.ts の応答の定義(purchaseRecognitionRecordSchema)から作る。
+// 画面が絞って使う項目(状態・伝票種別・添付)だけ手で上書きする。
+export type PurchaseRecognitionRecord = Omit<
+  v.InferInput<typeof purchaseRecognitionRecordSchema>,
+  "status" | "documentType" | "attachments"
+> & {
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
   documentType: PurchaseRecognitionDocumentType;
-  originalRecognitionId?: string | null;
-  totalAmount: number;
-  taxAmount: number;
-  memo: string | null;
-  paymentStatus?: string;
-  items?: PurchaseRecognitionItem[];
   attachments?: PurchaseRecognitionAttachment[];
-  companyName?: string;
-  companyDepartment?: string | null;
-  companyAddress?: string;
-  companyTel?: string;
-  companyFax?: string;
-  paymentTerms?: string;
-  updatedBy?: string;
-  purchasePersonEmployeeNumber?: string | null;
-  inputPersonEmployeeNumber?: string | null;
-  // 追加要望: プロジェクト。発注からそのまま引き継ぐ
-  projectId?: string | null;
+  // 明細は詳細取得の応答にのみ付く(フォームの入力と共用の型)
+  items?: PurchaseRecognitionItem[];
+  // L-1-b: 対象検収(入庫)のid一覧。詳細取得(GET /:id)でのみ返る
+  receiptIds?: string[];
   // 旧形式のデータ(snake_case)の読み替え用。画面の初期値に使う
   company_name?: string;
   company_address?: string;
   company_tel?: string;
   company_fax?: string;
   company_department?: string | null;
-  payment_terms?: string;
-  // L-1-b: 対象検収(入庫)のid一覧。詳細取得(GET /:id)でのみ返る
-  receiptIds?: string[];
-}
+};
 
 export interface ProjectLookup {
   id: string;

@@ -1,3 +1,5 @@
+import type { SalesOrderListResponse } from "shared/sales/orders";
+import type { KnownFields } from "../../../_shared/api-record";
 // K-2-b: 明細単位の勘定科目選択肢(master/products/_types/index.tsのAccountLookupと同型)
 import type { TransactionType } from "../../../_shared/transaction-type";
 import type { AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
@@ -127,44 +129,21 @@ export interface BulkPlanOrderResult {
   error: string | null;
 }
 
-export interface OrderRecord {
-  id: string;
-  title: string | null;
-  partnerId: string;
-  // Item7: どの見積由来か(スナップショット方式、数量消込はしない)
-  sourceQuoteId?: string | null;
-  orderDate: string;
+// 応答の形は packages/shared/src/sales/orders.ts の一覧の定義(salesOrderRecordSchema)から作る。
+// 画面だけが使う項目(明細・添付・前受請求・郵便番号など)はこの型に手で足す。
+type SalesOrderListRow = Extract<SalesOrderListResponse, unknown[]>[number];
+
+export interface OrderRecord extends Omit<KnownFields<SalesOrderListRow>, "status" | "attachments"> {
+  // 受注の状態(承認フローの途中の値に絞る)
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
-  totalAmount: number;
-  taxAmount: number;
-  memo: string | null;
-  terms: string | null;
-  items?: OrderItem[];
+  // 添付は画面の添付欄で storageType を絞って使うため、フロント側の型を使う
   attachments?: OrderAttachment[];
-  companyName?: string;
+  items?: OrderItem[];
   companyZip?: string;
-  companyAddress?: string;
-  companyDepartment?: string | null;
-  companyTel?: string;
-  companyFax?: string;
-  deliveryDate?: string;
-  deliveryPlace?: string;
-  // 新規要望(2026-09-23): 取引先ごとの複数納品先からの選択(手入力deliveryPlaceと併用可)
-  deliveryDestinationId?: string | null;
-  paymentTerms?: string;
-  updatedBy?: string;
-  salesPersonEmployeeNumber?: string | null;
-  // 追加要望: プロジェクト
-  projectId?: string | null;
   // REQ-030: この受注に紐づく前受請求(詳細取得時のみ設定)
   advanceBilling?: AdvanceDocumentSummary | null;
-  // Item7残課題: 営業担当(見積から引き継ぐ)とは別に、実際にこの伝票を入力する担当者
-  inputPersonEmployeeNumber?: string | null;
-  // Item9: 前受の最小対応(発注のisPaid/paidAtと対称)
-  isPrepaid?: boolean;
-  prepaidAt?: string | null;
   // REQ-030 手順5: 取引区分(通常/前受)。前受の印は前受の受注にだけ付けられる
-  transactionType?: "NORMAL" | "ADVANCE";
+  transactionType: "NORMAL" | "ADVANCE";
 }
 
 export interface PartnerMaster {

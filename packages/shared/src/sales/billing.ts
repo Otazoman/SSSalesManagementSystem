@@ -1,5 +1,7 @@
 import * as v from "valibot";
 import { quantityDecimals } from "../validation/quantity-decimals";
+import { salesInvoiceHeaderRecordSchema, salesInvoiceLineRecordSchema } from "./invoices";
+import { refundRecordSchema } from "./refunds";
 
 // TSK-019 段階D(文書): 請求(billing_headers)の入力・応答の定義。
 // backend の billing.schema.ts はここから再公開する(検証の内容は変えない)。
@@ -158,13 +160,45 @@ export const billingListResponseSchema = v.union([
   }),
 ]);
 
+// 入金消込(payment_receipts の全列)。詳細の応答に付く
+export const paymentReceiptRecordSchema = v.object({
+  id: v.string(),
+  billingHeaderId: v.string(),
+  receivedDate: jsonDateTime,
+  amount: v.number(),
+  method: v.string(),
+  memo: v.nullable(v.string()),
+  cashReceiptId: v.nullable(v.string()),
+  adjustmentAmount: v.number(),
+  adjustmentReason: v.nullable(v.string()),
+  reconciledById: v.string(),
+  reconciledAt: jsonDateTime,
+  approvalStatus: v.string(),
+});
+
+// 請求の明細1行(billing_items の全列)。売上を介する行は salesInvoice と invoiceItems が付く
+// (売上を介さない完全手動の行は salesInvoice が null、invoiceItems は空)
+export const billingItemDetailSchema = v.object({
+  id: v.string(),
+  billingHeaderId: v.string(),
+  salesInvoiceId: v.nullable(v.string()),
+  amount: v.number(),
+  taxAmount: v.number(),
+  sortOrder: v.number(),
+  itemName: v.nullable(v.string()),
+  quantity: v.nullable(v.number()),
+  unitPrice: v.nullable(v.number()),
+  taxCategoryCode: v.nullable(v.string()),
+  salesInvoice: v.nullable(salesInvoiceHeaderRecordSchema),
+  invoiceItems: v.array(salesInvoiceLineRecordSchema),
+});
+
 // 詳細(GET /api/sales-billing/:id): 請求の行に、明細・入金消込履歴・返金を加えたもの。
-// 明細・入金消込・返金の中身は結合の列が多いため looseObject(既知の列は持たない)
-export const billingDetailSchema = v.looseObject({
+export const billingDetailSchema = v.object({
   ...billingHeaderRecordSchema.entries,
-  items: v.array(v.looseObject({})),
-  paymentReceipts: v.array(v.looseObject({})),
-  refunds: v.array(v.looseObject({})),
+  items: v.array(billingItemDetailSchema),
+  paymentReceipts: v.array(paymentReceiptRecordSchema),
+  refunds: v.array(refundRecordSchema),
 });
 
 /** JSON で受け取る請求1件(frontend が使う型) */

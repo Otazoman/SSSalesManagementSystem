@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as rtlRender, screen, waitFor, fireEvent } from "@testing-library/react";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { salesInvoiceRecordFixture } from "./_test-support/sales-invoice-api-fixtures";
 
 const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
 
@@ -114,14 +115,14 @@ describe("SalesInvoicesPage", () => {
       loading: false,
     });
     mockFetch([
-      {
+      salesInvoiceRecordFixture({
         id: "UR-1",
         title: "テスト売上",
         partnerId: "P-1",
         status: "DRAFT",
         documentType: "SALE",
         totalAmount: 1000,
-      },
+      }),
     ]);
     const Page = await importPage();
 
@@ -162,7 +163,7 @@ describe("SalesInvoicesPage: 更新の権限とボタン", () => {
       isSalesInvoiceWfEnabled: false,
       loading: false,
     });
-    mockFetch([{ id: "UR-1", title: "テスト売上", partnerId: "P-1", status: "APPROVED", documentType: "SALE", totalAmount: 1000 }]);
+    mockFetch([salesInvoiceRecordFixture({ id: "UR-1", title: "テスト売上", partnerId: "P-1", status: "APPROVED", documentType: "SALE", totalAmount: 1000 })]);
     const Page = await importPage();
     render(<Page />);
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());

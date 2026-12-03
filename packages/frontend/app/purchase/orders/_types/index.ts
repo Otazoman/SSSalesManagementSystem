@@ -1,3 +1,5 @@
+import type { PurchaseOrderRecordJson } from "shared/purchase/orders";
+
 export type PurchaseOrderStatus = "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
 
 // K-2-b: 明細単位の勘定科目選択肢(master/products/_types/index.tsのAccountLookupと同型)
@@ -47,48 +49,16 @@ export interface DeliveryDateReflection {
   addDays: number;
 }
 
-export interface PurchaseOrderRecord {
-  id: string;
-  title: string | null;
-  partnerId?: string | null;
-  // どの購買申請から発注されたか(承認機能ON時は必須、購買申請の起票トリガー③再発注等でも使用)
-  requestId?: string | null;
-  orderDate: string;
+// 発注ヘッダー1件の型は packages/shared/src/purchase/orders.ts(backend の応答の定義から作る)を使う。
+// UI が読む狭い union(status/transactionType)だけここで絞る。
+export type PurchaseOrderRecord = Omit<PurchaseOrderRecordJson, "status" | "transactionType"> & {
   status: PurchaseOrderStatus;
-  projectId?: string | null;
-  // REQ-005: 直送の指定と、直送する受注
-  isDirectShipment?: boolean;
-  directSalesOrderId?: string | null;
-  totalAmount: number;
-  taxAmount?: number | null;
-  memo: string | null;
-  companyName?: string | null;
-  companyDepartment?: string | null;
-  companyAddress?: string | null;
-  companyTel?: string | null;
-  companyFax?: string | null;
-  deliveryDate?: string | null;
-  deliveryPlace?: string | null;
-  // REQ-009: 納品場所の所在地(deliveryPlace は納品場所名)
-  deliveryPlaceAddress?: string | null;
-  // 新規要望(2026-09-23): 納品場所の「拠点用」「倉庫用」選択(いずれか一方、手入力deliveryPlaceと併用可)
-  deliveryLocationId?: string | null;
-  deliveryWarehouseId?: string | null;
-  paymentTerms?: string | null;
-  purchasePersonEmployeeNumber?: string | null;
-  inputPersonEmployeeNumber?: string | null;
-  // Item9設計確定: 前払の最小対応(支払完了を先に記録するためのマーカーのみ)
-  isPaid?: boolean;
-  paidAt?: string | null;
-  // REQ-030 手順5: 取引区分(通常/前払)。前払の印は前払の発注にだけ付けられる
   transactionType?: "NORMAL" | "ADVANCE";
-  // REQ-030 手順6: 前払の支払(作っていれば)
+  // REQ-030 手順6: 前払の支払(作っていれば)。AdvanceDocumentSummary は shared の詳細応答と同じ形
   advancePayment?: import("../../../_shared/ui/AdvanceTransactionField").AdvanceDocumentSummary | null;
-  createdAt?: string;
-  updatedAt?: string;
   items?: PurchaseOrderItemRecord[];
   attachments?: PurchaseOrderAttachment[];
-}
+};
 
 export interface ItemMaster {
   id: string;

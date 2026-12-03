@@ -211,13 +211,6 @@ export const receiptSubmitResponseSchema = v.object({
   csv: v.string(),
 });
 
-// CSV一括登録の応答(伝票ごとに登録した件数と、最後に登録した入庫ID)
-export const receiptBulkImportResponseSchema = v.object({
-  success: v.boolean(),
-  message: v.string(),
-  headerId: v.string(),
-});
-
 export type ReceiptHeaderRecord = v.InferInput<typeof receiptHeaderRecordSchema>;
 export type ReceiptItemRecord = v.InferInput<typeof receiptItemRecordSchema>;
 export type ReceiptAttachmentRecord = v.InferInput<typeof receiptAttachmentRecordSchema>;

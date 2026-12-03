@@ -166,3 +166,10 @@ export type ShipmentHeaderRecord = v.InferInput<typeof shipmentHeaderRecordSchem
 export type ShipmentItemRecord = v.InferInput<typeof shipmentItemRecordSchema>;
 export type ShipmentListResponse = v.InferInput<typeof shipmentListResponseSchema>;
 export type ShipmentDetailResponse = v.InferInput<typeof shipmentDetailResponseSchema>;
+
+// 出庫CSV一括取込の応答(成功時は最後に登録した出庫の headerId を返す)(TSK-019 段階D)
+export const shipmentBulkImportResponseSchema = v.object({
+  success: v.literal(true),
+  message: v.string(),
+  headerId: v.string(),
+});

@@ -1,3 +1,6 @@
+import type { QuoteListResponse } from "shared/sales/quotes";
+import type { KnownFields } from "../../../_shared/api-record";
+
 export interface QuoteAttachment {
   id?: string;
   fileName: string;
@@ -24,50 +27,28 @@ export interface QuoteItem {
   taxCategoryCode?: string | null;
 }
 
-export interface QuoteRecord {
-  id: string;
-  title: string | null;
-  customerId: string;
-  quoteDate: string;
-  validUntil: string | null;
+// 応答の形は packages/shared/src/sales/quotes.ts の一覧の定義(quoteRecordSchema)から作る。
+// 画面だけが使う項目(明細・添付・旧形式の snake_case など)はこの型に手で足す。
+type QuoteListRow = Extract<QuoteListResponse, unknown[]>[number];
+
+export interface QuoteRecord extends Omit<KnownFields<QuoteListRow>, "status" | "attachments"> {
   // REQ-015: LOST(失注)を足した
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION" | "LOST";
-  lostDate?: string | null;
-  lostReason?: string | null;
-  totalAmount: number;
-  taxAmount: number;
-  memo: string | null;
-  terms: string | null;
-  // 取引先ID。顧客ID(customerId)が無い旧データの読み替えに使う
-  partnerId?: string | null;
-  items?: QuoteItem[];
+  // 添付は画面の添付欄で storageType を絞って使うため、フロント側の型を使う
   attachments?: QuoteAttachment[];
+  items?: QuoteItem[];
   version?: number;
   company_name?: string;
-  companyName?: string;
   company_zip?: string;
   companyZip?: string;
   company_address?: string;
-  companyAddress?: string;
-  companyDepartment?: string | null;
-  company_department?: string | null;
   company_tel?: string;
-  companyTel?: string;
   company_fax?: string;
-  companyFax?: string;
+  company_department?: string | null;
+  // 旧形式のデータ(snake_case)の読み替え用
   delivery_date?: string;
-  deliveryDate?: string;
   delivery_place?: string;
-  deliveryPlace?: string;
   payment_terms?: string;
-  paymentTerms?: string;
-  updatedBy?: string;
-  // Item4-d: 自社担当者(employeeNumber)。監査用のupdatedByとは別
-  salesPersonEmployeeNumber?: string | null;
-  // Item7残課題(見積へも展開): 営業担当とは別の、実際にこの伝票を入力する担当者
-  inputPersonEmployeeNumber?: string | null;
-  // 追加要望: プロジェクト。受注作成時にそのまま引き継ぐ
-  projectId?: string | null;
 }
 
 // 見積一覧の絞り込み条件(useQuoteListActions の filters)

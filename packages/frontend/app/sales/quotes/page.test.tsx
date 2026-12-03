@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as rtlRender, screen, waitFor, fireEvent } from "@testing-library/react";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { quoteRecordFixture } from "./_test-support/quote-api-fixtures";
 
 const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
 
@@ -116,13 +117,13 @@ describe("QuotesPage", () => {
       loading: false,
     });
     mockFetch([
-      {
+      quoteRecordFixture({
         id: "Q-1",
         title: "テスト見積",
         customerId: "CUST-1",
         status: "DRAFT",
         totalAmount: 1000,
-      },
+      }),
     ]);
     const Page = await importPage();
 
@@ -163,7 +164,7 @@ describe("QuotesPage: 更新の権限とボタン", () => {
       isQuoteWfEnabled: false,
       loading: false,
     });
-    mockFetch([{ id: "Q-1", title: "テスト見積", customerId: "CUST-1", status: "APPROVED", totalAmount: 1000 }]);
+    mockFetch([quoteRecordFixture({ id: "Q-1", title: "テスト見積", customerId: "CUST-1", status: "APPROVED", totalAmount: 1000 })]);
     const Page = await importPage();
     render(<Page />);
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());

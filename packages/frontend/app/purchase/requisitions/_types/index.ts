@@ -1,3 +1,5 @@
+import type { PurchaseRequisitionRecordJson } from "shared/purchase/requisitions";
+
 export type PurchaseRequisitionStatus =
   | "DRAFT"
   | "PENDING_APPROVAL"
@@ -43,32 +45,18 @@ export interface PurchaseRequisitionItemRecord {
   salesOrderItemId?: string | null;
 }
 
-export interface PurchaseRequisitionRecord {
-  id: string;
-  title: string;
-  departmentSurrogateId: string;
-  applicantId: string;
-  // Phase3フォローアップ: 見積のinputPersonEmployeeNumberと同じ、申請者とは別の入力担当者
-  inputPersonEmployeeNumber?: string | null;
-  requestType: PurchaseRequisitionCategory;
+// 購買申請ヘッダー1件の型は packages/shared/src/purchase/requisitions.ts(backend の応答の定義から作る)を使う。
+// UI が読む狭い union(status/requestType/partnerInputType)と、明細・添付(フォームの入力と共用)だけここで絞る。
+export type PurchaseRequisitionRecord = Omit<
+  PurchaseRequisitionRecordJson,
+  "status" | "requestType" | "partnerInputType" | "attachments" | "items"
+> & {
   status: PurchaseRequisitionStatus;
-  // Phase3フォローアップ: 仕入先(見積の得意先選択に相当)。品目と同じマスタ選択/手入力両対応
-  partnerId?: string | null;
-  partnerName?: string | null;
-  partnerInputType?: "MASTER" | "DIRECT";
-  // Phase3フォローアップ: 見積との項目整合。勘定科目はヘッダー1件につき1つ
-  projectId?: string | null;
-  // REQ-005: 直送の指定と、直送する受注(発注を作る時に引き継ぐ)
-  isDirectShipment?: boolean;
-  directSalesOrderId?: string | null;
-  totalAmount: number;
-  taxAmount?: number | null;
-  memo: string | null;
-  createdAt?: string;
-  updatedAt?: string;
+  requestType: PurchaseRequisitionCategory;
+  partnerInputType?: "MASTER" | "DIRECT" | null;
   items?: PurchaseRequisitionItemRecord[];
   attachments?: PurchaseRequisitionAttachment[];
-}
+};
 
 export interface ItemMaster {
   id: string;
