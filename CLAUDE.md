@@ -150,6 +150,8 @@ sampledata/ 配下は取込用データである。
 
 npm install、npm uninstall、package.json変更は、ユーザーの明示的な指示なしに実行しない。
 
+依存関係は npm workspaces で管理している。インストールはリポジトリの一番上で `npm ci` を1回実行する(packages/* ごとに実行しない)。
+
 ---
 
 # 10. Git
@@ -260,12 +262,12 @@ npm install、npm uninstall、package.json変更は、ユーザーの明示的�
 
 # 16. 現在の既知の状態
 
-Frontend lintには現在(2026-11-27 時点)、
+Frontend lintには現在(2026-12-02 時点。TSK-019 段階3 の後)、
 
-- 314 errors
-- 50 warnings
+- 84 errors
+- 48 warnings
 
-が存在する(以前の記載の 127 errors・33 warnings はリポジトリ作成前の件数。TSK-010 で確認)。
+が存在する(2026-11-27 時点は 314 errors・50 warnings。その前の記載の 127 errors・33 warnings はリポジトリ作成前の件数。TSK-010 で確認)。
 
 これらを一括修正しない。
 
