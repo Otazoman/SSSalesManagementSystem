@@ -10,7 +10,6 @@ import {
   isShippingResultWorkflowGloballyEnabled,
 } from "../../../workflow-engine/settings";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import type { AppContext } from "../../../platform/http/app-context";
 import { ShipmentsSubmitService } from "./shipments-submit.service";
 
 // 出庫の CSV の入出力(納品予定データの出力・入出庫履歴の出力・CSV の一括登録)
@@ -119,7 +118,7 @@ export class ShipmentsCsvService {
   // headerId列が無い手作成CSV(単純な一括登録用)の場合は、ファイル全体を1件の出庫として扱う
   // (ヘッダー項目は先頭明細行の値を使う)。既存のcreateShipment()をそのまま呼ぶことで、
   // ロケーションからの品目自動解決・承認要否判定・在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: AppContext, csvData: string) {
+  async bulkImportCsv(csvData: string) {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
@@ -180,7 +179,7 @@ export class ShipmentsCsvService {
           idxShipmentInstructionId !== -1 ? rows[0][idxShipmentInstructionId] || null : null,
       });
 
-      const result = await this.submit.createShipment(c, input);
+      const result = await this.submit.createShipment(input);
       importedCount += 1;
       lastHeaderId = result.headerId;
     }

@@ -5,7 +5,6 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SearchOrdersQuery } from "./purchase-order.schema";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 発注の一覧・詳細(読み取りのみ)
@@ -61,14 +60,14 @@ export class PurchaseOrderQueryService {
     }));
   }
 
-  async getOrderDetail(c: AppContext, id: string) {
+  async getOrderDetail(id: string) {
     const header = await this.repo.findOrderById(id);
     if (!header) return null;
 
     const items = await this.repo.findOrderItems(id);
     const rawAttachments = await this.repo.findOrderAttachments(id);
 
-    const baseUrl = new URL(c.req.url).origin;
+    const baseUrl = new URL(this.scope.requestUrl).origin;
     const attachments = rawAttachments.map((att) => ({
       ...att,
       downloadUrl:

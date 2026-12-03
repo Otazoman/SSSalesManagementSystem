@@ -4,10 +4,8 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { getSession } from "../../../platform/auth/get-session";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPurchaseOrderDeletable } from "../../../platform/documents/deletion-guards";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 発注の削除と削除申請(下書きは直接削除、承認済みは削除申請)
@@ -67,7 +65,7 @@ export class PurchaseOrderDeleteService {
   }
 
   // 発注の削除申請(DRAFTかつ未申請なら承認不要で直接削除、APPROVEDなら削除承認申請)
-  async requestOrderDeletion(c: AppContext, id: string) {
+  async requestOrderDeletion(id: string) {
     const order = await this.repo.findOrderById(id);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
 
@@ -98,7 +96,7 @@ export class PurchaseOrderDeleteService {
       updatedAt: new Date(),
     });
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -114,14 +112,14 @@ export class PurchaseOrderDeleteService {
         amount: order.totalAmount || 0,
         comment: `発注[${id}]の削除申請`,
       },
-      c,
+      this.scope,
     );
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `発注[${id}]の削除申請`,

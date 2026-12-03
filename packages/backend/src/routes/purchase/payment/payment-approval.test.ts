@@ -9,6 +9,9 @@ import type { Env } from "../../../types/env";
 import { paymentRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 // REQ-026: 支払の作成の承認。会社設定 is_payment_approval_enabled が ON の時は、承認済みの支払だけ支払の記録・総合振込データの対象にできる。
 // OFF の時は今までと同じ。ヘルパーは billing-approval.test.ts(REQ-017)と同じ形(複製)
@@ -18,9 +21,9 @@ const now = new Date();
 
 function buildWorkflowTestApp() {
   const app = new Hono<{ Bindings: Env }>();
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
-  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(c, db, await c.req.json())));
-  app.post("/cancel", async (c) => c.json(await WorkflowTasksService.cancelTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/cancel", async (c) => c.json(await WorkflowTasksService.cancelTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   return app;
 }
 

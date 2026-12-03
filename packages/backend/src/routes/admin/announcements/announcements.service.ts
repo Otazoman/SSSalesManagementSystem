@@ -2,14 +2,11 @@ import { and, desc, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Env } from "../../../types/env";
 import { Announcement, AnnouncementPayload, MAX_ANNOUNCEMENTS } from "./announcements.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { plainTextToHtml, sanitizeHtml } from "../../../platform/html/sanitize-html";
-import * as schema from "../../../db/schema";
 import * as uiSchema from "../../../db/ui-schema";
 import { todayJst } from "shared/date/jst-date";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_announcements";
 // 移行元(従来の保存先: KV)。D1へ移した後は読み取りのみ(初回に1度だけD1へ取り込む)
@@ -39,6 +36,8 @@ const toAnnouncement = (row: Row): Announcement => ({
 // ダッシュボードの「システムからのお知らせ」の管理。保存先は専用D1(DB_UI)。
 // 従来のKV(結果整合)では、削除・更新が他拠点へ即時に反映されず「削除したのに残る」ことがあったため移行した
 export class AnnouncementsService {
+  constructor(private readonly scope: RequestScope) {}
+
   private db(env: Env) {
     return drizzle(env.DB_UI, { schema: uiSchema });
   }
@@ -109,18 +108,14 @@ export class AnnouncementsService {
     return { html: sanitizeHtml(body) };
   }
 
-  private async operator(c: AppContext) {
-    return resolveOperatorEmployeeNumber(c, drizzle(c.env.DB, { schema }));
-  }
-
-  async create(c: AppContext, payload: AnnouncementPayload) {
-    await this.migrateLegacyIfNeeded(c.env);
-    const db = this.db(c.env);
+  async create(payload: AnnouncementPayload) {
+    await this.migrateLegacyIfNeeded(this.scope.env);
+    const db = this.db(this.scope.env);
     const count = (await db.select({ id: uiSchema.announcements.id }).from(uiSchema.announcements)).length;
     if (count >= MAX_ANNOUNCEMENTS) {
       throw new BadRequestError(`お知らせは最大${MAX_ANNOUNCEMENTS}件までです。不要なものを削除してください`);
     }
-    const operator = await this.operator(c);
+    const operator = await this.scope.operatorId();
     const now = new Date().toISOString();
     const row: Row = {
       id: crypto.randomUUID(),
@@ -137,12 +132,12 @@ export class AnnouncementsService {
     };
     await db.insert(uiSchema.announcements).values(row);
     const created = toAnnouncement(row);
-    c.executionCtx.waitUntil(logAuditEvent(c, "CREATE_ANNOUNCEMENT", RESOURCE_KEY, created.id, null, created));
+    this.scope.recordAudit("CREATE_ANNOUNCEMENT", RESOURCE_KEY, created.id, null, created);
     return created;
   }
 
-  async update(c: AppContext, id: string, payload: AnnouncementPayload) {
-    const db = this.db(c.env);
+  async update(id: string, payload: AnnouncementPayload) {
+    const db = this.db(this.scope.env);
     const [before] = await db.select().from(uiSchema.announcements).where(eq(uiSchema.announcements.id, id));
     if (!before) throw new NotFoundError("お知らせが見つかりません");
     const patch = {
@@ -152,22 +147,22 @@ export class AnnouncementsService {
       endDate: payload.endDate ?? null,
       isImportant: payload.isImportant,
       isPublished: payload.isPublished,
-      updatedBy: await this.operator(c),
+      updatedBy: await this.scope.operatorId(),
       updatedAt: new Date().toISOString(),
     };
     await db.update(uiSchema.announcements).set(patch).where(eq(uiSchema.announcements.id, id));
     const updated = toAnnouncement({ ...before, ...patch });
-    c.executionCtx.waitUntil(logAuditEvent(c, "UPDATE_ANNOUNCEMENT", RESOURCE_KEY, id, toAnnouncement(before), updated));
+    this.scope.recordAudit("UPDATE_ANNOUNCEMENT", RESOURCE_KEY, id, toAnnouncement(before), updated);
     return updated;
   }
 
-  async remove(c: AppContext, id: string) {
-    const db = this.db(c.env);
+  async remove(id: string) {
+    const db = this.db(this.scope.env);
     const [target] = await db.select().from(uiSchema.announcements).where(eq(uiSchema.announcements.id, id));
     if (!target) throw new NotFoundError("お知らせが見つかりません");
     // D1は書き込み直後から全拠点で同じ内容を返すため、削除は次の一覧・ダッシュボードにすぐ反映される
     await db.delete(uiSchema.announcements).where(eq(uiSchema.announcements.id, id));
-    c.executionCtx.waitUntil(logAuditEvent(c, "DELETE_ANNOUNCEMENT", RESOURCE_KEY, id, toAnnouncement(target), null));
+    this.scope.recordAudit("DELETE_ANNOUNCEMENT", RESOURCE_KEY, id, toAnnouncement(target), null);
     return { success: true };
   }
 }

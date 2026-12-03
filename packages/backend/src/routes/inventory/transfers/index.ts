@@ -64,7 +64,7 @@ stockTransfersRouter.post(
   async (c) => {
     const parsed = v.safeParse(CreateStockTransferSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).create(c, parsed.output));
+    return c.json(await getService(c).create(parsed.output));
   },
 );
 
@@ -81,7 +81,7 @@ stockTransfersRouter.post(
   async (c) => {
     const parsed = v.safeParse(ReceiveStockTransferSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).receive(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).receive(c.req.param("id"), parsed.output));
   },
 );
 

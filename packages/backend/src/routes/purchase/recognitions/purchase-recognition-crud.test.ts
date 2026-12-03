@@ -169,12 +169,12 @@ describe("PurchaseRecognitionCrudService: 新規登録・承認機能OFF時の�
     );
 
     const created = await withContext((c) =>
-      getService(c).createRecognition(c, formData, JSON.parse(formData.get("recognitionData") as string)),
+      getService(c).createRecognition(formData, JSON.parse(formData.get("recognitionData") as string)),
     );
     expect(created.success).toBe(true);
     const recognitionId = (created as any).id as string;
 
-    const submitResult = await withContext((c) => getService(c).submitForApproval(c, recognitionId));
+    const submitResult = await withContext((c) => getService(c).submitForApproval(recognitionId));
     expect(submitResult.success).toBe(true);
 
     const recognitionRows = await db
@@ -254,10 +254,10 @@ describe("PurchaseRecognitionCrudService: 新規登録・承認機能OFF時の�
     );
 
     const created = await withContext((c) =>
-      getService(c).createRecognition(c, formData, JSON.parse(formData.get("recognitionData") as string)),
+      getService(c).createRecognition(formData, JSON.parse(formData.get("recognitionData") as string)),
     );
     const recognitionId = (created as any).id as string;
-    await withContext((c) => getService(c).submitForApproval(c, recognitionId));
+    await withContext((c) => getService(c).submitForApproval(recognitionId));
 
     // V-4: 承認(確定)しただけでは自動転記されない。仕訳データ出力画面と同じく、伝票を選んで仕訳にする
     expect(await journalDb.select().from(journalSchema.journalBatches)).toHaveLength(0);
@@ -295,7 +295,7 @@ describe("PurchaseRecognitionCrudService: documentTypeバリデーション", ()
     formData.append("recognitionData", JSON.stringify(body));
 
     await expect(
-      withContext((c) => getService(c).createRecognition(c, formData, body as any)),
+      withContext((c) => getService(c).createRecognition(formData, body as any)),
     ).rejects.toThrow(/元仕入伝票/);
   });
 
@@ -305,12 +305,12 @@ describe("PurchaseRecognitionCrudService: documentTypeバリデーション", ()
     const discount = { ...base, documentType: "DISCOUNT" };
     const fd1 = new FormData();
     fd1.append("recognitionData", JSON.stringify(discount));
-    await expect(withContext((c) => getService(c).createRecognition(c, fd1, discount as any))).rejects.toThrow(/元仕入伝票/);
+    await expect(withContext((c) => getService(c).createRecognition(fd1, discount as any))).rejects.toThrow(/元仕入伝票/);
 
     const correction = { ...base, documentType: "CORRECTION" };
     const fd2 = new FormData();
     fd2.append("recognitionData", JSON.stringify(correction));
-    const created = await withContext((c) => getService(c).createRecognition(c, fd2, correction as any));
+    const created = await withContext((c) => getService(c).createRecognition(fd2, correction as any));
     expect((created as any).id).toBeTruthy();
   });
 });
@@ -339,7 +339,7 @@ describe("PurchaseRecognitionCrudService: 発注明細単位の残数量検証",
     formData.append("recognitionData", JSON.stringify(body));
 
     await expect(
-      withContext((c) => getService(c).createRecognition(c, formData, body as any)),
+      withContext((c) => getService(c).createRecognition(formData, body as any)),
     ).rejects.toThrow(/残数量/);
   });
 
@@ -367,24 +367,24 @@ describe("PurchaseRecognitionCrudService: 発注明細単位の残数量検証",
     const formData1 = new FormData();
     const body1 = makeBody(6);
     formData1.append("recognitionData", JSON.stringify(body1));
-    const created1 = await withContext((c) => getService(c).createRecognition(c, formData1, body1 as any));
+    const created1 = await withContext((c) => getService(c).createRecognition(formData1, body1 as any));
     const id1 = (created1 as any).id as string;
     // APPROVEDにしないと残数量計算に反映されない(getRecognizedQuantitiesByOrderItemIdsはAPPROVEDのみ集計)
-    await withContext((c) => getService(c).submitForApproval(c, id1));
+    await withContext((c) => getService(c).submitForApproval(id1));
 
     // 残り4のところへ5を起票しようとするとエラー
     const formData2 = new FormData();
     const body2 = makeBody(5);
     formData2.append("recognitionData", JSON.stringify(body2));
     await expect(
-      withContext((c) => getService(c).createRecognition(c, formData2, body2 as any)),
+      withContext((c) => getService(c).createRecognition(formData2, body2 as any)),
     ).rejects.toThrow(/残数量/);
 
     // 残り4ちょうどなら成功する
     const formData3 = new FormData();
     const body3 = makeBody(4);
     formData3.append("recognitionData", JSON.stringify(body3));
-    const created3 = await withContext((c) => getService(c).createRecognition(c, formData3, body3 as any));
+    const created3 = await withContext((c) => getService(c).createRecognition(formData3, body3 as any));
     expect(created3.success).toBe(true);
   });
 });
@@ -426,7 +426,7 @@ describe("PurchaseRecognitionCrudService: BUG-050 発注の仕入先との一致
     formData.append("recognitionData", JSON.stringify(body));
 
     await expect(
-      withContext((c) => getService(c).createRecognition(c, formData, body as any)),
+      withContext((c) => getService(c).createRecognition(formData, body as any)),
     ).rejects.toThrow(/仕入先/);
     expect(await db.select().from(schema.purchaseRecognitions)).toHaveLength(0);
   });
@@ -438,7 +438,7 @@ describe("PurchaseRecognitionCrudService: BUG-050 発注の仕入先との一致
     formData.append("recognitionData", JSON.stringify(body));
 
     await expect(
-      withContext((c) => getService(c).createRecognition(c, formData, body as any)),
+      withContext((c) => getService(c).createRecognition(formData, body as any)),
     ).rejects.toThrow(/仕入先/);
   });
 
@@ -448,7 +448,7 @@ describe("PurchaseRecognitionCrudService: BUG-050 発注の仕入先との一致
     const formData = new FormData();
     formData.append("recognitionData", JSON.stringify(body));
 
-    const created = await withContext((c) => getService(c).createRecognition(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createRecognition(formData, body as any));
     expect(created.success).toBe(true);
   });
 
@@ -457,7 +457,7 @@ describe("PurchaseRecognitionCrudService: BUG-050 発注の仕入先との一致
     const body = makeBody("P-1", orderItemId);
     const formData = new FormData();
     formData.append("recognitionData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createRecognition(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createRecognition(formData, body as any));
     const id = (created as any).id as string;
 
     await expect(
@@ -497,7 +497,7 @@ describe("PurchaseRecognitionCrudService: BUG-065 サービス品目は「入荷
     const formData = new FormData();
     formData.append("recognitionData", JSON.stringify(b));
 
-    const created = await withContext((c) => getService(c).createRecognition(c, formData, b as any));
+    const created = await withContext((c) => getService(c).createRecognition(formData, b as any));
 
     expect(created.success).toBe(true);
   });
@@ -510,7 +510,7 @@ describe("PurchaseRecognitionCrudService: BUG-065 サービス品目は「入荷
     const formData = new FormData();
     formData.append("recognitionData", JSON.stringify(b));
 
-    const created = await withContext((c) => getService(c).createRecognition(c, formData, b as any));
+    const created = await withContext((c) => getService(c).createRecognition(formData, b as any));
     expect(created.success).toBe(true);
   });
 
@@ -520,7 +520,7 @@ describe("PurchaseRecognitionCrudService: BUG-065 サービス品目は「入荷
     const formData = new FormData();
     formData.append("recognitionData", JSON.stringify(b));
 
-    await expect(withContext((c) => getService(c).createRecognition(c, formData, b as any))).rejects.toThrow(/残数量/);
+    await expect(withContext((c) => getService(c).createRecognition(formData, b as any))).rejects.toThrow(/残数量/);
   });
 
   it("「発注から選択」用の残数量でも、サービス品目は発注数量を基準にする", async () => {
@@ -559,7 +559,7 @@ describe("PurchaseRecognitionCrudService: L-1-b 対象検収の紐づけ", () =>
   async function create(extra: Record<string, unknown> = {}) {
     const body = payload(extra);
     const created = await withContext((c) =>
-      getService(c).createRecognition(c, new FormData(), body as any),
+      getService(c).createRecognition(new FormData(), body as any),
     );
     return (created as any).id as string;
   }
@@ -579,7 +579,7 @@ describe("PurchaseRecognitionCrudService: L-1-b 対象検収の紐づけ", () =>
     const id = await create({ receiptIds: ["RCPT-1", "RCPT-2", "RCPT-1"] });
 
     expect(await linkedIds(id)).toEqual(["RCPT-1", "RCPT-2"]);
-    const detail = await withContext((c) => getService(c).getRecognitionDetail(c, id));
+    const detail = await withContext((c) => getService(c).getRecognitionDetail(id));
     expect([...(detail as any).receiptIds].sort()).toEqual(["RCPT-1", "RCPT-2"]);
   });
 
@@ -669,7 +669,7 @@ describe("PurchaseRecognitionCrudService: 削除", () => {
       items: [],
     };
     formData.append("recognitionData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createRecognition(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createRecognition(formData, body as any));
     const id = (created as any).id as string;
 
     const result = await withContext((c) => getService(c).deleteRecognition(id));
@@ -692,9 +692,9 @@ describe("PurchaseRecognitionCrudService: 削除", () => {
       items: [],
     };
     formData.append("recognitionData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createRecognition(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createRecognition(formData, body as any));
     const id = (created as any).id as string;
-    await withContext((c) => getService(c).submitForApproval(c, id));
+    await withContext((c) => getService(c).submitForApproval(id));
 
     await expect(withContext((c) => getService(c).deleteRecognition(id))).rejects.toThrow(
       /削除申請/,
@@ -732,8 +732,8 @@ describe("PurchaseRecognitionCrudService: 発注から選択ピッカー用の�
       ],
     };
     formData.append("recognitionData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createRecognition(c, formData, body as any));
-    await withContext((c) => getService(c).submitForApproval(c, (created as any).id));
+    const created = await withContext((c) => getService(c).createRecognition(formData, body as any));
+    await withContext((c) => getService(c).submitForApproval((created as any).id));
 
     const progressAfter = await withContext((c) =>
       getService(c).getOrderRecognitionProgress("PO-PROG-1"),

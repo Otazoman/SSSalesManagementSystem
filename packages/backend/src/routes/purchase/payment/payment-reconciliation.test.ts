@@ -166,7 +166,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
   async function createTestPayment(): Promise<string> {
     await seedRecognition("SR-1", { totalAmount: 10000, taxAmount: 1000 });
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -184,7 +184,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const paymentId = await createTestPayment();
 
     const result = await withContext((c) =>
-      getService(c).recordDisbursement(c, paymentId, {
+      getService(c).recordDisbursement(paymentId, {
         paidDate: now.toISOString(),
         amount: 5000,
         method: "BANK_TRANSFER",
@@ -207,7 +207,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const paymentId = await createTestPayment();
 
     await withContext((c) =>
-      getService(c).recordDisbursement(c, paymentId, {
+      getService(c).recordDisbursement(paymentId, {
         paidDate: now.toISOString(),
         amount: 6000,
         method: "BANK_TRANSFER",
@@ -215,7 +215,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
       }),
     );
     const result = await withContext((c) =>
-      getService(c).recordDisbursement(c, paymentId, {
+      getService(c).recordDisbursement(paymentId, {
         paidDate: now.toISOString(),
         // BUG-051: 合計金額(税込 10,000)を超える分は記録しない(請求は前受金へ回す)ため、累計がちょうど合計になる金額にする
         amount: 4000,
@@ -231,7 +231,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
   it("対象の支払が存在しない場合は404", async () => {
     await expect(
       withContext((c) =>
-        getService(c).recordDisbursement(c, "NOPE", {
+        getService(c).recordDisbursement("NOPE", {
           paidDate: now.toISOString(),
           amount: 1000,
           method: "CASH",
@@ -247,7 +247,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const [header] = await db.select().from(schema.paymentHeaders).where(eq(schema.paymentHeaders.id, paymentId));
 
     const result = await withContext((c) =>
-      getService(c).recordDisbursement(c, paymentId, {
+      getService(c).recordDisbursement(paymentId, {
         paidDate: now.toISOString(),
         amount: header.totalAmount + 1,
         method: "BANK_TRANSFER",
@@ -268,17 +268,17 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const paymentId = await createTestPayment();
     await db.update(schema.paymentHeaders).set({ totalAmount: 0, taxAmount: 0 }).where(eq(schema.paymentHeaders.id, paymentId));
 
-    const result = await withContext((c) => getService(c).recordDisbursement(c, paymentId, zero));
+    const result = await withContext((c) => getService(c).recordDisbursement(paymentId, zero));
     expect(result.reconciliationStatus).toBe("RECONCILED");
 
-    await expect(withContext((c) => getService(c).recordDisbursement(c, paymentId, zero))).rejects.toThrow("既に消込済み");
+    await expect(withContext((c) => getService(c).recordDisbursement(paymentId, zero))).rejects.toThrow("既に消込済み");
   });
 
   it("BUG-094: 未消込額がある時の0円・マイナスの支払は拒否し、記録しない", async () => {
     const paymentId = await createTestPayment();
-    await expect(withContext((c) => getService(c).recordDisbursement(c, paymentId, zero))).rejects.toThrow("1円以上");
+    await expect(withContext((c) => getService(c).recordDisbursement(paymentId, zero))).rejects.toThrow("1円以上");
     await expect(
-      withContext((c) => getService(c).recordDisbursement(c, paymentId, { ...zero, amount: -100 })),
+      withContext((c) => getService(c).recordDisbursement(paymentId, { ...zero, amount: -100 })),
     ).rejects.toThrow("1円以上");
     const rows = await db.select().from(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.paymentHeaderId, paymentId));
     expect(rows).toHaveLength(0);

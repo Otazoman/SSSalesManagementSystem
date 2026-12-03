@@ -5,7 +5,6 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 支払の削除

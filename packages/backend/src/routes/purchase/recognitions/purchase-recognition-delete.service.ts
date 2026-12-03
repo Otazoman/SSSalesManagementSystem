@@ -1,16 +1,12 @@
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPurchaseRecognitionDeletable } from "../../../platform/documents/deletion-guards";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 仕入の削除と削除申請(下書きは直接削除、承認済みは削除申請)
@@ -55,7 +51,7 @@ export class PurchaseRecognitionDeleteService {
     }
     // 差戻しで下書きに戻った伝票の場合、残っている差戻しの申請を閉じる(BUG-015)。
     // 直接削除・削除申請(下書きは直接削除)・承認不要時・削除の承認確定の、どの経路で消しても閉じる
-    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(this.scope.env.DB), "purchase_recognitions", id);
+    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(this.scope.db, "purchase_recognitions", id);
 
     this.scope.recordAudit(
       "DELETE_PURCHASE_RECOGNITION", RESOURCE_KEY, id, oldSnapshot, null,
@@ -67,7 +63,7 @@ export class PurchaseRecognitionDeleteService {
     };
   }
 
-  async requestRecognitionDeletion(c: AppContext, id: string) {
+  async requestRecognitionDeletion(id: string) {
     const recognition = await this.repo.findRecognitionById(id);
     if (!recognition) throw new NotFoundError("対象の仕入が見つかりません");
 
@@ -98,13 +94,13 @@ export class PurchaseRecognitionDeleteService {
       updatedAt: new Date(),
     });
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(this.scope.env.DB);
+    const db = this.scope.db;
     const wfResult = await WorkflowEngine.startWorkflow(
       workflowTx.db,
       {
@@ -115,14 +111,14 @@ export class PurchaseRecognitionDeleteService {
         amount: recognition.totalAmount || 0,
         comment: `仕入[${id}]の削除申請`,
       },
-      c,
+      this.scope,
     );
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `仕入[${id}]の削除申請`,

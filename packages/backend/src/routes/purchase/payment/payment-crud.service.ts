@@ -3,7 +3,6 @@ import { CreatePaymentPayload } from "./payment.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
 import { SearchPaymentQuery } from "./payment.schema";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import { PaymentCrudQueryService } from "./payment-crud-query.service";
 import { PaymentReceiptLinkService } from "./payment-crud-receipt-link.service";
 import { PaymentCreateService } from "./payment-crud-create.service";
@@ -44,8 +43,8 @@ export class PaymentCrudService {
     return this.query.getPaymentDetail(id);
   }
 
-  createPayment(c: AppContext, body: CreatePaymentPayload) {
-    return this.create.createPayment(c, body);
+  createPayment(body: CreatePaymentPayload) {
+    return this.create.createPayment(body);
   }
 
   // K-5-1: 支払作成モーダルの「検収から選択」タブ用候補一覧。承認済み・対象取引先・未使用
@@ -56,8 +55,8 @@ export class PaymentCrudService {
     return this.receiptLink.listCandidateItemReceipts(partnerId);
   }
 
-  createAdvancePayment(c: AppContext, orderId: string) {
-    return this.advance.createAdvancePayment(c, orderId);
+  createAdvancePayment(orderId: string) {
+    return this.advance.createAdvancePayment(orderId);
   }
 
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧。未払・承認済みの仕入計上を返し、

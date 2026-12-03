@@ -68,7 +68,7 @@ stockReclassificationsRouter.post(
       const parsed = v.parse(createReclassificationSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createReclassification(c, parsed);
+      const result = await service.createReclassification(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -99,7 +99,7 @@ stockReclassificationsRouter.put(
       const parsed = v.parse(createReclassificationSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitReclassification(c, id, parsed);
+      const result = await service.resubmitReclassification(id, parsed);
 
       return c.json(result);
     } catch (err) {

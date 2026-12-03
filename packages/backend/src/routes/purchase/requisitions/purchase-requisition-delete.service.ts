@@ -4,11 +4,9 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isPurchaseRequisitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { getSession } from "../../../platform/auth/get-session";
 import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPurchaseRequisitionDeletable } from "../../../platform/documents/deletion-guards";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 購買申請の削除と削除申請(下書きは直接削除、承認済みは削除申請)
@@ -68,7 +66,7 @@ export class PurchaseRequisitionDeleteService {
   }
 
   // 購買申請の削除申請(DRAFTかつ未申請なら承認不要で直接削除、APPROVEDなら削除承認申請)
-  async requestRequisitionDeletion(c: AppContext, id: string) {
+  async requestRequisitionDeletion(id: string) {
     const requisition = await this.repo.findRequisitionById(id);
     if (!requisition) throw new NotFoundError("対象の購買申請が見つかりません");
 
@@ -101,7 +99,7 @@ export class PurchaseRequisitionDeleteService {
       updatedAt: new Date(),
     });
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -116,13 +114,13 @@ export class PurchaseRequisitionDeleteService {
       amount: requisition.totalAmount || 0,
       comment: `購買申請[${id}]の削除申請`,
       matchPayload: { requestType: requisition.requestType },
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `購買申請[${id}]の削除申請`,

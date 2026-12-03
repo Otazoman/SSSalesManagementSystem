@@ -9,12 +9,18 @@ import {
 } from "./screen-descriptions.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const screenDescriptionsRouter = new Hono<{ Bindings: Env }>();
 
 screenDescriptionsRouter.onError((err, c) => respondError(c, err));
 
-const service = new ScreenDescriptionsService();
+function getService(c: AppContext) {
+  return new ScreenDescriptionsService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
+}
 
 screenDescriptionsRouter.get(
   "/",
@@ -23,7 +29,7 @@ screenDescriptionsRouter.get(
     tags: ["screen-descriptions"],
     responses: { 200: { description: "[{path, descriptionHtml(無害化済み), updatedBy, updatedAt}]" } },
   }),
-  async (c) => c.json(await service.listAll(c.env)),
+  async (c) => c.json(await getService(c).listAll(c.env)),
 );
 
 screenDescriptionsRouter.post(
@@ -37,7 +43,7 @@ screenDescriptionsRouter.post(
   async (c) => {
     const parsed = v.safeParse(ScreenDescriptionPreviewSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(service.preview(parsed.output.body));
+    return c.json(getService(c).preview(parsed.output.body));
   },
 );
 
@@ -52,7 +58,7 @@ screenDescriptionsRouter.put(
   async (c) => {
     const parsed = v.safeParse(ScreenDescriptionPayloadSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.upsert(c, parsed.output));
+    return c.json(await getService(c).upsert(parsed.output));
   },
 );
 
@@ -66,7 +72,7 @@ screenDescriptionsRouter.delete(
   async (c) => {
     const parsed = v.safeParse(ScreenPathSchema, c.req.query("path") ?? "");
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.remove(c, parsed.output));
+    return c.json(await getService(c).remove(parsed.output));
   },
 );
 

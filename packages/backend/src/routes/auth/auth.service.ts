@@ -9,6 +9,7 @@ import {
 } from "./auth.schema";
 import { SessionPayload } from "../../platform/auth/session-token";
 import type { AppContext } from "../../platform/http/app-context";
+import type { RequestScope } from "../../platform/http/request-scope";
 import { AuthLoginFailureService } from "./auth-login-failure.service";
 import { AuthSessionService } from "./auth-session.service";
 import { AuthLoginOtpService } from "./auth-login-otp.service";
@@ -26,13 +27,13 @@ export class AuthService {
   private profileOtp: AuthProfileOtpService;
   private sessionService: AuthSessionService;
 
-  constructor(repo: AuthRepository, env: Env) {
+  constructor(repo: AuthRepository, env: Env, scope: RequestScope) {
     const failure = new AuthLoginFailureService(repo, env);
     this.sessionService = new AuthSessionService(repo, env);
-    this.loginOtp = new AuthLoginOtpService(repo, env, failure, this.sessionService);
+    this.loginOtp = new AuthLoginOtpService(repo, env, failure, this.sessionService, scope);
     this.passwordLogin = new AuthLoginService(repo, env, failure, this.sessionService, this.loginOtp);
-    this.profile = new AuthProfileService(repo, env);
-    this.profileOtp = new AuthProfileOtpService(repo, env);
+    this.profile = new AuthProfileService(repo, env, scope);
+    this.profileOtp = new AuthProfileOtpService(repo, env, scope);
   }
 
   async login(c: AppContext, input: LoginInput) {
@@ -43,35 +44,33 @@ export class AuthService {
     return this.loginOtp.verifyLoginOtp(c, input);
   }
 
-  async resendLoginOtp(c: AppContext, input: ResendLoginOtpInput) {
-    return this.loginOtp.resendLoginOtp(c, input);
+  async resendLoginOtp(input: ResendLoginOtpInput) {
+    return this.loginOtp.resendLoginOtp(input);
   }
 
-  async getProfile(c: AppContext, session: SessionPayload | null) {
-    return this.profile.getProfile(c, session);
+  async getProfile(session: SessionPayload | null) {
+    return this.profile.getProfile(session);
   }
 
   async updateNotificationSettings(
-    c: AppContext,
     session: SessionPayload | null,
     input: UpdateNotificationSettingsInput,
   ) {
-    return this.profile.updateNotificationSettings(c, session, input);
+    return this.profile.updateNotificationSettings(session, input);
   }
 
-  async startProfileLoginOtp(c: AppContext, session: SessionPayload | null) {
-    return this.profileOtp.startProfileLoginOtp(c, session);
+  async startProfileLoginOtp(session: SessionPayload | null) {
+    return this.profileOtp.startProfileLoginOtp(session);
   }
 
   async verifyProfileLoginOtp(
-    c: AppContext,
     session: SessionPayload | null,
     input: VerifyProfileLoginOtpInput,
   ) {
-    return this.profileOtp.verifyProfileLoginOtp(c, session, input);
+    return this.profileOtp.verifyProfileLoginOtp(session, input);
   }
 
-  async logout(c: AppContext) {
-    return this.sessionService.logout(c);
+  async logout(session: SessionPayload | null) {
+    return this.sessionService.logout(session);
   }
 }

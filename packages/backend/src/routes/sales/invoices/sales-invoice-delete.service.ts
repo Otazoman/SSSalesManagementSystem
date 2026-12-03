@@ -1,14 +1,12 @@
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
-import { getSession } from "../../../platform/auth/get-session";
 import { assertSalesInvoiceDeletable } from "../../../platform/documents/deletion-guards";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 売上の削除(直接削除・削除申請)。下書きは直接削除、承認済みは削除承認の申請を作る
@@ -63,7 +61,7 @@ export class SalesInvoiceDeleteService {
     };
   }
 
-  async requestInvoiceDeletion(c: AppContext, id: string) {
+  async requestInvoiceDeletion(id: string) {
     const invoice = await this.repo.findInvoiceById(id);
     if (!invoice) throw new NotFoundError("対象の売上が見つかりません");
 
@@ -94,7 +92,7 @@ export class SalesInvoiceDeleteService {
       updatedAt: new Date(),
     });
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -111,14 +109,14 @@ export class SalesInvoiceDeleteService {
         amount: invoice.totalAmount || 0,
         comment: `売上[${id}]の削除申請`,
       },
-      c,
+      this.scope,
     );
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `売上[${id}]の削除申請`,

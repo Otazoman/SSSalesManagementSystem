@@ -15,12 +15,15 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 const mailLogsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new MailLogsService(c.env);
+  return new MailLogsService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 }
 
 // メール配信ログの検索実行
@@ -45,10 +48,10 @@ mailLogsRouter.post(
       const service = getService(c);
       // page/limit未指定時は従来通り配列を返す(後方互換)。指定時のみ{data,pagination}形式で返す。
       if (body.page === undefined && body.limit === undefined) {
-        const logs = await service.searchMailLogs(c, body);
+        const logs = await service.searchMailLogs(body);
         return c.json(logs);
       }
-      const result = await service.searchMailLogsPage(c, body);
+      const result = await service.searchMailLogsPage(body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "メール送信履歴ログの検索に失敗しました");
@@ -68,7 +71,7 @@ mailLogsRouter.get(
     try {
       const query = c.req.valid("query");
       const service = getService(c);
-      const csvContent = await service.exportCsv(c, query);
+      const csvContent = await service.exportCsv(query);
       return c.body(csvContent, 200, {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="mail_delivery_log_${todayJst()}.csv"`,

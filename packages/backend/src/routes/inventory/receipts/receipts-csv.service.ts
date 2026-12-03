@@ -8,7 +8,6 @@ import {
   isReceivingResultWorkflowGloballyEnabled,
 } from "../../../workflow-engine/settings";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { ReceiptsSubmitService } from "./receipts-submit.service";
 
@@ -70,7 +69,7 @@ export class ReceiptsCsvService {
   // headerId列が無い手作成CSV(単純な一括登録用)の場合は、ファイル全体を1件の入庫として扱う
   // (ヘッダー項目は先頭明細行の値を使う)。既存のcreateReceipt()をそのまま呼ぶことで、
   // 商品/倉庫/ロケーション検証・承認要否判定・在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: AppContext, csvData: string) {
+  async bulkImportCsv(csvData: string) {
     // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
     // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
     if (
@@ -145,7 +144,7 @@ export class ReceiptsCsvService {
           idxReceiptInstructionId !== -1 ? rows[0][idxReceiptInstructionId] || null : null,
       });
 
-      const result = await this.submit.createReceipt(c, input);
+      const result = await this.submit.createReceipt(input);
       importedCount += 1;
       lastHeaderId = result.headerId;
     }

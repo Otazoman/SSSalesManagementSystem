@@ -11,7 +11,6 @@ import {
 } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { createDb } from "../../../platform/db/create-db";
-import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowTasksRepository } from "../../workflow/workflow-tasks/workflow-tasks.repository";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -19,7 +18,6 @@ import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/se
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { SalesOrderWarningService } from "./sales-order-warning.service";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 受注の承認申請(新規の承認申請・承認済み受注の変更申請)
@@ -38,7 +36,6 @@ export class SalesOrderApprovalService {
   // 与信確認は警告のみ(保存・確定自体はブロックしない)。承認ワークフローのON/OFFに
   // 関わらず常に実施する(ユーザー確認済み)
   async submitForApproval(
-    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
@@ -74,8 +71,8 @@ export class SalesOrderApprovalService {
         updatedAt: new Date(),
       });
       this.scope.recordAudit("APPROVE_SALES_ORDER_DIRECT", RESOURCE_KEY, id, order, {
-          status: "APPROVED",
-        });
+        status: "APPROVED",
+      });
       return {
         success: true,
         message: "承認機能が無効のため、受注を確定しました",
@@ -85,7 +82,7 @@ export class SalesOrderApprovalService {
 
     // TSK-017: 申請者の確認は、在庫を引き当てる前に行う(以前は引き当てて申請中にした後に確かめていたため、
     // 認証情報が無いと、引当と申請中のまま残った)
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -126,7 +123,7 @@ export class SalesOrderApprovalService {
         amount: order.totalAmount || 0,
         comment: `受注[${id}]の承認申請`,
         applicantDepartmentSurrogateId,
-      }, c);
+      }, this.scope);
       if (!wfResult.success) throw new BadRequestError(wfResult.message);
       await workflowTx.commit();
     } catch (err) {
@@ -136,7 +133,7 @@ export class SalesOrderApprovalService {
     }
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `受注[${id}]の承認申請`,
@@ -144,8 +141,8 @@ export class SalesOrderApprovalService {
     });
 
     this.scope.recordAudit("SUBMIT_SALES_ORDER_FOR_APPROVAL", RESOURCE_KEY, id, order, {
-        status: "PENDING_APPROVAL",
-      });
+      status: "PENDING_APPROVAL",
+    });
 
     return {
       success: true,
@@ -159,7 +156,6 @@ export class SalesOrderApprovalService {
   // 在庫は早い者勝ちで他の受注に先に消費されうるため、submitForApprovalと同様このsales_orders
   // 固有のエンドポイントで在庫確保を行ってからWorkflowEngineへ渡す方式に変更した
   async submitUpdateForApproval(
-    c: AppContext,
     id: string,
     body: {
       header: Record<string, any>;
@@ -205,7 +201,7 @@ export class SalesOrderApprovalService {
       );
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -239,7 +235,7 @@ export class SalesOrderApprovalService {
         contextData: {
           generalMemo: JSON.stringify({ header: body.header, items: newItems, reservationOutcome }),
         },
-      }, c);
+      }, this.scope);
       if (!wfResult.success) throw new BadRequestError(wfResult.message);
       await workflowTx.commit();
     } catch (err) {
@@ -249,7 +245,7 @@ export class SalesOrderApprovalService {
     }
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: body.comment || `受注[${id}]の変更申請`,
@@ -257,8 +253,8 @@ export class SalesOrderApprovalService {
     });
 
     this.scope.recordAudit("REQUEST_UPDATE_SALES_ORDER", RESOURCE_KEY, id, order, {
-        requestId: wfResult.requestId,
-      });
+      requestId: wfResult.requestId,
+    });
 
     const backorderedCount = reservationOutcome.items.filter((i) => i.backorderedQuantity > 0).length;
     const backorderWarning =

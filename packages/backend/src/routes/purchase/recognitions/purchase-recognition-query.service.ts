@@ -7,7 +7,6 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { SearchPurchaseRecognitionsQuery } from "./purchase-recognition.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 仕入の一覧・詳細・発注から選ぶ時の残数量の取得(読み取りのみ)
@@ -127,7 +126,7 @@ export class PurchaseRecognitionQueryService {
     });
   }
 
-  async getRecognitionDetail(c: AppContext, id: string) {
+  async getRecognitionDetail(id: string) {
     const header = await this.repo.findRecognitionById(id);
     if (!header) return null;
 
@@ -135,7 +134,7 @@ export class PurchaseRecognitionQueryService {
     const rawAttachments = await this.repo.findRecognitionAttachments(id);
     const receiptIds = await this.repo.findReceiptLinkIds(id);
 
-    const baseUrl = new URL(c.req.url).origin;
+    const baseUrl = new URL(this.scope.requestUrl).origin;
     const attachments = rawAttachments.map((att) => {
       let downloadUrl = att.externalUrl || null;
       if (att.storageType === "R2" && att.attachmentR2Path) {

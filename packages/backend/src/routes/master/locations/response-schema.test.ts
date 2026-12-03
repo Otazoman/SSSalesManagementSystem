@@ -6,6 +6,7 @@ import { locationsRouter as locationsRouterBase } from "./index";
 import { locationListResponseSchema, registerLocationResponseSchema } from "shared/master/locations";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階C(テスト時の検査): ロケーションマスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -77,4 +78,37 @@ describe("ロケーションマスタの応答が shared の定義に合う(検�
     expect(body).toHaveProperty("pagination");
     expect(v.safeParse(locationListResponseSchema, body).success).toBe(true);
   });
+
+  it("POST /:id/suspend の後の DELETE /:id の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", { id: "LOC1", warehouseId: "WH1", name: "棚A" });
+    expect((await call("/LOC1/suspend", { method: "POST" })).status).toBe(200);
+    const res = await call("/LOC1", { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /bulk-register (CSV取込) の応答は successMessageResponseSchema に合う", async () => {
+    const form = new FormData();
+    form.append("file", new File(["id,warehouseId,name,status,memo\nLOC2,WH1,棚B,active,通常棚"], "locations.csv", { type: "text/csv" }));
+    const res = await call("/bulk-register", { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+});
+
+describe("ロケーションマスタの更新・無効化の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
+  it("PUT /:id の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", { id: "LOC1", warehouseId: "WH1", name: "棚A" });
+    const res = await call("/LOC1", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ warehouseId: "WH1", name: "棚A(改)", status: "active" }) });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /:id/suspend の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", { id: "LOC1", warehouseId: "WH1", name: "棚A" });
+    const res = await call("/LOC1/suspend", { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
 });

@@ -3,7 +3,6 @@ import { PurchaseRequisitionPayload } from "./purchase-requisition.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
 import { SearchPurchaseRequisitionsQuery } from "./purchase-requisition.schema";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import { PurchaseRequisitionQueryService } from "./purchase-requisition-query.service";
 import { PurchaseRequisitionSaveService } from "./purchase-requisition-save.service";
 import { PurchaseRequisitionDeleteService } from "./purchase-requisition-delete.service";
@@ -36,12 +35,12 @@ export class PurchaseRequisitionCrudService {
     return this.query.searchRequisitionsPage(query, params, sort);
   }
 
-  getRequisitionDetail(c: AppContext, id: string) {
-    return this.query.getRequisitionDetail(c, id);
+  getRequisitionDetail(id: string) {
+    return this.query.getRequisitionDetail(id);
   }
 
-  createRequisition(c: AppContext, formData: FormData, body: PurchaseRequisitionPayload) {
-    return this.save.createRequisition(c, formData, body);
+  createRequisition(formData: FormData, body: PurchaseRequisitionPayload) {
+    return this.save.createRequisition(formData, body);
   }
 
   updateRequisition(
@@ -66,15 +65,14 @@ export class PurchaseRequisitionCrudService {
 
   // 購買申請の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)
   submitForApproval(
-    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
-    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.approval.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
   // 購買申請の削除申請(DRAFTかつ未申請なら承認不要で直接削除、APPROVEDなら削除承認申請)
-  requestRequisitionDeletion(c: AppContext, id: string) {
-    return this.deletion.requestRequisitionDeletion(c, id);
+  requestRequisitionDeletion(id: string) {
+    return this.deletion.requestRequisitionDeletion(id);
   }
 }

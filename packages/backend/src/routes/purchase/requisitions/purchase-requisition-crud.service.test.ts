@@ -10,6 +10,9 @@ import { purchaseRequisitionsRouter } from "./index";
 import { approvalsRouter } from "../../workflow/approvals";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 /**
  * Item9 Phase3(購買申請の基本形)。quote.service.test.tsと同じ「実D1 + 実Hono Context」方式を踏襲し、
@@ -28,12 +31,12 @@ function buildWorkflowTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.post("/approve", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksService.approveTask(c, db, body);
+    const result = await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   app.post("/remand", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksService.remandTask(c, db, body);
+    const result = await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   return app;

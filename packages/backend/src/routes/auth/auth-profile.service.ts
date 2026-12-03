@@ -2,12 +2,11 @@ import { AuthRepository } from "./auth.repository";
 import { Env } from "../../types/env";
 import { UpdateNotificationSettingsInput } from "./auth.schema";
 import { SessionPayload } from "../../platform/auth/session-token";
-import { writeAuditLog } from "../../platform/audit/audit-logger";
 import { readWorkflowFlags } from "../../workflow-engine/settings";
 import { getCompanySettings } from "../../platform/kv/company-settings-cache";
 import { fetchPermissionsForRole } from "../../platform/auth/screen-permission";
 import { isLoginOtpRequired } from "../../platform/auth/login-otp";
-import type { AppContext } from "../../platform/http/app-context";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 const RESOURCE_KEY = "auth";
 
@@ -16,6 +15,7 @@ export class AuthProfileService {
   constructor(
     private repo: AuthRepository,
     private env: Env,
+    private readonly scope: RequestScope,
   ) {}
 
   // ロール1件分の権限IDリストをKVキャッシュ優先で取得する共通ヘルパー
@@ -26,7 +26,6 @@ export class AuthProfileService {
   }
 
   async getProfile(
-    c: AppContext,
     session: SessionPayload | null,
   ) {
     if (!session) {
@@ -66,20 +65,12 @@ export class AuthProfileService {
     // それを優先して返す(ログイン時点でadmin以外のロールがcookieに記録されていても正しく判定される)
     const displayRoleId = roleIds.includes("admin") ? "admin" : currentRoleId;
 
-    void writeAuditLog(
-      c,
-      "VERIFY_AUTH_PROFILE",
-      RESOURCE_KEY,
-      userId,
-      null,
-      {
+    void this.scope.recordAuditsNow([{ action: "VERIFY_AUTH_PROFILE", tableName: RESOURCE_KEY, recordId: userId, oldValues: null, newValues: {
         roleId: displayRoleId,
         companyName: companyName || "",
         message:
           "Webフロントエンド初期化に伴うセッション検証が正常に通過しました",
-      },
-      isAuditEnabled,
-    );
+      } }], isAuditEnabled);
 
     // PERF-04: 承認ワークフローのスイッチ(26個)は、会社設定(KV の "config")を1回だけ読んでまとめて判定する
     // (以前はスイッチごとに同じキーを読み、26回 JSON として解釈していた)。
@@ -139,7 +130,6 @@ export class AuthProfileService {
 
   // Item0: プロフィール画面からの自己編集(Slack通知設定)
   async updateNotificationSettings(
-    c: AppContext,
     session: SessionPayload | null,
     input: UpdateNotificationSettingsInput,
   ) {
@@ -158,18 +148,10 @@ export class AuthProfileService {
       notificationChannel: input.notificationChannel,
     });
 
-    void writeAuditLog(
-      c,
-      "UPDATE_NOTIFICATION_SETTINGS",
-      RESOURCE_KEY,
-      session.userId,
-      null,
-      {
+    void this.scope.recordAuditsNow([{ action: "UPDATE_NOTIFICATION_SETTINGS", tableName: RESOURCE_KEY, recordId: session.userId, oldValues: null, newValues: {
         slackUserIdSet: input.slackUserId !== undefined,
         notificationChannel: input.notificationChannel,
-      },
-      session.isAuditEnabled,
-    );
+      } }], session.isAuditEnabled);
 
     return {
       status: 200,

@@ -9,6 +9,9 @@ import type { Env } from "../../../types/env";
 import { temporaryHoldingsRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 // REQ-011(2): 一時保管の台帳。承認フローが無ければすぐ確定、あれば申請中になり承認で数量が変わる
 
@@ -39,8 +42,8 @@ const post = (path: string, body: unknown) => call(path, { method: "POST", body:
 
 async function decide(action: "approve" | "remand", movementId: string) {
   const app = new Hono<{ Bindings: Env }>();
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
-  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   const [request] = await db.select().from(schema.masterApprovalRequests).where(eq(schema.masterApprovalRequests.targetId, movementId));
   const [log] = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.targetId, movementId));
   const ctx = createExecutionContext();

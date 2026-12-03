@@ -9,6 +9,9 @@ import { describeApiRoute } from "../../platform/openapi/describe-route";
 import type { DynamicScreenPermission } from "../../platform/auth/screen-permission";
 import type { ProgressStageKey } from "../progress/progress.schema";
 import type { AppContext } from "../../platform/http/app-context";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { createDb } from "../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
 
 const documentCompletionRouter = new Hono<{ Bindings: Env }>();
 
@@ -17,7 +20,8 @@ documentCompletionRouter.onError((err, c) => respondError(c, err));
 const TAGS = ["document-completion"];
 const StageSchema = v.picklist(PROGRESS_STAGE_KEYS);
 const SetPayloadSchema = v.object({ forcedState: v.nullable(v.picklist(["COMPLETED", "IN_PROGRESS"])) });
-const getService = (c: AppContext) => new DocumentCompletionService(new DocumentCompletionRepository(c.env.DB));
+const getService = (c: AppContext) =>
+  new DocumentCompletionService(new DocumentCompletionRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 
 /**
  * TSK-008 段階9: 工程 → その伝票の画面(constants/screens.ts の resource)。完了の手動設定は、各伝票の画面の更新の権限で確かめる
@@ -81,7 +85,7 @@ documentCompletionRouter.put(
     if (!stage.success) return c.json({ success: false, message: "工程キーが不正です" }, 400);
     const body = v.safeParse(SetPayloadSchema, await c.req.json().catch(() => null));
     if (!body.success) return c.json({ success: false, message: "forcedStateはCOMPLETED / IN_PROGRESS / null のいずれかを指定してください" }, 400);
-    return c.json(await getService(c).set(c, stage.output, c.req.param("id"), body.output.forcedState));
+    return c.json(await getService(c).set(stage.output, c.req.param("id"), body.output.forcedState));
   },
 );
 

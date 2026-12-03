@@ -61,7 +61,7 @@ refundsRouter.post(
     const body = await c.req.json().catch(() => null);
     const parsed = v.safeParse(RegisterRefundSchema, body);
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).register(c, parsed.output));
+    return c.json(await getService(c).register(parsed.output));
   },
 );
 

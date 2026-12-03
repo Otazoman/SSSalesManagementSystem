@@ -4,9 +4,7 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { getSession } from "../../../platform/auth/get-session";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 発注の承認申請(承認機能が無効なら直接確定)
@@ -20,7 +18,7 @@ export class PurchaseOrderApprovalService {
   }
 
   // 発注の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)
-  async submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
+  async submitForApproval(id: string, applicantDepartmentSurrogateId?: string | null) {
     const order = await this.repo.findOrderById(id);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
     if (order.status !== "DRAFT") {
@@ -50,7 +48,7 @@ export class PurchaseOrderApprovalService {
       updatedAt: new Date(),
     });
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -67,14 +65,14 @@ export class PurchaseOrderApprovalService {
         comment: `発注[${id}]の承認申請`,
         applicantDepartmentSurrogateId,
       },
-      c,
+      this.scope,
     );
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `発注[${id}]の承認申請`,

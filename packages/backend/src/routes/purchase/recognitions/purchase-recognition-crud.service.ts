@@ -4,7 +4,6 @@ import { PaginationParams } from "../../../platform/http/pagination";
 import { SearchPurchaseRecognitionsQuery } from "./purchase-recognition.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "report-renderer/compute-tax-amounts";
-import type { AppContext } from "../../../platform/http/app-context";
 import { PurchaseRecognitionQueryService } from "./purchase-recognition-query.service";
 import { PurchaseRecognitionSaveService } from "./purchase-recognition-save.service";
 import { PurchaseRecognitionDeleteService } from "./purchase-recognition-delete.service";
@@ -47,12 +46,12 @@ export class PurchaseRecognitionCrudService {
     return this.query.getOrderRecognitionProgress(orderId);
   }
 
-  getRecognitionDetail(c: AppContext, id: string) {
-    return this.query.getRecognitionDetail(c, id);
+  getRecognitionDetail(id: string) {
+    return this.query.getRecognitionDetail(id);
   }
 
-  createRecognition(c: AppContext, formData: FormData, body: PurchaseRecognitionPayload) {
-    return this.save.createRecognition(c, formData, body);
+  createRecognition(formData: FormData, body: PurchaseRecognitionPayload) {
+    return this.save.createRecognition(formData, body);
   }
 
   updateRecognition(id: string, formData: FormData, body: PurchaseRecognitionPayload) {
@@ -75,14 +74,13 @@ export class PurchaseRecognitionCrudService {
   }
 
   submitForApproval(
-    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
-    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.approval.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestRecognitionDeletion(c: AppContext, id: string) {
-    return this.deletion.requestRecognitionDeletion(c, id);
+  requestRecognitionDeletion(id: string) {
+    return this.deletion.requestRecognitionDeletion(id);
   }
 }

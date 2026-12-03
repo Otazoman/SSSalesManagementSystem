@@ -1,10 +1,9 @@
 import { JournalExportRepository } from "./journal-export.repository";
 import { JournalExportQuery } from "./journal-export.schema";
 import { withBom, csvField } from "../../../platform/csv/csv-writer";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { JournalExportFormat, JournalExportColumnKey } from "../journal-export-format/journal-export-format.schema";
 import { pairJournalLines } from "../../../platform/journal/pair-journal-lines";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "accounting_journal";
 
@@ -152,7 +151,7 @@ const numberOrBlank = (n: number | null | undefined) => (n === null || n === und
 export class JournalExportService {
   private repo: JournalExportRepository;
 
-  constructor(repo: JournalExportRepository) {
+  constructor(repo: JournalExportRepository, private readonly scope: RequestScope) {
     this.repo = repo;
   }
 
@@ -243,7 +242,7 @@ export class JournalExportService {
     }
   }
 
-  async exportCsv(c: AppContext, query: JournalExportQuery, format: JournalExportFormat) {
+  async exportCsv(query: JournalExportQuery, format: JournalExportFormat) {
     const batches = orderBatchesByCorrectionChain(await this.repo.findBatchesForExport(query));
     const lines = await this.repo.findLinesByBatchIds(batches.map((b) => b.id));
     const departmentNameByKey = await this.repo.resolveDepartmentNames(batches);
@@ -299,13 +298,11 @@ export class JournalExportService {
       }
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_JOURNAL_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_JOURNAL_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
         searchConditions: { ...query },
         batchCount: batches.length,
         lineCount: rowCount,
-      }),
-    );
+      });
 
     return withBom(csvLines.join("\n"));
   }

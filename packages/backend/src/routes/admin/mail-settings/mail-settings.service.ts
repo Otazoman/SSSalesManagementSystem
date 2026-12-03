@@ -3,12 +3,9 @@ import {
   UpdateTemplateInput,
   SendTestEmailInput,
 } from "./mail-settings.schema";
-import { writeAuditLog } from "../../../platform/audit/audit-logger";
 import { sendEmail } from "../../../platform/mail/mailer";
-import { Env } from "../../../types/env";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { isValidFileNamePrefix, MAX_FILE_NAME_PREFIX_LENGTH } from "../../../platform/documents/document-file-name";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import {
   BadRequestError,
   NotFoundError,
@@ -16,7 +13,7 @@ import {
 } from "../../../platform/http/http-error";
 import { PaginationParams, toOffset, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_mail_settings";
 
@@ -79,15 +76,15 @@ const INITIAL_TEMPLATES = [
 export class MailSettingsService {
   private repo: MailSettingsRepository;
 
-  constructor(env: Env) {
-    this.repo = new MailSettingsRepository(env);
+  constructor(private readonly scope: RequestScope) {
+    this.repo = new MailSettingsRepository(scope.env);
   }
 
   // 1. 全帳票メール設定取得 & 初回自動セットアップ
   // K-4-1: 従来は空テーブル時のみ全件シードする全有無判定だったが、これだと後からINITIAL_TEMPLATESに
   // 追加した種別(例: sales_recognition)が既存環境(既に8件シード済み)には永久に作られなかった。
   // 未作成のidのみを都度差分シードする方式に変更し、新規種別追加時も自動的に補完されるようにする
-  async getOrInitTemplates(c: AppContext) {
+  async getOrInitTemplates() {
     let templates = await this.repo.findAllTemplates();
 
     const existingIds = new Set(templates.map((t) => t.id));
@@ -109,15 +106,7 @@ export class MailSettingsService {
 
       await this.repo.insertDefaultTemplates(defaultRecords);
 
-      await writeAuditLog(
-        c,
-        "INIT_MAIL_TEMPLATE_SETTINGS",
-        RESOURCE_KEY,
-        "ALL_CHANNELS",
-        null,
-        { message: `画面アクセスによる${missing.length}個の帳票マスタ初期枠の自動構築` },
-        true,
-      );
+      await this.scope.recordAuditsNow([{ action: "INIT_MAIL_TEMPLATE_SETTINGS", tableName: RESOURCE_KEY, recordId: "ALL_CHANNELS", oldValues: null, newValues: { message: `画面アクセスによる${missing.length}個の帳票マスタ初期枠の自動構築` } }], true);
 
       templates = await this.repo.findAllTemplates();
     }
@@ -125,8 +114,8 @@ export class MailSettingsService {
     return templates;
   }
 
-  async getTemplatesPage(c: AppContext, params: PaginationParams) {
-    const all = await this.getOrInitTemplates(c);
+  async getTemplatesPage(params: PaginationParams) {
+    const all = await this.getOrInitTemplates();
     const start = toOffset(params);
     const data = all.slice(start, start + params.limit);
     return buildListResponse(data, buildPaginationMeta(params, all.length));
@@ -134,7 +123,6 @@ export class MailSettingsService {
 
   // 2. 設定の更新
   async updateTemplate(
-    c: AppContext,
     data: UpdateTemplateInput,
   ) {
     const {
@@ -169,15 +157,7 @@ export class MailSettingsService {
 
     await this.repo.updateTemplate(id, updatedData);
 
-    await writeAuditLog(
-      c,
-      "UPDATE_MAIL_TEMPLATE_SETTINGS",
-      RESOURCE_KEY,
-      id,
-      oldSnapshot,
-      { id, ...updatedData },
-      true,
-    );
+    await this.scope.recordAuditsNow([{ action: "UPDATE_MAIL_TEMPLATE_SETTINGS", tableName: RESOURCE_KEY, recordId: id, oldValues: oldSnapshot, newValues: { id, ...updatedData } }], true);
 
     return {
       success: true,
@@ -186,10 +166,10 @@ export class MailSettingsService {
   }
 
   // 3. 送信テスト
-  async sendTestEmail(c: AppContext, data: SendTestEmailInput) {
+  async sendTestEmail(data: SendTestEmailInput) {
     const { id, testToEmail, attachedR2Path } = data;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) {
       throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
     }
@@ -227,8 +207,8 @@ export class MailSettingsService {
       try {
         const isQuotesFile = attachedR2Path.startsWith("quotes/");
         const attachSourceBucket = isQuotesFile
-          ? c.env.QUATES_BUCKET
-          : c.env.SYSTEM_BUCKET;
+          ? this.scope.env.QUATES_BUCKET
+          : this.scope.env.SYSTEM_BUCKET;
 
         const r2Object = await attachSourceBucket.get(attachedR2Path);
         if (!r2Object) {
@@ -288,19 +268,11 @@ export class MailSettingsService {
       attachments: testAttachments.length > 0 ? testAttachments : undefined,
     });
 
-    await writeAuditLog(
-      c,
-      "EXECUTE_MAIL_TEMPLATE_TEST_EMAIL",
-      RESOURCE_KEY,
-      id,
-      null,
-      {
+    await this.scope.recordAuditsNow([{ action: "EXECUTE_MAIL_TEMPLATE_TEST_EMAIL", tableName: RESOURCE_KEY, recordId: id, oldValues: null, newValues: {
         testRecipientTo: testToEmail,
         testedCc: template.ccAddress,
         attachedR2Path: attachedR2Path || null,
-      },
-      systemConfig.is_audit_log_enabled !== false,
-    );
+      } }], systemConfig.is_audit_log_enabled !== false);
 
     return {
       success: true,
@@ -310,12 +282,11 @@ export class MailSettingsService {
 
   // 4. R2 エクスプローラー（フォルダ・ファイル一覧）
   async listR2Objects(
-    c: AppContext,
     prefix: string,
     targetBucket: string,
   ) {
     const bucket =
-      targetBucket === "quotes" ? c.env.QUATES_BUCKET : c.env.SYSTEM_BUCKET;
+      targetBucket === "quotes" ? this.scope.env.QUATES_BUCKET : this.scope.env.SYSTEM_BUCKET;
 
     const options: R2ListOptions = {
       prefix,
@@ -353,7 +324,6 @@ export class MailSettingsService {
 
   // 5. アセットファイル（フォント・ロゴ・印影・帳票Excelテンプレート）のアップロード
   async uploadSystemAsset(
-    c: AppContext,
     fileType: string,
     file: File,
     documentTypeId?: string,
@@ -386,7 +356,7 @@ export class MailSettingsService {
     }
 
     const arrayBuffer = await file.arrayBuffer();
-    await c.env.SYSTEM_BUCKET.put(r2Path, arrayBuffer, {
+    await this.scope.env.SYSTEM_BUCKET.put(r2Path, arrayBuffer, {
       httpMetadata: { contentType },
     });
 
@@ -394,9 +364,7 @@ export class MailSettingsService {
       await this.repo.updateReportTemplatePath(documentTypeId, r2Path, new Date());
     }
 
-    await logAuditEvent(
-      c,
-      "UPLOAD_SYSTEM_ASSET",
+    await this.scope.recordAuditNow("UPLOAD_SYSTEM_ASSET",
       RESOURCE_KEY,
       fileType === "report_template" ? documentTypeId! : fileType,
       null,
@@ -408,7 +376,6 @@ export class MailSettingsService {
 
   // 6. 帳票Excelテンプレートの削除(既定のpdf-lib描画へフォールバックさせる)
   async deleteReportTemplate(
-    c: AppContext,
     documentTypeId: string,
   ) {
     const template = await this.repo.findTemplateById(documentTypeId);
@@ -419,15 +386,13 @@ export class MailSettingsService {
       throw new BadRequestError("この帳票にはテンプレートが登録されていません");
     }
 
-    await c.env.SYSTEM_BUCKET.delete(template.reportTemplatePath);
+    await this.scope.env.SYSTEM_BUCKET.delete(template.reportTemplatePath);
     if (template.reportLayoutPath) {
-      await c.env.SYSTEM_BUCKET.delete(template.reportLayoutPath);
+      await this.scope.env.SYSTEM_BUCKET.delete(template.reportLayoutPath);
     }
     await this.repo.clearReportTemplatePath(documentTypeId, new Date());
 
-    await logAuditEvent(
-      c,
-      "DELETE_REPORT_TEMPLATE",
+    await this.scope.recordAuditNow("DELETE_REPORT_TEMPLATE",
       RESOURCE_KEY,
       documentTypeId,
       { reportTemplatePath: template.reportTemplatePath },

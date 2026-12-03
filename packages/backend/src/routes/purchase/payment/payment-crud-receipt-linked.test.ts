@@ -239,7 +239,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
     await seedOrderLinkedReceipt("SR-REC-1");
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -275,7 +275,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -294,7 +294,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
     await seedStandaloneReceipt("SR-REC-3");
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -321,7 +321,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -341,7 +341,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -361,7 +361,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -379,7 +379,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
   it("存在しない検収記録を対象にすると404", async () => {
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -397,7 +397,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
   it("既に他の支払で選択済みの検収記録を対象にすると400(二重防止)", async () => {
     await seedOrderLinkedReceipt("SR-REC-7");
     await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -412,7 +412,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PERIODIC",
           paymentDate: now.toISOString(),
@@ -470,7 +470,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
     await link("SR-L4", "RCPT-L4");
     // 検収から先に支払を起票する
     await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),

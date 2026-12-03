@@ -1,12 +1,11 @@
 import { ProgressRepository, ProgressRoot } from "./progress.repository";
-import { logAuditEvent } from "../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../platform/http/http-error";
 import type { ProgressRow, ProgressQuery, StageOwnersPayload, CaseAssignmentPayload } from "./progress.schema";
-import type { AppContext } from "../../platform/http/app-context";
 import { splitDeptRole, type ProgressCase } from "./progress-case-model";
 import { buildProgressCases } from "./progress-case-builder";
 import { decorateProgressCases } from "./progress-row-decorator";
 import { buildProgressCsv } from "./progress-csv";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 const DEFAULT_PAGE_SIZE = 30;
 const MAX_PAGE_SIZE = 50;
@@ -26,7 +25,10 @@ const CSV_MAX_ROWS = 1000;
 export class ProgressService {
   private repo: ProgressRepository;
 
-  constructor(repo: ProgressRepository) {
+  constructor(
+    repo: ProgressRepository,
+    private readonly scope: RequestScope,
+  ) {
     this.repo = repo;
   }
 
@@ -101,12 +103,10 @@ export class ProgressService {
   }
 
   // 追加要望M-2-c: 検索結果のCSVエクスポート(インポートは提供しない)
-  async exportCsv(c: AppContext, query: ProgressQuery) {
+  async exportCsv(query: ProgressQuery) {
     const state = query.state ?? "in_progress";
     const { items } = await this.scanRows(query, state, 0, CSV_MAX_ROWS, CSV_MAX_SCAN);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PROGRESS_CSV", "progress_overview", "ALL_RECORDS", null, { recordCount: items.length }),
-    );
+    this.scope.recordAudit("EXPORT_PROGRESS_CSV", "progress_overview", "ALL_RECORDS", null, { recordCount: items.length });
     return buildProgressCsv(items);
   }
 
@@ -147,7 +147,7 @@ export class ProgressService {
   }
 
   // 工程ごとの既定担当を一括保存する(payloadに無い工程は未設定になる)
-  async saveStageOwners(c: AppContext, payload: StageOwnersPayload) {
+  async saveStageOwners(payload: StageOwnersPayload) {
     const stageKeys = payload.owners.map((o) => o.stageKey);
     if (new Set(stageKeys).size !== stageKeys.length) {
       throw new BadRequestError("同じ工程を複数回指定することはできません");
@@ -177,15 +177,13 @@ export class ProgressService {
       }
     }
     const before = await this.repo.findStageOwners();
-    await this.repo.replaceStageOwners(payload.owners, await this.repo.getOperatorEmployeeNumber(c));
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_PROGRESS_STAGE_OWNERS", "admin_progress_stage_owners", "GLOBAL_CONFIG", before, payload),
-    );
+    await this.repo.replaceStageOwners(payload.owners, await this.scope.operatorId());
+    this.scope.recordAudit("UPDATE_PROGRESS_STAGE_OWNERS", "admin_progress_stage_owners", "GLOBAL_CONFIG", before, payload);
     return { success: true };
   }
 
   // 案件×工程の個別割当(employeeNumberがnullなら解除)
-  async saveCaseAssignment(c: AppContext, payload: CaseAssignmentPayload) {
+  async saveCaseAssignment(payload: CaseAssignmentPayload) {
     if (payload.employeeNumber === null) {
       await this.repo.deleteCaseAssignment(payload);
     } else {
@@ -194,12 +192,10 @@ export class ProgressService {
       }
       await this.repo.upsertCaseAssignment(
         { ...payload, employeeNumber: payload.employeeNumber },
-        await this.repo.getOperatorEmployeeNumber(c),
+        await this.scope.operatorId(),
       );
     }
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_PROGRESS_CASE_ASSIGNMENT", "progress_overview", `${payload.rootKind}:${payload.rootId}`, null, payload),
-    );
+    this.scope.recordAudit("UPDATE_PROGRESS_CASE_ASSIGNMENT", "progress_overview", `${payload.rootKind}:${payload.rootId}`, null, payload);
     return { success: true };
   }
 }

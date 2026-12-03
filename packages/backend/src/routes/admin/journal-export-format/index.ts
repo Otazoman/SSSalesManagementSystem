@@ -7,6 +7,9 @@ import { describeApiRoute } from "../../../platform/openapi/describe-route";
 import { JournalExportFormatSchema } from "./journal-export-format.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 const journalExportFormatRouter = new Hono<{ Bindings: Env }>();
 
@@ -15,7 +18,7 @@ const permission = screenPermissions("accounting_journal_export_format");
 
 journalExportFormatRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: AppContext): JournalExportFormatService => new JournalExportFormatService(c.env);
+const getService = (c: AppContext): JournalExportFormatService => new JournalExportFormatService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 
 journalExportFormatRouter.get(
   "/",
@@ -51,7 +54,7 @@ journalExportFormatRouter.put(
     if (!parsed.success) {
       return respondValidationError(c, parsed.issues);
     }
-    const result = await getService(c).updateFormat(c, parsed.output);
+    const result = await getService(c).updateFormat(parsed.output);
     return c.json(result);
   },
 );

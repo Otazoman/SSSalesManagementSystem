@@ -12,7 +12,6 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { RESOURCE_KEY } from "./payment-constants";
 import { paymentApprovalBlockReason } from "./payment-approval.service";
-import type { AppContext } from "../../../platform/http/app-context";
 
 function toAccountType(value: unknown): AccountType {
   return value === "CURRENT" ? "CURRENT" : "ORDINARY";

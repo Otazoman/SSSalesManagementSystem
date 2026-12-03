@@ -1,15 +1,11 @@
 import { BadRequestError } from "../../../platform/http/http-error";
-import { setCookie } from "hono/cookie";
 import { CompanySettingsRepository } from "./company-settings.repository";
-import { writeAuditLog } from "../../../platform/audit/audit-logger";
 import { sendEmail } from "../../../platform/mail/mailer";
-import { Env } from "../../../types/env";
-import { refreshSessionCookie } from "../../../platform/auth/get-session";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import {
   UpdateCompanySettingsInput,
   SendTestEmailInput,
 } from "./company-settings.schema";
-import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "company_settings";
 
@@ -101,8 +97,8 @@ const DEFAULT_SETTINGS: UpdateCompanySettingsInput = {
 export class CompanySettingsService {
   private repo: CompanySettingsRepository;
 
-  constructor(env: Env) {
-    this.repo = new CompanySettingsRepository(env);
+  constructor(private readonly scope: RequestScope) {
+    this.repo = new CompanySettingsRepository(scope.env);
   }
 
   // 1. システム設定情報の取得
@@ -145,7 +141,6 @@ export class CompanySettingsService {
 
   // 2. システム設定情報の保存・更新 & Cookieセット
   async updateSettings(
-    c: AppContext,
     body: UpdateCompanySettingsInput,
   ) {
     const oldKvData = await this.repo.getConfig();
@@ -271,47 +266,28 @@ export class CompanySettingsService {
       slack_bot_token: "********",
     };
 
-    await writeAuditLog(
-      c,
-      "UPDATE_KV_SYSTEM_SETTINGS",
-      RESOURCE_KEY,
-      "GLOBAL_CONFIG",
-      maskedOldSnapshot,
-      maskedNewSettings,
-      true,
-    );
+    await this.scope.recordAuditsNow([{ action: "UPDATE_KV_SYSTEM_SETTINGS", tableName: RESOURCE_KEY, recordId: "GLOBAL_CONFIG", oldValues: maskedOldSnapshot, newValues: maskedNewSettings }], true);
 
-    const maxAgeSeconds = 60 * 60 * 24; // 1日
-
-    // 操作中の管理者自身のセッションcookieに、変更後の会社名・監査ログ有効設定を即時反映する
-    // (再ログインなしで以後のリクエストに反映されるようにするため)。未ログイン状態なら何もしない。
-    await refreshSessionCookie(c, {
-      companyName: newSettings.company_name,
-      isAuditEnabled: newSettings.is_audit_log_enabled,
-    });
-
-    setCookie(
-      c,
-      "login_user_master_approval_enabled",
-      newSettings.is_partner_approval_enabled ? "true" : "false",
-      { maxAge: maxAgeSeconds, path: "/", secure: true, sameSite: "Lax" },
-    );
-
-    setCookie(
-      c,
-      "login_user_quote_approval_enabled",
-      newSettings.is_quote_approval_enabled ? "true" : "false",
-      { maxAge: maxAgeSeconds, path: "/", secure: true, sameSite: "Lax" },
-    );
-
+    // Cookie の書き込み(セッション・承認フラグ)は応答の組み立て側(ルーター)で行う。
+    // ここは、その時に使う値を返すだけ(書き込みの順序は従来どおり、監査ログの後・応答の直前)
     return {
-      success: true,
-      message: "Cloudflare KVにシステム設定を同期・保存しました",
+      response: {
+        success: true,
+        message: "Cloudflare KVにシステム設定を同期・保存しました",
+      },
+      cookieUpdates: {
+        session: {
+          companyName: newSettings.company_name,
+          isAuditEnabled: newSettings.is_audit_log_enabled,
+        },
+        isPartnerApprovalEnabled: newSettings.is_partner_approval_enabled,
+        isQuoteApprovalEnabled: newSettings.is_quote_approval_enabled,
+      },
     };
   }
 
   // 3. テストメール送信機能
-  async sendTestEmail(c: AppContext, body: SendTestEmailInput) {
+  async sendTestEmail(body: SendTestEmailInput) {
     const { toEmail, settings } = body;
 
     const companyName = settings.company_name || "システム共通";
@@ -354,20 +330,12 @@ export class CompanySettingsService {
     }
 
     const isAuditEnabled = settings.is_audit_log_enabled !== false;
-    await writeAuditLog(
-      c,
-      "EXECUTE_SMTP_TEST_EMAIL",
-      RESOURCE_KEY,
-      "SMTP_CONNECTION_TEST",
-      null,
-      {
+    await this.scope.recordAuditsNow([{ action: "EXECUTE_SMTP_TEST_EMAIL", tableName: RESOURCE_KEY, recordId: "SMTP_CONNECTION_TEST", oldValues: null, newValues: {
         recipient: toEmail,
         smtpHost: settings.smtp_host,
         smtpPort: settings.smtp_port,
         smtpFrom: settings.smtp_from || settings.smtp_user,
-      },
-      isAuditEnabled,
-    );
+      } }], isAuditEnabled);
 
     return {
       success: true,

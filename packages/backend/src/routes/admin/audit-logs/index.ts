@@ -9,13 +9,16 @@ import {
   describeCsvDownloadRoute,
 } from "../../../platform/openapi/describe-route";
 import { todayJst } from "shared/date/jst-date";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import type { AppContext } from "../../../platform/http/app-context";
 
 const auditLogsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new AuditLogsService(c.env);
+  return new AuditLogsService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 }
 
 // 1. 共通マスタから検索用の選択肢を自動生成
@@ -28,7 +31,7 @@ auditLogsRouter.get(
   }),
   async (c) => {
   const service = getService(c);
-  const options = await service.getResourceOptions(c);
+  const options = await service.getResourceOptions();
   return c.json(options);
 });
 
@@ -55,10 +58,10 @@ auditLogsRouter.post(
       const service = getService(c);
       // page/limit未指定時は従来通り配列を返す(後方互換)。指定時のみ{data,pagination}形式で返す。
       if (body.page === undefined && body.limit === undefined) {
-        const formattedLogs = await service.searchAuditLogs(c, body);
+        const formattedLogs = await service.searchAuditLogs(body);
         return c.json(formattedLogs);
       }
-      const result = await service.searchAuditLogsPage(c, body);
+      const result = await service.searchAuditLogsPage(body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "監査ログの検索に失敗しました");
@@ -78,7 +81,7 @@ auditLogsRouter.get(
     try {
       const query = c.req.valid("query");
       const service = getService(c);
-      const csvContent = await service.exportCsv(c, query);
+      const csvContent = await service.exportCsv(query);
       return c.body(csvContent, 200, {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="audit_log_${todayJst()}.csv"`,

@@ -13,12 +13,15 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 const otpLogsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new OtpLogsService(c.env);
+  return new OtpLogsService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 }
 
 // OTPダウンロードログの検索実行
@@ -41,10 +44,10 @@ otpLogsRouter.post(
       const body = c.req.valid("json");
       const service = getService(c);
       if (body.page === undefined && body.limit === undefined) {
-        const logs = await service.searchOtpLogs(c, body);
+        const logs = await service.searchOtpLogs(body);
         return c.json(logs);
       }
-      const result = await service.searchOtpLogsPage(c, body);
+      const result = await service.searchOtpLogsPage(body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "OTPダウンロードログの検索に失敗しました");
@@ -64,7 +67,7 @@ otpLogsRouter.get(
     try {
       const query = c.req.valid("query");
       const service = getService(c);
-      const csvContent = await service.exportCsv(c, query);
+      const csvContent = await service.exportCsv(query);
       return c.body(csvContent, 200, {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="otp_download_log_${todayJst()}.csv"`,

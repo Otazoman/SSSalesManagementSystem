@@ -1,14 +1,12 @@
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { createDb } from "../../../platform/db/create-db";
-import { getSession } from "../../../platform/auth/get-session";
 import { assertQuoteDeletable } from "../../../platform/documents/deletion-guards";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 見積の削除(直接削除・削除申請)。下書きは直接削除、承認済みは削除承認の申請を作る
@@ -70,7 +68,7 @@ export class QuoteDeleteService {
   }
 
   // Item4-e: 見積の削除申請(DRAFTかつ未申請なら承認不要で直接削除、APPROVEDなら削除承認申請)
-  async requestQuoteDeletion(c: AppContext, id: string) {
+  async requestQuoteDeletion(id: string) {
     const quote = await this.repo.findQuoteById(id);
     if (!quote) throw new NotFoundError("対象の見積が見つかりません");
 
@@ -105,7 +103,7 @@ export class QuoteDeleteService {
       updatedAt: new Date(),
     });
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -119,13 +117,13 @@ export class QuoteDeleteService {
       requestType: "DELETE",
       amount: quote.totalAmount || 0,
       comment: `見積[${id}]の削除申請`,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `見積[${id}]の削除申請`,

@@ -9,7 +9,6 @@ import { PurchaseRecognitionCsvService } from "./purchase-recognition-csv.servic
 import { PurchaseRecognitionPdfService } from "./purchase-recognition-pdf.service";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10: sales-invoice.service.tsと同じファサード構成。mail/OTPダウンロード機能は
@@ -36,16 +35,16 @@ export class PurchaseRecognitionService {
     return this.crud.searchRecognitionsPage(query, params, sort);
   }
 
-  getRecognitionDetail(c: AppContext, id: string) {
-    return this.crud.getRecognitionDetail(c, id);
+  getRecognitionDetail(id: string) {
+    return this.crud.getRecognitionDetail(id);
   }
 
   getOrderRecognitionProgress(orderId: string) {
     return this.crud.getOrderRecognitionProgress(orderId);
   }
 
-  createRecognition(c: AppContext, formData: FormData, body: PurchaseRecognitionPayload) {
-    return this.crud.createRecognition(c, formData, body);
+  createRecognition(formData: FormData, body: PurchaseRecognitionPayload) {
+    return this.crud.createRecognition(formData, body);
   }
 
   updateRecognition(id: string, formData: FormData, body: PurchaseRecognitionPayload) {
@@ -60,12 +59,12 @@ export class PurchaseRecognitionService {
     return this.crud.performRecognitionDeletion(id, knownSnapshot);
   }
 
-  submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+  submitForApproval(id: string, applicantDepartmentSurrogateId?: string | null) {
+    return this.crud.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestRecognitionDeletion(c: AppContext, id: string) {
-    return this.crud.requestRecognitionDeletion(c, id);
+  requestRecognitionDeletion(id: string) {
+    return this.crud.requestRecognitionDeletion(id);
   }
 
   // --- CSV入出力 ---

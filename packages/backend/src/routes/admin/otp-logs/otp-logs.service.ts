@@ -3,26 +3,23 @@ import {
   OtpLogSearchRequestBody,
   OtpLogCsvDownloadQuery,
 } from "./otp-logs.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { PaginationParams, parsePaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { parseDateTimeToUnixSeconds } from "../../../platform/http/date-range";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "otp_download_logs";
 
 export class OtpLogsService {
   private repo: OtpLogsRepository;
 
-  constructor(env: Env) {
-    this.repo = new OtpLogsRepository(env);
+  constructor(private readonly scope: RequestScope) {
+    this.repo = new OtpLogsRepository(scope.env);
   }
 
   // 検索処理 & 監査ログ出力
   async searchOtpLogs(
-    c: AppContext,
     body: OtpLogSearchRequestBody,
   ) {
     const { startDate, endDate, email, partnerId, subject, documentType, warehouseId } = body;
@@ -43,26 +40,16 @@ export class OtpLogsService {
       { sortBy: body.sortBy, sortOrder: body.sortOrder },
     );
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-      c,
-      "EXECUTE_OTP_DOWNLOAD_LOG_SEARCH",
-      RESOURCE_KEY,
-      "SEARCH_OPERATION",
-      null,
-      {
+    this.scope.recordAudit("EXECUTE_OTP_DOWNLOAD_LOG_SEARCH", RESOURCE_KEY, "SEARCH_OPERATION", null, {
         filterConditions: { startDate, endDate, email, partnerId, subject, documentType, warehouseId },
         hitCount: rawLogs.length,
-      },
-    ),
-    );
+      });
 
     return rawLogs;
   }
 
   // 検索処理(ページネーション版)。page/limitがボディに含まれる場合のみ使用する。
   async searchOtpLogsPage(
-    c: AppContext,
     body: OtpLogSearchRequestBody,
   ) {
     const { startDate, endDate, email, partnerId, subject, documentType, warehouseId } = body;
@@ -92,25 +79,16 @@ export class OtpLogsService {
       this.repo.countLogs(searchParams),
     ]);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-      c,
-      "EXECUTE_OTP_DOWNLOAD_LOG_SEARCH",
-      RESOURCE_KEY,
-      "SEARCH_OPERATION",
-      null,
-      {
+    this.scope.recordAudit("EXECUTE_OTP_DOWNLOAD_LOG_SEARCH", RESOURCE_KEY, "SEARCH_OPERATION", null, {
         filterConditions: { startDate, endDate, email, partnerId, subject, documentType, warehouseId },
         hitCount: rawLogs.length,
-      },
-    ),
-    );
+      });
 
     return buildListResponse(rawLogs, buildPaginationMeta(params, total));
   }
 
   // CSVダウンロード(検索条件に一致する全件、ページ制限なし)
-  async exportCsv(c: AppContext, query: OtpLogCsvDownloadQuery) {
+  async exportCsv(query: OtpLogCsvDownloadQuery) {
     const { startDate, endDate, email, partnerId, subject, documentType, warehouseId } = query;
 
     const parsedStart = parseDateTimeToUnixSeconds(startDate, false);
@@ -126,19 +104,10 @@ export class OtpLogsService {
       warehouseId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-      c,
-      "EXPORT_OTP_DOWNLOAD_LOG_CSV",
-      RESOURCE_KEY,
-      "CSV_EXPORT",
-      null,
-      {
+    this.scope.recordAudit("EXPORT_OTP_DOWNLOAD_LOG_CSV", RESOURCE_KEY, "CSV_EXPORT", null, {
         filterConditions: { startDate, endDate, email, partnerId, subject, documentType, warehouseId },
         hitCount: logs.length,
-      },
-    ),
-    );
+      });
 
     const headers = [
       "取引先名",

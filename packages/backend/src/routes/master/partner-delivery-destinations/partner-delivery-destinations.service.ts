@@ -7,7 +7,6 @@ import {
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { isPartnerWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { ApprovalService } from "../../workflow/approvals/approvals.service";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_partners";
@@ -17,7 +16,7 @@ const APPROVAL_TARGET_TYPE = "master_delivery_destinations";
 // 新規要望(2026-09-23): 取引先マスタの複数納品先(受注の納品先選択で使う)。
 // BUG-112(2026-11-20): 取引先の承認が有効な時は、納品先の追加・無効化も承認の申請にする(取引先の承認に含める)
 // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)。
-// 承認の申請(ApprovalService.handleRequestUpdate)だけは操作者の取得に session(c)が要るため、c を引数で受ける(RequestScope には足さない)。
+// 承認の申請(ApprovalService.handleRequestUpdate)も scope を受け取る(段階D2-c で c を外した)。
 export class PartnerDeliveryDestinationsService {
   constructor(
     private readonly repo: PartnerDeliveryDestinationsRepository,
@@ -28,7 +27,7 @@ export class PartnerDeliveryDestinationsService {
     return await this.repo.findMany(query);
   }
 
-  async create(c: AppContext, data: CreatePartnerDeliveryDestinationInput) {
+  async create(data: CreatePartnerDeliveryDestinationInput) {
     const operatorId = await this.scope.operatorId();
 
     const targetPartner = await this.repo.findPartnerById(data.partnerId);
@@ -49,7 +48,7 @@ export class PartnerDeliveryDestinationsService {
 
     if (approvalEnabled) {
       try {
-        await this.requestApproval(c, id, "REGISTER", { ...data, id, status: "active" }, `取引先の納品先[${data.name}] 追加申請`);
+        await this.requestApproval(id, "REGISTER", { ...data, id, status: "active" }, `取引先の納品先[${data.name}] 追加申請`);
       } catch (err) {
         // 申請できなかった(承認フローが無い等)時は、仮登録の行を残さない
         await this.repo.delete(id);
@@ -61,13 +60,12 @@ export class PartnerDeliveryDestinationsService {
   }
 
   private async requestApproval(
-    c: AppContext,
     id: string,
     requestType: "REGISTER" | "UPDATE",
     payload: Record<string, unknown>,
     comment: string,
   ) {
-    const result = await ApprovalService.handleRequestUpdate(c, this.scope.db, {
+    const result = await ApprovalService.handleRequestUpdate(this.scope, {
       targetType: APPROVAL_TARGET_TYPE,
       targetId: id,
       requestType,
@@ -80,7 +78,7 @@ export class PartnerDeliveryDestinationsService {
     }
   }
 
-  async update(c: AppContext, id: string, data: UpdatePartnerDeliveryDestinationInput) {
+  async update(id: string, data: UpdatePartnerDeliveryDestinationInput) {
     const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
@@ -95,7 +93,6 @@ export class PartnerDeliveryDestinationsService {
       await this.repo.updateStatus(id, "temporary", operatorId, new Date());
       try {
         await this.requestApproval(
-          c,
           id,
           "UPDATE",
           { ...data, id, partnerId: oldSnapshot.partnerId },
@@ -118,7 +115,7 @@ export class PartnerDeliveryDestinationsService {
     return { success: true, message: "納品先情報を更新しました" };
   }
 
-  async suspend(c: AppContext, id: string) {
+  async suspend(id: string) {
     const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
@@ -133,7 +130,6 @@ export class PartnerDeliveryDestinationsService {
       await this.repo.updateStatus(id, "temporary", operatorId, new Date());
       try {
         await this.requestApproval(
-          c,
           id,
           "UPDATE",
           {

@@ -6,7 +6,6 @@ import { computeDocumentTotals } from "report-renderer/compute-quote-amount-brea
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import type { TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
-import type { AppContext } from "../../../platform/http/app-context";
 
 // 役割: 検収記録の明細からの支払金額の計算と、検収記録の候補の一覧
 export class PaymentReceiptLinkService {

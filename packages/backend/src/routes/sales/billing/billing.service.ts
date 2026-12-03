@@ -13,7 +13,6 @@ import { BillingReconciliationService } from "./billing-reconciliation.service";
 import { BillingMailService } from "./billing-mail.service";
 import { BillingDownloadService } from "./billing-download.service";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: quote.service.ts等と同じファサード構成。K-4-4でメール送信サブサービスを追加。
@@ -32,7 +31,7 @@ export class BillingService {
     this.pdf = new BillingPdfService(repo, scope);
     this.reconciliation = new BillingReconciliationService(repo, scope);
     this.mail = new BillingMailService(repo, this.pdf, scope);
-    this.download = new BillingDownloadService(repo);
+    this.download = new BillingDownloadService(repo, scope);
   }
 
   // --- 検索/CRUD ---
@@ -48,13 +47,13 @@ export class BillingService {
     return this.crud.getBillingDetail(id);
   }
 
-  createBilling(c: AppContext, body: CreateBillingPayload) {
-    return this.crud.createBilling(c, body);
+  createBilling(body: CreateBillingPayload) {
+    return this.crud.createBilling(body);
   }
 
   // REQ-030 手順6
-  createAdvanceBilling(c: AppContext, salesOrderId: string) {
-    return this.crud.createAdvanceBilling(c, salesOrderId);
+  createAdvanceBilling(salesOrderId: string) {
+    return this.crud.createAdvanceBilling(salesOrderId);
   }
 
   deleteBilling(id: string) {
@@ -62,13 +61,13 @@ export class BillingService {
   }
 
   // --- 消込 ---
-  recordPaymentReceipt(c: AppContext, billingHeaderId: string, body: PaymentReceiptPayload) {
-    return this.reconciliation.recordPaymentReceipt(c, billingHeaderId, body);
+  recordPaymentReceipt(billingHeaderId: string, body: PaymentReceiptPayload) {
+    return this.reconciliation.recordPaymentReceipt(billingHeaderId, body);
   }
 
   // REQ-030 手順2
-  cancelPaymentReceipt(c: AppContext, billingHeaderId: string, receiptId: string) {
-    return this.reconciliation.cancelPaymentReceipt(c, billingHeaderId, receiptId);
+  cancelPaymentReceipt(billingHeaderId: string, receiptId: string) {
+    return this.reconciliation.cancelPaymentReceipt(billingHeaderId, receiptId);
   }
 
   // --- CSV入出力 ---
@@ -117,11 +116,11 @@ export class BillingService {
   }
 
   // --- 追加要望: OTPダウンロード(外部公開) ---
-  requestDownloadOtp(c: AppContext, id: string, email: string | undefined) {
-    return this.download.requestDownloadOtp(c, id, email);
+  requestDownloadOtp(id: string, email: string | undefined) {
+    return this.download.requestDownloadOtp(id, email);
   }
 
-  verifyDownloadOtp(c: AppContext, id: string, email: string | undefined, otp: string) {
-    return this.download.verifyDownloadOtp(c, id, email, otp);
+  verifyDownloadOtp(id: string, email: string | undefined, otp: string) {
+    return this.download.verifyDownloadOtp(id, email, otp);
   }
 }

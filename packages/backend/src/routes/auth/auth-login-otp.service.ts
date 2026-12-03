@@ -17,6 +17,7 @@ import {
 import type { AppContext } from "../../platform/http/app-context";
 import { AuthLoginFailureService } from "./auth-login-failure.service";
 import { AuthSessionService } from "./auth-session.service";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 type LoginUser = NonNullable<Awaited<ReturnType<AuthRepository["findUserByEmail"]>>>;
 
@@ -29,6 +30,7 @@ export class AuthLoginOtpService {
     private env: Env,
     private failure: AuthLoginFailureService,
     private session: AuthSessionService,
+    private readonly scope: RequestScope,
   ) {}
 
   // REQ-004: OTP を作って送り、チャレンジ(OTP の確認・再送に使うID)を返す。送れなかった場合は 503(失敗の回数には数えない)
@@ -176,9 +178,9 @@ export class AuthLoginOtpService {
   }
 
   // REQ-004: OTP を送り直す。会社設定の間隔より早い場合は 429。送り直すと、コード・有効期限・入力の回数を振り直す
-  async resendLoginOtp(c: AppContext, input: ResendLoginOtpInput) {
+  async resendLoginOtp(input: ResendLoginOtpInput) {
     const now = new Date();
-    const clientIp = c.req.header("CF-Connecting-IP") || c.req.header("X-Forwarded-For") || "UNKNOWN_IP";
+    const clientIp = this.scope.requestHeader("CF-Connecting-IP") || this.scope.requestHeader("X-Forwarded-For") || "UNKNOWN_IP";
     const loaded = await this.loadActiveChallenge(input.challengeId, now);
     if ("error" in loaded) return loaded.error!;
     const { otpRepo, challenge, user } = loaded;
@@ -201,11 +203,11 @@ export class AuthLoginOtpService {
       channel = await deliverLoginOtp({ env: this.env, config, user, code, expiryMinutes: settings.expiryMinutes });
     } catch (err) {
       if (!(err instanceof LoginOtpDeliveryError)) throw err;
-      await writeAuditLog(c, "LOGIN_OTP_DELIVERY_FAILED", RESOURCE_KEY, user.id, null, {
+      await this.scope.recordAuditsNow([{ action: "LOGIN_OTP_DELIVERY_FAILED", tableName: RESOURCE_KEY, recordId: user.id, oldValues: null, newValues: {
         email: user.email,
         ipAddress: clientIp,
         reason: err.message,
-      });
+      } }]);
       return { status: 503, data: { success: false, message: err.message } };
     }
     await otpRepo.replaceCode(challenge.id, {
@@ -214,11 +216,11 @@ export class AuthLoginOtpService {
       expiresAt: new Date(now.getTime() + settings.expiryMinutes * 60_000),
       lastSentAt: now,
     });
-    await writeAuditLog(c, "LOGIN_OTP_RESENT", RESOURCE_KEY, user.id, null, {
+    await this.scope.recordAuditsNow([{ action: "LOGIN_OTP_RESENT", tableName: RESOURCE_KEY, recordId: user.id, oldValues: null, newValues: {
       email: user.email,
       ipAddress: clientIp,
       channel,
-    });
+    } }]);
     return {
       status: 200,
       data: {

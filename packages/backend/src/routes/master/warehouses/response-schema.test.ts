@@ -10,6 +10,8 @@ import {
 } from "shared/master/warehouses";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { attachmentUploadResponseSchema } from "shared/master/warehouses";
 
 // TSK-019 段階D(テスト時の検査): 倉庫マスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -123,4 +125,43 @@ describe("倉庫の status は active・temporary・suspended の3つだけ受�
     const rows = await db.select().from(schema.warehouses).all();
     expect(rows.length).toBe(0);
   });
+
+  it("POST /:id/suspend の後の DELETE /:id の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", { id: "WH1", name: "倉庫1", email: null });
+    expect((await call("/WH1/suspend", { method: "POST" })).status).toBe(200);
+    const res = await call("/WH1", { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /bulk-register (CSV取込) (1件) の応答は successMessageResponseSchema に合う", async () => {
+    const res = await postJson("/bulk-register", { csvData: "id,name,status\nWH-CSV,倉庫CSV,active\n" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+});
+
+describe("倉庫マスタの更新・無効化・添付アップロードの応答が shared の定義に合う(検査フラグ on)", () => {
+  it("PUT /:id の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", { id: "WH1", name: "倉庫1", email: null });
+    const res = await call("/WH1", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "倉庫1(改)", email: null, status: "active" }) });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /:id/suspend の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", { id: "WH1", name: "倉庫1", email: null });
+    const res = await call("/WH1/suspend", { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /upload (添付ファイル) の応答は attachmentUploadResponseSchema に合う", async () => {
+    const form = new FormData();
+    form.append("file", new File(["dummy"], "a.pdf", { type: "application/pdf" }));
+    const res = await call("/upload", { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(attachmentUploadResponseSchema, await res.json()).success).toBe(true);
+  });
+
 });

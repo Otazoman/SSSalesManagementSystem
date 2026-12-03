@@ -100,7 +100,7 @@ describe("BillingCrudService.createBilling: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createBilling(c, {
+        getService(c).createBilling({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           billingDate: now.toISOString(),
@@ -119,7 +119,7 @@ describe("BillingCrudService.createBilling: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createBilling(c, {
+        getService(c).createBilling({
           partnerId: "P-1",
           mode: "PERIODIC",
           billingDate: now.toISOString(),
@@ -138,7 +138,7 @@ describe("BillingCrudService.createBilling: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createBilling(c, {
+        getService(c).createBilling({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           billingDate: now.toISOString(),
@@ -157,7 +157,7 @@ describe("BillingCrudService.createBilling: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createBilling(c, {
+        getService(c).createBilling({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           billingDate: now.toISOString(),
@@ -176,7 +176,7 @@ describe("BillingCrudService.createBilling: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createBilling(c, {
+        getService(c).createBilling({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           billingDate: now.toISOString(),
@@ -193,7 +193,7 @@ describe("BillingCrudService.createBilling: モード別バリデーション", 
   it("存在しない売上を対象にすると404", async () => {
     await expect(
       withContext((c) =>
-        getService(c).createBilling(c, {
+        getService(c).createBilling({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           billingDate: now.toISOString(),
@@ -213,7 +213,7 @@ describe("BillingCrudService.createBilling: 正常系", () => {
     await seedInvoice("SI-1");
 
     const result = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         billingDate: now.toISOString(),
@@ -254,7 +254,7 @@ describe("BillingCrudService.createBilling: 正常系", () => {
     await seedInvoice("SI-2", { totalAmount: 22000, taxAmount: 2000 });
 
     const result = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PERIODIC",
         billingDate: now.toISOString(),
@@ -321,7 +321,7 @@ describe("BillingCrudService.createBilling: 二重請求防止", () => {
 
     try {
       await expect(
-        withContext((c) => getService(c).createBilling(c, payload(["SI-1", "SI-2"]))),
+        withContext((c) => getService(c).createBilling(payload(["SI-1", "SI-2"]))),
       ).rejects.toThrow("既に請求済みになっています");
     } finally {
       spy.mockRestore();
@@ -344,7 +344,7 @@ describe("BillingCrudService.createBilling: 二重請求防止", () => {
 
     try {
       await expect(
-        withContext((c) => getService(c).createBilling(c, payload(["SI-1"]))),
+        withContext((c) => getService(c).createBilling(payload(["SI-1"]))),
       ).rejects.toThrow("UNIQUE constraint failed");
     } finally {
       spy.mockRestore();
@@ -392,7 +392,7 @@ describe("BillingCrudService.createBilling: K-4-3 完全手動入力", () => {
     });
 
     const result = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         billingDate: now.toISOString(),
@@ -430,7 +430,7 @@ describe("BillingCrudService.createBilling: K-4-3 完全手動入力", () => {
     await seedInvoice("SI-1", { totalAmount: 11000, taxAmount: 1000 });
 
     const result = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PERIODIC",
         billingDate: now.toISOString(),
@@ -465,7 +465,7 @@ describe("BillingCrudService.createBilling: K-4-3 完全手動入力", () => {
     await seedInvoice("SI-1");
 
     const result = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         billingDate: now.toISOString(),
@@ -489,7 +489,7 @@ describe("BillingCrudService.getBillingDetail", () => {
   it("作成した請求の詳細を明細・入金消込履歴込みで取得できる", async () => {
     await seedInvoice("SI-1");
     const created = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         billingDate: now.toISOString(),
@@ -520,7 +520,7 @@ describe("BillingCrudService.getBillingDetail", () => {
       sortOrder: 0,
     });
     const created = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         billingDate: now.toISOString(),
@@ -540,7 +540,7 @@ describe("BillingCrudService.getBillingDetail", () => {
 
   it("K-4-3: 完全手動入力行(salesInvoiceIdがnull)も詳細取得でsalesInvoiceがnullのまま含まれる", async () => {
     const created = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         billingDate: now.toISOString(),
@@ -567,7 +567,7 @@ describe("BillingReconciliationService.recordPaymentReceipt: 消込ロジック"
   async function createTestBilling(): Promise<string> {
     await seedInvoice("SI-1", { totalAmount: 10000, taxAmount: 1000 });
     const result = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         billingDate: now.toISOString(),
@@ -590,7 +590,7 @@ describe("BillingReconciliationService.recordPaymentReceipt: 消込ロジック"
     const billingId = await createTestBilling();
 
     const result = await withContext((c) =>
-      getService(c).recordPaymentReceipt(c, billingId, {
+      getService(c).recordPaymentReceipt(billingId, {
         receivedDate: now.toISOString(),
         amount: 5000,
         method: "BANK_TRANSFER",
@@ -613,7 +613,7 @@ describe("BillingReconciliationService.recordPaymentReceipt: 消込ロジック"
     const billingId = await createTestBilling();
 
     await withContext((c) =>
-      getService(c).recordPaymentReceipt(c, billingId, {
+      getService(c).recordPaymentReceipt(billingId, {
         receivedDate: now.toISOString(),
         amount: 6000,
         method: "BANK_TRANSFER",
@@ -621,7 +621,7 @@ describe("BillingReconciliationService.recordPaymentReceipt: 消込ロジック"
       }),
     );
     const result = await withContext((c) =>
-      getService(c).recordPaymentReceipt(c, billingId, {
+      getService(c).recordPaymentReceipt(billingId, {
         receivedDate: now.toISOString(),
         // BUG-051: 合計金額(税込 10,000)を超える分は記録しない(請求は前受金へ回す)ため、累計がちょうど合計になる金額にする
         amount: 4000,
@@ -637,7 +637,7 @@ describe("BillingReconciliationService.recordPaymentReceipt: 消込ロジック"
   it("対象の請求が存在しない場合は404", async () => {
     await expect(
       withContext((c) =>
-        getService(c).recordPaymentReceipt(c, "NOPE", {
+        getService(c).recordPaymentReceipt("NOPE", {
           receivedDate: now.toISOString(),
           amount: 1000,
           method: "CASH",
@@ -654,17 +654,17 @@ describe("BillingReconciliationService.recordPaymentReceipt: 消込ロジック"
     const billingId = await createTestBilling();
     await db.update(schema.billingHeaders).set({ totalAmount: 0, taxAmount: 0 }).where(eq(schema.billingHeaders.id, billingId));
 
-    const result = await withContext((c) => getService(c).recordPaymentReceipt(c, billingId, zero));
+    const result = await withContext((c) => getService(c).recordPaymentReceipt(billingId, zero));
     expect(result.reconciliationStatus).toBe("RECONCILED");
 
-    await expect(withContext((c) => getService(c).recordPaymentReceipt(c, billingId, zero))).rejects.toThrow("既に消込済み");
+    await expect(withContext((c) => getService(c).recordPaymentReceipt(billingId, zero))).rejects.toThrow("既に消込済み");
   });
 
   it("BUG-094: 未消込額がある時の0円・マイナスの入金は拒否し、記録しない", async () => {
     const billingId = await createTestBilling();
-    await expect(withContext((c) => getService(c).recordPaymentReceipt(c, billingId, zero))).rejects.toThrow("1円以上");
+    await expect(withContext((c) => getService(c).recordPaymentReceipt(billingId, zero))).rejects.toThrow("1円以上");
     await expect(
-      withContext((c) => getService(c).recordPaymentReceipt(c, billingId, { ...zero, amount: -100 })),
+      withContext((c) => getService(c).recordPaymentReceipt(billingId, { ...zero, amount: -100 })),
     ).rejects.toThrow("1円以上");
     const rows = await db.select().from(schema.paymentReceipts).where(eq(schema.paymentReceipts.billingHeaderId, billingId));
     expect(rows).toHaveLength(0);
@@ -675,7 +675,7 @@ describe("BillingReconciliationService.recordPaymentReceipt: BUG-051 未発行�
   async function createIssuedBilling(): Promise<string> {
     await seedInvoice("SI-1", { totalAmount: 10000, taxAmount: 1000 });
     const result = await withContext((c) =>
-      getService(c).createBilling(c, {
+      getService(c).createBilling({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         billingDate: now.toISOString(),
@@ -698,7 +698,7 @@ describe("BillingReconciliationService.recordPaymentReceipt: BUG-051 未発行�
 
   const pay = (billingId: string, amount: number) =>
     withContext((c) =>
-      getService(c).recordPaymentReceipt(c, billingId, {
+      getService(c).recordPaymentReceipt(billingId, {
         receivedDate: now.toISOString(),
         amount,
         method: "BANK_TRANSFER",
@@ -791,7 +791,7 @@ describe("BUG-127: 前受済みの受注から作った売上は請求に載せ�
     await seedInvoice("SI-NORMAL", { salesOrderId: "SO-NORMAL" });
 
     await expect(
-      withContext((c) => getService(c).createBilling(c, payload(["SI-NORMAL", "SI-PRE"]))),
+      withContext((c) => getService(c).createBilling(payload(["SI-NORMAL", "SI-PRE"]))),
     ).rejects.toThrow("前受済みの受注[SO-PRE]の売上のため、請求の対象にできません");
 
     const rows = await db.select().from(schema.salesInvoices);
@@ -804,7 +804,7 @@ describe("BUG-127: 前受済みの受注から作った売上は請求に載せ�
     await seedInvoice("SI-NORMAL", { salesOrderId: "SO-NORMAL" });
     await seedInvoice("SI-NOORDER");
 
-    await withContext((c) => getService(c).createBilling(c, payload(["SI-RET", "SI-NORMAL", "SI-NOORDER"])));
+    await withContext((c) => getService(c).createBilling(payload(["SI-RET", "SI-NORMAL", "SI-NOORDER"])));
 
     const rows = await db.select().from(schema.salesInvoices);
     expect(rows.every((r) => r.billingStatus === "BILLED")).toBe(true);

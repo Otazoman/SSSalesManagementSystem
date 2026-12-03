@@ -10,7 +10,6 @@ import { SalesInvoicePdfService } from "./sales-invoice-pdf.service";
 import { SalesInvoiceDownloadService } from "./sales-invoice-download.service";
 import { SalesInvoiceMailService } from "./sales-invoice-mail.service";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8: quote.service.tsと同じファサード構成。K-4-1でmail/OTPダウンロードのサブサービスを追加
@@ -32,7 +31,7 @@ export class SalesInvoiceService {
     this.approval = new SalesInvoiceApprovalService(repo, scope);
     this.csv = new SalesInvoiceCsvService(repo, scope);
     this.pdf = new SalesInvoicePdfService(repo, scope);
-    this.download = new SalesInvoiceDownloadService(repo);
+    this.download = new SalesInvoiceDownloadService(repo, scope);
     this.mail = new SalesInvoiceMailService(repo, this.pdf, scope);
   }
 
@@ -49,16 +48,16 @@ export class SalesInvoiceService {
     return this.query.searchInvoicesPage(query, params, sort);
   }
 
-  getInvoiceDetail(c: AppContext, id: string) {
-    return this.query.getInvoiceDetail(c, id);
+  getInvoiceDetail(id: string) {
+    return this.query.getInvoiceDetail(id);
   }
 
   getOrderInvoiceProgress(salesOrderId: string) {
     return this.query.getOrderInvoiceProgress(salesOrderId);
   }
 
-  createInvoice(c: AppContext, formData: FormData, body: SalesInvoicePayload) {
-    return this.crud.createInvoice(c, formData, body);
+  createInvoice(formData: FormData, body: SalesInvoicePayload) {
+    return this.crud.createInvoice(formData, body);
   }
 
   updateInvoice(id: string, formData: FormData, body: SalesInvoicePayload) {
@@ -73,12 +72,12 @@ export class SalesInvoiceService {
     return this.deletion.performInvoiceDeletion(id, knownSnapshot);
   }
 
-  submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
-    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
+  submitForApproval(id: string, applicantDepartmentSurrogateId?: string | null) {
+    return this.approval.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestInvoiceDeletion(c: AppContext, id: string) {
-    return this.deletion.requestInvoiceDeletion(c, id);
+  requestInvoiceDeletion(id: string) {
+    return this.deletion.requestInvoiceDeletion(id);
   }
 
   // --- CSV入出力 ---
@@ -107,18 +106,17 @@ export class SalesInvoiceService {
   }
 
   // --- K-4-1: OTPダウンロード(外部公開ルート) ---
-  requestDownloadOtp(c: AppContext, invoiceId: string, attachmentId: string, email: string | undefined) {
-    return this.download.requestDownloadOtp(c, invoiceId, attachmentId, email);
+  requestDownloadOtp(invoiceId: string, attachmentId: string, email: string | undefined) {
+    return this.download.requestDownloadOtp(invoiceId, attachmentId, email);
   }
 
   verifyDownloadOtp(
-    c: AppContext,
     invoiceId: string,
     attachmentId: string,
     email: string | undefined,
     otp: string,
   ) {
-    return this.download.verifyDownloadOtp(c, invoiceId, attachmentId, email, otp);
+    return this.download.verifyDownloadOtp(invoiceId, attachmentId, email, otp);
   }
 
   // --- K-4-1: メール送信 ---

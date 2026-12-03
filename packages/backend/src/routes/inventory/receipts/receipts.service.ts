@@ -4,7 +4,6 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import { ReceiptsItemResolverService } from "./receipts-item-resolver.service";
 import { ReceiptsSubmitService } from "./receipts-submit.service";
 import { ReceiptsCsvService } from "./receipts-csv.service";
@@ -51,15 +50,15 @@ export class ReceiptsService {
     return this.csv.generateCsv(searchParams);
   }
 
-  bulkImportCsv(c: AppContext, csvData: string) {
-    return this.csv.bulkImportCsv(c, csvData);
+  bulkImportCsv(csvData: string) {
+    return this.csv.bulkImportCsv(csvData);
   }
 
-  createReceipt(c: AppContext, rawInput: CreateReceiptInput) {
-    return this.submit.createReceipt(c, rawInput);
+  createReceipt(rawInput: CreateReceiptInput) {
+    return this.submit.createReceipt(rawInput);
   }
 
-  resubmitReceipt(c: AppContext, headerId: string, input: CreateReceiptInput) {
-    return this.submit.resubmitReceipt(c, headerId, input);
+  resubmitReceipt(headerId: string, input: CreateReceiptInput) {
+    return this.submit.resubmitReceipt(headerId, input);
   }
 }

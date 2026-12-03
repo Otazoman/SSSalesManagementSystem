@@ -88,7 +88,7 @@ temporaryHoldingsRouter.post(
   async (c) => {
     const parsed = v.safeParse(ReceiveTemporaryHoldingSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).receive(c, parsed.output));
+    return c.json(await getService(c).receive(parsed.output));
   },
 );
 
@@ -105,7 +105,7 @@ temporaryHoldingsRouter.post(
   async (c) => {
     const parsed = v.safeParse(ReleaseTemporaryHoldingSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).release(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).release(c.req.param("id"), parsed.output));
   },
 );
 
@@ -122,7 +122,7 @@ temporaryHoldingsRouter.post(
   async (c) => {
     const parsed = v.safeParse(AdjustTemporaryHoldingSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).adjust(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).adjust(c.req.param("id"), parsed.output));
   },
 );
 
@@ -139,7 +139,7 @@ temporaryHoldingsRouter.post(
   async (c) => {
     const parsed = v.safeParse(MoveTemporaryHoldingToStockSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).moveToStock(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).moveToStock(c.req.param("id"), parsed.output));
   },
 );
 

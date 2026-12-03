@@ -3,7 +3,6 @@ import { PROGRESS_STAGE_KEYS, PROGRESS_STAGE_LABELS, type ProgressStageKey } fro
 import { CRLF, csvField, withBom } from "../../platform/csv/csv-writer";
 import { parseCsv } from "../../platform/csv/csv-parser";
 import { BadRequestError } from "../../platform/http/http-error";
-import type { AppContext } from "../../platform/http/app-context";
 
 // 出力する列。stageLabel・assigneeNameは人が読むための参考列で、取込では無視する
 export const STAGE_OWNERS_CSV_HEADERS = ["stageKey", "stageLabel", "assigneeType", "assigneeRef", "assigneeName"] as const;
@@ -57,7 +56,7 @@ export class StageOwnersCsvService {
     return withBom([STAGE_OWNERS_CSV_HEADERS.join(","), ...lines].join(CRLF) + CRLF);
   }
 
-  async importCsv(c: AppContext, file: File) {
+  async importCsv(file: File) {
     const rows = parseCsv(await file.text());
     const header = rows[0]?.map((h) => h.trim()) ?? [];
     const indexOf = (name: string) => header.indexOf(name);
@@ -138,7 +137,7 @@ export class StageOwnersCsvService {
         assigneeRef: o.assigneeRef,
       }));
     for (const owner of specified.values()) if (owner) next.push(owner);
-    await this.progress.saveStageOwners(c, { owners: next });
+    await this.progress.saveStageOwners({ owners: next });
 
     const cleared = [...specified.values()].filter((o) => o === null).length;
     const updated = specified.size - cleared;

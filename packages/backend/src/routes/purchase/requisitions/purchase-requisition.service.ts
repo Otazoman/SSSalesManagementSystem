@@ -8,7 +8,6 @@ import { PurchaseRequisitionCrudService } from "./purchase-requisition-crud.serv
 import { PurchaseRequisitionCsvService } from "./purchase-requisition-csv.service";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote.service.tsと同じ方針。薄いファサードとして残し、index.ts・
@@ -36,12 +35,12 @@ export class PurchaseRequisitionService {
     return this.crud.searchRequisitionsPage(query, params, sort);
   }
 
-  getRequisitionDetail(c: AppContext, id: string) {
-    return this.crud.getRequisitionDetail(c, id);
+  getRequisitionDetail(id: string) {
+    return this.crud.getRequisitionDetail(id);
   }
 
-  createRequisition(c: AppContext, formData: FormData, body: PurchaseRequisitionPayload) {
-    return this.crud.createRequisition(c, formData, body);
+  createRequisition(formData: FormData, body: PurchaseRequisitionPayload) {
+    return this.crud.createRequisition(formData, body);
   }
 
   updateRequisition(
@@ -61,15 +60,14 @@ export class PurchaseRequisitionService {
   }
 
   submitForApproval(
-    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.crud.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestRequisitionDeletion(c: AppContext, id: string) {
-    return this.crud.requestRequisitionDeletion(c, id);
+  requestRequisitionDeletion(id: string) {
+    return this.crud.requestRequisitionDeletion(id);
   }
 
   exportCsv() {

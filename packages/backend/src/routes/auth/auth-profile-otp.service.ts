@@ -2,7 +2,6 @@ import { AuthRepository } from "./auth.repository";
 import { Env } from "../../types/env";
 import { VerifyProfileLoginOtpInput } from "./auth.schema";
 import { SessionPayload } from "../../platform/auth/session-token";
-import { writeAuditLog } from "../../platform/audit/audit-logger";
 import { getCompanySettings } from "../../platform/kv/company-settings-cache";
 import { generateOtpCode } from "../../platform/otp/generate-otp-code";
 import { LoginOtpRepository } from "../../platform/auth/login-otp.repository";
@@ -15,7 +14,7 @@ import {
   readLoginOtpSettings,
   timingSafeEqualHex,
 } from "../../platform/auth/login-otp";
-import type { AppContext } from "../../platform/http/app-context";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 const RESOURCE_KEY = "auth";
 
@@ -24,10 +23,11 @@ export class AuthProfileOtpService {
   constructor(
     private repo: AuthRepository,
     private env: Env,
+    private readonly scope: RequestScope,
   ) {}
 
   // REQ-031: プロフィールで本人がログイン時の OTP を有効にする(1)。確認コードを送る。もう一度呼ぶと送り直し(会社設定の再送の間隔に従う)
-  async startProfileLoginOtp(c: AppContext, session: SessionPayload | null) {
+  async startProfileLoginOtp(session: SessionPayload | null) {
     if (!session) return { status: 401, data: { success: false, message: "セッションがありません" } };
     const user = await this.repo.findUserById(session.userId);
     if (!user || !user.isActive) return { status: 401, data: { success: false, message: "もう一度ログインしてください" } };
@@ -81,7 +81,7 @@ export class AuthProfileOtpService {
       lastSentAt: now,
       createdAt: now,
     });
-    void writeAuditLog(c, "LOGIN_OTP_ENROLL_SENT", RESOURCE_KEY, user.id, null, { channel }, session.isAuditEnabled);
+    void this.scope.recordAuditsNow([{ action: "LOGIN_OTP_ENROLL_SENT", tableName: RESOURCE_KEY, recordId: user.id, oldValues: null, newValues: { channel } }], session.isAuditEnabled);
 
     return {
       status: 200,
@@ -99,7 +99,6 @@ export class AuthProfileOtpService {
   // REQ-031: プロフィールで本人がログイン時の OTP を有効にする(2)。確認コードが合えば有効にする。
   // 間違えてもログインの失敗には数えない(ログイン中の本人の操作のため)。入力の回数の上限はログインの OTP と同じ
   async verifyProfileLoginOtp(
-    c: AppContext,
     session: SessionPayload | null,
     input: VerifyProfileLoginOtpInput,
   ) {
@@ -133,15 +132,7 @@ export class AuthProfileOtpService {
     }
 
     await this.repo.enableLoginOtp(session.userId);
-    void writeAuditLog(
-      c,
-      "LOGIN_OTP_ENABLED_BY_USER",
-      RESOURCE_KEY,
-      session.userId,
-      { loginOtpEnabled: false },
-      { loginOtpEnabled: true },
-      session.isAuditEnabled,
-    );
+    void this.scope.recordAuditsNow([{ action: "LOGIN_OTP_ENABLED_BY_USER", tableName: RESOURCE_KEY, recordId: session.userId, oldValues: { loginOtpEnabled: false }, newValues: { loginOtpEnabled: true } }], session.isAuditEnabled);
     return { status: 200, data: { success: true, message: "ログイン時の確認コード(OTP)を有効にしました。次回のログインから確認コードが必要です" } };
   }
 }

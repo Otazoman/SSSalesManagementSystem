@@ -12,7 +12,6 @@ import { QuoteMailService } from "./quote-mail.service";
 import { markQuoteLost as markLost, cancelQuoteLost as cancelLost } from "./quote-lost.service";
 import { SortQuery } from "../../../platform/http/sort";
 import type { RequestScope } from "../../../platform/http/request-scope";
-import type { AppContext } from "../../../platform/http/app-context";
 
 // Item4-f: 元々このファイル1つ(1454行)に検索/CRUD・CSV入出力・PDF生成・OTPダウンロード・
 // メール送信という5つの関心事が同居していたため、用途別のサブサービスへ分割した。
@@ -20,8 +19,6 @@ import type { AppContext } from "../../../platform/http/app-context";
 // workflow-engine/target-adapters/quotes.adapter.ts からの呼び出し方(publicメソッドのシグネチャ)を
 // 一切変更しないことで、両ファイル・既存テストへの影響を無くしている。
 // TSK-019 段階D: service は c を受け取らず、リクエストの値は scope(RequestScope)からだけ読む。
-// c が要るメソッドは、c でしか取れない値(リクエストの URL・セッション・ワークフローの文脈・
-// 既存の共通関数が AppContext を要求するもの)を使うため、c をそのまま受け取る。
 export class QuoteService {
   private scope: RequestScope;
   private crud: QuoteCrudService;
@@ -42,7 +39,7 @@ export class QuoteService {
     this.approval = new QuoteApprovalService(repo, scope);
     this.csv = new QuoteCsvService(repo, scope);
     this.pdf = new QuotePdfService(repo, scope);
-    this.download = new QuoteDownloadService(repo);
+    this.download = new QuoteDownloadService(repo, scope);
     this.mail = new QuoteMailService(repo, this.pdf, scope);
   }
 
@@ -59,14 +56,12 @@ export class QuoteService {
     return this.query.searchQuotesPage(query, params, sort);
   }
 
-  // c: 詳細の添付 URL にリクエストの URL(origin)を使う
-  getQuoteDetail(c: AppContext, id: string) {
-    return this.query.getQuoteDetail(c, id);
+  getQuoteDetail(id: string) {
+    return this.query.getQuoteDetail(id);
   }
 
-  // c: 伝票番号の書式の取得(getDocumentNumberFormatConfig が AppContext を受け取る)
-  createQuote(c: AppContext, formData: FormData, body: QuotePayload) {
-    return this.crud.createQuote(c, formData, body);
+  createQuote(formData: FormData, body: QuotePayload) {
+    return this.crud.createQuote(formData, body);
   }
 
   updateQuote(id: string, formData: FormData, body: QuotePayload) {
@@ -81,18 +76,15 @@ export class QuoteService {
     return this.deletion.performQuoteDeletion(id, knownSnapshot);
   }
 
-  // c: ワークフローの開始・通知(WorkflowEngine / notifyApprovalRequestSubmitted)とセッションの取得が AppContext を要求する
   submitForApproval(
-    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
-    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.approval.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  // c: 同上(ワークフローの開始・通知・セッション)
-  requestQuoteDeletion(c: AppContext, id: string) {
-    return this.deletion.requestQuoteDeletion(c, id);
+  requestQuoteDeletion(id: string) {
+    return this.deletion.requestQuoteDeletion(id);
   }
 
   // --- 失注・取消 (quote-lost.service.ts) ---
@@ -129,19 +121,17 @@ export class QuoteService {
     return this.download.getDownloadStream(id, attachmentId);
   }
 
-  // c: OTP の送信・照合(sendDocumentOtpToRecipients / verifyDocumentOtp)が AppContext を要求する
-  requestDownloadOtp(c: AppContext, quoteId: string, attachmentId: string, email: string | undefined) {
-    return this.download.requestDownloadOtp(c, quoteId, attachmentId, email);
+  requestDownloadOtp(quoteId: string, attachmentId: string, email: string | undefined) {
+    return this.download.requestDownloadOtp(quoteId, attachmentId, email);
   }
 
   verifyDownloadOtp(
-    c: AppContext,
     quoteId: string,
     attachmentId: string,
     email: string | undefined,
     otp: string,
   ) {
-    return this.download.verifyDownloadOtp(c, quoteId, attachmentId, email, otp);
+    return this.download.verifyDownloadOtp(quoteId, attachmentId, email, otp);
   }
 
   // --- メール送信 (quote-mail.service.ts) ---

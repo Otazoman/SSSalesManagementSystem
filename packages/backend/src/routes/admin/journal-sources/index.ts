@@ -1,6 +1,10 @@
 import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import type { AppContext } from "../../../platform/http/app-context";
 import { JournalSourcesService } from "./journal-sources.service";
 import {
   listJournalSourcesQuerySchema,
@@ -15,6 +19,11 @@ const journalSourcesRouter = new Hono<{ Bindings: Env }>();
 // TSK-008: 書き込みの API は画面(accounting_journal)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
 const permission = screenPermissions("accounting_journal");
 
+function getService(c: AppContext) {
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new JournalSourcesService(scope);
+}
+
 journalSourcesRouter.onError((err, c) => respondError(c, err));
 
 // 未転記の伝票の一覧(種別ごと。日付・取引先で絞り込み)
@@ -28,7 +37,7 @@ journalSourcesRouter.get(
   }),
   async (c) => {
     const query = v.parse(listJournalSourcesQuerySchema, c.req.query());
-    return c.json(await new JournalSourcesService(c).listUnposted(query));
+    return c.json(await getService(c).listUnposted(query));
   },
 );
 
@@ -47,7 +56,7 @@ journalSourcesRouter.post(
   }),
   async (c) => {
     const body = v.parse(postJournalSourceSchema, await c.req.json());
-    return c.json(await new JournalSourcesService(c).preview(body));
+    return c.json(await getService(c).preview(body));
   },
 );
 
@@ -67,7 +76,7 @@ journalSourcesRouter.post(
   }),
   async (c) => {
     const body = v.parse(postJournalSourceSchema, await c.req.json());
-    return c.json(await new JournalSourcesService(c).post(body));
+    return c.json(await getService(c).post(body));
   },
 );
 

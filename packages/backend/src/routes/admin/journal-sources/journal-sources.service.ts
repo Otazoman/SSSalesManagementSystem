@@ -1,7 +1,3 @@
-import { drizzle } from "drizzle-orm/d1";
-import * as schema from "../../../db/schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import {
   JOURNAL_SOURCE_DEFINITIONS,
@@ -17,16 +13,16 @@ import {
   prepareSalesInvoiceJournal,
 } from "./document-posting";
 import type { ListJournalSourcesQueryInput, PostJournalSourceInput } from "./journal-sources.schema";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "accounting_journal";
 
 // V-4: 伝票を選んで仕訳を作る。未転記の一覧と、1件ずつの仕訳作成(1リクエスト=1件)
 export class JournalSourcesService {
-  constructor(private c: AppContext) {}
+  constructor(private readonly scope: RequestScope) {}
 
   async listUnposted(query: ListJournalSourcesQueryInput) {
-    const rows = await listUnpostedJournalSources(this.c.env.DB, query.kind, query);
+    const rows = await listUnpostedJournalSources(this.scope.env.DB, query.kind, query);
     return rows.map((r) => ({ ...r, kindLabel: JOURNAL_SOURCE_DEFINITIONS[r.kind].label }));
   }
 
@@ -42,7 +38,7 @@ export class JournalSourcesService {
   // 仕訳にする前に、借方・貸方の組を確認する(保存はしない)
   async preview(body: PostJournalSourceInput) {
     this.rejectAdvanceApplications(body);
-    const common = { db: this.c.env.DB, sourceRefId: body.sourceRefId, companySettings: this.c.env.COMPANY_SETTINGS };
+    const common = { db: this.scope.env.DB, sourceRefId: body.sourceRefId, companySettings: this.scope.env.COMPANY_SETTINGS };
     const prepared =
       body.kind === "sales_invoice"
         ? await prepareSalesInvoiceJournal(common)
@@ -62,13 +58,12 @@ export class JournalSourcesService {
   }
 
   async post(body: PostJournalSourceInput) {
-    const db = drizzle(this.c.env.DB, { schema });
-    const performedById = await resolveOperatorEmployeeNumber(this.c, db);
+    const performedById = await this.scope.operatorId();
 
     const common = {
-      db: this.c.env.DB,
-      dbJournal: this.c.env.DB_JOURNAL,
-      companySettings: this.c.env.COMPANY_SETTINGS,
+      db: this.scope.env.DB,
+      dbJournal: this.scope.env.DB_JOURNAL,
+      companySettings: this.scope.env.COMPANY_SETTINGS,
       sourceRefId: body.sourceRefId,
       performedById,
     };
@@ -85,13 +80,11 @@ export class JournalSourcesService {
     }
 
     const { result } = outcome;
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "POST_JOURNAL_FROM_SOURCE", RESOURCE_KEY, body.sourceRefId, null, {
-        kind: body.kind,
-        status: result.status,
-        batchId: result.batchId,
-      }),
-    );
+    this.scope.recordAudit("POST_JOURNAL_FROM_SOURCE", RESOURCE_KEY, body.sourceRefId, null, {
+      kind: body.kind,
+      status: result.status,
+      batchId: result.batchId,
+    });
 
     if (result.status === "FAILED") {
       return { success: false, status: result.status, message: `仕訳の転記に失敗しました: ${result.errorMessage || "不明なエラー"}` };

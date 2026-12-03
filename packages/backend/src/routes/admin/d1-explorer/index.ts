@@ -12,12 +12,18 @@ import {
   ListD1TablesQuerySchema,
   UpdateD1RowPayloadSchema,
 } from "./d1-explorer.schema";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const d1ExplorerRouter = new Hono<{ Bindings: Env }>();
 
 d1ExplorerRouter.onError((err, c) => respondError(c, err));
 
-const service = new D1ExplorerService();
+function getService(c: AppContext) {
+  return new D1ExplorerService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
+}
 
 // ==========================================
 // Item13-b: D1参照・編集。DDL(テーブル・列の追加削除)のエンドポイントは意図的に持たない
@@ -30,7 +36,7 @@ d1ExplorerRouter.get(
     tags: ["d1-explorer"],
     responses: { 200: { description: "DBごとの大きさ(バイト)と総容量(共有しているDBは1回だけ数える)" } },
   }),
-  async (c) => c.json(await service.getUsage(c.env)),
+  async (c) => c.json(await getService(c).getUsage(c.env)),
 );
 
 d1ExplorerRouter.get(
@@ -40,7 +46,7 @@ d1ExplorerRouter.get(
     tags: ["d1-explorer"],
     responses: { 200: { description: "閲覧可能なD1データベース(バインディングが存在するもののみ)" } },
   }),
-  async (c) => c.json(service.listDatabases(c.env)),
+  async (c) => c.json(getService(c).listDatabases(c.env)),
 );
 
 d1ExplorerRouter.get(
@@ -54,7 +60,7 @@ d1ExplorerRouter.get(
   async (c) => {
     const parsed = v.safeParse(ListD1TablesQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.listTables(c, parsed.output));
+    return c.json(await getService(c).listTables(parsed.output));
   },
 );
 
@@ -69,7 +75,7 @@ d1ExplorerRouter.get(
   async (c) => {
     const parsed = v.safeParse(D1TableQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.getTableSchema(c, parsed.output));
+    return c.json(await getService(c).getTableSchema(parsed.output));
   },
 );
 
@@ -86,7 +92,7 @@ d1ExplorerRouter.get(
   async (c) => {
     const parsed = v.safeParse(ListD1RowsQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.listRows(c, parsed.output));
+    return c.json(await getService(c).listRows(parsed.output));
   },
 );
 
@@ -101,7 +107,7 @@ d1ExplorerRouter.get(
   async (c) => {
     const parsed = v.safeParse(D1TableQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.countRows(c, parsed.output));
+    return c.json(await getService(c).countRows(parsed.output));
   },
 );
 
@@ -116,7 +122,7 @@ d1ExplorerRouter.get(
   async (c) => {
     const parsed = v.safeParse(D1RowQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.getRow(c, parsed.output));
+    return c.json(await getService(c).getRow(parsed.output));
   },
 );
 
@@ -131,7 +137,7 @@ d1ExplorerRouter.post(
   async (c) => {
     const parsed = v.safeParse(UpdateD1RowPayloadSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.updateRow(c, parsed.output));
+    return c.json(await getService(c).updateRow(parsed.output));
   },
 );
 
@@ -146,7 +152,7 @@ d1ExplorerRouter.post(
   async (c) => {
     const parsed = v.safeParse(DeleteD1RowPayloadSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.deleteRow(c, parsed.output));
+    return c.json(await getService(c).deleteRow(parsed.output));
   },
 );
 

@@ -1,14 +1,12 @@
 import { AuditLogsRepository } from "./audit-logs.repository";
 import { SCREEN_TRANSLATION } from "../../../constants/screens";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { SearchRequestBody, CsvDownloadQuery } from "./audit-logs.schema";
 import { AuditLogSearchParams } from "./audit-logs.repository";
-import { PaginationParams, parsePaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
+import { parsePaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { parseDateTimeToUnixSeconds } from "../../../platform/http/date-range";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import type { AppContext } from "../../../platform/http/app-context";
 
 const RESOURCE_KEY = "audit_logs";
 
@@ -54,17 +52,15 @@ function formatLog(log: {
 export class AuditLogsService {
   private repo: AuditLogsRepository;
 
-  constructor(env: Env) {
-    this.repo = new AuditLogsRepository(env);
+  constructor(private readonly scope: RequestScope) {
+    this.repo = new AuditLogsRepository(scope.env);
   }
 
   // 1. リソース選択肢の取得 & アクセスログ出力
-  async getResourceOptions(c: AppContext) {
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "ACCESS_AUDIT_LOG_SCREEN", RESOURCE_KEY, "METADATA_LOAD", null, {
+  async getResourceOptions() {
+    this.scope.recordAudit("ACCESS_AUDIT_LOG_SCREEN", RESOURCE_KEY, "METADATA_LOAD", null, {
       message: "操作ログ検索画面の設定データ(プルダウン)がロードされました",
-    }),
-    );
+    });
 
     return Object.entries(SCREEN_TRANSLATION).map(([key, label]) => ({
       key,
@@ -74,7 +70,6 @@ export class AuditLogsService {
 
   // 2. 検索実行 & ログ出力 & データフォーマット
   async searchAuditLogs(
-    c: AppContext,
     body: SearchRequestBody,
   ) {
     const { startDate, endDate, userId, resourceKey, action } = body;
@@ -93,8 +88,7 @@ export class AuditLogsService {
       { sortBy: body.sortBy, sortOrder: body.sortOrder },
     );
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_AUDIT_LOG_SEARCH", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+    this.scope.recordAudit("EXECUTE_AUDIT_LOG_SEARCH", RESOURCE_KEY, "SEARCH_OPERATION", null, {
       filterConditions: {
         startDate,
         endDate,
@@ -103,15 +97,13 @@ export class AuditLogsService {
         targetAction: action,
       },
       hitCount: rawLogs.length,
-    }),
-    );
+    });
 
     return rawLogs.map(formatLog);
   }
 
   // 2-b. 検索実行(ページネーション版)。page/limitがボディに含まれる場合のみ使用する。
   async searchAuditLogsPage(
-    c: AppContext,
     body: SearchRequestBody,
   ) {
     const { startDate, endDate, userId, resourceKey, action } = body;
@@ -139,8 +131,7 @@ export class AuditLogsService {
       this.repo.countLogs(searchParams),
     ]);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_AUDIT_LOG_SEARCH", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+    this.scope.recordAudit("EXECUTE_AUDIT_LOG_SEARCH", RESOURCE_KEY, "SEARCH_OPERATION", null, {
       filterConditions: {
         startDate,
         endDate,
@@ -149,14 +140,13 @@ export class AuditLogsService {
         targetAction: action,
       },
       hitCount: rawLogs.length,
-    }),
-    );
+    });
 
     return buildListResponse(rawLogs.map(formatLog), buildPaginationMeta(params, total));
   }
 
   // 3. CSVダウンロード(検索条件に一致する全件、ページ制限なし)
-  async exportCsv(c: AppContext, query: CsvDownloadQuery) {
+  async exportCsv(query: CsvDownloadQuery) {
     const { startDate, endDate, userId, resourceKey, action } = query;
 
     const parsedStart = parseDateTimeToUnixSeconds(startDate, false);
@@ -171,8 +161,7 @@ export class AuditLogsService {
     });
     const logs = rawLogs.map(formatLog);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_AUDIT_LOG_CSV", RESOURCE_KEY, "CSV_EXPORT", null, {
+    this.scope.recordAudit("EXPORT_AUDIT_LOG_CSV", RESOURCE_KEY, "CSV_EXPORT", null, {
       filterConditions: {
         startDate,
         endDate,
@@ -181,8 +170,7 @@ export class AuditLogsService {
         targetAction: action,
       },
       hitCount: logs.length,
-    }),
-    );
+    });
 
     const headers = [
       "実行日時",

@@ -4,7 +4,6 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SearchPurchaseRequisitionsQuery } from "./purchase-requisition.schema";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 購買申請の一覧・詳細(読み取りのみ)
@@ -64,14 +63,14 @@ export class PurchaseRequisitionQueryService {
     }));
   }
 
-  async getRequisitionDetail(c: AppContext, id: string) {
+  async getRequisitionDetail(id: string) {
     const header = await this.repo.findRequisitionById(id);
     if (!header) return null;
 
     const items = await this.repo.findRequisitionItems(id);
     const rawAttachments = await this.repo.findRequisitionAttachments(id);
 
-    const baseUrl = new URL(c.req.url).origin;
+    const baseUrl = new URL(this.scope.requestUrl).origin;
     const attachments = rawAttachments.map((att) => ({
       ...att,
       downloadUrl:

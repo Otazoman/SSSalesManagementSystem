@@ -5,9 +5,7 @@ import {
   JOURNAL_EXPORT_OPTIONAL_COLUMN_KEYS,
 } from "./journal-export-format.schema";
 import { BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "accounting_journal_export_format";
 
@@ -68,8 +66,8 @@ export const DEFAULT_JOURNAL_EXPORT_FORMAT: JournalExportFormat = {
 export class JournalExportFormatService {
   private repo: JournalExportFormatRepository;
 
-  constructor(env: Env) {
-    this.repo = new JournalExportFormatRepository(env);
+  constructor(private readonly scope: RequestScope) {
+    this.repo = new JournalExportFormatRepository(scope.env);
   }
 
   async getFormat(): Promise<JournalExportFormat> {
@@ -114,15 +112,13 @@ export class JournalExportFormatService {
     }
   }
 
-  async updateFormat(c: AppContext, format: JournalExportFormat) {
+  async updateFormat(format: JournalExportFormat) {
     this.validateColumnCoverage(format);
 
     const oldFormat = await this.getFormat();
     await this.repo.saveConfig(JSON.stringify(format));
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_JOURNAL_EXPORT_FORMAT", RESOURCE_KEY, "GLOBAL_CONFIG", oldFormat, format),
-    );
+    this.scope.recordAudit("UPDATE_JOURNAL_EXPORT_FORMAT", RESOURCE_KEY, "GLOBAL_CONFIG", oldFormat, format);
 
     return { success: true, message: "仕訳CSV出力フォーマットを保存しました" };
   }

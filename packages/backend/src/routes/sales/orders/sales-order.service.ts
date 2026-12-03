@@ -14,7 +14,6 @@ import { SalesOrderShipmentService } from "./sales-order-shipment.service";
 import { SalesOrderBulkShipmentService } from "./sales-order-bulk-shipment.service";
 import { WarehouseStockReservationRepository } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote.service.tsと同じ薄いファサード方針
@@ -41,7 +40,7 @@ export class SalesOrderService {
     this.stock = new SalesOrderStockService(repo, scope);
     this.csv = new SalesOrderCsvService(repo, scope);
     this.pdf = new SalesOrderPdfService(repo, scope);
-    this.download = new SalesOrderDownloadService(repo);
+    this.download = new SalesOrderDownloadService(repo, scope);
     this.mail = new SalesOrderMailService(repo, this.pdf, scope);
     this.shipment = new SalesOrderShipmentService(repo);
     this.bulkShipment = new SalesOrderBulkShipmentService(repo, scope);
@@ -63,12 +62,12 @@ export class SalesOrderService {
     return this.query.getBackorderedItems();
   }
 
-  getOrderDetail(c: AppContext, id: string) {
-    return this.query.getOrderDetail(c, id);
+  getOrderDetail(id: string) {
+    return this.query.getOrderDetail(id);
   }
 
-  createOrder(c: AppContext, formData: FormData, body: SalesOrderPayload) {
-    return this.crud.createOrder(c, formData, body);
+  createOrder(formData: FormData, body: SalesOrderPayload) {
+    return this.crud.createOrder(formData, body);
   }
 
   updateOrder(id: string, formData: FormData, body: SalesOrderPayload) {
@@ -84,15 +83,14 @@ export class SalesOrderService {
   }
 
   submitForApproval(
-    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
-    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.approval.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestOrderDeletion(c: AppContext, id: string) {
-    return this.deletion.requestOrderDeletion(c, id);
+  requestOrderDeletion(id: string) {
+    return this.deletion.requestOrderDeletion(id);
   }
 
   retryBackorder(id: string) {
@@ -100,7 +98,6 @@ export class SalesOrderService {
   }
 
   submitUpdateForApproval(
-    c: AppContext,
     id: string,
     body: {
       header: Record<string, any>;
@@ -109,7 +106,7 @@ export class SalesOrderService {
       applicantDepartmentSurrogateId?: string | null;
     },
   ) {
-    return this.approval.submitUpdateForApproval(c, id, body);
+    return this.approval.submitUpdateForApproval(id, body);
   }
 
   // Item7残課題2-5(#2): 品目の倉庫別在庫参照(FIFO自動割当の提案・受注フォームでの参照表示の両方に使う)
@@ -138,8 +135,8 @@ export class SalesOrderService {
     return this.bulkShipment.computeBulkShipmentPlan(orderIds);
   }
 
-  executeBulkShipmentPlan(c: AppContext, orderIds: string[]) {
-    return this.bulkShipment.executeBulkShipmentPlan(c, orderIds);
+  executeBulkShipmentPlan(orderIds: string[]) {
+    return this.bulkShipment.executeBulkShipmentPlan(orderIds);
   }
 
   // --- CSV入出力 (sales-order-csv.service.ts) ---
@@ -167,12 +164,12 @@ export class SalesOrderService {
     return this.download.getDownloadStream(id, attachmentId);
   }
 
-  requestDownloadOtp(c: AppContext, orderId: string, attachmentId: string, email: string | undefined) {
-    return this.download.requestDownloadOtp(c, orderId, attachmentId, email);
+  requestDownloadOtp(orderId: string, attachmentId: string, email: string | undefined) {
+    return this.download.requestDownloadOtp(orderId, attachmentId, email);
   }
 
-  verifyDownloadOtp(c: AppContext, orderId: string, attachmentId: string, email: string | undefined, otp: string) {
-    return this.download.verifyDownloadOtp(c, orderId, attachmentId, email, otp);
+  verifyDownloadOtp(orderId: string, attachmentId: string, email: string | undefined, otp: string) {
+    return this.download.verifyDownloadOtp(orderId, attachmentId, email, otp);
   }
 
   // --- メール送信 (sales-order-mail.service.ts) ---

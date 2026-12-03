@@ -5,12 +5,19 @@ import { AnnouncementsService } from "./announcements.service";
 import { AnnouncementPayloadSchema, AnnouncementPreviewSchema } from "./announcements.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const announcementsRouter = new Hono<{ Bindings: Env }>();
 
 announcementsRouter.onError((err, c) => respondError(c, err));
 
-const service = new AnnouncementsService();
+function getService(c: AppContext) {
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new AnnouncementsService(scope);
+}
 
 // ダッシュボード用(全ユーザーが参照する): 公開中・掲載期間内のお知らせ
 announcementsRouter.get(
@@ -20,7 +27,7 @@ announcementsRouter.get(
     tags: ["announcements"],
     responses: { 200: { description: "重要なものを先頭に、掲載日の新しい順" } },
   }),
-  async (c) => c.json(await service.listActive(c.env)),
+  async (c) => c.json(await getService(c).listActive(c.env)),
 );
 
 // 管理画面用: 下書き・期限切れを含む全件
@@ -31,7 +38,7 @@ announcementsRouter.get(
     tags: ["announcements"],
     responses: { 200: { description: "掲載日の新しい順" } },
   }),
-  async (c) => c.json(await service.listAll(c.env)),
+  async (c) => c.json(await getService(c).listAll(c.env)),
 );
 
 // 入力中のHTMLが、実際にどう表示されるか(無害化後)を返す。編集画面のプレビュー用でDBには保存しない
@@ -46,7 +53,7 @@ announcementsRouter.post(
   async (c) => {
     const parsed = v.safeParse(AnnouncementPreviewSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(service.preview(parsed.output.body));
+    return c.json(getService(c).preview(parsed.output.body));
   },
 );
 
@@ -61,7 +68,7 @@ announcementsRouter.post(
   async (c) => {
     const parsed = v.safeParse(AnnouncementPayloadSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.create(c, parsed.output));
+    return c.json(await getService(c).create(parsed.output));
   },
 );
 
@@ -76,7 +83,7 @@ announcementsRouter.put(
   async (c) => {
     const parsed = v.safeParse(AnnouncementPayloadSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await service.update(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).update(c.req.param("id"), parsed.output));
   },
 );
 
@@ -87,7 +94,7 @@ announcementsRouter.delete(
     tags: ["announcements"],
     responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },
   }),
-  async (c) => c.json(await service.remove(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).remove(c.req.param("id"))),
 );
 
 export { announcementsRouter };

@@ -5,6 +5,9 @@ import { respondError } from "../../../platform/http/error-handler";
 import { describeListRoute, describeApiRoute } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 const journalPostingEventsRouter = new Hono<{ Bindings: Env }>();
 
@@ -14,7 +17,7 @@ const permission = screenPermissions("accounting_journal");
 journalPostingEventsRouter.onError((err, c) => respondError(c, err));
 
 function getService(c: AppContext): JournalPostingEventsService {
-  return new JournalPostingEventsService(c.env.DB);
+  return new JournalPostingEventsService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 }
 
 // ==========================================
@@ -52,7 +55,7 @@ journalPostingEventsRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).retry(c, id);
+    const result = await getService(c).retry(id);
     return c.json(result);
   },
 );

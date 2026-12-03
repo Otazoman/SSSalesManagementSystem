@@ -1,14 +1,10 @@
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 仕入の承認申請(承認機能が無効なら直接確定)
@@ -22,7 +18,6 @@ export class PurchaseRecognitionApprovalService {
   }
 
   async submitForApproval(
-    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
@@ -32,8 +27,8 @@ export class PurchaseRecognitionApprovalService {
       throw new BadRequestError("下書き状態の仕入のみ承認申請できます");
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
-    const wfEnabled = await isPurchaseRecognitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const employeeNumber = await this.scope.operatorId();
+    const wfEnabled = await isPurchaseRecognitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.updateRecognition(id, {
@@ -41,11 +36,9 @@ export class PurchaseRecognitionApprovalService {
         updatedBy: employeeNumber,
         updatedAt: new Date(),
       });
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "APPROVE_PURCHASE_RECOGNITION_DIRECT", RESOURCE_KEY, id, recognition, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("APPROVE_PURCHASE_RECOGNITION_DIRECT", RESOURCE_KEY, id, recognition, {
+        status: "APPROVED",
+      });
       return { success: true, message: "承認機能が無効のため、仕入を確定しました" };
     }
 
@@ -57,13 +50,13 @@ export class PurchaseRecognitionApprovalService {
       updatedAt: new Date(),
     });
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const wfResult = await WorkflowEngine.startWorkflow(
       workflowTx.db,
       {
@@ -75,25 +68,23 @@ export class PurchaseRecognitionApprovalService {
         comment: `仕入[${id}]の承認申請`,
         applicantDepartmentSurrogateId,
       },
-      c,
+      this.scope,
     );
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `仕入[${id}]の承認申請`,
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_PURCHASE_RECOGNITION_FOR_APPROVAL", RESOURCE_KEY, id, recognition, {
-        status: "PENDING_APPROVAL",
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_PURCHASE_RECOGNITION_FOR_APPROVAL", RESOURCE_KEY, id, recognition, {
+      status: "PENDING_APPROVAL",
+    });
 
     return { success: true, message: "仕入の承認を申請しました" };
   }

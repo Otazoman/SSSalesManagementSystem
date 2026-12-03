@@ -5,7 +5,6 @@ import { QuoteRepository } from "./quote.repository";
 import { SearchQuotesQuery } from "./quote.schema";
 import { RESOURCE_KEY } from "./quote-constants";
 import type { RequestScope } from "../../../platform/http/request-scope";
-import type { AppContext } from "../../../platform/http/app-context";
 
 // 見積の検索・詳細取得(書き込みはしない)。quote-crud.service.ts から分けた
 export class QuoteQueryService {
@@ -64,14 +63,14 @@ export class QuoteQueryService {
   }
 
   // 4. 詳細取得
-  async getQuoteDetail(c: AppContext, id: string) {
+  async getQuoteDetail(id: string) {
     const header = await this.repo.findQuoteById(id);
     if (!header) return null;
 
     const items = await this.repo.findQuoteItems(id);
     const rawAttachments = await this.repo.findQuoteAttachments(id);
 
-    const baseUrl = new URL(c.req.url).origin;
+    const baseUrl = new URL(this.scope.requestUrl).origin;
     const attachments = rawAttachments.map((att) => {
       let downloadUrl = att.externalUrl || null;
       if (att.storageType === "R2" && att.attachmentR2Path) {

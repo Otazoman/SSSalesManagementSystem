@@ -211,7 +211,7 @@ async function seedOrderLinkedReceipt(
 describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
   it("手動明細のみで支払を作成できる", async () => {
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -247,7 +247,7 @@ describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
     await seedOrderLinkedReceipt("SR-REC-8");
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PERIODIC",
         paymentDate: now.toISOString(),
@@ -289,7 +289,7 @@ describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -307,7 +307,7 @@ describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
   it("対象を1件も指定しないと400", async () => {
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),

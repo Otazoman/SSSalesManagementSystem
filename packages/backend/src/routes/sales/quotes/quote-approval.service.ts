@@ -1,13 +1,11 @@
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { createDb } from "../../../platform/db/create-db";
-import { getSession } from "../../../platform/auth/get-session";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 見積の承認申請(DRAFT→承認申請中。承認機能OFFなら直接確定)
@@ -22,7 +20,6 @@ export class QuoteApprovalService {
 
   // Item4-e: 見積の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)
   async submitForApproval(
-    c: AppContext,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
@@ -60,7 +57,7 @@ export class QuoteApprovalService {
       updatedAt: new Date(),
     });
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -75,13 +72,13 @@ export class QuoteApprovalService {
       amount: quote.totalAmount || 0,
       comment: `見積[${id}]の承認申請`,
       applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `見積[${id}]の承認申請`,

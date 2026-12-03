@@ -7,15 +7,16 @@ import {
   DownloadR2ObjectQuery,
   R2_MAX_UPLOAD_BYTES,
 } from "./r2-explorer.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_r2_explorer";
 
 // Item13-a: R2参照機能(全バケット横断のブラウズ・削除・リネーム)。
 // 一覧ロジックはmail-settings.service.tsのlistR2Objects()と同型(踏襲)。
 export class R2ExplorerService {
+  constructor(private readonly scope: RequestScope) {}
+
   listBuckets() {
     return R2_BUCKET_REGISTRY.map((b) => ({ key: b.key, label: b.label }));
   }
@@ -51,8 +52,8 @@ export class R2ExplorerService {
     };
   }
 
-  async listObjects(c: AppContext, query: ListR2ObjectsQuery) {
-    const bucket = resolveBucket(c.env, query.bucket);
+  async listObjects(query: ListR2ObjectsQuery) {
+    const bucket = resolveBucket(this.scope.env, query.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${query.bucket}`);
 
     const prefix = query.prefix || "";
@@ -85,19 +86,17 @@ export class R2ExplorerService {
   }
 
   // 追加要望L-3-d: ダウンロード。オブジェクトの本体(ストリーム)とメタ情報を返す
-  async downloadObject(c: AppContext, query: DownloadR2ObjectQuery) {
-    const bucket = resolveBucket(c.env, query.bucket);
+  async downloadObject(query: DownloadR2ObjectQuery) {
+    const bucket = resolveBucket(this.scope.env, query.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${query.bucket}`);
     const object = await bucket.get(query.key);
     if (!object) throw new NotFoundError("対象のファイルが見つかりません");
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DOWNLOAD_R2_OBJECT", RESOURCE_KEY, query.key, null, {
+    this.scope.recordAudit("DOWNLOAD_R2_OBJECT", RESOURCE_KEY, query.key, null, {
         bucket: query.bucket,
         key: query.key,
         size: object.size,
-      }),
-    );
+      });
     return {
       body: object.body,
       fileName: query.key.split("/").pop() || "download",
@@ -109,10 +108,9 @@ export class R2ExplorerService {
   // 追加要望L-3-d: アップロード。フォルダ(prefix)配下へファイルを保存する。
   // 既存キーの上書きは、明示指定(overwrite=true)された場合のみ許可する(業務資産を誤って上書きしないため)
   async uploadObject(
-    c: AppContext,
     input: { bucket: string; prefix: string; file: File; overwrite: boolean },
   ) {
-    const bucket = resolveBucket(c.env, input.bucket);
+    const bucket = resolveBucket(this.scope.env, input.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${input.bucket}`);
 
     const fileName = input.file.name;
@@ -137,19 +135,17 @@ export class R2ExplorerService {
       httpMetadata: { contentType: input.file.type || "application/octet-stream" },
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPLOAD_R2_OBJECT", RESOURCE_KEY, key, null, {
+    this.scope.recordAudit("UPLOAD_R2_OBJECT", RESOURCE_KEY, key, null, {
         bucket: input.bucket,
         key,
         size: input.file.size,
         overwritten: !!existing,
-      }),
-    );
+      });
     return { success: true, message: existing ? "ファイルを上書きしました" : "ファイルをアップロードしました", key };
   }
 
-  async deleteObject(c: AppContext, body: DeleteR2ObjectPayload) {
-    const bucket = resolveBucket(c.env, body.bucket);
+  async deleteObject(body: DeleteR2ObjectPayload) {
+    const bucket = resolveBucket(this.scope.env, body.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${body.bucket}`);
 
     const existing = await bucket.head(body.key);
@@ -159,20 +155,18 @@ export class R2ExplorerService {
 
     await bucket.delete(body.key);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_R2_OBJECT", RESOURCE_KEY, body.key, null, {
+    this.scope.recordAudit("DELETE_R2_OBJECT", RESOURCE_KEY, body.key, null, {
         bucket: body.bucket,
         key: body.key,
-      }),
-    );
+      });
 
     return { success: true, message: "ファイルを削除しました" };
   }
 
   // R2にネイティブなrenameは無いため、取得→新キーへ書き込み→旧キー削除の3手順で行う。
   // 途中でエラーが起きても旧キーはそのまま残る(部分適用にはなるが、データ消失は起きない設計)
-  async renameObject(c: AppContext, body: RenameR2ObjectPayload) {
-    const bucket = resolveBucket(c.env, body.bucket);
+  async renameObject(body: RenameR2ObjectPayload) {
+    const bucket = resolveBucket(this.scope.env, body.bucket);
     if (!bucket) throw new BadRequestError(`未知のバケットです: ${body.bucket}`);
     if (body.oldKey === body.newKey) {
       throw new BadRequestError("変更前後のキーが同じです");
@@ -194,13 +188,11 @@ export class R2ExplorerService {
     });
     await bucket.delete(body.oldKey);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "RENAME_R2_OBJECT", RESOURCE_KEY, body.newKey, null, {
+    this.scope.recordAudit("RENAME_R2_OBJECT", RESOURCE_KEY, body.newKey, null, {
         bucket: body.bucket,
         oldKey: body.oldKey,
         newKey: body.newKey,
-      }),
-    );
+      });
 
     return { success: true, message: "ファイル名を変更しました" };
   }

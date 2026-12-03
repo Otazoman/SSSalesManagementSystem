@@ -3,7 +3,6 @@ import { PurchaseOrderPayload, UpdateDeliveryDatesInput } from "./purchase-order
 import { PaginationParams } from "../../../platform/http/pagination";
 import { SearchOrdersQuery } from "./purchase-order.schema";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import { PurchaseOrderQueryService } from "./purchase-order-query.service";
 import { PurchaseOrderSaveService } from "./purchase-order-save.service";
 import { PurchaseOrderDeleteService } from "./purchase-order-delete.service";
@@ -34,12 +33,12 @@ export class PurchaseOrderCrudService {
     return this.query.searchOrdersPage(query, params, sort);
   }
 
-  getOrderDetail(c: AppContext, id: string) {
-    return this.query.getOrderDetail(c, id);
+  getOrderDetail(id: string) {
+    return this.query.getOrderDetail(id);
   }
 
-  createOrder(c: AppContext, formData: FormData, body: PurchaseOrderPayload) {
-    return this.save.createOrder(c, formData, body);
+  createOrder(formData: FormData, body: PurchaseOrderPayload) {
+    return this.save.createOrder(formData, body);
   }
 
   updateOrder(id: string, formData: FormData, body: PurchaseOrderPayload) {
@@ -67,12 +66,12 @@ export class PurchaseOrderCrudService {
   }
 
   // 発注の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)
-  submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
-    return this.approval.submitForApproval(c, id, applicantDepartmentSurrogateId);
+  submitForApproval(id: string, applicantDepartmentSurrogateId?: string | null) {
+    return this.approval.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
   // 発注の削除申請(DRAFTかつ未申請なら承認不要で直接削除、APPROVEDなら削除承認申請)
-  requestOrderDeletion(c: AppContext, id: string) {
-    return this.deletion.requestOrderDeletion(c, id);
+  requestOrderDeletion(id: string) {
+    return this.deletion.requestOrderDeletion(id);
   }
 }

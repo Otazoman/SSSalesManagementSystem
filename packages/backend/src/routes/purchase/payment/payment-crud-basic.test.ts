@@ -166,7 +166,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -185,7 +185,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PERIODIC",
           paymentDate: now.toISOString(),
@@ -204,7 +204,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -223,7 +223,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -242,7 +242,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -259,7 +259,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
   it("存在しない仕入を対象にすると404", async () => {
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -279,7 +279,7 @@ describe("PaymentCrudService.createPayment: 正常系", () => {
     await seedRecognition("SR-1");
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -320,7 +320,7 @@ describe("PaymentCrudService.createPayment: 正常系", () => {
     await seedRecognition("SR-2", { totalAmount: 22000, taxAmount: 2000 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PERIODIC",
         paymentDate: now.toISOString(),
@@ -357,7 +357,7 @@ describe("PaymentCrudService.getPaymentDetail", () => {
   it("作成した支払の詳細を明細・消込履歴込みで取得できる", async () => {
     await seedRecognition("SR-1");
     const created = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -382,7 +382,7 @@ describe("追加要望L-2-a: 赤伝(返品/値引/赤伝(訂正))は支払額か
     await seedRecognition("SR-RET", { totalAmount: 11000, taxAmount: 1000, documentType: "RETURN", originalRecognitionId: "SR-1" });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PERIODIC",
         paymentDate: now.toISOString(),

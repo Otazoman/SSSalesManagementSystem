@@ -13,9 +13,6 @@ import { createDb } from "../../../platform/db/create-db";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { todayJst } from "shared/date/jst-date";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import type { AppContext } from "../../../platform/http/app-context";
-import { createRequestScope } from "../../../platform/http/request-scope";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 export interface BulkPlanManualItem {
@@ -238,10 +235,10 @@ export class SalesOrderBulkShipmentService {
   // computeBulkShipmentPlan()をその場で再計算してから確定する(プレビュー〜確定の間に
   // 在庫/受注状態が変わっている可能性があるための防御)。既存のcreateInstruction/createShipment
   // をそのまま呼ぶことで、承認要否判定・在庫反映・監査ログ等を複製しない
-  async executeBulkShipmentPlan(c: AppContext, orderIds: string[]) {
+  async executeBulkShipmentPlan(orderIds: string[]) {
     const db = createDb(this.scope.env.DB);
-    const instructionsService = new ShipmentInstructionsService(ShipmentInstructionsRepository.fromDb(db), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, db)));
-    const shipmentsService = new ShipmentsService(ShipmentsRepository.fromDb(db), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, db)));
+    const instructionsService = new ShipmentInstructionsService(ShipmentInstructionsRepository.fromDb(db), this.scope);
+    const shipmentsService = new ShipmentsService(ShipmentsRepository.fromDb(db), this.scope);
 
     const plan = await this.computeBulkShipmentPlan(orderIds);
     const results: BulkExecuteOrderResult[] = [];
@@ -273,7 +270,7 @@ export class SalesOrderBulkShipmentService {
               salesOrderItemId: it.salesOrderItemId,
             })),
           };
-          const created = await instructionsService.createInstruction(c, input);
+          const created = await instructionsService.createInstruction(input);
           instructionResult = { status: "CREATED", headerId: created.headerId };
           instructionSuccessCount++;
         } catch (err) {
@@ -301,7 +298,7 @@ export class SalesOrderBulkShipmentService {
               salesOrderItemId: it.salesOrderItemId,
             })),
           };
-          const created = await shipmentsService.createShipment(c, input);
+          const created = await shipmentsService.createShipment(input);
           shipmentResult = { status: "CREATED", headerId: created.headerId };
           shipmentSuccessCount++;
         } catch (err) {
@@ -319,13 +316,13 @@ export class SalesOrderBulkShipmentService {
     }
 
     this.scope.recordAudit("EXECUTE_BULK_SHIPMENT_FROM_SALES_ORDERS", RESOURCE_KEY, "BULK", null, {
-        requestedCount: orderIds.length,
-        instructionSuccessCount,
-        instructionFailCount,
-        shipmentSuccessCount,
-        shipmentFailCount,
-        details: results,
-      });
+      requestedCount: orderIds.length,
+      instructionSuccessCount,
+      instructionFailCount,
+      shipmentSuccessCount,
+      shipmentFailCount,
+      details: results,
+    });
 
     return {
       success: true,

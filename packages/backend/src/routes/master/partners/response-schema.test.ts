@@ -9,6 +9,8 @@ import {
 } from "shared/master/partners";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { attachmentUploadResponseSchema } from "shared/master/partners";
 
 // TSK-019 段階D(テスト時の検査): 取引先マスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -91,4 +93,45 @@ describe("取引先マスタの応答が shared の定義に合う(検査フラ�
     expect(body).toHaveProperty("pagination");
     expect(v.safeParse(partnerListResponseSchema, body).success).toBe(true);
   });
+
+  it("POST /bulk-register (CSV取込) (ヘッダーのみ) の応答は successMessageResponseSchema に合う", async () => {
+    const form = new FormData();
+    form.append("file", new File(["id,name,type,postalCode,address,phone,fax,creditLimit,closingDay,paymentMonthOffset,paymentDay,paymentMethod,status,memo\n"], "partners.csv", { type: "text/csv" }));
+    const res = await call("/bulk-register", { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+});
+
+describe("取引先マスタの更新・無効化・物理削除・添付アップロードの応答が shared の定義に合う(検査フラグ on)", () => {
+  it("PUT /:id の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", partnerBody);
+    const res = await call("/P-1", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...partnerBody, id: undefined, name: "取引先1(改)" }) });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /:id/suspend の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", partnerBody);
+    const res = await call("/P-1/suspend", { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("DELETE /:id/purge の応答は successMessageResponseSchema に合う", async () => {
+    await postJson("/register", partnerBody);
+    expect((await call("/P-1/suspend", { method: "POST" })).status).toBe(200);
+    const res = await call("/P-1/purge", { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /upload (添付ファイル) の応答は attachmentUploadResponseSchema に合う", async () => {
+    const form = new FormData();
+    form.append("file", new File(["dummy"], "a.pdf", { type: "application/pdf" }));
+    const res = await call("/upload", { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(attachmentUploadResponseSchema, await res.json()).success).toBe(true);
+  });
+
 });

@@ -13,7 +13,6 @@ import {
 } from "../../../platform/otp/download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const DOCUMENT_TYPE = "delivery_note";
@@ -43,7 +42,7 @@ export class DeliveryNoteDownloadService {
     return Array.from(new Set(emails));
   }
 
-  async requestDownloadOtp(c: AppContext, headerId: string, attachmentId: string) {
+  async requestDownloadOtp(headerId: string, attachmentId: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header || !header.partnerId) throw new NotFoundError("指定された出庫が見つかりません");
     if (!header.deliveryNoteR2Path) throw new NotFoundError("納品書PDFがまだ生成されていません");
@@ -90,7 +89,7 @@ export class DeliveryNoteDownloadService {
           ].join("\n"),
         });
         // PERF-08: 確認コードのメールは、定期処理(1分ごと)を待たずにすぐ送る
-        sendNotificationNow(c, notificationId);
+        sendNotificationNow(this.scope, notificationId);
       }
     }
 
@@ -100,12 +99,12 @@ export class DeliveryNoteDownloadService {
     };
   }
 
-  async verifyDownloadOtp(c: AppContext, headerId: string, attachmentId: string, otp: string) {
+  async verifyDownloadOtp(headerId: string, attachmentId: string, otp: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header || !header.deliveryNoteR2Path) throw new NotFoundError("指定された出庫が見つかりません");
 
     // BUG-122: 照合は共通の verifyDocumentOtp で行う(回数は DB の中で増やす・比較の時間は一定。以前はここに同じ処理を持っていた)
-    await verifyDocumentOtp(c, { documentType: DOCUMENT_TYPE, documentId: headerId, attachmentId, otp });
+    await verifyDocumentOtp(this.scope, { documentType: DOCUMENT_TYPE, documentId: headerId, attachmentId, otp });
 
     // Item7残課題7: PDFと一緒に納品予定データCSVもOTPダウンロードページから取得できるようにする
     // (CSVはR2に保存せず、出荷指示書と同じくverify時点のDB状態からその場で生成する)

@@ -1,9 +1,10 @@
 import { AuthRepository } from "./auth.repository";
 import { writeAuditLog } from "../../platform/audit/audit-logger";
 import { Env } from "../../types/env";
-import { setSessionCookie, clearSessionCookie, getSession } from "../../platform/auth/get-session";
+import { setSessionCookie } from "../../platform/auth/get-session";
 import { LoginStateRepository } from "../../platform/auth/login-state.repository";
 import type { AppContext } from "../../platform/http/app-context";
+import type { SessionPayload } from "../../platform/auth/session-token";
 
 type LoginUser = NonNullable<Awaited<ReturnType<AuthRepository["findUserByEmail"]>>>;
 
@@ -122,13 +123,11 @@ export class AuthSessionService {
     };
   }
 
-  // ログアウト：署名付きセッションcookieを失効させる(httpOnlyのためJSからは消せない)。
+  // ログアウト：このユーザーのそれまでのログインを全て無効にする。
   // BUG-024: cookieを消すだけでは、盗まれたcookieが期限まで使えるため、このユーザーのそれまでのログインを全て無効にする
-  // (他の端末でのログインも終わる)
-  async logout(c: AppContext) {
-    const session = await getSession(c);
+  // (他の端末でのログインも終わる)。cookie の削除は応答の組み立て(ルーター)で行う。session はルーターが取得して渡す
+  async logout(session: SessionPayload | null) {
     if (session) await new LoginStateRepository(this.env.DB).revokeSessions(session.userId);
-    clearSessionCookie(c);
     return { status: 200, data: { success: true } };
   }
 }

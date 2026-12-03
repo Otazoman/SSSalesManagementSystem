@@ -185,7 +185,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-1", { orderId: "PO-PREPAID-1", totalAmount: 11000, taxAmount: 1000 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -226,7 +226,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-2", { orderId: "PO-PREPAID-2", totalAmount: 11000, taxAmount: 1000 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -250,7 +250,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-3", { orderId: null, totalAmount: 11000, taxAmount: 1000 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -277,7 +277,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-4C", { orderId: null, totalAmount: 5500, taxAmount: 500 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PERIODIC",
         paymentDate: now.toISOString(),
@@ -310,7 +310,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-6", { orderId: "PO-PREPAID-6", totalAmount: 11000, taxAmount: 1000 });
 
     const created = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),

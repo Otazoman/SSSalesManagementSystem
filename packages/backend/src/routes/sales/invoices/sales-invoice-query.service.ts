@@ -8,7 +8,6 @@ import { roundQuantity } from "../../../platform/quantity/quantity";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SearchSalesInvoicesQuery } from "./sales-invoice.schema";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
-import type { AppContext } from "../../../platform/http/app-context";
 
 // 売上の検索・詳細取得・受注からの残数量の取得(書き込みはしない)。sales-invoice-crud.service.ts から分けた
 export class SalesInvoiceQueryService {
@@ -113,14 +112,14 @@ export class SalesInvoiceQueryService {
     });
   }
 
-  async getInvoiceDetail(c: AppContext, id: string) {
+  async getInvoiceDetail(id: string) {
     const header = await this.repo.findInvoiceById(id);
     if (!header) return null;
 
     const items = await this.repo.findInvoiceItems(id);
     const rawAttachments = await this.repo.findInvoiceAttachments(id);
 
-    const baseUrl = new URL(c.req.url).origin;
+    const baseUrl = new URL(this.scope.requestUrl).origin;
     const attachments = rawAttachments.map((att) => {
       let downloadUrl = att.externalUrl || null;
       if (att.storageType === "R2" && att.attachmentR2Path) {

@@ -1,7 +1,6 @@
 import { inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
-import type { AppContext } from "../../../platform/http/app-context";
 import { ShipmentsRepository } from "../../inventory/shipments/shipments.repository";
 import { StocksService } from "../../inventory/stocks/stocks.service";
 import { SalesOrderRepository } from "../../sales/orders/sales-order.repository";
@@ -25,7 +24,6 @@ export async function confirmDirectShipmentOfReceipt(
   receiptId: string,
   operatorId: string,
   now: Date,
-  c?: AppContext,
 ): Promise<void> {
   const shipmentsRepo = ShipmentsRepository.fromDb(db);
   const shipment = await shipmentsRepo.findHeaderByDirectReceiptId(receiptId);

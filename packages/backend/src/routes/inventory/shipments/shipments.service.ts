@@ -4,7 +4,6 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import { ShipmentsItemResolverService } from "./shipments-item-resolver.service";
 import { ShipmentsSubmitService } from "./shipments-submit.service";
 import { ShipmentsCsvService } from "./shipments-csv.service";
@@ -53,15 +52,15 @@ export class ShipmentsService {
     return this.csv.generateCsv(searchParams);
   }
 
-  bulkImportCsv(c: AppContext, csvData: string) {
-    return this.csv.bulkImportCsv(c, csvData);
+  bulkImportCsv(csvData: string) {
+    return this.csv.bulkImportCsv(csvData);
   }
 
-  createShipment(c: AppContext, input: CreateShipmentInput) {
-    return this.submit.createShipment(c, input);
+  createShipment(input: CreateShipmentInput) {
+    return this.submit.createShipment(input);
   }
 
-  resubmitShipment(c: AppContext, headerId: string, input: CreateShipmentInput) {
-    return this.submit.resubmitShipment(c, headerId, input);
+  resubmitShipment(headerId: string, input: CreateShipmentInput) {
+    return this.submit.resubmitShipment(headerId, input);
   }
 }

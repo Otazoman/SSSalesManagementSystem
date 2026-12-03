@@ -6,7 +6,6 @@ import { PaymentCsvService } from "./payment-csv.service";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { PaymentFirmBankingService } from "./payment-firm-banking.service";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10 Phase5: billing.service.tsと同じファサード構成。PDF発行は対象外(仕入側に発行書類なし)
@@ -37,12 +36,12 @@ export class PaymentService {
   }
 
   // REQ-030 手順6
-  createAdvancePayment(c: AppContext, orderId: string) {
-    return this.crud.createAdvancePayment(c, orderId);
+  createAdvancePayment(orderId: string) {
+    return this.crud.createAdvancePayment(orderId);
   }
 
-  createPayment(c: AppContext, body: CreatePaymentPayload) {
-    return this.crud.createPayment(c, body);
+  createPayment(body: CreatePaymentPayload) {
+    return this.crud.createPayment(body);
   }
 
   // K-5-1: 支払作成モーダルの「検収から選択」タブ用候補一覧
@@ -56,13 +55,13 @@ export class PaymentService {
   }
 
   // --- 消込 ---
-  recordDisbursement(c: AppContext, paymentHeaderId: string, body: PaymentDisbursementPayload) {
-    return this.reconciliation.recordDisbursement(c, paymentHeaderId, body);
+  recordDisbursement(paymentHeaderId: string, body: PaymentDisbursementPayload) {
+    return this.reconciliation.recordDisbursement(paymentHeaderId, body);
   }
 
   // REQ-030 手順2
-  cancelDisbursement(c: AppContext, paymentHeaderId: string, disbursementId: string) {
-    return this.reconciliation.cancelDisbursement(c, paymentHeaderId, disbursementId);
+  cancelDisbursement(paymentHeaderId: string, disbursementId: string) {
+    return this.reconciliation.cancelDisbursement(paymentHeaderId, disbursementId);
   }
 
   deletePayment(id: string) {

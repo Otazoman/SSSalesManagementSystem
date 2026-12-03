@@ -9,6 +9,7 @@ import {
 } from "shared/master/product-prices";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 // TSK-019 段階D(テスト時の検査): 特値・単価マスタの実際の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -94,5 +95,24 @@ describe("特値・単価マスタの応答が shared の定義に合う(検査�
     const res = await call("/?itemId=ITEM-A&priceType=SALES&quantity=1");
     expect(res.status).toBe(200);
     expect(v.safeParse(productPriceListResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("DELETE /:id の応答は successMessageResponseSchema に合う", async () => {
+    // 削除は無効化(suspended)済みの単価設定だけ可能(既存の index.test.ts と同じ手順)
+    await sendJson("/register", { itemId: "ITEM-A", priceType: "SALES", unitPrice: 100 });
+    const list = (await (await call("/?itemId=ITEM-A")).json()) as { id: string }[];
+    const id = list[0].id;
+    await sendJson("/register", { id, itemId: "ITEM-A", priceType: "SALES", unitPrice: 100, status: "suspended" });
+    const res = await call(`/${id}`, { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /bulk-register (CSV取込) (ヘッダーのみ) の応答は successMessageResponseSchema に合う", async () => {
+    const form = new FormData();
+    form.append("file", new File(["id,itemId,priceType,partnerId,unitPrice,quantityFrom,quantityTo,validFrom,validTo,status,memo\n"], "prices.csv", { type: "text/csv" }));
+    const res = await call("/bulk-register", { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
   });
 });

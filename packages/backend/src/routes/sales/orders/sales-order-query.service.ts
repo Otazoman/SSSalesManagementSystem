@@ -8,7 +8,6 @@ import { SortQuery } from "../../../platform/http/sort";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SearchOrdersQuery } from "./sales-order.schema";
 import { RESOURCE_KEY } from "./sales-order-constants";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 受注の検索・詳細取得・見積からの受注作成の参照(書き込みはしない)
@@ -25,10 +24,10 @@ export class SalesOrderQueryService {
     const result = await this.repo.findOrders(query, sort);
 
     this.scope.recordAudit("SEARCH_SALES_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-        matchedOrderIds: result.map((o) => o.id),
-      });
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+      matchedOrderIds: result.map((o) => o.id),
+    });
 
     return await this.attachFilesToOrders(result);
   }
@@ -38,8 +37,8 @@ export class SalesOrderQueryService {
     const result = await this.repo.findBackorderedItemsAcrossOrders();
 
     this.scope.recordAudit("SEARCH_SALES_ORDERS_BACKORDERED_ITEMS", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        viewedRecordCount: result.length,
-      });
+      viewedRecordCount: result.length,
+    });
 
     return result;
   }
@@ -55,10 +54,10 @@ export class SalesOrderQueryService {
     ]);
 
     this.scope.recordAudit("SEARCH_SALES_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-        matchedOrderIds: result.map((o) => o.id),
-      });
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+      matchedOrderIds: result.map((o) => o.id),
+    });
 
     const data = await this.attachFilesToOrders(result);
     return buildListResponse(data, buildPaginationMeta(params, total));
@@ -77,14 +76,14 @@ export class SalesOrderQueryService {
     }));
   }
 
-  async getOrderDetail(c: AppContext, id: string) {
+  async getOrderDetail(id: string) {
     const header = await this.repo.findOrderById(id);
     if (!header) return null;
 
     const items = await this.repo.findOrderItems(id);
     const rawAttachments = await this.repo.findOrderAttachments(id);
 
-    const baseUrl = new URL(c.req.url).origin;
+    const baseUrl = new URL(this.scope.requestUrl).origin;
     const attachments = rawAttachments.map((att) => {
       let downloadUrl = att.externalUrl || null;
       if (att.storageType === "R2" && att.attachmentR2Path) {

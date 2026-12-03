@@ -14,7 +14,6 @@ import { PurchaseOrderMailService } from "./purchase-order-mail.service";
 import { PurchaseOrderReceiptService } from "./purchase-order-receipt.service";
 import { ReceiptsRepository } from "../../inventory/receipts/receipts.repository";
 import { SortQuery } from "../../../platform/http/sort";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote.service.ts/purchase-requisition.service.tsと同じ方針。薄いファサードとして残し、
@@ -34,7 +33,7 @@ export class PurchaseOrderService {
     this.crud = new PurchaseOrderCrudService(repo, scope);
     this.csv = new PurchaseOrderCsvService(repo, scope);
     this.pdf = new PurchaseOrderPdfService(repo, scope);
-    this.download = new PurchaseOrderDownloadService(repo);
+    this.download = new PurchaseOrderDownloadService(repo, scope);
     this.mail = new PurchaseOrderMailService(repo, this.pdf, scope);
     // Item9: 発注→入荷の消込連携(receipts側のReceiptsRepositoryと合成)
     this.receipt = new PurchaseOrderReceiptService(repo, new ReceiptsRepository(d1));
@@ -49,12 +48,12 @@ export class PurchaseOrderService {
     return this.crud.searchOrdersPage(query, params, sort);
   }
 
-  getOrderDetail(c: AppContext, id: string) {
-    return this.crud.getOrderDetail(c, id);
+  getOrderDetail(id: string) {
+    return this.crud.getOrderDetail(id);
   }
 
-  createOrder(c: AppContext, formData: FormData, body: PurchaseOrderPayload) {
-    return this.crud.createOrder(c, formData, body);
+  createOrder(formData: FormData, body: PurchaseOrderPayload) {
+    return this.crud.createOrder(formData, body);
   }
 
   updateOrder(id: string, formData: FormData, body: PurchaseOrderPayload) {
@@ -73,12 +72,12 @@ export class PurchaseOrderService {
     return this.crud.performOrderDeletion(id, knownSnapshot);
   }
 
-  submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+  submitForApproval(id: string, applicantDepartmentSurrogateId?: string | null) {
+    return this.crud.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestOrderDeletion(c: AppContext, id: string) {
-    return this.crud.requestOrderDeletion(c, id);
+  requestOrderDeletion(id: string) {
+    return this.crud.requestOrderDeletion(id);
   }
 
   // --- CSV入出力 ---
@@ -106,12 +105,12 @@ export class PurchaseOrderService {
     return this.download.getDownloadStream(id, attachmentId);
   }
 
-  requestDownloadOtp(c: AppContext, orderId: string, attachmentId: string, email: string | undefined) {
-    return this.download.requestDownloadOtp(c, orderId, attachmentId, email);
+  requestDownloadOtp(orderId: string, attachmentId: string, email: string | undefined) {
+    return this.download.requestDownloadOtp(orderId, attachmentId, email);
   }
 
-  verifyDownloadOtp(c: AppContext, orderId: string, attachmentId: string, email: string | undefined, otp: string) {
-    return this.download.verifyDownloadOtp(c, orderId, attachmentId, email, otp);
+  verifyDownloadOtp(orderId: string, attachmentId: string, email: string | undefined, otp: string) {
+    return this.download.verifyDownloadOtp(orderId, attachmentId, email, otp);
   }
 
   // --- メール送信 ---

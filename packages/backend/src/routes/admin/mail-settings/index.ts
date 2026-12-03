@@ -13,12 +13,15 @@ import {
   uploadFileSchema,
 } from "./mail-settings.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 export const mailSettingsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new MailSettingsService(c.env);
+  return new MailSettingsService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 }
 
 // 1. 全ての帳票メール設定を取得 (無ければ初期登録)
@@ -35,11 +38,11 @@ mailSettingsRouter.get(
     const service = getService(c);
     const query = c.req.query();
     if (query.page === undefined && query.limit === undefined) {
-      const templates = await service.getOrInitTemplates(c);
+      const templates = await service.getOrInitTemplates();
       return c.json(templates);
     }
     const params = parsePaginationParams(query);
-    const result = await service.getTemplatesPage(c, params);
+    const result = await service.getTemplatesPage(params);
     return c.json(result);
   } catch (err) {
     return respondError(c, err,
@@ -64,7 +67,7 @@ mailSettingsRouter.put(
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.updateTemplate(c, body);
+      const result = await service.updateTemplate(body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "D1データベースへの永続化に失敗しました");
@@ -90,7 +93,7 @@ mailSettingsRouter.post(
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.sendTestEmail(c, body);
+      const result = await service.sendTestEmail(body);
       return c.json(result);
     } catch (err: unknown) {
       if (isHttpError(err)) return respondError(c, err);
@@ -124,7 +127,7 @@ mailSettingsRouter.get(
     try {
       const { prefix = "", bucket = "system" } = c.req.valid("query");
       const service = getService(c);
-      const result = await service.listR2Objects(c, prefix, bucket);
+      const result = await service.listR2Objects(prefix, bucket);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "R2オブジェクトのリスト取得に失敗しました");
@@ -151,7 +154,6 @@ mailSettingsRouter.post(
       const { fileType, file, documentTypeId } = c.req.valid("form");
       const service = getService(c);
       const result = await service.uploadSystemAsset(
-        c,
         fileType,
         file,
         documentTypeId,
@@ -179,7 +181,7 @@ mailSettingsRouter.delete(
     try {
       const documentTypeId = c.req.param("documentTypeId");
       const service = getService(c);
-      const result = await service.deleteReportTemplate(c, documentTypeId);
+      const result = await service.deleteReportTemplate(documentTypeId);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "テンプレートの削除に失敗しました");

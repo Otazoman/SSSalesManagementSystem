@@ -1,15 +1,12 @@
 import { desc, eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
-import { createDb } from "../../platform/db/create-db";
 import { getCompanySettings } from "../../platform/kv/company-settings-cache";
 import { enqueueNotification } from "../../platform/notifications/enqueue-notification";
-import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
-import { logAuditEvent } from "../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../platform/http/http-error";
 import { WarehousesRepository } from "../master/warehouses/warehouses.repository";
 import { WarehouseContactsRepository } from "../master/warehouse-contacts/warehouse-contacts.repository";
 import { requireSiteUrl } from "../../platform/notifications/require-site-url";
-import type { AppContext } from "../../platform/http/app-context";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 /**
  * REQ-012: 入荷指示書・出荷指示書の案内メール。以前は PDF を発行すると同時に、倉庫の登録済みの連絡先へ自動で送っていた。
@@ -42,13 +39,13 @@ const CONFIG = {
 } as const;
 
 export async function sendInstructionEmail(
-  c: AppContext,
+  scope: RequestScope,
   kind: InstructionKind,
   instructionId: string,
   recipientEmail: string,
 ) {
   const config = CONFIG[kind];
-  const db = createDb(c.env.DB);
+  const db = scope.db;
 
   const [header] = await db.select().from(config.headers).where(eq(config.headers.id, instructionId)).limit(1);
   if (!header) throw new NotFoundError(`対象の${config.label}が見つかりません`);
@@ -61,15 +58,15 @@ export async function sendInstructionEmail(
     .limit(1);
   if (!latest) throw new BadRequestError(`先に${config.label}の PDF を発行してください`);
 
-  const warehouse = await new WarehousesRepository(c.env.DB).findById(header.warehouseId);
-  const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+  const warehouse = await new WarehousesRepository(scope.env.DB).findById(header.warehouseId);
+  const systemConfig = (await getCompanySettings(scope.env.COMPANY_SETTINGS)) ?? {};
   const siteUrl = requireSiteUrl(systemConfig);
   const downloadLink = `${siteUrl}/${config.downloadPage}?instructionId=${encodeURIComponent(instructionId)}&attachmentId=${encodeURIComponent(latest.id)}`;
   const to = recipientEmail.trim();
-  const operatorId = await resolveOperatorEmployeeNumber(c, db);
+  const operatorId = await scope.operatorId();
 
   await enqueueNotification({
-    dbLog: c.env.DB_LOG,
+    dbLog: scope.env.DB_LOG,
     category: config.category,
     documentId: instructionId,
     recipientTo: to,
@@ -84,12 +81,10 @@ export async function sendInstructionEmail(
     performedById: operatorId,
   });
 
-  c.executionCtx.waitUntil(
-    logAuditEvent(c, config.auditAction, config.resourceKey, instructionId, null, {
-      recipientEmail: to,
-      attachmentId: latest.id,
-    }),
-  );
+  scope.recordAudit(config.auditAction, config.resourceKey, instructionId, null, {
+    recipientEmail: to,
+    attachmentId: latest.id,
+  });
 
   return { success: true, message: `宛先「${to}」へのメール送信を予約しました` };
 }
@@ -120,24 +115,24 @@ export async function resolveInstructionRecipientEmails(
  * 宛先の無い指示書・PDF が無い指示書は失敗として数える(他の指示書は送る)。
  */
 export async function sendInstructionEmailsToRegisteredContacts(
-  c: AppContext,
+  scope: RequestScope,
   kind: InstructionKind,
   instructionIds: string[],
 ) {
   const config = CONFIG[kind];
-  const db = createDb(c.env.DB);
+  const db = scope.db;
   const results: Array<{ id: string; status: "PENDING" | "FAILED"; error?: string }> = [];
   for (const id of instructionIds) {
     try {
       const [header] = await db.select().from(config.headers).where(eq(config.headers.id, id)).limit(1);
       if (!header) throw new NotFoundError(`対象の${config.label}が見つかりません`);
-      const emails = await resolveInstructionRecipientEmails(c.env.DB, kind, header.warehouseId);
+      const emails = await resolveInstructionRecipientEmails(scope.env.DB, kind, header.warehouseId);
       if (emails.length === 0) {
         throw new BadRequestError(
           "倉庫マスタに、宛先のメールアドレスがありません(この指示書を送る設定の担当者、または倉庫のメールアドレスを登録してください)",
         );
       }
-      await sendInstructionEmail(c, kind, id, emails.join(", "));
+      await sendInstructionEmail(scope, kind, id, emails.join(", "));
       results.push({ id, status: "PENDING" });
     } catch (err) {
       results.push({ id, status: "FAILED", error: err instanceof Error ? err.message : String(err) });

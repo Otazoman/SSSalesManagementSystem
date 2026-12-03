@@ -86,7 +86,7 @@ export class UserAccountService {
     );
 
     // 標準の権限枠(画面 × 操作)を作る。ロールへの権限の割り当て(画面・CSV)の前提になる(BUG-001)
-    await new PermissionsService(this.env).ensureStandardPermissions();
+    await new PermissionsService(this.scope).ensureStandardPermissions();
 
     await this.scope.recordAuditNow("SETUP_INITIAL_ADMIN", RESOURCE_KEY, rootAdminId, null, {
       employeeNumber: input.employeeNumber,
