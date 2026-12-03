@@ -1,5 +1,5 @@
 import { assertAdvanceBillingNotConsumed } from "../../../platform/documents/advance-settlement";
-import { RefundsRepository } from "./refunds.repository";
+import { RefundsRepository } from "../../../platform/refunds/refunds.repository";
 import { RegisterRefundPayload, SearchRefundsQuery } from "./refunds.schema";
 import { BillingRepository } from "../billing/billing.repository";
 import { CashReceiptsRepository } from "../cash-receipts/cash-receipts.repository";

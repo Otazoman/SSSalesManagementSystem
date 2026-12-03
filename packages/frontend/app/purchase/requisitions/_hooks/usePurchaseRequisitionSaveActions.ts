@@ -248,7 +248,7 @@ export function usePurchaseRequisitionSaveActions({
           defaultErrorMessage: "承認申請に失敗しました",
         },
       );
-      setMessage(data.message || (isPurchaseRequisitionWfEnabled ? "承認を申請しました" : "購買申請を確定しました"));
+      setMessage(data.message || "承認を申請しました");
       setViewMode("LIST");
       handleClearForm();
       void syncRequisitions(filterStatus);

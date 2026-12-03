@@ -24,7 +24,7 @@ export async function paymentApprovalBlockReason(
 ): Promise<string | null> {
   if (!(await isPaymentWorkflowGloballyEnabled(env.COMPANY_SETTINGS))) return null;
   if (header.status === "APPROVED") return null;
-  return `支払[${header.id}]は承認されていないため、${action}できません(支払の承認機能が有効です。先に承認を申請してください)`;
+  return `承認機能が有効なため、承認された支払だけが${action}できます(先に承認を申請してください)`;
 }
 
 export async function assertPaymentApprovedIfRequired(
@@ -34,6 +34,13 @@ export async function assertPaymentApprovedIfRequired(
 ): Promise<void> {
   const reason = await paymentApprovalBlockReason(env, header, action);
   if (reason) throw new BadRequestError(reason);
+}
+
+// 承認申請中の支払は、記録できない(請求の assertBillingNotPendingApproval と同じ。承認が OFF の時も断る)
+export function assertPaymentNotPendingApproval(header: { status: string }, action: string): void {
+  if (header.status === "PENDING_APPROVAL") {
+    throw new BadRequestError(`承認申請中の支払は${action}できません`);
+  }
 }
 
 export async function submitPaymentForApproval(

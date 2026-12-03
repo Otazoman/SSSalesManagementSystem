@@ -1,5 +1,5 @@
 import { assertAdvancePaymentNotConsumed, syncAdvanceFromPayment } from "../../../platform/documents/advance-settlement";
-import { assertPaymentApprovedIfRequired } from "./payment-approval.service";
+import { assertPaymentApprovedIfRequired, assertPaymentNotPendingApproval } from "./payment-approval.service";
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { PaymentDisbursementPayload } from "./payment.schema";
@@ -45,6 +45,8 @@ export class PaymentReconciliationService {
     if (!header) throw new NotFoundError("対象の支払が見つかりません");
     // REQ-026: 支払の承認が ON の時は、承認済みの支払だけ記録できる
     await assertPaymentApprovedIfRequired(this.scope.env, header, "支払を記録");
+    // 請求の入金の記録と同じく、承認申請中の支払には記録しない(承認が OFF の時も断る)
+    assertPaymentNotPendingApproval(header, "記録");
     const amount = Number(body.amount) || 0;
     // REQ-018: 支払の消込の承認が ON の時は、承認申請中の支払も未消込額から引く(承認待ちの間に二重に記録しないように)
     const approvalEnabled = await isPaymentDisbursementWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);

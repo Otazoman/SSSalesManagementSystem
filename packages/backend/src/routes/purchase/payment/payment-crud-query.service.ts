@@ -4,7 +4,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SearchPaymentQuery } from "./payment.schema";
 import { SortQuery } from "../../../platform/http/sort";
-import { RefundsRepository } from "../../sales/refunds/refunds.repository";
+import { RefundsRepository } from "../../../platform/refunds/refunds.repository";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 支払の一覧・詳細、仕入の候補の一覧(読み取りのみ)

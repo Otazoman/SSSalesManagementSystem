@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
-import { RefundsRepository } from "../../sales/refunds/refunds.repository";
+import { RefundsRepository } from "../../../platform/refunds/refunds.repository";
 import { PurchaseRefundsService } from "./purchase-refunds.service";
 import {
   RegisterPurchaseRefundSchema,
