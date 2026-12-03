@@ -10,7 +10,6 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10: sales-invoice-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
@@ -23,13 +22,13 @@ export class PurchaseRecognitionCsvService {
     this.scope = scope;
   }
 
-  async exportCsv(c: AppContext) {
+  async exportCsv() {
     const rawData = await this.repo.findExportRecognitionsWithDetails();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PURCHASE_RECOGNITIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rawData.length,
-      }),
+    this.scope.recordAudit(
+      "EXPORT_PURCHASE_RECOGNITIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rawData.length,
+    },
     );
 
     const headers = [
@@ -98,13 +97,13 @@ export class PurchaseRecognitionCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: AppContext, file: File) {
+  async bulkImportCsv(file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPurchaseRecognitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isPurchaseRecognitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("仕入の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
     const allLines = parseCsvImportLines(text);
@@ -159,7 +158,7 @@ export class PurchaseRecognitionCsvService {
     );
     // REQ-030 手順7: 前払の発注で支払が済んでいない発注の仕入(PURCHASE)は取り込めない(参照する発注はまとめて1回で読む)
     await assertPurchaseOrdersAdvanceSettled(
-      c.env.DB,
+      this.scope.env.DB,
       allLines
         .slice(1)
         .filter((cols) => (cellOf(cols, idxDocumentType) ?? "PURCHASE") === "PURCHASE")
@@ -258,17 +257,14 @@ export class PurchaseRecognitionCsvService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-        c,
-        "BULK_IMPORT_PURCHASE_RECOGNITIONS_CSV",
-        RESOURCE_KEY,
-        "BULK_OPERATION",
-        null,
-        {
-          processedCount: count,
-        },
-      ),
+    this.scope.recordAudit(
+      "BULK_IMPORT_PURCHASE_RECOGNITIONS_CSV",
+      RESOURCE_KEY,
+      "BULK_OPERATION",
+      null,
+      {
+        processedCount: count,
+      },
     );
 
     return {

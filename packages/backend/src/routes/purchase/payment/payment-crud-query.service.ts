@@ -1,34 +1,35 @@
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SearchPaymentQuery } from "./payment.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { RefundsRepository } from "../../sales/refunds/refunds.repository";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 支払の一覧・詳細、仕入の候補の一覧(読み取りのみ)
 export class PaymentCrudQueryService {
   private repo: PaymentRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PaymentRepository) {
+  constructor(repo: PaymentRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async searchHeaders(c: AppContext, query: SearchPaymentQuery, sort?: SortQuery) {
+  async searchHeaders(query: SearchPaymentQuery, sort?: SortQuery) {
     const result = await this.repo.findHeaders(query, sort);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_PAYMENT_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-      }),
+    this.scope.recordAudit(
+      "SEARCH_PAYMENT_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    },
     );
     return result;
   }
 
   async searchHeadersPage(
-    c: AppContext,
     query: SearchPaymentQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -37,23 +38,23 @@ export class PaymentCrudQueryService {
       this.repo.findHeadersPage(query, params, sort),
       this.repo.countHeaders(query),
     ]);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_PAYMENT_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-      }),
+    this.scope.recordAudit(
+      "SEARCH_PAYMENT_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    },
     );
     return buildListResponse(result, buildPaginationMeta(params, total));
   }
 
-  async getPaymentDetail(c: AppContext, id: string) {
+  async getPaymentDetail(id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) return null;
 
     const itemRows = await this.repo.findItemsWithReferenceDetail(id);
     const disbursements = await this.repo.findDisbursementsByHeaderId(id);
     // REQ-030 手順4b: この支払(合計がマイナス)への仕入先からの返金
-    const refunds = await new RefundsRepository(c.env.DB).findMany("FROM_SUPPLIER", { sourceType: "PAYMENT", sourceId: id });
+    const refunds = await new RefundsRepository(this.scope.env.DB).findMany("FROM_SUPPLIER", { sourceType: "PAYMENT", sourceId: id });
 
     return {
       ...header,
@@ -73,7 +74,7 @@ export class PaymentCrudQueryService {
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧。未払・承認済みの仕入計上を返し、
   // 紐づく発注が前払済み(isPaid=true)の場合はisAdvancePrepaid=trueを添える(この場合、実際に
   // 支払対象へ選択すると金額¥0の明細が作成される。createPaymentのrecognitionLines算出と同じ判定)
-  async listCandidateRecognitions(c: AppContext, partnerId: string) {
+  async listCandidateRecognitions(partnerId: string) {
     if (!partnerId) return [];
 
     const candidates = await this.repo.findUnpaidApprovedRecognitionsByPartnerId(partnerId);

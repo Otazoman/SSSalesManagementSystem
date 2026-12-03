@@ -27,13 +27,13 @@ export class PaymentCsvService {
     this.scope = scope;
   }
 
-  async exportCsv(c: AppContext) {
+  async exportCsv() {
     const rawData = await this.repo.findExportHeadersWithItems();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PAYMENT_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rawData.length,
-      }),
+    this.scope.recordAudit(
+      "EXPORT_PAYMENT_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rawData.length,
+    },
     );
 
     const headers = [
@@ -84,13 +84,13 @@ export class PaymentCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: AppContext, file: File) {
+  async bulkImportCsv(file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPaymentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isPaymentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("支払の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
     const allLines = parseCsvImportLines(text);
@@ -118,7 +118,7 @@ export class PaymentCsvService {
     const idxItemTaxAmount = getIdx(["itemtaxamount", "item_tax_amount"]);
 
     // REQ-026: 支払の承認が ON の時は、承認申請中・承認済みの支払を CSV で書き換えない(1件も書き込む前に断る)
-    const paymentApprovalEnabled = await isPaymentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const paymentApprovalEnabled = await isPaymentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const existingStatusById = new Map<string, string>();
     if (paymentApprovalEnabled) {
       const csvIds = [
@@ -206,10 +206,10 @@ export class PaymentCsvService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PAYMENT_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-      }),
+    this.scope.recordAudit(
+      "BULK_IMPORT_PAYMENT_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+    },
     );
 
     return {
@@ -218,13 +218,13 @@ export class PaymentCsvService {
     };
   }
 
-  async exportDisbursementsCsv(c: AppContext) {
+  async exportDisbursementsCsv() {
     const rows = await this.repo.findExportDisbursements();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rows.length,
-      }),
+    this.scope.recordAudit(
+      "EXPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rows.length,
+    },
     );
 
     const headers = [
@@ -254,12 +254,12 @@ export class PaymentCsvService {
     return withBom(buildCsvContent(headers, csvRows));
   }
 
-  async bulkImportDisbursementsCsv(c: AppContext, file: File) {
+  async bulkImportDisbursementsCsv(file: File) {
     // REQ-018: 承認機能が ON の時は、CSV からは取り込まない(1行ごとに申請を作ると、DB の問い合わせ回数の上限に当たるため)
-    if (await isPaymentDisbursementWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isPaymentDisbursementWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("支払消込の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ記録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
     const allLines = parseCsvImportLines(text);
@@ -316,7 +316,7 @@ export class PaymentCsvService {
       const header = headerById.get(id);
       if (!header) continue;
       // REQ-026: 支払の承認が ON の時は、承認済みの支払の消込だけ取り込む
-      const blocked = await paymentApprovalBlockReason(c, header, "支払消込を取り込");
+      const blocked = await paymentApprovalBlockReason(this.scope.env, header, "支払消込を取り込");
       if (blocked) parseErrors.push(blocked);
       existingHeaderIds.add(id);
       // REQ-018: 差し戻された行は数えない(消込額・重複の確認とも)
@@ -378,13 +378,13 @@ export class PaymentCsvService {
     await tx.commit();
     // REQ-030 手順7: 取り込んだ支払消込で前払の支払の消込が変わったら、元の発注の前払済を付け直す(前払の支払の分だけ)
     for (const paymentHeaderId of affectedHeaderIds) {
-      if (headerById.get(paymentHeaderId)?.paymentType === "ADVANCE") await syncAdvanceFromPayment(c.env.DB, paymentHeaderId);
+      if (headerById.get(paymentHeaderId)?.paymentType === "ADVANCE") await syncAdvanceFromPayment(this.scope.env.DB, paymentHeaderId);
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-      }),
+    this.scope.recordAudit(
+      "BULK_IMPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+    },
     );
 
     return {

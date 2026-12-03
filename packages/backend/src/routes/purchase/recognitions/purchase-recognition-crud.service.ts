@@ -25,31 +25,26 @@ export class PurchaseRecognitionCrudService {
   private journal: PurchaseRecognitionJournalService;
 
   constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
-    this.query = new PurchaseRecognitionQueryService(repo);
+    this.query = new PurchaseRecognitionQueryService(repo, scope);
     this.save = new PurchaseRecognitionSaveService(repo, scope);
     this.deletion = new PurchaseRecognitionDeleteService(repo, scope);
     this.approval = new PurchaseRecognitionApprovalService(repo, scope);
     this.journal = new PurchaseRecognitionJournalService(repo);
   }
 
-  searchRecognitions(c: AppContext, query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
-    return this.query.searchRecognitions(c, query, sort);
+  searchRecognitions(query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
+    return this.query.searchRecognitions(query, sort);
   }
 
-  searchRecognitionsPage(
-    c: AppContext,
-    query: SearchPurchaseRecognitionsQuery,
-    params: PaginationParams,
-    sort?: SortQuery,
-  ) {
-    return this.query.searchRecognitionsPage(c, query, params, sort);
+  searchRecognitionsPage(query: SearchPurchaseRecognitionsQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.query.searchRecognitionsPage(query, params, sort);
   }
 
   // Item10: フロントの「発注から選択」ピッカー用。発注の各明細について、会社設定
   // (is_purchase_recognition_requires_receipt)に応じた基準数量(発注数量/入荷済数量)と
   // 既仕入済数量(APPROVED、RETURN分は減算)から残数量を計算して返す
-  getOrderRecognitionProgress(c: AppContext, orderId: string) {
-    return this.query.getOrderRecognitionProgress(c, orderId);
+  getOrderRecognitionProgress(orderId: string) {
+    return this.query.getOrderRecognitionProgress(orderId);
   }
 
   getRecognitionDetail(c: AppContext, id: string) {
@@ -60,21 +55,16 @@ export class PurchaseRecognitionCrudService {
     return this.save.createRecognition(c, formData, body);
   }
 
-  updateRecognition(
-    c: AppContext,
-    id: string,
-    formData: FormData,
-    body: PurchaseRecognitionPayload,
-  ) {
-    return this.save.updateRecognition(c, id, formData, body);
+  updateRecognition(id: string, formData: FormData, body: PurchaseRecognitionPayload) {
+    return this.save.updateRecognition(id, formData, body);
   }
 
-  deleteRecognition(c: AppContext, id: string) {
-    return this.deletion.deleteRecognition(c, id);
+  deleteRecognition(id: string) {
+    return this.deletion.deleteRecognition(id);
   }
 
-  performRecognitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.deletion.performRecognitionDeletion(c, id, knownSnapshot);
+  performRecognitionDeletion(id: string, knownSnapshot?: any) {
+    return this.deletion.performRecognitionDeletion(id, knownSnapshot);
   }
 
   // 仕訳の材料(明細の行・借貸を反転する区分か・発注の前払による充当額)を集める。

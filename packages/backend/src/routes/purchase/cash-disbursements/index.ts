@@ -7,6 +7,8 @@ import {
   LinkCashDisbursementSchema,
   RegisterCashDisbursementSchema,
   SearchCashDisbursementsQuerySchema,
+  cashDisbursementListResponseSchema,
+  registerCashDisbursementResponseSchema,
 } from "./cash-disbursements.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
@@ -36,7 +38,8 @@ cashDisbursementsRouter.get(
     summary: "単体支払の一覧(取引先・状態・期間で絞り込み)",
     tags: ["purchase-cash-disbursements"],
     query: SearchCashDisbursementsQuerySchema,
-    responses: { 200: { description: "支払の配列(支払日の新しい順)" } },
+    responseSchema: cashDisbursementListResponseSchema,
+    responses: { 200: { description: "支払の配列(支払日の新しい順)", schema: cashDisbursementListResponseSchema } },
   }),
   async (c) => {
     const parsed = v.safeParse(SearchCashDisbursementsQuerySchema, c.req.query());
@@ -51,7 +54,7 @@ cashDisbursementsRouter.get(
   async (c) => {
     const parsed = v.safeParse(SearchCashDisbursementsQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    const csv = await getService(c).exportCsv(c, parsed.output);
+    const csv = await getService(c).exportCsv(parsed.output);
     return c.body(csv, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="cash_disbursements_export_${todayJst()}.csv"`,
@@ -76,7 +79,8 @@ cashDisbursementsRouter.post(
     summary: "単体支払の登録",
     tags: ["purchase-cash-disbursements"],
     json: RegisterCashDisbursementSchema,
-    responses: { 200: { description: "登録成功({success, id})" }, 400: { description: "入力不正" } },
+    responseSchema: registerCashDisbursementResponseSchema,
+    responses: { 200: { description: "登録成功({success, id})", schema: registerCashDisbursementResponseSchema }, 400: { description: "入力不正" } },
   }),
   async (c) => {
     const parsed = v.safeParse(RegisterCashDisbursementSchema, await c.req.json().catch(() => null));
@@ -129,7 +133,7 @@ cashDisbursementsRouter.delete(
     tags: ["purchase-cash-disbursements"],
     responses: { 200: { description: "削除成功" }, 400: { description: "紐づけ済みは削除不可" }, 404: { description: "存在しない" } },
   }),
-  async (c) => c.json(await getService(c).remove(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).remove(c.req.param("id"))),
 );
 
 export { cashDisbursementsRouter };

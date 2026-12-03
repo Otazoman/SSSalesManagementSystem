@@ -21,28 +21,27 @@ export class PaymentCrudService {
   private deletion: PaymentDeleteService;
 
   constructor(repo: PaymentRepository, scope: RequestScope) {
-    this.query = new PaymentCrudQueryService(repo);
-    this.receiptLink = new PaymentReceiptLinkService(repo);
-    this.create = new PaymentCreateService(repo);
+    this.query = new PaymentCrudQueryService(repo, scope);
+    this.receiptLink = new PaymentReceiptLinkService(repo, scope);
+    this.create = new PaymentCreateService(repo, scope);
     this.advance = new PaymentAdvanceService(repo, scope);
     this.deletion = new PaymentDeleteService(repo, scope);
   }
 
-  searchHeaders(c: AppContext, query: SearchPaymentQuery, sort?: SortQuery) {
-    return this.query.searchHeaders(c, query, sort);
+  searchHeaders(query: SearchPaymentQuery, sort?: SortQuery) {
+    return this.query.searchHeaders(query, sort);
   }
 
   searchHeadersPage(
-    c: AppContext,
     query: SearchPaymentQuery,
     params: PaginationParams,
     sort?: SortQuery,
   ) {
-    return this.query.searchHeadersPage(c, query, params, sort);
+    return this.query.searchHeadersPage(query, params, sort);
   }
 
-  getPaymentDetail(c: AppContext, id: string) {
-    return this.query.getPaymentDetail(c, id);
+  getPaymentDetail(id: string) {
+    return this.query.getPaymentDetail(id);
   }
 
   createPayment(c: AppContext, body: CreatePaymentPayload) {
@@ -53,8 +52,8 @@ export class PaymentCrudService {
   // (他の支払からまだ参照されていない)の検収記録を返し、発注紐付きで金額が自動計算できるものは
   // computedAmount/computedTaxAmountを添えて返す(発注非依存の検収はrequiresManualAmount=trueとし、
   // フロント側で金額入力欄を表示する)
-  listCandidateItemReceipts(c: AppContext, partnerId: string) {
-    return this.receiptLink.listCandidateItemReceipts(c, partnerId);
+  listCandidateItemReceipts(partnerId: string) {
+    return this.receiptLink.listCandidateItemReceipts(partnerId);
   }
 
   createAdvancePayment(c: AppContext, orderId: string) {
@@ -64,11 +63,11 @@ export class PaymentCrudService {
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧。未払・承認済みの仕入計上を返し、
   // 紐づく発注が前払済み(isPaid=true)の場合はisAdvancePrepaid=trueを添える(この場合、実際に
   // 支払対象へ選択すると金額¥0の明細が作成される。createPaymentのrecognitionLines算出と同じ判定)
-  listCandidateRecognitions(c: AppContext, partnerId: string) {
-    return this.query.listCandidateRecognitions(c, partnerId);
+  listCandidateRecognitions(partnerId: string) {
+    return this.query.listCandidateRecognitions(partnerId);
   }
 
-  deletePayment(c: AppContext, id: string) {
-    return this.deletion.deletePayment(c, id);
+  deletePayment(id: string) {
+    return this.deletion.deletePayment(id);
   }
 }

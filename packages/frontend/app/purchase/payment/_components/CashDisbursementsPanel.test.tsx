@@ -27,6 +27,10 @@ function disbursement(overrides: Partial<CashDisbursement>): CashDisbursement {
     paymentHeaderId: null,
     linkedAt: null,
     approvalStatus: "APPROVED",
+    createdBy: "U-1",
+    createdAt: "2026-09-10T00:00:00.000Z",
+    updatedBy: "U-1",
+    updatedAt: "2026-09-10T00:00:00.000Z",
     ...overrides,
   };
 }

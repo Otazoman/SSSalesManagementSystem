@@ -350,7 +350,7 @@ describe("PaymentCrudService.createPayment: 正常系", () => {
 
 describe("PaymentCrudService.getPaymentDetail", () => {
   it("存在しないIDはnullを返す", async () => {
-    const detail = await withContext((c) => getService(c).getPaymentDetail(c, "NOPE"));
+    const detail = await withContext((c) => getService(c).getPaymentDetail("NOPE"));
     expect(detail).toBeNull();
   });
 
@@ -369,7 +369,7 @@ describe("PaymentCrudService.getPaymentDetail", () => {
       }),
     );
 
-    const detail = await withContext((c) => getService(c).getPaymentDetail(c, created.id));
+    const detail = await withContext((c) => getService(c).getPaymentDetail(created.id));
     expect(detail?.items).toHaveLength(1);
     expect(detail?.items[0].purchaseRecognition.id).toBe("SR-1");
     expect(detail?.disbursements).toEqual([]);

@@ -13,6 +13,8 @@ import {
   CreatePaymentPayloadSchema,
   PaymentDisbursementPayloadSchema,
   ExportFirmBankingPayloadSchema,
+  paymentListResponseSchema,
+  paymentDetailResponseSchema,
 } from "./payment.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -44,6 +46,7 @@ paymentRouter.get(
     summary: "支払一覧検索",
     tags: ["purchase-payment"],
     query: SearchPaymentQuerySchema,
+    responseSchema: paymentListResponseSchema,
     itemDescription: "支払",
   }),
   async (c) => {
@@ -56,11 +59,11 @@ paymentRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchHeaders(c, parsed.output, sort);
+      const result = await getService(c).searchHeaders(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
-    const result = await getService(c).searchHeadersPage(c, parsed.output, paginationParams, sort);
+    const result = await getService(c).searchHeadersPage(parsed.output, paginationParams, sort);
     return c.json(result);
   },
 );
@@ -72,7 +75,7 @@ paymentRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "支払CSVダウンロード", tags: ["purchase-payment"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="payment_export_${todayJst()}.csv"`,
@@ -100,7 +103,7 @@ paymentRouter.post(
     if (!file) {
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -112,7 +115,7 @@ paymentRouter.get(
   "/disbursements/csv-download",
   describeCsvDownloadRoute({ summary: "支払消込CSVダウンロード", tags: ["purchase-payment"] }),
   async (c) => {
-    const csvContent = await getService(c).exportDisbursementsCsv(c);
+    const csvContent = await getService(c).exportDisbursementsCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="payment_disbursements_export_${todayJst()}.csv"`,
@@ -137,7 +140,7 @@ paymentRouter.post(
     if (!file) {
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
-    const result = await getService(c).bulkImportDisbursementsCsv(c, file);
+    const result = await getService(c).bulkImportDisbursementsCsv(file);
     return c.json(result);
   },
 );
@@ -156,7 +159,7 @@ paymentRouter.get(
   }),
   async (c) => {
     const partnerId = c.req.query("partnerId") || "";
-    const result = await getService(c).listCandidateItemReceipts(c, partnerId);
+    const result = await getService(c).listCandidateItemReceipts(partnerId);
     return c.json(result);
   },
 );
@@ -175,7 +178,7 @@ paymentRouter.get(
   }),
   async (c) => {
     const partnerId = c.req.query("partnerId") || "";
-    const result = await getService(c).listCandidateRecognitions(c, partnerId);
+    const result = await getService(c).listCandidateRecognitions(partnerId);
     return c.json(result);
   },
 );
@@ -205,7 +208,6 @@ paymentRouter.post(
       return respondValidationError(c, parsed.issues);
     }
     const result = await getService(c).previewFirmBankingFile(
-      c,
       parsed.output.paymentHeaderIds,
       parsed.output.transferDate,
     );
@@ -238,7 +240,6 @@ paymentRouter.post(
       return respondValidationError(c, parsed.issues);
     }
     const result = await getService(c).exportFirmBankingFile(
-      c,
       parsed.output.paymentHeaderIds,
       parsed.output.transferDate,
     );
@@ -258,14 +259,15 @@ paymentRouter.get(
   describeApiRoute({
     summary: "支払個別詳細取得",
     tags: ["purchase-payment"],
+    responseSchema: paymentDetailResponseSchema,
     responses: {
-      200: { description: "支払詳細(明細・消込履歴込み)" },
+      200: { description: "支払詳細(明細・消込履歴込み)", schema: paymentDetailResponseSchema },
       404: { description: "対象の支払が見つからない" },
     },
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getPaymentDetail(c, id);
+    const detail = await getService(c).getPaymentDetail(id);
     if (!detail) {
       return c.json({ success: false, message: "対象の支払が見つかりません" }, 404);
     }
@@ -394,7 +396,7 @@ paymentRouter.delete(
       404: { description: "対象の支払が見つからない" },
     },
   }),
-  async (c) => c.json(await getService(c).deletePayment(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).deletePayment(c.req.param("id"))),
 );
 
 export { paymentRouter };

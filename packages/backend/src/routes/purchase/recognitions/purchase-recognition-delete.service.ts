@@ -23,17 +23,17 @@ export class PurchaseRecognitionDeleteService {
     this.scope = scope;
   }
 
-  async deleteRecognition(c: AppContext, id: string) {
+  async deleteRecognition(id: string) {
     const oldSnapshot = await this.repo.findRecognitionById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の仕入を削除するには削除申請が必要です");
     }
-    return this.performRecognitionDeletion(c, id, oldSnapshot);
+    return this.performRecognitionDeletion(id, oldSnapshot);
   }
 
-  async performRecognitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
+  async performRecognitionDeletion(id: string, knownSnapshot?: any) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
-    await assertPurchaseRecognitionDeletable(c.env, id);
+    await assertPurchaseRecognitionDeletable(this.scope.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findRecognitionById(id));
     const associatedAttachments = await this.repo.findRecognitionAttachments(id);
 
@@ -47,7 +47,7 @@ export class PurchaseRecognitionDeleteService {
     for (const att of associatedAttachments) {
       if (att.storageType === "R2" && att.attachmentR2Path) {
         try {
-          await deleteFromPair({ primary: c.env.PURCHASE_RECOGNITIONS_BUCKET, legacy: c.env.QUATES_BUCKET }, att.attachmentR2Path);
+          await deleteFromPair({ primary: this.scope.env.PURCHASE_RECOGNITIONS_BUCKET, legacy: this.scope.env.QUATES_BUCKET }, att.attachmentR2Path);
         } catch (r2Err) {
           console.error("R2 delete error during purchase recognition removal:", r2Err);
         }
@@ -55,10 +55,10 @@ export class PurchaseRecognitionDeleteService {
     }
     // 差戻しで下書きに戻った伝票の場合、残っている差戻しの申請を閉じる(BUG-015)。
     // 直接削除・削除申請(下書きは直接削除)・承認不要時・削除の承認確定の、どの経路で消しても閉じる
-    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), "purchase_recognitions", id);
+    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(this.scope.env.DB), "purchase_recognitions", id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_PURCHASE_RECOGNITION", RESOURCE_KEY, id, oldSnapshot, null),
+    this.scope.recordAudit(
+      "DELETE_PURCHASE_RECOGNITION", RESOURCE_KEY, id, oldSnapshot, null,
     );
 
     return {
@@ -72,14 +72,14 @@ export class PurchaseRecognitionDeleteService {
     if (!recognition) throw new NotFoundError("対象の仕入が見つかりません");
 
     if (recognition.status === "DRAFT") {
-      return this.performRecognitionDeletion(c, id, recognition);
+      return this.performRecognitionDeletion(id, recognition);
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
-    const wfEnabled = await isPurchaseRecognitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const employeeNumber = await this.scope.operatorId();
+    const wfEnabled = await isPurchaseRecognitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
-      return this.performRecognitionDeletion(c, id, recognition);
+      return this.performRecognitionDeletion(id, recognition);
     }
 
     if (recognition.status !== "APPROVED") {
@@ -89,7 +89,7 @@ export class PurchaseRecognitionDeleteService {
     }
 
     // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
-    await assertPurchaseRecognitionDeletable(c.env, id);
+    await assertPurchaseRecognitionDeletable(this.scope.env, id);
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
     const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateRecognition(id, {
@@ -104,7 +104,7 @@ export class PurchaseRecognitionDeleteService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(c.env.DB);
+    const db = createDb(this.scope.env.DB);
     const wfResult = await WorkflowEngine.startWorkflow(
       workflowTx.db,
       {
@@ -129,10 +129,10 @@ export class PurchaseRecognitionDeleteService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_PURCHASE_RECOGNITION_DELETION", RESOURCE_KEY, id, recognition, {
-        status: "PENDING_DELETION",
-      }),
+    this.scope.recordAudit(
+      "SUBMIT_PURCHASE_RECOGNITION_DELETION", RESOURCE_KEY, id, recognition, {
+      status: "PENDING_DELETION",
+    },
     );
 
     return { success: true, message: "仕入の削除を申請しました" };

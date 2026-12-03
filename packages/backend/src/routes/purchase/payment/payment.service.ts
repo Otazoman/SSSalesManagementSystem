@@ -20,20 +20,20 @@ export class PaymentService {
     this.crud = new PaymentCrudService(repo, scope);
     this.csv = new PaymentCsvService(repo, scope);
     this.reconciliation = new PaymentReconciliationService(repo, scope);
-    this.firmBanking = new PaymentFirmBankingService(repo);
+    this.firmBanking = new PaymentFirmBankingService(repo, scope);
   }
 
   // --- 検索/CRUD ---
-  searchHeaders(c: AppContext, query: SearchPaymentQuery, sort?: SortQuery) {
-    return this.crud.searchHeaders(c, query, sort);
+  searchHeaders(query: SearchPaymentQuery, sort?: SortQuery) {
+    return this.crud.searchHeaders(query, sort);
   }
 
-  searchHeadersPage(c: AppContext, query: SearchPaymentQuery, params: PaginationParams, sort?: SortQuery) {
-    return this.crud.searchHeadersPage(c, query, params, sort);
+  searchHeadersPage(query: SearchPaymentQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.crud.searchHeadersPage(query, params, sort);
   }
 
-  getPaymentDetail(c: AppContext, id: string) {
-    return this.crud.getPaymentDetail(c, id);
+  getPaymentDetail(id: string) {
+    return this.crud.getPaymentDetail(id);
   }
 
   // REQ-030 手順6
@@ -46,13 +46,13 @@ export class PaymentService {
   }
 
   // K-5-1: 支払作成モーダルの「検収から選択」タブ用候補一覧
-  listCandidateItemReceipts(c: AppContext, partnerId: string) {
-    return this.crud.listCandidateItemReceipts(c, partnerId);
+  listCandidateItemReceipts(partnerId: string) {
+    return this.crud.listCandidateItemReceipts(partnerId);
   }
 
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧(前払実績込み)
-  listCandidateRecognitions(c: AppContext, partnerId: string) {
-    return this.crud.listCandidateRecognitions(c, partnerId);
+  listCandidateRecognitions(partnerId: string) {
+    return this.crud.listCandidateRecognitions(partnerId);
   }
 
   // --- 消込 ---
@@ -65,33 +65,33 @@ export class PaymentService {
     return this.reconciliation.cancelDisbursement(c, paymentHeaderId, disbursementId);
   }
 
-  deletePayment(c: AppContext, id: string) {
-    return this.crud.deletePayment(c, id);
+  deletePayment(id: string) {
+    return this.crud.deletePayment(id);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: AppContext) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: AppContext, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
-  exportDisbursementsCsv(c: AppContext) {
-    return this.csv.exportDisbursementsCsv(c);
+  exportDisbursementsCsv() {
+    return this.csv.exportDisbursementsCsv();
   }
 
-  bulkImportDisbursementsCsv(c: AppContext, file: File) {
-    return this.csv.bulkImportDisbursementsCsv(c, file);
+  bulkImportDisbursementsCsv(file: File) {
+    return this.csv.bulkImportDisbursementsCsv(file);
   }
 
   // --- ファームバンキング ---
-  previewFirmBankingFile(c: AppContext, paymentHeaderIds: string[], transferDate: string) {
-    return this.firmBanking.previewTransferFile(c, paymentHeaderIds, transferDate);
+  previewFirmBankingFile(paymentHeaderIds: string[], transferDate: string) {
+    return this.firmBanking.previewTransferFile(paymentHeaderIds, transferDate);
   }
 
-  exportFirmBankingFile(c: AppContext, paymentHeaderIds: string[], transferDate: string) {
-    return this.firmBanking.exportTransferFile(c, paymentHeaderIds, transferDate);
+  exportFirmBankingFile(paymentHeaderIds: string[], transferDate: string) {
+    return this.firmBanking.exportTransferFile(paymentHeaderIds, transferDate);
   }
 }

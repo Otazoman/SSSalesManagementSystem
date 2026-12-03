@@ -28,22 +28,22 @@ export class PaymentAdvanceService {
    * 承認・支払消込・総合振込データは今の支払と同じ
    */
   async createAdvancePayment(c: AppContext, orderId: string) {
-    const db = createDb(c.env.DB);
+    const db = createDb(this.scope.env.DB);
     const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
     if (order.transactionType !== "ADVANCE") {
       throw new BadRequestError("取引区分が「前払」の発注だけ、前払の支払を作れます");
     }
-    if ((await isPurchaseOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) && order.status !== "APPROVED") {
+    if ((await isPurchaseOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) && order.status !== "APPROVED") {
       throw new BadRequestError("発注が承認済みではないため、前払の支払を作れません");
     }
     if (!order.partnerId) throw new BadRequestError("仕入先が設定されていない発注からは、前払の支払を作れません");
     if (order.totalAmount <= 0) throw new BadRequestError("金額が0円以下の発注からは、前払の支払を作れません");
-    const existing = await findAdvancePaymentOfOrder(c.env.DB, orderId);
+    const existing = await findAdvancePaymentOfOrder(this.scope.env.DB, orderId);
     if (existing) throw new BadRequestError(`この発注には既に前払の支払[${existing.id}]があります`);
-    await assertPartnerNotSuspended(c.env.DB, order.partnerId);
+    await assertPartnerNotSuspended(this.scope.env.DB, order.partnerId);
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const paymentId = await resolveConfiguredDocumentId(c, "payment", (id) => this.repo.existsHeader(id), null);
     const now = new Date();
     const tx = recordWritesForBatch(this.repo, this.scope.db);
@@ -80,13 +80,13 @@ export class PaymentAdvanceService {
     });
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_ADVANCE_PAYMENT", RESOURCE_KEY, paymentId, null, {
-        id: paymentId,
-        orderId,
-        partnerId: order.partnerId,
-        totalAmount: order.totalAmount,
-      }),
+    this.scope.recordAudit(
+      "CREATE_ADVANCE_PAYMENT", RESOURCE_KEY, paymentId, null, {
+      id: paymentId,
+      orderId,
+      partnerId: order.partnerId,
+      totalAmount: order.totalAmount,
+    },
     );
     return { success: true, message: `前払の支払[${paymentId}]を作成しました`, id: paymentId };
   }

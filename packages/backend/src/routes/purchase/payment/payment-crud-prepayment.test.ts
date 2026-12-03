@@ -322,7 +322,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
       }),
     );
 
-    const detail = await withContext((c) => getService(c).getPaymentDetail(c, created.id));
+    const detail = await withContext((c) => getService(c).getPaymentDetail(created.id));
     expect(detail?.items[0].advanceOrder?.id).toBe("PO-PREPAID-6");
     expect(detail?.items[0].advanceOrder?.isPaid).toBe(true);
   });
@@ -335,7 +335,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
       await seedRecognition("SR-CAND-2", { orderId: "PO-CAND-2" });
       await seedRecognition("SR-CAND-3", { orderId: null });
 
-      const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, "P-1"));
+      const candidates = await withContext((c) => getService(c).listCandidateRecognitions("P-1"));
       const byId = new Map(candidates.map((r: any) => [r.id, r]));
       expect(byId.get("SR-CAND-1").isAdvancePrepaid).toBe(true);
       expect(byId.get("SR-CAND-1").advanceOrderId).toBe("PO-CAND-1");
@@ -347,14 +347,14 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
       await seedRecognition("SR-CAND-P", { orderId: null });
       await seedRecognition("SR-CAND-R", { orderId: null, documentType: "RETURN" });
 
-      const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, "P-1"));
+      const candidates = await withContext((c) => getService(c).listCandidateRecognitions("P-1"));
       const byId = new Map(candidates.map((r: any) => [r.id, r]));
       expect(byId.get("SR-CAND-P").documentType).toBe("PURCHASE");
       expect(byId.get("SR-CAND-R").documentType).toBe("RETURN");
     });
 
     it("取引先未指定の場合は空配列を返す", async () => {
-      const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, ""));
+      const candidates = await withContext((c) => getService(c).listCandidateRecognitions(""));
       expect(candidates).toEqual([]);
     });
   });

@@ -72,15 +72,15 @@ export class CashDisbursementsService {
     if (!(await this.repo.partnerExists(body.partnerId))) {
       throw new BadRequestError(`取引先[${body.partnerId}]が見つかりません`);
     }
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     const disbursementDate = new Date(body.disbursementDate);
     if (Number.isNaN(disbursementDate.getTime())) throw new BadRequestError("支払日が不正です");
 
-    const operator = await this.repo.getFallbackOperatorId(c);
+    const operator = await this.scope.operatorId();
     const id = await resolveConfiguredDocumentId(c, "cash_disbursement", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     // 支払消込の承認が ON の時は「申請中」で登録し、承認の申請を作る(承認されるまで支払への紐づけ・仕訳はできない)
-    const approvalEnabled = await isPaymentDisbursementWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const approvalEnabled = await isPaymentDisbursementWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).insert({
       id,
@@ -112,20 +112,18 @@ export class CashDisbursementsService {
       );
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_CASH_DISBURSEMENT", RESOURCE_KEY, id, null, {
-        ...body,
-        id,
-        approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
-      }),
-    );
+    this.scope.recordAudit("CREATE_CASH_DISBURSEMENT", RESOURCE_KEY, id, null, {
+      ...body,
+      id,
+      approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
+    });
     if (approvalEnabled) {
       return { success: true, id, message: "単体支払を登録し、承認を申請しました(承認されると仕訳を作り、支払へ紐づけできます)" };
     }
     // 仮払金(仮払金 / 現金預金)の仕訳を自動で起こす
     const journal = await autoPostJournal({
-      db: c.env.DB,
-      dbJournal: c.env.DB_JOURNAL,
+      db: this.scope.env.DB,
+      dbJournal: this.scope.env.DB_JOURNAL,
       kind: "cash_disbursement",
       sourceRefId: id,
       performedById: operator,
@@ -236,7 +234,7 @@ export class CashDisbursementsService {
   }
 
   // 未紐づけの単体支払のみ削除できる(紐づけ済みは支払の消込に反映済みのため削除不可)。仕訳にした単体支払も削除できない
-  async remove(c: AppContext, id: string) {
+  async remove(id: string) {
     const disbursement = await this.getById(id);
     if (disbursement.status === "LINKED") {
       throw new BadRequestError("支払へ紐づけ済みの単体支払は削除できません");
@@ -245,29 +243,27 @@ export class CashDisbursementsService {
       throw new BadRequestError("承認申請中の単体支払は削除できません(申請を取り下げてから削除してください)");
     }
     // REQ-030 手順4b: 返金を登録した単体支払は削除できない(返金を先に削除する)
-    if ((await new RefundsRepository(c.env.DB).sumBySource("CASH_DISBURSEMENT", id, ["APPROVED", "PENDING", "REMANDED"])) > 0) {
+    if ((await new RefundsRepository(this.scope.env.DB).sumBySource("CASH_DISBURSEMENT", id, ["APPROVED", "PENDING", "REMANDED"])) > 0) {
       throw new BadRequestError("返金を登録した単体支払は削除できません(返金を削除してから削除してください)");
     }
-    if (await isJournalSourcePosted(createDb(c.env.DB), "cash_disbursement", id)) {
+    if (await isJournalSourcePosted(this.scope.db, "cash_disbursement", id)) {
       throw new BadRequestError("この単体支払は既に仕訳になっているため削除できません。仕訳を反対仕訳で戻してから削除してください");
     }
     await this.repo.delete(id);
     if (disbursement.approvalStatus === "REMANDED") {
       await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(
-        createDb(c.env.DB),
+        this.scope.db,
         RECONCILIATION_TARGET_TYPES.cashDisbursement,
         id,
       );
     }
-    c.executionCtx.waitUntil(logAuditEvent(c, "DELETE_CASH_DISBURSEMENT", RESOURCE_KEY, id, disbursement, null));
+    this.scope.recordAudit("DELETE_CASH_DISBURSEMENT", RESOURCE_KEY, id, disbursement, null);
     return { success: true, message: "単体支払を削除しました" };
   }
 
-  async exportCsv(c: AppContext, query: SearchCashDisbursementsQuery) {
+  async exportCsv(query: SearchCashDisbursementsQuery) {
     const rows = await this.repo.findMany(query);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_CASH_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length }),
-    );
+    this.scope.recordAudit("EXPORT_CASH_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length });
     const headers = ["id", "partnerId", "disbursementDate", "amount", "method", "status", "paymentHeaderId", "memo"];
     const lines = rows.map((r) =>
       [

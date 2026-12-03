@@ -1,4 +1,5 @@
 import { PaymentRepository } from "./payment.repository";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { CreatePaymentPayload } from "./payment.schema";
 import { ReceiptsRepository } from "../../inventory/receipts/receipts.repository";
 import { computeDocumentTotals } from "report-renderer/compute-quote-amount-breakdown";
@@ -10,9 +11,11 @@ import type { AppContext } from "../../../platform/http/app-context";
 // 役割: 検収記録の明細からの支払金額の計算と、検収記録の候補の一覧
 export class PaymentReceiptLinkService {
   private repo: PaymentRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PaymentRepository) {
+  constructor(repo: PaymentRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // K-5-1: item_receipt_items(発注紐付き、unitPrice/taxCategoryCode込み)から税込金額・税額を
@@ -34,13 +37,12 @@ export class PaymentReceiptLinkService {
   // order_items経由で単価を持つ)の場合のみ自動計算し、発注非依存の検収は呼び出し元が指定した
   // amount/taxAmountをそのまま使う(ユーザー確認済み方針)
   async resolveItemReceiptLines(
-    c: AppContext,
     partnerId: string,
     selections: NonNullable<CreatePaymentPayload["itemReceipts"]>,
   ) {
     if (selections.length === 0) return [];
 
-    const receiptsRepo = new ReceiptsRepository(c.env.DB);
+    const receiptsRepo = new ReceiptsRepository(this.scope.env.DB);
     const ids = selections.map((s) => s.id);
     const targetReceipts = await receiptsRepo.findReceiptHeadersByIds(ids);
     if (targetReceipts.length !== ids.length) {
@@ -48,7 +50,7 @@ export class PaymentReceiptLinkService {
     }
     const alreadyUsedIds = await this.repo.findUsedItemReceiptIds(ids);
     const taxCategoryRates = await receiptsRepo.findTaxCategoryRates();
-    const roundingMode = await getTaxRoundingMode(c.env.COMPANY_SETTINGS);
+    const roundingMode = await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS);
 
     const lines: { id: string; amount: number; taxAmount: number }[] = [];
     for (const receipt of targetReceipts) {
@@ -88,10 +90,10 @@ export class PaymentReceiptLinkService {
   // (他の支払からまだ参照されていない)の検収記録を返し、発注紐付きで金額が自動計算できるものは
   // computedAmount/computedTaxAmountを添えて返す(発注非依存の検収はrequiresManualAmount=trueとし、
   // フロント側で金額入力欄を表示する)
-  async listCandidateItemReceipts(c: AppContext, partnerId: string) {
+  async listCandidateItemReceipts(partnerId: string) {
     if (!partnerId) return [];
 
-    const receiptsRepo = new ReceiptsRepository(c.env.DB);
+    const receiptsRepo = new ReceiptsRepository(this.scope.env.DB);
     const candidates = await receiptsRepo.findApprovedReceiptsByPartnerId(partnerId);
     if (candidates.length === 0) return [];
 
@@ -101,7 +103,7 @@ export class PaymentReceiptLinkService {
 
     const taxCategoryRates = await receiptsRepo.findTaxCategoryRates();
 
-    const roundingMode = await getTaxRoundingMode(c.env.COMPANY_SETTINGS);
+    const roundingMode = await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS);
 
     // L-1-b: 同じ納品の仕入計上(purchase_recognition_receipts)が既に支払済みなら警告用に添える
     // (選択自体は可能。二重支払の意図的でない起票に気づけるようにするための表示のみ)

@@ -91,7 +91,7 @@ describe("PurchaseRecognitionCsvService: エクスポート・インポートの
 
     const csvText = await withContext((c) => {
       const service = new PurchaseRecognitionCsvService(new PurchaseRecognitionRepository(c.env.DB), createTestRequestScope(env));
-      return service.exportCsv(c);
+      return service.exportCsv();
     });
     expect(csvText).toContain("SR-CSV-1");
     expect(csvText).toContain("品目A");
@@ -103,7 +103,7 @@ describe("PurchaseRecognitionCsvService: エクスポート・インポートの
     const file = new File([csvText], "export.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
       const service = new PurchaseRecognitionCsvService(new PurchaseRecognitionRepository(c.env.DB), createTestRequestScope(env));
-      return service.bulkImportCsv(c, file);
+      return service.bulkImportCsv(file);
     });
     expect(importResult.success).toBe(true);
 
@@ -172,7 +172,7 @@ describe("PurchaseRecognitionCsvService: BUG-050 発注の仕入先との一致"
   const importCsv = (rows: string[]) =>
     withContext((c) => {
       const service = new PurchaseRecognitionCsvService(new PurchaseRecognitionRepository(c.env.DB), createTestRequestScope(env));
-      return service.bulkImportCsv(c, new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
+      return service.bulkImportCsv(new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
     });
 
   it("発注の仕入先と異なる取引先の行があるとエラーになり、1件も取り込まれない", async () => {

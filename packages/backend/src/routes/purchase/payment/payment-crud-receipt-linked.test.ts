@@ -442,7 +442,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
     await seedRecognition("SR-L1", { paymentStatus: "PAID" });
     await link("SR-L1", "RCPT-L1");
 
-    const candidates = await withContext((c) => getService(c).listCandidateItemReceipts(c, "P-1"));
+    const candidates = await withContext((c) => getService(c).listCandidateItemReceipts("P-1"));
 
     const target = candidates.find((r: any) => r.id === "RCPT-L1");
     expect(target?.linkedRecognitionPaid).toBe(true);
@@ -455,7 +455,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
     await link("SR-L2", "RCPT-L2");
     await seedStandaloneReceipt("RCPT-L3");
 
-    const candidates = await withContext((c) => getService(c).listCandidateItemReceipts(c, "P-1"));
+    const candidates = await withContext((c) => getService(c).listCandidateItemReceipts("P-1"));
     const byId = new Map(candidates.map((r: any) => [r.id, r]));
 
     expect(byId.get("RCPT-L2").linkedRecognitionPaid).toBe(false);
@@ -483,7 +483,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
       } as any),
     );
 
-    const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, "P-1"));
+    const candidates = await withContext((c) => getService(c).listCandidateRecognitions("P-1"));
 
     const target = candidates.find((r: any) => r.id === "SR-L4");
     expect(target?.linkedReceiptPaid).toBe(true);
@@ -493,7 +493,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
   it("紐づけのない仕入はlinkedReceiptPaid=false・linkedReceiptIds空", async () => {
     await seedRecognition("SR-L5");
 
-    const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, "P-1"));
+    const candidates = await withContext((c) => getService(c).listCandidateRecognitions("P-1"));
 
     const target = candidates.find((r: any) => r.id === "SR-L5");
     expect(target?.linkedReceiptPaid).toBe(false);

@@ -461,7 +461,7 @@ describe("PurchaseRecognitionCrudService: BUG-050 発注の仕入先との一致
     const id = (created as any).id as string;
 
     await expect(
-      withContext((c) => getService(c).updateRecognition(c, id, new FormData(), makeBody("P-2", orderItemId) as any)),
+      withContext((c) => getService(c).updateRecognition(id, new FormData(), makeBody("P-2", orderItemId) as any)),
     ).rejects.toThrow(/仕入先/);
   });
 });
@@ -527,7 +527,7 @@ describe("PurchaseRecognitionCrudService: BUG-065 サービス品目は「入荷
     const stockLineId = await seedOrder("PO-SVC", 10);
     await db.update(schema.orderItems).set({ itemId: "ITEM-SVC" }).where(eq(schema.orderItems.id, stockLineId));
 
-    const progress = await withContext((c) => getService(c).getOrderRecognitionProgress(c, "PO-SVC"));
+    const progress = await withContext((c) => getService(c).getOrderRecognitionProgress("PO-SVC"));
 
     expect(progress[0]).toMatchObject({ remainingQuantity: 10, basis: "ORDERED" });
   });
@@ -588,7 +588,7 @@ describe("PurchaseRecognitionCrudService: L-1-b 対象検収の紐づけ", () =>
     const id = await create({ receiptIds: ["RCPT-1"] });
 
     await withContext((c) =>
-      getService(c).updateRecognition(c, id, new FormData(), payload({ memo: "更新" }) as any),
+      getService(c).updateRecognition(id, new FormData(), payload({ memo: "更新" }) as any),
     );
 
     expect(await linkedIds(id)).toEqual(["RCPT-1"]);
@@ -602,12 +602,12 @@ describe("PurchaseRecognitionCrudService: L-1-b 対象検収の紐づけ", () =>
     const id = await create({ receiptIds: ["RCPT-1"] });
 
     await withContext((c) =>
-      getService(c).updateRecognition(c, id, new FormData(), payload({ receiptIds: ["RCPT-2"] }) as any),
+      getService(c).updateRecognition(id, new FormData(), payload({ receiptIds: ["RCPT-2"] }) as any),
     );
     expect(await linkedIds(id)).toEqual(["RCPT-2"]);
 
     await withContext((c) =>
-      getService(c).updateRecognition(c, id, new FormData(), payload({ receiptIds: [] }) as any),
+      getService(c).updateRecognition(id, new FormData(), payload({ receiptIds: [] }) as any),
     );
     expect(await linkedIds(id)).toEqual([]);
   });
@@ -650,7 +650,7 @@ describe("PurchaseRecognitionCrudService: L-1-b 対象検収の紐づけ", () =>
     await seedReceipt("RCPT-1");
     const id = await create({ receiptIds: ["RCPT-1"] });
 
-    await withContext((c) => getService(c).deleteRecognition(c, id));
+    await withContext((c) => getService(c).deleteRecognition(id));
 
     expect(await linkedIds(id)).toEqual([]);
     const receipts = await db.select().from(schema.itemReceiptHeaders);
@@ -672,7 +672,7 @@ describe("PurchaseRecognitionCrudService: 削除", () => {
     const created = await withContext((c) => getService(c).createRecognition(c, formData, body as any));
     const id = (created as any).id as string;
 
-    const result = await withContext((c) => getService(c).deleteRecognition(c, id));
+    const result = await withContext((c) => getService(c).deleteRecognition(id));
     expect(result.success).toBe(true);
 
     const rows = await db
@@ -696,7 +696,7 @@ describe("PurchaseRecognitionCrudService: 削除", () => {
     const id = (created as any).id as string;
     await withContext((c) => getService(c).submitForApproval(c, id));
 
-    await expect(withContext((c) => getService(c).deleteRecognition(c, id))).rejects.toThrow(
+    await expect(withContext((c) => getService(c).deleteRecognition(id))).rejects.toThrow(
       /削除申請/,
     );
   });
@@ -706,7 +706,7 @@ describe("PurchaseRecognitionCrudService: 発注から選択ピッカー用の�
   it("発注数量基準(is_purchase_recognition_requires_receipt未設定)で残数量を返す", async () => {
     const orderItemId = await seedOrder("PO-PROG-1", 10);
 
-    const progress = await withContext((c) => getService(c).getOrderRecognitionProgress(c, "PO-PROG-1"));
+    const progress = await withContext((c) => getService(c).getOrderRecognitionProgress("PO-PROG-1"));
     expect(progress).toHaveLength(1);
     expect(progress[0].sourceOrderItemId).toBe(orderItemId);
     expect(progress[0].basis).toBe("ORDERED");
@@ -736,14 +736,14 @@ describe("PurchaseRecognitionCrudService: 発注から選択ピッカー用の�
     await withContext((c) => getService(c).submitForApproval(c, (created as any).id));
 
     const progressAfter = await withContext((c) =>
-      getService(c).getOrderRecognitionProgress(c, "PO-PROG-1"),
+      getService(c).getOrderRecognitionProgress("PO-PROG-1"),
     );
     expect(progressAfter[0].remainingQuantity).toBe(4);
   });
 
   it("存在しない発注IDはNotFoundError", async () => {
     await expect(
-      withContext((c) => getService(c).getOrderRecognitionProgress(c, "NOPE")),
+      withContext((c) => getService(c).getOrderRecognitionProgress("NOPE")),
     ).rejects.toThrow(/発注が見つかりません/);
   });
 });

@@ -99,7 +99,7 @@ describe("PaymentCsvService: 支払データのエクスポート・インポー
 
     const csvText = await withContext((c) => {
       const service = new PaymentCsvService(new PaymentRepository(c.env.DB), createTestRequestScope(env));
-      return service.exportCsv(c);
+      return service.exportCsv();
     });
     expect(csvText).toContain("PM-CSV-1");
     expect(csvText).toContain("SR-1");
@@ -110,7 +110,7 @@ describe("PaymentCsvService: 支払データのエクスポート・インポー
     const file = new File([csvText], "export.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
       const service = new PaymentCsvService(new PaymentRepository(c.env.DB), createTestRequestScope(env));
-      return service.bulkImportCsv(c, file);
+      return service.bulkImportCsv(file);
     });
     expect(importResult.success).toBe(true);
 
@@ -160,7 +160,7 @@ describe("PaymentCsvService: 支払消込データのエクスポート・イン
 
     const csvText = await withContext((c) => {
       const service = new PaymentCsvService(new PaymentRepository(c.env.DB), createTestRequestScope(env));
-      return service.exportDisbursementsCsv(c);
+      return service.exportDisbursementsCsv();
     });
     expect(csvText).toContain("PD-1");
 
@@ -169,7 +169,7 @@ describe("PaymentCsvService: 支払消込データのエクスポート・イン
     const file = new File([csvText], "disbursements.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
       const service = new PaymentCsvService(new PaymentRepository(c.env.DB), createTestRequestScope(env));
-      return service.bulkImportDisbursementsCsv(c, file);
+      return service.bulkImportDisbursementsCsv(file);
     });
     expect(importResult.success).toBe(true);
 
@@ -221,7 +221,7 @@ describe("支払消込CSVインポート: 二重インポート・不正な行�
     app.get("/run", async (c) => {
       try {
         const service = new PaymentCsvService(new PaymentRepository(c.env.DB), createTestRequestScope(env));
-        result = await service.bulkImportDisbursementsCsv(c, new File([text], "recon.csv", { type: "text/csv" }));
+        result = await service.bulkImportDisbursementsCsv(new File([text], "recon.csv", { type: "text/csv" }));
       } catch (e) {
         error = e;
       }

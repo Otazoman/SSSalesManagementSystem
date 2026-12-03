@@ -1,4 +1,5 @@
 import { PaymentRepository } from "./payment.repository";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { RESOURCE_KEY } from "./payment-constants";
 import { CreatePaymentPayload } from "./payment.schema";
 import { PurchaseRecognitionRepository } from "../recognitions/purchase-recognition.repository";
@@ -13,11 +14,13 @@ import { PaymentReceiptLinkService } from "./payment-crud-receipt-link.service";
 // 役割: 支払の登録(検収記録・仕入・手入力の明細の検証と保存)
 export class PaymentCreateService {
   private repo: PaymentRepository;
+  private scope: RequestScope;
   private receiptLink: PaymentReceiptLinkService;
 
-  constructor(repo: PaymentRepository) {
+  constructor(repo: PaymentRepository, scope: RequestScope) {
     this.repo = repo;
-    this.receiptLink = new PaymentReceiptLinkService(repo);
+    this.scope = scope;
+    this.receiptLink = new PaymentReceiptLinkService(repo, scope);
   }
 
   private validateCreatePayload(
@@ -42,12 +45,12 @@ export class PaymentCreateService {
   }
 
   async createPayment(c: AppContext, body: CreatePaymentPayload) {
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     const itemReceiptSelections = body.itemReceipts ?? [];
     const manualItems = body.manualItems ?? [];
     this.validateCreatePayload(body, itemReceiptSelections, manualItems);
 
-    const purchaseRecognitionRepo = new PurchaseRecognitionRepository(c.env.DB);
+    const purchaseRecognitionRepo = new PurchaseRecognitionRepository(this.scope.env.DB);
     const targetRecognitions = await this.repo.findPurchaseRecognitionsByIds(
       body.purchaseRecognitionIds,
     );
@@ -85,7 +88,7 @@ export class PaymentCreateService {
       };
     });
 
-    const itemReceiptLines = await this.receiptLink.resolveItemReceiptLines(c, body.partnerId, itemReceiptSelections);
+    const itemReceiptLines = await this.receiptLink.resolveItemReceiptLines(body.partnerId, itemReceiptSelections);
 
     // K-5-3: 完全手動入力行。amountは税込金額として直接使う(billing_itemsと異なり数量×単価の
     // 内訳計算は行わない)
@@ -95,7 +98,7 @@ export class PaymentCreateService {
       taxAmount: item.taxAmount ?? 0,
     }));
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const paymentId = await resolveConfiguredDocumentId(
       c,
       "payment",
@@ -172,16 +175,16 @@ export class PaymentCreateService {
 
     await purchaseRecognitionRepo.markRecognitionsAsPaid(body.purchaseRecognitionIds);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_PAYMENT", RESOURCE_KEY, paymentId, null, {
-        id: paymentId,
-        partnerId: body.partnerId,
-        mode: body.mode,
-        purchaseRecognitionIds: body.purchaseRecognitionIds,
-        itemReceiptIds: itemReceiptLines.map((l) => l.id),
-        manualItemCount: manualLines.length,
-        totalAmount,
-      }),
+    this.scope.recordAudit(
+      "CREATE_PAYMENT", RESOURCE_KEY, paymentId, null, {
+      id: paymentId,
+      partnerId: body.partnerId,
+      mode: body.mode,
+      purchaseRecognitionIds: body.purchaseRecognitionIds,
+      itemReceiptIds: itemReceiptLines.map((l) => l.id),
+      manualItemCount: manualLines.length,
+      totalAmount,
+    },
     );
 
     return { success: true, message: "支払情報を新規登録しました", id: paymentId };

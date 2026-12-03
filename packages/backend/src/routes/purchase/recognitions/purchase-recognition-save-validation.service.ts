@@ -5,14 +5,16 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { ORIGINAL_REQUIRED_DOCUMENT_TYPES } from "../../../platform/documents/red-slip";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 仕入の登録・更新の前の入力チェック(伝票種別・発注明細の残数量・検収記録の紐づけ)
 export class PurchaseRecognitionSaveValidationService {
   private repo: PurchaseRecognitionRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseRecognitionRepository) {
+  constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // Item10: documentType(PURCHASE以外)ではoriginalRecognitionId(対象の元仕入)が必須
@@ -31,7 +33,6 @@ export class PurchaseRecognitionSaveValidationService {
   // (is_purchase_recognition_requires_receipt)により、発注数量基準/入荷済数量基準を切り替える。
   // PURCHASE以外(返品/値引/赤伝)は数量消込の対象外とする
   async validateRemainingQuantities(
-    c: AppContext,
     documentType: string,
     items: PurchaseRecognitionItemInput[],
   ) {
@@ -40,7 +41,7 @@ export class PurchaseRecognitionSaveValidationService {
     const targetItems = items.filter((item) => !!item.sourceOrderItemId);
     if (targetItems.length === 0) return;
 
-    const settings = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const requiresReceipt = settings.is_purchase_recognition_requires_receipt === true;
 
     const orderItemIds = targetItems.map((item) => item.sourceOrderItemId!);

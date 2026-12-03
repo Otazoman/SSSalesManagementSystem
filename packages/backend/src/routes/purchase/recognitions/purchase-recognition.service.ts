@@ -24,45 +24,40 @@ export class PurchaseRecognitionService {
     this.repo = repo;
     this.crud = new PurchaseRecognitionCrudService(repo, scope);
     this.csv = new PurchaseRecognitionCsvService(repo, scope);
-    this.pdf = new PurchaseRecognitionPdfService(repo);
+    this.pdf = new PurchaseRecognitionPdfService(repo, scope);
   }
 
   // --- 検索/CRUD ---
-  searchRecognitions(c: AppContext, query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
-    return this.crud.searchRecognitions(c, query, sort);
+  searchRecognitions(query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
+    return this.crud.searchRecognitions(query, sort);
   }
 
-  searchRecognitionsPage(
-    c: AppContext,
-    query: SearchPurchaseRecognitionsQuery,
-    params: PaginationParams,
-    sort?: SortQuery,
-  ) {
-    return this.crud.searchRecognitionsPage(c, query, params, sort);
+  searchRecognitionsPage(query: SearchPurchaseRecognitionsQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.crud.searchRecognitionsPage(query, params, sort);
   }
 
   getRecognitionDetail(c: AppContext, id: string) {
     return this.crud.getRecognitionDetail(c, id);
   }
 
-  getOrderRecognitionProgress(c: AppContext, orderId: string) {
-    return this.crud.getOrderRecognitionProgress(c, orderId);
+  getOrderRecognitionProgress(orderId: string) {
+    return this.crud.getOrderRecognitionProgress(orderId);
   }
 
   createRecognition(c: AppContext, formData: FormData, body: PurchaseRecognitionPayload) {
     return this.crud.createRecognition(c, formData, body);
   }
 
-  updateRecognition(c: AppContext, id: string, formData: FormData, body: PurchaseRecognitionPayload) {
-    return this.crud.updateRecognition(c, id, formData, body);
+  updateRecognition(id: string, formData: FormData, body: PurchaseRecognitionPayload) {
+    return this.crud.updateRecognition(id, formData, body);
   }
 
-  deleteRecognition(c: AppContext, id: string) {
-    return this.crud.deleteRecognition(c, id);
+  deleteRecognition(id: string) {
+    return this.crud.deleteRecognition(id);
   }
 
-  performRecognitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.crud.performRecognitionDeletion(c, id, knownSnapshot);
+  performRecognitionDeletion(id: string, knownSnapshot?: any) {
+    return this.crud.performRecognitionDeletion(id, knownSnapshot);
   }
 
   submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
@@ -74,12 +69,12 @@ export class PurchaseRecognitionService {
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: AppContext) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: AppContext, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
   // --- PDF生成 ---

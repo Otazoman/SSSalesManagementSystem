@@ -9,7 +9,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
 
 // Item10: sales-invoice-pdf.service.tsと同じ方針。仕入側には適格請求書要件(登録番号・税率別内訳)が
@@ -19,14 +19,16 @@ import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-l
 // そのテンプレートで描画する(税率別内訳・自社の登録番号も差し込める)。未登録・失敗時は標準レイアウトへ戻る
 export class PurchaseRecognitionPdfService {
   private repo: PurchaseRecognitionRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseRecognitionRepository) {
+  constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無ければ null(発行できない状態ならエラー)。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: AppContext, id: string, withLayout = true) {
+  async buildPdfSource(id: string, withLayout = true) {
     const rows = await this.repo.findRecognitionWithPartner(id);
     if (rows.length === 0) return null;
 
@@ -34,7 +36,7 @@ export class PurchaseRecognitionPdfService {
     const partnerMaster = rows[0].partners;
     const userMaster = rows[0].users;
 
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const resolvedPartnerName = partnerMaster?.name || "ご担当者";
 
     const items = await this.repo.findRecognitionItems(id);
@@ -80,7 +82,7 @@ export class PurchaseRecognitionPdfService {
     ]);
     const customLayout = !withLayout
       ? null
-      : await loadCustomLayoutSource(c.env, "purchase_recognition", () =>
+      : await loadCustomLayoutSource(this.scope.env, "purchase_recognition", () =>
         resolvePurchaseRecognitionPlaceholders({
           purchaseNo: hData.id,
           purchaseDate: hData.recognitionDate,
@@ -118,7 +120,6 @@ export class PurchaseRecognitionPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: Omit<NonNullable<Awaited<ReturnType<PurchaseRecognitionPdfService["buildPdfSource"]>>>, "source">,
@@ -126,18 +127,18 @@ export class PurchaseRecognitionPdfService {
   ) {
     const { hData, resolvedPartnerName } = built;
     const r2Path = generateAttachmentKey(`purchase-recognitions/${id}`, "generated_recognition.pdf");
-    await c.env.PURCHASE_RECOGNITIONS_BUCKET.put(r2Path, pdfBinary, {
+    await this.scope.env.PURCHASE_RECOGNITIONS_BUCKET.put(r2Path, pdfBinary, {
       httpMetadata: { contentType: "application/pdf" },
     });
 
-    const fallbackId = await this.repo.getFallbackOperatorId(c);
+    const fallbackId = await this.scope.operatorId();
     const actualUserId = hData.updatedBy || fallbackId;
     const attachmentId = crypto.randomUUID();
 
     await this.repo.insertRecognitionAttachment({
       id: attachmentId,
       purchaseRecognitionId: id,
-      fileName: await resolveDocumentFileName(c.env.DB, "purchase_recognition", id),
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "purchase_recognition", id),
       storageType: "R2",
       attachmentR2Path: r2Path,
       externalUrl: null,
@@ -146,14 +147,14 @@ export class PurchaseRecognitionPdfService {
       uploadedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "GENERATE_PURCHASE_RECOGNITION_PDF", RESOURCE_KEY, id, hData, {
-        attachmentId,
-        fileName: await resolveDocumentFileName(c.env.DB, "purchase_recognition", id),
-        totalAmount: hData.totalAmount,
-        customerName: resolvedPartnerName,
-        ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
-      }),
+    this.scope.recordAudit(
+      "GENERATE_PURCHASE_RECOGNITION_PDF", RESOURCE_KEY, id, hData, {
+      attachmentId,
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "purchase_recognition", id),
+      totalAmount: hData.totalAmount,
+      customerName: resolvedPartnerName,
+      ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
+    },
     );
 
     return {

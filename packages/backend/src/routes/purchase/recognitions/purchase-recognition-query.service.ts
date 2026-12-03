@@ -1,6 +1,5 @@
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
@@ -9,38 +8,37 @@ import { SearchPurchaseRecognitionsQuery } from "./purchase-recognition.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 仕入の一覧・詳細・発注から選ぶ時の残数量の取得(読み取りのみ)
 export class PurchaseRecognitionQueryService {
   private repo: PurchaseRecognitionRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseRecognitionRepository) {
+  constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async searchRecognitions(c: AppContext, query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
+  async searchRecognitions(query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
     const result = await this.repo.findRecognitions(query, sort);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-        c,
-        "SEARCH_PURCHASE_RECOGNITIONS_LIST",
-        RESOURCE_KEY,
-        "SEARCH_OPERATION",
-        null,
-        {
-          searchConditions: { ...query },
-          viewedRecordCount: result.length,
-          matchedRecognitionIds: result.map((r) => r.id),
-        },
-      ),
+    this.scope.recordAudit(
+      "SEARCH_PURCHASE_RECOGNITIONS_LIST",
+      RESOURCE_KEY,
+      "SEARCH_OPERATION",
+      null,
+      {
+        searchConditions: { ...query },
+        viewedRecordCount: result.length,
+        matchedRecognitionIds: result.map((r) => r.id),
+      },
     );
 
     return await this.attachFilesToRecognitions(result);
   }
 
   async searchRecognitionsPage(
-    c: AppContext,
     query: SearchPurchaseRecognitionsQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -50,19 +48,16 @@ export class PurchaseRecognitionQueryService {
       this.repo.countRecognitions(query),
     ]);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-        c,
-        "SEARCH_PURCHASE_RECOGNITIONS_LIST",
-        RESOURCE_KEY,
-        "SEARCH_OPERATION",
-        null,
-        {
-          searchConditions: { ...query },
-          viewedRecordCount: result.length,
-          matchedRecognitionIds: result.map((r) => r.id),
-        },
-      ),
+    this.scope.recordAudit(
+      "SEARCH_PURCHASE_RECOGNITIONS_LIST",
+      RESOURCE_KEY,
+      "SEARCH_OPERATION",
+      null,
+      {
+        searchConditions: { ...query },
+        viewedRecordCount: result.length,
+        matchedRecognitionIds: result.map((r) => r.id),
+      },
     );
 
     const data = await this.attachFilesToRecognitions(result);
@@ -85,14 +80,14 @@ export class PurchaseRecognitionQueryService {
   // Item10: フロントの「発注から選択」ピッカー用。発注の各明細について、会社設定
   // (is_purchase_recognition_requires_receipt)に応じた基準数量(発注数量/入荷済数量)と
   // 既仕入済数量(APPROVED、RETURN分は減算)から残数量を計算して返す
-  async getOrderRecognitionProgress(c: AppContext, orderId: string) {
+  async getOrderRecognitionProgress(orderId: string) {
     const order = await this.repo.findOrderById(orderId);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
 
     const items = await this.repo.findOrderItems(orderId);
     const itemIds = items.map((i: any) => i.id);
 
-    const settings = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const requiresReceipt = settings.is_purchase_recognition_requires_receipt === true;
 
     const [receivedRows, recognizedByOrderItem] = await Promise.all([

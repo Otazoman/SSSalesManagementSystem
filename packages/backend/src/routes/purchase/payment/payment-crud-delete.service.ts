@@ -22,7 +22,7 @@ export class PaymentDeleteService {
    * REQ-030 手順2: 支払の削除。下書きで、支払消込(申請中・差戻しを含む)が1件も無い支払だけ削除できる。
    * 明細・支払消込は外部キーの cascade で消える。つないでいた仕入は未払に戻す(支払を作る時に支払済みにしているため)
    */
-  async deletePayment(c: AppContext, id: string) {
+  async deletePayment(id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) throw new NotFoundError("対象の支払データが見つかりません");
     if (header.status !== "DRAFT") {
@@ -42,10 +42,10 @@ export class PaymentDeleteService {
     await tx.repo.deleteHeader(id);
     await tx.commit();
     // 差し戻された支払の申請が残っていれば閉じる(他の伝票の削除と同じ)
-    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), "purchase_payment", id);
+    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(this.scope.env.DB), "purchase_payment", id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_PAYMENT", RESOURCE_KEY, id, header, { id, purchaseRecognitionIds: recognitionIds }),
+    this.scope.recordAudit(
+      "DELETE_PAYMENT", RESOURCE_KEY, id, header, { id, purchaseRecognitionIds: recognitionIds },
     );
     return { success: true, message: "支払を削除しました" };
   }

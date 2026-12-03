@@ -8,6 +8,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { Env } from "../../../types/env";
 import { createDb } from "../../../platform/db/create-db";
 
 /**
@@ -20,21 +21,21 @@ export const PAYMENT_TARGET_TYPE = "purchase_payment";
 
 /** 承認が ON の時に、操作できる支払か(承認済みでない支払は理由を返す) */
 export async function paymentApprovalBlockReason(
-  c: AppContext,
+  env: Env,
   header: { id: string; status: string },
   action: string,
 ): Promise<string | null> {
-  if (!(await isPaymentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))) return null;
+  if (!(await isPaymentWorkflowGloballyEnabled(env.COMPANY_SETTINGS))) return null;
   if (header.status === "APPROVED") return null;
   return `支払[${header.id}]は承認されていないため、${action}できません(支払の承認機能が有効です。先に承認を申請してください)`;
 }
 
 export async function assertPaymentApprovedIfRequired(
-  c: AppContext,
+  env: Env,
   header: { id: string; status: string },
   action: string,
 ): Promise<void> {
-  const reason = await paymentApprovalBlockReason(c, header, action);
+  const reason = await paymentApprovalBlockReason(env, header, action);
   if (reason) throw new BadRequestError(reason);
 }
 

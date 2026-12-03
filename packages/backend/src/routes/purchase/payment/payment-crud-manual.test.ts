@@ -275,7 +275,7 @@ describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
       .where(eq(schema.paymentHeaderItems.paymentHeaderId, result.id));
     expect(items).toHaveLength(3);
 
-    const detail = await withContext((c) => getService(c).getPaymentDetail(c, result.id));
+    const detail = await withContext((c) => getService(c).getPaymentDetail(result.id));
     expect(detail?.items).toHaveLength(3);
     const manualRow = detail?.items.find((i) => i.itemName === "立替金");
     expect(manualRow?.purchaseRecognition).toBeNull();

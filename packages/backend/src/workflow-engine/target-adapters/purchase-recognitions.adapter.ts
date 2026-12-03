@@ -52,7 +52,7 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
     }
     const repo = new PurchaseRecognitionRepository(c.env.DB);
     const service = new PurchaseRecognitionService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
-    await service.performRecognitionDeletion(c, reqParent.targetId);
+    await service.performRecognitionDeletion(reqParent.targetId);
     return;
   }
 

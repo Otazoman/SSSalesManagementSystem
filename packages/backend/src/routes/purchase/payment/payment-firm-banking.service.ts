@@ -1,4 +1,5 @@
 import { PaymentRepository } from "./payment.repository";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import {
@@ -23,10 +24,16 @@ function toAccountType(value: unknown): AccountType {
 // CORSの都合上(exposeHeaders未設定のため、フロント側はfetchでカスタムレスポンスヘッダーを
 // 読めない)、件数・金額・警告はファイル生成前にpreview()で別途JSON確認できるようにする
 export class PaymentFirmBankingService {
-  constructor(private repo: PaymentRepository) {}
+  private repo: PaymentRepository;
+  private scope: RequestScope;
 
-  private async resolveHeaderAndLines(c: AppContext, paymentHeaderIds: string[]) {
-    const settings = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+  constructor(repo: PaymentRepository, scope: RequestScope) {
+    this.repo = repo;
+    this.scope = scope;
+  }
+
+  private async resolveHeaderAndLines(paymentHeaderIds: string[]) {
+    const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const requiredFields: [string, string][] = [
       ["fb_committer_code", "委託者コード"],
       ["fb_bank_code", "仕向銀行番号"],
@@ -45,13 +52,13 @@ export class PaymentFirmBankingService {
       throw new NotFoundError("指定された支払の一部が見つかりません");
     }
 
-    const partnersRepo = new PartnersRepository(c.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
     const lines: ZenginTransferLineInput[] = [];
     const errors: string[] = [];
 
     for (const header of headers) {
       // REQ-026: 支払の承認が ON の時は、承認済みの支払だけ振込の対象にする
-      const blocked = await paymentApprovalBlockReason(c, header, "振込の対象に");
+      const blocked = await paymentApprovalBlockReason(this.scope.env, header, "振込の対象に");
       if (blocked) {
         errors.push(blocked);
         continue;
@@ -111,11 +118,10 @@ export class PaymentFirmBankingService {
 
   // ファイル生成前の確認用(対象件数・合計金額・変換警告をJSONで返す。ファイルはまだ作らない)
   async previewTransferFile(
-    c: AppContext,
     paymentHeaderIds: string[],
     transferDate: string,
   ) {
-    const { settings, lines } = await this.resolveHeaderAndLines(c, paymentHeaderIds);
+    const { settings, lines } = await this.resolveHeaderAndLines(paymentHeaderIds);
     const headerInput = this.buildHeaderInput(settings, transferDate);
     const result = generateZenginTransferFile(headerInput, lines);
 
@@ -128,21 +134,20 @@ export class PaymentFirmBankingService {
   }
 
   async exportTransferFile(
-    c: AppContext,
     paymentHeaderIds: string[],
     transferDate: string,
   ) {
-    const { settings, lines } = await this.resolveHeaderAndLines(c, paymentHeaderIds);
+    const { settings, lines } = await this.resolveHeaderAndLines(paymentHeaderIds);
     const headerInput = this.buildHeaderInput(settings, transferDate);
     const result = generateZenginTransferFile(headerInput, lines);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PAYMENT_FIRM_BANKING_FILE", RESOURCE_KEY, "BULK_OPERATION", null, {
-        paymentHeaderIds,
-        recordCount: result.recordCount,
-        totalAmount: result.totalAmount,
-        warnings: result.warnings,
-      }),
+    this.scope.recordAudit(
+      "EXPORT_PAYMENT_FIRM_BANKING_FILE", RESOURCE_KEY, "BULK_OPERATION", null, {
+      paymentHeaderIds,
+      recordCount: result.recordCount,
+      totalAmount: result.totalAmount,
+      warnings: result.warnings,
+    },
     );
 
     return result;

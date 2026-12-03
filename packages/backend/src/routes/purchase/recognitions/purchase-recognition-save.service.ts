@@ -27,18 +27,18 @@ export class PurchaseRecognitionSaveService {
   constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.repo = repo;
     this.scope = scope;
-    this.validation = new PurchaseRecognitionSaveValidationService(repo);
+    this.validation = new PurchaseRecognitionSaveValidationService(repo, scope);
   }
 
   async createRecognition(c: AppContext, formData: FormData, body: PurchaseRecognitionPayload) {
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId || (body as any).supplierId || null);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).supplierId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
-    body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
+    body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validation.validateDocumentType(body);
     // REQ-030 手順7: 前払の発注で支払が済んでいない間は、仕入を作れない(返品・値引・赤伝は作れる)
-    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(c.env.DB, body.orderId, "仕入を登録");
+    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(this.scope.env.DB, body.orderId, "仕入を登録");
     const items = (body.items || []) as PurchaseRecognitionItemInput[];
-    await this.validation.validateRemainingQuantities(c, documentType, items);
+    await this.validation.validateRemainingQuantities(documentType, items);
     await assertPurchaseOrderPartnerMatches(
       this.repo,
       body.partnerId || (body as any).supplierId || null,
@@ -46,7 +46,7 @@ export class PurchaseRecognitionSaveService {
       items.map((item) => item.sourceOrderItemId),
     );
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     let recognitionId = body.id;
 
     if (!recognitionId) {
@@ -119,7 +119,7 @@ export class PurchaseRecognitionSaveService {
           const fileObj = formData.get(`files[${att.fileName}]`) as File;
           if (fileObj) {
             r2Path = generateAttachmentKey(`purchase-recognitions/${recognitionId}`, fileObj.name);
-            await c.env.PURCHASE_RECOGNITIONS_BUCKET.put(r2Path, fileObj.stream(), {
+            await this.scope.env.PURCHASE_RECOGNITIONS_BUCKET.put(r2Path, fileObj.stream(), {
               httpMetadata: { contentType: fileObj.type },
             });
           }
@@ -142,30 +142,29 @@ export class PurchaseRecognitionSaveService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_PURCHASE_RECOGNITION", RESOURCE_KEY, recognitionId, null, {
-        id: recognitionId,
-        partnerId: targetPartnerId,
-        totalAmount: body.totalAmount,
-        documentType,
-      }),
+    this.scope.recordAudit(
+      "CREATE_PURCHASE_RECOGNITION", RESOURCE_KEY, recognitionId, null, {
+      id: recognitionId,
+      partnerId: targetPartnerId,
+      totalAmount: body.totalAmount,
+      documentType,
+    },
     );
 
     return { success: true, message: "仕入情報を新規保存しました", id: recognitionId };
   }
 
   async updateRecognition(
-    c: AppContext,
     id: string,
     formData: FormData,
     body: PurchaseRecognitionPayload,
   ) {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
-    body = await recalculateDocumentTotals(c.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
+    body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const oldSnapshot = await this.repo.findRecognitionById(id);
     if (!oldSnapshot) throw new NotFoundError("対象の仕入が見つかりません");
 
-    const wfEnabled = await isPurchaseRecognitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isPurchaseRecognitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     if (wfEnabled) {
       if (
         oldSnapshot.status === "PENDING_APPROVAL" ||
@@ -182,9 +181,9 @@ export class PurchaseRecognitionSaveService {
 
     const documentType = this.validation.validateDocumentType(body);
     // REQ-030 手順7: 前払の発注で支払が済んでいない間は、仕入を作れない(返品・値引・赤伝は作れる)
-    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(c.env.DB, body.orderId, "仕入を登録");
+    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(this.scope.env.DB, body.orderId, "仕入を登録");
     const items = (body.items || []) as PurchaseRecognitionItemInput[];
-    await this.validation.validateRemainingQuantities(c, documentType, items);
+    await this.validation.validateRemainingQuantities(documentType, items);
     await assertPurchaseOrderPartnerMatches(
       this.repo,
       body.partnerId || (body as any).supplierId || null,
@@ -192,7 +191,7 @@ export class PurchaseRecognitionSaveService {
       items.map((item) => item.sourceOrderItemId),
     );
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const targetPartnerId = body.partnerId || (body as any).supplierId || null;
     const targetDepartment = body.companyDepartment || body.company_department || null;
     const targetPurchasePersonEmployeeNumber = body.purchasePersonEmployeeNumber || null;
@@ -251,7 +250,7 @@ export class PurchaseRecognitionSaveService {
         existing: existingAttachments,
         incoming: body.attachments,
         formData,
-        bucket: c.env.PURCHASE_RECOGNITIONS_BUCKET,
+        bucket: this.scope.env.PURCHASE_RECOGNITIONS_BUCKET,
         keyPrefix: `purchase-recognitions/${id}`,
         operatorId: opId,
         hasFileType: true,
@@ -282,19 +281,19 @@ export class PurchaseRecognitionSaveService {
 
     if (body.attachments && Array.isArray(body.attachments)) {
       await deleteOrphanedR2Attachments(
-        c.env.PURCHASE_RECOGNITIONS_BUCKET,
+        this.scope.env.PURCHASE_RECOGNITIONS_BUCKET,
         existingAttachments,
         keptR2Paths,
-        c.env.QUATES_BUCKET,
+        this.scope.env.QUATES_BUCKET,
       );
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_PURCHASE_RECOGNITION", RESOURCE_KEY, id, oldSnapshot, {
-        id,
-        partnerId: targetPartnerId,
-        totalAmount: body.totalAmount,
-      }),
+    this.scope.recordAudit(
+      "UPDATE_PURCHASE_RECOGNITION", RESOURCE_KEY, id, oldSnapshot, {
+      id,
+      partnerId: targetPartnerId,
+      totalAmount: body.totalAmount,
+    },
     );
 
     return { success: true, message: "仕入情報を更新しました" };

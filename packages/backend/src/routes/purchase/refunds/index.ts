@@ -3,7 +3,12 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { RefundsRepository } from "../../sales/refunds/refunds.repository";
 import { PurchaseRefundsService } from "./purchase-refunds.service";
-import { RegisterPurchaseRefundSchema, SearchPurchaseRefundsQuerySchema } from "./purchase-refunds.schema";
+import {
+  RegisterPurchaseRefundSchema,
+  SearchPurchaseRefundsQuerySchema,
+  purchaseRefundListResponseSchema,
+  registerPurchaseRefundResponseSchema,
+} from "./purchase-refunds.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { describeApiRoute } from "../../../platform/openapi/describe-route";
@@ -27,7 +32,8 @@ purchaseRefundsRouter.get(
     summary: "仕入先からの返金の一覧(取引先・元の伝票で絞り込み)",
     tags: ["purchase-refunds"],
     query: SearchPurchaseRefundsQuerySchema,
-    responses: { 200: { description: "返金の配列(返金日の新しい順)" } },
+    responseSchema: purchaseRefundListResponseSchema,
+    responses: { 200: { description: "返金の配列(返金日の新しい順)", schema: purchaseRefundListResponseSchema } },
   }),
   async (c) => {
     const parsed = v.safeParse(SearchPurchaseRefundsQuerySchema, c.req.query());
@@ -43,8 +49,9 @@ purchaseRefundsRouter.post(
     summary: "仕入先からの返金の登録(支払消込の承認が有効な時は承認の申請)",
     tags: ["purchase-refunds"],
     json: RegisterPurchaseRefundSchema,
+    responseSchema: registerPurchaseRefundResponseSchema,
     responses: {
-      200: { description: "登録成功" },
+      200: { description: "登録成功", schema: registerPurchaseRefundResponseSchema },
       400: { description: "返金できる残りを超える・合計がマイナスでない支払・紐づけ済みの単体支払など" },
       404: { description: "元の伝票が見つからない" },
     },
@@ -65,7 +72,7 @@ purchaseRefundsRouter.delete(
     tags: ["purchase-refunds"],
     responses: { 200: { description: "削除成功" }, 400: { description: "承認申請中・仕訳済み" }, 404: { description: "存在しない" } },
   }),
-  async (c) => c.json(await getService(c).remove(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).remove(c.req.param("id"))),
 );
 
 export { purchaseRefundsRouter };

@@ -11,6 +11,9 @@ import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from ".
 import {
   SearchPurchaseRecognitionsQuerySchema,
   PurchaseRecognitionPayloadSchema,
+  purchaseRecognitionListResponseSchema,
+  purchaseRecognitionDetailResponseSchema,
+  purchaseRecognitionMutationResponseSchema,
 } from "./purchase-recognition.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import { todayJst } from "shared/date/jst-date";
@@ -44,6 +47,7 @@ purchaseRecognitionsRouter.get(
     summary: "仕入一覧検索",
     tags: ["purchase-recognitions"],
     query: SearchPurchaseRecognitionsQuerySchema,
+    responseSchema: purchaseRecognitionListResponseSchema,
     itemDescription: "仕入(添付ファイル込み)",
   }),
   async (c) => {
@@ -56,16 +60,11 @@ purchaseRecognitionsRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchRecognitions(c, parsed.output, sort);
+      const result = await getService(c).searchRecognitions(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
-    const result = await getService(c).searchRecognitionsPage(
-      c,
-      parsed.output,
-      paginationParams,
-      sort,
-    );
+    const result = await getService(c).searchRecognitionsPage(parsed.output, paginationParams, sort);
     return c.json(result);
   },
 );
@@ -77,7 +76,7 @@ purchaseRecognitionsRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "仕入CSVダウンロード", tags: ["purchase-recognitions"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="purchase_recognitions_export_${todayJst()}.csv"`,
@@ -105,7 +104,7 @@ purchaseRecognitionsRouter.post(
     if (!file) {
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -125,7 +124,7 @@ purchaseRecognitionsRouter.get(
   }),
   async (c) => {
     const orderId = c.req.param("orderId");
-    const result = await getService(c).getOrderRecognitionProgress(c, orderId);
+    const result = await getService(c).getOrderRecognitionProgress(orderId);
     return c.json(result);
   },
 );
@@ -138,8 +137,9 @@ purchaseRecognitionsRouter.get(
   describeApiRoute({
     summary: "仕入個別詳細取得",
     tags: ["purchase-recognitions"],
+    responseSchema: purchaseRecognitionDetailResponseSchema,
     responses: {
-      200: { description: "仕入詳細" },
+      200: { description: "仕入詳細", schema: purchaseRecognitionDetailResponseSchema },
       404: { description: "対象の仕入が見つからない" },
     },
   }),
@@ -162,8 +162,9 @@ purchaseRecognitionsRouter.post(
     permission: permission.create,
     summary: "仕入新規登録",
     tags: ["purchase-recognitions"],
+    responseSchema: purchaseRecognitionMutationResponseSchema,
     responses: {
-      200: { description: "登録成功" },
+      200: { description: "登録成功", schema: purchaseRecognitionMutationResponseSchema },
       400: { description: "recognitionData未送信、JSON不正、またはバリデーションエラー" },
     },
   }),
@@ -203,8 +204,9 @@ purchaseRecognitionsRouter.put(
     permission: permission.update,
     summary: "仕入修正",
     tags: ["purchase-recognitions"],
+    responseSchema: purchaseRecognitionMutationResponseSchema,
     responses: {
-      200: { description: "更新成功" },
+      200: { description: "更新成功", schema: purchaseRecognitionMutationResponseSchema },
       400: { description: "修正データ未送信、JSON不正、またはバリデーションエラー" },
     },
   }),
@@ -228,7 +230,7 @@ purchaseRecognitionsRouter.put(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).updateRecognition(c, id, formData, parsed.output);
+    const result = await getService(c).updateRecognition(id, formData, parsed.output);
     return c.json(result);
   },
 );
@@ -242,11 +244,12 @@ purchaseRecognitionsRouter.delete(
     permission: permission.delete,
     summary: "仕入削除",
     tags: ["purchase-recognitions"],
-    responses: { 200: { description: "削除成功" } },
+    responseSchema: purchaseRecognitionMutationResponseSchema,
+    responses: { 200: { description: "削除成功", schema: purchaseRecognitionMutationResponseSchema } },
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).deleteRecognition(c, id);
+    const result = await getService(c).deleteRecognition(id);
     return c.json(result);
   },
 );
@@ -309,8 +312,8 @@ registerBrowserPdfRoutes(purchaseRecognitionsRouter, {
   tag: "purchase-recognitions",
   label: "仕入計上書",
   resource: "purchase_receipts",
-  build: (c, id, withLayout) => getService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
