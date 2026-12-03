@@ -9,6 +9,22 @@ const booleanTransform = v.pipe(
   }),
 );
 
+// ログの保存期間(日)の入力チェック。空欄・null は null(無期限)、1〜3650 の整数以外は 400
+function logRetentionDaysField(label: string) {
+  return v.pipe(
+    v.nullish(v.union([v.string(), v.number()]), null),
+    v.transform((val) => {
+      if (val === null || val === undefined) return null;
+      const text = String(val).trim();
+      return text === "" ? null : Number(text);
+    }),
+    v.check(
+      (val) => val === null || (Number.isInteger(val) && val >= 1 && val <= 3650),
+      `${label}の保存期間は、1〜3650(日)の整数で入力してください`,
+    ),
+  );
+}
+
 // PUT: システム設定更新用スキーマ
 export const UpdateCompanySettingsSchema = v.object({
   company_name: v.optional(v.string(), ""),
@@ -20,19 +36,10 @@ export const UpdateCompanySettingsSchema = v.object({
   // Item4-a: 帳票テンプレートの{{company_invoice_no}}に対応(インボイス制度の登録番号)
   company_invoice_registration_no: v.optional(v.string(), ""),
   is_audit_log_enabled: v.optional(booleanTransform, true),
-  // 監査ログの保存期間(日)。空欄・null は「無期限(削除しない)」。1〜3650 の整数の時だけ、毎日の Cron で期間を過ぎた行を削除する
-  audit_log_retention_days: v.pipe(
-    v.nullish(v.union([v.string(), v.number()]), null),
-    v.transform((val) => {
-      if (val === null || val === undefined) return null;
-      const text = String(val).trim();
-      return text === "" ? null : Number(text);
-    }),
-    v.check(
-      (val) => val === null || (Number.isInteger(val) && val >= 1 && val <= 3650),
-      "監査ログの保存期間は、1〜3650(日)の整数で入力してください",
-    ),
-  ),
+  // ログの保存期間(日)。空欄・null は「無期限(削除しない)」。1〜3650 の整数の時だけ、毎日の Cron で期間を過ぎた行を削除する
+  audit_log_retention_days: logRetentionDaysField("監査ログ"),
+  mail_log_retention_days: logRetentionDaysField("メールログ"),
+  otp_log_retention_days: logRetentionDaysField("OTP の記録"),
   // 旧is_master_approval_enabled。実態は取引先マスタ専用のフラグのため実情に合わせて改名(本番未稼働のため移行処理なしで改名)。
   is_partner_approval_enabled: v.optional(booleanTransform, false),
   // Item4-e: マスタ単位の承認トグル(取引先=is_partner_approval_enabledは既存のまま維持、

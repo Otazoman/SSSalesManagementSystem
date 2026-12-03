@@ -54,4 +54,45 @@ describe("AuditLogRetentionSettings", () => {
     expect(input).toHaveClass("bg-white", "text-slate-900");
     expect(screen.getByLabelText("監査ログの保存期間(日)").closest("div")?.querySelector("label")).toHaveClass("text-slate-800");
   });
+
+  it("セクションの見出しは「ログの保存期間」", () => {
+    render(<AuditLogRetentionSettings settings={makeSettings()} setSettings={vi.fn()} canWrite />);
+    expect(screen.getByRole("heading", { name: "ログの保存期間" })).toBeInTheDocument();
+  });
+
+  it("メールログと OTP の記録の入力欄を表示し、取引の書類の注意書きを出す", () => {
+    render(<AuditLogRetentionSettings settings={makeSettings()} setSettings={vi.fn()} canWrite />);
+    expect(screen.getByLabelText("メールログの保存期間(日)")).toBeInTheDocument();
+    expect(screen.getByLabelText("OTP の記録の保存期間(日)")).toBeInTheDocument();
+    expect(screen.getByText(/取引の書類を送った記録は、保存が必要な場合があります\(税理士にご確認ください\)。/)).toBeInTheDocument();
+    expect(screen.getAllByText(/空欄の場合は削除しません。/)).toHaveLength(3);
+  });
+
+  it("メールログ・OTP の記録の値を表示し、入力を対応する項目として反映する", () => {
+    const setSettings = vi.fn();
+    const settings = makeSettings({ mail_log_retention_days: 365, otp_log_retention_days: 30 });
+    render(<AuditLogRetentionSettings settings={settings} setSettings={setSettings} canWrite />);
+    expect(screen.getByLabelText("メールログの保存期間(日)")).toHaveValue(365);
+    expect(screen.getByLabelText("OTP の記録の保存期間(日)")).toHaveValue(30);
+
+    fireEvent.change(screen.getByLabelText("メールログの保存期間(日)"), { target: { value: "" } });
+    expect(setSettings).toHaveBeenLastCalledWith({ ...settings, mail_log_retention_days: null });
+
+    fireEvent.change(screen.getByLabelText("OTP の記録の保存期間(日)"), { target: { value: "60" } });
+    expect(setSettings).toHaveBeenLastCalledWith({ ...settings, otp_log_retention_days: 60 });
+  });
+
+  it("canWrite:false の時は、3つの入力欄とも入力できない", () => {
+    render(<AuditLogRetentionSettings settings={makeSettings()} setSettings={vi.fn()} canWrite={false} />);
+    expect(screen.getByLabelText("監査ログの保存期間(日)")).toBeDisabled();
+    expect(screen.getByLabelText("メールログの保存期間(日)")).toBeDisabled();
+    expect(screen.getByLabelText("OTP の記録の保存期間(日)")).toBeDisabled();
+  });
+
+  it("追加した入力欄も、白地・濃い文字色(CLAUDE.md §20)", () => {
+    render(<AuditLogRetentionSettings settings={makeSettings()} setSettings={vi.fn()} canWrite />);
+    for (const label of ["メールログの保存期間(日)", "OTP の記録の保存期間(日)"]) {
+      expect(screen.getByLabelText(label)).toHaveClass("bg-white", "text-slate-900");
+    }
+  });
 });

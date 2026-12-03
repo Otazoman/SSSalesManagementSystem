@@ -2,11 +2,8 @@ import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as logSchema from "../../db/audit-schema";
-import {
-  parseRetentionDays,
-  purgeExpiredAuditLogs,
-  AUDIT_LOG_PURGE_ACTION,
-} from "./audit-log-purge";
+import { purgeExpiredAuditLogs, AUDIT_LOG_PURGE_ACTION } from "./audit-log-purge";
+import { parseRetentionDays } from "./log-retention";
 
 // 固定した「今」(JST 2026-12-03 03:00 相当の UTC 時刻)
 const NOW = new Date("2026-12-02T18:00:00.000Z");
@@ -151,6 +148,7 @@ describe("purgeExpiredAuditLogs", () => {
       retentionDays: 7,
       deletedCount: 2,
       before: result.before,
+      table: "audit_logs",
     });
   });
 
