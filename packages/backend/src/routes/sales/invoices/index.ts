@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoiceService } from "./sales-invoice.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
@@ -29,7 +30,8 @@ const permission = screenPermissions("sales_invoices");
 
 salesInvoicesRouter.use("*", async (c, next) => {
   const repo = new SalesInvoiceRepository(c.env.DB);
-  c.set("salesInvoiceService", new SalesInvoiceService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("salesInvoiceService", new SalesInvoiceService(repo, scope));
   await next();
 });
 

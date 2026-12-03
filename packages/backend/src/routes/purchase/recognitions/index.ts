@@ -15,6 +15,7 @@ import {
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
 
 
 
@@ -25,7 +26,8 @@ const permission = screenPermissions("purchase_receipts");
 
 purchaseRecognitionsRouter.use("*", async (c, next) => {
   const repo = new PurchaseRecognitionRepository(c.env.DB);
-  c.set("purchaseRecognitionService", new PurchaseRecognitionService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("purchaseRecognitionService", new PurchaseRecognitionService(repo, scope));
   await next();
 });
 

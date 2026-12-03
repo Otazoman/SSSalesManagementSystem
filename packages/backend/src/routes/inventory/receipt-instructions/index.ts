@@ -24,11 +24,17 @@ import {
 } from "./receipt-instructions.schema";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const receiptInstructionsRouter = new Hono<{ Bindings: Env }>();
 
 const getService = (c: AppContext) =>
-  new ReceiptInstructionsService(new ReceiptInstructionsRepository(c.env.DB));
+  new ReceiptInstructionsService(
+    new ReceiptInstructionsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 const getPdfService = (c: AppContext) =>
   new ReceiptInstructionPdfService(new ReceiptInstructionsRepository(c.env.DB));
 const getDownloadService = (c: AppContext) =>

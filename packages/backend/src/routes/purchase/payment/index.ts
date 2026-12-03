@@ -16,6 +16,7 @@ import {
 } from "./payment.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
 
 
 
@@ -26,7 +27,7 @@ const permission = screenPermissions("purchase_payment");
 
 paymentRouter.use("*", async (c, next) => {
   const repo = new PaymentRepository(c.env.DB);
-  c.set("paymentService", new PaymentService(repo));
+  c.set("paymentService", new PaymentService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c))));
   await next();
 });
 

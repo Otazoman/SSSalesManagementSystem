@@ -8,6 +8,7 @@ import type { Env } from "../../../types/env";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoiceCsvService } from "./sales-invoice-csv.service";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 const db = drizzle(env.DB, { schema });
 const now = new Date();
@@ -89,7 +90,7 @@ describe("SalesInvoiceCsvService: エクスポート・インポートの往復"
     });
 
     const csvText = await withContext((c) => {
-      const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB));
+      const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB), createTestRequestScope(c.env));
       return service.exportCsv(c);
     });
     expect(csvText).toContain("SI-CSV-1");
@@ -101,7 +102,7 @@ describe("SalesInvoiceCsvService: エクスポート・インポートの往復"
 
     const file = new File([csvText], "export.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
-      const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB));
+      const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB), createTestRequestScope(c.env));
       return service.bulkImportCsv(c, file);
     });
     expect(importResult.success).toBe(true);
@@ -168,7 +169,7 @@ describe("SalesInvoiceCsvService: BUG-050 受注の得意先との一致", () =>
     "id,partnerId,salesOrderId,invoiceDate,status,documentType,totalAmount,taxAmount,itemId,itemName,sourceOrderItemId,quantity,unitPrice,taxCategoryCode";
   const importCsv = (rows: string[]) =>
     withContext((c) => {
-      const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB));
+      const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB), createTestRequestScope(c.env));
       return service.bulkImportCsv(c, new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
     });
 

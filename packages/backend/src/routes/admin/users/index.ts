@@ -3,6 +3,9 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { UserRepository } from "./user.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 import { UserService } from "./user.service";
 import { PasswordService } from "./password.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
@@ -36,7 +39,8 @@ function getRepo(c: AppContext) {
   return new UserRepository(c.env.DB);
 }
 function getUserService(c: AppContext) {
-  return new UserService(getRepo(c), c.env);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new UserService(getRepo(c), c.env, scope);
 }
 function getPasswordService(c: AppContext) {
   return new PasswordService(getRepo(c), c.env);

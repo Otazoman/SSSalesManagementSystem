@@ -7,6 +7,7 @@
  */
 import { QuoteRepository } from "../../routes/sales/quotes/quote.repository";
 import { QuoteService } from "../../routes/sales/quotes/quote.service";
+import { createRequestScope } from "../../platform/http/request-scope";
 import { QuoteItemInput } from "../../routes/sales/quotes/quote-item-mapper";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
 import { NotFoundError } from "../../platform/http/http-error";
@@ -67,7 +68,8 @@ async function applyApproved({
       );
       return;
     }
-    const service = new QuoteService(new QuoteRepository(c.env.DB));
+    const repo = new QuoteRepository(c.env.DB);
+    const service = new QuoteService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
     await service.performQuoteDeletion(c, reqParent.targetId);
     return;
   }

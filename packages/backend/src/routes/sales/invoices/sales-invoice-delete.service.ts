@@ -11,13 +11,16 @@ import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 売上の削除(直接削除・削除申請)。下書きは直接削除、承認済みは削除承認の申請を作る
 export class SalesInvoiceDeleteService {
   private repo: SalesInvoiceRepository;
+  private scope: RequestScope;
 
-  constructor(repo: SalesInvoiceRepository) {
+  constructor(repo: SalesInvoiceRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async deleteInvoice(c: AppContext, id: string) {
@@ -35,7 +38,7 @@ export class SalesInvoiceDeleteService {
     const associatedAttachments = await this.repo.findInvoiceAttachments(id);
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.deleteInvoiceItems(id);
     await tx.repo.deleteInvoiceAttachments(id);
     await tx.repo.deleteInvoice(id);
@@ -88,7 +91,7 @@ export class SalesInvoiceDeleteService {
     // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
     await assertSalesInvoiceDeletable(c.env, id);
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateInvoice(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,

@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { WarehousesRepository } from "./warehouses.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { WarehousesService } from "./warehouses.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -30,7 +31,8 @@ const permission = screenPermissions("master_warehouses");
 // DI（リポジトリ・サービスの初期化ヘルパー）
 const getService = (c: AppContext) => {
   const repo = new WarehousesRepository(c.env.DB);
-  return new WarehousesService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new WarehousesService(repo, scope);
 };
 
 // 1. 一覧取得 (GET /)

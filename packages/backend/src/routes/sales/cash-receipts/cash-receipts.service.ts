@@ -18,6 +18,8 @@ import { RefundsRepository } from "../refunds/refunds.repository";
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "sales_cash_receipts";
 
@@ -27,9 +29,11 @@ export const RESOURCE_KEY = "sales_cash_receipts";
 // 仕訳は既存の入金消込・支払と同じく自動起票しない
 export class CashReceiptsService {
   private repo: CashReceiptsRepository;
+  private scope: RequestScope;
 
-  constructor(repo: CashReceiptsRepository) {
+  constructor(repo: CashReceiptsRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // REQ-030 手順4a: 返金した額(承認済み・承認申請中)を添える(返していない残りだけ請求へ紐づけ・返金できる)
@@ -72,7 +76,7 @@ export class CashReceiptsService {
     // REQ-018: 入金の承認が ON の時は「申請中」で登録し、承認の申請を作る(承認されるまで請求への紐づけ・仕訳はできない)
     const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、入金と申請の書き込みを1回の batch で行う
-    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).insert({
       id,
       approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
@@ -152,7 +156,7 @@ export class CashReceiptsService {
     }
 
     try {
-      const result = await new BillingReconciliationService(billingRepo).recordPaymentReceipt(c, body.billingHeaderId, {
+      const result = await new BillingReconciliationService(billingRepo, createRequestScope(c, () => billingRepo.getFallbackOperatorId(c))).recordPaymentReceipt(c, body.billingHeaderId, {
         receivedDate: receipt.receiptDate.toISOString(),
         amount: linkAmount,
         method: receipt.method as "BANK_TRANSFER" | "CASH" | "OTHER",
@@ -203,7 +207,7 @@ export class CashReceiptsService {
       c.executionCtx.waitUntil(logAuditEvent(c, "UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, { billingHeaderId: receipt.billingHeaderId }));
       return { success: true, message: "入金の紐づけを解除しました" };
     }
-    const result = await new BillingReconciliationService(billingRepo).cancelPaymentReceipt(
+    const result = await new BillingReconciliationService(billingRepo, createRequestScope(c, () => billingRepo.getFallbackOperatorId(c))).cancelPaymentReceipt(
       c,
       paymentReceipt.billingHeaderId,
       paymentReceipt.id,

@@ -20,10 +20,17 @@ import {
   bulkRegisterReturnSchema,
 } from "./returns.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockReturnsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: AppContext) => new ReturnsService(new ReturnsRepository(c.env.DB));
+const getService = (c: AppContext) =>
+  new ReturnsService(
+    new ReturnsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 
 // 返品履歴一覧 (GET /)
 stockReturnsRouter.get(

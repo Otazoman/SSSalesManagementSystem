@@ -10,6 +10,7 @@ import { PurchaseRecognitionPdfService } from "./purchase-recognition-pdf.servic
 import { NotFoundError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10: sales-invoice.service.tsと同じファサード構成。mail/OTPダウンロード機能は
 // 承認済み実装計画により対象外のため、その2機能に相当するサブサービスは持たない
@@ -19,10 +20,10 @@ export class PurchaseRecognitionService {
   private pdf: PurchaseRecognitionPdfService;
   private repo: PurchaseRecognitionRepository;
 
-  constructor(repo: PurchaseRecognitionRepository) {
+  constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.repo = repo;
-    this.crud = new PurchaseRecognitionCrudService(repo);
-    this.csv = new PurchaseRecognitionCsvService(repo);
+    this.crud = new PurchaseRecognitionCrudService(repo, scope);
+    this.csv = new PurchaseRecognitionCsvService(repo, scope);
     this.pdf = new PurchaseRecognitionPdfService(repo);
   }
 

@@ -15,6 +15,7 @@ import { PurchaseOrderReceiptService } from "./purchase-order-receipt.service";
 import { ReceiptsRepository } from "../../inventory/receipts/receipts.repository";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote.service.ts/purchase-requisition.service.tsと同じ方針。薄いファサードとして残し、
 // index.ts・workflow-engine/target-adapters/purchase-orders.adapter.tsからの呼び出し方を
@@ -28,10 +29,10 @@ export class PurchaseOrderService {
   private receipt: PurchaseOrderReceiptService;
   private repo: PurchaseOrderRepository;
 
-  constructor(repo: PurchaseOrderRepository, d1: D1Database) {
+  constructor(repo: PurchaseOrderRepository, d1: D1Database, scope: RequestScope) {
     this.repo = repo;
-    this.crud = new PurchaseOrderCrudService(repo);
-    this.csv = new PurchaseOrderCsvService(repo);
+    this.crud = new PurchaseOrderCrudService(repo, scope);
+    this.csv = new PurchaseOrderCsvService(repo, scope);
     this.pdf = new PurchaseOrderPdfService(repo);
     this.download = new PurchaseOrderDownloadService(repo);
     this.mail = new PurchaseOrderMailService(repo, this.pdf);

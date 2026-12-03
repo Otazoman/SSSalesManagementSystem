@@ -12,13 +12,16 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // purchase-requisition-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseOrderCsvService {
   private repo: PurchaseOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseOrderRepository) {
+  constructor(repo: PurchaseOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async exportCsv(c: AppContext) {
@@ -210,7 +213,7 @@ export class PurchaseOrderCsvService {
     const nextSortOrderByOrderId = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     // 仕入・入庫などから明細を参照されている発注は、明細を入れ替えない(消すとFK制約で取込全体が失敗するため)
     const itemsLockedOrderIds = new Set<string>();
     // TSK-016: 既存の明細・明細の参照・明細ID(lineId)の使い先は、伝票ごと・行ごとではなく最初にまとめて読む

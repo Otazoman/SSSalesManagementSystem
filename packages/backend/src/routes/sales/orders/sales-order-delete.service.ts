@@ -18,13 +18,16 @@ import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/se
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 受注の削除(直接削除・削除申請)。下書きは直接削除、確定済みは承認フローを通す
 export class SalesOrderDeleteService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: SalesOrderRepository) {
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async deleteOrder(c: AppContext, id: string) {
@@ -60,7 +63,7 @@ export class SalesOrderDeleteService {
     // 無ければリリース前に承認済みだったレガシー受注と判定し、従来の品目単位カウンタを解放する
     // (この機能ではデータ移行を行わないため、受注ごとにどちらの方式かをledgerの有無で判別する)
     // BUG-049: 引当の解放と、明細・添付・受注の削除は1回の batch で書き込む(削除に失敗した時に、引当だけが解放されたままにならないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     if (oldSnapshot && (oldSnapshot.status === "APPROVED" || oldSnapshot.status === "PENDING_DELETION")) {
       const warehouseReservationRepo = tx.include(new WarehouseStockReservationRepository(c.env.DB));
       const warehouseReservations = await warehouseReservationRepo.findReservationsByOrderItemIds(
@@ -126,7 +129,7 @@ export class SalesOrderDeleteService {
     }
 
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateOrder(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,

@@ -24,6 +24,7 @@ import { receivedByTransferItem, recalculateTransfer } from "./transfers.ledger"
 import { requireWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "inventory_stock_transfers";
 
@@ -176,7 +177,7 @@ export class StockTransfersService {
       if (sourceExternal) {
         // 移動元が外部倉庫: 出荷指示(宛先は移動先の倉庫)。実績の取込で出庫が作られる
         const partnerId = shipmentInstructionPartnerId!;
-        const result = await new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB)).createInstruction(c, {
+        const result = await new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createInstruction(c, {
           partnerId,
           warehouseId: source.id,
           instructedShipDate: input.shippedDate,
@@ -186,7 +187,7 @@ export class StockTransfersService {
         } as Parameters<ShipmentInstructionsService["createInstruction"]>[1]);
         shipmentInstructionId = result.headerId;
       } else {
-        const result = await new ShipmentsService(new ShipmentsRepository(c.env.DB)).createShipment(c, {
+        const result = await new ShipmentsService(new ShipmentsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createShipment(c, {
           shippedDate: input.shippedDate,
           items: input.items.map((i) => ({
             itemId: i.itemId,
@@ -204,7 +205,7 @@ export class StockTransfersService {
       if (destinationExternal) {
         // 移動先が外部倉庫: 入荷指示(送り主は移動元の倉庫)。実績の取込で作られた入庫を、移動の明細に消し込む
         const partnerId = receiptInstructionPartnerId!;
-        const result = await new ReceiptInstructionsService(new ReceiptInstructionsRepository(c.env.DB)).createInstruction(c, {
+        const result = await new ReceiptInstructionsService(new ReceiptInstructionsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createInstruction(c, {
           partnerId,
           warehouseId: destination.id,
           instructedReceiveDate: input.shippedDate,
@@ -283,7 +284,7 @@ export class StockTransfersService {
         stockTransferItemId: item.id,
       };
     });
-    const result = await new ReceiptsService(new ReceiptsRepository(c.env.DB)).createReceipt(c, {
+    const result = await new ReceiptsService(new ReceiptsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createReceipt(c, {
       receivedDate: input.receivedDate,
       items,
       memo: `倉庫間移動[${id}]の入庫`,

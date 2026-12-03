@@ -9,13 +9,16 @@ import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPurchaseRequisitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseRequisitionCsvService {
   private repo: PurchaseRequisitionRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseRequisitionRepository) {
+  constructor(repo: PurchaseRequisitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async exportCsv(c: AppContext) {
@@ -137,7 +140,7 @@ export class PurchaseRequisitionCsvService {
     const nextSortOrderByRequestId = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();

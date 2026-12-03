@@ -11,6 +11,7 @@ import {
 } from "../../routes/sales/invoices/sales-invoice-item-mapper";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
 import { NotFoundError } from "../../platform/http/http-error";
+import { createRequestScope } from "../../platform/http/request-scope";
 import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallback-operator";
 import type {
   TargetAdapter,
@@ -49,7 +50,8 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
       console.error("売上の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません");
       return;
     }
-    const service = new SalesInvoiceService(new SalesInvoiceRepository(c.env.DB));
+    const invoiceRepo = new SalesInvoiceRepository(c.env.DB);
+    const service = new SalesInvoiceService(invoiceRepo, createRequestScope(c, () => invoiceRepo.getFallbackOperatorId(c)));
     await service.performInvoiceDeletion(c, reqParent.targetId);
     return;
   }

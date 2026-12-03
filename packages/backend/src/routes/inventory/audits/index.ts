@@ -20,10 +20,17 @@ import {
   bulkRegisterAuditSchema,
 } from "./audits.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockAuditsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: AppContext) => new AuditsService(new AuditsRepository(c.env.DB));
+const getService = (c: AppContext) =>
+  new AuditsService(
+    new AuditsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 
 // 棚卸履歴一覧 (GET /)
 stockAuditsRouter.get(

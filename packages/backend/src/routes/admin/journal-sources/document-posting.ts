@@ -12,9 +12,9 @@ import {
   type PostJournalSourceResult,
 } from "../../../platform/journal/journal-sources";
 import { SalesInvoiceRepository } from "../../sales/invoices/sales-invoice.repository";
-import { SalesInvoiceCrudService } from "../../sales/invoices/sales-invoice-crud.service";
+import { SalesInvoiceJournalService } from "../../sales/invoices/sales-invoice-journal.service";
 import { PurchaseRecognitionRepository } from "../../purchase/recognitions/purchase-recognition.repository";
-import { PurchaseRecognitionCrudService } from "../../purchase/recognitions/purchase-recognition-crud.service";
+import { PurchaseRecognitionJournalService } from "../../purchase/recognitions/purchase-recognition-journal.service";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
 
 // 売上・仕入を選んで仕訳にする(V-4)。明細の行の材料は、自動転記と同じ各業務サービスの
@@ -45,7 +45,7 @@ export async function prepareSalesInvoiceJournal(
   if (!invoice) return fail(404, "対象の売上が見つかりません");
   if (invoice.status !== "APPROVED") return fail(400, "承認済みの売上だけを仕訳にできます");
 
-  const input = await new SalesInvoiceCrudService(repo).buildJournalInput(params.sourceRefId, await getTaxRoundingMode(params.companySettings));
+  const input = await new SalesInvoiceJournalService(repo).buildJournalInput(params.sourceRefId, await getTaxRoundingMode(params.companySettings));
   if (!input) return fail(400, "明細が無い売上は仕訳にできません");
 
   // 単体入金の前受金の充当(売上=SALEのときだけ。返品・値引・赤伝は反転のため充当しない)
@@ -119,7 +119,7 @@ export async function preparePurchaseRecognitionJournal(params: Pick<Params, "db
   if (!recognition) return fail(404, "対象の仕入が見つかりません");
   if (recognition.status !== "APPROVED") return fail(400, "承認済みの仕入だけを仕訳にできます");
 
-  const input = await new PurchaseRecognitionCrudService(repo).buildJournalInput(params.sourceRefId, await getTaxRoundingMode(params.companySettings));
+  const input = await new PurchaseRecognitionJournalService(repo).buildJournalInput(params.sourceRefId, await getTaxRoundingMode(params.companySettings));
   if (!input) return fail(400, "明細が無い仕入は仕訳にできません");
 
   const built = await buildItemLinkedJournalLines(params.db, {

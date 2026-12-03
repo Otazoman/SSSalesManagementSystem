@@ -216,12 +216,12 @@ export class UserRepository {
   ) {
     // BUG-049: ユーザーの更新と、役割(権限)の入れ替え(全削除→登録し直し)は1回の batch で書き込む。
     // 以前は1つずつ書き込んでいたため、役割を消した後に失敗すると、そのユーザーの権限が無くなっていた
-    const tx = recordWritesForBatch(this);
-    await tx.repo.db
+    const tx = recordWritesForBatch(this, this.db);
+    await tx.db
       .update(schema.users)
       .set(updateData)
       .where(eq(schema.users.id, userId));
-    await tx.repo.db
+    await tx.db
       .delete(schema.userRoles)
       .where(eq(schema.userRoles.userId, userId));
     await tx.repo.insertUserRelations(userId, relations, now);

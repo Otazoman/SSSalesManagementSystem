@@ -2,6 +2,10 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { TaxCategoriesService } from "./tax-categories.service";
+import { TaxCategoriesRepository } from "./tax-categories.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 import { saveTaxCategorySchema } from "./tax-categories.schema";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -19,7 +23,9 @@ const taxCategoriesRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new TaxCategoriesService(c.env.DB);
+  const repo = new TaxCategoriesRepository(c.env.DB);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new TaxCategoriesService(repo, scope);
 }
 
 // 1. 全件取得 (GET /)

@@ -22,6 +22,7 @@ import {
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_users";
 
@@ -31,6 +32,7 @@ export class UserAccountService {
   constructor(
     private repo: UserRepository,
     private env: Env,
+    private scope: RequestScope,
   ) {}
 
   async setupInitialAdmin(
@@ -282,7 +284,7 @@ export class UserAccountService {
       importRows.filter((columns) => columns[4] && columns[4] !== "admin" && columns[3]).map((columns) => columns[3]),
       now,
     );
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
 
     for (const columns of allRows.slice(1)) {
       const [

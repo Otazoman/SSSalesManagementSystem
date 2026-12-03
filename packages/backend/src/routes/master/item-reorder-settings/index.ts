@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { ItemReorderSettingsService } from "./item-reorder-settings.service";
+import { ItemReorderSettingsRepository } from "./item-reorder-settings.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { ItemReorderSettingPayloadSchema } from "./item-reorder-settings.schema";
 import { validationHook, respondError } from "../../../platform/http/error-handler";
 import {
@@ -23,7 +25,9 @@ const permission = screenPermissions("master_item_reorder_settings");
 itemReorderSettingsRouter.onError((err, c) => respondError(c, err));
 
 function getService(c: AppContext): ItemReorderSettingsService {
-  return new ItemReorderSettingsService(c.env.DB);
+  const repo = new ItemReorderSettingsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new ItemReorderSettingsService(repo, scope);
 }
 
 // ==========================================

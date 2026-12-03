@@ -21,6 +21,7 @@ import {
 import { csvField } from "../../../platform/csv/csv-writer";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_contacts";
 
@@ -50,7 +51,10 @@ function parseDocumentTypesCell(cell: string, rowNo: number): PartnerContactDocu
 export class PartnerContactsService {
   private repo: PartnerContactsRepository;
 
-  constructor(private c: AppContext) {
+  constructor(
+    private c: AppContext,
+    private scope: RequestScope,
+  ) {
     this.repo = new PartnerContactsRepository(c.env.DB);
   }
 
@@ -261,7 +265,7 @@ export class PartnerContactsService {
     const skipDetails: string[] = [];
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const [rowIndex, cols] of allRows.slice(1).entries()) {
       const [
         id,

@@ -8,6 +8,7 @@ import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 // #14-2⑥: 元々1121行あったpayment-crud.test.tsから、検収記録連携(K-5-1)・検収と仕入の
 // 紐づけによる二重支払の警告(L-1-b)の部分を分割したもの。ロジック変更なし。ヘルパー関数は
@@ -21,7 +22,7 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new PaymentRepository(c.env.DB);
-    c.set("service" as never, new PaymentService(repo) as never);
+    c.set("service" as never, new PaymentService(repo, createTestRequestScope(env)) as never);
     await next();
   });
   return app;

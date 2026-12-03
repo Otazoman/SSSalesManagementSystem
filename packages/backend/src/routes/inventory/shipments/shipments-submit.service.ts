@@ -20,6 +20,7 @@ import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters
 import { StocksService } from "../stocks/stocks.service";
 import type { AppContext } from "../../../platform/http/app-context";
 import { ShipmentsItemResolverService } from "./shipments-item-resolver.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -29,6 +30,7 @@ export class ShipmentsSubmitService {
   constructor(
     private repo: ShipmentsRepository,
     private resolver: ShipmentsItemResolverService,
+    private scope: RequestScope,
   ) {}
 
   async createShipment(c: AppContext, input: CreateShipmentInput) {
@@ -53,7 +55,7 @@ export class ShipmentsSubmitService {
         : await isShippingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
-    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).createShipment(
       headerId,
       new Date(input.shippedDate),
@@ -199,7 +201,7 @@ export class ShipmentsSubmitService {
     }
 
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.replaceShipmentItems(
       headerId,
       new Date(input.shippedDate),

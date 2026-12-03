@@ -15,6 +15,7 @@ import { SalesOrderBulkShipmentService } from "./sales-order-bulk-shipment.servi
 import { WarehouseStockReservationRepository } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote.service.tsと同じ薄いファサード方針
 export class SalesOrderService {
@@ -30,13 +31,13 @@ export class SalesOrderService {
   private shipment: SalesOrderShipmentService;
   private bulkShipment: SalesOrderBulkShipmentService;
 
-  constructor(repo: SalesOrderRepository) {
-    this.crud = new SalesOrderCrudService(repo);
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
+    this.crud = new SalesOrderCrudService(repo, scope);
     this.query = new SalesOrderQueryService(repo);
-    this.deletion = new SalesOrderDeleteService(repo);
-    this.approval = new SalesOrderApprovalService(repo);
+    this.deletion = new SalesOrderDeleteService(repo, scope);
+    this.approval = new SalesOrderApprovalService(repo, scope);
     this.stock = new SalesOrderStockService(repo);
-    this.csv = new SalesOrderCsvService(repo);
+    this.csv = new SalesOrderCsvService(repo, scope);
     this.pdf = new SalesOrderPdfService(repo);
     this.download = new SalesOrderDownloadService(repo);
     this.mail = new SalesOrderMailService(repo, this.pdf);

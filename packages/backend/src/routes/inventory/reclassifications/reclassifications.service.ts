@@ -17,6 +17,7 @@ import { isDamageWorkflowGloballyEnabled } from "../../../workflow-engine/settin
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
 // reclassificationsを追加済み)。新しい承認フロー設定を管理者に追加させないための設計判断。
@@ -24,7 +25,10 @@ const TARGET_TYPE = "inventory_stock";
 const RESOURCE_KEY = "inventory_stock";
 
 export class ReclassificationsService {
-  constructor(private repo: ReclassificationsRepository) {}
+  constructor(
+    private repo: ReclassificationsRepository,
+    private scope: RequestScope,
+  ) {}
 
   async getDetail(id: string) {
     const record = await this.repo.findById(id);
@@ -95,7 +99,7 @@ export class ReclassificationsService {
     const wfEnabled = await isDamageWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
-    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).createReclassification(reclassificationId, record, "UNAPPROVED", operatorId, now);
 
     if (!wfEnabled) {
@@ -209,7 +213,7 @@ export class ReclassificationsService {
     }
 
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateReclassification(reclassificationId, record, "UNAPPROVED");
 
     const session = await getSession(c);

@@ -14,6 +14,9 @@ import {
 } from "../../../platform/otp/download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const DOCUMENT_TYPE = "shipment_instruction";
 
@@ -132,7 +135,7 @@ export class ShipmentInstructionDownloadService {
     }
 
     // Item6 Phase6-4: PDFと一緒に指示データCSVもOTPダウンロードページから取得できるようにする
-    const csv = await new ShipmentInstructionsService(this.repo).generateCsvForInstruction(
+    const csv = await new ShipmentInstructionsService(this.repo, createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).generateCsvForInstruction(
       instructionId,
     );
 

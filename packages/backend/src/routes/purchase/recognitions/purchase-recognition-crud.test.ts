@@ -10,6 +10,7 @@ import { PurchaseRecognitionRepository } from "./purchase-recognition.repository
 import { PurchaseRecognitionService } from "./purchase-recognition.service";
 import type { Env } from "../../../types/env";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 vi.mock("../../../workflow-engine/notifier", () => ({
   sendWorkflowMail: vi.fn(async () => {}),
@@ -24,7 +25,7 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new PurchaseRecognitionRepository(c.env.DB);
-    c.set("service" as never, new PurchaseRecognitionService(repo) as never);
+    c.set("service" as never, new PurchaseRecognitionService(repo, createTestRequestScope(env)) as never);
     await next();
   });
   return app;

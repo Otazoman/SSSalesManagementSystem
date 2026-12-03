@@ -9,13 +9,16 @@ import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/setting
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 見積の承認申請(DRAFT→承認申請中。承認機能OFFなら直接確定)
 export class QuoteApprovalService {
   private repo: QuoteRepository;
+  private scope: RequestScope;
 
-  constructor(repo: QuoteRepository) {
+  constructor(repo: QuoteRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // Item4-e: 見積の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)
@@ -53,7 +56,7 @@ export class QuoteApprovalService {
     }
 
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateQuote(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,

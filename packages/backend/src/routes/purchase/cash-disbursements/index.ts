@@ -13,6 +13,7 @@ import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { describeApiRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
 
 const cashDisbursementsRouter = new Hono<{ Bindings: Env }>();
 
@@ -21,7 +22,10 @@ const permission = screenPermissions("purchase_payment");
 
 cashDisbursementsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: AppContext) => new CashDisbursementsService(new CashDisbursementsRepository(c.env.DB));
+const getService = (c: AppContext) => {
+  const repo = new CashDisbursementsRepository(c.env.DB);
+  return new CashDisbursementsService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
+};
 
 // ==========================================
 // REQ-030 手順3b: 単体支払(支払を介さない支払。後から支払へ紐づけて消込)

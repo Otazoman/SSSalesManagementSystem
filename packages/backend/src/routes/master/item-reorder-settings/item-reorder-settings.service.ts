@@ -10,6 +10,7 @@ import { determineItemReorderSettingInitialStatus } from "../../../workflow-engi
 import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_item_reorder_settings";
 
@@ -17,9 +18,12 @@ export class ItemReorderSettingsService {
   private repo: ItemReorderSettingsRepository;
   private stockRepo: WarehouseStockReservationRepository;
 
-  constructor(d1: D1Database) {
-    this.repo = new ItemReorderSettingsRepository(d1);
-    this.stockRepo = new WarehouseStockReservationRepository(d1);
+  private scope: RequestScope;
+
+  constructor(repo: ItemReorderSettingsRepository, scope: RequestScope) {
+    this.repo = repo;
+    this.scope = scope;
+    this.stockRepo = new WarehouseStockReservationRepository(scope.env.DB);
   }
 
   async getAll(sort?: SortQuery) {
@@ -163,7 +167,7 @@ export class ItemReorderSettingsService {
       const key = settingKey(setting.itemId, setting.warehouseId);
       if (!settingIdByKey.has(key)) settingIdByKey.set(key, setting.id);
     }
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
 
     let successCount = 0;
     for (const row of parsedRows) {

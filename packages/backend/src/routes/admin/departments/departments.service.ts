@@ -8,7 +8,6 @@ import { getActiveDepartmentById } from "./department-lookup";
 import { writeAuditLogs } from "../../../platform/audit/audit-logger";
 import { checkAuditLogEnabled } from "../../../platform/audit/audit-check";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -21,6 +20,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_departments";
 
@@ -44,9 +44,11 @@ function toDepartmentDto(row: DepartmentWithParent) {
 
 export class DepartmentsService {
   private repo: DepartmentsRepository;
+  private scope: RequestScope;
 
-  constructor(env: Env) {
-    this.repo = new DepartmentsRepository(env);
+  constructor(repo: DepartmentsRepository, scope: RequestScope) {
+    this.repo = repo;
+    this.scope = scope;
   }
 
   // 1. 一覧取得
@@ -383,7 +385,7 @@ export class DepartmentsService {
 
     // TSK-016: 書き込みは記録だけして、段階ごとに1回の batch で書き込む(D1 を使う回数を行数によらず一定にする)。
     // 親の部門は、1段階目(部門の登録・更新)を書き込んだ後の内容で探すため、1段階目と2段階目(親の設定)は別々の batch にする
-    const firstTx = recordWritesForBatch(this.repo);
+    const firstTx = recordWritesForBatch(this.repo, this.scope.db);
     for (const columns of dataRows) {
       const [id, name, parentDepartmentId, memo, validFrom, validTo] = columns;
       if (!id || !name) continue;
@@ -444,7 +446,7 @@ export class DepartmentsService {
     const allLatestDepts: DepartmentRecord[] = await this.repo.findAll();
     let successCount = 0;
     const isAuditEnabled = await checkAuditLogEnabled(c.env.COMPANY_SETTINGS);
-    const secondTx = recordWritesForBatch(this.repo);
+    const secondTx = recordWritesForBatch(this.repo, this.scope.db);
     const auditEntries: Parameters<typeof writeAuditLogs>[1][number][] = [];
 
     for (const row of parsedRows) {

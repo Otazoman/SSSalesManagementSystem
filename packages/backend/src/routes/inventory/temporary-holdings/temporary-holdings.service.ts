@@ -25,6 +25,9 @@ import { ReceiptsRepository } from "../receipts/receipts.repository";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 export const RESOURCE_KEY = "inventory_temporary_holdings";
 
@@ -37,7 +40,10 @@ const MOVEMENT_LABELS: Record<string, string> = { RECEIVE: "受入", RELEASE: "�
  * 在庫数・引当・棚卸・在庫評価・仕訳には含めない。発注の明細から受け入れても、発注の「入荷済数量」には数えない。
  */
 export class TemporaryHoldingsService {
-  constructor(private repo: TemporaryHoldingsRepository) {}
+  constructor(
+    private repo: TemporaryHoldingsRepository,
+    private scope: RequestScope,
+  ) {}
 
   async list(query: SearchTemporaryHoldingsQuery) {
     const holdings = await this.repo.findMany(query);
@@ -182,7 +188,7 @@ export class TemporaryHoldingsService {
     }
     const receivedDate = this.parseDate(input.receivedDate, "入庫日");
 
-    const receipt = await new ReceiptsService(new ReceiptsRepository(c.env.DB)).createReceipt(c, {
+    const receipt = await new ReceiptsService(new ReceiptsRepository(c.env.DB), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).createReceipt(c, {
       receivedDate: input.receivedDate,
       items: [
         {
@@ -344,7 +350,7 @@ export class TemporaryHoldingsService {
     // 承認フローが1つも無ければ、承認なしですぐ確定する
     const needsApproval = await WorkflowEngine.hasActiveFlow(createDb(c.env.DB), HOLDING_TARGET_TYPE);
     // TSK-017: 承認の申請を作る時は、動きと申請の書き込みを1回の batch で行う
-    const workflowTx = needsApproval ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = needsApproval ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).insertMovement({
       id: movementId,
       holdingId,

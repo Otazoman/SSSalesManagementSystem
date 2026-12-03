@@ -20,11 +20,17 @@ import {
   bulkRegisterDisposalSchema,
 } from "./disposals.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockDisposalsRouter = new Hono<{ Bindings: Env }>();
 
 const getService = (c: AppContext) =>
-  new DisposalsService(new DisposalsRepository(c.env.DB));
+  new DisposalsService(
+    new DisposalsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 
 // 廃棄履歴一覧 (GET /)
 stockDisposalsRouter.get(

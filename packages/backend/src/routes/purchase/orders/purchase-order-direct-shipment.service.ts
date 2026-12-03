@@ -116,7 +116,7 @@ export class PurchaseOrderDirectShipmentService {
     // TSK-017: 承認の申請を作る時は、入庫・出庫と申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い入庫・出庫が残らないように。以前は作ってから申請を作り、作れなければ消していた)
     const workflowEnabled = await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
-    const workflowTx = workflowEnabled ? recordWritesForBatch(receiptsRepo) : null;
+    const workflowTx = workflowEnabled ? recordWritesForBatch(receiptsRepo, db) : null;
     await (workflowTx?.repo ?? receiptsRepo).createReceipt(
       receiptId,
       {

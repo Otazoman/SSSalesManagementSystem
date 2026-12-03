@@ -11,13 +11,16 @@ import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPurchaseRecognitionDeletable } from "../../../platform/documents/deletion-guards";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 仕入の削除と削除申請(下書きは直接削除、承認済みは削除申請)
 export class PurchaseRecognitionDeleteService {
   private repo: PurchaseRecognitionRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseRecognitionRepository) {
+  constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async deleteRecognition(c: AppContext, id: string) {
@@ -35,7 +38,7 @@ export class PurchaseRecognitionDeleteService {
     const associatedAttachments = await this.repo.findRecognitionAttachments(id);
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.deleteRecognitionItems(id);
     await tx.repo.deleteRecognitionAttachments(id);
     await tx.repo.deleteRecognition(id);
@@ -88,7 +91,7 @@ export class PurchaseRecognitionDeleteService {
     // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
     await assertPurchaseRecognitionDeletable(c.env, id);
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateRecognition(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,

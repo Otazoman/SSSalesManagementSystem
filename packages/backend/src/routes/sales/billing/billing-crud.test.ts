@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { BillingRepository } from "./billing.repository";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import { BillingService } from "./billing.service";
 import { SalesInvoiceRepository } from "../invoices/sales-invoice.repository";
 import type { Env } from "../../../types/env";
@@ -17,7 +18,7 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new BillingRepository(c.env.DB);
-    c.set("service" as never, new BillingService(repo) as never);
+    c.set("service" as never, new BillingService(repo, createTestRequestScope(c.env)) as never);
     await next();
   });
   return app;

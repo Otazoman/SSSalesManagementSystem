@@ -17,6 +17,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { resolveDirectShipment } from "../../../platform/purchase/direct-shipment";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Phase3フォローアップ: 見積との項目整合。quote-pdf.service.ts/resolve-quote-placeholders.tsと
 // 同じcomputeQuoteAmountBreakdown()を使い、明細のtaxCategoryCode別に消費税を算出する
@@ -43,9 +44,11 @@ async function calcAmounts(
 // 役割: 購買申請の登録・更新(金額の計算・添付・明細を1回の batch で保存)
 export class PurchaseRequisitionSaveService {
   private repo: PurchaseRequisitionRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseRequisitionRepository) {
+  constructor(repo: PurchaseRequisitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async createRequisition(c: AppContext, formData: FormData, body: PurchaseRequisitionPayload) {
@@ -75,7 +78,7 @@ export class PurchaseRequisitionSaveService {
     const inputPersonEmployeeNumber = body.inputPersonEmployeeNumber || opId;
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.insertRequisition({
       id: requisitionId,
       title: body.title,
@@ -192,7 +195,7 @@ export class PurchaseRequisitionSaveService {
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.updateRequisition(id, {
       title: body.title,
       departmentSurrogateId: body.departmentSurrogateId,

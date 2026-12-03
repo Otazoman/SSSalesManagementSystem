@@ -11,14 +11,17 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: quote-csv.service.tsと同じ方針。billing_headers+billing_items(1行1明細の
 // フラット形式)、および payment_receipts(手動消込結果の一括登録用)の別CSVを担当する
 export class BillingCsvService {
   private repo: BillingRepository;
+  private scope: RequestScope;
 
-  constructor(repo: BillingRepository) {
+  constructor(repo: BillingRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async exportCsv(c: AppContext) {
@@ -116,7 +119,7 @@ export class BillingCsvService {
     const headerSortOrders = new Map<string, number>();
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
@@ -305,7 +308,7 @@ export class BillingCsvService {
     let count = 0;
     const affectedHeaderIds = new Set<string>();
     // TSK-016: 書き込み(入金の登録と請求の消込額の更新)は記録だけして、最後に1回の batch で書き込む
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     const importedAmountByHeaderId = new Map<string, number>();
     for (const row of rows) {
       importedAmountByHeaderId.set(row.headerId, (importedAmountByHeaderId.get(row.headerId) ?? 0) + row.amount);

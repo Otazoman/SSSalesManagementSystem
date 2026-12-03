@@ -9,6 +9,7 @@ import { PaymentReceiptLinkService } from "./payment-crud-receipt-link.service";
 import { PaymentCreateService } from "./payment-crud-create.service";
 import { PaymentAdvanceService } from "./payment-crud-advance.service";
 import { PaymentDeleteService } from "./payment-crud-delete.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10 Phase5: 既にAPPROVED確定済みのpurchase_recognitionsを束ねて支払(payment_headers)を
 // 確定する。billing-crud.service.tsと対称。承認ワークフローは持たない(束ねる対象自体が承認済みのため)
@@ -19,12 +20,12 @@ export class PaymentCrudService {
   private advance: PaymentAdvanceService;
   private deletion: PaymentDeleteService;
 
-  constructor(repo: PaymentRepository) {
+  constructor(repo: PaymentRepository, scope: RequestScope) {
     this.query = new PaymentCrudQueryService(repo);
     this.receiptLink = new PaymentReceiptLinkService(repo);
     this.create = new PaymentCreateService(repo);
-    this.advance = new PaymentAdvanceService(repo);
-    this.deletion = new PaymentDeleteService(repo);
+    this.advance = new PaymentAdvanceService(repo, scope);
+    this.deletion = new PaymentDeleteService(repo, scope);
   }
 
   searchHeaders(c: AppContext, query: SearchPaymentQuery, sort?: SortQuery) {

@@ -25,14 +25,17 @@ import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_products";
 
 export class ProductsService {
   private repo: ProductsRepository;
+  private scope: RequestScope;
 
-  constructor(d1: D1Database) {
-    this.repo = new ProductsRepository(d1);
+  constructor(repo: ProductsRepository, scope: RequestScope) {
+    this.repo = repo;
+    this.scope = scope;
   }
 
   async searchProducts(query: SearchProductsQuery, sort?: SortQuery) {
@@ -267,7 +270,7 @@ export class ProductsService {
       const supplierIds =
         idxSupplier === -1 ? [] : allRows.slice(1).map((cols) => cols[idxSupplier]).filter((id): id is string => !!id);
       const existingPartnerIds = await this.repo.findExistingPartnerIds(supplierIds);
-      const tx = recordWritesForBatch(this.repo);
+      const tx = recordWritesForBatch(this.repo, this.scope.db);
       const rowsToImport = [];
       for (const cols of allRows.slice(1)) {
         const rawId = cols[idxId];

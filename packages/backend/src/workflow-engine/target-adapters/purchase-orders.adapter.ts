@@ -21,6 +21,7 @@ import type {
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
 import { assertAdvanceDocumentUnchanged, findAdvancePaymentOfOrder } from "../../platform/documents/advance-settlement";
 import { reflectAnsweredDeliveryDatesToSalesOrders } from "../../routes/purchase/orders/purchase-order-delivery-date.service";
+import { createRequestScope } from "../../platform/http/request-scope";
 
 interface PurchaseOrderUpdateSnapshot {
   header?: Record<string, any>;
@@ -52,7 +53,8 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
       console.error("発注の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません");
       return;
     }
-    const service = new PurchaseOrderService(new PurchaseOrderRepository(c.env.DB), c.env.DB);
+    const repo = new PurchaseOrderRepository(c.env.DB);
+    const service = new PurchaseOrderService(repo, c.env.DB, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
     await service.performOrderDeletion(c, reqParent.targetId);
     return;
   }

@@ -8,6 +8,7 @@ import { PurchaseRequisitionQueryService } from "./purchase-requisition-query.se
 import { PurchaseRequisitionSaveService } from "./purchase-requisition-save.service";
 import { PurchaseRequisitionDeleteService } from "./purchase-requisition-delete.service";
 import { PurchaseRequisitionApprovalService } from "./purchase-requisition-approval.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item9 Phase3: quote-crud.service.tsと同じ方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)
 export class PurchaseRequisitionCrudService {
@@ -16,11 +17,11 @@ export class PurchaseRequisitionCrudService {
   private deletion: PurchaseRequisitionDeleteService;
   private approval: PurchaseRequisitionApprovalService;
 
-  constructor(repo: PurchaseRequisitionRepository) {
+  constructor(repo: PurchaseRequisitionRepository, scope: RequestScope) {
     this.query = new PurchaseRequisitionQueryService(repo);
-    this.save = new PurchaseRequisitionSaveService(repo);
-    this.deletion = new PurchaseRequisitionDeleteService(repo);
-    this.approval = new PurchaseRequisitionApprovalService(repo);
+    this.save = new PurchaseRequisitionSaveService(repo, scope);
+    this.deletion = new PurchaseRequisitionDeleteService(repo, scope);
+    this.approval = new PurchaseRequisitionApprovalService(repo, scope);
   }
 
   searchRequisitions(

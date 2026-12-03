@@ -14,6 +14,7 @@ import { BillingMailService } from "./billing-mail.service";
 import { BillingDownloadService } from "./billing-download.service";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: quote.service.ts等と同じファサード構成。K-4-4でメール送信サブサービスを追加。
 // 追加要望: OTPダウンロードサブサービスを追加
@@ -25,11 +26,11 @@ export class BillingService {
   private mail: BillingMailService;
   private download: BillingDownloadService;
 
-  constructor(repo: BillingRepository) {
+  constructor(repo: BillingRepository, scope: RequestScope) {
     this.crud = new BillingCrudService(repo);
-    this.csv = new BillingCsvService(repo);
+    this.csv = new BillingCsvService(repo, scope);
     this.pdf = new BillingPdfService(repo);
-    this.reconciliation = new BillingReconciliationService(repo);
+    this.reconciliation = new BillingReconciliationService(repo, scope);
     this.mail = new BillingMailService(repo, this.pdf);
     this.download = new BillingDownloadService(repo);
   }

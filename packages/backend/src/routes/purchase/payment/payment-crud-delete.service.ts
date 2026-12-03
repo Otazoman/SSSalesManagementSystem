@@ -6,13 +6,16 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { createDb } from "../../../platform/db/create-db";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 支払の削除
 export class PaymentDeleteService {
   private repo: PaymentRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PaymentRepository) {
+  constructor(repo: PaymentRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   /**
@@ -34,7 +37,7 @@ export class PaymentDeleteService {
       ...new Set(items.map((item) => item.purchaseRecognitionId).filter((rid): rid is string => !!rid)),
     ];
 
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.markRecognitionsAsUnpaid(recognitionIds);
     await tx.repo.deleteHeader(id);
     await tx.commit();

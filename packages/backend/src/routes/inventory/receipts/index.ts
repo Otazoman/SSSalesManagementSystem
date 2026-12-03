@@ -29,10 +29,17 @@ import {
 } from "./receipts.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockReceiptsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: AppContext) => new ReceiptsService(new ReceiptsRepository(c.env.DB));
+const getService = (c: AppContext) =>
+  new ReceiptsService(
+    new ReceiptsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 const getPdfService = (c: AppContext) => new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB));
 const getDownloadService = (c: AppContext) =>
   new AcceptanceInspectionDownloadService(new ReceiptsRepository(c.env.DB));

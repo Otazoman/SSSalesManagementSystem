@@ -22,6 +22,7 @@ import {
 } from "../../../platform/reconciliation/refund-amounts";
 import { recalcBilling } from "../../../workflow-engine/target-adapters/reconciliation.adapter";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "sales_refunds";
 const DIRECTION = "TO_CUSTOMER";
@@ -33,7 +34,7 @@ const DIRECTION = "TO_CUSTOMER";
  * 入金の承認が有効なら承認の申請を作り、承認された時に請求の消込額を計算し直し、仕訳を自動で起こす
  */
 export class RefundsService {
-  constructor(private repo: RefundsRepository) {}
+  constructor(private repo: RefundsRepository, private scope: RequestScope) {}
 
   list(query: SearchRefundsQuery) {
     return this.repo.findMany(DIRECTION, query);
@@ -91,7 +92,7 @@ export class RefundsService {
     const id = await resolveConfiguredDocumentId(c, "refund", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
-    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).insert({
       id,
       direction: DIRECTION,

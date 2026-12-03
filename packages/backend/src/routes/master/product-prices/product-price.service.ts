@@ -15,14 +15,17 @@ import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_prices";
 
 export class ProductPriceService {
   private repo: ProductPriceRepository;
+  private scope: RequestScope;
 
-  constructor(d1: D1Database) {
-    this.repo = new ProductPriceRepository(d1);
+  constructor(repo: ProductPriceRepository, scope: RequestScope) {
+    this.repo = repo;
+    this.scope = scope;
   }
 
   // マスタ管理画面(パターンB)・CSVエクスポート共通の条件マッピング。
@@ -305,7 +308,7 @@ export class ProductPriceService {
       const key = priceKey(price.itemId, price.priceType, price.minQuantity, price.partnerId ?? null);
       if (!priceIdByKey.has(key)) priceIdByKey.set(key, price.id);
     }
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     let count = 0;
     let skipCount = 0;
 

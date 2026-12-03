@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { DepartmentsService } from "./departments.service";
+import { DepartmentsRepository } from "./departments.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -22,7 +24,9 @@ export const departmentsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new DepartmentsService(c.env);
+  const repo = new DepartmentsRepository(c.env);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new DepartmentsService(repo, scope);
 }
 
 // 1. 部署一覧取得

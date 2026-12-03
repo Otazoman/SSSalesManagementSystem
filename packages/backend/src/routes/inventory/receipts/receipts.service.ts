@@ -8,6 +8,7 @@ import type { AppContext } from "../../../platform/http/app-context";
 import { ReceiptsItemResolverService } from "./receipts-item-resolver.service";
 import { ReceiptsSubmitService } from "./receipts-submit.service";
 import { ReceiptsCsvService } from "./receipts-csv.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 入庫の機能のまとめ役。一覧・詳細はここで直接行う。
 // CSV・登録/再申請・明細の検証は役割ごとの service に分け、このクラスは同じ public メソッドを
@@ -17,9 +18,9 @@ export class ReceiptsService {
   private submit: ReceiptsSubmitService;
   private csv: ReceiptsCsvService;
 
-  constructor(private repo: ReceiptsRepository) {
+  constructor(private repo: ReceiptsRepository, scope: RequestScope) {
     this.resolver = new ReceiptsItemResolverService(repo);
-    this.submit = new ReceiptsSubmitService(repo, this.resolver);
+    this.submit = new ReceiptsSubmitService(repo, this.resolver, scope);
     this.csv = new ReceiptsCsvService(repo, this.submit);
   }
 

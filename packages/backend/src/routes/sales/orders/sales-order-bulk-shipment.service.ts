@@ -15,6 +15,8 @@ import { RESOURCE_KEY } from "./sales-order-constants";
 import { todayJst } from "shared/date/jst-date";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 
 export interface BulkPlanManualItem {
   salesOrderItemId: string;
@@ -235,8 +237,8 @@ export class SalesOrderBulkShipmentService {
   // をそのまま呼ぶことで、承認要否判定・在庫反映・監査ログ等を複製しない
   async executeBulkShipmentPlan(c: AppContext, orderIds: string[]) {
     const db = createDb(c.env.DB);
-    const instructionsService = new ShipmentInstructionsService(ShipmentInstructionsRepository.fromDb(db));
-    const shipmentsService = new ShipmentsService(ShipmentsRepository.fromDb(db));
+    const instructionsService = new ShipmentInstructionsService(ShipmentInstructionsRepository.fromDb(db), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, db)));
+    const shipmentsService = new ShipmentsService(ShipmentsRepository.fromDb(db), createRequestScope(c, () => resolveOperatorEmployeeNumber(c, db)));
 
     const plan = await this.computeBulkShipmentPlan(c, orderIds);
     const results: BulkExecuteOrderResult[] = [];

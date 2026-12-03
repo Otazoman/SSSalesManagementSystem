@@ -24,14 +24,17 @@ import { CashDisbursementsRepository } from "../cash-disbursements/cash-disburse
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10 Phase5: 手動消込(支払実績記録)を担当する。銀行データCSV自動取込・全銀形式対応は
 // 別フェーズのため対象外(画面からの手入力のみ)
 export class PaymentReconciliationService {
   private repo: PaymentRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PaymentRepository) {
+  constructor(repo: PaymentRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // cashDisbursementId: 単体支払の紐づけから呼ぶ時だけ指定する(REQ-030 手順3b。仕訳で単体支払由来の支払消込を見分けるため)
@@ -92,7 +95,7 @@ export class PaymentReconciliationService {
 
     // REQ-018: 承認が ON の時は「申請中」で書き込み、承認の申請を作る。支払の消込額・消込状態は承認されるまで変えない
     if (approvalEnabled) {
-      const workflowTx = recordWritesForBatch(this.repo);
+      const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
       await workflowTx.repo.insertDisbursement({
         id: disbursementId,
         paymentHeaderId,
@@ -144,7 +147,7 @@ export class PaymentReconciliationService {
     const reconciledAmount = reconciledAmountAfterRecord(currentReconciled, reconcileAmount, adjustmentAmount);
     const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
 
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     if (reconcileAmount > 0 || excessAmount === 0) {
       await tx.repo.insertDisbursement({
         id: disbursementId,
@@ -263,7 +266,7 @@ export class PaymentReconciliationService {
 
     // 差し戻された支払消込(消込額に数えていない)は、そのまま消す。残っている差戻しの申請も閉じる
     if (disbursement.approvalStatus === "REMANDED") {
-      const tx = recordWritesForBatch(this.repo);
+      const tx = recordWritesForBatch(this.repo, this.scope.db);
       await tx.repo.deleteDisbursement(disbursement.id);
       await tx.commit();
       await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(
@@ -300,7 +303,7 @@ export class PaymentReconciliationService {
     }
 
     if (await isPaymentDisbursementWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
-      const workflowTx = recordWritesForBatch(this.repo);
+      const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
       await workflowTx.repo.updateDisbursementApprovalStatus(disbursement.id, "PENDING_DELETION");
       await startReconciliationApproval(
         c,
@@ -333,7 +336,7 @@ export class PaymentReconciliationService {
       disbursement.adjustmentAmount,
     );
     const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.deleteDisbursement(disbursement.id);
     if (disbursement.cashDisbursementId) {
       await tx.include(new CashDisbursementsRepository(c.env.DB)).revertLinked(disbursement.cashDisbursementId, opId);

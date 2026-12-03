@@ -14,6 +14,9 @@ import {
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const DOCUMENT_TYPE = "delivery_note";
 
@@ -105,7 +108,7 @@ export class DeliveryNoteDownloadService {
 
     // Item7残課題7: PDFと一緒に納品予定データCSVもOTPダウンロードページから取得できるようにする
     // (CSVはR2に保存せず、出荷指示書と同じくverify時点のDB状態からその場で生成する)
-    const csv = await new ShipmentsService(this.repo).generateDeliveryScheduleCsv(c, headerId);
+    const csv = await new ShipmentsService(this.repo, createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).generateDeliveryScheduleCsv(c, headerId);
 
     return {
       r2Path: header.deliveryNoteR2Path as string,

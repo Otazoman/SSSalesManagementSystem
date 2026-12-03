@@ -26,13 +26,17 @@ import { inArray } from "drizzle-orm";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_partners";
 
 export class PartnersService {
   private repo: PartnersRepository;
 
-  constructor(private c: AppContext) {
+  constructor(
+    private c: AppContext,
+    private scope: RequestScope,
+  ) {
     this.repo = new PartnersRepository(c.env.DB);
   }
 
@@ -345,7 +349,7 @@ export class PartnersService {
     }
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(途中で失敗した時に半端に残らない)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allRows.slice(1)) {
       const [
         id,

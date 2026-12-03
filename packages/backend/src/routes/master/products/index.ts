@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { ProductsService } from "./products.service";
+import { ProductsRepository } from "./products.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import {
   searchProductsQuerySchema,
   registerProductSchema,
@@ -26,7 +28,9 @@ const permission = screenPermissions("master_products");
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new ProductsService(c.env.DB);
+  const repo = new ProductsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new ProductsService(repo, scope);
 }
 
 // 1. 高度な検索 & 単価マスタ結合

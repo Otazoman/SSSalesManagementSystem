@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { BillingRepository } from "./billing.repository";
 import { BillingService } from "./billing.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { submitBillingForApproval } from "./billing-approval.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
@@ -32,7 +33,8 @@ const permission = screenPermissions("sales_billing");
 
 billingRouter.use("*", async (c, next) => {
   const repo = new BillingRepository(c.env.DB);
-  c.set("billingService", new BillingService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("billingService", new BillingService(repo, scope));
   await next();
 });
 

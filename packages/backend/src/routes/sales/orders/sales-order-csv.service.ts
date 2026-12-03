@@ -12,13 +12,16 @@ import { parseCsvQuantity, roundQuantity } from "../../../platform/quantity/quan
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote-csv.service.tsと同じ方針。sourceQuoteId/sourceQuoteItemId列を追加した以外は同型
 export class SalesOrderCsvService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: SalesOrderRepository) {
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async exportCsv(c: AppContext) {
@@ -187,7 +190,7 @@ export class SalesOrderCsvService {
 
     // BUG-049: 取込の書き込み(明細の削除に伴う引当の解放を含む)は記録だけして、1回の batch で書き込む
     // (途中で失敗した時に、一部の受注だけ取り込まれた状態にならないように)。在庫の引き当て直しは commit の後に行う
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();

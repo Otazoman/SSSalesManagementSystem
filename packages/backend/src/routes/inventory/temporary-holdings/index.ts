@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { TemporaryHoldingsRepository } from "./temporary-holdings.repository";
 import { TemporaryHoldingsService } from "./temporary-holdings.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 // TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
 import { auditPermission } from "../inventory-permissions";
@@ -21,7 +22,11 @@ import type { AppContext } from "../../../platform/http/app-context";
 const temporaryHoldingsRouter = new Hono<{ Bindings: Env }>();
 temporaryHoldingsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: AppContext) => new TemporaryHoldingsService(new TemporaryHoldingsRepository(c.env.DB));
+const getService = (c: AppContext) => {
+  const repo = new TemporaryHoldingsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new TemporaryHoldingsService(repo, scope);
+};
 
 temporaryHoldingsRouter.get(
   "/",

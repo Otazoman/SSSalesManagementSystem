@@ -10,6 +10,7 @@ import { QuotePdfService } from "./quote-pdf.service";
 import { QuoteDownloadService } from "./quote-download.service";
 import { QuoteMailService } from "./quote-mail.service";
 import { SortQuery } from "../../../platform/http/sort";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // Item4-f: 元々このファイル1つ(1454行)に検索/CRUD・CSV入出力・PDF生成・OTPダウンロード・
@@ -27,12 +28,13 @@ export class QuoteService {
   private download: QuoteDownloadService;
   private mail: QuoteMailService;
 
-  constructor(repo: QuoteRepository) {
-    this.crud = new QuoteCrudService(repo);
+  // scope は書き込みを記録する db(scope.db)を使うサブサービスにだけ渡す(crud・deletion・approval・csv)
+  constructor(repo: QuoteRepository, scope: RequestScope) {
+    this.crud = new QuoteCrudService(repo, scope);
     this.query = new QuoteQueryService(repo);
-    this.deletion = new QuoteDeleteService(repo);
-    this.approval = new QuoteApprovalService(repo);
-    this.csv = new QuoteCsvService(repo);
+    this.deletion = new QuoteDeleteService(repo, scope);
+    this.approval = new QuoteApprovalService(repo, scope);
+    this.csv = new QuoteCsvService(repo, scope);
     this.pdf = new QuotePdfService(repo);
     this.download = new QuoteDownloadService(repo);
     this.mail = new QuoteMailService(repo, this.pdf);

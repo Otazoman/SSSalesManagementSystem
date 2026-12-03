@@ -3,6 +3,7 @@ import { UserRepository } from "./user.repository";
 import { Env } from "../../../types/env";
 import { PaginationParams } from "../../../platform/http/pagination";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import type { SetupAdminInput, RegisterUserInput, UpdateUserInput, UserListQueryInput } from "./user.schema";
 import { UserListService } from "./user-list.service";
 import { UserCsvExportService } from "./user-csv-export.service";
@@ -18,10 +19,10 @@ export class UserService {
   private csvExport: UserCsvExportService;
   private account: UserAccountService;
 
-  constructor(repo: UserRepository, env: Env) {
+  constructor(repo: UserRepository, env: Env, scope: RequestScope) {
     this.list = new UserListService(repo);
     this.csvExport = new UserCsvExportService(this.list);
-    this.account = new UserAccountService(repo, env);
+    this.account = new UserAccountService(repo, env, scope);
   }
 
   setupInitialAdmin(c: AppContext, input: SetupAdminInput) {

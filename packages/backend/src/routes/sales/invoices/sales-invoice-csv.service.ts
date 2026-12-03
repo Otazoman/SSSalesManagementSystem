@@ -11,13 +11,16 @@ import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8: quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class SalesInvoiceCsvService {
   private repo: SalesInvoiceRepository;
+  private scope: RequestScope;
 
-  constructor(repo: SalesInvoiceRepository) {
+  constructor(repo: SalesInvoiceRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async exportCsv(c: AppContext) {
@@ -163,7 +166,7 @@ export class SalesInvoiceCsvService {
         .map((cols) => cellOf(cols, idxSalesOrderId)),
       "売上を登録",
     );
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();

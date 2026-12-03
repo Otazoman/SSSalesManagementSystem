@@ -23,14 +23,17 @@ import { createDb } from "../../../platform/db/create-db";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: 手動消込(入金記録)を担当する。銀行データCSV自動取込・全銀形式対応は別フェーズのため
 // 対象外(画面からの手入力のみ)
 export class BillingReconciliationService {
   private repo: BillingRepository;
+  private scope: RequestScope;
 
-  constructor(repo: BillingRepository) {
+  constructor(repo: BillingRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // cashReceiptId: 単体入金の紐づけから呼ぶ場合のみ指定する(V-4: 仕訳で単体入金由来の入金消込を判別するため)
@@ -122,7 +125,7 @@ export class BillingReconciliationService {
     const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
 
     // 入金消込・前受金・請求の集計を1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     if (reconcileAmount > 0 || advanceAmount === 0) {
       await tx.repo.insertPaymentReceipt({
         id: receiptId,
@@ -227,7 +230,7 @@ export class BillingReconciliationService {
   ) {
     const opId = await this.repo.getFallbackOperatorId(c);
     const receiptId = crypto.randomUUID();
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.insertPaymentReceipt({
       id: receiptId,
       billingHeaderId: header.id,
@@ -301,7 +304,7 @@ export class BillingReconciliationService {
 
     // 差し戻された入金(消込額に数えていない)は、そのまま消す。残っている差戻しの申請も閉じる
     if (receipt.approvalStatus === "REMANDED") {
-      const tx = recordWritesForBatch(this.repo);
+      const tx = recordWritesForBatch(this.repo, this.scope.db);
       await tx.repo.deletePaymentReceipt(receipt.id);
       await tx.commit();
       await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(
@@ -330,7 +333,7 @@ export class BillingReconciliationService {
     }
 
     if (await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
-      const workflowTx = recordWritesForBatch(this.repo);
+      const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
       await workflowTx.repo.updatePaymentReceiptApprovalStatus(receipt.id, "PENDING_DELETION");
       await startReconciliationApproval(
         c,
@@ -362,7 +365,7 @@ export class BillingReconciliationService {
       receipt.adjustmentAmount,
     );
     const reconciliationStatus = reconciliationStatusOf(reconciledAmount, header.totalAmount);
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.deletePaymentReceipt(receipt.id);
     if (receipt.cashReceiptId) {
       await tx.include(cashReceiptsRepo).revertLinked(receipt.cashReceiptId, opId);

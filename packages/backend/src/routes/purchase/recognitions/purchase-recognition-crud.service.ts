@@ -10,6 +10,7 @@ import { PurchaseRecognitionSaveService } from "./purchase-recognition-save.serv
 import { PurchaseRecognitionDeleteService } from "./purchase-recognition-delete.service";
 import { PurchaseRecognitionApprovalService } from "./purchase-recognition-approval.service";
 import { PurchaseRecognitionJournalService } from "./purchase-recognition-journal.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const NON_PURCHASE_DOCUMENT_TYPES = ["RETURN", "DISCOUNT", "CORRECTION"];
 
@@ -23,11 +24,11 @@ export class PurchaseRecognitionCrudService {
   private approval: PurchaseRecognitionApprovalService;
   private journal: PurchaseRecognitionJournalService;
 
-  constructor(repo: PurchaseRecognitionRepository) {
+  constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.query = new PurchaseRecognitionQueryService(repo);
-    this.save = new PurchaseRecognitionSaveService(repo);
-    this.deletion = new PurchaseRecognitionDeleteService(repo);
-    this.approval = new PurchaseRecognitionApprovalService(repo);
+    this.save = new PurchaseRecognitionSaveService(repo, scope);
+    this.deletion = new PurchaseRecognitionDeleteService(repo, scope);
+    this.approval = new PurchaseRecognitionApprovalService(repo, scope);
     this.journal = new PurchaseRecognitionJournalService(repo);
   }
 

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { ItemStructuresRepository } from "./item-structures.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { ItemStructuresService } from "./item-structures.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
@@ -29,7 +30,8 @@ const permission = screenPermissions("master_structures");
 // DIヘルパー関数
 function getService(c: AppContext) {
   const repo = new ItemStructuresRepository(c.env.DB);
-  return new ItemStructuresService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new ItemStructuresService(repo, scope);
 }
 
 // 1. 検索 & 一覧取得

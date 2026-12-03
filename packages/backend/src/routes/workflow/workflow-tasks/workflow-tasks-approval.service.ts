@@ -55,8 +55,8 @@ export class WorkflowTasksApprovalService {
 
     // BUG-049: 手番・申請の書き込みと、対象(伝票・マスタ)への反映を1回の batch で書き込む(途中で失敗して「承認済みなのに
     // 反映されていない」状態が残らないように)。メールは書き込みが成功した後に送る
-    const tx = recordWritesForBatch({ db });
-    const wdb = tx.repo.db;
+    const tx = recordWritesForBatch({ db }, db);
+    const wdb = tx.db;
     const afterCommit: Array<() => Promise<unknown>> = [];
 
     await WorkflowTasksRepository.updateWorkflowLogStatus(
@@ -266,8 +266,8 @@ export class WorkflowTasksApprovalService {
 
     // BUG-049: 手番・申請の書き込みと、対象(伝票・マスタ)への反映を1回の batch で書き込む(途中で失敗して「承認済みなのに
     // 反映されていない」状態が残らないように)。メールは書き込みが成功した後に送る
-    const tx = recordWritesForBatch({ db });
-    const wdb = tx.repo.db;
+    const tx = recordWritesForBatch({ db }, db);
+    const wdb = tx.db;
     const afterCommit: Array<() => Promise<unknown>> = [];
 
     await WorkflowTasksRepository.updateWorkflowLogStatus(
@@ -400,8 +400,8 @@ export class WorkflowTasksApprovalService {
 
     // BUG-049: 手番・申請の書き込みと、対象(伝票・マスタ)への反映を1回の batch で書き込む(途中で失敗して「承認済みなのに
     // 反映されていない」状態が残らないように)。メールは書き込みが成功した後に送る
-    const tx = recordWritesForBatch({ db });
-    const wdb = tx.repo.db;
+    const tx = recordWritesForBatch({ db }, db);
+    const wdb = tx.db;
     const afterCommit: Array<() => Promise<unknown>> = [];
 
     await WorkflowTasksRepository.updateWorkflowLogStatus(

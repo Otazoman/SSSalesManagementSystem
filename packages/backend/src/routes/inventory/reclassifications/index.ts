@@ -12,11 +12,17 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { createReclassificationSchema } from "./reclassifications.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockReclassificationsRouter = new Hono<{ Bindings: Env }>();
 
 const getService = (c: AppContext) =>
-  new ReclassificationsService(new ReclassificationsRepository(c.env.DB));
+  new ReclassificationsService(
+    new ReclassificationsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 
 // 品質区分変更詳細 (GET /:id)
 stockReclassificationsRouter.get(

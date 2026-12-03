@@ -17,12 +17,18 @@ import {
   roleParamSchema,
 } from "./roles.schema";
 import type { AppContext } from "../../../platform/http/app-context";
+import { RolesRepository } from "./roles.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const rolesRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new RolesService(c.env);
+  const repo = new RolesRepository(c.env);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new RolesService(repo, scope);
 }
 
 // 1. ロール一覧取得

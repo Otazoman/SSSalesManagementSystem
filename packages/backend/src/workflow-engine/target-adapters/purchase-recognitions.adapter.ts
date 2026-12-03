@@ -22,6 +22,7 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import { createRequestScope } from "../../platform/http/request-scope";
 
 interface PurchaseRecognitionUpdateSnapshot {
   header?: Record<string, any>;
@@ -49,7 +50,8 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
       console.error("仕入の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません");
       return;
     }
-    const service = new PurchaseRecognitionService(new PurchaseRecognitionRepository(c.env.DB));
+    const repo = new PurchaseRecognitionRepository(c.env.DB);
+    const service = new PurchaseRecognitionService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
     await service.performRecognitionDeletion(c, reqParent.targetId);
     return;
   }

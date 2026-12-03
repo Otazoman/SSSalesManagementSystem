@@ -6,6 +6,7 @@ import { BadRequestError } from "../http/http-error";
 import { assertPartnerNotSuspended } from "./suspended-partner";
 import { QuoteCrudService } from "../../routes/sales/quotes/quote-crud.service";
 import { QuoteRepository } from "../../routes/sales/quotes/quote.repository";
+import { createTestRequestScope } from "../http/request-scope.test-helper";
 import { SalesOrderCrudService } from "../../routes/sales/orders/sales-order-crud.service";
 import { SalesOrderRepository } from "../../routes/sales/orders/sales-order.repository";
 import { SalesInvoiceCrudService } from "../../routes/sales/invoices/sales-invoice-crud.service";
@@ -51,9 +52,9 @@ describe("BUG-066: 取引停止の取引先", () => {
   const c = { env } as any;
   const fd = new FormData();
   const cases: Array<[string, () => Promise<unknown>]> = [
-    ["見積", () => new QuoteCrudService(new QuoteRepository(env.DB)).createQuote(c, fd, { customerId: "P-STOP" } as any)],
-    ["受注", () => new SalesOrderCrudService(new SalesOrderRepository(env.DB)).createOrder(c, fd, { partnerId: "P-STOP" } as any)],
-    ["売上", () => new SalesInvoiceCrudService(new SalesInvoiceRepository(env.DB)).createInvoice(c, fd, { partnerId: "P-STOP" } as any)],
+    ["見積", () => new QuoteCrudService(new QuoteRepository(env.DB), createTestRequestScope(env)).createQuote(c, fd, { customerId: "P-STOP" } as any)],
+    ["受注", () => new SalesOrderCrudService(new SalesOrderRepository(env.DB), createTestRequestScope(env)).createOrder(c, fd, { partnerId: "P-STOP" } as any)],
+    ["売上", () => new SalesInvoiceCrudService(new SalesInvoiceRepository(env.DB), createTestRequestScope(env)).createInvoice(c, fd, { partnerId: "P-STOP" } as any)],
     ["請求", () => new BillingCrudService(new BillingRepository(env.DB)).createBilling(c, { partnerId: "P-STOP" } as any)],
     ["単体入金", () => new CashReceiptsService(new CashReceiptsRepository(env.DB)).register(c, { partnerId: "P-STOP" } as any)],
     ["購買申請", () => new PurchaseRequisitionCrudService(new PurchaseRequisitionRepository(env.DB)).createRequisition(c, fd, { partnerId: "P-STOP" } as any)],

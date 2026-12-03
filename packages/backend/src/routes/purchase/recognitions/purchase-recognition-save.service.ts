@@ -16,14 +16,17 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import type { AppContext } from "../../../platform/http/app-context";
 import { PurchaseRecognitionSaveValidationService } from "./purchase-recognition-save-validation.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 仕入の登録・更新(伝票・明細・添付・検収の紐づけを1回の batch で保存)
 export class PurchaseRecognitionSaveService {
   private repo: PurchaseRecognitionRepository;
+  private scope: RequestScope;
   private validation: PurchaseRecognitionSaveValidationService;
 
-  constructor(repo: PurchaseRecognitionRepository) {
+  constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
     this.validation = new PurchaseRecognitionSaveValidationService(repo);
   }
 
@@ -68,7 +71,7 @@ export class PurchaseRecognitionSaveService {
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.insertRecognition({
       id: recognitionId,
       title: body.title || null,
@@ -202,7 +205,7 @@ export class PurchaseRecognitionSaveService {
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.updateRecognition(id, {
       title: body.title || null,
       partnerId: targetPartnerId,

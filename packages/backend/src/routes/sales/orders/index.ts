@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SalesOrderService } from "./sales-order.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { BillingService } from "../billing/billing.service";
 import { BillingRepository } from "../billing/billing.repository";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
@@ -37,7 +38,8 @@ const billingPermission = screenPermissions("sales_billing");
 
 salesOrdersRouter.use("*", async (c, next) => {
   const repo = new SalesOrderRepository(c.env.DB);
-  c.set("salesOrderService", new SalesOrderService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("salesOrderService", new SalesOrderService(repo, scope));
   await next();
 });
 
@@ -271,7 +273,8 @@ salesOrdersRouter.post(
     },
   }),
   async (c) => {
-    const service = new BillingService(new BillingRepository(c.env.DB));
+    const billingRepo = new BillingRepository(c.env.DB);
+    const service = new BillingService(billingRepo, createRequestScope(c, () => billingRepo.getFallbackOperatorId(c)));
     return c.json(await service.createAdvanceBilling(c, c.req.param("id")));
   },
 );

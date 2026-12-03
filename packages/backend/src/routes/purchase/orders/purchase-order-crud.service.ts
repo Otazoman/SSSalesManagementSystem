@@ -8,6 +8,7 @@ import { PurchaseOrderQueryService } from "./purchase-order-query.service";
 import { PurchaseOrderSaveService } from "./purchase-order-save.service";
 import { PurchaseOrderDeleteService } from "./purchase-order-delete.service";
 import { PurchaseOrderApprovalService } from "./purchase-order-approval.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // purchase-requisition-crud.service.tsと同じ方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // ファイル構成はsales-order-crud.service.tsをテンプレートにしつつ、発注に存在しない概念
@@ -18,11 +19,11 @@ export class PurchaseOrderCrudService {
   private deletion: PurchaseOrderDeleteService;
   private approval: PurchaseOrderApprovalService;
 
-  constructor(repo: PurchaseOrderRepository) {
+  constructor(repo: PurchaseOrderRepository, scope: RequestScope) {
     this.query = new PurchaseOrderQueryService(repo);
-    this.save = new PurchaseOrderSaveService(repo);
-    this.deletion = new PurchaseOrderDeleteService(repo);
-    this.approval = new PurchaseOrderApprovalService(repo);
+    this.save = new PurchaseOrderSaveService(repo, scope);
+    this.deletion = new PurchaseOrderDeleteService(repo, scope);
+    this.approval = new PurchaseOrderApprovalService(repo, scope);
   }
 
   searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {

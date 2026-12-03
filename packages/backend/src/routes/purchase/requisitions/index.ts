@@ -17,6 +17,7 @@ import {
 } from "./purchase-requisition.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
 
 
 
@@ -27,7 +28,8 @@ const permission = screenPermissions("purchase_requisitions");
 
 purchaseRequisitionsRouter.use("*", async (c, next) => {
   const repo = new PurchaseRequisitionRepository(c.env.DB);
-  c.set("purchaseRequisitionService", new PurchaseRequisitionService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("purchaseRequisitionService", new PurchaseRequisitionService(repo, scope));
   await next();
 });
 

@@ -8,6 +8,7 @@ import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 // #14-2⑥: 元々1121行あったpayment-crud.test.tsから、PaymentReconciliationService.recordDisbursement
 // (消込ロジック)の部分を分割したもの。ソース(payment-reconciliation.service.ts)に対応する専用
@@ -22,7 +23,7 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new PaymentRepository(c.env.DB);
-    c.set("service" as never, new PaymentService(repo) as never);
+    c.set("service" as never, new PaymentService(repo, createTestRequestScope(env)) as never);
     await next();
   });
   return app;

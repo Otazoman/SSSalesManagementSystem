@@ -7,6 +7,7 @@ import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { PaymentFirmBankingService } from "./payment-firm-banking.service";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10 Phase5: billing.service.tsと同じファサード構成。PDF発行は対象外(仕入側に発行書類なし)
 export class PaymentService {
@@ -15,10 +16,10 @@ export class PaymentService {
   private reconciliation: PaymentReconciliationService;
   private firmBanking: PaymentFirmBankingService;
 
-  constructor(repo: PaymentRepository) {
-    this.crud = new PaymentCrudService(repo);
-    this.csv = new PaymentCsvService(repo);
-    this.reconciliation = new PaymentReconciliationService(repo);
+  constructor(repo: PaymentRepository, scope: RequestScope) {
+    this.crud = new PaymentCrudService(repo, scope);
+    this.csv = new PaymentCsvService(repo, scope);
+    this.reconciliation = new PaymentReconciliationService(repo, scope);
     this.firmBanking = new PaymentFirmBankingService(repo);
   }
 

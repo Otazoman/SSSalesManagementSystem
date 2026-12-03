@@ -10,13 +10,16 @@ import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/setting
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 見積の削除(直接削除・削除申請)。下書きは直接削除、承認済みは削除承認の申請を作る
 export class QuoteDeleteService {
   private repo: QuoteRepository;
+  private scope: RequestScope;
 
-  constructor(repo: QuoteRepository) {
+  constructor(repo: QuoteRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // 7. 見積削除(直接削除。下書き(DRAFT)のみ許可。それ以外はrequestQuoteDeletion経由の削除申請が必要)
@@ -40,7 +43,7 @@ export class QuoteDeleteService {
     const associatedAttachments = await this.repo.findQuoteAttachments(id);
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.deleteQuoteItems(id);
     await tx.repo.deleteQuoteAttachments(id);
     await tx.repo.deleteQuote(id);
@@ -98,7 +101,7 @@ export class QuoteDeleteService {
     // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
     await assertQuoteDeletable(c.env, id);
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateQuote(id, {
       status: "PENDING_DELETION",
       updatedBy: employeeNumber,

@@ -7,6 +7,7 @@ import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
 import { postSalesInvoiceJournal } from "../../admin/journal-sources/document-posting";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import { SalesInvoiceService } from "./sales-invoice.service";
 import type { Env } from "../../../types/env";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -24,7 +25,7 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new SalesInvoiceRepository(c.env.DB);
-    c.set("service" as never, new SalesInvoiceService(repo) as never);
+    c.set("service" as never, new SalesInvoiceService(repo, createTestRequestScope(c.env)) as never);
     await next();
   });
   return app;

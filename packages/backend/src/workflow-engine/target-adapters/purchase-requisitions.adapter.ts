@@ -23,6 +23,7 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import { createRequestScope } from "../../platform/http/request-scope";
 
 interface PurchaseRequisitionUpdateSnapshot {
   header?: Record<string, any>;
@@ -67,7 +68,8 @@ async function applyApproved({
       );
       return;
     }
-    const service = new PurchaseRequisitionService(new PurchaseRequisitionRepository(c.env.DB));
+    const repo = new PurchaseRequisitionRepository(c.env.DB);
+    const service = new PurchaseRequisitionService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
     await service.performRequisitionDeletion(c, reqParent.targetId);
     return;
   }

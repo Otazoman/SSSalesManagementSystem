@@ -8,6 +8,7 @@ import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createDb } from "../../../platform/db/create-db";
 
 /**
  * REQ-026: 支払の作成の承認(請求の REQ-017 と同じ形)。会社設定 is_payment_approval_enabled が ON の時は、支払を作成 → 承認申請 →
@@ -57,7 +58,7 @@ export async function submitPaymentForApproval(
 
   const employeeNumber = await repo.getFallbackOperatorId(c);
   // TSK-017: 申請中への変更と承認の申請の書き込みは1回の batch で行う(申請を作れない・途中で失敗した時に、申請中のまま残らないように)
-  const workflowTx = recordWritesForBatch(repo);
+  const workflowTx = recordWritesForBatch(repo, createDb(c.env.DB));
   await workflowTx.repo.updateHeader(id, { status: "PENDING_APPROVAL", updatedBy: employeeNumber, updatedAt: new Date() });
 
   const wfResult = await WorkflowEngine.startWorkflow(

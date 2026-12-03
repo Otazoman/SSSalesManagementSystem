@@ -11,13 +11,16 @@ import * as schema from "../../../db/schema";
 import { findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 発注の前払の支払の作成
 export class PaymentAdvanceService {
   private repo: PaymentRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PaymentRepository) {
+  constructor(repo: PaymentRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   /**
@@ -43,7 +46,7 @@ export class PaymentAdvanceService {
     const opId = await this.repo.getFallbackOperatorId(c);
     const paymentId = await resolveConfiguredDocumentId(c, "payment", (id) => this.repo.existsHeader(id), null);
     const now = new Date();
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.insertHeader({
       id: paymentId,
       partnerId: order.partnerId,

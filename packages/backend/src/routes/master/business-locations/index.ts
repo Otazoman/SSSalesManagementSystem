@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { BusinessLocationsRepository } from "./business-locations.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { BusinessLocationsService } from "./business-locations.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
@@ -29,7 +30,8 @@ const permission = screenPermissions("master_business_locations");
 // DI(リポジトリ・サービスの初期化ヘルパー)
 const getService = (c: AppContext) => {
   const repo = new BusinessLocationsRepository(c.env.DB);
-  return new BusinessLocationsService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new BusinessLocationsService(repo, scope);
 };
 
 // 1. 一覧取得 (GET /)

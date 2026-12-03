@@ -27,6 +27,7 @@ import {
 import { PurchaseOrderDirectShipmentService } from "./purchase-order-direct-shipment.service";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
 
 
 
@@ -38,7 +39,8 @@ const paymentPermission = screenPermissions("purchase_payment");
 
 purchaseOrdersRouter.use("*", async (c, next) => {
   const repo = new PurchaseOrderRepository(c.env.DB);
-  c.set("purchaseOrderService", new PurchaseOrderService(repo, c.env.DB));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("purchaseOrderService", new PurchaseOrderService(repo, c.env.DB, scope));
   await next();
 });
 
@@ -309,7 +311,8 @@ purchaseOrdersRouter.post(
     },
   }),
   async (c) => {
-    const service = new PaymentService(new PaymentRepository(c.env.DB));
+    const paymentRepo = new PaymentRepository(c.env.DB);
+    const service = new PaymentService(paymentRepo, createRequestScope(c, () => paymentRepo.getFallbackOperatorId(c)));
     return c.json(await service.createAdvancePayment(c, c.req.param("id")));
   },
 );

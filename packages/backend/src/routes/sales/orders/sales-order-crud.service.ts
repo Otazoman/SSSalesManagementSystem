@@ -24,6 +24,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { SalesOrderWarningService } from "./sales-order-warning.service";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote-crud.service.tsと同じ分割方針(検索・詳細取得・CRUD・承認申請/削除申請の状態遷移)。
 // 受注固有の差分は「見積からの明細組み立て」(createOrder)と「与信確認」(下書き保存・確定の両方)の2点
@@ -31,10 +32,12 @@ import type { AppContext } from "../../../platform/http/app-context";
 // 削除は sales-order-delete、在庫は sales-order-stock、警告は sales-order-warning に分けている
 export class SalesOrderCrudService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
   private warning: SalesOrderWarningService;
 
-  constructor(repo: SalesOrderRepository) {
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
     this.warning = new SalesOrderWarningService(repo);
   }
 
@@ -99,7 +102,7 @@ export class SalesOrderCrudService {
     const fallbackId = await this.repo.getFallbackOperatorId(c);
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.insertOrder({
       id: orderId,
       title: body.title || null,
@@ -241,7 +244,7 @@ export class SalesOrderCrudService {
     }
 
     // BUG-049: ここから commit() までの DB への書き込み(明細の削除に伴う引当の解放を含む)は記録だけして、1回の batch で書き込む
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.updateOrder(id, {
       title: body.title || null,
       partnerId: body.partnerId || null,

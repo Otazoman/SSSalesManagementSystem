@@ -11,6 +11,7 @@ import { SalesInvoiceDownloadService } from "./sales-invoice-download.service";
 import { SalesInvoiceMailService } from "./sales-invoice-mail.service";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8: quote.service.tsと同じファサード構成。K-4-1でmail/OTPダウンロードのサブサービスを追加
 // (Phase2時点では承認済み実装計画により対象外としていたが、K-4-1で見積・発注と揃える方針に変更)
@@ -24,12 +25,12 @@ export class SalesInvoiceService {
   private download: SalesInvoiceDownloadService;
   private mail: SalesInvoiceMailService;
 
-  constructor(repo: SalesInvoiceRepository) {
-    this.crud = new SalesInvoiceCrudService(repo);
+  constructor(repo: SalesInvoiceRepository, scope: RequestScope) {
+    this.crud = new SalesInvoiceCrudService(repo, scope);
     this.query = new SalesInvoiceQueryService(repo);
-    this.deletion = new SalesInvoiceDeleteService(repo);
-    this.approval = new SalesInvoiceApprovalService(repo);
-    this.csv = new SalesInvoiceCsvService(repo);
+    this.deletion = new SalesInvoiceDeleteService(repo, scope);
+    this.approval = new SalesInvoiceApprovalService(repo, scope);
+    this.csv = new SalesInvoiceCsvService(repo, scope);
     this.pdf = new SalesInvoicePdfService(repo);
     this.download = new SalesInvoiceDownloadService(repo);
     this.mail = new SalesInvoiceMailService(repo, this.pdf);

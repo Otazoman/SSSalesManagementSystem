@@ -9,6 +9,7 @@ import { PurchaseRequisitionCsvService } from "./purchase-requisition-csv.servic
 import { NotFoundError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote.service.tsと同じ方針。薄いファサードとして残し、index.ts・
 // workflow-engine/target-adapters/purchase-requisitions.adapter.tsからの呼び出し方を一切変更しない
@@ -17,10 +18,10 @@ export class PurchaseRequisitionService {
   private csv: PurchaseRequisitionCsvService;
   private repo: PurchaseRequisitionRepository;
 
-  constructor(repo: PurchaseRequisitionRepository) {
+  constructor(repo: PurchaseRequisitionRepository, scope: RequestScope) {
     this.repo = repo;
-    this.crud = new PurchaseRequisitionCrudService(repo);
-    this.csv = new PurchaseRequisitionCsvService(repo);
+    this.crud = new PurchaseRequisitionCrudService(repo, scope);
+    this.csv = new PurchaseRequisitionCsvService(repo, scope);
   }
 
   searchRequisitions(c: AppContext, query: SearchPurchaseRequisitionsQuery, sort?: SortQuery) {

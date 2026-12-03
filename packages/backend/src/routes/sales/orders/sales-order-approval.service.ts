@@ -21,14 +21,17 @@ import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { SalesOrderWarningService } from "./sales-order-warning.service";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 受注の承認申請(新規の承認申請・承認済み受注の変更申請)
 export class SalesOrderApprovalService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
   private warning: SalesOrderWarningService;
 
-  constructor(repo: SalesOrderRepository) {
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
     this.warning = new SalesOrderWarningService(repo);
   }
 
@@ -110,7 +113,7 @@ export class SalesOrderApprovalService {
     // TSK-017: 申請中への変更と承認の申請の書き込みは1回の batch で行う。在庫の引当は読んでから書く作りのため
     // batch にまとめられず先に書いているので、申請を作れない・途中で失敗した時(エラーを投げた時も)は、引当を解放する
     // (以前は、申請の処理がエラーを投げると、引当と申請中のまま残った)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateOrder(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,
@@ -227,7 +230,7 @@ export class SalesOrderApprovalService {
     // TSK-017: 承認の申請の書き込みは記録だけして、申請を作れた時に書き込む。在庫の引当の調整は読んでから書く作りのため
     // 先に書いているので、申請を作れない・途中で失敗した時(エラーを投げた時も)は、調整を元に戻す
     // (以前は、申請の処理がエラーを投げると、引当を変えたまま残った)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     let wfResult: Awaited<ReturnType<typeof WorkflowEngine.startWorkflow>>;
     try {
       wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {

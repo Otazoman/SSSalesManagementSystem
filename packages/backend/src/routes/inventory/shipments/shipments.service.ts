@@ -8,6 +8,7 @@ import type { AppContext } from "../../../platform/http/app-context";
 import { ShipmentsItemResolverService } from "./shipments-item-resolver.service";
 import { ShipmentsSubmitService } from "./shipments-submit.service";
 import { ShipmentsCsvService } from "./shipments-csv.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 出庫の機能のまとめ役。一覧・詳細はここで直接行う。
 // CSV・登録/再申請・在庫の解決は役割ごとの service に分け、このクラスは同じ public メソッドを
@@ -17,9 +18,9 @@ export class ShipmentsService {
   private submit: ShipmentsSubmitService;
   private csv: ShipmentsCsvService;
 
-  constructor(private repo: ShipmentsRepository) {
+  constructor(private repo: ShipmentsRepository, scope: RequestScope) {
     this.resolver = new ShipmentsItemResolverService();
-    this.submit = new ShipmentsSubmitService(repo, this.resolver);
+    this.submit = new ShipmentsSubmitService(repo, this.resolver, scope);
     this.csv = new ShipmentsCsvService(repo, this.submit);
   }
 

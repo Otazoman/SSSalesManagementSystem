@@ -18,6 +18,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { syncWarehousePartner, WAREHOUSE_PARTNER_TYPE } from "../../../platform/partners/warehouse-partner";
 import { createDb } from "../../../platform/db/create-db";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_warehouses";
 
@@ -25,9 +26,11 @@ type WarehouseSearchParams = { id?: string; name?: string; status?: string };
 
 export class WarehousesService {
   private repo: WarehousesRepository;
+  private scope: RequestScope;
 
-  constructor(repo: WarehousesRepository) {
+  constructor(repo: WarehousesRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async getWarehouses(searchParams: WarehouseSearchParams, sort?: SortQuery) {
@@ -243,7 +246,7 @@ export class WarehousesService {
         (await this.repo.findPartnersByIds(csvIds)).map((p) => [p.id, p]),
       );
       const deferredDirectRows = new Map<string, any>();
-      const tx = recordWritesForBatch(this.repo);
+      const tx = recordWritesForBatch(this.repo, this.scope.db);
       for (const cols of allRows.slice(1)) {
         const rawId = cols[idxId];
         const rawName = cols[idxName];

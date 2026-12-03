@@ -25,11 +25,15 @@ import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_AUDIT_FLOW_TARGET } from "../../../workflow-engine/target-adapters/inventory-audit.adapter";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_audit";
 
 export class AuditsService {
-  constructor(private repo: AuditsRepository) {}
+  constructor(
+    private repo: AuditsRepository,
+    private scope: RequestScope,
+  ) {}
 
   async listAudits(searchParams: GetAuditsQuery, params: PaginationParams, sort?: SortQuery) {
     const [data, total] = await Promise.all([
@@ -232,7 +236,7 @@ export class AuditsService {
     const wfEnabled = await isInventoryAdjustmentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
-    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).createAudit(auditId, record, "UNAPPROVED", operatorId, now);
 
     if (!wfEnabled) {
@@ -363,7 +367,7 @@ export class AuditsService {
     }
 
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateAudit(auditId, record, "UNAPPROVED");
 
     const session = await getSession(c);

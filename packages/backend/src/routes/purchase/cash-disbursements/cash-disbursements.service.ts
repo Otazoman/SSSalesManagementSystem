@@ -22,6 +22,7 @@ import { RefundsRepository } from "../../sales/refunds/refunds.repository";
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "purchase_cash_disbursements";
 
@@ -35,9 +36,11 @@ export const RESOURCE_KEY = "purchase_cash_disbursements";
  */
 export class CashDisbursementsService {
   private repo: CashDisbursementsRepository;
+  private scope: RequestScope;
 
-  constructor(repo: CashDisbursementsRepository) {
+  constructor(repo: CashDisbursementsRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // REQ-030 手順4b: 返金してもらった額(承認済み・承認申請中)を添える(返してもらっていない残りだけ支払へ紐づけ・返金を登録できる)
@@ -78,7 +81,7 @@ export class CashDisbursementsService {
     const now = new Date();
     // 支払消込の承認が ON の時は「申請中」で登録し、承認の申請を作る(承認されるまで支払への紐づけ・仕訳はできない)
     const approvalEnabled = await isPaymentDisbursementWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
-    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).insert({
       id,
       approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
@@ -155,7 +158,7 @@ export class CashDisbursementsService {
     }
 
     try {
-      const result = await new PaymentReconciliationService(paymentRepo).recordDisbursement(
+      const result = await new PaymentReconciliationService(paymentRepo, this.scope).recordDisbursement(
         c,
         body.paymentHeaderId,
         {
@@ -213,7 +216,7 @@ export class CashDisbursementsService {
       );
       return { success: true, message: "単体支払の紐づけを解除しました" };
     }
-    const result = await new PaymentReconciliationService(paymentRepo).cancelDisbursement(c, linked.paymentHeaderId, linked.id, {
+    const result = await new PaymentReconciliationService(paymentRepo, this.scope).cancelDisbursement(c, linked.paymentHeaderId, linked.id, {
       viaCashDisbursement: true,
     });
     c.executionCtx.waitUntil(

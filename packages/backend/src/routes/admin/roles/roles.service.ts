@@ -2,7 +2,6 @@ import { RolesRepository } from "./roles.repository";
 import { writeAuditLogs } from "../../../platform/audit/audit-logger";
 import { checkAuditLogEnabled } from "../../../platform/audit/audit-check";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { CreateRoleInput, UpdateRoleInput } from "./roles.schema";
@@ -16,14 +15,17 @@ import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_roles";
 
 export class RolesService {
   private repo: RolesRepository;
+  private scope: RequestScope;
 
-  constructor(env: Env) {
-    this.repo = new RolesRepository(env);
+  constructor(repo: RolesRepository, scope: RequestScope) {
+    this.repo = repo;
+    this.scope = scope;
   }
 
   // 1. 一覧取得
@@ -163,7 +165,7 @@ export class RolesService {
 
     // TSK-016: ロールの書き込みは記録だけして最後に1回の batch で、監査ログもまとめて1回の batch で書き込む
     // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     const auditEntries: Parameters<typeof writeAuditLogs>[1][number][] = [];
     for (const columns of dataRows) {
       const [id, name, description] = columns;

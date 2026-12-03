@@ -13,14 +13,18 @@ import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_tax_categories";
 
 export class TaxCategoriesService {
   private repo: TaxCategoriesRepository;
 
-  constructor(d1: D1Database) {
-    this.repo = new TaxCategoriesRepository(d1);
+  private scope: RequestScope;
+
+  constructor(repo: TaxCategoriesRepository, scope: RequestScope) {
+    this.repo = repo;
+    this.scope = scope;
   }
 
   async getTaxCategories(sort?: SortQuery) {
@@ -108,7 +112,7 @@ export class TaxCategoriesService {
     if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
 
     // TSK-016: 1行ずつではなく、全行を1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const input of inputs) await tx.repo.upsertTaxCategory(input);
     await tx.commit();
 

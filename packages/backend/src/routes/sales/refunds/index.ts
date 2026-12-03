@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { RefundsRepository } from "./refunds.repository";
 import { RefundsService } from "./refunds.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { RegisterRefundSchema, SearchRefundsQuerySchema } from "./refunds.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
@@ -15,7 +16,10 @@ const permission = screenPermissions("sales_billing");
 
 refundsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: AppContext) => new RefundsService(new RefundsRepository(c.env.DB));
+const getService = (c: AppContext) => {
+  const repo = new RefundsRepository(c.env.DB);
+  return new RefundsService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
+};
 
 refundsRouter.get(
   "/",

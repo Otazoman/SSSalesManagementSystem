@@ -20,6 +20,7 @@ import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode"
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 async function calcAmounts(
   repo: PurchaseOrderRepository,
@@ -42,9 +43,11 @@ async function calcAmounts(
 // 役割: 発注の登録・更新・納期の更新(金額の計算・添付・品目の作成を1回の batch で保存)
 export class PurchaseOrderSaveService {
   private repo: PurchaseOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseOrderRepository) {
+  constructor(repo: PurchaseOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // Item9 Phase5: 購買申請から発注を作成する場合、body.itemsが未指定ならbody.requestIdの
@@ -118,7 +121,7 @@ export class PurchaseOrderSaveService {
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.insertOrder({
       id: orderId,
       requestId: body.requestId || null,
@@ -252,7 +255,7 @@ export class PurchaseOrderSaveService {
       old: oldSnapshot,
       next: { totalAmount, taxAmount, transactionType: body.transactionType ?? oldSnapshot.transactionType },
     });
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.updateOrder(id, {
       requestId: body.requestId || oldSnapshot.requestId || null,
       title: body.title || null,

@@ -18,11 +18,15 @@ import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_structures";
 
 export class ItemStructuresService {
-  constructor(private repo: ItemStructuresRepository) {}
+  constructor(
+    private repo: ItemStructuresRepository,
+    private scope: RequestScope,
+  ) {}
 
   async getItemStructures(query: GetItemStructuresQuery, sort?: SortQuery) {
     return await this.repo.findManyWithDetails(query, sort);
@@ -269,7 +273,7 @@ export class ItemStructuresService {
       const usedStructureIds = new Set(
         (await this.repo.findByIds(dataRows.map((cols) => cols[0]).filter((id): id is string => !!id))).map((s) => s.id),
       );
-      const tx = recordWritesForBatch(this.repo);
+      const tx = recordWritesForBatch(this.repo, this.scope.db);
 
       let count = 0;
       for (const cols of dataRows) {

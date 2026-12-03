@@ -2,6 +2,9 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { PartnerContactsService } from "./partner-contacts.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -27,7 +30,8 @@ const permission = screenPermissions("master_contacts");
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new PartnerContactsService(c);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new PartnerContactsService(c, scope);
 }
 
 // 1. 一覧取得

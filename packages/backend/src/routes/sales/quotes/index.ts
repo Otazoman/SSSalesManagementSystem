@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { QuoteRepository } from "./quote.repository";
 import { QuoteService } from "./quote.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { markQuoteLost, cancelQuoteLost } from "./quote-lost.service";
@@ -34,7 +35,8 @@ const permission = screenPermissions("sales_quotes");
 // 各リクエストで Service インスタンスを注入
 quotesRouter.use("*", async (c, next) => {
   const repo = new QuoteRepository(c.env.DB);
-  c.set("quoteService", new QuoteService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("quoteService", new QuoteService(repo, scope));
   await next();
 });
 

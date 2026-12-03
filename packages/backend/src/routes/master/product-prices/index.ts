@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { ProductPriceService } from "./product-price.service";
+import { ProductPriceRepository } from "./product-price.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -25,7 +27,9 @@ const permission = screenPermissions("master_prices");
 
 // DIヘルパー関数
 function getService(c: AppContext) {
-  return new ProductPriceService(c.env.DB);
+  const repo = new ProductPriceRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new ProductPriceService(repo, scope);
 }
 
 // 1. 一覧取得

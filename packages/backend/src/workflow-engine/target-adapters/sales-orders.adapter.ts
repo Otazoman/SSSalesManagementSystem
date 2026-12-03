@@ -30,6 +30,7 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import { createRequestScope } from "../../platform/http/request-scope";
 
 interface SalesOrderUpdateSnapshot {
   header?: Record<string, any>;
@@ -77,7 +78,8 @@ async function applyApproved({
       );
       return;
     }
-    const service = new SalesOrderService(new SalesOrderRepository(c.env.DB));
+    const orderRepo = new SalesOrderRepository(c.env.DB);
+    const service = new SalesOrderService(orderRepo, createRequestScope(c, () => orderRepo.getFallbackOperatorId(c)));
     await service.performOrderDeletion(c, reqParent.targetId);
     return;
   }

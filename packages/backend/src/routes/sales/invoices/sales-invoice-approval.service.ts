@@ -9,13 +9,16 @@ import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 売上の承認申請(DRAFT→承認申請中。承認機能OFFなら直接確定)
 export class SalesInvoiceApprovalService {
   private repo: SalesInvoiceRepository;
+  private scope: RequestScope;
 
-  constructor(repo: SalesInvoiceRepository) {
+  constructor(repo: SalesInvoiceRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async submitForApproval(
@@ -47,7 +50,7 @@ export class SalesInvoiceApprovalService {
     }
 
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateInvoice(id, {
       status: "PENDING_APPROVAL",
       updatedBy: employeeNumber,

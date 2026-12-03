@@ -15,14 +15,17 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item4-f: quote.service.tsから分割。見積の作成・更新(保存)を担当。
 // 検索は quote-query、削除は quote-delete、承認申請は quote-approval に分けている
 export class QuoteCrudService {
   private repo: QuoteRepository;
+  private scope: RequestScope;
 
-  constructor(repo: QuoteRepository) {
+  constructor(repo: QuoteRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // 5. 新規登録
@@ -79,7 +82,7 @@ export class QuoteCrudService {
       (body as any).inputPersonEmployeeNumber || fallbackId;
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.insertQuote({
       id: quoteId,
       title: body.title || null,
@@ -217,7 +220,7 @@ export class QuoteCrudService {
       fallbackId;
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.updateQuote(id, {
       title: body.title || null,
       partnerId: targetPartnerId, // customerId -> partnerId

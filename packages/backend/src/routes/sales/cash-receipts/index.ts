@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { CashReceiptsRepository } from "./cash-receipts.repository";
 import { CashReceiptsService } from "./cash-receipts.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import {
   LinkCashReceiptSchema,
   RegisterCashReceiptSchema,
@@ -21,7 +22,10 @@ const permission = screenPermissions("sales_billing");
 
 cashReceiptsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: AppContext) => new CashReceiptsService(new CashReceiptsRepository(c.env.DB));
+const getService = (c: AppContext) => {
+  const repo = new CashReceiptsRepository(c.env.DB);
+  return new CashReceiptsService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
+};
 
 // ==========================================
 // 追加要望L-1-a: 単体入金(請求を介さない入金。後から請求へ紐づけて消込)

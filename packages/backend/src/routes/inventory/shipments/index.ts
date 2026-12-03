@@ -30,10 +30,17 @@ import {
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
 import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockShipmentsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: AppContext) => new ShipmentsService(new ShipmentsRepository(c.env.DB));
+const getService = (c: AppContext) =>
+  new ShipmentsService(
+    new ShipmentsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 const getDownloadService = (c: AppContext) => new DeliveryNoteDownloadService(new ShipmentsRepository(c.env.DB));
 const getMailService = (c: AppContext) => new DeliveryNoteMailService(new ShipmentsRepository(c.env.DB));
 
