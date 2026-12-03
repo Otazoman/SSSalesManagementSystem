@@ -23,7 +23,7 @@ export const UpdateLocationBodySchema = v.object({
   warehouseId: v.pipe(v.string(), v.minLength(1, "倉庫IDは必須です")),
   name: v.pipe(v.string(), v.minLength(1, "ロケーション名は必須です")),
   memo: v.optional(v.nullable(v.string())),
-  status: v.pipe(v.string(), v.minLength(1, "ステータスは必須です")),
+  status: v.picklist(["active", "temporary", "suspended"], "ステータスは active・temporary・suspended のいずれかを指定してください"),
 });
 
 // パラメータ (:id)

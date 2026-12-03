@@ -29,7 +29,7 @@ export const updateWarehouseContactSchema = v.object({
   isEmailTarget: v.boolean(),
   documentTypes: documentTypesSchema,
   memo: v.nullable(v.string()),
-  status: requiredString("ステータスは必須です"),
+  status: v.picklist(["active", "temporary", "suspended"], "ステータスは active・temporary・suspended のいずれかを指定してください"),
 });
 
 export type CreateWarehouseContactInput = v.InferOutput<typeof createWarehouseContactSchema>;

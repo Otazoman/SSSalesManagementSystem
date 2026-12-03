@@ -135,6 +135,21 @@ describe("PUT /:id", () => {
   });
 });
 
+describe("PUT /:id の status(3つの値だけ受け付ける)", () => {
+  it("3つ以外の status は400・validation のメッセージを返し、担当者は変わらない", async () => {
+    await seedPartner("P-1");
+    await reqJson("/register", "POST", baseContact);
+    const res = await reqJson("/C-1", "PUT", { ...baseContact, name: "改名", status: "deleted" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "ステータスは active・temporary・suspended のいずれかを指定してください",
+    });
+    const rows = await db.select().from(schema.partnerContacts);
+    expect(rows[0]).toMatchObject({ name: "担当者1", status: "active" });
+  });
+});
+
 describe("DELETE /:id", () => {
   it("無効化前の担当者の削除は400・固定メッセージを返す", async () => {
     await seedPartner("P-1");

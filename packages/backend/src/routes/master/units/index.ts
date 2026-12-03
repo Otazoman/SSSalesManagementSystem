@@ -7,6 +7,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import {
   createUnitSchema,
   updateUnitSchema,
+  unitListQuerySchema,
   unitListResponseSchema,
   registerUnitResponseSchema,
 } from "./units.schema";
@@ -43,6 +44,7 @@ unitsRouter.get(
     summary: "単位マスタ一覧取得",
     tags: ["units"],
     itemDescription: "単位マスタ",
+    query: unitListQuerySchema,
     responseSchema: unitListResponseSchema,
   }),
   async (c) => {

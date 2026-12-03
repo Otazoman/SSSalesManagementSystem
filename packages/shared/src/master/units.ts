@@ -18,7 +18,8 @@ export const createUnitSchema = v.object({
 // 更新用ボディ
 export const updateUnitSchema = v.object({
   name: requiredTrimmedString("単位名は必須です。"),
-  status: requiredTrimmedString("ステータスは必須です。"),
+  // DB の units.status・画面の選択肢・CSV 取込と同じ3つだけ受け付ける
+  status: v.picklist(["active", "temporary", "suspended"], "ステータスは active・temporary・suspended のいずれかを指定してください"),
 });
 
 // ---- 応答 ----
@@ -38,6 +39,12 @@ export const unitRecordSchema = v.object({
   createdAt: jsonDateTime,
   updatedBy: v.string(),
   updatedAt: jsonDateTime,
+});
+
+// 一覧の query(OpenAPI の説明用)。handler は c.req.query() で読む。page/limit は両方未指定なら配列、指定時は {data,pagination}
+export const unitListQuerySchema = v.object({
+  page: v.optional(v.string()),
+  limit: v.optional(v.string()),
 });
 
 // ページ情報(platform/http/pagination.ts の PaginationMeta)

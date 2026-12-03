@@ -147,6 +147,24 @@ describe("PUT /:id, POST /:id/suspend, DELETE /:id", () => {
     expect(list[0].address).toBe("新住所");
   });
 
+  it("3つ以外の status は400・validation のメッセージを返し、納品先は変わらない", async () => {
+    const id = await createAndGetId();
+    const res = await request(`/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "東京本社", status: "deleted" }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "ステータスは active・temporary・suspended のいずれかを指定してください",
+    });
+
+    const listRes = await request("/?partnerId=PARTNER-1");
+    const list = (await listRes.json()) as Array<{ name: string; status: string }>;
+    expect(list[0]).toMatchObject({ name: "東京支店", status: "active" });
+  });
+
   it("無効化してからでないと物理削除できない", async () => {
     const id = await createAndGetId();
 

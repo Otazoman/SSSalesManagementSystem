@@ -22,7 +22,7 @@ export const updatePartnerDeliveryDestinationSchema = v.object({
   address: v.optional(v.nullable(v.string())),
   phone: v.optional(v.nullable(v.string())),
   memo: v.optional(v.nullable(v.string())),
-  status: requiredString("ステータスは必須です"),
+  status: v.picklist(["active", "temporary", "suspended"], "ステータスは active・temporary・suspended のいずれかを指定してください"),
 });
 
 export type CreatePartnerDeliveryDestinationInput = v.InferOutput<

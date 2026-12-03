@@ -115,6 +115,43 @@ describe("PUT /:code", () => {
   });
 });
 
+describe("PUT /:code の status(3つの値だけ受け付ける)", () => {
+  const STATUS_MESSAGE = "ステータスは active・temporary・suspended のいずれかを指定してください";
+
+  async function putUnit(body: unknown) {
+    const ctx = createExecutionContext();
+    const res = await unitsRouter.request(
+      "/BOX",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      env, ctx
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  it.each(["active", "temporary", "suspended"])("status=%s は200で更新できる", async (status) => {
+    await postJson("/register", { code: "BOX", name: "箱" });
+    const res = await putUnit({ name: "箱(改)", status });
+    expect(res.status).toBe(200);
+    const rows = await db.select().from(schema.units);
+    expect(rows[0]).toMatchObject({ name: "箱(改)", status });
+  });
+
+  it("3つ以外の status は400・validation のメッセージを返し、単位は変わらない", async () => {
+    await postJson("/register", { code: "BOX", name: "箱" });
+    const res = await putUnit({ name: "箱(改)", status: "deleted" });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, message: STATUS_MESSAGE });
+    const rows = await db.select().from(schema.units);
+    expect(rows[0]).toMatchObject({ name: "箱", status: "active" });
+  });
+});
+
 describe("DELETE /:code", () => {
   it("無効化前の単位の削除は400・固定メッセージを返す", async () => {
     await postJson("/register", { code: "BOX", name: "箱" });

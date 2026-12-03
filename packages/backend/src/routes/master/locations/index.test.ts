@@ -174,3 +174,28 @@ describe("POST /bulk-register (CSV)", () => {
     expect(rows[0].status).toBe("suspended");
   });
 });
+
+describe("PUT /:id の status(3つの値だけ受け付ける)", () => {
+  it("3つ以外の status は400・validation のメッセージを返し、ロケーションは変わらない", async () => {
+    await registerLocation("LOC1", "棚A");
+    const ctx = createExecutionContext();
+    const res = await locationsRouter.request(
+      "/LOC1",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ warehouseId: "WH1", name: "棚A(改)", status: "deleted" }),
+      },
+      env, ctx
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      success: false,
+      message: "ステータスは active・temporary・suspended のいずれかを指定してください",
+    });
+    const rows = await db.select().from(schema.locations);
+    expect(rows[0]).toMatchObject({ name: "棚A", status: "active" });
+  });
+});
