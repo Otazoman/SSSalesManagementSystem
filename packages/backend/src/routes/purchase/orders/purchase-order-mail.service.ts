@@ -5,25 +5,26 @@ import { PurchaseOrderPdfService } from "./purchase-order-pdf.service";
 import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // sales-order-mail.service.tsと同じ方針(PDF未生成の発注に対してその場でPDF自動生成を試みる)
 export class PurchaseOrderMailService {
   private repo: PurchaseOrderRepository;
   private pdfService: PurchaseOrderPdfService;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseOrderRepository, pdfService: PurchaseOrderPdfService) {
+  constructor(repo: PurchaseOrderRepository, pdfService: PurchaseOrderPdfService, scope: RequestScope) {
     this.repo = repo;
     this.pdfService = pdfService;
+    this.scope = scope;
   }
 
-  async bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
+  async bulkSendEmail(payload: BulkSendEmailInput) {
     const { orderIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("purchase_order");
@@ -77,7 +78,7 @@ export class PurchaseOrderMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "purchase_order",
           documentId: order.id,
           smtpFrom: "",
@@ -122,7 +123,7 @@ export class PurchaseOrderMailService {
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "purchase_order",
           documentId: order.id,
@@ -142,7 +143,7 @@ export class PurchaseOrderMailService {
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_PURCHASE_ORDERS_EMAIL", RESOURCE_KEY, "BULK", null, {
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_PURCHASE_ORDERS_EMAIL", RESOURCE_KEY, "BULK", null, {
       requestedCount: orderIds.length,
       successCount,
       failCount,
@@ -157,13 +158,12 @@ export class PurchaseOrderMailService {
   }
 
   async singleSendEmail(
-    c: AppContext,
     orderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("purchase_order");
@@ -210,7 +210,7 @@ export class PurchaseOrderMailService {
     );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "purchase_order",
       documentId: order.id,
@@ -222,12 +222,10 @@ export class PurchaseOrderMailService {
       performedById: order.updatedBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_PURCHASE_ORDER_EMAIL", RESOURCE_KEY, "SINGLE", null, {
-        orderId,
-        recipientEmail,
-      }),
-    );
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_PURCHASE_ORDER_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+      orderId,
+      recipientEmail,
+    });
 
     return {
       success: true,

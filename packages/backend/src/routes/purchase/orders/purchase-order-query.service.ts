@@ -1,36 +1,35 @@
 import { findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { RESOURCE_KEY } from "./purchase-order-constants";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SearchOrdersQuery } from "./purchase-order.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 発注の一覧・詳細(読み取りのみ)
 export class PurchaseOrderQueryService {
   private repo: PurchaseOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseOrderRepository) {
+  constructor(repo: PurchaseOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
+  async searchOrders(query: SearchOrdersQuery, sort?: SortQuery) {
     const result = await this.repo.findOrders(query, sort);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_PURCHASE_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-      }),
-    );
+    this.scope.recordAudit("SEARCH_PURCHASE_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    });
 
     return await this.attachFilesToOrders(result);
   }
 
   async searchOrdersPage(
-    c: AppContext,
     query: SearchOrdersQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -40,12 +39,10 @@ export class PurchaseOrderQueryService {
       this.repo.countOrders(query),
     ]);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_PURCHASE_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-      }),
-    );
+    this.scope.recordAudit("SEARCH_PURCHASE_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    });
 
     const data = await this.attachFilesToOrders(result);
     return buildListResponse(data, buildPaginationMeta(params, total));
@@ -82,7 +79,7 @@ export class PurchaseOrderQueryService {
     }));
 
     // REQ-030 手順6: 前払の支払(作っていれば、番号・状態・消込の状況)
-    const advance = await findAdvancePaymentOfOrder(c.env.DB, id);
+    const advance = await findAdvancePaymentOfOrder(this.scope.env.DB, id);
     const advancePayment = advance
       ? {
           id: advance.id,

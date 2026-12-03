@@ -14,6 +14,9 @@ import {
 import {
   SearchPurchaseRequisitionsQuerySchema,
   PurchaseRequisitionPayloadSchema,
+  purchaseRequisitionListResponseSchema,
+  purchaseRequisitionDetailSchema,
+  registerPurchaseRequisitionResponseSchema,
 } from "./purchase-requisition.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -48,6 +51,7 @@ purchaseRequisitionsRouter.get(
     tags: ["purchase-requisitions"],
     query: SearchPurchaseRequisitionsQuerySchema,
     itemDescription: "購買申請(添付ファイル込み)",
+    responseSchema: purchaseRequisitionListResponseSchema,
   }),
   async (c) => {
     const queryParams = c.req.query();
@@ -59,12 +63,11 @@ purchaseRequisitionsRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchRequisitions(c, parsed.output, sort);
+      const result = await getService(c).searchRequisitions(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
     const result = await getService(c).searchRequisitionsPage(
-      c,
       parsed.output,
       paginationParams,
       sort,
@@ -80,7 +83,7 @@ purchaseRequisitionsRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "購買申請CSVダウンロード", tags: ["purchase-requisitions"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="purchase_requisitions_export_${todayJst()}.csv"`,
@@ -112,7 +115,7 @@ purchaseRequisitionsRouter.post(
       );
     }
 
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -129,6 +132,7 @@ purchaseRequisitionsRouter.get(
       200: { description: "購買申請詳細" },
       404: { description: "対象の購買申請が見つからない" },
     },
+    responseSchema: purchaseRequisitionDetailSchema,
   }),
   async (c) => {
     const id = c.req.param("id");
@@ -156,6 +160,7 @@ purchaseRequisitionsRouter.post(
       200: { description: "登録成功" },
       400: { description: "requisitionData未送信、JSON不正、またはバリデーションエラー" },
     },
+    responseSchema: registerPurchaseRequisitionResponseSchema,
   }),
   async (c) => {
     const formData = await c.req.formData();
@@ -218,7 +223,7 @@ purchaseRequisitionsRouter.put(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).updateRequisition(c, id, formData, parsed.output);
+    const result = await getService(c).updateRequisition(id, formData, parsed.output);
     return c.json(result);
   },
 );
@@ -236,7 +241,7 @@ purchaseRequisitionsRouter.delete(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).deleteRequisition(c, id);
+    const result = await getService(c).deleteRequisition(id);
     return c.json(result);
   },
 );

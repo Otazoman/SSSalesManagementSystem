@@ -2,7 +2,6 @@ import { PurchaseRequisitionRepository } from "./purchase-requisition.repository
 import { PurchaseRequisitionPayload } from "./purchase-requisition.schema";
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
 import { buildPurchaseRequisitionItemInsertRow, PurchaseRequisitionItemInput } from "./purchase-requisition-item-mapper";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { syncAttachments } from "../../../platform/r2/sync-attachments";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
@@ -52,8 +51,8 @@ export class PurchaseRequisitionSaveService {
   }
 
   async createRequisition(c: AppContext, formData: FormData, body: PurchaseRequisitionPayload) {
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId);
-    const opId = await this.repo.getFallbackOperatorId(c);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
+    const opId = await this.scope.operatorId();
     let requisitionId = body.id;
 
     if (!requisitionId) {
@@ -70,7 +69,7 @@ export class PurchaseRequisitionSaveService {
       body.items,
       body.totalAmount,
       body.taxAmount,
-      await getTaxRoundingMode(c.env.COMPANY_SETTINGS),
+      await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS),
     );
     // 見積のsalesPersonEmployeeNumber/inputPersonEmployeeNumberと同じ「明示指定優先、
     // 未指定はログイン操作者」パターン。申請者(applicantId)は既存列だが、これまでopId固定だった
@@ -91,7 +90,7 @@ export class PurchaseRequisitionSaveService {
       partnerName: body.partnerName || null,
       partnerInputType: body.partnerInputType || "MASTER",
       projectId: body.projectId || null,
-      ...(await resolveDirectShipment(c.env.DB, body)),
+      ...(await resolveDirectShipment(this.scope.env.DB, body)),
       totalAmount,
       taxAmount,
       memo: body.memo || null,
@@ -122,7 +121,7 @@ export class PurchaseRequisitionSaveService {
             `purchase-requisitions/${requisitionId}`,
             fileObj.name,
           );
-          await c.env.PURCHASE_REQUISITIONS_BUCKET.put(r2Path, fileObj.stream(), {
+          await this.scope.env.PURCHASE_REQUISITIONS_BUCKET.put(r2Path, fileObj.stream(), {
             httpMetadata: { contentType: fileObj.type },
           });
         } else {
@@ -144,13 +143,11 @@ export class PurchaseRequisitionSaveService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_PURCHASE_REQUISITION", RESOURCE_KEY, requisitionId, null, {
-        id: requisitionId,
-        title: body.title,
-        totalAmount,
-      }),
-    );
+    this.scope.recordAudit("CREATE_PURCHASE_REQUISITION", RESOURCE_KEY, requisitionId, null, {
+      id: requisitionId,
+      title: body.title,
+      totalAmount,
+    });
 
     return {
       success: true,
@@ -160,17 +157,16 @@ export class PurchaseRequisitionSaveService {
   }
 
   async updateRequisition(
-    c: AppContext,
     id: string,
     formData: FormData,
     body: PurchaseRequisitionPayload,
   ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findRequisitionById(id);
     if (!oldSnapshot) throw new NotFoundError("対象の購買申請が見つかりません");
 
     const wfEnabled = await isPurchaseRequisitionWorkflowGloballyEnabled(
-      c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
     if (wfEnabled) {
       if (
@@ -191,7 +187,7 @@ export class PurchaseRequisitionSaveService {
       body.items,
       body.totalAmount,
       body.taxAmount,
-      await getTaxRoundingMode(c.env.COMPANY_SETTINGS),
+      await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS),
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
@@ -205,7 +201,7 @@ export class PurchaseRequisitionSaveService {
       partnerName: body.partnerName || null,
       partnerInputType: body.partnerInputType || "MASTER",
       projectId: body.projectId || null,
-      ...(await resolveDirectShipment(c.env.DB, body)),
+      ...(await resolveDirectShipment(this.scope.env.DB, body)),
       applicantId: body.applicantId || oldSnapshot.applicantId,
       inputPersonEmployeeNumber:
         body.inputPersonEmployeeNumber || oldSnapshot.inputPersonEmployeeNumber || opId,
@@ -237,7 +233,7 @@ export class PurchaseRequisitionSaveService {
         existing: existingAttachments,
         incoming: body.attachments,
         formData,
-        bucket: c.env.PURCHASE_REQUISITIONS_BUCKET,
+        bucket: this.scope.env.PURCHASE_REQUISITIONS_BUCKET,
         keyPrefix: `purchase-requisitions/${id}`,
         operatorId: opId,
         hasFileType: false,
@@ -250,19 +246,17 @@ export class PurchaseRequisitionSaveService {
 
     if (body.attachments && Array.isArray(body.attachments)) {
       await deleteOrphanedR2Attachments(
-        c.env.PURCHASE_REQUISITIONS_BUCKET,
+        this.scope.env.PURCHASE_REQUISITIONS_BUCKET,
         existingAttachments,
         keptR2Paths,
       );
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_PURCHASE_REQUISITION", RESOURCE_KEY, id, oldSnapshot, {
-        id,
-        title: body.title,
-        totalAmount,
-      }),
-    );
+    this.scope.recordAudit("UPDATE_PURCHASE_REQUISITION", RESOURCE_KEY, id, oldSnapshot, {
+      id,
+      title: body.title,
+      totalAmount,
+    });
 
     return { success: true, message: "購買申請を更新しました" };
   }

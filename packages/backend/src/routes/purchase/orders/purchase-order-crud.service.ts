@@ -20,23 +20,18 @@ export class PurchaseOrderCrudService {
   private approval: PurchaseOrderApprovalService;
 
   constructor(repo: PurchaseOrderRepository, scope: RequestScope) {
-    this.query = new PurchaseOrderQueryService(repo);
+    this.query = new PurchaseOrderQueryService(repo, scope);
     this.save = new PurchaseOrderSaveService(repo, scope);
     this.deletion = new PurchaseOrderDeleteService(repo, scope);
     this.approval = new PurchaseOrderApprovalService(repo, scope);
   }
 
-  searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
-    return this.query.searchOrders(c, query, sort);
+  searchOrders(query: SearchOrdersQuery, sort?: SortQuery) {
+    return this.query.searchOrders(query, sort);
   }
 
-  searchOrdersPage(
-    c: AppContext,
-    query: SearchOrdersQuery,
-    params: PaginationParams,
-    sort?: SortQuery,
-  ) {
-    return this.query.searchOrdersPage(c, query, params, sort);
+  searchOrdersPage(query: SearchOrdersQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.query.searchOrdersPage(query, params, sort);
   }
 
   getOrderDetail(c: AppContext, id: string) {
@@ -47,28 +42,28 @@ export class PurchaseOrderCrudService {
     return this.save.createOrder(c, formData, body);
   }
 
-  updateOrder(c: AppContext, id: string, formData: FormData, body: PurchaseOrderPayload) {
-    return this.save.updateOrder(c, id, formData, body);
+  updateOrder(id: string, formData: FormData, body: PurchaseOrderPayload) {
+    return this.save.updateOrder(id, formData, body);
   }
 
   // 新規要望(2026-10-18): 明細の希望納期・回答納期のみを更新する。納期は仕入先からの回答で
   // 承認後に変わるのが通常のため、承認済みでも変更申請なしで更新できる(ユーザー確認済み)。
   // 金額・数量等は対象外(従来どおり変更申請が必要)。承認処理中は、承認確定時に申請内容の明細で
   // 置き換わり今回の更新が失われるため受け付けない
-  updateDeliveryDates(c: AppContext, id: string, body: UpdateDeliveryDatesInput) {
-    return this.save.updateDeliveryDates(c, id, body);
+  updateDeliveryDates(id: string, body: UpdateDeliveryDatesInput) {
+    return this.save.updateDeliveryDates(id, body);
   }
 
   // 発注の削除(直接削除。下書き(DRAFT)のみ許可。それ以外はrequestOrderDeletion経由の削除申請が必要)
-  deleteOrder(c: AppContext, id: string) {
-    return this.deletion.deleteOrder(c, id);
+  deleteOrder(id: string) {
+    return this.deletion.deleteOrder(id);
   }
 
   // 発注の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteOrder(直接削除)・requestOrderDeletion(承認不要時)・
   // purchase-orders.adapter.ts(DELETE承認確定時)から呼ばれる
-  performOrderDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.deletion.performOrderDeletion(c, id, knownSnapshot);
+  performOrderDeletion(id: string, knownSnapshot?: any) {
+    return this.deletion.performOrderDeletion(id, knownSnapshot);
   }
 
   // 発注の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)

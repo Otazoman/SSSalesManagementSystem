@@ -3,12 +3,10 @@ import { RESOURCE_KEY } from "./purchase-requisition-constants";
 import { buildPurchaseRequisitionItemInsertRow } from "./purchase-requisition-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPurchaseRequisitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
@@ -21,14 +19,12 @@ export class PurchaseRequisitionCsvService {
     this.scope = scope;
   }
 
-  async exportCsv(c: AppContext) {
+  async exportCsv() {
     const rawData = await this.repo.findExportRequisitionsWithDetails();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rawData.length,
-      }),
-    );
+    this.scope.recordAudit("EXPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rawData.length,
+    });
 
     const headers = [
       "id",
@@ -88,13 +84,13 @@ export class PurchaseRequisitionCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: AppContext, file: File) {
+  async bulkImportCsv(file: File) {
     // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
     // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPurchaseRequisitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isPurchaseRequisitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("購買申請の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
     const allLines = parseCsvImportLines(text);
@@ -228,13 +224,11 @@ export class PurchaseRequisitionCsvService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-        skippedCount: skippedIds.size,
-        unresolvedDepartments: Array.from(unresolvedDepartments),
-      }),
-    );
+    this.scope.recordAudit("BULK_IMPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+      skippedCount: skippedIds.size,
+      unresolvedDepartments: Array.from(unresolvedDepartments),
+    });
 
     const skippedNote =
       unresolvedDepartments.size > 0

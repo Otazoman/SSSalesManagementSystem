@@ -1,6 +1,5 @@
 import { PurchaseRequisitionRepository } from "./purchase-requisition.repository";
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -37,9 +36,9 @@ export class PurchaseRequisitionApprovalService {
       throw new BadRequestError("仕入先をマスタから選択してから申請してください");
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
+    const employeeNumber = await this.scope.operatorId();
     const wfEnabled = await isPurchaseRequisitionWorkflowGloballyEnabled(
-      c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
 
     if (!wfEnabled) {
@@ -48,11 +47,9 @@ export class PurchaseRequisitionApprovalService {
         updatedBy: employeeNumber,
         updatedAt: new Date(),
       });
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "APPROVE_PURCHASE_REQUISITION_DIRECT", RESOURCE_KEY, id, requisition, {
-          status: "APPROVED",
-        }),
-      );
+      this.scope.recordAudit("APPROVE_PURCHASE_REQUISITION_DIRECT", RESOURCE_KEY, id, requisition, {
+        status: "APPROVED",
+      });
       return {
         success: true,
         message: "承認機能が無効のため、購買申請を確定しました",
@@ -73,7 +70,7 @@ export class PurchaseRequisitionApprovalService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     // Item9 Phase2で構築した汎用マッチ機構の実利用: matchField="requestType"のフローを
     // admin側で設定すれば、購買区分(都度/定期/前払)ごとに異なる承認ルートを組める
     const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
@@ -98,11 +95,9 @@ export class PurchaseRequisitionApprovalService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_PURCHASE_REQUISITION_FOR_APPROVAL", RESOURCE_KEY, id, requisition, {
-        status: "PENDING_APPROVAL",
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_PURCHASE_REQUISITION_FOR_APPROVAL", RESOURCE_KEY, id, requisition, {
+      status: "PENDING_APPROVAL",
+    });
 
     return { success: true, message: "購買申請の承認を申請しました" };
   }

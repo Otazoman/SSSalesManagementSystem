@@ -6,11 +6,10 @@ import { resolvePurchaseOrderPlaceholders } from "../../../platform/report-templ
 import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
-import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
 
 // sales-order-pdf.service.ts/quote-pdf.service.tsと同じ方針(標準レイアウト・カスタムExcel
@@ -19,14 +18,16 @@ import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-l
 // 新規レイアウト設計は不要
 export class PurchaseOrderPdfService {
   private repo: PurchaseOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseOrderRepository) {
+  constructor(repo: PurchaseOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無ければ null(発行できない状態ならエラー)。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: AppContext, id: string, withLayout = true) {
+  async buildPdfSource(id: string, withLayout = true) {
     const rows = await this.repo.findOrderWithPartner(id);
     if (rows.length === 0) return null;
 
@@ -34,7 +35,7 @@ export class PurchaseOrderPdfService {
     const partnerMaster = rows[0].partners;
     const userMaster = rows[0].users;
 
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const resolvedPartnerName = partnerMaster?.name || "ご担当者";
 
     const items = await this.repo.findOrderItems(id);
@@ -95,7 +96,7 @@ export class PurchaseOrderPdfService {
 
     const customLayout = !withLayout
       ? null
-      : await loadCustomLayoutSource(c.env, "purchase_order", () =>
+      : await loadCustomLayoutSource(this.scope.env, "purchase_order", () =>
           resolvePurchaseOrderPlaceholders({
             order: hData,
             partnerName: resolvedPartnerName,
@@ -118,7 +119,6 @@ export class PurchaseOrderPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: AppContext,
     id: string,
     pdfBinary: Uint8Array,
     built: Omit<NonNullable<Awaited<ReturnType<PurchaseOrderPdfService["buildPdfSource"]>>>, "source">,
@@ -126,11 +126,11 @@ export class PurchaseOrderPdfService {
   ) {
     const { hData, resolvedPartnerName, items, staffName } = built;
     const r2Path = generateAttachmentKey(`purchase-orders/${id}`, "generated_order.pdf");
-    await c.env.PURCHASE_ORDERS_BUCKET.put(r2Path, pdfBinary, {
+    await this.scope.env.PURCHASE_ORDERS_BUCKET.put(r2Path, pdfBinary, {
       httpMetadata: { contentType: "application/pdf" },
     });
 
-    const fallbackId = await this.repo.getFallbackOperatorId(c);
+    const fallbackId = await this.scope.operatorId();
     const actualUserId = hData.updatedBy || fallbackId;
     const attachmentId = crypto.randomUUID();
 
@@ -138,7 +138,7 @@ export class PurchaseOrderPdfService {
       id: attachmentId,
       orderId: id,
       orderItemId: null,
-      fileName: await resolveDocumentFileName(c.env.DB, "purchase_order", id),
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "purchase_order", id),
       storageType: "R2",
       attachmentR2Path: r2Path,
       externalUrl: null,
@@ -147,15 +147,13 @@ export class PurchaseOrderPdfService {
       uploadedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "GENERATE_PURCHASE_ORDER_PDF", RESOURCE_KEY, id, hData, {
-        attachmentId,
-        fileName: await resolveDocumentFileName(c.env.DB, "purchase_order", id),
-        totalAmount: hData.totalAmount,
-        partnerName: resolvedPartnerName,
-        ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
-      }),
-    );
+    this.scope.recordAudit("GENERATE_PURCHASE_ORDER_PDF", RESOURCE_KEY, id, hData, {
+      attachmentId,
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "purchase_order", id),
+      totalAmount: hData.totalAmount,
+      partnerName: resolvedPartnerName,
+      ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
+    });
 
     return {
       success: true,

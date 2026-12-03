@@ -1,7 +1,7 @@
 import { assertSalesOrderAdvanceSettled, purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
 import { and, eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { createDb, type AppDb } from "../../../platform/db/create-db";
+import type { AppDb } from "../../../platform/db/create-db";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { PurchaseOrderReceiptService } from "./purchase-order-receipt.service";
 import { ReceiptsRepository } from "../../inventory/receipts/receipts.repository";
@@ -11,8 +11,6 @@ import { SalesOrderRepository } from "../../sales/orders/sales-order.repository"
 import { SalesOrderShipmentService } from "../../sales/orders/sales-order-shipment.service";
 import { ensureDirectShipmentWarehouse } from "../../../platform/inventory/direct-shipment-warehouse";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { getSession } from "../../../platform/auth/get-session";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
@@ -23,6 +21,7 @@ import { confirmDirectShipmentOfReceipt } from "./purchase-order-direct-shipment
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_stock";
 
@@ -31,12 +30,16 @@ const RESOURCE_KEY = "inventory_stock";
 // 入荷済数量・出荷済数量・仕入計上・売上・納品書は、今の入庫・出庫の仕組みのまま動く。
 // 承認は「入出庫の承認」(inventory_stock、対象は入庫)を1回だけ通す。出庫は入庫に合わせて確定・差戻し・取下げする
 export class PurchaseOrderDirectShipmentService {
+  constructor(private readonly scope: RequestScope) {}
+
+  // c は、採番(resolveConfiguredDocumentId)・承認(WorkflowEngine.startWorkflow・通知)・セッション(getSession)・
+  // 入庫の確定(confirmDirectShipmentOfReceipt)で使うため残す。それ以外の c の値は scope から読む(段階D)
   async completeDirectShipment(
     c: AppContext,
     orderId: string,
     input: DirectShipmentCompletionInput,
   ) {
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const poRepo = PurchaseOrderRepository.fromDb(db);
     const receiptsRepo = ReceiptsRepository.fromDb(db);
     const shipmentsRepo = ShipmentsRepository.fromDb(db);
@@ -56,8 +59,8 @@ export class PurchaseOrderDirectShipmentService {
       throw new BadRequestError(`直送する受注[${salesOrder.id}]が承認済みではないため、直送完了にできません`);
     }
     // REQ-030 手順7: 前受の受注で入金が済んでいない間は、直送完了(出庫を伴う)にできない。前払の発注の未払は知らせるだけ
-    await assertSalesOrderAdvanceSettled(c.env.DB, salesOrder.id, "直送完了に");
-    const advanceWarning = await purchaseOrderAdvanceWarning(c.env.DB, orderId);
+    await assertSalesOrderAdvanceSettled(this.scope.env.DB, salesOrder.id, "直送完了に");
+    const advanceWarning = await purchaseOrderAdvanceWarning(this.scope.env.DB, orderId);
     if (await hasPendingDirectCompletion(db, orderId)) {
       throw new BadRequestError(`発注[${orderId}]には承認待ちの直送完了があります。承認・差戻しの後に操作してください`);
     }
@@ -101,7 +104,7 @@ export class PurchaseOrderDirectShipmentService {
       });
     }
 
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const operatorId = await this.scope.operatorId();
     const now = new Date();
     const { warehouseId, locationId } = await ensureDirectShipmentWarehouse(db, operatorId, now);
     const memo = input.memo || `直送完了(発注 ${orderId} → 受注 ${salesOrder.id})`;
@@ -115,7 +118,7 @@ export class PurchaseOrderDirectShipmentService {
     const receiptItems = resolved.map(() => ({ id: crypto.randomUUID() }));
     // TSK-017: 承認の申請を作る時は、入庫・出庫と申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い入庫・出庫が残らないように。以前は作ってから申請を作り、作れなければ消していた)
-    const workflowEnabled = await isReceivingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const workflowEnabled = await isReceivingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const workflowTx = workflowEnabled ? recordWritesForBatch(receiptsRepo, db) : null;
     await (workflowTx?.repo ?? receiptsRepo).createReceipt(
       receiptId,
@@ -175,14 +178,12 @@ export class PurchaseOrderDirectShipmentService {
     if (!workflowTx) {
       await confirmDirectShipmentReceipt(db, receiptId, operatorId, now);
       await confirmDirectShipmentOfReceipt(db, receiptId, operatorId, now, c);
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_DIRECT_SHIPMENT", RESOURCE_KEY, receiptId, null, {
-          status: "APPROVED",
-          orderId,
-          salesOrderId: salesOrder.id,
-          shipmentId,
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_DIRECT_SHIPMENT", RESOURCE_KEY, receiptId, null, {
+        status: "APPROVED",
+        orderId,
+        salesOrderId: salesOrder.id,
+        shipmentId,
+      });
       return {
         success: true,
         message: ["承認機能が無効のため、直送完了(入庫・出庫)を確定しました", advanceWarning].filter(Boolean).join(" / "),
@@ -218,14 +219,12 @@ export class PurchaseOrderDirectShipmentService {
       comment,
       performedById: applicantUserId,
     });
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_DIRECT_SHIPMENT_FOR_APPROVAL", RESOURCE_KEY, receiptId, null, {
-        status: "UNAPPROVED",
-        orderId,
-        salesOrderId: salesOrder.id,
-        shipmentId,
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_DIRECT_SHIPMENT_FOR_APPROVAL", RESOURCE_KEY, receiptId, null, {
+      status: "UNAPPROVED",
+      orderId,
+      salesOrderId: salesOrder.id,
+      shipmentId,
+    });
     return {
       success: true,
       message: ["直送完了の承認を申請しました", advanceWarning].filter(Boolean).join(" / "),

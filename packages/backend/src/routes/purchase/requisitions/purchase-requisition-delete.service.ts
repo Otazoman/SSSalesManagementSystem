@@ -1,6 +1,5 @@
 import { PurchaseRequisitionRepository } from "./purchase-requisition.repository";
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -23,27 +22,27 @@ export class PurchaseRequisitionDeleteService {
   }
 
   // 購買申請の削除(直接削除。下書き(DRAFT)のみ許可。それ以外はrequestRequisitionDeletion経由の削除申請が必要)
-  async deleteRequisition(c: AppContext, id: string) {
+  async deleteRequisition(id: string) {
     const oldSnapshot = await this.repo.findRequisitionById(id);
     if (oldSnapshot && oldSnapshot.status !== "DRAFT") {
       throw new BadRequestError("下書き以外の購買申請を削除するには削除申請が必要です");
     }
-    return this.performRequisitionDeletion(c, id, oldSnapshot);
+    return this.performRequisitionDeletion(id, oldSnapshot);
   }
 
   // 購買申請の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteRequisition(直接削除)・requestRequisitionDeletion(承認不要時)・
   // purchase-requisitions.adapter.ts(DELETE承認確定時)から呼ばれる
-  async performRequisitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
+  async performRequisitionDeletion(id: string, knownSnapshot?: any) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
-    await assertPurchaseRequisitionDeletable(c.env, id);
+    await assertPurchaseRequisitionDeletable(this.scope.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findRequisitionById(id));
     const associatedAttachments = await this.repo.findRequisitionAttachments(id);
 
     for (const att of associatedAttachments) {
       if (att.attachmentR2Path) {
         try {
-          await c.env.PURCHASE_REQUISITIONS_BUCKET.delete(att.attachmentR2Path);
+          await this.scope.env.PURCHASE_REQUISITIONS_BUCKET.delete(att.attachmentR2Path);
         } catch (r2Err) {
           console.error("R2 delete error during purchase requisition removal:", r2Err);
         }
@@ -58,11 +57,9 @@ export class PurchaseRequisitionDeleteService {
     await tx.commit();
     // 差戻しで下書きに戻った伝票の場合、残っている差戻しの申請を閉じる(BUG-015)。
     // 直接削除・削除申請(下書きは直接削除)・承認不要時・削除の承認確定の、どの経路で消しても閉じる
-    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), "purchase_requisitions", id);
+    await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(this.scope.db, "purchase_requisitions", id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_PURCHASE_REQUISITION", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_PURCHASE_REQUISITION", RESOURCE_KEY, id, oldSnapshot, null);
 
     return {
       success: true,
@@ -76,16 +73,16 @@ export class PurchaseRequisitionDeleteService {
     if (!requisition) throw new NotFoundError("対象の購買申請が見つかりません");
 
     if (requisition.status === "DRAFT") {
-      return this.performRequisitionDeletion(c, id, requisition);
+      return this.performRequisitionDeletion(id, requisition);
     }
 
-    const employeeNumber = await this.repo.getFallbackOperatorId(c);
+    const employeeNumber = await this.scope.operatorId();
     const wfEnabled = await isPurchaseRequisitionWorkflowGloballyEnabled(
-      c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
 
     if (!wfEnabled) {
-      return this.performRequisitionDeletion(c, id, requisition);
+      return this.performRequisitionDeletion(id, requisition);
     }
 
     if (requisition.status !== "APPROVED") {
@@ -95,7 +92,7 @@ export class PurchaseRequisitionDeleteService {
     }
 
     // TSK-018: 削除できない伝票は、削除の申請を作る前に止める
-    await assertPurchaseRequisitionDeletable(c.env, id);
+    await assertPurchaseRequisitionDeletable(this.scope.env, id);
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
     const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateRequisition(id, {
@@ -110,7 +107,7 @@ export class PurchaseRequisitionDeleteService {
       throw new BadRequestError("認証情報が確認できません");
     }
 
-    const db = createDb(c.env.DB);
+    const db = this.scope.db;
     const wfResult = await WorkflowEngine.startWorkflow(workflowTx.db, {
       targetType: "purchase_requisitions",
       targetId: id,
@@ -132,11 +129,9 @@ export class PurchaseRequisitionDeleteService {
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_PURCHASE_REQUISITION_DELETION", RESOURCE_KEY, id, requisition, {
-        status: "PENDING_DELETION",
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_PURCHASE_REQUISITION_DELETION", RESOURCE_KEY, id, requisition, {
+      status: "PENDING_DELETION",
+    });
 
     return { success: true, message: "購買申請の削除を申請しました" };
   }

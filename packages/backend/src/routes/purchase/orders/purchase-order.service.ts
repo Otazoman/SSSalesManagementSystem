@@ -33,25 +33,20 @@ export class PurchaseOrderService {
     this.repo = repo;
     this.crud = new PurchaseOrderCrudService(repo, scope);
     this.csv = new PurchaseOrderCsvService(repo, scope);
-    this.pdf = new PurchaseOrderPdfService(repo);
+    this.pdf = new PurchaseOrderPdfService(repo, scope);
     this.download = new PurchaseOrderDownloadService(repo);
-    this.mail = new PurchaseOrderMailService(repo, this.pdf);
+    this.mail = new PurchaseOrderMailService(repo, this.pdf, scope);
     // Item9: 発注→入荷の消込連携(receipts側のReceiptsRepositoryと合成)
     this.receipt = new PurchaseOrderReceiptService(repo, new ReceiptsRepository(d1));
   }
 
   // --- 検索/CRUD ---
-  searchOrders(c: AppContext, query: SearchOrdersQuery, sort?: SortQuery) {
-    return this.crud.searchOrders(c, query, sort);
+  searchOrders(query: SearchOrdersQuery, sort?: SortQuery) {
+    return this.crud.searchOrders(query, sort);
   }
 
-  searchOrdersPage(
-    c: AppContext,
-    query: SearchOrdersQuery,
-    params: PaginationParams,
-    sort?: SortQuery,
-  ) {
-    return this.crud.searchOrdersPage(c, query, params, sort);
+  searchOrdersPage(query: SearchOrdersQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.crud.searchOrdersPage(query, params, sort);
   }
 
   getOrderDetail(c: AppContext, id: string) {
@@ -62,20 +57,20 @@ export class PurchaseOrderService {
     return this.crud.createOrder(c, formData, body);
   }
 
-  updateOrder(c: AppContext, id: string, formData: FormData, body: PurchaseOrderPayload) {
-    return this.crud.updateOrder(c, id, formData, body);
+  updateOrder(id: string, formData: FormData, body: PurchaseOrderPayload) {
+    return this.crud.updateOrder(id, formData, body);
   }
 
-  updateDeliveryDates(c: AppContext, id: string, body: UpdateDeliveryDatesInput) {
-    return this.crud.updateDeliveryDates(c, id, body);
+  updateDeliveryDates(id: string, body: UpdateDeliveryDatesInput) {
+    return this.crud.updateDeliveryDates(id, body);
   }
 
-  deleteOrder(c: AppContext, id: string) {
-    return this.crud.deleteOrder(c, id);
+  deleteOrder(id: string) {
+    return this.crud.deleteOrder(id);
   }
 
-  performOrderDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.crud.performOrderDeletion(c, id, knownSnapshot);
+  performOrderDeletion(id: string, knownSnapshot?: any) {
+    return this.crud.performOrderDeletion(id, knownSnapshot);
   }
 
   submitForApproval(c: AppContext, id: string, applicantDepartmentSurrogateId?: string | null) {
@@ -87,12 +82,12 @@ export class PurchaseOrderService {
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: AppContext) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: AppContext, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
   // --- PDF生成 ---
@@ -120,16 +115,15 @@ export class PurchaseOrderService {
   }
 
   // --- メール送信 ---
-  bulkSendEmail(c: AppContext, payload: BulkSendEmailInput) {
-    return this.mail.bulkSendEmail(c, payload);
+  bulkSendEmail(payload: BulkSendEmailInput) {
+    return this.mail.bulkSendEmail(payload);
   }
 
   singleSendEmail(
-    c: AppContext,
     id: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
-    return this.mail.singleSendEmail(c, id, payload);
+    return this.mail.singleSendEmail(id, payload);
   }
 
   // --- 発注→入荷の消込連携 ---

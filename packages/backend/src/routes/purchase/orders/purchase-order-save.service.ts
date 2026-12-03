@@ -4,7 +4,6 @@ import { PurchaseOrderPayload, UpdateDeliveryDatesInput } from "./purchase-order
 import { reflectAnsweredDeliveryDatesToSalesOrders, formatReflectionMessage } from "./purchase-order-delivery-date.service";
 import { RESOURCE_KEY } from "./purchase-order-constants";
 import { PurchaseOrderItemInput, buildPurchaseOrderItemInsertRow, buildPurchaseOrderItemsFromRequisition } from "./purchase-order-item-mapper";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { syncAttachments } from "../../../platform/r2/sync-attachments";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
@@ -13,7 +12,6 @@ import { resolveDirectShipment } from "../../../platform/purchase/direct-shipmen
 import { getDocumentNumberFormatConfig } from "../../../platform/id/resolve-document-id";
 import { generateFormattedCode } from "../../../platform/id/generate-short-code";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { createDb } from "../../../platform/db/create-db";
 import { computeDocumentTotals } from "report-renderer/compute-quote-amount-breakdown";
 import { DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
@@ -70,8 +68,8 @@ export class PurchaseOrderSaveService {
   // Item9設計確定: 承認機能ON時は「発注は購買申請を経由しないと作成できない」。
   // requestIdが指定されている場合は常に参照先がAPPROVED状態であることを検証する
   // (承認OFF時のrequestIdなし直接起票は許可、requestId指定時はON/OFF問わず参照整合性を保つ)
-  private async validateRequestReference(c: AppContext, body: PurchaseOrderPayload) {
-    const wfEnabled = await isPurchaseOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+  private async validateRequestReference(body: PurchaseOrderPayload) {
+    const wfEnabled = await isPurchaseOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!body.requestId) {
       if (wfEnabled) {
@@ -95,11 +93,11 @@ export class PurchaseOrderSaveService {
   }
 
   async createOrder(c: AppContext, formData: FormData, body: PurchaseOrderPayload) {
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId);
-    const opId = await this.repo.getFallbackOperatorId(c);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
+    const opId = await this.scope.operatorId();
 
-    const requisition = await this.validateRequestReference(c, body);
-    const directShipment = await resolveDirectShipment(c.env.DB, body);
+    const requisition = await this.validateRequestReference(body);
+    const directShipment = await resolveDirectShipment(this.scope.env.DB, body);
     // REQ-030 手順5: 購買申請の購買区分が前払なら、発注は前払を引き継ぐ(指定があればそれを使う)
     const transactionType = body.transactionType ?? (requisition?.requestType === "PREPAYMENT" ? "ADVANCE" : "NORMAL");
 
@@ -117,7 +115,7 @@ export class PurchaseOrderSaveService {
       body.items,
       body.totalAmount,
       body.taxAmount,
-      await getTaxRoundingMode(c.env.COMPANY_SETTINGS),
+      await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS),
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
@@ -174,7 +172,7 @@ export class PurchaseOrderSaveService {
           const fileObj = formData.get(`files[${att.fileName}]`) as File;
           if (!fileObj) continue;
           r2Path = generateAttachmentKey(`purchase-orders/${orderId}`, fileObj.name);
-          await c.env.PURCHASE_ORDERS_BUCKET.put(r2Path, fileObj.stream(), {
+          await this.scope.env.PURCHASE_ORDERS_BUCKET.put(r2Path, fileObj.stream(), {
             httpMetadata: { contentType: fileObj.type },
           });
         } else {
@@ -197,18 +195,16 @@ export class PurchaseOrderSaveService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_PURCHASE_ORDER", RESOURCE_KEY, orderId, null, {
-        id: orderId,
-        partnerId: body.partnerId,
-        requestId: body.requestId,
-        totalAmount,
-      }),
-    );
+    this.scope.recordAudit("CREATE_PURCHASE_ORDER", RESOURCE_KEY, orderId, null, {
+      id: orderId,
+      partnerId: body.partnerId,
+      requestId: body.requestId,
+      totalAmount,
+    });
 
     const reflectionMessage = formatReflectionMessage(
       await reflectAnsweredDeliveryDatesToSalesOrders(
-        createDb(c.env.DB),
+        this.scope.db,
         orderId,
         body.deliveryDateReflection,
         opId,
@@ -222,12 +218,12 @@ export class PurchaseOrderSaveService {
     };
   }
 
-  async updateOrder(c: AppContext, id: string, formData: FormData, body: PurchaseOrderPayload) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async updateOrder(id: string, formData: FormData, body: PurchaseOrderPayload) {
+    const opId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findOrderById(id);
     if (!oldSnapshot) throw new NotFoundError("対象の発注が見つかりません");
 
-    const wfEnabled = await isPurchaseOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isPurchaseOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     if (wfEnabled) {
       if (oldSnapshot.status === "PENDING_APPROVAL" || oldSnapshot.status === "PENDING_DELETION") {
         throw new BadRequestError("承認処理中の発注は編集できません");
@@ -244,13 +240,13 @@ export class PurchaseOrderSaveService {
       body.items,
       body.totalAmount,
       body.taxAmount,
-      await getTaxRoundingMode(c.env.COMPANY_SETTINGS),
+      await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS),
     );
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
     // REQ-030 手順6: 前払の支払を作った後は、金額・明細・取引区分を変えられない
     assertAdvanceDocumentUnchanged({
-      documentId: (await findAdvancePaymentOfOrder(c.env.DB, id))?.id ?? null,
+      documentId: (await findAdvancePaymentOfOrder(this.scope.env.DB, id))?.id ?? null,
       label: "前払の支払",
       old: oldSnapshot,
       next: { totalAmount, taxAmount, transactionType: body.transactionType ?? oldSnapshot.transactionType },
@@ -263,7 +259,7 @@ export class PurchaseOrderSaveService {
       orderDate: new Date(body.orderDate),
       status: oldSnapshot.status,
       projectId: body.projectId || null,
-      ...(await resolveDirectShipment(c.env.DB, body)),
+      ...(await resolveDirectShipment(this.scope.env.DB, body)),
       totalAmount,
       taxAmount,
       memo: body.memo || null,
@@ -313,7 +309,7 @@ export class PurchaseOrderSaveService {
         existing: existingAttachments,
         incoming: body.attachments,
         formData,
-        bucket: c.env.PURCHASE_ORDERS_BUCKET,
+        bucket: this.scope.env.PURCHASE_ORDERS_BUCKET,
         keyPrefix: `purchase-orders/${id}`,
         operatorId: opId,
         hasFileType: true,
@@ -325,20 +321,18 @@ export class PurchaseOrderSaveService {
     await tx.commit();
 
     if (body.attachments && Array.isArray(body.attachments)) {
-      await deleteOrphanedR2Attachments(c.env.PURCHASE_ORDERS_BUCKET, existingAttachments, keptR2Paths);
+      await deleteOrphanedR2Attachments(this.scope.env.PURCHASE_ORDERS_BUCKET, existingAttachments, keptR2Paths);
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_PURCHASE_ORDER", RESOURCE_KEY, id, oldSnapshot, {
-        id,
-        partnerId: body.partnerId,
-        totalAmount,
-      }),
-    );
+    this.scope.recordAudit("UPDATE_PURCHASE_ORDER", RESOURCE_KEY, id, oldSnapshot, {
+      id,
+      partnerId: body.partnerId,
+      totalAmount,
+    });
 
     const reflectionMessage = formatReflectionMessage(
       await reflectAnsweredDeliveryDatesToSalesOrders(
-        createDb(c.env.DB),
+        this.scope.db,
         id,
         body.deliveryDateReflection,
         opId,
@@ -355,8 +349,8 @@ export class PurchaseOrderSaveService {
   // 承認後に変わるのが通常のため、承認済みでも変更申請なしで更新できる(ユーザー確認済み)。
   // 金額・数量等は対象外(従来どおり変更申請が必要)。承認処理中は、承認確定時に申請内容の明細で
   // 置き換わり今回の更新が失われるため受け付けない
-  async updateDeliveryDates(c: AppContext, id: string, body: UpdateDeliveryDatesInput) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async updateDeliveryDates(id: string, body: UpdateDeliveryDatesInput) {
+    const opId = await this.scope.operatorId();
     const order = await this.repo.findOrderById(id);
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
     if (order.status === "PENDING_APPROVAL" || order.status === "PENDING_DELETION") {
@@ -399,17 +393,15 @@ export class PurchaseOrderSaveService {
       await this.repo.updateOrderItemDeliveryDates(
         changes.map((ch) => ({ id: ch.id, ...ch.after })),
       );
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPDATE_PURCHASE_ORDER_DELIVERY_DATES", RESOURCE_KEY, id, null, {
-          changes,
-        }),
-      );
+      this.scope.recordAudit("UPDATE_PURCHASE_ORDER_DELIVERY_DATES", RESOURCE_KEY, id, null, {
+        changes,
+      });
     }
 
     // 回答納期に変更が無くても、反映指定があれば受注側へ反映する(以前反映し忘れた場合のやり直し用)
     const reflectionMessage = formatReflectionMessage(
       await reflectAnsweredDeliveryDatesToSalesOrders(
-        createDb(c.env.DB),
+        this.scope.db,
         id,
         body.deliveryDateReflection,
         opId,

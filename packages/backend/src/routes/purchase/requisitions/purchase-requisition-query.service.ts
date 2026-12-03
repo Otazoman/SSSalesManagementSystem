@@ -1,39 +1,38 @@
 import { PurchaseRequisitionRepository } from "./purchase-requisition.repository";
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SearchPurchaseRequisitionsQuery } from "./purchase-requisition.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 購買申請の一覧・詳細(読み取りのみ)
 export class PurchaseRequisitionQueryService {
   private repo: PurchaseRequisitionRepository;
 
-  constructor(repo: PurchaseRequisitionRepository) {
+  private scope: RequestScope;
+
+  constructor(repo: PurchaseRequisitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   async searchRequisitions(
-    c: AppContext,
     query: SearchPurchaseRequisitionsQuery,
     sort?: SortQuery,
   ) {
     const result = await this.repo.findRequisitions(query, sort);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_PURCHASE_REQUISITIONS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-      }),
-    );
+    this.scope.recordAudit("SEARCH_PURCHASE_REQUISITIONS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    });
 
     return await this.attachFilesToRequisitions(result);
   }
 
   async searchRequisitionsPage(
-    c: AppContext,
     query: SearchPurchaseRequisitionsQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -43,12 +42,10 @@ export class PurchaseRequisitionQueryService {
       this.repo.countRequisitions(query),
     ]);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_PURCHASE_REQUISITIONS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-      }),
-    );
+    this.scope.recordAudit("SEARCH_PURCHASE_REQUISITIONS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    });
 
     const data = await this.attachFilesToRequisitions(result);
     return buildListResponse(data, buildPaginationMeta(params, total));

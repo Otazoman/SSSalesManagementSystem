@@ -55,7 +55,7 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
     }
     const repo = new PurchaseOrderRepository(c.env.DB);
     const service = new PurchaseOrderService(repo, c.env.DB, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
-    await service.performOrderDeletion(c, reqParent.targetId);
+    await service.performOrderDeletion(reqParent.targetId);
     return;
   }
 

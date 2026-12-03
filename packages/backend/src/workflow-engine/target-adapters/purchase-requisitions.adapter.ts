@@ -70,7 +70,7 @@ async function applyApproved({
     }
     const repo = new PurchaseRequisitionRepository(c.env.DB);
     const service = new PurchaseRequisitionService(repo, createRequestScope(c, () => repo.getFallbackOperatorId(c)));
-    await service.performRequisitionDeletion(c, reqParent.targetId);
+    await service.performRequisitionDeletion(reqParent.targetId);
     return;
   }
 

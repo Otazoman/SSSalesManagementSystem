@@ -18,27 +18,22 @@ export class PurchaseRequisitionCrudService {
   private approval: PurchaseRequisitionApprovalService;
 
   constructor(repo: PurchaseRequisitionRepository, scope: RequestScope) {
-    this.query = new PurchaseRequisitionQueryService(repo);
+    this.query = new PurchaseRequisitionQueryService(repo, scope);
     this.save = new PurchaseRequisitionSaveService(repo, scope);
     this.deletion = new PurchaseRequisitionDeleteService(repo, scope);
     this.approval = new PurchaseRequisitionApprovalService(repo, scope);
   }
 
-  searchRequisitions(
-    c: AppContext,
-    query: SearchPurchaseRequisitionsQuery,
-    sort?: SortQuery,
-  ) {
-    return this.query.searchRequisitions(c, query, sort);
+  searchRequisitions(query: SearchPurchaseRequisitionsQuery, sort?: SortQuery) {
+    return this.query.searchRequisitions(query, sort);
   }
 
   searchRequisitionsPage(
-    c: AppContext,
     query: SearchPurchaseRequisitionsQuery,
     params: PaginationParams,
     sort?: SortQuery,
   ) {
-    return this.query.searchRequisitionsPage(c, query, params, sort);
+    return this.query.searchRequisitionsPage(query, params, sort);
   }
 
   getRequisitionDetail(c: AppContext, id: string) {
@@ -50,24 +45,23 @@ export class PurchaseRequisitionCrudService {
   }
 
   updateRequisition(
-    c: AppContext,
     id: string,
     formData: FormData,
     body: PurchaseRequisitionPayload,
   ) {
-    return this.save.updateRequisition(c, id, formData, body);
+    return this.save.updateRequisition(id, formData, body);
   }
 
   // 購買申請の削除(直接削除。下書き(DRAFT)のみ許可。それ以外はrequestRequisitionDeletion経由の削除申請が必要)
-  deleteRequisition(c: AppContext, id: string) {
-    return this.deletion.deleteRequisition(c, id);
+  deleteRequisition(id: string) {
+    return this.deletion.deleteRequisition(id);
   }
 
   // 購買申請の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteRequisition(直接削除)・requestRequisitionDeletion(承認不要時)・
   // purchase-requisitions.adapter.ts(DELETE承認確定時)から呼ばれる
-  performRequisitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.deletion.performRequisitionDeletion(c, id, knownSnapshot);
+  performRequisitionDeletion(id: string, knownSnapshot?: any) {
+    return this.deletion.performRequisitionDeletion(id, knownSnapshot);
   }
 
   // 購買申請の承認申請提出(DRAFT→PENDING_APPROVAL、承認機能OFFなら直接APPROVED)

@@ -24,17 +24,16 @@ export class PurchaseRequisitionService {
     this.csv = new PurchaseRequisitionCsvService(repo, scope);
   }
 
-  searchRequisitions(c: AppContext, query: SearchPurchaseRequisitionsQuery, sort?: SortQuery) {
-    return this.crud.searchRequisitions(c, query, sort);
+  searchRequisitions(query: SearchPurchaseRequisitionsQuery, sort?: SortQuery) {
+    return this.crud.searchRequisitions(query, sort);
   }
 
   searchRequisitionsPage(
-    c: AppContext,
     query: SearchPurchaseRequisitionsQuery,
     params: PaginationParams,
     sort?: SortQuery,
   ) {
-    return this.crud.searchRequisitionsPage(c, query, params, sort);
+    return this.crud.searchRequisitionsPage(query, params, sort);
   }
 
   getRequisitionDetail(c: AppContext, id: string) {
@@ -46,20 +45,19 @@ export class PurchaseRequisitionService {
   }
 
   updateRequisition(
-    c: AppContext,
     id: string,
     formData: FormData,
     body: PurchaseRequisitionPayload,
   ) {
-    return this.crud.updateRequisition(c, id, formData, body);
+    return this.crud.updateRequisition(id, formData, body);
   }
 
-  deleteRequisition(c: AppContext, id: string) {
-    return this.crud.deleteRequisition(c, id);
+  deleteRequisition(id: string) {
+    return this.crud.deleteRequisition(id);
   }
 
-  performRequisitionDeletion(c: AppContext, id: string, knownSnapshot?: any) {
-    return this.crud.performRequisitionDeletion(c, id, knownSnapshot);
+  performRequisitionDeletion(id: string, knownSnapshot?: any) {
+    return this.crud.performRequisitionDeletion(id, knownSnapshot);
   }
 
   submitForApproval(
@@ -74,12 +72,12 @@ export class PurchaseRequisitionService {
     return this.crud.requestRequisitionDeletion(c, id);
   }
 
-  exportCsv(c: AppContext) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: AppContext, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
   async getDownloadStream(id: string, attachmentId: string) {
