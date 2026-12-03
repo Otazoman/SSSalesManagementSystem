@@ -8,10 +8,16 @@ const departments: DepartmentRecord[] = [
   {
     id: "0001",
     name: "本社",
+    surrogateId: "s0001",
     parentDepartmentId: null,
+    parentDepartmentSurrogateId: null,
     memo: null,
     validFrom: "2020-01-01T00:00:00.000Z",
     validTo: null,
+    createdBy: "EMP001",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedBy: "EMP001",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
 ];
 

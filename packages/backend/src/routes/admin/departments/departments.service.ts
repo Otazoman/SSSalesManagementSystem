@@ -5,9 +5,7 @@ import {
   DepartmentCsvRow,
 } from "./departments.repository";
 import { getActiveDepartmentById } from "./department-lookup";
-import { writeAuditLogs } from "../../../platform/audit/audit-logger";
 import { checkAuditLogEnabled } from "../../../platform/audit/audit-check";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -19,8 +17,7 @@ import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pa
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
-import type { AppContext } from "../../../platform/http/app-context";
-import type { RequestScope } from "../../../platform/http/request-scope";
+import type { AuditLogEntry, RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_departments";
 
@@ -84,12 +81,11 @@ export class DepartmentsService {
 
   // 2. 個別追加
   async createDepartment(
-    c: AppContext,
     body: CreateDepartmentInput,
   ) {
     const now = new Date();
     const db = this.repo.getDbInstance();
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
 
     const validFromDate = body.validFrom ?? now;
     const validToDate = body.validTo ?? null;
@@ -119,7 +115,7 @@ export class DepartmentsService {
       updatedAt: now,
     });
 
-    await logAuditEvent(c, "CREATE_DEPARTMENT", RESOURCE_KEY, newSurrogateId, null, {
+    await this.scope.recordAuditNow("CREATE_DEPARTMENT", RESOURCE_KEY, newSurrogateId, null, {
       id: body.id.trim(),
       name: body.name.trim(),
       parentDepartmentId: body.parentDepartmentId ?? null,
@@ -131,13 +127,12 @@ export class DepartmentsService {
 
   // 3. 変更
   async updateDepartment(
-    c: AppContext,
     idOrSurrogate: string,
     body: UpdateDepartmentInput,
   ) {
     const now = new Date();
     const db = this.repo.getDbInstance();
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
 
     const validFromDate = body.validFrom ?? now;
     const validToDate = body.validTo ?? null;
@@ -200,8 +195,7 @@ export class DepartmentsService {
       updatedAt: now,
     });
 
-    await logAuditEvent(
-      c,
+    await this.scope.recordAuditNow(
       "UPDATE_DEPARTMENT",
       RESOURCE_KEY,
       targetSurrogateId,
@@ -220,12 +214,11 @@ export class DepartmentsService {
 
   // 4. 無効化
   async suspendDepartment(
-    c: AppContext,
     idOrSurrogate: string,
   ) {
     const now = new Date();
     const db = this.repo.getDbInstance();
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
 
     // 過去に無効化された部署も復元/再操作できるように、無効化対象の判定は「現在まで有効なもの」またはサロゲートキー直接指定を許容
     const activeDept = await getActiveDepartmentById(db, idOrSurrogate, now);
@@ -245,8 +238,7 @@ export class DepartmentsService {
       updatedAt: now,
     });
 
-    await logAuditEvent(
-      c,
+    await this.scope.recordAuditNow(
       "SUSPEND_DEPARTMENT",
       RESOURCE_KEY,
       targetSurrogateId,
@@ -259,12 +251,11 @@ export class DepartmentsService {
 
   // 5. 復元
   async restoreDepartment(
-    c: AppContext,
     idOrSurrogate: string,
   ) {
     const now = new Date();
     const db = this.repo.getDbInstance();
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
 
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
@@ -283,8 +274,7 @@ export class DepartmentsService {
       updatedAt: now,
     });
 
-    await logAuditEvent(
-      c,
+    await this.scope.recordAuditNow(
       "RESTORE_DEPARTMENT",
       RESOURCE_KEY,
       targetSurrogateId,
@@ -297,7 +287,6 @@ export class DepartmentsService {
 
   // 6. CSVダウンロード
   async generateCsv(
-    c: AppContext,
     status?: string,
     filter?: string,
     targetDateParam?: string,
@@ -308,11 +297,9 @@ export class DepartmentsService {
       targetDateParam,
     );
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_DEPARTMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_DEPARTMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: result.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -361,9 +348,9 @@ export class DepartmentsService {
   }
 
   // 7. CSV一括インポート
-  async bulkRegister(c: AppContext, file: File) {
+  async bulkRegister(file: File) {
     const now = new Date();
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
 
     const text = await file.text();
     const allRows = parseCsv(text);
@@ -445,9 +432,9 @@ export class DepartmentsService {
 
     const allLatestDepts: DepartmentRecord[] = await this.repo.findAll();
     let successCount = 0;
-    const isAuditEnabled = await checkAuditLogEnabled(c.env.COMPANY_SETTINGS);
+    const isAuditEnabled = await checkAuditLogEnabled(this.scope.env.COMPANY_SETTINGS);
     const secondTx = recordWritesForBatch(this.repo, this.scope.db);
-    const auditEntries: Parameters<typeof writeAuditLogs>[1][number][] = [];
+    const auditEntries: AuditLogEntry[] = [];
 
     for (const row of parsedRows) {
       let parentSurrogateId: string | null = null;
@@ -489,7 +476,7 @@ export class DepartmentsService {
       successCount++;
     }
     await secondTx.commit();
-    await writeAuditLogs(c, auditEntries, isAuditEnabled);
+    await this.scope.recordAuditsNow(auditEntries, isAuditEnabled);
 
     return {
       success: true,

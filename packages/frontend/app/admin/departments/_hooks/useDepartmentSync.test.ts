@@ -2,6 +2,7 @@ import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useDepartmentSync } from "./useDepartmentSync";
+import { departmentListFixture } from "../_test-support/department-api-fixtures";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -55,7 +56,7 @@ describe("useDepartmentSync", () => {
 
   it("filterStatus/targetDateをクエリに付与してfetchし、結果をdepartmentsへ反映する", async () => {
     const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-      async () => jsonResponse([{ id: "0001", name: "本社" }]),
+      async () => jsonResponse(departmentListFixture([{ id: "0001", name: "本社", surrogateId: "s0001" }])),
     );
     vi.stubGlobal("fetch", fetchSpy);
 

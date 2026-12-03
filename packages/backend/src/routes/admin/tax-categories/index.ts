@@ -6,7 +6,12 @@ import { TaxCategoriesRepository } from "./tax-categories.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { createDb } from "../../../platform/db/create-db";
-import { saveTaxCategorySchema } from "./tax-categories.schema";
+import {
+  saveTaxCategorySchema,
+  taxCategoryListQuerySchema,
+  taxCategoryListResponseSchema,
+  taxCategoryMessageResponseSchema,
+} from "./tax-categories.schema";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -36,6 +41,8 @@ taxCategoriesRouter.get(
     summary: "消費税マスタ一覧取得",
     tags: ["tax-categories"],
     itemDescription: "消費税マスタ",
+    query: taxCategoryListQuerySchema,
+    responseSchema: taxCategoryListResponseSchema,
   }),
   async (c) => {
   try {
@@ -62,13 +69,14 @@ taxCategoriesRouter.post(
     tags: ["tax-categories"],
     json: saveTaxCategorySchema,
     successDescription: "保存成功",
+    successSchema: taxCategoryMessageResponseSchema,
   }),
   vValidator("json", saveTaxCategorySchema, validationHook()),
   async (c) => {
     try {
       const input = c.req.valid("json");
       const service = getService(c);
-      await service.saveTaxCategory(c, input);
+      await service.saveTaxCategory(input);
       return c.json({ success: true, message: "消費税区分を保存しました" });
     } catch (err) {
       return respondError(c, err, "消費税区分保存エラー");
@@ -84,13 +92,14 @@ taxCategoriesRouter.put(
     tags: ["tax-categories"],
     json: saveTaxCategorySchema,
     successDescription: "更新成功",
+    successSchema: taxCategoryMessageResponseSchema,
   }),
   vValidator("json", saveTaxCategorySchema, validationHook()),
   async (c) => {
     try {
       const input = c.req.valid("json");
       const service = getService(c);
-      await service.saveTaxCategory(c, input);
+      await service.saveTaxCategory(input);
       return c.json({ success: true, message: "消費税区分を更新しました" });
     } catch (err) {
       return respondError(c, err, "消費税区分更新エラー");
@@ -126,7 +135,7 @@ taxCategoriesRouter.post(
       if (!(file instanceof File)) {
         return c.json({ success: false, message: "CSVファイルを選択してください" }, 400);
       }
-      const count = await getService(c).importCsv(c, await file.text());
+      const count = await getService(c).importCsv(await file.text());
       return c.json({ success: true, message: `CSVから ${count} 件の消費税区分を登録・更新しました` });
     } catch (err) {
       return respondError(c, err, "消費税マスタのCSVインポートに失敗しました");
@@ -149,7 +158,7 @@ taxCategoriesRouter.delete(
   const code = c.req.param("code");
   try {
     const service = getService(c);
-    await service.deleteTaxCategory(c, code);
+    await service.deleteTaxCategory(code);
     return c.json({ success: true, message: "消費税区分を削除しました" });
   } catch (err) {
     return respondError(c, err, "消費税区分削除エラー");

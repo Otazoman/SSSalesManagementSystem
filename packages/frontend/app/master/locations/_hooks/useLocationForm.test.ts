@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useLocationForm } from "./useLocationForm";
+import { locationRecordFixture, registerLocationFixture } from "../_test-support/location-api-fixtures";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -43,7 +44,7 @@ describe("useLocationForm", () => {
   });
 
   it("承認ワークフロー無効の新規登録: /api/locations/registerへPOSTしonSuccessを呼ぶ", async () => {
-    const fetchSpy = vi.fn(async () => jsonResponse({}));
+    const fetchSpy = vi.fn(async () => jsonResponse(registerLocationFixture()));
     vi.stubGlobal("fetch", fetchSpy);
     const onSuccess = vi.fn();
     const { result } = renderHook(() =>
@@ -169,13 +170,13 @@ describe("useLocationForm", () => {
     );
 
     act(() => {
-      result.current.selectLocationForEdit({
+      result.current.selectLocationForEdit(locationRecordFixture({
         id: "LOC-A-01",
         warehouseId: "WH-1",
         name: "A棚",
         memo: "メモ",
         status: "active",
-      });
+      }));
     });
 
     expect(result.current.editingId).toBe("LOC-A-01");

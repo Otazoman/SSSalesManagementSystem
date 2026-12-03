@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { departmentListFixture } from "./_test-support/department-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -74,9 +75,7 @@ describe("AdminDepartmentsPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
-        jsonResponse([
-          { id: "0001", name: "本社", parentDepartmentId: null, memo: null, validFrom: "2020-01-01T00:00:00.000Z", validTo: null },
-        ]),
+        jsonResponse(departmentListFixture([{ id: "0001", name: "本社", surrogateId: "s0001" }])),
       ),
     );
     const Page = await importPage();

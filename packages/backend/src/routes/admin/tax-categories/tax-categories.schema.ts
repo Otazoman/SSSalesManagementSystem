@@ -1,18 +1,10 @@
-import * as v from "valibot";
-import { requiredString } from "../../../platform/validation/common-schema";
-
-// 登録・更新用バリデーションスキーマ
-export const saveTaxCategorySchema = v.object({
-  code: requiredString("税区分コードは必須です。"),
-  name: requiredString("税区分名称は必須です。"),
-  taxType: v.union([
-    v.literal("EXEMPT"),
-    v.literal("STANDARD"),
-    v.literal("VARIABLE"),
-  ]),
-  taxRate: v.number(),
-  validFrom: v.optional(v.nullable(v.string())),
-  validTo: v.optional(v.nullable(v.string())),
-});
-
-export type SaveTaxCategoryInput = v.InferOutput<typeof saveTaxCategorySchema>;
+// 消費税区分マスタの入力チェック・応答の定義は packages/shared/src/master/tax-categories.ts に1か所だけ置く
+// ここは既存の読み込み先(routes・service)を変えないための再公開。
+export {
+  saveTaxCategorySchema,
+  taxCategoryRecordSchema,
+  taxCategoryListQuerySchema,
+  taxCategoryListResponseSchema,
+  taxCategoryMessageResponseSchema,
+} from "shared/master/tax-categories";
+export type { SaveTaxCategoryInput, TaxCategoryRecordRow } from "shared/master/tax-categories";
