@@ -6,6 +6,7 @@ import { Env } from "../types/env";
 import { getCompanySettings } from "../platform/kv/company-settings-cache";
 import { sendEmail } from "../platform/mail/mailer";
 import { sendSlackDirectMessage } from "../platform/notifications/slack";
+import { redactSentBody } from "../platform/notifications/redact-sent-body";
 
 const MAX_RETRY = 3;
 const DEFAULT_BATCH_SIZE = 5;
@@ -110,7 +111,7 @@ async function deliverClaimedRow(
 
     await dbLog
       .update(auditSchema.mailDeliveryLogs)
-      .set({ status: "SUCCESS", errorMessage: null })
+      .set({ status: "SUCCESS", errorMessage: null, body: redactSentBody(row.category, row.body) })
       .where(eq(auditSchema.mailDeliveryLogs.id, row.id));
   } catch (err) {
     await handleSendFailure(dbLog, row, err);
@@ -125,7 +126,12 @@ async function deliverClaimedRow(
 async function recoverStuckRows(dbLog: DbLog, now: Date): Promise<void> {
   const cutoffSeconds = Math.floor((now.getTime() - STUCK_PROCESSING_MS) / 1000);
   const stuckRows = await dbLog
-    .select({ id: auditSchema.mailDeliveryLogs.id, retryCount: auditSchema.mailDeliveryLogs.retryCount })
+    .select({
+      id: auditSchema.mailDeliveryLogs.id,
+      retryCount: auditSchema.mailDeliveryLogs.retryCount,
+      category: auditSchema.mailDeliveryLogs.category,
+      body: auditSchema.mailDeliveryLogs.body,
+    })
     .from(auditSchema.mailDeliveryLogs)
     .where(
       and(
@@ -140,7 +146,12 @@ async function recoverStuckRows(dbLog: DbLog, now: Date): Promise<void> {
       .update(auditSchema.mailDeliveryLogs)
       .set(
         nextRetryCount >= MAX_RETRY
-          ? { status: "FAILED", errorMessage: message, retryCount: nextRetryCount }
+          ? {
+              status: "FAILED",
+              errorMessage: message,
+              retryCount: nextRetryCount,
+              body: redactSentBody(row.category, row.body),
+            }
           : { status: "PENDING", errorMessage: message, retryCount: nextRetryCount, nextAttemptAt: now },
       )
       .where(
@@ -172,6 +183,7 @@ async function handleSendFailure(
         status: "FAILED",
         errorMessage: message,
         retryCount: nextRetryCount,
+        body: redactSentBody(row.category, row.body),
       })
       .where(eq(auditSchema.mailDeliveryLogs.id, row.id));
     return;

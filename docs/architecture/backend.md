@@ -266,11 +266,30 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 
 - 監査ログには、操作者に加えて `ip_address`・`user_agent`・`request_method`・`request_path` を残します(TSK-019 段階4 C2。migration は `drizzle/log/0003_odd_tarot.sql`)。
   これらを集めるのは `platform/audit/audit-request-info.ts` だけです。`request_path` はパスのみで、クエリ文字列は含みません。`user_agent` は書き込み時に長さを切り詰めます。
-- 保存期間(TSK-019 段階4 C4):
-  - 会社設定 `audit_log_retention_days`(KV の `COMPANY_SETTINGS` に保存)。空欄は「無期限(消さない)」です。
-  - 毎日 `0 18 * * *`(日本時間 03:00)の Cron が、期間より古い行を行ごと削除します(`platform/audit/audit-log-purge.ts`)。
-  - 1回の削除は 500 件ずつ、1回の実行で最大 20 回までです。残りは翌日の実行で消えます。
-  - 1行以上消した日だけ、`AUDIT_LOG_PURGE` の行を1つ記録します。
+- 保存期間(TSK-019 段階4 C4。メール・OTP の記録を 2026-12-03 に追加):
+  - 会社設定は3つあります(KV の `COMPANY_SETTINGS` に保存)。空欄は「無期限(消さない)」です。
+    - `audit_log_retention_days`: 監査ログ(`audit_logs`)
+    - `mail_log_retention_days`: メール送信の記録(`mail_delivery_logs`、DB_LOG)
+    - `otp_log_retention_days`: OTP の記録(`otp_challenges`・`login_otp_challenges`、DB_OTP)
+  - 毎日 `0 18 * * *`(日本時間 03:00)の Cron が `runScheduledLogRetentionPurge`(`platform/audit/log-retention-purge.ts`)を呼び、上の4つの表を別々に処理します。1つが失敗しても、他は続けて実行します。
+  - 監査ログ: 期間より古い行を、行ごと削除します(`audit-log-purge.ts`)。
+  - メール: 期間より古く、状態が `SUCCESS` か `FAILED` の行だけ削除します(`mail-log-purge.ts`)。`PENDING`・`PROCESSING` の行は、送信待ちの一覧(outbox)を兼ねているため、期間を過ぎても消しません。
+  - OTP: 作成日時(`created_at`)が期間より古く、かつ有効期限(`expires_at`)も過ぎた行だけ削除します(`otp-log-purge.ts`)。有効期限内のチャレンジは消しません。
+  - 共通の処理は `platform/audit/log-retention.ts` です。1回の実行で、表ごとに 500 件ずつ、最大 20 回までです。残りは翌日の実行で消えます。
+  - 1行以上消した表だけ、削除の記録を監査ログに1行残します(`AUDIT_LOG_PURGE`・`MAIL_LOG_PURGE`・`OTP_LOG_PURGE`。表ごとに1行)。
+  - 期間による削除の検索を速くするため、次の列に index を付けています(migration: DB_LOG `drizzle/log/0004_fancy_red_hulk.sql`、DB_OTP `drizzle/otp/0002_wonderful_jack_murdock.sql`)。
+    `audit_logs.performed_at`・`mail_delivery_logs.performed_at`・`otp_challenges.created_at`・`login_otp_challenges.created_at`。
+
+### 5-5. 送ったメールの本文の伏せ字(2026-12-03)
+
+- 対象は、パスワード再設定のメール(category `password_reset`。URL の token を伏せる)と、帳票ダウンロードの確認コードのメール(見積・発注・受注・売上・請求・検収・入荷指示書・出荷指示書・納品書など9つの category。確認コードを伏せる)です。
+  category の一覧と伏せ方は `platform/notifications/redact-sent-body.ts` に1つだけ置きます。ここに無い category の本文は変えません。
+- 伏せるのは、最終状態(`SUCCESS`、または再送しない `FAILED`。固まった行の復旧を含む)にする UPDATE と**同じ文**です(`scheduled/process-notification-outbox.ts`)。
+  送信の判断には使いません。送られるメールは登録された全文のままです。
+- 伏せ字: 再設定の URL は `password-reset?token=(保存しません)` に、確認コードの行は `(確認コードは保存しません)` になります。
+  確認コードの本文の並びが想定と違う場合は、中身が分からないため、本文全体を伏せ字にします。
+- 帳票の確認コードの本文は、`buildDocumentOtpMailBody`(`document-otp.ts` の6件の呼び出し元が使う)で組み立てます。入荷指示書・出荷指示書・納品書は直接登録しているため、本文の並びで判定します。
+- 2026-12-03 より前に送った行の本文は書き換えていません。保存期間で消えるまで残ります。
 
 ## 6. 承認ワークフロー(workflow-engine)
 

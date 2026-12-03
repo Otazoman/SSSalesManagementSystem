@@ -9,6 +9,7 @@ import {
   readDownloadOtpSettings,
 } from "./download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../notifications/enqueue-notification";
+import { buildDocumentOtpMailBody } from "../notifications/redact-sent-body";
 import type { AppContext } from "../http/app-context";
 
 /**
@@ -73,14 +74,7 @@ export async function sendDocumentOtpToRecipients(
         documentId: target.documentId,
         recipientTo: email,
         subject: `【${target.label}ダウンロード】確認コードのご案内`,
-        body: [
-          `${target.label}ダウンロードの確認コードは以下の通りです。`,
-          "",
-          otpCode,
-          "",
-          `このコードは発行から${expiryMinutes}分間有効です。`,
-          "心当たりのない場合は、このメールを破棄してください。",
-        ].join("\n"),
+        body: buildDocumentOtpMailBody({ label: target.label, otpCode, expiryMinutes }),
       });
       // PERF-08: 確認コードのメールは、定期処理(1分ごと)を待たずにすぐ送る
       sendNotificationNow(c, notificationId);
