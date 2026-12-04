@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import { BillingDetail } from "../_types";
 import type { ConfirmFn } from "../../../_shared/hooks/use-confirm";
 import { sendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
@@ -31,17 +32,12 @@ export function useBillingDetailMail({ confirm, setMessage, setError }: UseBilli
   const [isMailSending, setIsMailSending] = useState(false);
   // 追加要望: 請求書がOTPセルフダウンロード方式になったため、useSalesInvoiceForm.tsと同じく
   // OTPダウンロード宛先制限(会社設定)を反映する
-  const [isEmailRestrictedToContacts, setIsEmailRestrictedToContacts] = useState(false);
+  const { settings: companySettings, error: companyError } = useCompanySettingsData();
+  const isEmailRestrictedToContacts = companySettings?.is_otp_download_restricted_to_contacts === true;
 
   useEffect(() => {
-    apiFetchShared<{ is_otp_download_restricted_to_contacts?: boolean }>("/api/company-settings")
-      .then((data) => {
-        setIsEmailRestrictedToContacts(data.is_otp_download_restricted_to_contacts === true);
-      })
-      .catch((err) => {
-        console.error("OTPダウンロード宛先制限設定の取得に失敗しました", err);
-      });
-  }, []);
+    if (companyError) console.error("OTPダウンロード宛先制限設定の取得に失敗しました", companyError);
+  }, [companyError]);
 
   const handleOpenDetail = async (id: string) => {
     try {

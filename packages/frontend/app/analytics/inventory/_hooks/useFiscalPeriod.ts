@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { todayJst } from "shared/date/jst-date";
-import { apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import { parseFiscalYearStartMonth, presetPeriod } from "../../sales/_lib/period-presets";
 
 export interface PeriodValue {
@@ -15,23 +15,10 @@ export function defaultFiscalPeriod(startMonth: number): PeriodValue {
   return { from: presetPeriod("thisFiscalYear", startMonth).from, to: todayJst() };
 }
 
-// 会社設定の年度の開始月。読めるまでは 4 月始まり
+// 会社設定の年度の開始月。読めるまでは 4 月始まり(parseFiscalYearStartMonth が未取得の時 4 を返す)
 function useFiscalYearStartMonth(): number {
-  const [startMonth, setStartMonth] = useState(4);
-  useEffect(() => {
-    let cancelled = false;
-    apiFetchShared<{ fiscal_year_start_month?: unknown }>("/api/company-settings")
-      .then((settings) => {
-        if (!cancelled) setStartMonth(parseFiscalYearStartMonth(settings?.fiscal_year_start_month));
-      })
-      .catch(() => {
-        // 会社設定が読めない時は既定の 4 月のまま
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return startMonth;
+  const { settings } = useCompanySettingsData();
+  return parseFiscalYearStartMonth(settings?.fiscal_year_start_month);
 }
 
 /**

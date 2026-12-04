@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import type { SalesAnalyticsResponse } from "shared/analytics/sales";
 import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { resetChartVisibilityForTest } from "../_shared/use-chart-visibility";
@@ -101,7 +102,7 @@ describe("売上・粗利の分析の画面", () => {
     mockUsePagePermissions.mockReturnValue({ canRead: false, loading: false });
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "集計" })).toBeNull();
   });
@@ -109,7 +110,7 @@ describe("売上・粗利の分析の画面", () => {
   it("初期表示は会社設定の年度の開始月(4月)の今年度の期間", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     expect((screen.getByLabelText("終了日") as HTMLInputElement).value).toBe("2027-03-31");
   });
@@ -117,7 +118,7 @@ describe("売上・粗利の分析の画面", () => {
   it("年度の開始月が 1 月の会社では、今年度は 2026-01-01 から 2026-12-31", async () => {
     mockFetch({ fiscalStartMonth: "1" });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-01-01"));
     expect((screen.getByLabelText("終了日") as HTMLInputElement).value).toBe("2026-12-31");
   });
@@ -125,7 +126,7 @@ describe("売上・粗利の分析の画面", () => {
   it("プリセット(前年度・今月・前月)で期間を入れる", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
 
     fireEvent.click(screen.getByRole("button", { name: "前年度" }));
@@ -144,7 +145,7 @@ describe("売上・粗利の分析の画面", () => {
   it("集計ボタンで条件を付けて API を呼び、結果の表(名称・合計・粗利)を出す", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     fireEvent.change(screen.getByLabelText("集計の単位"), { target: { value: "partner" } });
     fireEvent.change(screen.getByLabelText("開始日"), { target: { value: "2026-04-01" } });
@@ -170,7 +171,7 @@ describe("売上・粗利の分析の画面", () => {
   it("前年と比べる・取引先・品目を指定すると、その条件で API を呼ぶ", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(spy.mock.calls.length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.getByRole("option", { name: "得意先A" })).toBeTruthy());
     fireEvent.change(screen.getByLabelText("取引先(任意)"), { target: { value: "P-1" } });
@@ -188,7 +189,7 @@ describe("売上・粗利の分析の画面", () => {
   it("開始日が終了日より後なら、API を呼ばずにエラーを出す", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     fireEvent.change(screen.getByLabelText("開始日"), { target: { value: "2026-07-01" } });
     fireEvent.change(screen.getByLabelText("終了日"), { target: { value: "2026-06-30" } });
@@ -202,7 +203,7 @@ describe("売上・粗利の分析の画面", () => {
       analytics: () => jsonResponse({ success: false, message: "期間が不正です" }, 400),
     });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
     expect(await screen.findByText("期間が不正です")).toBeTruthy();
@@ -211,7 +212,7 @@ describe("売上・粗利の分析の画面", () => {
   it("条件をクリアで、期間(今年度)・月別・取引先と品目・前年比較を初期値に戻し、結果を消す", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     await waitFor(() => expect(screen.getByRole("option", { name: "得意先A" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "前年度" }));
@@ -236,7 +237,7 @@ describe("売上・粗利の分析の画面", () => {
   it("グラフを表示するを外すと、再集計せずに純売上の棒グラフだけが消え、表は残る。条件をクリアしても設定は変わらない", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
     await screen.findByRole("img", { name: /取引先別の純売上の棒グラフ/ });
@@ -255,7 +256,7 @@ describe("売上・粗利の分析の画面", () => {
   it("条件をクリアは、表示中のエラーも消す", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     fireEvent.change(screen.getByLabelText("開始日"), { target: { value: "2026-07-01" } });
     fireEvent.change(screen.getByLabelText("終了日"), { target: { value: "2026-06-30" } });
@@ -269,7 +270,7 @@ describe("売上・粗利の分析の画面", () => {
   it("CSV ダウンロードは、集計の前と、結果が 0 件の時は押せない", async () => {
     mockFetch({ analytics: () => jsonResponse({ ...RESULT, rows: [], totals: { ...RESULT.totals, netSales: 0 } }) });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     expect((screen.getByRole("button", { name: "CSV ダウンロード" }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -281,7 +282,7 @@ describe("売上・粗利の分析の画面", () => {
   it("結果が 1 件以上あれば CSV ダウンロードを押せる", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
@@ -300,7 +301,7 @@ describe("売上・粗利の分析の画面", () => {
         }),
     });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     fireEvent.click(screen.getByLabelText("前年と比べる"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
@@ -320,7 +321,7 @@ describe("売上・粗利の分析の画面", () => {
     }));
     mockFetch({ analytics: () => jsonResponse({ ...RESULT, rows: many }) });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
 

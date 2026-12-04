@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 
 const mockUsePagePermissions = vi.fn();
@@ -120,7 +121,7 @@ describe("注残・在庫の分析の画面", () => {
     mockUsePagePermissions.mockReturnValue({ canRead: false, loading: false });
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
     expect(calledUrls().filter((u) => u.startsWith("/api/analytics"))).toEqual([]);
   });
@@ -128,7 +129,7 @@ describe("注残・在庫の分析の画面", () => {
   it("既定は受注残のタブ。集計すると受注残の API を呼び、残数と出荷済みを表示する", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByRole("cell", { name: "テスト商事" })).toBeInTheDocument());
@@ -140,7 +141,7 @@ describe("注残・在庫の分析の画面", () => {
   it("受注残の絞り込みは、取引先と受注日の期間をクエリにして送る", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(calledUrls()).toContain("/api/partners?type=CUSTOMER"));
 
     fireEvent.change(screen.getByLabelText("取引先"), { target: { value: "P-1" } });
@@ -158,7 +159,7 @@ describe("注残・在庫の分析の画面", () => {
   it("在庫のタブでは、動きが無い日数の条件を付けて在庫の API を呼ぶ", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     fireEvent.click(screen.getByRole("button", { name: "在庫" }));
     fireEvent.change(screen.getByLabelText("動きが無い日数(以上)"), { target: { value: "90" } });
@@ -173,7 +174,7 @@ describe("注残・在庫の分析の画面", () => {
   it("ABC分析のタブでは、期間の純売上と A・B・C の区分を表示する", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
@@ -187,7 +188,7 @@ describe("注残・在庫の分析の画面", () => {
   it("ABC分析の既定の期間は、会社設定の年度の開始月(4月)からの今年度(4月1日〜今日)", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     await waitFor(() => expect(calledUrls()).toContain("/api/company-settings"));
     expect((screen.getByLabelText("期間(開始)") as HTMLInputElement).value).toBe("2026-04-01");
@@ -197,7 +198,7 @@ describe("注残・在庫の分析の画面", () => {
   it("年度の開始月が 1 月の会社では、ABC分析の既定の期間は 1 月 1 日から今日まで", async () => {
     mockFetch(undefined, { fiscalStartMonth: "1" });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     await waitFor(() => expect((screen.getByLabelText("期間(開始)") as HTMLInputElement).value).toBe("2026-01-01"));
     expect((screen.getByLabelText("期間(終了)") as HTMLInputElement).value).toBe("2026-12-04");
@@ -210,7 +211,7 @@ describe("注残・在庫の分析の画面", () => {
         : undefined,
     );
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByText("終了日は開始日より後にしてください")).toBeInTheDocument());
@@ -219,7 +220,7 @@ describe("注残・在庫の分析の画面", () => {
   it("集計する前は CSV のボタンが押せない(集計後に表の内容を CSV にする)", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     const csvButton = screen.getByRole("button", { name: "CSVをダウンロード" });
     expect(csvButton).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
@@ -230,7 +231,7 @@ describe("注残・在庫の分析の画面", () => {
   it("在庫の既定は最終仕入原価法で、総平均法の期間の入力は出さない。評価単価・在庫金額と合計を表示する", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "在庫" }));
     expect((screen.getByLabelText("評価の方法") as HTMLSelectElement).value).toBe("lastPurchase");
     expect(screen.queryByLabelText("期間(開始)")).not.toBeInTheDocument();
@@ -251,7 +252,7 @@ describe("注残・在庫の分析の画面", () => {
   it("総平均法を選ぶと期間の入力が出る(既定は今年度の 4 月 1 日〜今日)し、期間をクエリにして送る", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "在庫" }));
     fireEvent.change(screen.getByLabelText("評価の方法"), { target: { value: "totalAverage" } });
     await waitFor(() => expect((screen.getByLabelText("期間(開始)") as HTMLInputElement).value).toBe("2026-04-01"));
@@ -267,7 +268,7 @@ describe("注残・在庫の分析の画面", () => {
   it("総平均法で期間を空にしたまま集計すると、API を呼ばずに案内を出す", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "在庫" }));
     fireEvent.change(screen.getByLabelText("評価の方法"), { target: { value: "totalAverage" } });
     await waitFor(() => expect((screen.getByLabelText("期間(開始)") as HTMLInputElement).value).toBe("2026-04-01"));
@@ -292,7 +293,7 @@ describe("注残・在庫の分析の画面", () => {
         : undefined,
     );
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "在庫" }));
     fireEvent.change(screen.getByLabelText("評価の方法"), { target: { value: "monthlyAverage" } });
     expect(screen.queryByLabelText("期間(開始)")).not.toBeInTheDocument();
@@ -314,7 +315,7 @@ describe("注残・在庫の分析の画面", () => {
         : undefined,
     );
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "在庫" }));
     fireEvent.change(screen.getByLabelText("評価の方法"), { target: { value: "monthlyAverage" } });
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
@@ -324,7 +325,7 @@ describe("注残・在庫の分析の画面", () => {
   it("在庫の条件をクリアすると、条件が既定に戻り、表示中の結果も消える(CSV は押せなくなる)", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "在庫" }));
     fireEvent.change(screen.getByLabelText("評価の方法"), { target: { value: "totalAverage" } });
     fireEvent.change(screen.getByLabelText("動きが無い日数(以上)"), { target: { value: "90" } });
@@ -343,7 +344,7 @@ describe("注残・在庫の分析の画面", () => {
   it("在庫の該当が 0 件なら CSV は押せない", async () => {
     mockFetch((u) => (u.startsWith("/api/analytics/inventory/stock") ? jsonResponse({ ...STOCK_RESULT, rows: [], totalStockValue: 0, unknownCostCount: 0 }) : undefined));
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "在庫" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByText("該当する品目はありません。")).toBeInTheDocument());
@@ -353,7 +354,7 @@ describe("注残・在庫の分析の画面", () => {
   it("受注残の条件をクリアすると、取引先などが空に戻り、結果も消える", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(calledUrls()).toContain("/api/partners?type=CUSTOMER"));
     fireEvent.change(screen.getByLabelText("取引先"), { target: { value: "P-1" } });
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
@@ -368,7 +369,7 @@ describe("注残・在庫の分析の画面", () => {
   it("ABC分析の条件をクリアすると、期間が今年度の既定に戻り、結果も消える", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     await waitFor(() => expect(calledUrls()).toContain("/api/company-settings"));
     fireEvent.change(screen.getByLabelText("期間(開始)"), { target: { value: "2026-11-01" } });
@@ -384,7 +385,7 @@ describe("注残・在庫の分析の画面", () => {
   it("ABC分析の上にパレート図を出す(純売上がプラスの品目を棒にし、累計の比率を重ねる)", async () => {
     mockFetch();
     const Page = await importPage();
-    const { container } = render(<Page />);
+    const { container } = render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByRole("img", { name: "品目別の純売上のパレート図" })).toBeInTheDocument());
@@ -411,7 +412,7 @@ describe("注残・在庫の分析の画面", () => {
         : undefined,
     );
     const Page = await importPage();
-    const { container } = render(<Page />);
+    const { container } = render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByRole("img", { name: "品目別の純売上のパレート図" })).toBeInTheDocument());
@@ -423,7 +424,7 @@ describe("注残・在庫の分析の画面", () => {
   it("ABC分析の条件をクリアすると、パレート図も消える", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByRole("img", { name: "品目別の純売上のパレート図" })).toBeInTheDocument());

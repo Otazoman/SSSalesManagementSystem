@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { useEffect, useRef } from "react";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import {
   QuoteRecord,
   PartnerMaster,
@@ -9,7 +9,7 @@ import {
   QuoteAttachment,
 } from "../_types";
 import { todayJst, addMonthsToDate } from "shared/date/jst-date";
-import { CompanySettingsResponse, QuoteFormCompany } from "./useQuoteFormCompany";
+import { QuoteFormCompany } from "./useQuoteFormCompany";
 import { QuoteFormHeader } from "./useQuoteFormHeader";
 import { QuoteFormItems } from "./useQuoteFormItems";
 import { QuoteFormAttachments } from "./useQuoteFormAttachments";
@@ -73,6 +73,17 @@ export function useQuoteFormInitialData({
     setCompanyFax,
   } = company;
   const { handlePartnerChange } = partner;
+
+  // 既存の伝票で会社の情報が無い時は、会社設定を読めた時点で1回だけ反映する(下の effect)
+  const { settings: companySettings, error: companyError } = useCompanySettingsData();
+  // 会社の情報の反映は1回だけ(読み直しで入力中の値を上書きしない)
+  const companyFallbackPendingRef = useRef(false);
+  // 直前に読めた会社設定(同じ画面で別の伝票を開いた時に、読み直さず使うため)
+  const companySettingsRef = useRef(companySettings);
+
+  useEffect(() => {
+    companySettingsRef.current = companySettings;
+  }, [companySettings]);
 
   useEffect(() => {
     // 新規要望(2026-10-18): 過去の見積からの複写(useQuoteListActions.handleCopyToNewForm)は
@@ -151,18 +162,20 @@ export function useQuoteFormInitialData({
         dbCompAddr.trim() === "" &&
         dbCompTel.trim() === ""
       ) {
-        apiFetchShared<CompanySettingsResponse>("/api/company-settings")
-          .then((compData) => {
-            setCompanyName(compData.company_name || "");
-            setCompanyZip(compData.company_zip || "");
-            setCompanyAddress(compData.company_address || "");
-            setCompanyTel(compData.company_tel || "");
-            setCompanyFax(compData.company_fax || "");
-          })
-          .catch((err) => {
-            console.error("会社設定の取得に失敗しました", err);
-          });
+        // 会社の情報が無い: 読めていれば今すぐ反映し、まだなら読めた時に反映する(保留)
+        const cached = companySettingsRef.current;
+        if (cached) {
+          companyFallbackPendingRef.current = false;
+          setCompanyName(cached.company_name || "");
+          setCompanyZip(cached.company_zip || "");
+          setCompanyAddress(cached.company_address || "");
+          setCompanyTel(cached.company_tel || "");
+          setCompanyFax(cached.company_fax || "");
+        } else {
+          companyFallbackPendingRef.current = true;
+        }
       } else {
+        companyFallbackPendingRef.current = false;
         setCompanyName(dbCompName);
         setCompanyZip(dbCompZip);
         setCompanyAddress(dbCompAddr);
@@ -255,4 +268,18 @@ export function useQuoteFormInitialData({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId, initialData, partners, userMaster, products, currentUserEmployeeNumber]);
+
+  useEffect(() => {
+    if (companyError && companyFallbackPendingRef.current) console.error("会社設定の取得に失敗しました", companyError);
+  }, [companyError]);
+
+  useEffect(() => {
+    if (!companyFallbackPendingRef.current || !companySettings) return;
+    companyFallbackPendingRef.current = false;
+    setCompanyName(companySettings.company_name || "");
+    setCompanyZip(companySettings.company_zip || "");
+    setCompanyAddress(companySettings.company_address || "");
+    setCompanyTel(companySettings.company_tel || "");
+    setCompanyFax(companySettings.company_fax || "");
+  }, [companySettings, setCompanyName, setCompanyZip, setCompanyAddress, setCompanyTel, setCompanyFax]);
 }

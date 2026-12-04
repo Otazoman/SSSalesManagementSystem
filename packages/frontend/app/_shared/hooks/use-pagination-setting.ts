@@ -1,9 +1,4 @@
-import { useState, useEffect } from "react";
-import { apiFetchShared } from "./use-api-fetch";
-
-interface CompanySettingsPaginationFields {
-  is_pagination_enabled?: boolean;
-}
+import { useCompanySettingsData } from "../data/use-company-settings-data";
 
 /**
  * 会社設定の`is_pagination_enabled`フラグを取得する共通hook。
@@ -11,25 +6,9 @@ interface CompanySettingsPaginationFields {
  * （company-settings取得を機能ごとに重複させない）。
  */
 export function usePaginationSetting() {
-  const [paginationEnabled, setPaginationEnabled] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const settings = await apiFetchShared<CompanySettingsPaginationFields>(
-          "/api/company-settings",
-          { defaultErrorMessage: "会社設定の取得に失敗しました" },
-        );
-        setPaginationEnabled(settings.is_pagination_enabled === true);
-      } catch {
-        setPaginationEnabled(false);
-      } finally {
-        setLoading(false);
-      }
-    }
-    void load();
-  }, []);
-
-  return { paginationEnabled, loading };
+  const { settings, isLoading } = useCompanySettingsData();
+  return {
+    paginationEnabled: settings?.is_pagination_enabled === true,
+    loading: isLoading,
+  };
 }

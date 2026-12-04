@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import userEvent from "@testing-library/user-event";
 import { priceRecordFixture } from "./_test-support/price-api-fixtures";
 
@@ -65,7 +66,7 @@ describe("AdminProductPricesPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("権限を確認中...")).toBeInTheDocument();
   });
@@ -77,7 +78,7 @@ describe("AdminProductPricesPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
@@ -100,7 +101,7 @@ describe("AdminProductPricesPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("¥100")).toBeInTheDocument());
     expect(screen.getByText("💰 品目単価マスタ")).toBeInTheDocument();
@@ -113,7 +114,7 @@ describe("AdminProductPricesPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(screen.queryByText("権限を確認中...")).not.toBeInTheDocument());
 
     await userEvent.click(

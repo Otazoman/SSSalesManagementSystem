@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { apiFetch, clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import { SystemSettings, UserProfile } from "../_types";
 
 export function useCompanySettings() {
@@ -96,6 +97,23 @@ export function useCompanySettings() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  // 会社設定は画面を開くたびに最新を読み、読めた時点で1回だけ画面の値へ反映する(読み直しで入力中の値を上書きしない)
+  const [settingsReady, setSettingsReady] = useState(false);
+  const settingsInitRef = useRef(false);
+  const { error: settingsError, mutate: mutateSettings } = useCompanySettingsData({
+    fresh: true,
+    onLoad: (loaded) => {
+      if (settingsInitRef.current) return;
+      settingsInitRef.current = true;
+      setSettings(loaded);
+      setSettingsReady(true);
+    },
+    onError: (err) => {
+      console.error("初期化エラー:", err);
+      setError("システム初期化中にエラーが発生しました");
+    },
+  });
+
   // 権限ステート
   const [hasMenuAccess, setHasMenuAccess] = useState(false);
   const [canRead, setCanRead] = useState(false);
@@ -110,15 +128,9 @@ export function useCompanySettings() {
   useEffect(() => {
     const initializePage = async () => {
       try {
-        const [userProfile, currentSettings] = await Promise.all([
-          apiFetch<UserProfile>("/api/auth/profile", {
-            defaultErrorMessage: "必要なマスタデータの同期に失敗しました",
-          }),
-          apiFetch<SystemSettings>("/api/company-settings", {
-            defaultErrorMessage: "必要なマスタデータの同期に失敗しました",
-          }),
-        ]);
-        setSettings(currentSettings);
+        const userProfile = await apiFetch<UserProfile>("/api/auth/profile", {
+          defaultErrorMessage: "必要なマスタデータの同期に失敗しました",
+        });
 
         // 権限判定ロジック
         if (userProfile.roleId === "admin") {
@@ -162,8 +174,9 @@ export function useCompanySettings() {
         json: settings,
         defaultErrorMessage: "更新に失敗しました",
       });
-      // PERF-06: 会社設定と、それから決まるプロフィールの承認のスイッチを、各画面が取り直すようにする
+      // 会社設定と、それから決まるプロフィールの承認のスイッチを、各画面が取り直すようにする
       clearSharedApiCache();
+      void mutateSettings();
 
       setMessage("Cloudflare KVマスタ設定を上書き更新しました");
     } catch (err) {
@@ -196,7 +209,7 @@ export function useCompanySettings() {
   return {
     settings,
     setSettings,
-    loading,
+    loading: loading || (!settingsReady && !settingsError),
     submitting,
     message,
     error,

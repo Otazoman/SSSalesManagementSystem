@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { useEffect, useRef } from "react";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import type {
   PurchaseRecognitionRecord,
   PartnerMaster,
@@ -12,13 +12,6 @@ import type {
 import { todayJst } from "shared/date/jst-date";
 import { resolveDepartmentId } from "./usePurchaseRecognitionPartnerPerson";
 import type { usePurchaseRecognitionFormState } from "./usePurchaseRecognitionFormState";
-
-interface CompanySettingsResponse {
-  company_name?: string;
-  company_address?: string;
-  company_tel?: string;
-  company_fax?: string;
-}
 
 // 新規フォームの既定値、または編集対象の伝票の内容をフォームへ反映する(会社情報の取得を含む)
 export function usePurchaseRecognitionInitialLoad({
@@ -64,22 +57,32 @@ export function usePurchaseRecognitionInitialLoad({
     setSelectedFiles,
   } = state;
 
+  // 会社情報は1回だけ反映する(読み直しで入力中の値を上書きしない)。
+  // 新規は会社設定を読めた時点で反映し、編集で会社の情報が無い時は下の effect で反映する
+  const { settings: companySettings, error: companyError } = useCompanySettingsData();
+  const companyAppliedRef = useRef(false);
+  const companyFallbackPendingRef = useRef(false);
+  // 直前に読めた会社設定(同じ画面で別の伝票を開いた時に、読み直さず使うため)
+  const companySettingsRef = useRef(companySettings);
+
   useEffect(() => {
-    async function loadCompanySettings() {
-      try {
-        const data = await apiFetchShared<CompanySettingsResponse>("/api/company-settings");
-        setCompanyName(data.company_name || "");
-        setCompanyAddress(data.company_address || "");
-        setCompanyTel(data.company_tel || "");
-        setCompanyFax(data.company_fax || "");
-      } catch (err) {
-        console.error("会社設定の取得に失敗しました", err);
-      }
+    companySettingsRef.current = companySettings;
+  }, [companySettings]);
+
+  useEffect(() => {
+    if (companyError && (!editingId || companyFallbackPendingRef.current)) {
+      console.error("会社設定の取得に失敗しました", companyError);
     }
-    if (!editingId) {
-      void loadCompanySettings();
-    }
-  }, [editingId, setCompanyName, setCompanyAddress, setCompanyTel, setCompanyFax]);
+  }, [companyError, editingId]);
+
+  useEffect(() => {
+    if (editingId || companyAppliedRef.current || !companySettings) return;
+    companyAppliedRef.current = true;
+    setCompanyName(companySettings.company_name || "");
+    setCompanyAddress(companySettings.company_address || "");
+    setCompanyTel(companySettings.company_tel || "");
+    setCompanyFax(companySettings.company_fax || "");
+  }, [editingId, companySettings, setCompanyName, setCompanyAddress, setCompanyTel, setCompanyFax]);
 
   useEffect(() => {
     if (editingId && initialData) {
@@ -111,15 +114,19 @@ export function usePurchaseRecognitionInitialLoad({
       setPaymentTerms(initialData.paymentTerms || "貴社お支払基準に準拠");
 
       if (dbCompName.trim() === "" && dbCompAddr.trim() === "" && dbCompTel.trim() === "") {
-        apiFetchShared<CompanySettingsResponse>("/api/company-settings")
-          .then((compData) => {
-            setCompanyName(compData.company_name || "");
-            setCompanyAddress(compData.company_address || "");
-            setCompanyTel(compData.company_tel || "");
-            setCompanyFax(compData.company_fax || "");
-          })
-          .catch((err) => console.error("会社設定の取得に失敗しました", err));
+        // 会社の情報が無い: 読めていれば今すぐ反映し、まだなら読めた時に反映する(保留)
+        const cached = companySettingsRef.current;
+        if (cached) {
+          companyFallbackPendingRef.current = false;
+          setCompanyName(cached.company_name || "");
+          setCompanyAddress(cached.company_address || "");
+          setCompanyTel(cached.company_tel || "");
+          setCompanyFax(cached.company_fax || "");
+        } else {
+          companyFallbackPendingRef.current = true;
+        }
       } else {
+        companyFallbackPendingRef.current = false;
         setCompanyName(dbCompName);
         setCompanyAddress(dbCompAddr);
         setCompanyTel(dbCompTel);
@@ -197,4 +204,13 @@ export function usePurchaseRecognitionInitialLoad({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId, initialData, partners, userMaster, products, currentUserEmployeeNumber]);
+
+  useEffect(() => {
+    if (!companyFallbackPendingRef.current || !companySettings) return;
+    companyFallbackPendingRef.current = false;
+    setCompanyName(companySettings.company_name || "");
+    setCompanyAddress(companySettings.company_address || "");
+    setCompanyTel(companySettings.company_tel || "");
+    setCompanyFax(companySettings.company_fax || "");
+  }, [companySettings, setCompanyName, setCompanyAddress, setCompanyTel, setCompanyFax]);
 }

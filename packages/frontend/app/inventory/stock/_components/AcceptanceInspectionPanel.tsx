@@ -4,7 +4,8 @@ import { useState } from "react";
 import { SourceDocumentLink } from "./SourceDocumentLink";
 import { Button } from "../../../_shared/ui/Button";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
-import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { DataTable, DataTableColumn } from "../../../_shared/ui/DataTable";
@@ -137,9 +138,10 @@ export function AcceptanceInspectionPanel() {
     }
   };
 
+  const loadCompanySettings = useLoadCompanySettings();
   const handleOpenMailModal = async (header: ReceiptHeaderRecord) => {
-    apiFetchShared<{ is_otp_download_restricted_to_contacts?: boolean }>("/api/company-settings")
-      .then((data) => setRestrictToRegisteredContacts(data.is_otp_download_restricted_to_contacts === true))
+    loadCompanySettings()
+      .then((data) => setRestrictToRegisteredContacts(data?.is_otp_download_restricted_to_contacts === true))
       .catch(() => setRestrictToRegisteredContacts(false));
     setError("");
     setRecipientEmail("");

@@ -1,6 +1,7 @@
 // 分析の画面(受注・発注・仕入・売上)で共通の条件・集計の状態。
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { apiFetch, apiFetchShared } from "../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { useCompanySettingsData } from "../../_shared/data/use-company-settings-data";
 import { fetchPartnersOfTypes } from "../../_shared/partner-options";
 import type { AnalyticsColumn } from "./analytics-columns";
 import { analyticsResultCsv, ANALYTICS_CSV_ROW_LIMIT, downloadCsvText } from "./analytics-csv";
@@ -61,18 +62,19 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
   const [error, setError] = useState<string | undefined>();
   const [csvError, setCsvError] = useState<string | undefined>();
 
+  // 年度の開始月と既定の期間は、会社設定を読んだ時に1回だけ反映する(読めない時は既定の 4 月のまま)
+  const { settings: companySettings } = useCompanySettingsData();
+  const fiscalInitRef = useRef(false);
+  useEffect(() => {
+    if (fiscalInitRef.current || !companySettings) return;
+    fiscalInitRef.current = true;
+    const month = parseFiscalYearStartMonth(companySettings.fiscal_year_start_month);
+    setFiscalStartMonth(month);
+    if (!periodEditedRef.current) setPeriod(presetPeriod("thisFiscalYear", month));
+  }, [companySettings]);
+
   useEffect(() => {
     let cancelled = false;
-    apiFetchShared<{ fiscal_year_start_month?: unknown }>("/api/company-settings")
-      .then((settings) => {
-        if (cancelled) return;
-        const month = parseFiscalYearStartMonth(settings?.fiscal_year_start_month);
-        setFiscalStartMonth(month);
-        if (!periodEditedRef.current) setPeriod(presetPeriod("thisFiscalYear", month));
-      })
-      .catch(() => {
-        // 会社設定が読めない時は既定の 4 月のまま
-      });
     fetchPartnersOfTypes<AnalyticsNamedOption>(partnerTypesKey.split(","))
       .then((list) => !cancelled && setPartners(list))
       .catch(() => !cancelled && setPartners([]));

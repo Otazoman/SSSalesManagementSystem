@@ -1,13 +1,5 @@
-import { useState, useEffect } from "react";
-import { apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
-
-export interface CompanySettingsResponse {
-  company_name?: string;
-  company_address?: string;
-  company_tel?: string;
-  company_fax?: string;
-  is_otp_download_restricted_to_contacts?: boolean;
-}
+import { useState, useEffect, useRef } from "react";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 
 interface UseSalesInvoiceCompanyProps {
   editingId: string | null;
@@ -22,36 +14,30 @@ export function useSalesInvoiceCompany({ editingId }: UseSalesInvoiceCompanyProp
   const [companyAddress, setCompanyAddress] = useState("");
   const [companyTel, setCompanyTel] = useState("");
   const [companyFax, setCompanyFax] = useState("");
-  // K-4-1: 送信先の制限フラグ(useQuoteForm.tsと同型)
-  const [isEmailRestrictedToContacts, setIsEmailRestrictedToContacts] = useState(false);
+  const { settings, error } = useCompanySettingsData();
+  // 新規の時は、会社設定を読めた時点で1回だけ反映する(読み直しで入力中の値を上書きしない)
+  const companyAppliedRef = useRef(false);
 
   useEffect(() => {
-    async function loadCompanySettings() {
-      try {
-        const data = await apiFetchShared<CompanySettingsResponse>("/api/company-settings");
-        setCompanyName(data.company_name || "");
-        setCompanyAddress(data.company_address || "");
-        setCompanyTel(data.company_tel || "");
-        setCompanyFax(data.company_fax || "");
-      } catch (err) {
-        console.error("会社設定の取得に失敗しました", err);
-      }
-    }
-    if (!editingId) {
-      void loadCompanySettings();
-    }
-  }, [editingId]);
+    if (editingId || companyAppliedRef.current || !settings) return;
+    companyAppliedRef.current = true;
+    setCompanyName(settings.company_name || "");
+    setCompanyAddress(settings.company_address || "");
+    setCompanyTel(settings.company_tel || "");
+    setCompanyFax(settings.company_fax || "");
+  }, [editingId, settings]);
 
-  // K-4-1: OTPダウンロード宛先制限フラグ(useQuoteForm.tsと同型、新規/編集どちらでも必要なため独立取得)
   useEffect(() => {
-    apiFetchShared<CompanySettingsResponse>("/api/company-settings")
-      .then((data) => {
-        setIsEmailRestrictedToContacts(data.is_otp_download_restricted_to_contacts === true);
-      })
-      .catch((err) => {
-        console.error("OTPダウンロード宛先制限設定の取得に失敗しました", err);
-      });
-  }, []);
+    if (!editingId && error) console.error("会社設定の取得に失敗しました", error);
+  }, [editingId, error]);
+
+  // 💡 OTPダウンロード宛先制限フラグは新規/編集どちらでもメール送信モーダルで
+  // 必要になるため、読み込みの成否によらず会社設定から導く
+  const isEmailRestrictedToContacts = settings?.is_otp_download_restricted_to_contacts === true;
+
+  useEffect(() => {
+    if (error) console.error("OTPダウンロード宛先制限設定の取得に失敗しました", error);
+  }, [error]);
 
   return {
     companyName,

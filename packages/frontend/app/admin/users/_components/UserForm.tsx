@@ -3,8 +3,7 @@
 import { useUserForm } from "../_hooks/useUserForm";
 import { UserRecord, DepartmentRecord, RoleRecord } from "../_types";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
-import { useEffect, useState } from "react";
-import { apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 
 interface UserFormProps {
   editingUserId: string | null;
@@ -69,12 +68,8 @@ export function UserForm({
   const inputClass = formFieldInputClass;
 
   // REQ-031: 会社設定で全員にログイン時の OTP を必須にしているか(必須の間は、ユーザーごとの設定に関わらず確認コードが必要)
-  const [loginOtpRequired, setLoginOtpRequired] = useState(false);
-  useEffect(() => {
-    apiFetchShared<{ login_otp_required?: boolean }>("/api/company-settings")
-      .then((data) => setLoginOtpRequired(data?.login_otp_required === true))
-      .catch(() => setLoginOtpRequired(false));
-  }, []);
+  const { settings: companySettings } = useCompanySettingsData();
+  const loginOtpRequired = companySettings?.login_otp_required === true;
 
   return (
     <form
