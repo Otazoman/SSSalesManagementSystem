@@ -150,16 +150,12 @@ export function useAuthAndMenu(isAuthPage: boolean) {
             items: menuScreens.filter((s) => s.category === "daily_work"),
           },
           {
-            sectionTitle: "経理・統制",
-            items: menuScreens.filter((s) => s.category === "accounting"),
-          },
-          {
             sectionTitle: "分析",
             items: menuScreens.filter((s) => s.category === "analytics"),
           },
           {
-            sectionTitle: "ログ",
-            items: menuScreens.filter((s) => s.category === "log"),
+            sectionTitle: "経理・統制",
+            items: menuScreens.filter((s) => s.category === "accounting"),
           },
           {
             sectionTitle: "業務マスタ設定",
@@ -172,6 +168,10 @@ export function useAuthAndMenu(isAuthPage: boolean) {
             items: menuScreens.filter(
               (s) => s.category === "system_master",
             ),
+          },
+          {
+            sectionTitle: "ログ",
+            items: menuScreens.filter((s) => s.category === "log"),
           },
         ]);
       } catch (err) {
