@@ -73,6 +73,16 @@ beforeEach(async () => {
     createdAt: now,
     updatedAt: now,
   });
+  // 発注は取引先(partnerId)必須のため、登録・修正のフィクスチャで使う取引先
+  await db.insert(schema.partners).values({
+    id: "SUP-DEFAULT",
+    name: "取引先SUP-DEFAULT",
+    creditLimit: 0,
+    createdBy: "system",
+    createdAt: now,
+    updatedBy: "system",
+    updatedAt: now,
+  });
 });
 
 async function call(path: string, init: RequestInit = {}) {
@@ -88,6 +98,7 @@ async function registerOne() {
     "orderData",
     JSON.stringify({
       title: "事務用品発注",
+      partnerId: "SUP-DEFAULT",
       orderDate: "2026-12-01",
       items: [{ itemId: "ITEM-1", itemName: "コピー用紙", quantity: 2, unitPrice: 500 }],
       attachments: [{ fileName: "注文書", storageType: "GOOGLE_DRIVE", externalUrl: "https://example.com/order" }],
@@ -194,6 +205,7 @@ describe("発注の書き込みの応答が shared の定義に合う(検査フ�
       "orderData",
       JSON.stringify({
         title: "事務用品発注(修正)",
+        partnerId: "SUP-DEFAULT",
         orderDate: "2026-12-01",
         items: [{ itemId: "ITEM-1", itemName: "コピー用紙", quantity: 5, unitPrice: 500 }],
       }),

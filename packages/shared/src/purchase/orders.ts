@@ -144,7 +144,15 @@ export const PurchaseOrderAttachmentInputSchema = v.looseObject({
 export const PurchaseOrderPayloadSchema = v.looseObject({
   id: optionalString,
   title: optionalString,
-  partnerId: v.optional(v.string()),
+  // 取引先は必須(未指定・空欄・空白のみは 400)。受注(sales/orders.ts)と同じ作り
+  partnerId: v.optional(
+    v.pipe(
+      v.string("取引先を選択してください"),
+      v.trim(),
+      v.minLength(1, "取引先を選択してください"),
+    ),
+    "",
+  ),
   // 購買申請から発注を起票する際、どの購買申請由来かを記録する(スナップショット方式)
   requestId: optionalString,
   orderDate: v.string(),

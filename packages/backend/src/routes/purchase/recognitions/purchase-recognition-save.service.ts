@@ -30,6 +30,7 @@ export class PurchaseRecognitionSaveService {
   }
 
   async createRecognition(formData: FormData, body: PurchaseRecognitionPayload) {
+    this.validation.assertPartnerRequired(body);
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).supplierId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
@@ -158,6 +159,7 @@ export class PurchaseRecognitionSaveService {
     formData: FormData,
     body: PurchaseRecognitionPayload,
   ) {
+    this.validation.assertPartnerRequired(body);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const oldSnapshot = await this.repo.findRecognitionById(id);

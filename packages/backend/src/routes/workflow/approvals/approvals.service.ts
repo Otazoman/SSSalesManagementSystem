@@ -19,7 +19,13 @@ export function isEmptyPartnerId(header: unknown): boolean {
 }
 
 // 承認時の反映(quotes/sales-invoices の adapter)で取引先を空に書いてしまう変更申請を、申請の段階で 400 にする対象
-const PARTNER_REQUIRED_UPDATE_TARGETS = new Set(["sales_quotes", "sales_invoices", "sales_orders"]);
+const PARTNER_REQUIRED_UPDATE_TARGETS = new Set([
+  "sales_quotes",
+  "sales_invoices",
+  "sales_orders",
+  "purchase_orders",
+  "purchase_recognitions",
+]);
 
 export class ApprovalService {
   /**

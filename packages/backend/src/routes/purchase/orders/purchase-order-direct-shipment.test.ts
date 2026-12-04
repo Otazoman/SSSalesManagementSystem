@@ -94,7 +94,8 @@ beforeEach(async () => {
 });
 
 describe("発注の直送の指定", () => {
-  const base = { title: "直送の発注", orderDate: now.toISOString(), items: [] };
+  // 発注は取引先(partnerId)必須。上の beforeEach で作る取引先 P-1 を使う
+  const base = { title: "直送の発注", partnerId: "P-1", orderDate: now.toISOString(), items: [] };
 
   it("直送と受注を指定して登録すると、その値で保存される", async () => {
     const res = await callOrder("POST", "/register", {

@@ -17,6 +17,15 @@ export class PurchaseRecognitionSaveValidationService {
     this.scope = scope;
   }
 
+  // 取引先は必須(purchase_recognitions.partner_id は NOT NULL)。partnerId を優先し、旧名の supplierId も受ける。
+  // 空(空白のみを含む)なら DB に書く前に 400 にする
+  assertPartnerRequired(body: PurchaseRecognitionPayload) {
+    const partnerId = body.partnerId || (body as { supplierId?: string | null }).supplierId || "";
+    if (partnerId.trim() === "") {
+      throw new BadRequestError("取引先を選択してください");
+    }
+  }
+
   // Item10: documentType(PURCHASE以外)ではoriginalRecognitionId(対象の元仕入)が必須
   validateDocumentType(body: PurchaseRecognitionPayload) {
     const documentType = body.documentType || "PURCHASE";
