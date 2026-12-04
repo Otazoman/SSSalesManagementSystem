@@ -73,7 +73,18 @@ export function resolveGroupName(kind: AnalyticsGroupKind, key: string | null, l
     case "department":
       if (key === null) return "(未設定)";
       return label ?? "(不明)";
+    case "itemCategory":
+      if (key === null) return "未分類";
+      return label ?? key;
   }
+}
+
+/**
+ * 合計に使う行。品目の分類は1つの明細が複数の分類に入りうるため、分類ごとの行の和では合計が二重に数えられる。
+ * そのため分類の時だけ、グループに分けない集計(total)を取り直す。それ以外は行の和と同じなので、行をそのまま使う。
+ */
+export async function totalSourceRows<R>(groupBy: string, rows: R[], fetchTotal: () => Promise<R[]>): Promise<R[]> {
+  return groupBy === "itemCategory" ? fetchTotal() : rows;
 }
 
 /** 並び順: 月別は時系列、それ以外は値の多い順(同じ値は名前順) */
