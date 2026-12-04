@@ -166,7 +166,7 @@ export class ReceiptsSubmitService {
       throw new BadRequestError("直送完了の入庫は修正して再提出できません。発注の画面から直送完了をやり直してください");
     }
     // REQ-006: 倉庫間移動の入庫は、移動の明細とのつながりを保つため修正して再提出しない
-    if ((await this.repo.findItemsByHeaderId(headerId)).some((item: any) => item.stockTransferItemId)) {
+    if ((await this.repo.findItemsByHeaderId(headerId)).some((item) => item.stockTransferItemId)) {
       throw new BadRequestError("倉庫間移動の入庫は修正して再提出できません。申請を取り下げて、倉庫間移動の画面から入庫し直してください");
     }
 

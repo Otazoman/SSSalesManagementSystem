@@ -61,7 +61,7 @@ export class DeliveryNotePdfService {
     const recipientAddress = orderDeliveryPlace || partner.address;
 
     const itemsWithNames = await Promise.all(
-      items.map(async (item: any) => {
+      items.map(async (item) => {
         const product = await productsRepo.findProductById(item.itemId);
         return {
           itemId: item.itemId,

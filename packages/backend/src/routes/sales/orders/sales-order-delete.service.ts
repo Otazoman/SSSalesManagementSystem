@@ -45,7 +45,7 @@ export class SalesOrderDeleteService {
     // (すでに出荷または売上計上が動いた受注は削除させない)
     const existingItems = await this.repo.findOrderItems(id);
     const hasDownstreamReferences = await this.repo.hasDownstreamItemReferences(
-      existingItems.map((i: any) => i.id),
+      existingItems.map((i) => i.id),
     );
     if (hasDownstreamReferences) {
       throw new BadRequestError(
@@ -64,7 +64,7 @@ export class SalesOrderDeleteService {
     if (oldSnapshot && (oldSnapshot.status === "APPROVED" || oldSnapshot.status === "PENDING_DELETION")) {
       const warehouseReservationRepo = tx.include(new WarehouseStockReservationRepository(this.scope.env.DB));
       const warehouseReservations = await warehouseReservationRepo.findReservationsByOrderItemIds(
-        existingItems.map((i: any) => i.id),
+        existingItems.map((i) => i.id),
       );
       if (warehouseReservations.length > 0) {
         await releaseOrderItemsWarehouseAware(warehouseReservationRepo, existingItems, new Date());

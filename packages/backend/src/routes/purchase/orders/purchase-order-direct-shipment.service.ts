@@ -258,7 +258,7 @@ async function confirmDirectShipmentReceipt(db: AppDb, receiptId: string, operat
   const receiptsRepo = ReceiptsRepository.fromDb(db);
   const items = await receiptsRepo.findItemsByHeaderId(receiptId);
   await StocksService.fromDb(db).applyReceiptItems(
-    items.map((item: any) => ({
+    items.map((item) => ({
       itemId: item.itemId,
       warehouseId: item.warehouseId,
       locationId: item.locationId,

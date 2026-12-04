@@ -31,7 +31,7 @@ export async function confirmDirectShipmentOfReceipt(
 
   const items = await shipmentsRepo.findItemsByHeaderId(shipment.id);
   await StocksService.fromDb(db).applyShipmentItems(
-    items.map((item: any) => ({
+    items.map((item) => ({
       itemId: item.itemId,
       warehouseId: item.warehouseId,
       locationId: item.locationId,
@@ -49,7 +49,7 @@ export async function confirmDirectShipmentOfReceipt(
 
   const salesOrderRepo = SalesOrderRepository.fromDb(db);
   const reservationRepo = WarehouseStockReservationRepository.fromDb(db);
-  const orderItemIds = items.map((item: any) => item.salesOrderItemId).filter((id: any): id is string => !!id);
+  const orderItemIds = items.map((item) => item.salesOrderItemId).filter((id): id is string => !!id);
   const orderItems =
     orderItemIds.length > 0
       ? await db.select().from(schema.salesOrderItems).where(inArray(schema.salesOrderItems.id, orderItemIds))

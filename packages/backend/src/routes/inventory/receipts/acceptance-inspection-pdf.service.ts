@@ -52,7 +52,7 @@ export class AcceptanceInspectionPdfService {
 
     const productsRepo = new ProductsRepository(this.scope.env.DB);
     const itemsWithNames = await Promise.all(
-      items.map(async (item: any) => {
+      items.map(async (item) => {
         const product = await productsRepo.findProductById(item.itemId);
         return {
           itemName: product?.name || item.itemId,

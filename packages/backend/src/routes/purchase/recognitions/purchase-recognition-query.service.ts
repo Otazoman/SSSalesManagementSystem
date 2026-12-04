@@ -84,7 +84,7 @@ export class PurchaseRecognitionQueryService {
     if (!order) throw new NotFoundError("対象の発注が見つかりません");
 
     const items = await this.repo.findOrderItems(orderId);
-    const itemIds = items.map((i: any) => i.id);
+    const itemIds = items.map((i) => i.id);
 
     const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const requiresReceipt = settings.is_purchase_recognition_requires_receipt === true;

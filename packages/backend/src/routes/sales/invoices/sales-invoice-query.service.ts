@@ -70,7 +70,7 @@ export class SalesInvoiceQueryService {
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
 
     const items = await this.repo.findSalesOrderItems(salesOrderId);
-    const itemIds = items.map((i: any) => i.id);
+    const itemIds = items.map((i) => i.id);
 
     const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     const requiresShipment = settings.is_sales_invoice_requires_shipment === true;

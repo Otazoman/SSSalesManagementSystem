@@ -25,7 +25,7 @@ export class SalesOrderStockService {
     }
 
     const orderItems = await this.repo.findOrderItems(id);
-    const backorderedItems = orderItems.filter((item: any) => (item.backorderedQuantity || 0) > 0);
+    const backorderedItems = orderItems.filter((item) => (item.backorderedQuantity || 0) > 0);
     if (backorderedItems.length === 0) {
       return { success: true, message: "対象のバックオーダー(引当不足)はありません", resolvedCount: 0 };
     }
