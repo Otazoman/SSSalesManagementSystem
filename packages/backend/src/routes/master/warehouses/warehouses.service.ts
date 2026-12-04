@@ -1,4 +1,4 @@
-import { WarehousesRepository } from "./warehouses.repository";
+import { WarehousesRepository, type WarehouseCsvRow } from "./warehouses.repository";
 import { WarehouseUpsertInput } from "./warehouses.schema";
 import { WAREHOUSE_STATUSES } from "shared/master/warehouses";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
@@ -167,7 +167,7 @@ export class WarehousesService {
       "memo",
     ];
 
-    const rows = data.map((w: any) => {
+    const rows = data.map((w: Record<string, unknown>) => {
       const getVal = (camel: string, snake: string) => {
         const val = w[camel] !== undefined ? w[camel] : w[snake];
         return val === null || val === undefined ? "" : String(val);
@@ -261,7 +261,7 @@ export class WarehousesService {
       const partnerById = new Map<string, { type: string | null; name: string }>(
         (await this.repo.findPartnersByIds(csvIds)).map((p) => [p.id, p]),
       );
-      const deferredDirectRows = new Map<string, any>();
+      const deferredDirectRows = new Map<string, WarehouseCsvRow>();
       const tx = recordWritesForBatch(this.repo, this.scope.db);
       for (const cols of allRows.slice(1)) {
         const rawId = cols[idxId];
