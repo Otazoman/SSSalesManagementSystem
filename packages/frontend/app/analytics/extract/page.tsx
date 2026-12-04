@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExtractPreviewResponse } from "shared/analytics/extract";
 import { todayJst } from "shared/date/jst-date";
 import { PageHeader } from "../../_shared/ui/PageHeader";
@@ -22,6 +22,24 @@ export default function AnalyticsExtractPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // 条件を変えた・初期化した回数。抽出の応答が返る前に条件が変わったら、古い条件の結果は表示しない
+  const formVersionRef = useRef(0);
+  // CSV は表示中の結果と同じ条件でだけ出す(条件を変えたら結果を消すので、結果がある時は条件も同じ)
+  const canDownloadCsv = result !== null && result.totalCount >= 1;
+
+  const changeForm = (next: ExtractForm) => {
+    formVersionRef.current += 1;
+    setForm(next);
+    setResult(null);
+  };
+
+  const clearConditions = () => {
+    formVersionRef.current += 1;
+    setForm(INITIAL_EXTRACT_FORM);
+    setResult(null);
+    setMessage("");
+    setError("");
+  };
 
   // 取引先・品目の選択肢(権限の確認が終わり、閲覧できる時だけ読む)
   useEffect(() => {
@@ -45,6 +63,7 @@ export default function AnalyticsExtractPage() {
   }
 
   const handleExtract = async () => {
+    const version = formVersionRef.current;
     setBusy(true);
     setError("");
     setMessage("");
@@ -52,8 +71,9 @@ export default function AnalyticsExtractPage() {
       const data = await apiFetch<ExtractPreviewResponse>(`/api/analytics/extract?${buildExtractQuery(form)}`, {
         defaultErrorMessage: "抽出に失敗しました",
       });
-      setResult(data);
+      if (version === formVersionRef.current) setResult(data);
     } catch (err) {
+      if (version !== formVersionRef.current) return;
       setResult(null);
       setError(err instanceof Error ? err.message : "抽出に失敗しました");
     } finally {
@@ -99,12 +119,14 @@ export default function AnalyticsExtractPage() {
 
       <ExtractSearchForm
         form={form}
-        onChange={setForm}
+        onChange={changeForm}
         partners={partners}
         items={items}
         busy={busy}
+        canDownloadCsv={canDownloadCsv}
         onExtract={handleExtract}
         onCsvDownload={handleCsvDownload}
+        onClear={clearConditions}
       />
 
       <MessageBanner message={message} error={error} />

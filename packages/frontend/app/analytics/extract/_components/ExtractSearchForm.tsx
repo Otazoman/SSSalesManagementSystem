@@ -19,15 +19,28 @@ interface ExtractSearchFormProps {
   partners: ExtractPartnerOption[];
   items: ExtractItemOption[];
   busy: boolean;
+  /** CSV を出せるか(抽出の結果が 1 件以上あり、その条件のまま)。false の間は CSV ボタンを押せない */
+  canDownloadCsv: boolean;
   onExtract: () => void;
   onCsvDownload: () => void;
+  onClear: () => void;
 }
 
 // 入力欄は文字色・背景を明示する(画面の文字色のルール)
 const INPUT_CLASS =
   "w-full border border-slate-300 p-2 text-sm rounded bg-white text-slate-900 focus:border-indigo-600 focus:outline-none placeholder-slate-500";
 const LABEL_CLASS = "text-xs font-bold text-slate-800";
-export function ExtractSearchForm({ form, onChange, partners, items, busy, onExtract, onCsvDownload }: ExtractSearchFormProps) {
+export function ExtractSearchForm({
+  form,
+  onChange,
+  partners,
+  items,
+  busy,
+  canDownloadCsv,
+  onExtract,
+  onCsvDownload,
+  onClear,
+}: ExtractSearchFormProps) {
   const set = (patch: Partial<ExtractForm>) => onChange({ ...form, ...patch });
   const statusOptions = statusOptionsOf(form.type);
 
@@ -147,9 +160,14 @@ export function ExtractSearchForm({ form, onChange, partners, items, busy, onExt
         submitLabel="🔎 抽出する"
         loading={busy}
         extra={
-          <Button variant="success" size="sm" disabled={busy} onClick={onCsvDownload}>
-            📥 CSVをダウンロード
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={onClear}>
+              条件をクリア
+            </Button>
+            <Button variant="success" size="sm" disabled={busy || !canDownloadCsv} onClick={onCsvDownload}>
+              📥 CSVをダウンロード
+            </Button>
+          </div>
         }
       />
     </form>

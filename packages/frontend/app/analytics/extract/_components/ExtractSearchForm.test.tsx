@@ -3,10 +3,11 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { ExtractSearchForm } from "./ExtractSearchForm";
 import { INITIAL_EXTRACT_FORM, type ExtractForm } from "../_lib/extract-query";
 
-function renderForm(form: Partial<ExtractForm> = {}) {
+function renderForm(form: Partial<ExtractForm> = {}, canDownloadCsv = true) {
   const onChange = vi.fn();
   const onExtract = vi.fn();
   const onCsvDownload = vi.fn();
+  const onClear = vi.fn();
   render(
     <ExtractSearchForm
       form={{ ...INITIAL_EXTRACT_FORM, ...form }}
@@ -14,11 +15,13 @@ function renderForm(form: Partial<ExtractForm> = {}) {
       partners={[{ id: "P-1", name: "得意先1" }]}
       items={[{ id: "ITEM-1", name: "品目A" }]}
       busy={false}
+      canDownloadCsv={canDownloadCsv}
       onExtract={onExtract}
       onCsvDownload={onCsvDownload}
+      onClear={onClear}
     />,
   );
-  return { onChange, onExtract, onCsvDownload };
+  return { onChange, onExtract, onCsvDownload, onClear };
 }
 
 describe("ExtractSearchForm", () => {
@@ -42,6 +45,18 @@ describe("ExtractSearchForm", () => {
     expect(onExtract).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: /CSVをダウンロード/ }));
     expect(onCsvDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it("CSV ダウンロードは、出せない時(canDownloadCsv が false)は押せない", () => {
+    renderForm({}, false);
+    expect((screen.getByRole("button", { name: /CSVをダウンロード/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("条件をクリアを押すと、クリアの操作を呼ぶ", () => {
+    const { onClear, onExtract } = renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "条件をクリア" }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(onExtract).not.toHaveBeenCalled();
   });
 
   it("入力欄は文字色・背景を明示している(画面の文字色のルール)", () => {
