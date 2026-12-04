@@ -1,8 +1,10 @@
 import { drizzle } from "drizzle-orm/d1";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
 import { sql, eq, and, asc, desc, inArray, ne, gt, sum } from "drizzle-orm";
 import { count as sqlCount } from "drizzle-orm";
 import * as schema from "../../../db/schema";
+import type { BatchItem } from "drizzle-orm/batch";
 import { findActiveContactsByPartnerId, findMailTemplate, findPartnerById, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
 import { SearchOrdersQuery } from "./sales-order.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -308,7 +310,7 @@ export class SalesOrderRepository {
     await this.db.insert(schema.salesOrders).values(data);
   }
 
-  async insertOrderItem(data: any) {
+  async insertOrderItem(data: typeof schema.salesOrderItems.$inferInsert) {
     await this.db.insert(schema.salesOrderItems).values(data);
   }
 
@@ -516,7 +518,10 @@ export class SalesOrderRepository {
   // いずれもFK(onDelete指定なし)のため、参照されたまま削除するとDBエラーになる
   async findItemReferencesForRemoval(salesOrderItemIds: string[]): Promise<string[]> {
     if (salesOrderItemIds.length === 0) return [];
-    const exists = async (table: any, column: any) =>
+    const exists = async (
+      table: typeof schema.orderItems | typeof schema.purchaseRequestItems | typeof schema.itemShipmentInstructionItems | typeof schema.itemShipmentItems | typeof schema.salesInvoiceItems,
+      column: SQLiteColumn,
+    ) =>
       (await this.db.select({ id: table.id }).from(table).where(inArray(column, salesOrderItemIds)).limit(1)).length > 0;
     const checks: Array<[string, Promise<boolean>]> = [
       ["発注", exists(schema.orderItems, schema.orderItems.salesOrderItemId)],
@@ -541,7 +546,7 @@ export class SalesOrderRepository {
     salesOrderId: string,
     rows: SalesOrderItemRow[],
     options: { releaseReservations: boolean },
-  ): Promise<any[]> {
+  ): Promise<BatchItem<"sqlite">[]> {
     const existing = await this.findOrderItemIds(salesOrderId);
     const existingIds = existing.map((row) => row.id);
     const keptIds = new Set(rows.map((row) => row.id).filter((id) => existingIds.includes(id)));
@@ -554,7 +559,7 @@ export class SalesOrderRepository {
       );
     }
 
-    const writes: any[] = [];
+    const writes: BatchItem<"sqlite">[] = [];
     if (existingIds.length > 0) {
       if (options.releaseReservations) {
         const itemIdByOrderItemId = new Map(existing.map((row) => [row.id, row.itemId]));
@@ -621,7 +626,7 @@ export class SalesOrderRepository {
     ledgerRows: (typeof schema.salesOrderItemReservations.$inferInsert)[],
     history: typeof schema.salesOrderHistoryLogs.$inferInsert,
   ) {
-    const statements: any[] = [
+    const statements: BatchItem<"sqlite">[] = [
       this.db.update(schema.salesOrders).set(header).where(eq(schema.salesOrders.id, salesOrderId)),
     ];
     if (itemRows) {
@@ -630,10 +635,10 @@ export class SalesOrderRepository {
       for (const row of ledgerRows) statements.push(this.db.insert(schema.salesOrderItemReservations).values(row));
     }
     statements.push(this.db.insert(schema.salesOrderHistoryLogs).values(history));
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
-  async insertOrderAttachment(data: any) {
+  async insertOrderAttachment(data: typeof schema.salesOrderAttachments.$inferInsert) {
     await this.db.insert(schema.salesOrderAttachments).values(data);
   }
 
@@ -660,7 +665,7 @@ export class SalesOrderRepository {
       .where(eq(schema.salesOrders.id, id));
   }
 
-  async insertHistoryLog(data: any) {
+  async insertHistoryLog(data: typeof schema.salesOrderHistoryLogs.$inferInsert) {
     await this.db.insert(schema.salesOrderHistoryLogs).values(data);
   }
 
@@ -782,7 +787,7 @@ export class SalesOrderRepository {
   }
 
   // 見積ヘッダー Upsert (CSVインポート用)
-  async upsertOrderFromCsv(data: any) {
+  async upsertOrderFromCsv(data: typeof schema.salesOrders.$inferInsert) {
     await this.db
       .insert(schema.salesOrders)
       .values(data)

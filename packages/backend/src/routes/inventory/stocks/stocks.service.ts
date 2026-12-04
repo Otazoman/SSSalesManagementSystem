@@ -139,7 +139,7 @@ export class StocksService {
       "countedQuantity",
       "updatedAt",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.itemId),
         csvField(r.itemName),

@@ -7,13 +7,13 @@ import { describe, it, expect } from "vitest";
 // 増えた場合は、まず型を正しく付けてください。どうしても any が必要な場合のみ、
 // 理由を添えてこの基準値を更新してください(テストを緩めるための更新は禁止)。
 const BASELINE: Record<string, number> = {
-  ": any": 117,
+  ": any": 87,
   "as any": 77,
-  "any[]": 31,
+  "any[]": 25,
   "<any>": 0,
   ", any": 29,
-  other: 22,
-  total: 276,
+  other: 19,
+  total: 237,
 };
 
 // 文字列・コメントを取り除き、コードだけを残す(コメントや文字列の中の any を数えないため)。

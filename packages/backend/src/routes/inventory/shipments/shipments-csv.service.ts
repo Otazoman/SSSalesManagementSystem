@@ -57,7 +57,7 @@ export class ShipmentsCsvService {
       "unitPrice",
       "amount",
     ];
-    const rows = items.map((item: any) =>
+    const rows = items.map((item) =>
       [
         csvField(id),
         csvField(formatJstDate(new Date(header.shippedDate))),
@@ -95,7 +95,7 @@ export class ShipmentsCsvService {
       "partnerId",
       "shipmentInstructionId",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.headerId),
         csvField(r.shippedDate ? formatJstDate(new Date(r.shippedDate)) : ""),

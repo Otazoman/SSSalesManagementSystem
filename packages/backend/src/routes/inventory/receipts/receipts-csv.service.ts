@@ -45,7 +45,7 @@ export class ReceiptsCsvService {
       "partnerId",
       "receiptInstructionId",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.headerId),
         csvField(r.receivedDate ? formatJstDate(new Date(r.receivedDate)) : ""),

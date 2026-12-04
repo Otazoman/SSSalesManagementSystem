@@ -67,7 +67,7 @@ export class ReturnsService {
       "createdBy",
       "createdAt",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.itemId),
         csvField(r.warehouseId),

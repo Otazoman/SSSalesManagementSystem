@@ -3,6 +3,7 @@ import { selectServiceItemIds } from "../../../platform/inventory/service-items"
 import { sql, eq, and, asc, desc, inArray, sum, not, isNotNull } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import * as schema from "../../../db/schema";
+import type { BatchItem } from "drizzle-orm/batch";
 import { findActiveContactsByPartnerId, findItemAccountCodes, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
 import { salesInvoiceContactDocumentType } from "../../../constants/contact-document-types";
 import { SearchSalesInvoicesQuery } from "./sales-invoice.schema";
@@ -173,7 +174,7 @@ export class SalesInvoiceRepository {
     return findUserByEmployeeNumber(this.db, empNo);
   }
 
-  async upsertInvoiceFromCsv(data: any) {
+  async upsertInvoiceFromCsv(data: typeof schema.salesInvoices.$inferInsert) {
     await this.db
       .insert(schema.salesInvoices)
       .values(data)
@@ -227,7 +228,7 @@ export class SalesInvoiceRepository {
     itemRows: (typeof schema.salesInvoiceItems.$inferInsert)[] | null,
     history: typeof schema.salesInvoiceHistoryLogs.$inferInsert,
   ) {
-    const statements: any[] = [
+    const statements: BatchItem<"sqlite">[] = [
       this.db.update(schema.salesInvoices).set(header).where(eq(schema.salesInvoices.id, salesInvoiceId)),
     ];
     if (itemRows) {
@@ -235,10 +236,10 @@ export class SalesInvoiceRepository {
       for (const row of itemRows) statements.push(this.db.insert(schema.salesInvoiceItems).values(row));
     }
     statements.push(this.db.insert(schema.salesInvoiceHistoryLogs).values(history));
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
-  async insertInvoiceItem(itemData: any) {
+  async insertInvoiceItem(itemData: typeof schema.salesInvoiceItems.$inferInsert) {
     await this.db.insert(schema.salesInvoiceItems).values(itemData);
   }
 
@@ -275,15 +276,15 @@ export class SalesInvoiceRepository {
     return res.length > 0;
   }
 
-  async insertInvoice(data: any) {
+  async insertInvoice(data: typeof schema.salesInvoices.$inferInsert) {
     await this.db.insert(schema.salesInvoices).values(data);
   }
 
-  async insertInvoiceAttachment(data: any) {
+  async insertInvoiceAttachment(data: typeof schema.salesInvoiceAttachments.$inferInsert) {
     await this.db.insert(schema.salesInvoiceAttachments).values(data);
   }
 
-  async updateInvoice(id: string, data: any) {
+  async updateInvoice(id: string, data: Partial<typeof schema.salesInvoices.$inferInsert>) {
     await this.db
       .update(schema.salesInvoices)
       .set(data)
@@ -306,7 +307,7 @@ export class SalesInvoiceRepository {
       .where(eq(schema.salesInvoiceAttachments.salesInvoiceId, salesInvoiceId));
   }
 
-  async insertHistoryLog(data: any) {
+  async insertHistoryLog(data: typeof schema.salesInvoiceHistoryLogs.$inferInsert) {
     await this.db.insert(schema.salesInvoiceHistoryLogs).values(data);
   }
 

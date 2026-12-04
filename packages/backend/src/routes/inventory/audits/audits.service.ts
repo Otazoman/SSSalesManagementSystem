@@ -67,7 +67,7 @@ export class AuditsService {
       "theoreticalQuantity",
       "differenceQuantity",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.itemId),
         csvField(r.warehouseId),

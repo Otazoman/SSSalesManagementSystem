@@ -372,7 +372,7 @@ export class BillingRepository {
       .orderBy(asc(schema.paymentReceipts.billingHeaderId));
   }
 
-  async upsertHeaderFromCsv(data: any) {
+  async upsertHeaderFromCsv(data: typeof schema.billingHeaders.$inferInsert) {
     await this.db
       .insert(schema.billingHeaders)
       .values(data)

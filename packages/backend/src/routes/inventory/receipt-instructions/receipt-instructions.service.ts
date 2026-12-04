@@ -95,7 +95,7 @@ export class ReceiptInstructionsService {
       "instructedQuantity",
       "accountCode",
     ];
-    const csvRows = items.map((item: any) =>
+    const csvRows = items.map((item) =>
       [
         csvField(id),
         csvField(header.partnerId),
@@ -130,7 +130,7 @@ export class ReceiptInstructionsService {
       "instructedQuantity",
       "accountCode",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.headerId),
         csvField(r.partnerId),
