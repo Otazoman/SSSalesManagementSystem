@@ -47,6 +47,8 @@ export class SalesOrderWarningService {
   // Item7残課題2-5: 与信警告と同じ非ブロッキングの事前チェック。実際の引当は行わず、
   // 「まず全体(全倉庫合算)で足りるか」→「倉庫内訳を指定している場合はその倉庫単体でも足りるか」を
   // 保存(新規作成/更新)・承認申請提出のいずれの時点でも、承認フラグのON/OFFに関わらず表示する
+  // 型の食い違い(見つかった分): previewStockShortage は WarehouseAwareOrderItem(id 必須)を要求するが、
+  // 呼び出し元(sales-order-crud.service.ts の保存時)は id の無い明細を渡すため、ここでは any のままにする
   async buildStockPreviewWarning(items: any[]): Promise<string | undefined> {
     const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
     const shortages = await previewStockShortage(warehouseReservationRepo, items);

@@ -5,6 +5,7 @@ import { SalesOrderCrudService } from "./sales-order-crud.service";
 import { SalesOrderQueryService } from "./sales-order-query.service";
 import { SalesOrderDeleteService } from "./sales-order-delete.service";
 import { SalesOrderApprovalService } from "./sales-order-approval.service";
+import type { SalesOrderUpdateHeader, SalesOrderUpdateItem } from "./sales-order-approval.service";
 import { SalesOrderStockService } from "./sales-order-stock.service";
 import { SalesOrderCsvService } from "./sales-order-csv.service";
 import { SalesOrderPdfService } from "./sales-order-pdf.service";
@@ -100,8 +101,8 @@ export class SalesOrderService {
   submitUpdateForApproval(
     id: string,
     body: {
-      header: Record<string, any>;
-      items: any[];
+      header: SalesOrderUpdateHeader;
+      items: SalesOrderUpdateItem[];
       comment?: string;
       applicantDepartmentSurrogateId?: string | null;
     },

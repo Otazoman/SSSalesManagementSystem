@@ -19,6 +19,13 @@ import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { SalesOrderWarningService } from "./sales-order-warning.service";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import type { SalesOrderPayload } from "./sales-order.schema";
+
+// 変更申請の内容(body と、承認フローの退避内容 generalMemo の JSON)の型。
+// submit-update の body は routes で検証せずに受け取るため、ここでは実際に読む・書く項目の型を使う。
+// 旧い退避データには無い項目があるため、header は optional(Partial)にする。
+export type SalesOrderUpdateHeader = Partial<SalesOrderPayload>;
+export type SalesOrderUpdateItem = NonNullable<SalesOrderPayload["items"]>[number];
 
 // 受注の承認申請(新規の承認申請・承認済み受注の変更申請)
 export class SalesOrderApprovalService {
@@ -158,8 +165,8 @@ export class SalesOrderApprovalService {
   async submitUpdateForApproval(
     id: string,
     body: {
-      header: Record<string, any>;
-      items: any[];
+      header: SalesOrderUpdateHeader;
+      items: SalesOrderUpdateItem[];
       comment?: string;
       applicantDepartmentSurrogateId?: string | null;
     },
@@ -210,7 +217,9 @@ export class SalesOrderApprovalService {
     const oldItems = await this.repo.findOrderItems(id);
     const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
     const now = new Date();
-    const newItems = Array.isArray(body.items) ? body.items : [];
+    // 型の食い違い(見つかった分): WarehouseAwareOrderItem.id は必須だが、新しく追加した明細には id が無い。
+    // adjustReservationForUpdateSubmission は id を読まないため、ここでは any のままにする(振る舞いは変えない)
+    const newItems: any[] = Array.isArray(body.items) ? body.items : [];
     const reservationOutcome: PendingUpdateReservationOutcome = await adjustReservationForUpdateSubmission(
       warehouseReservationRepo,
       oldItems,

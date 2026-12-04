@@ -8,12 +8,12 @@ import { describe, it, expect } from "vitest";
 // 理由を添えてこの基準値を更新してください(テストを緩めるための更新は禁止)。
 const BASELINE: Record<string, number> = {
   ": any": 35,
-  "as any": 35,
-  "any[]": 5,
+  "as any": 34,
+  "any[]": 4,
   "<any>": 0,
-  ", any": 26,
+  ", any": 22,
   other: 10,
-  total: 111,
+  total: 105,
 };
 
 // 文字列・コメントを取り除き、コードだけを残す(コメントや文字列の中の any を数えないため)。

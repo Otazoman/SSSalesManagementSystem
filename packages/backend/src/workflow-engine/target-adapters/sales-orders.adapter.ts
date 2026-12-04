@@ -7,6 +7,7 @@
  */
 import { SalesOrderRepository } from "../../routes/sales/orders/sales-order.repository";
 import { SalesOrderService } from "../../routes/sales/orders/sales-order.service";
+import type { SalesOrderUpdateHeader, SalesOrderUpdateItem } from "../../routes/sales/orders/sales-order-approval.service";
 import {
   buildSalesOrderItemInsertRow,
   SalesOrderItemInput,
@@ -32,8 +33,8 @@ import type {
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
 
 interface SalesOrderUpdateSnapshot {
-  header?: Record<string, any>;
-  items?: Array<Record<string, any>>;
+  header?: SalesOrderUpdateHeader;
+  items?: SalesOrderUpdateItem[];
   // Item7残課題2-5フォローアップ6: 変更申請の提出時点(sales-order-crud.service.tsの
   // submitUpdateForApproval)で既に確保済みの引当結果。承認確定時はこれをそのままledgerへ
   // 反映するだけで、在庫チェックのやり直しは行わない(二重処理防止)
@@ -127,7 +128,7 @@ async function applyApproved({
   const totals = scope
     ? await recalculateDocumentTotals(
         scope.env.COMPANY_SETTINGS,
-        { items: snapshot.items as any[] | undefined, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
+        { items: snapshot.items, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )
     : header;
