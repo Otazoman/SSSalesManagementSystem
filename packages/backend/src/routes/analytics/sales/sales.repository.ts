@@ -1,8 +1,17 @@
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { AppDb } from "../../../platform/db/create-db";
 import * as schema from "../../../db/schema";
 import type { SalesGroupBy } from "shared/analytics/sales";
-import { jstPeriodUnixRange, signedSalesAmountSql, signedSalesQuantitySql } from "./sales-aggregation";
+import {
+  analyticsGroupingSql,
+  jstPeriodUnixRange,
+  signedByDocumentTypeSql,
+  signedSalesAmountSql,
+  signedSalesQuantitySql,
+  sumByDocumentTypeSql,
+  type AnalyticsGrouping,
+  type AnalyticsGroupingColumns,
+} from "./sales-aggregation";
 
 export interface SalesPeriod {
   from: string;
@@ -43,52 +52,18 @@ interface RawAggregateRow {
   unknown_count: number | null;
 }
 
-/**
- * 集計のキー・名前・GROUP BY に入れる式。名前は JOIN で同じ SQL から取る(主キーで1件ずつ結ぶので、読むのは集計に出る分だけ)。
- * 品目は、品目マスタが無い明細(item_id が NULL)を品目名ごとに分ける。
- */
-function groupingSql(groupBy: SalesGroupBy): { key: SQL; label: SQL; groupBy: SQL[]; join: SQL } {
-  const itemId = schema.salesInvoiceItems.itemId;
-  const itemName = schema.salesInvoiceItems.itemName;
-  const noJoin = sql``;
-  switch (groupBy) {
-    case "month": {
-      const month = sql`strftime('%Y-%m', ${schema.salesInvoices.invoiceDate}, 'unixepoch', '+9 hours')`;
-      return { key: month, label: sql`NULL`, groupBy: [month], join: noJoin };
-    }
-    case "partner":
-      return {
-        key: sql`${schema.salesInvoices.partnerId}`,
-        label: sql`MAX(${schema.partners.name})`,
-        groupBy: [sql`${schema.salesInvoices.partnerId}`],
-        join: sql`LEFT JOIN ${schema.partners} ON ${schema.partners.id} = ${schema.salesInvoices.partnerId}`,
-      };
-    case "item":
-      // 品目マスタの名前を優先し、無ければ明細の品目名(スナップショット)
-      return {
-        key: sql`${itemId}`,
-        label: sql`COALESCE(MAX(${schema.items.name}), MAX(${itemName}))`,
-        groupBy: [sql`${itemId}`, sql`CASE WHEN ${itemId} IS NULL THEN ${itemName} END`],
-        join: sql`LEFT JOIN ${schema.items} ON ${schema.items.id} = ${itemId}`,
-      };
-    case "salesPerson":
-      return {
-        key: sql`${schema.salesInvoices.salesPersonEmployeeNumber}`,
-        label: sql`MAX(${schema.users.name})`,
-        groupBy: [sql`${schema.salesInvoices.salesPersonEmployeeNumber}`],
-        join: sql`LEFT JOIN ${schema.users} ON ${schema.users.employeeNumber} = ${schema.salesInvoices.salesPersonEmployeeNumber}`,
-      };
-    case "department": {
-      // 担当者の所属部門(user_roles の部門のうち最初の1つ。部門の無い担当者は null)
-      const department = sql`(SELECT ur.department_surrogate_id FROM user_roles ur INNER JOIN users u ON u.id = ur.user_id WHERE u.employee_number = ${schema.salesInvoices.salesPersonEmployeeNumber} AND ur.department_surrogate_id IS NOT NULL ORDER BY ur.department_surrogate_id LIMIT 1)`;
-      return {
-        key: department,
-        label: sql`MAX(${schema.departments.name})`,
-        groupBy: [department],
-        join: sql`LEFT JOIN ${schema.departments} ON ${schema.departments.surrogateId} = ${department}`,
-      };
-    }
-  }
+/** 売上の集計の元の列(集計の単位・符号の SQL で使う) */
+const SALES_GROUPING_COLUMNS: AnalyticsGroupingColumns = {
+  date: schema.salesInvoices.invoiceDate,
+  partnerId: schema.salesInvoices.partnerId,
+  itemId: schema.salesInvoiceItems.itemId,
+  itemName: schema.salesInvoiceItems.itemName,
+  employeeNumber: schema.salesInvoices.salesPersonEmployeeNumber,
+};
+
+/** 売上の集計の単位(担当者は salesPerson の名前のまま、共通の person に読み替える) */
+function groupingSql(groupBy: SalesGroupBy): AnalyticsGrouping {
+  return analyticsGroupingSql(groupBy === "salesPerson" ? "person" : groupBy, SALES_GROUPING_COLUMNS);
 }
 
 export class SalesAnalyticsRepository {
@@ -107,15 +82,14 @@ export class SalesAnalyticsRepository {
     const purchases = schema.purchaseRecognitions;
     // 仕入の符号: PURCHASE は +、RETURN・DISCOUNT・CORRECTION は −(売上と同じ考え方)
     const purchaseSign = (column: typeof purchaseItems.amount | typeof purchaseItems.quantity) =>
-      sql`CASE WHEN ${purchases.documentType} = 'PURCHASE' THEN ${column} ELSE -${column} END`;
+      signedByDocumentTypeSql(purchases.documentType, column, "PURCHASE");
     const purchaseItemCondition = filters.itemId ? sql`AND ${purchaseItems.itemId} = ${filters.itemId}` : sql``;
     const salesItemCondition = filters.itemId ? sql`AND ${schema.salesInvoiceItems.itemId} = ${filters.itemId}` : sql``;
     const salesPartnerCondition = filters.partnerId ? sql`AND ${schema.salesInvoices.partnerId} = ${filters.partnerId}` : sql``;
 
     const signedAmount = signedSalesAmountSql();
     const signedQuantity = signedSalesQuantitySql();
-    const amountOf = (type: string) =>
-      sql`COALESCE(SUM(CASE WHEN ${schema.salesInvoices.documentType} = ${type} THEN ${schema.salesInvoiceItems.amount} ELSE 0 END), 0)`;
+    const amountOf = (type: string) => sumByDocumentTypeSql(schema.salesInvoices.documentType, schema.salesInvoiceItems.amount, type);
     const known = sql`(${schema.salesInvoiceItems.itemId} IS NOT NULL AND unit_costs.unit_cost IS NOT NULL)`;
 
     const rows = await this.db.all<RawAggregateRow>(sql`

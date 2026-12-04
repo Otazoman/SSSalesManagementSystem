@@ -1,14 +1,9 @@
+import type { MenuCategory } from "shared/admin/menu-categories";
+
 export interface ScreenDefinition {
   resource: string;
   name: string;
-  category:
-    | "apply_approve"
-    | "daily_work"
-    | "accounting"
-    | "analytics"
-    | "log"
-    | "system_master"
-    | "business_master";
+  category: MenuCategory;
   icon?: string;
   path?: string;
   // REQ-011(2): 画面の中のタブなど、メニューに出さない画面(権限・承認フローの対象にだけ使う)
@@ -167,11 +162,32 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
 
   // 3-2. 分析(売上・粗利、伝票の抽出、売掛・買掛の残高、受注残・在庫)
   {
+    resource: "analytics_orders",
+    name: "受注の分析",
+    category: "analytics",
+    icon: "🧾",
+    path: "/analytics/orders",
+  },
+  {
+    resource: "analytics_purchase_orders",
+    name: "発注の分析",
+    category: "analytics",
+    icon: "🛒",
+    path: "/analytics/purchase-orders",
+  },
+  {
     resource: "analytics_sales",
     name: "売上・粗利の分析",
     category: "analytics",
     icon: "📊",
     path: "/analytics/sales",
+  },
+  {
+    resource: "analytics_purchases",
+    name: "仕入の分析",
+    category: "analytics",
+    icon: "📦",
+    path: "/analytics/purchases",
   },
   {
     resource: "analytics_extract",
