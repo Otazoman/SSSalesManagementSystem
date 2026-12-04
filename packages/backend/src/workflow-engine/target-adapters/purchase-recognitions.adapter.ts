@@ -22,10 +22,14 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import type { PurchaseRecognitionPayload } from "../../routes/purchase/recognitions/purchase-recognition.schema";
+
+// 退避データ(承認申請の内容)の型。旧い退避データには無い項目があるため、header は optional(Partial)にする
+type PurchaseRecognitionUpdateItem = NonNullable<PurchaseRecognitionPayload["items"]>[number];
 
 interface PurchaseRecognitionUpdateSnapshot {
-  header?: Record<string, any>;
-  items?: Array<Record<string, any>>;
+  header?: Partial<PurchaseRecognitionPayload>;
+  items?: PurchaseRecognitionUpdateItem[];
 }
 
 async function resolveAmount({ db, targetId, payload }: ResolveAmountParams): Promise<number> {
@@ -96,7 +100,7 @@ async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprove
   const totals = scope
     ? await recalculateDocumentTotals(
         scope.env.COMPANY_SETTINGS,
-        { items: snapshot.items as any[] | undefined, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
+        { items: snapshot.items, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )
     : header;

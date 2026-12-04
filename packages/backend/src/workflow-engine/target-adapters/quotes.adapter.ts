@@ -21,10 +21,14 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import type { QuotePayload } from "../../routes/sales/quotes/quote.schema";
+
+// 退避データ(承認申請の内容)の型。旧い退避データには無い項目があるため、header は optional(Partial)にする
+type QuoteUpdateItem = NonNullable<QuotePayload["items"]>[number];
 
 interface QuoteUpdateSnapshot {
-  header?: Record<string, any>;
-  items?: Array<Record<string, any>>;
+  header?: Partial<QuotePayload>;
+  items?: QuoteUpdateItem[];
 }
 
 async function resolveAmount({
@@ -120,7 +124,7 @@ async function applyApproved({
   const totals = scope
     ? await recalculateDocumentTotals(
         scope.env.COMPANY_SETTINGS,
-        { items: snapshot.items as any[] | undefined, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
+        { items: snapshot.items, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )
     : header;

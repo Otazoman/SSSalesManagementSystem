@@ -53,7 +53,7 @@ export interface ResolveAmountParams {
   db: AppDb;
   targetId: string;
   isRegister: boolean;
-  payload: Record<string, any>;
+  payload: Record<string, unknown>;
 }
 
 export interface ApplyApprovedParams {

@@ -28,7 +28,7 @@ async function resolveAmount({
   payload,
 }: ResolveAmountParams): Promise<number> {
   // REQ-006: 倉庫の取引先(種類「倉庫」)は、取引先マスタの申請では変えない(倉庫マスタで直す)
-  await assertNotWarehousePartner(db, targetId, payload?.type);
+  await assertNotWarehousePartner(db, targetId, typeof payload?.type === "string" ? payload.type : null);
   if (!isRegister) {
     const currentPartner = await ApprovalRepository.findPartnerById(
       db,
@@ -221,7 +221,7 @@ async function getTaskPreview({
       // previousStatus は内部情報のため、画面に返すデータからは外す
       previewData = stripPreviousStatus(JSON.parse(savedContext.generalMemo));
       targetName =
-        (previewData as Record<string, any>).name || "名称未設定の取引先";
+        (previewData as { name?: string | null }).name || "名称未設定の取引先";
     } catch (_) {
       targetName = "データパースエラー";
     }
@@ -254,7 +254,7 @@ async function getHistoryPreview({
       // previousStatus は内部情報のため、画面に返すデータからは外す
       snapshotNew = stripPreviousStatus(JSON.parse(savedContext.generalMemo));
       targetName =
-        (snapshotNew as Record<string, any>).name || "名称未設定の取引先";
+        (snapshotNew as { name?: string | null }).name || "名称未設定の取引先";
     } catch (_) {
       targetName = "データパースエラー";
     }
