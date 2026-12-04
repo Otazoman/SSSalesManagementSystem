@@ -120,6 +120,7 @@
 
 ```bash
 # リポジトリのルートで(撮影先は既定で Staging。ログイン情報はルートの .env の MANUAL_USER・MANUAL_PASSWORD)
+# Staging はログインに Turnstile の確認があるため、ブラウザでログインし、session_token の cookie の値を .env の MANUAL_SESSION_TOKEN に書く(24時間有効)
 node packages/frontend/scripts/manual-capture/capture.mjs            # すべて撮影
 node packages/frontend/scripts/manual-capture/capture.mjs master     # カテゴリを指定
 node packages/frontend/scripts/manual-capture/import-sample-data.mjs # 撮影先にサンプルデータを取り込む(最初の1回)

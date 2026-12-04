@@ -13,9 +13,8 @@ Staging での確認や点検で見つかった、**まだ直していない**�
 
 | ID | 状態 | 優先度 | 分類 | 内容 | 残り・決めること |
 | --- | --- | --- | --- | --- | --- |
-| BUG-132 | 一部対応 | 低 | マニュアル | マニュアル(docs/manual)の文章を今の画面に合わせた(2026-12-05: 支払管理・発注・購買申請・仕入・見積・受注・売上・請求・ログイン・会社設定・操作ログなど。初回の管理者の登録・初回のパスワード変更のページを追加) | 画像が古い(撮り直す): purchase/orders-form.png(取引区分の欄)・basics/login-screen.png(Turnstile)・admin/company-settings-list.png・logs/audit-logs-list.png・admin/users-form.png。表の列名と太字以外の文言は全部は照らしていない |
 | BUG-133 | 未対応 | 低 | 採番 | 伝票・マスタの番号は「使われていないかを確かめてから保存」の順のため、同じ種類の伝票・マスタを2人がほぼ同時(0.1秒前後)に保存し、番号がたまたま一致すると、後の保存が主キーの重複で 500 になる(自動採番の一致は4桁で約9,000分の1。データは壊れず、保存し直せば通る)。platform/id/resolve-document-id.ts・resolve-master-id.ts | 直すかを決める。案: 保存で番号の重複が起きたら、番号を付け直して数回やり直す(DB の変更なし。保存の処理全般に関わるため影響の確認が要る) |
-| BUG-137 | 確認待ち | 低 | 発注の一覧 | 発注の一覧の仕入先の列が1文字ずつ縦に折り返す(2026-12-05 指摘) | 列の最小幅と折り返し禁止、表の最小幅(1300px)を指定した(2026-12-05 Staging に反映)。画面での確認待ち |
+| BUG-138 | 未対応 | 中 | 開発環境(ローカル) | ローカルの開発環境(wrangler dev)でログインできない(500「ボット対策の設定が不足しています」)。生成した wrangler.jsonc の Frontend に Turnstile の秘密の値の設定があるが、ローカルの Secrets Store に値が無いため。Cloudflare のテスト用のキーは、応答のホスト名が example.com のため、ホスト名の確認で通らない | 直し方を相談(ローカルでは設定を外す・テスト用のキーの応答を許す・ローカルの手順に値の登録を足す、など) |
 | TSK-005 | 一部対応 | 中 | 依存(backend) | 脆弱性: exceljs(依存の archiver などを含む)。zod と exceljs の uuid は版の指定で対応済み | exceljs の修正版は格下げになるため見送り。新しい版を待つか、帳票テンプレートの読み込みを別のライブラリにするかを相談 |
 | TSK-006 | 一部対応 | 高 | 開発環境(Node.js) | 作業環境の Node.js を 24.22.3 に上げ、mise.toml を固定、devcontainer を Node 24 系・wrangler の版に揃えた | devcontainer の起動は未確認 |
 | TSK-007 | 一部対応 | 中 | 依存(backend・frontend) | 開発用の依存のパッチ版への更新は対応済み。npm audit の残りは backend 9件・frontend 5件 | 残りは vitest-pool-workers が固定する wrangler・miniflare の依存と drizzle-kit の esbuild(開発用のみ)。sanitize-html 2.18.2 と hono-openapi 1.6 系は上げていない(無害化のテストが通らない・wrangler のビルドが失敗するため)。next 16.4.6 の確認。メジャー版は別に相談 |
