@@ -19,15 +19,32 @@ import type {
 } from "./registry";
 import type { AppDb } from "../../platform/db/create-db";
 
-async function readSnapshot(db: AppDb, requestId: string): Promise<Record<string, any> | null> {
+// 退避した変更後の納品先(generalMemo の JSON)。読み取り時に型を確かめてから使う
+interface DeliveryDestinationSnapshot {
+  name?: unknown;
+  postalCode?: unknown;
+  address?: unknown;
+  phone?: unknown;
+  memo?: unknown;
+  status?: unknown;
+}
+
+async function readSnapshot(db: AppDb, requestId: string): Promise<DeliveryDestinationSnapshot | null> {
   const context = await WorkflowTasksRepository.getApprovalContext(db, requestId);
   if (!context?.generalMemo) return null;
   try {
-    const snapshot = JSON.parse(context.generalMemo);
-    return snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot : null;
+    const snapshot: unknown = JSON.parse(context.generalMemo);
+    return snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
+      ? (snapshot as DeliveryDestinationSnapshot)
+      : null;
   } catch {
     return null;
   }
+}
+
+// 文字列の項目だけを取り出す(文字列以外・無い場合は null)
+function optionalText(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
 }
 
 async function applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams): Promise<void> {
@@ -41,11 +58,15 @@ async function applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams
         reqParent.targetId,
         {
           name: snapshot.name,
-          postalCode: snapshot.postalCode ?? null,
-          address: snapshot.address ?? null,
-          phone: snapshot.phone ?? null,
-          memo: snapshot.memo ?? null,
-          status: snapshot.status && snapshot.status !== "temporary" ? snapshot.status : "active",
+          postalCode: optionalText(snapshot.postalCode),
+          address: optionalText(snapshot.address),
+          phone: optionalText(snapshot.phone),
+          memo: optionalText(snapshot.memo),
+          // 保存された文字列はそのまま使う(値の内容は確かめない)。型だけ合わせるため cast する
+          status:
+            typeof snapshot.status === "string" && snapshot.status && snapshot.status !== "temporary"
+              ? (snapshot.status as "active" | "suspended")
+              : "active",
         },
         approver,
       );

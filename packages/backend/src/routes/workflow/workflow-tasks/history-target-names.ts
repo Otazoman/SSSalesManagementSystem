@@ -1,4 +1,5 @@
 import { inArray } from "drizzle-orm";
+import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
 
@@ -7,7 +8,7 @@ import type { AppDb } from "../../../platform/db/create-db";
  * その名前を使っていたため重かった。一覧では、申請の種類ごとに1回だけ、表の件名・名前の列を読む。
  * 表が無い種類・名前が空の対象は、対象の番号を名前にする(中身は行を開いた時に読む)。
  */
-type NameSource = { table: any; id: any; name: any };
+type NameSource = { table: SQLiteTable; id: AnySQLiteColumn; name: AnySQLiteColumn };
 
 const NAME_SOURCES: Record<string, NameSource> = {
   sales_quotes: { table: schema.quotes, id: schema.quotes.id, name: schema.quotes.title },
@@ -50,10 +51,11 @@ export async function resolveHistoryTargetNames(
   await Promise.all(
     [...idsByType.entries()].map(async ([targetType, ids]) => {
       const source = NAME_SOURCES[targetType];
-      const rows: Array<{ id: string; name: string | null }> = await db
+      // NameSource は汎用の列の型のため、結果の型は表ごとの列の型を反映しない。id は文字列・name は文字列か null
+      const rows = (await db
         .select({ id: source.id, name: source.name })
         .from(source.table)
-        .where(inArray(source.id, [...ids]));
+        .where(inArray(source.id, [...ids]))) as Array<{ id: string; name: string | null }>;
       for (const row of rows) {
         if (row.name && String(row.name).trim() !== "") names.set(`${targetType}:${row.id}`, String(row.name));
       }

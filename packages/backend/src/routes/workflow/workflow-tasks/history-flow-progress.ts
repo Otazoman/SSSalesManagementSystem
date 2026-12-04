@@ -17,7 +17,7 @@ export interface FlowProgressCaches {
   getRelatedLogs: (
     targetId: string,
     targetType: string,
-    createdAt: unknown,
+    createdAt: MasterApprovalRequest["createdAt"],
   ) => Promise<WorkflowLog[]>;
   getUserName: (userId: string) => Promise<string | null>;
   getRoleName: (roleId: string) => Promise<string | null>;

@@ -74,8 +74,8 @@ export async function prepareFlowProgressContext(
       resolveFlowFromDefinitions(loaded, reqParent, () => Promise.resolve(amount)),
     getFlowSteps: async (flowId: string) => loaded.stepsByFlow.get(flowId) ?? [],
     // getWorkflowLogsForFlowProgress と同じ: 対象の履歴のうち、承認待ちか、申請の日時以降に処理されたもの(段の順)
-    getRelatedLogs: async (targetId: string, targetType: string, createdAt: unknown) => {
-      const since = createdAt ? new Date(createdAt as any).getTime() : null;
+    getRelatedLogs: async (targetId: string, targetType: string, createdAt: Date) => {
+      const since = createdAt ? new Date(createdAt).getTime() : null;
       return relatedLogsAll.filter(
         (l) =>
           l.targetId === targetId &&

@@ -1,5 +1,7 @@
 import type { PaginationParams } from "../../../platform/http/pagination";
 import type { HistoryQuery } from "./workflow-tasks.schema";
+import type { MasterApprovalRequest } from "./workflow-tasks.repository";
+import type { FlowProgressCaches } from "./history-flow-progress";
 import { WorkflowTasksQueueService } from "./workflow-tasks-queue.service";
 import { WorkflowTasksApprovalService } from "./workflow-tasks-approval.service";
 import { WorkflowTasksBulkService } from "./workflow-tasks-bulk.service";
@@ -77,10 +79,10 @@ export class WorkflowTasksService {
 
   static buildFlowProgress(
     db: AppDb,
-    reqParent: any,
+    reqParent: MasterApprovalRequest,
     targetId: string,
     targetType: string,
-    caches: any,
+    caches: FlowProgressCaches,
   ): Promise<FlowProgressStep[]> {
     return WorkflowTasksHistoryService.buildFlowProgress(
       db,
