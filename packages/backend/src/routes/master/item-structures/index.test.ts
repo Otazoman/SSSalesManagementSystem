@@ -157,6 +157,41 @@ describe("POST /register", () => {
       message: "リビジョン [1.0] の構成数量を更新しました",
     });
   });
+
+  it("同じ親・子・版の行をDBへ直接insertすると、一意制約(UNIQUE)違反で失敗する", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    const res = await postJson("/register", {
+      parentItemId: "ITEM-A",
+      childItemId: "ITEM-B",
+      revision: "1.0",
+    });
+    expect(res.status).toBe(200);
+
+    const now = new Date();
+    // drizzle は D1 のエラーを包んで投げ直すため、元のエラー(cause)の文言で一意制約違反かを確かめる
+    const error = await db
+      .insert(schema.itemStructures)
+      .values({
+        id: "BOM-DUP-TEST",
+        parentItemId: "ITEM-A",
+        childItemId: "ITEM-B",
+        quantityRequired: 1,
+        revision: "1.0",
+        validFrom: now,
+        status: "temporary",
+        createdBy: "user-001",
+        createdAt: now,
+        updatedBy: "user-001",
+        updatedAt: now,
+      })
+      .then(
+        () => null,
+        (e: unknown) => e as Error & { cause?: unknown },
+      );
+    expect(error).not.toBeNull();
+    expect(String(error?.cause ?? error)).toMatch(/UNIQUE constraint failed/);
+  });
 });
 
 describe("DELETE /:id", () => {
@@ -366,5 +401,17 @@ describe("GET /", () => {
     };
     expect(body.data).toHaveLength(1);
     expect(body.pagination).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2 });
+  });
+
+  it("page/limitを重複指定(配列)しても400にならず、従来どおり{data,pagination}形式で返す", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    const ctx = createExecutionContext();
+    const res = await itemStructuresRouter.request("/?page=1&page=2", {}, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: unknown[]; pagination: unknown };
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.pagination).toBeDefined();
   });
 });

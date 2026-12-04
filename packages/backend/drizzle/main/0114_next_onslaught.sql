@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `item_structures_parent_child_revision_uk` ON `item_structures` (`parent_item_id`,`child_item_id`,`revision`);

@@ -398,22 +398,32 @@ export const itemAttachments = sqliteTable("item_attachments", {
   uploadedAt: integer("uploaded_at", { mode: "timestamp" }).notNull(),
 });
 
-export const itemStructures = sqliteTable("item_structures", {
-  id: text("id").primaryKey(),
-  parentItemId: text("parent_item_id")
-    .notNull()
-    .references(() => items.id),
-  childItemId: text("child_item_id")
-    .notNull()
-    .references(() => items.id),
-  quantityRequired: real("quantity_required").notNull().default(1),
-  revision: text("revision").notNull().default("1.0"),
-  validFrom: integer("valid_from", { mode: "timestamp" }).notNull(),
-  validTo: integer("valid_to", { mode: "timestamp" }),
-  memo: text("memo"),
-  status: text("status").notNull().default("temporary"),
-  ...withAuditColumns(),
-});
+export const itemStructures = sqliteTable(
+  "item_structures",
+  {
+    id: text("id").primaryKey(),
+    parentItemId: text("parent_item_id")
+      .notNull()
+      .references(() => items.id),
+    childItemId: text("child_item_id")
+      .notNull()
+      .references(() => items.id),
+    quantityRequired: real("quantity_required").notNull().default(1),
+    revision: text("revision").notNull().default("1.0"),
+    validFrom: integer("valid_from", { mode: "timestamp" }).notNull(),
+    validTo: integer("valid_to", { mode: "timestamp" }),
+    memo: text("memo"),
+    status: text("status").notNull().default("temporary"),
+    ...withAuditColumns(),
+  },
+  (table) => [
+    uniqueIndex("item_structures_parent_child_revision_uk").on(
+      table.parentItemId,
+      table.childItemId,
+      table.revision,
+    ),
+  ],
+);
 
 export const itemPrices = sqliteTable("item_prices", {
   id: text("id").primaryKey(),
