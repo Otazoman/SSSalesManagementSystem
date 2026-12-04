@@ -152,6 +152,8 @@ beforeEach(async () => {
 
   await seedUser("buyer-1");
   await seedDepartment("dept-a", "D001", "資材部");
+  // 発注の CSV 取込は取引先必須のため、CSV の行で使う取引先
+  await seedPartner("CSV-SUP-1");
 });
 
 describe("CSV入出力", () => {
@@ -184,7 +186,7 @@ describe("CSV入出力", () => {
 
   it("CSVインポートで新規の発注と明細が作成される", async () => {
     const csvHeader = "id,partnerId,title,orderDate,status,totalAmount,memo,itemId,quantity,unitPrice,itemMemo";
-    const csvRow = "PO-CSV-IMPORT-1,,インポート確認,,DRAFT,3000,,ITEM-1,3,1000,";
+    const csvRow = "PO-CSV-IMPORT-1,CSV-SUP-1,インポート確認,,DRAFT,3000,,ITEM-1,3,1000,";
     const csvText = `${csvHeader}\n${csvRow}\n`;
 
     const formData = new FormData();
@@ -220,9 +222,9 @@ describe("CSV入出力", () => {
     const csvHeader = "id,partnerId,title,orderDate,status,totalAmount,memo,itemId,quantity,unitPrice,itemMemo";
     const csvText = [
       csvHeader,
-      "PO-CSV-SORT-1,,並び順確認,,DRAFT,6000,,ITEM-A,1,1000,",
-      "PO-CSV-SORT-1,,並び順確認,,DRAFT,6000,,ITEM-B,2,1000,",
-      "PO-CSV-SORT-1,,並び順確認,,DRAFT,6000,,ITEM-C,3,1000,",
+      "PO-CSV-SORT-1,CSV-SUP-1,並び順確認,,DRAFT,6000,,ITEM-A,1,1000,",
+      "PO-CSV-SORT-1,CSV-SUP-1,並び順確認,,DRAFT,6000,,ITEM-B,2,1000,",
+      "PO-CSV-SORT-1,CSV-SUP-1,並び順確認,,DRAFT,6000,,ITEM-C,3,1000,",
       "",
     ].join("\n");
 
@@ -258,8 +260,8 @@ describe("CSV入出力", () => {
     const csvHeader = "id,partnerId,title,orderDate,status,totalAmount,memo,itemId,quantity,unitPrice,itemMemo,requestedDeliveryDate,answeredDeliveryDate";
     const csvText = [
       csvHeader,
-      "PO-CSV-DATE-1,,納期確認,,DRAFT,2000,,ITEM-A,1,1000,,2026-11-20,",
-      "PO-CSV-DATE-1,,納期確認,,DRAFT,2000,,ITEM-B,1,1000,,2026-11-20,2026-11-30",
+      "PO-CSV-DATE-1,CSV-SUP-1,納期確認,,DRAFT,2000,,ITEM-A,1,1000,,2026-11-20,",
+      "PO-CSV-DATE-1,CSV-SUP-1,納期確認,,DRAFT,2000,,ITEM-B,1,1000,,2026-11-20,2026-11-30",
       "",
     ].join("\n");
     const formData = new FormData();
@@ -289,8 +291,8 @@ describe("CSV入出力", () => {
 // TSK-023: 承認機能が有効な間の CSV 取込。伝票は下書きで取り込み、下書き以外の既存の行は上書きできない(1件も書き込まない)
 describe("TSK-023: 発注の承認機能が有効な間の CSV 取込", () => {
   const csvHeader = "id,partnerId,title,orderDate,status,totalAmount,memo,itemId,quantity,unitPrice,itemMemo";
-  const rowOf = (id: string, title: string, status: string, totalAmount = 3000) =>
-    `${id},,${title},,${status},${totalAmount},,ITEM-1,3,1000,`;
+  const rowOf = (id: string, title: string, status: string, totalAmount = 3000, partnerId = "CSV-SUP-1") =>
+    `${id},${partnerId},${title},,${status},${totalAmount},,ITEM-1,3,1000,`;
 
   async function importCsv(csvText: string) {
     const formData = new FormData();

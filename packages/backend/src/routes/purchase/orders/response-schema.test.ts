@@ -190,7 +190,7 @@ describe("発注の書き込みの応答が shared の定義に合う(検査フ�
     await db.insert(schema.units).values({ code: "PCS", name: "個", ...stamp });
     await db.insert(schema.items).values({ id: "ITEM-1", name: "品目1", baseUnitCode: "PCS", ...stamp });
     const csvHeader = "id,partnerId,title,orderDate,status,totalAmount,memo,itemId,quantity,unitPrice,itemMemo";
-    const csvRow = "PO-CSV-RS-1,,インポート確認,,DRAFT,3000,,ITEM-1,3,1000,";
+    const csvRow = "PO-CSV-RS-1,SUP-DEFAULT,インポート確認,,DRAFT,3000,,ITEM-1,3,1000,";
     const formData = new FormData();
     formData.append("file", new File([`${csvHeader}\n${csvRow}\n`], "orders.csv", { type: "text/csv" }));
     const res = await call("/bulk-register", { method: "POST", body: formData });

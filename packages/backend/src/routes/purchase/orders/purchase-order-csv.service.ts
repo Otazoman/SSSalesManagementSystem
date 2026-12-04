@@ -220,6 +220,15 @@ export class PurchaseOrderCsvService {
       if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
     }
 
+    // 取引先は必須(保存と同じ)。空の取引先の発注を作らないよう、1件も書き込む前に行ごとの誤りにまとめて返す(全件か無しか)
+    const partnerErrors: string[] = [];
+    allLines.slice(1).forEach((cols, index) => {
+      const id = readCsvCell(cols, idxId);
+      if (!id || id === "id") return;
+      if (!readCsvCell(cols, idxPartnerId)) partnerErrors.push(`${index + 2}行目: 取引先を選択してください`);
+    });
+    if (partnerErrors.length > 0) throw new BadRequestError(partnerErrors.join("\n"));
+
     let count = 0;
     const clearedIds = new Set<string>();
     // 発注IDごとの明細の並び順。CSVの行順をそのままsortOrderへ反映する
