@@ -168,6 +168,8 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - 画面の resource は `constants/screens.ts` の定義に従います。API は、その操作を行う画面の権限で確かめます。
   - 業務の別の画面から使う API は、その操作の画面で確かめます(例: 入金は請求管理の `sales_billing`、取引先の納入先は `master_partners`、倉庫の担当者は `master_warehouses`)。
   - 在庫は、出荷の画面の操作(出荷指示・出庫)は `inventory_shipping`、入荷の画面の操作(入荷指示・入庫)は `inventory_receiving`、それ以外(棚卸・廃棄・返品・一時保管など)は `inventory_audit` で確かめます(`routes/inventory/inventory-permissions.ts`)。
+  - 分析の API(`/api/analytics/*`)は、各画面の `analytics_*` の read を宣言します(参照なので、上の決まりどおりサーバーでは確かめず画面の表示で守ります)。品目の分類(`analytics_item_categories`)は、登録・CSV の取込が create、紐づけの保存・分類の編集・紐づけの CSV の取込が update、削除が delete です。
+  - 在庫の月次の締め(`/api/inventory-cost-closing/*`)は、画面 `accounting_inventory_cost_closing` の read(状況・明細・期首の単価の参照)と update(締め・締め直し・期首の単価の CSV の取込)で確かめます。
 - 画面のボタンは、API と同じ権限で出し分けます。ボタンの表示と API の権限がずれると、押せるのに 403 になる、またはその逆が起きます。
 - 複数の画面から使う操作は、権限の配列を渡します。どれか1つの権限があれば通します(例: 在庫の照会のタブからの振替・返品・廃棄の登録は、出荷・入荷・棚卸のどれかの create)。
 - 本文・パスで必要な画面が変わる API は、`{ resolve, description }` を渡します。
@@ -427,3 +429,22 @@ workflow-engine/
 
 - 1件の帳票を作る操作は `POST /api/{機能}/:id/generate-pdf`、1件の帳票の CSV は `GET /api/{機能}/:id/csv` です。
 - 例外: 消費税マスタの更新は、コードを URL に含めない `PUT /api/tax-categories`(本文の `code` で対象を決める)です。
+
+## 10. 分析
+
+- 分析の API は `/api/analytics`(`routes/analytics/index.ts` で画面ごとのルーターをつなぐ)、在庫の月次の締めは `/api/inventory-cost-closing`(`routes/admin/inventory-cost-closing/`)です。分析は画面ごとにフォルダを分けます(売上・受注・発注・仕入・入荷・出荷・伝票の抽出・残高・在庫・品目の分類)。
+- 集計は SQL で行います(D1 の GROUP BY・ウィンドウ関数)。明細を Worker の JS で回すと、無料プランの CPU 時間の上限(1リクエスト 10 ms)を超えるおそれがあるためです。結果の行だけを JS で組み立てます。
+- 集計の共通の部品は `routes/analytics/sales/sales-aggregation.ts` に1か所だけあります(符号の決め方・日本時間の期間の範囲・集計の単位の GROUP BY と名前の JOIN)。集計の単位と日付の範囲は、受注・発注・売上・仕入・入荷・出荷の集計が同じ部品を使います。符号の決め方は、売上・仕入・在庫(ABC・評価)の分析と在庫の月次の締めが同じ部品を使います(受注・発注・入荷・出荷は符号を使いません)。符号の決め方を変える時は、この部品を直します。
+- D1 は1リクエストの文の数に上限(batch は 50 文)があるため、次のようにします。
+  - 在庫の月次の締めの締め直しは、一度に 12 か月までを計算します(1か月に 3 文 + 初回の自動の単価 1 文)。続きがあれば `nextMonth` を返し、画面が続きを繰り返し呼びます。
+  - 期首の単価の CSV の取込は、500 行ずつの文に分けます(json_each を使う1文の中に行をまとめる)。
+- 分析のために DB に索引を追加しています(マイグレーションで作成)。
+  - `orders(status, order_date)`・`order_items(order_id)`
+  - `sales_orders(status, order_date)`・`sales_order_items(sales_order_id)`
+  - `sales_invoices(status, invoice_date)`・`sales_invoice_items(sales_invoice_id)`・`sales_invoice_items(item_id)`
+  - `purchase_recognitions(status, recognition_date)`・`purchase_recognition_items(purchase_recognition_id)`・`purchase_recognition_items(item_id)`
+  - `billing_headers(billing_date)`・`billing_items(billing_header_id)`
+  - `stock_transactions(item_id, created_at)`
+  - `analysis_item_category_items(item_id)`・`item_monthly_costs(item_id, month)`
+- メニューの見出し(カテゴリ)の唯一の定義は `packages/shared/src/admin/menu-categories.ts` です(`MENU_CATEGORIES` の並び順がメニューの表示順になります)。backend の画面マスタ(`constants/screens.ts` の `category`)・権限の応答・frontend のメニューは、ここを参照します。カテゴリを足す時は、この配列に1件足します。
+- ファイル名の注意: TypeScript のファイル名を `*.sql.ts` にしないでください。Wrangler は `.sql` の拡張子を文字列のモジュールとして扱うため、SQL の部品を置いた TypeScript のファイルとして読み込まれません(`due-date.sql.ts` を改名した経緯があります)。SQL の部品のファイルは `due-date-sql.ts` のように名前を付けます。

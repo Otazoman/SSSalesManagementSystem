@@ -39,6 +39,21 @@
 | [支払管理](purchase/payment.md) | 支払の作成、支払の消込、単体支払、返金、振込ファイル | 全員 |
 | [在庫・棚卸管理](inventory/audit.md) | 在庫の照会、棚卸、品質区分の変更、廃棄、返品、一時保管 | 全員 |
 
+## 分析
+
+| 画面 | 内容 | 対象 |
+|---|---|---|
+| [受注の分析](analytics/orders.md) | 受注日の期間で、承認済みの受注を金額・数量・件数に集計 | 全員 |
+| [発注の分析](analytics/purchase-orders.md) | 発注日の期間で、承認済みの発注を金額・数量・件数に集計 | 全員 |
+| [売上・粗利の分析](analytics/sales.md) | 売上日の期間で、純売上・原価・粗利を集計 | 全員 |
+| [仕入の分析](analytics/purchases.md) | 仕入日の期間で、純仕入・純数量を集計 | 全員 |
+| [入荷の分析](analytics/receipts.md) | 入荷日の期間で、確定した入荷の数量を、倉庫・区分・担当者などで集計 | 全員 |
+| [出荷の分析](analytics/shipments.md) | 出荷日の期間で、確定した出荷の数量を、倉庫・区分・担当者などで集計 | 全員 |
+| [伝票データの抽出](analytics/extract.md) | 伝票の種類と条件で明細の行を抽出し、CSV で出力 | 全員 |
+| [売掛・買掛の残高](analytics/balances.md) | 基準日時点の得意先の売掛・仕入先の買掛を、期日または経過日数の区分で確認 | 全員 |
+| [受注残・在庫の分析](analytics/inventory.md) | 受注残、品目ごとの在庫・評価単価・在庫金額、ABC 分析 | 全員 |
+| [品目の分類](analytics/item-categories.md) | 分析の集計で使う品目の分類の登録と、品目の紐づけ | 全員 |
+
 ## 経理・統制
 
 | 画面 | 内容 | 対象 |
@@ -47,6 +62,7 @@
 | [仕訳ルールマスタ](accounting/journal-rules.md) | 取引ごとに使う勘定科目の設定 | 全員 |
 | [仕訳CSV出力フォーマット設定](accounting/journal-export-format.md) | 会計ソフトに合わせた出力の形式 | 全員 |
 | [仕訳編集](accounting/journal-edit.md) | 仕訳の訂正 | 全員 |
+| [在庫の月次の締め](accounting/inventory-cost-closing.md) | 月ごとに在庫の単価(月別総平均法)を締め、期首の単価を設定する | 全員 |
 
 ## 業務マスタ設定
 
