@@ -3,6 +3,7 @@ import * as logSchema from "../../db/audit-schema";
 import { enqueueAuditLogRetry, type AuditLogRow } from "../../queue/audit-log-retry";
 import type { Env } from "../../types/env";
 import { getAuditRequestInfo } from "./audit-request-info";
+import { redactAuditValues } from "./audit-redact";
 
 /**
  * リクエストが無い処理(Cron など)から、システムの操作を監査ログに1行書く。
@@ -21,7 +22,7 @@ export async function writeSystemAuditLog(
     tableName: entry.tableName,
     recordId: entry.recordId,
     oldValues: null,
-    newValues: entry.newValues ? JSON.stringify(entry.newValues) : null,
+    newValues: entry.newValues ? JSON.stringify(redactAuditValues(entry.newValues)) : null,
     performedAt,
     ...getAuditRequestInfo(undefined),
   };

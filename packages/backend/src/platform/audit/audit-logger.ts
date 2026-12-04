@@ -4,6 +4,7 @@ import { getSession } from "../auth/get-session";
 import { enqueueAuditLogRetry, type AuditLogRow } from "../../queue/audit-log-retry";
 import type { AppContext } from "../http/app-context";
 import { getAuditRequestInfo } from "./audit-request-info";
+import { redactAuditValues } from "./audit-redact";
 
 export async function writeAuditLog(
   c: AppContext,
@@ -42,8 +43,8 @@ export async function writeAuditLog(
     action: action,
     tableName: tableName,
     recordId: recordId,
-    oldValues: oldValues ? JSON.stringify(oldValues) : null,
-    newValues: newValues ? JSON.stringify(newValues) : null,
+    oldValues: oldValues ? JSON.stringify(redactAuditValues(oldValues)) : null,
+    newValues: newValues ? JSON.stringify(redactAuditValues(newValues)) : null,
     performedAt: new Date(),
     ...getAuditRequestInfo(c),
   };
@@ -79,8 +80,8 @@ export async function writeAuditLogs(
     action: entry.action,
     tableName: entry.tableName,
     recordId: entry.recordId,
-    oldValues: entry.oldValues ? JSON.stringify(entry.oldValues) : null,
-    newValues: entry.newValues ? JSON.stringify(entry.newValues) : null,
+    oldValues: entry.oldValues ? JSON.stringify(redactAuditValues(entry.oldValues)) : null,
+    newValues: entry.newValues ? JSON.stringify(redactAuditValues(entry.newValues)) : null,
     performedAt: new Date(),
     ...requestInfo,
   }));

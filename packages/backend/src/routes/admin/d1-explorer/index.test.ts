@@ -3,6 +3,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { d1ExplorerRouter } from "./index";
+import { MASKED_COLUMN_PATTERN } from "./d1-explorer.constants";
 
 const db = drizzle(env.DB, { schema });
 const now = new Date();
@@ -95,6 +96,29 @@ describe("D1参照(読み取り専用)", () => {
   it("不正なDB指定は400、深すぎるページは400", async () => {
     expect((await call("/tables?db=otp")).status).toBe(400);
     expect((await call("/rows?db=main&table=users&page=100000")).status).toBe(400);
+  });
+});
+
+describe("マスク対象の列名(session は session_id 等の識別子だけ)", () => {
+  it("セッションID・秘密の列はマスク対象、時刻の列 sessions_valid_after はマスク対象外", () => {
+    expect(MASKED_COLUMN_PATTERN.test("session_id")).toBe(true);
+    expect(MASKED_COLUMN_PATTERN.test("sessionId")).toBe(true);
+    expect(MASKED_COLUMN_PATTERN.test("sessions_valid_after")).toBe(false);
+    expect(MASKED_COLUMN_PATTERN.test("password_hash")).toBe(true);
+    expect(MASKED_COLUMN_PATTERN.test("email")).toBe(false);
+  });
+
+  it("行の応答で sessions_valid_after はそのまま返る(マスクされない)", async () => {
+    await env.DB.prepare(
+      "INSERT INTO user_login_states (user_id, failed_count, sessions_valid_after) VALUES (?, ?, ?)",
+    )
+      .bind("user-001", 0, 1780000000)
+      .run();
+    const body = (await (await call("/rows?db=main&table=user_login_states")).json()) as {
+      rows: Record<string, unknown>[];
+    };
+    expect(body.rows).toHaveLength(1);
+    expect(body.rows[0].sessions_valid_after).toBe(1780000000);
   });
 });
 
