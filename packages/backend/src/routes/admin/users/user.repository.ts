@@ -1,11 +1,14 @@
 // src/routes/admin/users/user.repository.ts
 import { D1Database } from "@cloudflare/workers-types";
 import { drizzle } from "drizzle-orm/d1";
-import { eq, count, and, lte, or, isNull, gte, like, sql, inArray } from "drizzle-orm";
+import { eq, count, and, lte, or, isNull, gte, like, sql, inArray, type SQL } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+
+// 所属・権限(ロールと部門)の1件。入力は shared の userRelationSchema と同じ形
+type UserRelationInput = { roleId: string; departmentId?: string | null };
 
 export class UserRepository {
   private db;
@@ -75,10 +78,10 @@ export class UserRepository {
   }
 
   async setupInitialAdmin(
-    adminData: any,
-    roleDataAdmin: any,
-    roleDataWorkflowAdmin: any, // 💡 追加
-    userRoleData: any,
+    adminData: typeof schema.users.$inferInsert,
+    roleDataAdmin: typeof schema.roles.$inferInsert,
+    roleDataWorkflowAdmin: typeof schema.roles.$inferInsert, // 💡 追加
+    userRoleData: typeof schema.userRoles.$inferInsert,
   ) {
     return await this.db.batch([
       // admin ロールと workflow_admin ロールの両方をマスタに登録
@@ -92,7 +95,7 @@ export class UserRepository {
     ]);
   }
 
-  async fetchFilteredUsers(conditions: any[]) {
+  async fetchFilteredUsers(conditions: Array<SQL | undefined>) {
     return await this.db
       .select()
       .from(schema.users)
@@ -173,7 +176,7 @@ export class UserRepository {
     return activeDept[0]?.surrogateId || null;
   }
 
-  async createUser(userData: any, relations: any[], now: Date) {
+  async createUser(userData: typeof schema.users.$inferInsert, relations: UserRelationInput[], now: Date) {
     await this.db.insert(schema.users).values(userData);
     if (relations && relations.length > 0) {
       await this.insertUserRelations(userData.id, relations, now);
@@ -181,7 +184,7 @@ export class UserRepository {
   }
 
   // TSK-016: activeDeptSurrogateIds(findActiveDepartmentSurrogateIds の結果)を渡すと、部門を DB から読まない
-  async insertUserRelations(userId: string, relations: any[], now: Date, activeDeptSurrogateIds?: Map<string, string>) {
+  async insertUserRelations(userId: string, relations: UserRelationInput[], now: Date, activeDeptSurrogateIds?: Map<string, string>) {
     if (!relations || !Array.isArray(relations) || relations.length === 0)
       return;
 
@@ -210,8 +213,8 @@ export class UserRepository {
 
   async updateUserProfile(
     userId: string,
-    updateData: any,
-    relations: any[],
+    updateData: Partial<typeof schema.users.$inferInsert>,
+    relations: UserRelationInput[],
     now: Date,
   ) {
     // BUG-049: ユーザーの更新と、役割(権限)の入れ替え(全削除→登録し直し)は1回の batch で書き込む。

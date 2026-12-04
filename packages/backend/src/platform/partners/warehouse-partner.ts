@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
+import type { AppDb } from "../db/create-db";
 import { BadRequestError } from "../http/http-error";
 
 /**
@@ -10,7 +11,7 @@ import { BadRequestError } from "../http/http-error";
  */
 export const WAREHOUSE_PARTNER_TYPE = "WAREHOUSE";
 
-type Db = any;
+type Db = AppDb;
 
 /** 倉庫を登録する前に: 同じ番号の普通の取引先があれば断る */
 export async function assertWarehouseIdNotUsedByPartner(db: Db, warehouseId: string): Promise<void> {

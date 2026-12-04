@@ -115,7 +115,7 @@ export class MailLogsService {
       "実行ユーザーID",
     ];
 
-    const rows = logs.map((log: any) =>
+    const rows = logs.map((log) =>
       [
         csvField(
           log.performedAt

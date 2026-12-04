@@ -7,6 +7,7 @@ import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { BadRequestError } from "../../../platform/http/http-error";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import type { BatchItem } from "drizzle-orm/batch";
 
 const RESOURCE_KEY = "admin_permissions";
 
@@ -105,7 +106,7 @@ export class PermissionsService {
    */
   async ensureStandardPermissions() {
     const queries = buildStandardPermissions().map((p) => this.repo.buildInsertPermissionIfMissingQuery(p));
-    if (queries.length > 0) await this.repo.executeBatch(queries as [any, ...any[]]);
+    if (queries.length > 0) await this.repo.executeBatch(queries);
   }
 
   // 4. ロール紐づく権限ID一覧の取得 (KVキャッシュ付き)
@@ -148,7 +149,7 @@ export class PermissionsService {
       assignedPermissions: beforeMapping.map((b) => b.permissionId),
     };
 
-    const queries: any[] = [
+    const queries: BatchItem<"sqlite">[] = [
       this.repo.buildDeleteRolePermissionsByRoleIdQuery(roleId),
     ];
 
@@ -221,7 +222,7 @@ export class PermissionsService {
 
     const uniqueRoleIds = Array.from(new Set(mappings.map((m) => m.roleId)));
 
-    const queries: any[] = uniqueRoleIds.map((rId) =>
+    const queries: BatchItem<"sqlite">[] = uniqueRoleIds.map((rId) =>
       this.repo.buildDeleteRolePermissionsByRoleIdQuery(rId),
     );
     mappings.forEach((mapping) => {

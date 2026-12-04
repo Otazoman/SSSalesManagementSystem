@@ -1,4 +1,5 @@
 import { UserRepository } from "./user.repository";
+import type * as schema from "../../../db/schema";
 import { PermissionsService } from "../permissions/permissions.service";
 import { hashPassword } from "../../../platform/auth/crypto";
 import { LoginStateRepository } from "../../../platform/auth/login-state.repository";
@@ -387,7 +388,7 @@ export class UserAccountService {
 
     const now = new Date();
     const oldSnapshot = { ...current, passwordHash: "[REDACTED]" };
-    const updateData: Record<string, any> = {
+    const updateData: Partial<typeof schema.users.$inferInsert> = {
       name: input.name,
       email: input.email,
       isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,

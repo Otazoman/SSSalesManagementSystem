@@ -11,6 +11,7 @@ import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import type { BatchItem } from "drizzle-orm/batch";
 
 const RESOURCE_KEY = "approval_flows";
 
@@ -51,7 +52,7 @@ export class ApprovalFlowsService {
     const { name, requestType, minAmount, maxAmount, steps, matchField, matchValue } = body;
     const newFlowId = crypto.randomUUID();
 
-    const inserts: any[] = [
+    const inserts: BatchItem<"sqlite">[] = [
       this.repo.buildInsertFlowQuery({
         id: newFlowId,
         name,
@@ -108,7 +109,7 @@ export class ApprovalFlowsService {
     const oldFlowSteps = await this.repo.findStepsByFlowId(id);
     const oldSnapshot = { header: oldFlowHeader, steps: oldFlowSteps };
 
-    const batchQueries: any[] = [
+    const batchQueries: BatchItem<"sqlite">[] = [
       this.repo.buildUpdateFlowQuery(id, {
         name,
         requestType,
@@ -220,7 +221,7 @@ export class ApprovalFlowsService {
     ];
     const rows: string[] = [];
 
-    rawFlows.forEach((f: any) => {
+    rawFlows.forEach((f) => {
       const mySteps = rawSteps.filter((s) => s.flowId === f.id);
       const name = csvField(f.name || "");
       const type = csvField(f.requestType || "");
@@ -271,7 +272,7 @@ export class ApprovalFlowsService {
     const clearedFlowNames = new Set<string>();
     const flowStepOrderMap = new Map<string, number>();
     const flowIdMap = new Map<string, string>();
-    const batchQueries: any[] = [];
+    const batchQueries: BatchItem<"sqlite">[] = [];
 
     // TSK-016: 既存のフローと部門は、行ごとではなく最初にまとめて読む(D1 を使う回数を行数によらず一定にする)
     const csvNames = dataRows.filter((cols) => cols[0] && cols[1]).map((cols) => cols[0]);
@@ -420,7 +421,7 @@ export class ApprovalFlowsService {
     }
 
     const conditionalCandidateCount = candidates.filter(
-      (f: any) => !!f.matchField,
+      (f) => !!f.matchField,
     ).length;
     const matchReason =
       conditionalCandidateCount > 0
