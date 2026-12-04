@@ -25,6 +25,7 @@ const PARTNER_REQUIRED_UPDATE_TARGETS = new Set([
   "sales_orders",
   "purchase_orders",
   "purchase_recognitions",
+  "purchase_requisitions",
 ]);
 
 export class ApprovalService {

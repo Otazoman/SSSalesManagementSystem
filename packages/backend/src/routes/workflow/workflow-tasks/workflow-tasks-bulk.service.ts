@@ -29,9 +29,6 @@ export class WorkflowTasksBulkService {
     // REQ-023: 次の段の承認待ちになった件を、その段のロールごとに数える(最後の段まで承認した件は数えない)
     const nextStepCountByRole = new Map<string, number>();
 
-    const finalComment =
-      comment && comment.trim() !== "" ? comment : "一括承認";
-
     // ★ KVよりsite_urlを取得してベースURLを準備
     const systemConfig =
       (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
@@ -61,12 +58,13 @@ export class WorkflowTasksBulkService {
         const wdb = tx.db;
         const afterCommit: Array<() => Promise<unknown>> = [];
 
+        // 単体の承認(approveTask)と同じく、空のコメントは null のまま保存する(既定の文言は付けない)
         await WorkflowTasksRepository.updateWorkflowLogStatus(
           wdb,
           logId,
           "APPROVED",
           userId,
-          finalComment,
+          comment || null,
           now,
         );
 
@@ -136,7 +134,7 @@ export class WorkflowTasksBulkService {
                     `承認担当者 各位\n\n` +
                     `前ステップの承認が完了し、あなたに申請が回送されました。\n` +
                     `内容を確認の上、以下のリンクより承認対応を行ってください。\n\n` +
-                    `■ 前承認者コメント:\n${finalComment}\n\n` +
+                    `■ 前承認者コメント:\n${comment || "なし"}\n\n` +
                     `----------------------------------------\n` +
                     `▼ 承認画面リンク:\n` +
                     `${approvalLink}\n` +
@@ -200,7 +198,7 @@ export class WorkflowTasksBulkService {
                   `申請された案件の処理が完了し、[承認] されました。\n` +
                   `詳細は以下のリンクよりご確認ください。\n\n` +
                   `■ 判定結果: 承認\n` +
-                  `■ 処理コメント:\n${finalComment}\n\n` +
+                  `■ 処理コメント:\n${comment || "なし"}\n\n` +
                   `----------------------------------------\n` +
                   `▼ 申請履歴画面リンク:\n` +
                   `${historyLink}\n` +
@@ -229,7 +227,7 @@ export class WorkflowTasksBulkService {
               logId,
               requestId: reqParent?.id ?? null,
               approverId: userId,
-              comment: finalComment,
+              comment: comment || null,
               layer: oldSnapshot.layer,
               bulk: true,
             });
@@ -273,8 +271,8 @@ export class WorkflowTasksBulkService {
     const now = new Date();
     const results = { successCount: 0, failedCount: 0 };
 
-    const finalComment =
-      comment && comment.trim() !== "" ? comment : "一括差戻し";
+    // 単体の差戻し(remandTask)と同じ式(空のコメントは「差戻し」)
+    const finalComment = comment || "差戻し";
 
     // ★ KVよりsite_urlを取得してベースURLを準備
     const systemConfig =
@@ -356,7 +354,7 @@ export class WorkflowTasksBulkService {
               `申請された案件が差戻されました。\n` +
               `内容およびコメントを確認の上、再申請等の対応を行ってください。\n\n` +
               `■ 判定結果: 差戻し\n` +
-              `■ 差戻しコメント:\n${finalComment}\n\n` +
+              `■ 差戻しコメント:\n${comment || "なし"}\n\n` +
               `----------------------------------------\n` +
               `▼ 申請履歴画面リンク:\n` +
               `${historyLink}\n` +
