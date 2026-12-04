@@ -59,14 +59,21 @@ const SMTP_RETRY_DELAYS_MS = [2_000, 5_000];
 const SMTP_CONNECTION_TIMEOUT_MS = 8_000;
 const SMTP_SOCKET_TIMEOUT_MS = 15_000;
 
+// 会社設定(KV)は JSON をそのまま読むため、SMTP の項目が無い(undefined・null)・数値のこともある。
+// 文字列にそろえてから扱う(項目が無いと .trim() で TypeError になっていた)
+function toText(value: unknown): string {
+  if (typeof value === "string") return value;
+  return value == null ? "" : String(value);
+}
+
 /**
  * BUG-072: SMTP の送受信は nodemailer に任せる(Cloudflare Workers では nodejs_compat で動く)。
  * 465 は接続時から TLS、それ以外(587 など)は STARTTLS を必須にする(パスワードを暗号化せずに送らないため)。
  * 本文のエスケープ・改行・日本語の件名とファイル名のエンコードは nodemailer が行う。
  */
 export function buildSmtpTransportOptions(smtpHost: string, smtpPort: string, smtpUser: string, smtpPass: string) {
-  const host = smtpHost.trim() || "smtp.gmail.com";
-  const port = parseInt(smtpPort.trim() || "465", 10);
+  const host = toText(smtpHost).trim() || "smtp.gmail.com";
+  const port = parseInt(toText(smtpPort).trim() || "465", 10);
   const secure = port === 465;
   return {
     host,
@@ -77,9 +84,9 @@ export function buildSmtpTransportOptions(smtpHost: string, smtpPort: string, sm
       // BUG-072(Staging で確認): 認証方式は、以前の自前の処理で実績のある LOGIN にする(nodemailer は既定で
       // サーバーが示す先頭の方式(ASAHIネットでは PLAIN)を選び、ASAHIネットで 535 になった)
       method: "LOGIN",
-      user: smtpUser.trim(),
+      user: toText(smtpUser).trim(),
       // Gmail のアプリパスワードは4文字ごとの空白付きで表示されるため、空白を除く(従来どおり)
-      pass: smtpPass.replace(/\s/g, ""),
+      pass: toText(smtpPass).replace(/\s/g, ""),
     },
     connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
     greetingTimeout: SMTP_CONNECTION_TIMEOUT_MS,
@@ -155,7 +162,15 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * エンタープライズ対応：SMTP直接送信関数
  */
-export async function sendEmail(options: MailOptions): Promise<void> {
+export async function sendEmail(rawOptions: MailOptions): Promise<void> {
+  const options: MailOptions = {
+    ...rawOptions,
+    smtpHost: toText(rawOptions.smtpHost),
+    smtpPort: toText(rawOptions.smtpPort),
+    smtpUser: toText(rawOptions.smtpUser),
+    smtpPass: toText(rawOptions.smtpPass),
+    smtpFrom: toText(rawOptions.smtpFrom),
+  };
   if (!options.smtpUser.trim() || !options.smtpPass.trim()) {
     throw new Error("SMTPのユーザー名またはパスワードが設定されていません");
   }

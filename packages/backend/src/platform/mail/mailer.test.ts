@@ -84,6 +84,29 @@ describe("sendEmail の入力チェック", () => {
   it("宛先が無ければ送らずにエラーにする", async () => {
     await expect(sendEmail({ ...base, to: [] })).rejects.toThrow("宛先(To)が指定されていません");
   });
+
+  it("会社設定に SMTP の項目が無い(undefined・null)時は、TypeError ではなく未設定のエラーにする", async () => {
+    // KV の会社設定は JSON をそのまま読むため、項目が無いと undefined、null のこともある
+    const missing = { ...base, smtpUser: undefined, smtpPass: null } as unknown as Parameters<typeof sendEmail>[0];
+    await expect(sendEmail(missing)).rejects.toThrow(
+      "SMTPのユーザー名またはパスワードが設定されていません",
+    );
+  });
+});
+
+describe("buildSmtpTransportOptions の未設定の項目", () => {
+  it("ホスト・ポートが無い(undefined)・ポートが数値の時も、既定値または文字列として扱う", () => {
+    const missing = buildSmtpTransportOptions(
+      undefined as unknown as string,
+      undefined as unknown as string,
+      "user",
+      "pass",
+    );
+    expect(missing.host).toBe("smtp.gmail.com");
+    expect(missing.port).toBe(465);
+    const numericPort = buildSmtpTransportOptions("mail.example.com", 587 as unknown as string, "user", "pass");
+    expect(numericPort.port).toBe(587);
+  });
 });
 
 describe("nodemailer が Workers で動くこと", () => {
