@@ -69,7 +69,7 @@ export function buildPurchaseOrderItemsFromRequisition(
     accountCode?: string | null;
     salesOrderItemId: string | null;
   }>,
-  selections?: Array<{ requisitionItemId: string; quantity?: number }> | null,
+  selections?: Array<{ requisitionItemId: string; quantity?: number | null }> | null,
 ): PurchaseOrderItemInput[] {
   const toItemInput = (
     ri: (typeof requisitionItems)[number],

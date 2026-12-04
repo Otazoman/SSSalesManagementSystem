@@ -306,7 +306,7 @@ export class SalesOrderRepository {
     return res.length > 0;
   }
 
-  async insertOrder(data: any) {
+  async insertOrder(data: typeof schema.salesOrders.$inferInsert) {
     await this.db.insert(schema.salesOrders).values(data);
   }
 
@@ -658,7 +658,7 @@ export class SalesOrderRepository {
       .where(eq(schema.salesOrderAttachments.salesOrderId, salesOrderId));
   }
 
-  async updateOrder(id: string, data: any) {
+  async updateOrder(id: string, data: Partial<typeof schema.salesOrders.$inferInsert>) {
     await this.db
       .update(schema.salesOrders)
       .set(data)

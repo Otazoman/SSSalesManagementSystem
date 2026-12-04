@@ -31,7 +31,7 @@ export class PurchaseRecognitionSaveService {
 
   async createRecognition(formData: FormData, body: PurchaseRecognitionPayload) {
     this.validation.assertPartnerRequired(body);
-    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).supplierId || null);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || body.supplierId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validation.validateDocumentType(body);
@@ -41,7 +41,7 @@ export class PurchaseRecognitionSaveService {
     await this.validation.validateRemainingQuantities(documentType, items);
     await assertPurchaseOrderPartnerMatches(
       this.repo,
-      body.partnerId || (body as any).supplierId || null,
+      body.partnerId || body.supplierId || null,
       body.orderId,
       items.map((item) => item.sourceOrderItemId),
     );
@@ -60,7 +60,7 @@ export class PurchaseRecognitionSaveService {
       throw new BadRequestError(`仕入番号[${recognitionId}]は既に使用されています`);
     }
 
-    const targetPartnerId = body.partnerId || (body as any).supplierId || null;
+    const targetPartnerId = body.partnerId || body.supplierId || "";
     const targetDepartment = body.companyDepartment || body.company_department || null;
     const targetPurchasePersonEmployeeNumber = body.purchasePersonEmployeeNumber || null;
     const targetInputPersonEmployeeNumber = body.inputPersonEmployeeNumber || opId;
@@ -187,13 +187,13 @@ export class PurchaseRecognitionSaveService {
     await this.validation.validateRemainingQuantities(documentType, items);
     await assertPurchaseOrderPartnerMatches(
       this.repo,
-      body.partnerId || (body as any).supplierId || null,
+      body.partnerId || body.supplierId || null,
       body.orderId,
       items.map((item) => item.sourceOrderItemId),
     );
 
     const opId = await this.scope.operatorId();
-    const targetPartnerId = body.partnerId || (body as any).supplierId || null;
+    const targetPartnerId = body.partnerId || body.supplierId || "";
     const targetDepartment = body.companyDepartment || body.company_department || null;
     const targetPurchasePersonEmployeeNumber = body.purchasePersonEmployeeNumber || null;
     const targetInputPersonEmployeeNumber =

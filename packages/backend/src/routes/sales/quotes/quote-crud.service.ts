@@ -28,7 +28,7 @@ export class QuoteCrudService {
 
   // 5. 新規登録
   async createQuote(formData: FormData, body: QuotePayload) {
-    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || (body as any).customerId || null);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || body.customerId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const opId = await this.scope.operatorId();
@@ -68,7 +68,7 @@ export class QuoteCrudService {
       }
     }
 
-    const targetPartnerId = body.partnerId || (body as any).customerId || null;
+    const targetPartnerId = body.partnerId || body.customerId || "";
     const fallbackId = await this.scope.operatorId();
     const targetDepartment =
       body.companyDepartment || body.company_department || null;
@@ -201,7 +201,7 @@ export class QuoteCrudService {
     }
 
     const fallbackId = await this.scope.operatorId();
-    const targetPartnerId = body.partnerId || (body as any).customerId || null;
+    const targetPartnerId = body.partnerId || body.customerId || "";
 
     const targetDepartment =
       body.companyDepartment || body.company_department || null;

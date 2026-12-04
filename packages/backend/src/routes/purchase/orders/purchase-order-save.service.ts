@@ -58,10 +58,8 @@ export class PurchaseOrderSaveService {
     const requisitionItems = await this.repo.findRequisitionItemsForOrderCreation(
       body.requestId,
     );
-    const selections = (body as any).requisitionItemSelections as
-      | Array<{ requisitionItemId: string; quantity?: number }>
-      | undefined;
-    return buildPurchaseOrderItemsFromRequisition(requisitionItems as any, selections ?? null);
+    const selections = body.requisitionItemSelections;
+    return buildPurchaseOrderItemsFromRequisition(requisitionItems, selections ?? null);
   }
 
   // Item9設計確定: 承認機能ON時は「発注は購買申請を経由しないと作成できない」。
@@ -158,7 +156,7 @@ export class PurchaseOrderSaveService {
     const items = await this.resolveItemsForCreate(body);
     for (const [index, item] of items.entries()) {
       await tx.repo.insertOrderItem(
-        buildPurchaseOrderItemInsertRow(item as any, orderId, index),
+        buildPurchaseOrderItemInsertRow(item, orderId, index),
       );
     }
 

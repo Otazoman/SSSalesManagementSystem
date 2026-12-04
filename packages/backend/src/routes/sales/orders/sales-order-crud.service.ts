@@ -47,8 +47,8 @@ export class SalesOrderCrudService {
     if (!body.sourceQuoteId) return [];
 
     const quoteItems = await this.repo.findQuoteItemsForOrderCreation(body.sourceQuoteId);
-    const selections = (body as any).quoteItemSelections as
-      | Array<{ quoteItemId: string; quantity?: number }>
+    const selections = body.quoteItemSelections as
+      | Array<{ quoteItemId: string; quantity?: number | null }>
       | undefined;
     return buildSalesOrderItemsFromQuote(quoteItems, selections ?? null);
   }
@@ -104,7 +104,7 @@ export class SalesOrderCrudService {
     await tx.repo.insertOrder({
       id: orderId,
       title: body.title || null,
-      partnerId: body.partnerId || null,
+      partnerId: body.partnerId,
       sourceQuoteId: body.sourceQuoteId || null,
       orderDate: new Date(body.orderDate),
       status: "DRAFT",
@@ -242,7 +242,7 @@ export class SalesOrderCrudService {
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     await tx.repo.updateOrder(id, {
       title: body.title || null,
-      partnerId: body.partnerId || null,
+      partnerId: body.partnerId,
       sourceQuoteId: body.sourceQuoteId || oldSnapshot?.sourceQuoteId || null,
       orderDate: new Date(body.orderDate),
       status: resolvedStatus,

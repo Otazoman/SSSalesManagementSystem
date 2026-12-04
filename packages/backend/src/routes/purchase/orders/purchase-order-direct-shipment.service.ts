@@ -132,7 +132,7 @@ export class PurchaseOrderDirectShipmentService {
           quantity: line.quantity,
           inspectionStatus: "PASSED",
         })),
-      } as any,
+      },
       resolved.map((line, i) => ({ id: receiptItems[i].id, accountCode: line.accountCode })),
       "UNAPPROVED",
       operatorId,
