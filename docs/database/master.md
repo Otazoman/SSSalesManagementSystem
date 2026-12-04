@@ -300,6 +300,8 @@ erDiagram
 | `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
 | `updated_at` | 日時 | ○ |  |  | 更新日時 |
 
+- 一意(重複不可): `parent_item_id` + `child_item_id` + `revision`
+
 <a id="items"></a>
 
 ### items(商品(品目))

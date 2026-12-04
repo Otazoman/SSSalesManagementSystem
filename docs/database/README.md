@@ -9,7 +9,7 @@
 
 | バインディング | 本番の DB 名 | 内容 | テーブル数 | 最新の migration |
 |---|---|---|---:|---|
-| `DB` | `my-erp-db` | 業務データ | 102 | `0113_advance_billing_payment` |
+| `DB` | `my-erp-db` | 業務データ | 102 | `0114_next_onslaught` |
 | `DB_LOG` | `my-erp-log-db` | 監査ログ・メール送信ログ | 2 | `0004_fancy_red_hulk` |
 | `DB_OTP` | `my-erp-otp-db` | OTP | 2 | `0002_wonderful_jack_murdock` |
 | `DB_JOURNAL` | `my-erp-journal-db` | 仕訳データ | 2 | `0002_lame_piledriver` |
