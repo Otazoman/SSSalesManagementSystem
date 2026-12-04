@@ -187,7 +187,8 @@
   },
   "triggers": {
     // Item0: mail/Slack通知outbox処理用。1分間隔。バッチサイズはCOMPANY_SETTINGS KVのconfig(mail_batch_size)で調整可能
-    "crons": ["* * * * *"],
+    // 監査ログの保存期間による削除(platform/audit/audit-log-purge.ts)用。毎日 03:00 JST(18:00 UTC)。保存期間が未設定なら何もしない
+    "crons": ["* * * * *", "0 18 * * *"],
   },
   // #14-2①: Staging環境(本番と同一Cloudflareアカウント内、別リソース)。
   // wranglerの仕様上、bindings(d1_databases/r2_buckets/kv_namespaces)・triggersは
@@ -335,7 +336,8 @@
         ],
       },
       "triggers": {
-        "crons": ["* * * * *"],
+        // 本番と同じ(監査ログの保存期間による削除は毎日 03:00 JST)
+        "crons": ["* * * * *", "0 18 * * *"],
       },
     },
   },

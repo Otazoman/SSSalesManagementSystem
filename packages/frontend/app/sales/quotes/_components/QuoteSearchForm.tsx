@@ -4,14 +4,19 @@ import {
   formFieldLabelClass,
 } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
-import { PartnerMaster, UserOption, ProductMaster } from "../_types";
+import {
+  PartnerMaster,
+  UserOption,
+  ProductMaster,
+  QuoteSearchFilters,
+} from "../_types";
 
 interface QuoteSearchFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  filters: any;
-  setFilters: React.Dispatch<React.SetStateAction<any>>;
+  filters: QuoteSearchFilters;
+  setFilters: React.Dispatch<React.SetStateAction<QuoteSearchFilters>>;
   onClear: () => void;
 }
 
@@ -25,8 +30,8 @@ export function QuoteSearchForm({
 }: QuoteSearchFormProps) {
   const inputClass = formFieldInputClass;
 
-  const handleChange = (field: string, value: string) => {
-    setFilters((prev: any) => ({ ...prev, [field]: value }));
+  const handleChange = (field: keyof QuoteSearchFilters, value: string) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
   return (

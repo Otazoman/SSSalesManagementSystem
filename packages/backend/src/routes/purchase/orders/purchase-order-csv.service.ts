@@ -1,34 +1,35 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
-import { Context } from "hono";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { RESOURCE_KEY } from "./purchase-order-constants";
 import { buildPurchaseOrderItemInsertRow } from "./purchase-order-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsv } from "../../../platform/csv/csv-parser";
+import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // purchase-requisition-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseOrderCsvService {
   private repo: PurchaseOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseOrderRepository) {
+  constructor(repo: PurchaseOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv() {
     const rawData = await this.repo.findExportOrdersWithDetails();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PURCHASE_ORDERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rawData.length,
-      }),
-    );
+    this.scope.recordAudit("EXPORT_PURCHASE_ORDERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rawData.length,
+    });
 
     const headers = [
       "id",
@@ -83,7 +84,7 @@ export class PurchaseOrderCsvService {
         csvField(`${o.requestId || ""}`),
         csvField(`${o.partnerId || ""}`),
         csvField(o.title),
-        csvField(`${o.orderDate ? new Date(o.orderDate).toISOString().split("T")[0] : ""}`),
+        csvField(`${o.orderDate ? formatJstDate(new Date(o.orderDate)) : ""}`),
         csvField(`${o.status}`),
         csvField(`${o.projectId || ""}`),
         o.totalAmount ?? 0,
@@ -121,23 +122,16 @@ export class PurchaseOrderCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPurchaseOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("発注の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async bulkImportCsv(file: File) {
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
-    const allLines = parseCsv(text);
-    if (allLines.length <= 1) {
+    const allLines = parseCsvImportLines(text);
+    if (!allLines) {
       return { success: true, message: "同期する有効なデータがありませんでした" };
     }
 
-    const headers = allLines[0].map((h) => h.toLowerCase().trim());
-    const getIdx = (keys: string[]) =>
-      headers.findIndex((h) => keys.map((k) => k.toLowerCase()).includes(h));
+    const getIdx = createCsvColumnFinder(allLines[0]);
 
     const idxId = getIdx(["id"]);
     const idxRequestId = getIdx(["requestid", "request_id"]);
@@ -205,6 +199,36 @@ export class PurchaseOrderCsvService {
       );
     }
 
+    // TSK-023: 承認機能が有効な間は、伝票は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
+    // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
+    const approvalEnabled = await isPurchaseOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
+    if (approvalEnabled) {
+      const csvRows = allLines.slice(1).flatMap((cols, index) => {
+        const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
+        return id && id !== "id" ? [{ rowNo: index + 2, key: id }] : [];
+      });
+      const existingStatusByKey = new Map<string, string | null>();
+      for (const row of await this.repo.findOrderStatusesByIds(csvRows.map((r) => r.key))) {
+        existingStatusByKey.set(row.id, row.status);
+      }
+      const errors = collectCsvOverwriteErrors({
+        rows: csvRows,
+        existingStatusByKey,
+        overwritableStatuses: ["DRAFT"],
+        label: "発注",
+      });
+      if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
+    }
+
+    // 取引先は必須(保存と同じ)。空の取引先の発注を作らないよう、1件も書き込む前に行ごとの誤りにまとめて返す(全件か無しか)
+    const partnerErrors: string[] = [];
+    allLines.slice(1).forEach((cols, index) => {
+      const id = readCsvCell(cols, idxId);
+      if (!id || id === "id") return;
+      if (!readCsvCell(cols, idxPartnerId)) partnerErrors.push(`${index + 2}行目: 取引先を選択してください`);
+    });
+    if (partnerErrors.length > 0) throw new BadRequestError(partnerErrors.join("\n"));
+
     let count = 0;
     const clearedIds = new Set<string>();
     // 発注IDごとの明細の並び順。CSVの行順をそのままsortOrderへ反映する
@@ -212,7 +236,7 @@ export class PurchaseOrderCsvService {
     const nextSortOrderByOrderId = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     // 仕入・入庫などから明細を参照されている発注は、明細を入れ替えない(消すとFK制約で取込全体が失敗するため)
     const itemsLockedOrderIds = new Set<string>();
     // TSK-016: 既存の明細・明細の参照・明細ID(lineId)の使い先は、伝票ごと・行ごとではなく最初にまとめて読む
@@ -236,11 +260,7 @@ export class PurchaseOrderCsvService {
       const id = cols[idxId].trim();
       if (!id || id === "id") continue;
 
-      const getCellVal = (idx: number) => {
-        if (idx === -1 || idx >= cols.length) return null;
-        const trimmed = cols[idx].trim();
-        return trimmed === "" ? null : trimmed;
-      };
+      const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
       if (!clearedIds.has(id)) {
         const existingItems = existingItemsByDocumentId.get(id) ?? [];
@@ -261,8 +281,9 @@ export class PurchaseOrderCsvService {
           requestId: getCellVal(idxRequestId),
           partnerId: getCellVal(idxPartnerId),
           title: getCellVal(idxTitle),
-          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(),
-          status: rawStatus || "DRAFT",
+          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(`${todayJst()}T00:00:00Z`),
+          // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           projectId: getCellVal(idxProjectId),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
@@ -335,12 +356,13 @@ export class PurchaseOrderCsvService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PURCHASE_ORDERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-      }),
-    );
+    this.scope.recordAudit("BULK_IMPORT_PURCHASE_ORDERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+    });
 
+    if (approvalEnabled) {
+      return { success: true, message: csvApprovalImportMessage(clearedIds.size, "draft") };
+    }
     return {
       success: true,
       message: `CSVから ${clearedIds.size} 件の発注データ(総明細行数: ${count}行)をインポート・完全同期しました`,

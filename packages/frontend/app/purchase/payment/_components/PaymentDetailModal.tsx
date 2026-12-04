@@ -4,7 +4,7 @@ import { Modal } from "../../../_shared/ui/Modal";
 import { PaymentDetail } from "../_types";
 import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletionControl";
 import { METHOD_LABELS } from "../../../_shared/payment-method-labels";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { ReconciliationApprovalBadge, pendingApprovalAmount } from "../../../_shared/ui/ReconciliationApprovalBadge";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { RefundRegisterModal } from "../../../_shared/ui/RefundRegisterModal";
@@ -82,7 +82,16 @@ export function PaymentDetailModal({
   // REQ-030 手順4b: 合計がマイナスの支払の、返金を登録できる残り(払いすぎの額から承認待ちの返金を引く)
   const refunds = detail.refunds ?? [];
   const pendingRefund = refunds.filter((r) => r.approvalStatus === "PENDING").reduce((sum, r) => sum + r.amount, 0);
-  const refundable = detail.totalAmount < 0 ? Math.max(detail.reconciledAmount - detail.totalAmount - pendingRefund, 0) : 0;
+  // 前払の支払(ADVANCE)の返金: 支払った前渡金から、差額(adjustment)を除いた額に、承認待ちの返金を引いた額まで返してもらえる
+  const isAdvance = detail.paymentType === "ADVANCE";
+  const adjustedTotal = detail.disbursements
+    .filter((d) => (d.approvalStatus ?? "APPROVED") === "APPROVED" || d.approvalStatus === "PENDING_DELETION")
+    .reduce((sum, d) => sum + (d.adjustmentAmount ?? 0), 0);
+  const refundable = isAdvance
+    ? Math.max(detail.reconciledAmount - adjustedTotal - pendingRefund, 0)
+    : detail.totalAmount < 0
+      ? Math.max(detail.reconciledAmount - detail.totalAmount - pendingRefund, 0)
+      : 0;
   // BUG-094: 支払額が0円(相殺・赤伝など)で未完了の支払は、金額を入力せずに0円で完了にできる
   // REQ-026: 承認が ON の時、承認済みになるまで支払の記録はできない
   const awaitingApproval = approvalEnabled && detail.status !== "APPROVED";
@@ -413,20 +422,30 @@ export function PaymentDetailModal({
       )}
 
       {/* REQ-030 手順4b: 合計がマイナスの支払は、仕入先からの返金で残りが0円になると消込済みになる */}
-      {detail.totalAmount < 0 && (
+      {/* REQ-030 手順6: 前払の支払(ADVANCE)は、合計がプラスでも支払った前渡金を仕入先から返金してもらえる */}
+      {(detail.totalAmount < 0 || isAdvance) && (
         <div className="border border-slate-200 rounded-lg p-3.5 space-y-2">
           <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-slate-800">💴 返金(合計がマイナスの支払)</h4>
+            <h4 className="text-xs font-bold text-slate-800">
+              {isAdvance ? "💴 前渡金の返金(前払の支払)" : "💴 返金(合計がマイナスの支払)"}
+            </h4>
             {onRegisterRefund && refundable > 0 && (
               <Button size="sm" onClick={() => setShowRefund(true)}>
                 返金を登録
               </Button>
             )}
           </div>
-          <p className="text-[11px] text-slate-700">
-            返金を登録できる残り: <span className="font-mono font-bold">¥{refundable.toLocaleString()}</span>
-            (仕入先からの返金で残りが0円になると消込済みになります)
-          </p>
+          {isAdvance ? (
+            <p className="text-[11px] text-slate-700">
+              返金を登録できる残り: <span className="font-mono font-bold">¥{refundable.toLocaleString()}</span>
+              (支払った前渡金から返してもらった額を引いたもの。返金を登録すると発注は前払済みでなくなります。元の発注で仕入を作った後は返金を登録できません)
+            </p>
+          ) : (
+            <p className="text-[11px] text-slate-700">
+              返金を登録できる残り: <span className="font-mono font-bold">¥{refundable.toLocaleString()}</span>
+              (仕入先からの返金で残りが0円になると消込済みになります)
+            </p>
+          )}
           {refunds.length > 0 && (
             <div className="divide-y divide-slate-100 border border-slate-200 rounded">
               {refunds.map((r) => (

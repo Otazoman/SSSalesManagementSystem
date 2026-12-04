@@ -1,10 +1,8 @@
-import { Context } from "hono";
-import { UnitsRepository } from "./units.repository";
-import { CreateUnitInput, UpdateUnitInput } from "./units.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
+import type { UnitsRepository } from "./units.repository";
+import type { CreateUnitInput, UpdateUnitInput, UnitRecordRow, UnitPageRow } from "./units.schema";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
   BadRequestError,
   NotFoundError,
@@ -15,23 +13,48 @@ import { buildListResponse } from "../../../platform/http/response";
 import { determineUnitInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_units";
 
 const UNIT_CSV_STATUSES = ["active", "temporary", "suspended"];
 
+/**
+ * service が使うリポジトリの形(組み立てはルーターで行う)。テストでは、必要なメソッドだけを持つ偽物を渡せる。
+ * 注意: 書き込みをまとめる recordWritesForBatch には this.scope.db を渡す(repo.db は読まない)。
+ */
+export type UnitsServiceRepository = Pick<
+  UnitsRepository,
+  | "getAllUnits"
+  | "getUnitsPage"
+  | "countUnits"
+  | "findUnitByCode"
+  | "createUnit"
+  | "updateStatus"
+  | "updateUnit"
+  | "deleteUnit"
+  | "findExistingCodes"
+  | "findExistingStatusByCodes"
+  | "upsertUnitFromCsv"
+>;
+
 export class UnitsService {
-  private repo: UnitsRepository;
+  // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)
+  constructor(
+    private readonly repo: UnitsServiceRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
-  constructor(d1: D1Database) {
-    this.repo = new UnitsRepository(d1);
-  }
-
-  async getAllUnits(status?: string, sort?: SortQuery) {
+  async getAllUnits(status?: string, sort?: SortQuery): Promise<UnitRecordRow[]> {
     return await this.repo.getAllUnits(status, sort);
   }
 
-  async getUnitsPage(params: PaginationParams, status?: string, sort?: SortQuery) {
+  async getUnitsPage(params: PaginationParams, status?: string, sort?: SortQuery): Promise<UnitPageRow> {
     const [data, total] = await Promise.all([
       this.repo.getUnitsPage(params, status, sort),
       this.repo.countUnits(status),
@@ -39,12 +62,12 @@ export class UnitsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerUnit(c: Context<{ Bindings: Env }>, input: CreateUnitInput) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async registerUnit(input: CreateUnitInput) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     // Item5: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
-    const status = await determineUnitInitialStatus(c.env.COMPANY_SETTINGS);
+    const status = await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS);
 
     try {
       await this.repo.createUnit(input, opId, now, status);
@@ -52,19 +75,17 @@ export class UnitsService {
       throw new BadRequestError("重複した単位コード、または不正な入力です");
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_UNIT", RESOURCE_KEY, input.code, null, {
+    this.scope.recordAudit("CREATE_UNIT", RESOURCE_KEY, input.code, null, {
       code: input.code,
       name: input.name,
       status,
-    }),
-    );
+    });
 
     return { status };
   }
 
-  async suspendUnit(c: Context<{ Bindings: Env }>, code: string) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async suspendUnit(code: string) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findUnitByCode(code);
@@ -74,20 +95,14 @@ export class UnitsService {
 
     await this.repo.updateStatus(code, "suspended", opId, now);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_UNIT", RESOURCE_KEY, code, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_UNIT", RESOURCE_KEY, code, oldSnapshot, {
       code,
       status: "suspended",
-    }),
-    );
+    });
   }
 
-  async updateUnit(
-    c: Context<{ Bindings: Env }>,
-    code: string,
-    input: UpdateUnitInput,
-  ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async updateUnit(code: string, input: UpdateUnitInput) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findUnitByCode(code);
@@ -97,15 +112,13 @@ export class UnitsService {
 
     await this.repo.updateUnit(code, input, opId, now);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_UNIT", RESOURCE_KEY, code, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_UNIT", RESOURCE_KEY, code, oldSnapshot, {
       code: code,
       name: input.name,
-    }),
-    );
+    });
   }
 
-  async deleteUnit(c: Context<{ Bindings: Env }>, code: string) {
+  async deleteUnit(code: string) {
     const oldSnapshot = await this.repo.findUnitByCode(code);
 
     if (!oldSnapshot) {
@@ -131,16 +144,14 @@ export class UnitsService {
       throw err;
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_UNIT", RESOURCE_KEY, code, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_UNIT", RESOURCE_KEY, code, oldSnapshot, null);
   }
 
   async exportCsv() {
     const data = await this.repo.getAllUnits();
     const headers = ["code", "name"];
 
-    const rows = data.map((u: any) => {
+    const rows = data.map((u: UnitRecordRow) => {
       const codeVal = u.code ? String(u.code).toUpperCase().trim() : "";
       const nameVal = u.name ? String(u.name).trim() : "";
       return [csvField(codeVal), csvField(nameVal)].join(",");
@@ -149,16 +160,19 @@ export class UnitsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async importCsv(c: Context<{ Bindings: Env }>) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineUnitInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("単位の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  /** 承認機能が有効か(有効な間の CSV 取込は、状態を仮登録で書く。完了メッセージも変わる) */
+  async isApprovalImportEnabled(): Promise<boolean> {
+    return (await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
+  }
+
+  async importCsv() {
+    // TSK-023: 承認機能が有効な間は、状態を仮登録で書く(CSV の状態列は無視する)。
+    // 既存の行は、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = await this.isApprovalImportEnabled();
+    const operatorId = await this.scope.operatorId();
     const now = new Date();
 
-    const formData = await c.req.formData();
+    const formData = await this.scope.readFormData();
     const file = formData.get("file") as File | null;
     if (!file) {
       throw new BadRequestError("ファイルがありません");
@@ -187,34 +201,63 @@ export class UnitsService {
     const parsedRows = [];
     const allCodes: string[] = [];
 
-    for (const cols of allLines.slice(1)) {
+    // BUG-039 と同じ方針: 1行でも不正なら何も書き込まない(行番号はファイル上の行)
+    const statusErrors: string[] = [];
+    for (const [i, cols] of allLines.slice(1).entries()) {
       if (cols.length <= idxCode || !cols[idxCode]) continue;
 
       const code = cols[idxCode].trim().toUpperCase();
       const name = cols[idxName] ? cols[idxName].trim() : "";
-      const rawStatus = idxStatus === -1 ? "" : (cols[idxStatus] ?? "").trim().toLowerCase();
-      const status = UNIT_CSV_STATUSES.includes(rawStatus) ? rawStatus : null;
 
       if (!code || code === "CODE" || !name) continue;
 
-      parsedRows.push({ code, name, status });
+      const parsedStatus = readCsvStatus(idxStatus === -1 ? null : cols[idxStatus], UNIT_CSV_STATUSES);
+      if (!parsedStatus) {
+        statusErrors.push(csvStatusErrorMessage(i + 2, UNIT_CSV_STATUSES));
+        continue;
+      }
+
+      parsedRows.push({ code, name, status: parsedStatus.status, rowNo: i + 2 });
       allCodes.push(code);
     }
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
 
     if (parsedRows.length === 0) {
       return 0;
     }
 
-    const existingCodeSet = await this.repo.findExistingCodes(allCodes);
-    const initialStatus = await determineUnitInitialStatus(c.env.COMPANY_SETTINGS);
+    let existingCodeSet: Set<string>;
+    if (approvalOn) {
+      // 承認機能が有効: 既存の状態を1回の事前読み込みで取り、上書きできない行を確かめてから書く(1件も書かない)
+      const existingStatusByCode = await this.repo.findExistingStatusByCodes(allCodes);
+      existingCodeSet = new Set(existingStatusByCode.keys());
+      const pendingCodes = await findPendingApprovalTargetIds(this.scope.db, "master_units", [...existingCodeSet]);
+      const approvedCodes = await findApprovalHistoryBlockedTargetIds(this.scope.db, "master_units", [...existingCodeSet]);
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: parsedRows.map((r) => ({ rowNo: r.rowNo, key: r.code })),
+        existingStatusByKey: existingStatusByCode,
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingCodes,
+approvedHistoryKeys: approvedCodes,
+        label: "単位コード",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    } else {
+      existingCodeSet = await this.repo.findExistingCodes(allCodes);
+    }
+    const initialStatus = await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS);
     let successCount = 0;
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const row of parsedRows) {
       const isExisting = existingCodeSet.has(row.code);
       await tx.repo.upsertUnitFromCsv(
-        { code: row.code, name: row.name, status: row.status ?? (isExisting ? null : initialStatus) },
+        {
+          code: row.code,
+          name: row.name,
+          status: approvalOn ? "temporary" : (row.status ?? (isExisting ? null : initialStatus)),
+        },
         isExisting,
         operatorId,
         now,
@@ -224,11 +267,9 @@ export class UnitsService {
     await tx.commit();
 
     try {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "IMPORT_UNITS_CSV", RESOURCE_KEY, `BULK_${successCount}`, null, {
+      this.scope.recordAudit("IMPORT_UNITS_CSV", RESOURCE_KEY, `BULK_${successCount}`, null, {
         count: successCount,
-      }),
-      );
+      });
     } catch (e) {}
 
     return successCount;

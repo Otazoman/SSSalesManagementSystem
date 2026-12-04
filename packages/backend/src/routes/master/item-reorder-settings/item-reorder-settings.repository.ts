@@ -1,12 +1,15 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, count, inArray } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { ItemReorderSettingPayload } from "./item-reorder-settings.schema";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import {
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const ITEM_REORDER_SETTINGS_SORT_COLUMNS = {
@@ -33,7 +36,7 @@ export class ItemReorderSettingsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -78,6 +81,16 @@ export class ItemReorderSettingsRepository {
     return fetchInChunks(itemIds, (chunk) =>
       this.db.select().from(schema.itemReorderSettings).where(inArray(schema.itemReorderSettings.itemId, chunk)),
     );
+  }
+
+  // TSK-023: CSV 取込(承認 ON)の事前確認。承認申請中(PENDING)の設定の id を返す
+  async findPendingApprovalIds(ids: string[]): Promise<Set<string>> {
+    return await findPendingApprovalTargetIds(this.db, "master_item_reorder_settings", ids);
+  }
+
+  // TSK-023: 承認の履歴(承認済み・変更/停止/削除の申請)がある設定 の id を返す
+  async findApprovalHistoryIds(ids: string[]): Promise<Set<string>> {
+    return await findApprovalHistoryBlockedTargetIds(this.db, "master_item_reorder_settings", ids);
   }
 
   async findByItemAndWarehouse(itemId: string, warehouseId: string) {

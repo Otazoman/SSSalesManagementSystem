@@ -1,31 +1,31 @@
-import { Context } from "hono";
 import { PurchaseRequisitionRepository } from "./purchase-requisition.repository";
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
 import { buildPurchaseRequisitionItemInsertRow } from "./purchase-requisition-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsv } from "../../../platform/csv/csv-parser";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPurchaseRequisitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseRequisitionCsvService {
   private repo: PurchaseRequisitionRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PurchaseRequisitionRepository) {
+  constructor(repo: PurchaseRequisitionRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv() {
     const rawData = await this.repo.findExportRequisitionsWithDetails();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rawData.length,
-      }),
-    );
+    this.scope.recordAudit("EXPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rawData.length,
+    });
 
     const headers = [
       "id",
@@ -85,26 +85,19 @@ export class PurchaseRequisitionCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPurchaseRequisitionWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("購買申請の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async bulkImportCsv(file: File) {
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
-    const allLines = parseCsv(text);
-    if (allLines.length <= 1) {
+    const allLines = parseCsvImportLines(text);
+    if (!allLines) {
       return {
         success: true,
         message: "同期する有効なデータがありませんでした",
       };
     }
 
-    const headers = allLines[0].map((h) => h.toLowerCase().trim());
-    const getIdx = (keys: string[]) =>
-      headers.findIndex((h) => keys.map((k) => k.toLowerCase()).includes(h));
+    const getIdx = createCsvColumnFinder(allLines[0]);
 
     const idxId = getIdx(["id"]);
     const idxTitle = getIdx(["title"]);
@@ -129,6 +122,28 @@ export class PurchaseRequisitionCsvService {
     const idxTaxCategoryCode = getIdx(["taxcategorycode", "tax_category_code"]);
     const idxItemMemo = getIdx(["itemmemo", "item_memo"]);
 
+    // TSK-023: 承認機能が有効な間は、伝票は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
+    // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
+    const approvalEnabled = await isPurchaseRequisitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
+    if (approvalEnabled) {
+      const csvRows = allLines.slice(1).flatMap((cols, index) => {
+        const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
+        const rawDept = idxDept !== -1 && cols[idxDept] ? cols[idxDept].trim() : "";
+        return id && id !== "id" && rawDept ? [{ rowNo: index + 2, key: id }] : [];
+      });
+      const existingStatusByKey = new Map<string, string | null>();
+      for (const row of await this.repo.findRequisitionStatusesByIds(csvRows.map((r) => r.key))) {
+        existingStatusByKey.set(row.id, row.status);
+      }
+      const errors = collectCsvOverwriteErrors({
+        rows: csvRows,
+        existingStatusByKey,
+        overwritableStatuses: ["DRAFT"],
+        label: "購買申請",
+      });
+      if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
+    }
+
     let count = 0;
     const clearedIds = new Set<string>();
     const skippedIds = new Set<string>();
@@ -139,7 +154,7 @@ export class PurchaseRequisitionCsvService {
     const nextSortOrderByRequestId = new Map<string, number>();
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
@@ -148,11 +163,7 @@ export class PurchaseRequisitionCsvService {
       if (!id || id === "id" || !rawDept) continue;
       if (skippedIds.has(id)) continue;
 
-      const getCellVal = (idx: number) => {
-        if (idx === -1 || idx >= cols.length) return null;
-        const trimmed = cols[idx].trim();
-        return trimmed === "" ? null : trimmed;
-      };
+      const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
       if (!clearedIds.has(id)) {
         // departmentSurrogateId列は「部署コード(departments.id)」「surrogateId」の
@@ -186,7 +197,8 @@ export class PurchaseRequisitionCsvService {
           applicantId,
           inputPersonEmployeeNumber: getCellVal(idxInputPerson) || opId,
           requestType: rawRequestType || "ONE_TIME",
-          status: rawStatus || "DRAFT",
+          // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           partnerId: getCellVal(idxPartnerId),
           partnerName: getCellVal(idxPartnerName),
           partnerInputType: rawPartnerInputType === "DIRECT" ? "DIRECT" : "MASTER",
@@ -231,19 +243,20 @@ export class PurchaseRequisitionCsvService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-        skippedCount: skippedIds.size,
-        unresolvedDepartments: Array.from(unresolvedDepartments),
-      }),
-    );
+    this.scope.recordAudit("BULK_IMPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+      skippedCount: skippedIds.size,
+      unresolvedDepartments: Array.from(unresolvedDepartments),
+    });
 
     const skippedNote =
       unresolvedDepartments.size > 0
         ? `(部署コード解決不可のため ${skippedIds.size} 件をスキップ: ${Array.from(unresolvedDepartments).join(", ")})`
         : "";
 
+    if (approvalEnabled) {
+      return { success: true, message: `${csvApprovalImportMessage(clearedIds.size, "draft")}${skippedNote}` };
+    }
     return {
       success: true,
       message: `CSVから ${clearedIds.size} 件の購買申請データ(総明細行数: ${count}行)をインポート・完全同期しました${skippedNote}`,

@@ -2,7 +2,7 @@
 // D1 は db.batch() でまとめた書き込みだけが、途中で失敗した時にまとめて取り消される。
 //
 // 使い方(伝票の保存など、1つの操作で複数の表に書き込む処理):
-//   const tx = recordWritesForBatch(this.repo);
+//   const tx = recordWritesForBatch(this.repo, scope.db);   // 書き込みを実行する db を渡す(必須)
 //   await tx.repo.updateQuote(id, {...});      // ← 記録されるだけ(まだ書き込まない)
 //   await tx.repo.deleteQuoteItems(id);        // ← 中の select はその場で実行され、delete は記録される
 //   await tx.commit();                         // ← ここで1回の batch として書き込む
@@ -13,28 +13,30 @@
 // - R2 など DB 以外の処理はその場で実行される。消す処理は commit() が成功した後に行う。
 // - リポジトリの中で db.batch([...]) を使っている書き込みも、その中身を記録する(記録中は実行しない)。
 // - 同じ D1 を使う別のリポジトリの書き込みも、tx.include(otherRepo) で同じ batch に加えられる(在庫の引当など)。
+// - batch の実行・記録する db・include の複製の全てに渡した db を使う(repo.db は読まない)。
 
-type AnyDb = { batch: (statements: [any, ...any[]]) => Promise<unknown>; [key: string]: any };
+import type { AppDb } from "../db/create-db";
+import type { BatchItem } from "drizzle-orm/batch";
 
 const WRITE_METHODS = new Set(["insert", "update", "delete"]);
 
 export function recordWritesForBatch<T extends object>(
   repo: T,
+  db: AppDb,
 ): {
   repo: T;
   include: <U extends object>(other: U) => U;
   /** TSK-017: 記録する db(repo と同じ D1)。リポジトリを通さない書き込み(承認の申請を作る WorkflowEngine.startWorkflow など)を同じ batch に加える */
-  db: AnyDb;
+  db: AppDb;
   commit: () => Promise<void>;
 } {
-  const realDb = (repo as unknown as { db: AnyDb }).db;
-  if (!realDb) throw new Error("recordWritesForBatch: repository has no db");
+  const realDb = db;
   const statements: unknown[] = [];
   const targetOf = new WeakMap<object, unknown>();
 
   // 書き込みの組み立て(insert(...).values(...).where(...) など)を包み、await された時点で記録する
-  const wrap = (builder: any): any => {
-    const proxy: any = new Proxy(builder, {
+  const wrap = <T extends object>(builder: T): T => {
+    const proxy: T = new Proxy(builder, {
       get(target, prop) {
         if (prop === "then") {
           return (resolve: (v: unknown) => void) => {
@@ -54,7 +56,7 @@ export function recordWritesForBatch<T extends object>(
     return proxy;
   };
 
-  const recordingDbOf = (db: AnyDb) => new Proxy(db, {
+  const recordingDbOf = (db: AppDb): AppDb => new Proxy(db, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target);
       if (typeof prop === "string" && WRITE_METHODS.has(prop) && typeof value === "function") {
@@ -71,8 +73,6 @@ export function recordWritesForBatch<T extends object>(
   });
 
   const recordingRepoOf = <U extends object>(target: U): U => {
-    const db = (target as unknown as { db: AnyDb }).db;
-    if (!db) throw new Error("recordWritesForBatch: repository has no db");
     const clone = Object.create(Object.getPrototypeOf(target)) as U;
     Object.assign(clone, target, { db: recordingDbOf(db) });
     return clone;
@@ -84,7 +84,7 @@ export function recordWritesForBatch<T extends object>(
     db: recordingDbOf(realDb),
     async commit() {
       if (statements.length === 0) return;
-      await realDb.batch(statements as [unknown, ...unknown[]]);
+      await realDb.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
       statements.length = 0;
     },
   };

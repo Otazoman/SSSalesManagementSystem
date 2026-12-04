@@ -1,8 +1,12 @@
-import { Context } from "hono";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SearchOrdersQuery, SalesOrderPayload, BulkSendEmailInput } from "./sales-order.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
 import { SalesOrderCrudService } from "./sales-order-crud.service";
+import { SalesOrderQueryService } from "./sales-order-query.service";
+import { SalesOrderDeleteService } from "./sales-order-delete.service";
+import { SalesOrderApprovalService } from "./sales-order-approval.service";
+import type { SalesOrderUpdateHeader, SalesOrderUpdateItem } from "./sales-order-approval.service";
+import { SalesOrderStockService } from "./sales-order-stock.service";
 import { SalesOrderCsvService } from "./sales-order-csv.service";
 import { SalesOrderPdfService } from "./sales-order-pdf.service";
 import { SalesOrderDownloadService } from "./sales-order-download.service";
@@ -11,130 +15,138 @@ import { SalesOrderShipmentService } from "./sales-order-shipment.service";
 import { SalesOrderBulkShipmentService } from "./sales-order-bulk-shipment.service";
 import { WarehouseStockReservationRepository } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { SortQuery } from "../../../platform/http/sort";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote.service.tsと同じ薄いファサード方針
 export class SalesOrderService {
   private crud: SalesOrderCrudService;
+  private query: SalesOrderQueryService;
+  private deletion: SalesOrderDeleteService;
+  private approval: SalesOrderApprovalService;
+  private stock: SalesOrderStockService;
   private csv: SalesOrderCsvService;
   private pdf: SalesOrderPdfService;
   private download: SalesOrderDownloadService;
   private mail: SalesOrderMailService;
   private shipment: SalesOrderShipmentService;
   private bulkShipment: SalesOrderBulkShipmentService;
+  private scope: RequestScope;
 
-  constructor(repo: SalesOrderRepository) {
-    this.crud = new SalesOrderCrudService(repo);
-    this.csv = new SalesOrderCsvService(repo);
-    this.pdf = new SalesOrderPdfService(repo);
-    this.download = new SalesOrderDownloadService(repo);
-    this.mail = new SalesOrderMailService(repo, this.pdf);
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
+    this.scope = scope;
+    this.crud = new SalesOrderCrudService(repo, scope);
+    this.query = new SalesOrderQueryService(repo, scope);
+    this.deletion = new SalesOrderDeleteService(repo, scope);
+    this.approval = new SalesOrderApprovalService(repo, scope);
+    this.stock = new SalesOrderStockService(repo, scope);
+    this.csv = new SalesOrderCsvService(repo, scope);
+    this.pdf = new SalesOrderPdfService(repo, scope);
+    this.download = new SalesOrderDownloadService(repo, scope);
+    this.mail = new SalesOrderMailService(repo, this.pdf, scope);
     this.shipment = new SalesOrderShipmentService(repo);
-    this.bulkShipment = new SalesOrderBulkShipmentService(repo);
+    this.bulkShipment = new SalesOrderBulkShipmentService(repo, scope);
   }
 
-  searchOrders(c: Context, query: SearchOrdersQuery, sort?: SortQuery) {
-    return this.crud.searchOrders(c, query, sort);
+  searchOrders(query: SearchOrdersQuery, sort?: SortQuery) {
+    return this.query.searchOrders(query, sort);
   }
 
   searchOrdersPage(
-    c: Context,
     query: SearchOrdersQuery,
     params: PaginationParams,
     sort?: SortQuery,
   ) {
-    return this.crud.searchOrdersPage(c, query, params, sort);
+    return this.query.searchOrdersPage(query, params, sort);
   }
 
-  getBackorderedItems(c: Context) {
-    return this.crud.getBackorderedItems(c);
+  getBackorderedItems() {
+    return this.query.getBackorderedItems();
   }
 
-  getOrderDetail(c: Context, id: string) {
-    return this.crud.getOrderDetail(c, id);
+  getOrderDetail(id: string) {
+    return this.query.getOrderDetail(id);
   }
 
-  createOrder(c: Context, formData: FormData, body: SalesOrderPayload) {
-    return this.crud.createOrder(c, formData, body);
+  createOrder(formData: FormData, body: SalesOrderPayload) {
+    return this.crud.createOrder(formData, body);
   }
 
-  updateOrder(c: Context, id: string, formData: FormData, body: SalesOrderPayload) {
-    return this.crud.updateOrder(c, id, formData, body);
+  updateOrder(id: string, formData: FormData, body: SalesOrderPayload) {
+    return this.crud.updateOrder(id, formData, body);
   }
 
-  deleteOrder(c: Context, id: string) {
-    return this.crud.deleteOrder(c, id);
+  deleteOrder(id: string) {
+    return this.deletion.deleteOrder(id);
   }
 
-  performOrderDeletion(c: Context, id: string, knownSnapshot?: any) {
-    return this.crud.performOrderDeletion(c, id, knownSnapshot);
+  performOrderDeletion(id: string, knownSnapshot?: Awaited<ReturnType<SalesOrderRepository["findOrderById"]>>) {
+    return this.deletion.performOrderDeletion(id, knownSnapshot);
   }
 
   submitForApproval(
-    c: Context,
     id: string,
     applicantDepartmentSurrogateId?: string | null,
   ) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+    return this.approval.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestOrderDeletion(c: Context, id: string) {
-    return this.crud.requestOrderDeletion(c, id);
+  requestOrderDeletion(id: string) {
+    return this.deletion.requestOrderDeletion(id);
   }
 
-  retryBackorder(c: Context, id: string) {
-    return this.crud.retryBackorder(c, id);
+  retryBackorder(id: string) {
+    return this.stock.retryBackorder(id);
   }
 
   submitUpdateForApproval(
-    c: Context,
     id: string,
     body: {
-      header: Record<string, any>;
-      items: any[];
+      header: SalesOrderUpdateHeader;
+      items: SalesOrderUpdateItem[];
       comment?: string;
       applicantDepartmentSurrogateId?: string | null;
     },
   ) {
-    return this.crud.submitUpdateForApproval(c, id, body);
+    return this.approval.submitUpdateForApproval(id, body);
   }
 
   // Item7残課題2-5(#2): 品目の倉庫別在庫参照(FIFO自動割当の提案・受注フォームでの参照表示の両方に使う)
-  getWarehouseStock(c: Context, itemId: string) {
-    const repo = new WarehouseStockReservationRepository(c.env.DB);
+  getWarehouseStock(itemId: string) {
+    const repo = new WarehouseStockReservationRepository(this.scope.env.DB);
     return repo.getAvailableByWarehouse(itemId);
   }
 
   // Item7残課題2-5(#4): 在庫一覧画面から、品目の引当元受注をトレースする
   getOrderReservationsForItem(itemId: string) {
-    return this.crud.getOrderReservationsForItem(itemId);
+    return this.stock.getOrderReservationsForItem(itemId);
   }
 
   // BUG-059: 見積明細ごとの受注済み数量・残数量(見積から受注を作成する画面用)
   getQuoteOrderProgress(quoteId: string) {
-    return this.crud.getQuoteOrderProgress(quoteId);
+    return this.query.getQuoteOrderProgress(quoteId);
   }
 
   // Item7残課題6: 受注明細ごとの出荷済/残数量・倉庫別引当内訳(出荷指示/出庫の作成導線用)
-  getShipmentProgress(c: Context, orderId: string) {
-    return this.shipment.getShipmentProgress(orderId, c.env.DB);
+  getShipmentProgress(orderId: string) {
+    return this.shipment.getShipmentProgress(orderId, this.scope.env.DB);
   }
 
   // --- 受注一覧からの一括出荷指示/出庫作成 (sales-order-bulk-shipment.service.ts) ---
-  computeBulkShipmentPlan(c: Context, orderIds: string[]) {
-    return this.bulkShipment.computeBulkShipmentPlan(c, orderIds);
+  computeBulkShipmentPlan(orderIds: string[]) {
+    return this.bulkShipment.computeBulkShipmentPlan(orderIds);
   }
 
-  executeBulkShipmentPlan(c: Context, orderIds: string[]) {
-    return this.bulkShipment.executeBulkShipmentPlan(c, orderIds);
+  executeBulkShipmentPlan(orderIds: string[]) {
+    return this.bulkShipment.executeBulkShipmentPlan(orderIds);
   }
 
   // --- CSV入出力 (sales-order-csv.service.ts) ---
-  exportCsv(c: Context) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: Context, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
   // --- PDF生成 (sales-order-pdf.service.ts) ---
@@ -153,20 +165,20 @@ export class SalesOrderService {
     return this.download.getDownloadStream(id, attachmentId);
   }
 
-  requestDownloadOtp(c: Context, orderId: string, attachmentId: string, email: string | undefined) {
-    return this.download.requestDownloadOtp(c, orderId, attachmentId, email);
+  requestDownloadOtp(orderId: string, attachmentId: string, email: string | undefined) {
+    return this.download.requestDownloadOtp(orderId, attachmentId, email);
   }
 
-  verifyDownloadOtp(c: Context, orderId: string, attachmentId: string, email: string | undefined, otp: string) {
-    return this.download.verifyDownloadOtp(c, orderId, attachmentId, email, otp);
+  verifyDownloadOtp(orderId: string, attachmentId: string, email: string | undefined, otp: string) {
+    return this.download.verifyDownloadOtp(orderId, attachmentId, email, otp);
   }
 
   // --- メール送信 (sales-order-mail.service.ts) ---
-  bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
-    return this.mail.bulkSendEmail(c, payload);
+  bulkSendEmail(payload: BulkSendEmailInput) {
+    return this.mail.bulkSendEmail(payload);
   }
 
-  singleSendEmail(c: Context, id: string, payload: { recipientEmail: string; fallbackOperatorId?: string }) {
-    return this.mail.singleSendEmail(c, id, payload);
+  singleSendEmail(id: string, payload: { recipientEmail: string; fallbackOperatorId?: string }) {
+    return this.mail.singleSendEmail(id, payload);
   }
 }

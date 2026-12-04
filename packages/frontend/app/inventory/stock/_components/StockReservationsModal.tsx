@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Modal } from "../../../_shared/ui/Modal";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { errorMessage, useDocumentRead } from "../../_data/inventory-swr";
 
 interface OrderReservationRow {
   salesOrderId: string;
@@ -19,37 +18,21 @@ interface StockReservationsModalProps {
 }
 
 // Item7残課題2-5(#4): 在庫一覧から、品目を引き当てている受注をトレースする読み取り専用モーダル
+const NO_ROWS: OrderReservationRow[] = [];
+
 export function StockReservationsModal({
   itemId,
   itemName,
   onClose,
 }: StockReservationsModalProps) {
-  const [rows, setRows] = useState<OrderReservationRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<OrderReservationRow[]>(
-      `/api/sales-orders/reservations/${encodeURIComponent(itemId)}`,
-      {
-        defaultErrorMessage: "引当中の受注の取得に失敗しました",
-      },
-    )
-      .then((data) => {
-        if (!cancelled) setRows(data);
-      })
-      .catch((err) => {
-        if (!cancelled)
-          setError(err instanceof Error ? err.message : "取得に失敗しました");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [itemId]);
+  // 引当中の受注の一覧(読み込み中・失敗の表示は SWR の状態から出す)
+  const { data, error: loadError, isLoading } = useDocumentRead<OrderReservationRow[]>(
+    `/api/sales-orders/reservations/${encodeURIComponent(itemId)}`,
+    { defaultErrorMessage: "引当中の受注の取得に失敗しました" },
+  );
+  const rows = data ?? NO_ROWS;
+  const loading = isLoading;
+  const error = errorMessage(loadError, "取得に失敗しました");
 
   return (
     <Modal

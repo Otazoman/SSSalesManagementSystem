@@ -7,6 +7,8 @@ import * as schema from "../../../db/schema";
 import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 // #14-2⑥: 元々1121行あったpayment-crud.test.tsから、完全手動入力(K-5-3)の部分を分割したもの。
 // ロジック変更なし。ヘルパー関数は既存の慣習(payment-csv.test.ts、
@@ -20,13 +22,13 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new PaymentRepository(c.env.DB);
-    c.set("service" as never, new PaymentService(repo) as never);
+    c.set("service" as never, new PaymentService(repo, createTestRequestScope(env)) as never);
     await next();
   });
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -45,7 +47,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): PaymentService {
+function getService(c: AppContext): PaymentService {
   return c.get("service" as never) as PaymentService;
 }
 
@@ -209,7 +211,7 @@ async function seedOrderLinkedReceipt(
 describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
   it("手動明細のみで支払を作成できる", async () => {
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -245,7 +247,7 @@ describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
     await seedOrderLinkedReceipt("SR-REC-8");
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PERIODIC",
         paymentDate: now.toISOString(),
@@ -273,7 +275,7 @@ describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
       .where(eq(schema.paymentHeaderItems.paymentHeaderId, result.id));
     expect(items).toHaveLength(3);
 
-    const detail = await withContext((c) => getService(c).getPaymentDetail(c, result.id));
+    const detail = await withContext((c) => getService(c).getPaymentDetail(result.id));
     expect(detail?.items).toHaveLength(3);
     const manualRow = detail?.items.find((i) => i.itemName === "立替金");
     expect(manualRow?.purchaseRecognition).toBeNull();
@@ -287,7 +289,7 @@ describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -305,7 +307,7 @@ describe("PaymentCrudService.createPayment: 完全手動入力(K-5-3)", () => {
   it("対象を1件も指定しないと400", async () => {
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),

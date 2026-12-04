@@ -6,7 +6,7 @@ import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { NamedOption } from "../_hooks/useTemporaryHoldings";
 import { HoldingCategory } from "../_types/temporary-holdings";
 import { HoldingLinePickerModal } from "./holding-line-pickers";

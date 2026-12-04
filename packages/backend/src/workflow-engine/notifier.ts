@@ -1,12 +1,12 @@
-import type { Context } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { inArray } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { enqueueNotification } from "../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../platform/kv/company-settings-cache";
+import type { RequestScope } from "../platform/http/request-scope";
 
 interface WorkflowMailOptions {
-  c: Context;
+  scope: RequestScope;
   category: "workflow_request" | "workflow_result";
   documentId: string;
   to: string;
@@ -25,14 +25,14 @@ interface WorkflowMailOptions {
  * 届いてしまっていた)
  */
 export async function sendWorkflowMail(options: WorkflowMailOptions) {
-  const { c, category, documentId, to, cc, subject, text, performedById } =
+  const { scope, category, documentId, to, cc, subject, text, performedById } =
     options;
 
-  const { mailTo, slackUserIds } = await splitBySlackPreference(c, to);
+  const { mailTo, slackUserIds } = await splitBySlackPreference(scope, to);
 
   if (mailTo) {
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: scope.env.DB_LOG,
       type: "email",
       category,
       documentId,
@@ -46,7 +46,7 @@ export async function sendWorkflowMail(options: WorkflowMailOptions) {
 
   for (const slackUserId of slackUserIds) {
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: scope.env.DB_LOG,
       type: "slack",
       category,
       documentId,
@@ -65,17 +65,17 @@ export async function sendWorkflowMail(options: WorkflowMailOptions) {
  * このメール送信部分だけをここへ切り出して共有する)。
  */
 export async function notifyApprovalRequestSubmitted(options: {
-  c: Context;
+  scope: RequestScope;
   requestId: string;
   approverEmails: string[];
   comment?: string | null;
   performedById: string;
 }) {
-  const { c, requestId, approverEmails, comment, performedById } = options;
+  const { scope, requestId, approverEmails, comment, performedById } = options;
   if (approverEmails.length === 0) return;
 
-  const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-  const rawBaseUrl = systemConfig.site_url || c.env.FRONTEND_BASE_URL || "";
+  const systemConfig = (await getCompanySettings(scope.env.COMPANY_SETTINGS)) ?? {};
+  const rawBaseUrl = systemConfig.site_url || scope.env.FRONTEND_BASE_URL || "";
   const baseUrl = rawBaseUrl.replace(/\/+$/, "");
   const approvalLink = `${baseUrl}/workflow/tasks`;
 
@@ -91,7 +91,7 @@ export async function notifyApprovalRequestSubmitted(options: {
     `----------------------------------------\n`;
 
   await sendWorkflowMail({
-    c,
+    scope,
     category: "workflow_request",
     documentId: requestId,
     to: approverEmails.join(", "),
@@ -108,7 +108,7 @@ export async function notifyApprovalRequestSubmitted(options: {
  * (従来のenqueueSlackForEmailRecipients()のフォールバック方針を踏襲)。
  */
 async function splitBySlackPreference(
-  c: Context,
+  scope: RequestScope,
   to: string,
 ): Promise<{ mailTo: string; slackUserIds: string[] }> {
   const entries = to
@@ -118,7 +118,7 @@ async function splitBySlackPreference(
   if (entries.length === 0) return { mailTo: to, slackUserIds: [] };
 
   try {
-    const db = drizzle(c.env.DB, { schema });
+    const db = drizzle(scope.env.DB, { schema });
     const emails = entries.map((e) => e.toLowerCase());
     const targets = await db
       .select({

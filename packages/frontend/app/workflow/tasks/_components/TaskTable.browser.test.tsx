@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { TaskTable } from "./TaskTable";
 import { BulkActionPanel } from "./BulkActionPanel";
+import type { WorkflowTask } from "../_types";
 import {
   WIDTHS,
   setWidth,
@@ -11,8 +12,9 @@ import {
 
 // 実ブラウザ: 承認タスクの一覧が、スマホでは1件=1枚のカード(横スクロール不要・操作ボタンは44px以上)、
 // md以上では従来の表として表示される
-const tasks: any[] = [1, 2, 3].map((i) => ({
+const tasks: WorkflowTask[] = [1, 2, 3].map((i) => ({
   logId: `L${i}`,
+  requestId: `R${i}`,
   targetType: "quote",
   targetName: `サンプル商事向け見積(長い件名のサンプル${i})`,
   targetId: `QT-2026090${i}-001-1`,

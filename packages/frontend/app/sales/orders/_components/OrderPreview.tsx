@@ -1,9 +1,10 @@
 import React from "react";
 import { SidePanel } from "../../../_shared/ui/SidePanel";
 import { SourceQuoteViewer } from "./SourceQuoteViewer";
+import { OrderItem, OrderRecord } from "../_types";
 
 interface OrderPreviewProps {
-  previewOrder: any;
+  previewOrder: OrderRecord | null;
   onClose: () => void;
 }
 
@@ -50,7 +51,7 @@ export function OrderPreview({ previewOrder, onClose }: OrderPreviewProps) {
           受注構成明細
         </label>
         <div className="divide-y border border-slate-200 rounded-lg bg-slate-50/50 overflow-hidden">
-          {previewOrder.items?.map((item: any, idx: number) => (
+          {previewOrder.items?.map((item: OrderItem, idx: number) => (
             <div
               key={idx}
               className="p-2 flex justify-between items-center bg-white"

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useDealForm } from "./useDealForm";
-import { PermissionProvider } from "../../../context/permissioncontext";
+import { PermissionProvider } from "../../../_shared/app/permission-context";
 
 // BUG-096: 新規登録の商談担当(自社)の初期値はログイン中のユーザー
 function wrapper({ children }: { children: ReactNode }) {

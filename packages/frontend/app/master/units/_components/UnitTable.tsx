@@ -55,7 +55,7 @@ export function UnitTable({
             key={u.code}
             className={`hover:bg-slate-50 transition-colors ${
               isCurrentEditing ? "bg-indigo-50/40" : ""
-            } ${u.status === "suspended" ? "bg-slate-50/60 text-slate-500" : ""} cursor-pointer`}
+            } ${u.status === "suspended" ? "bg-slate-50/60 text-slate-700" : ""} cursor-pointer`}
             onClick={() => onStartEdit(u)}
           >
             <td className="px-4 py-3 font-mono font-bold text-slate-900">

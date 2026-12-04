@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fitTextToWidth } from "./fit-text";
+import { fitTextToWidth } from "report-renderer/fit-text";
 
 // 実際のフォント計測を模した単純な線形近似(1文字あたりsizeの半分の幅)
 const measureWidth = (text: string, size: number) => text.length * size * 0.5;

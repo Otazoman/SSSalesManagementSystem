@@ -21,16 +21,16 @@ export function FirmBankingSettings({
 }: FirmBankingSettingsProps) {
   return (
     <div className="p-6 space-y-4 bg-slate-50/50">
-      <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+      <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
         ファームバンキング(全銀総合振込フォーマット)
       </h3>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[11px] text-slate-700">
         支払管理画面から振込データファイルを作成する際に使う自社口座情報です。銀行名・支店名・委託者名は半角カナで入力してください。
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             委託者コード*
           </label>
           <input
@@ -45,7 +45,7 @@ export function FirmBankingSettings({
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             委託者名(半角カナ)
           </label>
           <input
@@ -60,7 +60,7 @@ export function FirmBankingSettings({
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             仕向銀行番号*
           </label>
           <input
@@ -75,7 +75,7 @@ export function FirmBankingSettings({
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             仕向銀行名(半角カナ)
           </label>
           <input
@@ -89,7 +89,7 @@ export function FirmBankingSettings({
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             仕向支店番号*
           </label>
           <input
@@ -104,7 +104,7 @@ export function FirmBankingSettings({
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             仕向支店名(半角カナ)
           </label>
           <input
@@ -118,7 +118,7 @@ export function FirmBankingSettings({
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             預金種目
           </label>
           <select
@@ -137,7 +137,7 @@ export function FirmBankingSettings({
           </select>
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-800">
             自社口座番号*
           </label>
           <input

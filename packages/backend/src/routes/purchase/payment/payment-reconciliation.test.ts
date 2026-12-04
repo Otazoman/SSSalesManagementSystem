@@ -7,6 +7,8 @@ import * as schema from "../../../db/schema";
 import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 // #14-2⑥: 元々1121行あったpayment-crud.test.tsから、PaymentReconciliationService.recordDisbursement
 // (消込ロジック)の部分を分割したもの。ソース(payment-reconciliation.service.ts)に対応する専用
@@ -21,13 +23,13 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new PaymentRepository(c.env.DB);
-    c.set("service" as never, new PaymentService(repo) as never);
+    c.set("service" as never, new PaymentService(repo, createTestRequestScope(env)) as never);
     await next();
   });
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -46,7 +48,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): PaymentService {
+function getService(c: AppContext): PaymentService {
   return c.get("service" as never) as PaymentService;
 }
 
@@ -164,7 +166,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
   async function createTestPayment(): Promise<string> {
     await seedRecognition("SR-1", { totalAmount: 10000, taxAmount: 1000 });
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -182,7 +184,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const paymentId = await createTestPayment();
 
     const result = await withContext((c) =>
-      getService(c).recordDisbursement(c, paymentId, {
+      getService(c).recordDisbursement(paymentId, {
         paidDate: now.toISOString(),
         amount: 5000,
         method: "BANK_TRANSFER",
@@ -205,7 +207,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const paymentId = await createTestPayment();
 
     await withContext((c) =>
-      getService(c).recordDisbursement(c, paymentId, {
+      getService(c).recordDisbursement(paymentId, {
         paidDate: now.toISOString(),
         amount: 6000,
         method: "BANK_TRANSFER",
@@ -213,7 +215,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
       }),
     );
     const result = await withContext((c) =>
-      getService(c).recordDisbursement(c, paymentId, {
+      getService(c).recordDisbursement(paymentId, {
         paidDate: now.toISOString(),
         // BUG-051: 合計金額(税込 10,000)を超える分は記録しない(請求は前受金へ回す)ため、累計がちょうど合計になる金額にする
         amount: 4000,
@@ -229,7 +231,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
   it("対象の支払が存在しない場合は404", async () => {
     await expect(
       withContext((c) =>
-        getService(c).recordDisbursement(c, "NOPE", {
+        getService(c).recordDisbursement("NOPE", {
           paidDate: now.toISOString(),
           amount: 1000,
           method: "CASH",
@@ -245,7 +247,7 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const [header] = await db.select().from(schema.paymentHeaders).where(eq(schema.paymentHeaders.id, paymentId));
 
     const result = await withContext((c) =>
-      getService(c).recordDisbursement(c, paymentId, {
+      getService(c).recordDisbursement(paymentId, {
         paidDate: now.toISOString(),
         amount: header.totalAmount + 1,
         method: "BANK_TRANSFER",
@@ -266,19 +268,48 @@ describe("PaymentReconciliationService.recordDisbursement: 消込ロジック", 
     const paymentId = await createTestPayment();
     await db.update(schema.paymentHeaders).set({ totalAmount: 0, taxAmount: 0 }).where(eq(schema.paymentHeaders.id, paymentId));
 
-    const result = await withContext((c) => getService(c).recordDisbursement(c, paymentId, zero));
+    const result = await withContext((c) => getService(c).recordDisbursement(paymentId, zero));
     expect(result.reconciliationStatus).toBe("RECONCILED");
 
-    await expect(withContext((c) => getService(c).recordDisbursement(c, paymentId, zero))).rejects.toThrow("既に消込済み");
+    await expect(withContext((c) => getService(c).recordDisbursement(paymentId, zero))).rejects.toThrow("既に消込済み");
   });
 
   it("BUG-094: 未消込額がある時の0円・マイナスの支払は拒否し、記録しない", async () => {
     const paymentId = await createTestPayment();
-    await expect(withContext((c) => getService(c).recordDisbursement(c, paymentId, zero))).rejects.toThrow("1円以上");
+    await expect(withContext((c) => getService(c).recordDisbursement(paymentId, zero))).rejects.toThrow("1円以上");
     await expect(
-      withContext((c) => getService(c).recordDisbursement(c, paymentId, { ...zero, amount: -100 })),
+      withContext((c) => getService(c).recordDisbursement(paymentId, { ...zero, amount: -100 })),
     ).rejects.toThrow("1円以上");
     const rows = await db.select().from(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.paymentHeaderId, paymentId));
     expect(rows).toHaveLength(0);
+  });
+
+  // 19-13(支払の状態の確認): 請求の入金と同じく、承認申請中の支払には記録しない(承認が OFF の時も断る)
+  it("承認申請中(PENDING_APPROVAL)の支払は、承認が OFF でも記録を400で断り、記録しない", async () => {
+    const paymentId = await createTestPayment();
+    await db.update(schema.paymentHeaders).set({ status: "PENDING_APPROVAL" }).where(eq(schema.paymentHeaders.id, paymentId));
+
+    await expect(
+      withContext((c) =>
+        getService(c).recordDisbursement(paymentId, { paidDate: now.toISOString(), amount: 5000, method: "BANK_TRANSFER", memo: null }),
+      ),
+    ).rejects.toThrow("承認申請中の支払は記録できません");
+    const rows = await db.select().from(schema.paymentDisbursements).where(eq(schema.paymentDisbursements.paymentHeaderId, paymentId));
+    expect(rows).toHaveLength(0);
+  });
+
+  // 19-13(文言): 支払の承認が ON で未承認の支払は、請求と同じ形の文言で断る
+  it("支払の承認が ON で未承認の支払は、承認を求める文言(請求と同じ形)で記録を断る", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_payment_approval_enabled: true }));
+    try {
+      const paymentId = await createTestPayment();
+      await expect(
+        withContext((c) =>
+          getService(c).recordDisbursement(paymentId, { paidDate: now.toISOString(), amount: 5000, method: "BANK_TRANSFER", memo: null }),
+        ),
+      ).rejects.toThrow("承認機能が有効なため、承認された支払だけが支払を記録できます(先に承認を申請してください)");
+    } finally {
+      await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    }
   });
 });

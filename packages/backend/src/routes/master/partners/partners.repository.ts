@@ -1,8 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, count, inArray } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import {
   CreatePartnerInput,
   UpdatePartnerInput,
@@ -16,6 +14,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PARTNERS_SORT_COLUMNS = {
@@ -33,7 +32,7 @@ export class PartnersRepository {
     this.db = drizzle(d1, { schema });
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -128,7 +127,7 @@ export class PartnersRepository {
     );
   }
 
-  // ➕ 添付ファイル取得ヘルパー
+  // 添付ファイル取得ヘルパー
   async findAttachmentsByPartnerId(partnerId: string) {
     return await this.db
       .select()
@@ -136,7 +135,7 @@ export class PartnersRepository {
       .where(eq(schema.partnerAttachments.partnerId, partnerId));
   }
 
-  // ➕ 指定した取引先に属する添付ファイルを1件取得(他取引先のファイルは取得できない)
+  // 指定した取引先に属する添付ファイルを1件取得(他取引先のファイルは取得できない)
   async findAttachmentByIdAndPartnerId(attachmentId: string, partnerId: string) {
     const res = await this.db
       .select()
@@ -151,7 +150,7 @@ export class PartnersRepository {
     return res[0] || null;
   }
 
-  // ➕ ファームバンキング: 振込先口座取得ヘルパー
+  // ファームバンキング: 振込先口座取得ヘルパー
   async findBankAccountsByPartnerId(partnerId: string) {
     return await this.db
       .select()
@@ -181,9 +180,9 @@ export class PartnersRepository {
       updatedBy: operatorId,
       updatedAt: now,
     }),
-      // ➕ 添付ファイルの保存
+      // 添付ファイルの保存
       ...this.attachmentInserts(data.id, attachments, operatorId, now),
-      // ➕ ファームバンキング: 振込先口座の保存
+      // ファームバンキング: 振込先口座の保存
       ...this.bankAccountInserts(data.id, bankAccounts, operatorId, now),
     ]);
   }
@@ -191,7 +190,7 @@ export class PartnersRepository {
   async update(id: string, data: UpdatePartnerInput, operatorId: string) {
     const now = new Date();
 
-    // 💡 呼び出し元(例: 取引先マスタ画面の無効化フロー)が既存レコードを丸ごとスプレッドして
+    // 呼び出し元(例: 取引先マスタ画面の無効化フロー)が既存レコードを丸ごとスプレッドして
     // PUTすることがあり、updatePartnerSchemaがlooseObjectのため`createdAt`等の未宣言フィールドが
     // 生の文字列のまま素通りしてくることがある。以前(...partnerDataでset()に丸ごと渡す実装)は
     // それがそのままSQLのSETに混入し、drizzleのtimestampマッパーが文字列に.getTime()を呼んで
@@ -228,16 +227,16 @@ export class PartnersRepository {
         updatedAt: now,
       })
       .where(eq(schema.partners.id, id)),
-      // ➕ 既存添付ファイルを一旦全削除（洗い替え）後、再インサート
+      // 既存添付ファイルを一旦全削除（洗い替え）後、再インサート
       this.db.delete(schema.partnerAttachments).where(eq(schema.partnerAttachments.partnerId, id)),
       ...this.attachmentInserts(id, attachments, operatorId, now),
-      // ➕ ファームバンキング: 振込先口座も同様に洗い替え
+      // ファームバンキング: 振込先口座も同様に洗い替え
       this.db.delete(schema.partnerBankAccounts).where(eq(schema.partnerBankAccounts.partnerId, id)),
       ...this.bankAccountInserts(id, bankAccounts, operatorId, now),
     ]);
   }
 
-  // ➕ 添付ファイル一括登録ヘルパー
+  // 添付ファイル一括登録ヘルパー
   // BUG-048: 書き込み文を返す(呼び出し側で1回の batch にまとめる)
   private attachmentInserts(
     partnerId: string,
@@ -262,7 +261,7 @@ export class PartnersRepository {
     );
   }
 
-  // ➕ ファームバンキング: 振込先口座一括登録ヘルパー
+  // ファームバンキング: 振込先口座一括登録ヘルパー
   private bankAccountInserts(
     partnerId: string,
     bankAccounts: BankAccountInput[] | undefined,
@@ -294,9 +293,9 @@ export class PartnersRepository {
     // BUG-048: 添付・振込先口座・取引先の削除は1回の batch で行う。伝票で使われている取引先は取引先の削除が
     // 外部キーの制約で失敗するが、以前は先に添付・振込先口座を消していたため、それらだけが消えていた
     await this.db.batch([
-      // ➕ 添付ファイルレコードも併せて削除
+      // 添付ファイルレコードも併せて削除
       this.db.delete(schema.partnerAttachments).where(eq(schema.partnerAttachments.partnerId, id)),
-      // ➕ ファームバンキング: 振込先口座も併せて削除(onDelete: cascadeで自動削除されるが、
+      // ファームバンキング: 振込先口座も併せて削除(onDelete: cascadeで自動削除されるが、
       // partner_attachments同様に明示削除して意図を明確にする)
       this.db.delete(schema.partnerBankAccounts).where(eq(schema.partnerBankAccounts.partnerId, id)),
       this.db.delete(schema.partners).where(eq(schema.partners.id, id)),

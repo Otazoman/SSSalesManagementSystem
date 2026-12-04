@@ -1,64 +1,29 @@
+import * as v from "valibot";
 import type { RefundRecord } from "../../../_shared/refunds";
+import { paymentDetailResponseSchema, paymentRecordSchema } from "shared/purchase/payment";
 export type PaymentMode = "PER_TRANSACTION" | "PERIODIC";
 // REQ-026: 支払の承認が ON の時は、承認申請中(PENDING_APPROVAL)・承認済み(APPROVED)を挟む
 export type PaymentHeaderStatus = "DRAFT" | "ISSUED" | "PENDING_APPROVAL" | "APPROVED";
 export type ReconciliationStatus = "UNRECONCILED" | "PARTIALLY_RECONCILED" | "RECONCILED";
 export type PaymentDisbursementMethod = "BANK_TRANSFER" | "CASH" | "OTHER";
 
-export interface PaymentRecord {
-  id: string;
-  partnerId: string;
-  title: string | null;
-  paymentDate: string;
+// 支払ヘッダー1件の型は packages/shared/src/purchase/payment.ts の応答の定義(paymentRecordSchema)から作る。
+// 画面が絞って使う項目(モード・状態など)だけ手で上書きする。
+export type PaymentRecord = Omit<
+  v.InferInput<typeof paymentRecordSchema>,
+  "mode" | "status" | "reconciliationStatus" | "paymentType"
+> & {
   mode: PaymentMode;
-  periodStart?: string | null;
-  periodEnd?: string | null;
   status: PaymentHeaderStatus;
-  totalAmount: number;
-  taxAmount: number;
-  reconciledAmount: number;
   reconciliationStatus: ReconciliationStatus;
-  memo?: string | null;
-  // REQ-030 手順6: 支払の種別(ADVANCE=前払の支払)と、前払の支払の元の発注
-  paymentType?: "NORMAL" | "ADVANCE";
-  orderId?: string | null;
-}
+  // REQ-030 手順6: 支払の種別(ADVANCE=前払の支払)
+  paymentType: "NORMAL" | "ADVANCE";
+};
 
-export interface PaymentItemDetail {
-  id: string;
-  paymentHeaderId: string;
-  purchaseRecognitionId: string | null;
-  // K-5-1: 検収記録経由(仕入計上を介さない)の場合に設定される
-  itemReceiptId: string | null;
-  // K-5-3: 完全手動入力行の品目名(purchaseRecognitionId/itemReceiptIdどちらもnullの場合のみ)
-  itemName: string | null;
-  amount: number;
-  taxAmount: number;
-  sortOrder: number;
-  // K-5-3: 完全手動入力行はnull
-  purchaseRecognition: {
-    id: string;
-    title: string | null;
-    recognitionDate: string;
-    totalAmount: number;
-    taxAmount: number;
-  } | null;
-  // K-5-1: purchaseRecognitionId経由・完全手動入力行はnull
-  itemReceipt: {
-    id: string;
-    partnerId: string | null;
-    receivedDate: string;
-    supplierInvoiceNumber: string | null;
-  } | null;
-  // K-5-2: purchaseRecognitionIdに紐づく発注が前払済み(isPaid=true)の場合のみ設定される
-  // (それ以外の行はnull)。amount=0の理由をUI上で示すための参照情報
-  advanceOrder: {
-    id: string;
-    isPaid: boolean;
-    paidAt: string | null;
-    totalAmount: number;
-  } | null;
-}
+// 支払の明細1行。応答の定義(paymentDetailResponseSchema の items)から作る。
+// 参照先: purchaseRecognition は K-5-3 の手動入力行で null、itemReceipt は K-5-1 の検収経由以外で null、
+// advanceOrder は前払済み(isPaid=true)の発注の時だけ付く(amount=0 の理由を画面で示すため)。
+export type PaymentItemDetail = v.InferInput<typeof paymentDetailResponseSchema>["items"][number];
 
 // K-5-1: 支払作成モーダル「検収から選択」タブの候補行
 export interface CandidateItemReceipt {
@@ -76,21 +41,17 @@ export interface CandidateItemReceipt {
   linkedRecognitionPaid?: boolean;
 }
 
-export interface PaymentDisbursementRecord {
-  id: string;
-  paymentHeaderId: string;
-  paidDate: string;
-  amount: number;
+// 支払消込1件(応答の定義の disbursements の要素)。手動消込の状態は画面が絞って使う
+// REQ-018: 承認の状態(承認済みだけが消込額に入る)。REQ-030 手順2: PENDING_DELETION は取消申請中(取消が承認されるまで消込額に入る)
+export type PaymentDisbursementRecord = Omit<
+  v.InferInput<typeof paymentDetailResponseSchema>["disbursements"][number],
+  "method" | "approvalStatus" | "adjustmentReason"
+> & {
   method: PaymentDisbursementMethod;
-  memo?: string | null;
-  reconciledById: string;
-  reconciledAt: string;
-  // REQ-018: 承認の状態(承認済みだけが消込額に入る)。REQ-030 手順2: PENDING_DELETION は取消申請中(取消が承認されるまで消込額に入る)
-  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED" | "PENDING_DELETION";
+  approvalStatus: "PENDING" | "APPROVED" | "REMANDED" | "PENDING_DELETION";
   // REQ-030 手順4b: 不足を消込に含めた差額(税込)と理由
-  adjustmentAmount?: number;
-  adjustmentReason?: "FEE" | "DISCOUNT" | "OTHER" | null;
-}
+  adjustmentReason: "FEE" | "DISCOUNT" | "OTHER" | null;
+};
 
 export interface PaymentDetail extends PaymentRecord {
   items: PaymentItemDetail[];
@@ -126,3 +87,12 @@ export interface PartnerMaster {
   // BUG-063: "suspended"(取引停止)は新規の選択肢に出さない
   status?: string;
 }
+
+// 支払一覧の絞り込み条件(usePaymentActions の filters)
+export type PaymentSearchFilters = {
+  id: string;
+  title: string;
+  partnerId: string;
+  startDate: string;
+  endDate: string;
+};

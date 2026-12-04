@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { ProductPriceService } from "./product-price.service";
+import { ProductPriceRepository } from "./product-price.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -16,15 +18,23 @@ import {
   RegisterProductPriceSchema,
 } from "./product-price.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
+import {
+  productPriceListResponseSchema,
+  registerProductPriceResponseSchema,
+} from "./product-price.schema";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const productPricesRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_prices)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_prices)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_prices");
 
 // DIヘルパー関数
-function getService(c: any) {
-  return new ProductPriceService(c.env.DB);
+function getService(c: AppContext) {
+  const repo = new ProductPriceRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new ProductPriceService(repo, scope);
 }
 
 // 1. 一覧取得
@@ -36,6 +46,7 @@ productPricesRouter.get(
     summary: "特値マスタ一覧取得(計算モード/マスタ管理モード)",
     tags: ["product-prices"],
     query: GetProductPricesQuerySchema,
+    responseSchema: productPriceListResponseSchema,
     responses: {
       200: {
         description:
@@ -76,13 +87,14 @@ productPricesRouter.post(
     tags: ["product-prices"],
     json: RegisterProductPriceSchema,
     successDescription: "登録・更新成功",
+    successSchema: registerProductPriceResponseSchema,
   }),
   vValidator("json", RegisterProductPriceSchema, validationHook()),
   async (c) => {
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.registerPrice(c, body);
+      const result = await service.registerPrice(body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e, "システムエラーが発生しました");
@@ -98,12 +110,13 @@ productPricesRouter.delete(
     summary: "特値マスタ個別削除",
     tags: ["product-prices"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
   try {
     const service = getService(c);
-    const result = await service.deletePrice(c, id);
+    const result = await service.deletePrice(id);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "削除エラーが発生しました");
@@ -119,7 +132,7 @@ productPricesRouter.get(
   try {
     const query = c.req.valid("query");
     const service = getService(c);
-    const csvContent = await service.exportCsv(c, query);
+    const csvContent = await service.exportCsv(query);
 
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -138,6 +151,7 @@ productPricesRouter.post(
     summary: "特値マスタCSV一括インポート",
     tags: ["product-prices"],
     successDescription: "インポート成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {
@@ -149,7 +163,7 @@ productPricesRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.bulkRegisterCsv(c, file);
+    const result = await service.bulkRegisterCsv(file);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "インポート内部エラーが発生しました。");

@@ -150,14 +150,14 @@ export function AccountForm({
                   : "cursor-pointer"
               }`}
               value={status}
-              onChange={(e) => setStatus(e.target.value as any)}
+              onChange={(e) => setStatus(e.target.value as "temporary" | "active" | "suspended")}
             >
               <option value="temporary">仮登録</option>
               <option value="active">有効</option>
               <option value="suspended">無効</option>
             </select>
             {isAccountWfEnabled && (
-              <p className="text-[10px] text-slate-600 mt-1">
+              <p className="text-[10px] text-slate-700 mt-1">
                 承認機能が有効なため、ステータスは一覧の「無効化」操作から申請してください。
               </p>
             )}
@@ -187,7 +187,7 @@ export function AccountForm({
           <button
             type="button"
             onClick={onCancelEdit}
-            className="w-1/3 border border-slate-300 bg-white text-slate-600 py-2 rounded text-xs font-bold cursor-pointer hover:bg-slate-50 text-center shadow-sm"
+            className="w-1/3 border border-slate-300 bg-white text-slate-800 py-2 rounded text-xs font-bold cursor-pointer hover:bg-slate-50 text-center shadow-sm"
           >
             キャンセル
           </button>

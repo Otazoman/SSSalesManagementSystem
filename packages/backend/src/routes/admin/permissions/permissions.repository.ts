@@ -3,6 +3,7 @@ import { eq, count } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
+import type { BatchItem } from "drizzle-orm/batch";
 
 export class PermissionsRepository {
   private db;
@@ -50,9 +51,9 @@ export class PermissionsRepository {
   }
 
   // バッチクエリ実行
-  async executeBatch(queries: any[]) {
+  async executeBatch(queries: BatchItem<"sqlite">[]) {
     if (queries.length === 0) return;
-    return await this.db.batch(queries as any);
+    return await this.db.batch(queries as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
   // 統合クエリビルダー用ヘルパー

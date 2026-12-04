@@ -1,14 +1,12 @@
-import { Context } from "hono";
 import { JournalBatchesRepository } from "./journal-batches.repository";
 import { correctJournalBatch } from "../../../platform/journal/correct-journal-batch";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SearchJournalBatchQuery, CorrectJournalBatchPayload } from "./journal-batches.schema";
 import { SortQuery } from "../../../platform/http/sort";
-import { Env } from "../../../types/env";
 import { pairJournalLines } from "../../../platform/journal/pair-journal-lines";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "accounting_journal_edit";
 
@@ -17,7 +15,7 @@ const RESOURCE_KEY = "accounting_journal_edit";
 export class JournalBatchesService {
   private repo: JournalBatchesRepository;
 
-  constructor(repo: JournalBatchesRepository) {
+  constructor(repo: JournalBatchesRepository, private readonly scope: RequestScope) {
     this.repo = repo;
   }
 
@@ -28,7 +26,6 @@ export class JournalBatchesService {
   }
 
   async searchBatchesPage(
-    c: Context,
     query: SearchJournalBatchQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -39,12 +36,10 @@ export class JournalBatchesService {
     ]);
     // V-5: 一覧でも「借方〇〇/貸方〇〇」の組を表示するため、ページ内のバッチの明細を組にして返す
     const lines = await this.repo.findLinesByBatchIds(result.map((b) => b.id));
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_JOURNAL_BATCH_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+    this.scope.recordAudit("SEARCH_JOURNAL_BATCH_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
         searchConditions: { ...query },
         viewedRecordCount: result.length,
-      }),
-    );
+      });
     return buildListResponse(
       result.map((b) => ({
         ...b,
@@ -80,16 +75,16 @@ export class JournalBatchesService {
   }
 
   // K-6-1/K-6-2: 反対仕訳+訂正仕訳をセットで起票する
-  async correctBatch(c: Context<{ Bindings: Env }>, id: string, body: CorrectJournalBatchPayload) {
+  async correctBatch(id: string, body: CorrectJournalBatchPayload) {
     const target = await this.repo.findBatchById(id);
     if (!target) {
       throw new NotFoundError("対象の仕訳バッチが見つかりません");
     }
 
-    const performedById = await this.repo.getFallbackOperatorId(c);
+    const performedById = await this.scope.operatorId();
     const result = await correctJournalBatch({
-      db: c.env.DB,
-      dbJournal: c.env.DB_JOURNAL,
+      db: this.scope.env.DB,
+      dbJournal: this.scope.env.DB_JOURNAL,
       targetBatchId: id,
       description: body.description,
       memo: body.memo,
@@ -97,13 +92,11 @@ export class JournalBatchesService {
       performedById,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CORRECT_JOURNAL_BATCH", RESOURCE_KEY, id, target, {
+    this.scope.recordAudit("CORRECT_JOURNAL_BATCH", RESOURCE_KEY, id, target, {
         targetBatchId: id,
         reversalBatchId: result.reversalBatchId,
         correctionBatchId: result.correctionBatchId,
-      }),
-    );
+      });
 
     return {
       success: true,

@@ -128,7 +128,7 @@ export function MatrixTable({
         {/* 縦横スクロール可能なコンテナ(高さの上限を設定) */}
         <div className="overflow-auto max-h-[calc(100vh-220px)] relative">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-100 text-slate-700 border-b border-slate-200 font-bold">
+            <thead className="bg-slate-100 text-slate-800 border-b border-slate-200 font-bold">
               {/* 1段目ヘッダー */}
               <tr>
                 <th
@@ -150,7 +150,7 @@ export function MatrixTable({
                   rowSpan={2}
                 >
                   行一括
-                  <div className="text-[10px] font-medium text-slate-600">
+                  <div className="text-[10px] font-medium text-slate-700">
                     (この画面の全権限)
                   </div>
                 </th>
@@ -160,7 +160,7 @@ export function MatrixTable({
                 {dynamicHeaderActions.map((act) => (
                   <th
                     key={act.key}
-                    className="px-2 pb-2 text-center text-[9px] text-slate-600 font-mono font-medium lowercase tracking-tight bg-slate-100 border-b border-slate-200 sticky top-[29px] z-10 shadow-sm"
+                    className="px-2 pb-2 text-center text-[9px] text-slate-800 font-mono font-medium lowercase tracking-tight bg-slate-100 border-b border-slate-200 sticky top-[29px] z-10 shadow-sm"
                   >
                     ({act.key})
                   </th>
@@ -214,7 +214,7 @@ export function MatrixTable({
                       <div className="font-bold text-slate-900">
                         {displayName}
                       </div>
-                      <div className="text-[10px] text-slate-600 font-mono mt-0.5">
+                      <div className="text-[10px] text-slate-700 font-mono mt-0.5">
                         {resKey}
                       </div>
                     </td>

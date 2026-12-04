@@ -48,7 +48,7 @@ export function FilterForm({
         <button
           type="button"
           onClick={onClear}
-          className="text-[10px] text-slate-600 font-bold hover:text-slate-600 cursor-pointer transition-colors"
+          className="text-[10px] text-slate-800 font-bold hover:text-slate-800 cursor-pointer transition-colors"
         >
           条件をクリア
         </button>
@@ -57,7 +57,7 @@ export function FilterForm({
       <form onSubmit={onSubmit} className="space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               開始日時
             </label>
             <input
@@ -69,7 +69,7 @@ export function FilterForm({
           </div>
 
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               終了日時
             </label>
             <input
@@ -81,7 +81,7 @@ export function FilterForm({
           </div>
 
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               ユーザーID
             </label>
             <input
@@ -94,7 +94,7 @@ export function FilterForm({
           </div>
 
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               操作キーワード (Action)
             </label>
             <input
@@ -107,7 +107,7 @@ export function FilterForm({
           </div>
 
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               対象アプリケーション画面
             </label>
             <select

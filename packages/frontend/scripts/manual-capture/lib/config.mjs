@@ -39,6 +39,11 @@ export function readCredentials(prefix = "MANUAL") {
 
 /** API でログインし、セッション cookie(session_token)の値を返す */
 export async function loginForCookie(prefix = "MANUAL") {
+  // 撮影先のログインに Turnstile(ボット対策)の確認がある時(Staging)は、API でログインできない。
+  // ブラウザでログインして、session_token の cookie の値を .env の <prefix>_SESSION_TOKEN に書けば、それを使う(24時間有効)
+  const env = { ...readDotEnv(), ...process.env };
+  const sessionToken = env[`${prefix}_SESSION_TOKEN`];
+  if (sessionToken) return sessionToken;
   const { user, password } = readCredentials(prefix);
   const body = user.includes("@") ? { email: user, password } : { employeeNumber: user, password };
   const res = await fetch(`${BASE_URL}/api/auth/login`, {

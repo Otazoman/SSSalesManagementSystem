@@ -4,23 +4,32 @@ import { Env } from "../../../types/env";
 import { ReclassificationsRepository } from "./reclassifications.repository";
 import { ReclassificationsService } from "./reclassifications.service";
 import { respondError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { reclassificationRecordSchema, reclassificationMutationResponseSchema } from "./reclassifications.schema";
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import {
   describeMutationRoute,
   describeApiRoute,
 } from "../../../platform/openapi/describe-route";
 import { createReclassificationSchema } from "./reclassifications.schema";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockReclassificationsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) =>
-  new ReclassificationsService(new ReclassificationsRepository(c.env.DB));
+const getService = (c: AppContext) =>
+  new ReclassificationsService(
+    new ReclassificationsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 
 // 品質区分変更詳細 (GET /:id)
 stockReclassificationsRouter.get(
   "/:id",
   describeApiRoute({
+    responseSchema: reclassificationRecordSchema,
     summary: "品質区分変更詳細取得",
     tags: ["stock-reclassifications"],
     responses: {
@@ -46,6 +55,7 @@ stockReclassificationsRouter.post(
   "/register",
   describeMutationRoute({
     permission: stockAdjustmentFromInquiryPermission,
+    successSchema: reclassificationMutationResponseSchema,
     summary: "在庫の品質区分変更(破損・不良品登録を含む)",
     tags: ["stock-reclassifications"],
     json: createReclassificationSchema,
@@ -58,7 +68,7 @@ stockReclassificationsRouter.post(
       const parsed = v.parse(createReclassificationSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createReclassification(c, parsed);
+      const result = await service.createReclassification(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -72,6 +82,7 @@ stockReclassificationsRouter.put(
   "/:id",
   describeMutationRoute({
     permission: auditPermission.update,
+    successSchema: reclassificationMutationResponseSchema,
     summary: "品質区分変更の修正・再申請",
     tags: ["stock-reclassifications"],
     json: createReclassificationSchema,
@@ -88,7 +99,7 @@ stockReclassificationsRouter.put(
       const parsed = v.parse(createReclassificationSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitReclassification(c, id, parsed);
+      const result = await service.resubmitReclassification(id, parsed);
 
       return c.json(result);
     } catch (err) {

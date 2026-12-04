@@ -6,7 +6,7 @@ import { ShipmentInstructionsService } from "./shipment-instructions.service";
 import { ShipmentInstructionPdfService } from "./shipment-instruction-pdf.service";
 import { ShipmentInstructionDownloadService } from "./shipment-instruction-download.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { shippingPermission } from "../inventory-permissions";
 import { sendInstructionEmail, sendInstructionEmailsToRegisteredContacts } from "../instruction-mail.service";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
@@ -21,17 +21,27 @@ import {
   createShipmentInstructionSchema,
   GetShipmentInstructionsQuerySchema,
   VerifyInstructionDownloadOtpSchema,
+  shipmentInstructionListResponseSchema,
+  shipmentInstructionDetailResponseSchema,
+  shipmentInstructionSubmitResponseSchema,
 } from "./shipment-instructions.schema";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
+import { instructionCancelResponseSchema, instructionBulkEmailResponseSchema } from "shared/inventory/document-response";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 const shipmentInstructionsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) =>
-  new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB));
-const getPdfService = (c: any) =>
-  new ShipmentInstructionPdfService(new ShipmentInstructionsRepository(c.env.DB));
-const getDownloadService = (c: any) =>
-  new ShipmentInstructionDownloadService(new ShipmentInstructionsRepository(c.env.DB));
+// リクエストの入れ物(scope)は、操作者の解決・監査ログ・環境の値を service に渡すためにルーターで作る
+const scopeOf = (c: AppContext) => createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+const getService = (c: AppContext) => new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB), scopeOf(c));
+const getPdfService = (c: AppContext) =>
+  new ShipmentInstructionPdfService(new ShipmentInstructionsRepository(c.env.DB), scopeOf(c));
+const getDownloadService = (c: AppContext) =>
+  new ShipmentInstructionDownloadService(new ShipmentInstructionsRepository(c.env.DB), scopeOf(c));
 
 // 出荷指示一覧 (GET /)
 shipmentInstructionsRouter.get(
@@ -40,6 +50,7 @@ shipmentInstructionsRouter.get(
     summary: "出荷指示一覧取得",
     tags: ["shipment-instructions"],
     query: GetShipmentInstructionsQuerySchema,
+    responseSchema: shipmentInstructionListResponseSchema,
     itemDescription: "出荷指示ヘッダー",
   }),
   async (c) => {
@@ -81,6 +92,7 @@ shipmentInstructionsRouter.get(
   describeApiRoute({
     summary: "出荷指示詳細取得",
     tags: ["shipment-instructions"],
+    responseSchema: shipmentInstructionDetailResponseSchema,
     responses: {
       200: { description: "出荷指示ヘッダー+明細" },
       404: { description: "対象の出荷指示が見つからない" },
@@ -107,6 +119,7 @@ shipmentInstructionsRouter.post(
     tags: ["shipment-instructions"],
     json: createShipmentInstructionSchema,
     successDescription: "作成成功(承認機能ONの場合は承認を申請)",
+    successSchema: shipmentInstructionSubmitResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -115,7 +128,7 @@ shipmentInstructionsRouter.post(
       const parsed = v.parse(createShipmentInstructionSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createInstruction(c, parsed);
+      const result = await service.createInstruction(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -133,6 +146,7 @@ shipmentInstructionsRouter.put(
     tags: ["shipment-instructions"],
     json: createShipmentInstructionSchema,
     successDescription: "再申請成功(承認機能ONの場合は承認を申請)",
+    successSchema: shipmentInstructionSubmitResponseSchema,
     errors: [
       { status: 400, description: "入力データ検証エラー、または差戻し状態以外の対象" },
       { status: 404, description: "対象の出荷指示が見つからない" },
@@ -145,7 +159,7 @@ shipmentInstructionsRouter.put(
       const parsed = v.parse(createShipmentInstructionSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitInstruction(c, id, parsed);
+      const result = await service.resubmitInstruction(id, parsed);
 
       return c.json(result);
     } catch (err) {
@@ -159,6 +173,7 @@ shipmentInstructionsRouter.put(
 shipmentInstructionsRouter.post(
   "/:id/cancel",
   describeMutationRoute({
+    successSchema: instructionCancelResponseSchema,
     permission: shippingPermission.update,
     summary: "出荷指示の取消",
     tags: ["shipment-instructions"],
@@ -171,7 +186,7 @@ shipmentInstructionsRouter.post(
   async (c) => {
     try {
       const id = c.req.param("id");
-      const result = await getService(c).cancelInstruction(c, id);
+      const result = await getService(c).cancelInstruction(id);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "出荷指示の取消に失敗しました");
@@ -186,8 +201,8 @@ registerBrowserPdfRoutes(shipmentInstructionsRouter, {
   tag: "shipment-instructions",
   label: "出荷指示書",
   resource: "inventory_shipping",
-  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 
@@ -282,6 +297,7 @@ shipmentInstructionsRouter.get(
 shipmentInstructionsRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "出荷指示書ダウンロード用OTPの発行(外部公開)",
     tags: ["shipment-instructions"],
     responses: {
@@ -293,7 +309,7 @@ shipmentInstructionsRouter.post(
     const id = c.req.param("id");
     const attachmentId = c.req.param("attachmentId");
     try {
-      const result = await getDownloadService(c).requestDownloadOtp(c, id, attachmentId);
+      const result = await getDownloadService(c).requestDownloadOtp(id, attachmentId);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -324,7 +340,6 @@ shipmentInstructionsRouter.post(
 
     try {
       const { attachment, csv } = await getDownloadService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.otp,
@@ -379,6 +394,7 @@ const SendInstructionEmailSchema = v.looseObject({
 shipmentInstructionsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: shippingPermission.update,
     summary: "出荷指示書の案内メール送信",
     tags: ["shipment-instructions"],
@@ -393,7 +409,7 @@ shipmentInstructionsRouter.post(
     const parsed = v.safeParse(SendInstructionEmailSchema, await c.req.json());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
     try {
-      return c.json(await sendInstructionEmail(c, "shipment", c.req.param("id"), parsed.output.recipientEmail));
+      return c.json(await sendInstructionEmail(scopeOf(c), "shipment", c.req.param("id"), parsed.output.recipientEmail));
     } catch (err) {
       return respondError(c, err);
     }
@@ -404,6 +420,7 @@ shipmentInstructionsRouter.post(
 shipmentInstructionsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: instructionBulkEmailResponseSchema,
     permission: shippingPermission.update,
     summary: "出荷指示書の案内メールの一括送信(倉庫の登録済みの担当者へ)",
     tags: ["shipment-instructions"],
@@ -414,7 +431,7 @@ shipmentInstructionsRouter.post(
     const parsed = v.safeParse(BulkSendInstructionEmailSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
     try {
-      return c.json(await sendInstructionEmailsToRegisteredContacts(c, "shipment", parsed.output.ids));
+      return c.json(await sendInstructionEmailsToRegisteredContacts(scopeOf(c), "shipment", parsed.output.ids));
     } catch (err) {
       return respondError(c, err);
     }

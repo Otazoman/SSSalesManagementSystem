@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiFetch } from "../../../../_shared/hooks/use-api-fetch";
+import { useDocumentRead } from "../../../_data/inventory-swr";
 import { InTransitRow } from "../../_types/stock-transfers";
 import { TableScroll } from "../../../../_shared/ui/TableScroll";
 
@@ -12,27 +11,16 @@ interface Props {
   productName: (id: string) => string;
 }
 
+const NO_ROWS: InTransitRow[] = [];
+
 export function InTransitStockSection({
   enabled,
   warehouseName,
   productName,
 }: Props) {
-  const [rows, setRows] = useState<InTransitRow[]>([]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    apiFetch<InTransitRow[]>("/api/stock-transfers/in-transit")
-      .then((r) => {
-        if (!cancelled) setRows(Array.isArray(r) ? r : []);
-      })
-      .catch(() => {
-        if (!cancelled) setRows([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled]);
+  // 輸送中の在庫。取れなくても画面の他の部分は表示する(失敗時は何も出さない)
+  const { data } = useDocumentRead<InTransitRow[]>(enabled ? "/api/stock-transfers/in-transit" : null);
+  const rows = Array.isArray(data) ? data : NO_ROWS;
 
   if (rows.length === 0) return null;
   return (

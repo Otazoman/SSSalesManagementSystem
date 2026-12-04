@@ -10,6 +10,7 @@ import { quotesRouter } from "./index";
 import { QuotePdfService } from "./quote-pdf.service";
 import { QuoteRepository } from "./quote.repository";
 import { loadReportAssets } from "../../../platform/report-templates/load-report-assets";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import type { Env } from "../../../types/env";
 
 // PERF-07 B-3・B-4: 見積書 PDF をブラウザで作るための API(GET /:id/pdf-source・POST /:id/pdf)
@@ -220,7 +221,7 @@ describe("POST /:id/pdf(PERF-07 B-4)", () => {
     const app = new Hono<{ Bindings: Env }>();
     let pdf: Uint8Array | null = null;
     app.get("/", async (c) => {
-      const built = await new QuotePdfService(new QuoteRepository(c.env.DB)).buildPdfSource(c, id);
+      const built = await new QuotePdfService(new QuoteRepository(c.env.DB), createTestRequestScope(c.env)).buildPdfSource(id);
       pdf = await renderReportPdf(built!.source, await loadReportAssets(c.env));
       return c.text("ok");
     });

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { accountListFixture } from "./_test-support/account-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -73,9 +74,9 @@ describe("AdminAccountsPage", () => {
           return jsonResponse({ is_pagination_enabled: false });
         }
         if (url.toString().includes("/api/accounts")) {
-          return jsonResponse([
-            { code: "1111", name: "現金", externalMappingCode: null, status: "active", memo: null },
-          ]);
+          return jsonResponse(
+            accountListFixture([{ code: "1111", name: "現金", status: "active" }]),
+          );
         }
         return jsonResponse({});
       }),

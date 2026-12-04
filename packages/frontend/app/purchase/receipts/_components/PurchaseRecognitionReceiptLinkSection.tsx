@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useMemo } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 
 interface ReceiptCandidate {
   id: string;
@@ -25,13 +27,6 @@ interface ReceiptRow {
 
 type ReceiptListResponse = ReceiptRow[] | { data?: ReceiptRow[] };
 
-// どの仕入先に対する取得結果かを持たせ、読み込み中・仕入先未選択の表示をeffect内のsetStateなしで導く
-interface LoadResult {
-  partnerId: string;
-  candidates: ReceiptCandidate[];
-  error: string;
-}
-
 // L-1-b: この仕入の対象となる検収記録(入庫)を選ぶ。同じ納品を「検収から」「仕入から」の両方で
 // 支払って二重支払になるのを、支払作成時の警告で気づけるようにするための紐づけ(任意)
 export function PurchaseRecognitionReceiptLinkSection({
@@ -39,40 +34,28 @@ export function PurchaseRecognitionReceiptLinkSection({
   selectedReceiptIds,
   onChange,
 }: PurchaseRecognitionReceiptLinkSectionProps) {
-  const [result, setResult] = useState<LoadResult | null>(null);
+  // 読み込みは SWR(伝票の preset)。仕入先が変わると別の key になり、読み込み中の表示になる
+  const { data, error, isLoading: loading } = useSWR<ReceiptListResponse>(
+    partnerId
+      ? `/api/stock-receipts?partnerId=${encodeURIComponent(partnerId)}&status=APPROVED&limit=${MAX_CANDIDATES}`
+      : null,
+    (url: string) => apiFetch<ReceiptListResponse>(url),
+    DOCUMENT_SWR_OPTIONS,
+  );
 
-  useEffect(() => {
-    if (!partnerId) return;
-    let cancelled = false;
-    apiFetch<ReceiptListResponse>(
-      `/api/stock-receipts?partnerId=${encodeURIComponent(partnerId)}&status=APPROVED&limit=${MAX_CANDIDATES}`,
-    )
-      .then((data) => {
-        if (cancelled) return;
-        const list = Array.isArray(data) ? data : data.data || [];
-        setResult({
-          partnerId,
-          error: "",
-          candidates: list.map((x) => ({
-            id: x.id,
-            receivedDate: x.receivedDate ?? null,
-            supplierInvoiceNumber: x.supplierInvoiceNumber ?? null,
-            orderId: x.orderId ?? null,
-          })),
-        });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setResult({ partnerId, candidates: [], error: "検収記録の候補を取得できませんでした" });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [partnerId]);
+  const candidates = useMemo<ReceiptCandidate[]>(() => {
+    if (!data || error) return [];
+    const list = Array.isArray(data) ? data : data.data || [];
+    return list.map((x) => ({
+      id: x.id,
+      receivedDate: x.receivedDate ?? null,
+      supplierInvoiceNumber: x.supplierInvoiceNumber ?? null,
+      orderId: x.orderId ?? null,
+    }));
+  }, [data, error]);
 
-  const isLoading = !!partnerId && result?.partnerId !== partnerId;
-  const candidates = result?.partnerId === partnerId ? result.candidates : [];
-  const loadError = result?.partnerId === partnerId ? result.error : "";
+  const isLoading = !!partnerId && loading;
+  const loadError = error ? "検収記録の候補を取得できませんでした" : "";
 
   const toggle = (id: string) => {
     onChange(

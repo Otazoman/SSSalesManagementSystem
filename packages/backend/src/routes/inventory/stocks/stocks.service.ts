@@ -7,6 +7,7 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import type { AppDb } from "../../../platform/db/create-db";
 
 export type ReceiptItemForStock = {
   itemId: string;
@@ -76,7 +77,10 @@ export type ReturnForStock = {
 };
 
 export class StocksService {
-  constructor(private repo: StockRepository) {}
+  constructor(
+    private repo: StockRepository,
+    private db: AppDb,
+  ) {}
 
   // BUG-049: 在庫への書き込みは、1つの処理(入庫・出庫など)ごとに1回の batch で行う。
   // 在庫が足りるかは書き込む前に確かめ、確かめた後に他の処理が同じ在庫を減らしていた場合は、
@@ -94,8 +98,8 @@ export class StocksService {
     }
   }
 
-  static fromDb(db: any): StocksService {
-    return new StocksService(StockRepository.fromDb(db));
+  static fromDb(db: AppDb): StocksService {
+    return new StocksService(StockRepository.fromDb(db), db);
   }
 
   async getStocks(searchParams: GetStocksQuery, sort?: SortQuery) {
@@ -135,7 +139,7 @@ export class StocksService {
       "countedQuantity",
       "updatedAt",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.itemId),
         csvField(r.itemName),
@@ -162,7 +166,7 @@ export class StocksService {
     operatorId: string,
     now: Date,
   ) {
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.db);
     for (const item of items) {
       const qualityStatus =
         item.inspectionStatus === "PASSED"
@@ -235,7 +239,7 @@ export class StocksService {
       targets.push({ item, stockId: stockRow.id });
     }
 
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.db);
     for (const { item, stockId } of targets) {
       await tx.repo.decreaseQuantityOrFail(stockId, item.shippedQuantity, now);
       await tx.repo.insertTransaction({
@@ -274,7 +278,7 @@ export class StocksService {
       accountCode: adjustment.accountCode,
       qualityStatus: adjustment.qualityStatus,
     };
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.db);
     if (adjustment.differenceQuantity !== 0) {
       await tx.repo.increaseQuantity(key, adjustment.differenceQuantity, now);
     }
@@ -325,7 +329,7 @@ export class StocksService {
         `変更元の在庫残数が不足しています、または他の処理と競合しました(品目:${r.itemId} ロケーション:${r.locationId})`,
       );
     }
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.db);
     await tx.repo.decreaseQuantityOrFail(fromStock.id, r.quantity, now);
     await tx.repo.increaseQuantity(toKey, r.quantity, now);
 
@@ -386,7 +390,7 @@ export class StocksService {
         `廃棄数量が在庫残数を超えています、または他の処理と競合しました(品目:${d.itemId} ロケーション:${d.locationId})`,
       );
     }
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.db);
     await tx.repo.decreaseQuantityOrFail(stock.id, d.quantity, now);
     await tx.repo.insertTransaction({
       id: crypto.randomUUID(),
@@ -420,7 +424,7 @@ export class StocksService {
       accountCode: r.accountCode,
       qualityStatus: r.qualityStatus,
     };
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.db);
     if (r.direction === "OUTBOUND") {
       const stock = await this.repo.findStockByKey(key);
       if (!stock) {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "../../_shared/ui/Button";
-import { usePasswordPolicyDescription } from "../../_shared/hooks/use-password-policy-description";
+import { usePasswordPolicyDescription } from "../../_shared/app/use-password-policy-description";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 
 interface PasswordFormProps {
   userId: string;
@@ -26,16 +27,11 @@ export function PasswordForm({ userId }: PasswordFormProps) {
     }
 
     try {
-      const res = await fetch("/api/users/change-password", {
+      await apiFetch("/api/users/change-password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, currentPassword, newPassword }),
-        credentials: "include",
+        json: { userId, currentPassword, newPassword },
+        defaultErrorMessage: "パスワードの変更に失敗しました",
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "パスワードの変更に失敗しました");
-      }
 
       setMessage("パスワードを正常に更新しました");
       setCurrentPassword("");

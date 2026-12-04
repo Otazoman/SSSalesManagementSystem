@@ -2,10 +2,9 @@ import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
 import { sql, eq, and, asc, desc, inArray, sum } from "drizzle-orm";
 import { count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
+import type { BatchItem } from "drizzle-orm/batch";
 import { findItemAccountCodes, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
-import { Env } from "../../../types/env";
 import { SearchPurchaseRecognitionsQuery } from "./purchase-recognition.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -14,6 +13,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソートの許可カラム(sales-invoice.repository.tsと同じ方針)
 const PURCHASE_RECOGNITIONS_SORT_COLUMNS = {
@@ -53,7 +53,7 @@ export class PurchaseRecognitionRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -160,7 +160,17 @@ export class PurchaseRecognitionRepository {
     return findUserByEmployeeNumber(this.db, empNo);
   }
 
-  async upsertRecognitionFromCsv(data: any) {
+  // 承認機能が ON の間の CSV 取込で、既存の仕入計上の状態を読む(IN 句は分割して読む)
+  async findRecognitionStatusesByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.purchaseRecognitions.id, status: schema.purchaseRecognitions.status })
+        .from(schema.purchaseRecognitions)
+        .where(inArray(schema.purchaseRecognitions.id, chunk)),
+    );
+  }
+
+  async upsertRecognitionFromCsv(data: typeof schema.purchaseRecognitions.$inferInsert) {
     await this.db
       .insert(schema.purchaseRecognitions)
       .values(data)
@@ -201,7 +211,7 @@ export class PurchaseRecognitionRepository {
     itemRows: (typeof schema.purchaseRecognitionItems.$inferInsert)[] | null,
     history: typeof schema.purchaseRecognitionHistoryLogs.$inferInsert,
   ) {
-    const statements: any[] = [
+    const statements: BatchItem<"sqlite">[] = [
       this.db.update(schema.purchaseRecognitions).set(header).where(eq(schema.purchaseRecognitions.id, purchaseRecognitionId)),
     ];
     if (itemRows) {
@@ -211,10 +221,10 @@ export class PurchaseRecognitionRepository {
       for (const row of itemRows) statements.push(this.db.insert(schema.purchaseRecognitionItems).values(row));
     }
     statements.push(this.db.insert(schema.purchaseRecognitionHistoryLogs).values(history));
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
-  async insertRecognitionItem(itemData: any) {
+  async insertRecognitionItem(itemData: typeof schema.purchaseRecognitionItems.$inferInsert) {
     await this.db.insert(schema.purchaseRecognitionItems).values(itemData);
   }
 
@@ -288,15 +298,15 @@ export class PurchaseRecognitionRepository {
     return res.length > 0;
   }
 
-  async insertRecognition(data: any) {
+  async insertRecognition(data: typeof schema.purchaseRecognitions.$inferInsert) {
     await this.db.insert(schema.purchaseRecognitions).values(data);
   }
 
-  async insertRecognitionAttachment(data: any) {
+  async insertRecognitionAttachment(data: typeof schema.purchaseRecognitionAttachments.$inferInsert) {
     await this.db.insert(schema.purchaseRecognitionAttachments).values(data);
   }
 
-  async updateRecognition(id: string, data: any) {
+  async updateRecognition(id: string, data: Partial<typeof schema.purchaseRecognitions.$inferInsert>) {
     await this.db
       .update(schema.purchaseRecognitions)
       .set(data)
@@ -321,7 +331,7 @@ export class PurchaseRecognitionRepository {
       );
   }
 
-  async insertHistoryLog(data: any) {
+  async insertHistoryLog(data: typeof schema.purchaseRecognitionHistoryLogs.$inferInsert) {
     await this.db.insert(schema.purchaseRecognitionHistoryLogs).values(data);
   }
 

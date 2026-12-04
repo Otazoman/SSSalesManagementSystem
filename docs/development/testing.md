@@ -8,7 +8,7 @@
 | Frontend Worker | `proxy.ts`(ログイン確認・API の中継) | `packages/frontend` | Vitest(`vitest.config.mts`) | 1ファイル |
 | Frontend 画面 | 画面の部品・フック | `packages/frontend` | Vitest + jsdom + Testing Library(`vitest.config.react.mts`) | 約180ファイル |
 | Frontend 実ブラウザ | 画面幅ごとの表示崩れ・レイアウト | `packages/frontend` | Vitest Browser Mode + Playwright(Chromium)(`vitest.config.browser.mts`) | 15ファイル |
-| スクリプト | `wrangler.jsonc` の生成、DB ドキュメントの生成、画面の Content-Security-Policy の生成 | リポジトリのルート | Node.js 標準のテスト(`node --test`) | 3ファイル |
+| スクリプト | `wrangler.jsonc` の生成、DB ドキュメントの生成、画面の Content-Security-Policy の生成 | リポジトリのルート | Node.js 標準のテスト(`node --test`) | 4ファイル |
 
 テストは、Cloudflare の実際のリソース(Staging・本番)には一切つながりません。
 
@@ -25,6 +25,12 @@ npx vitest run src/routes/master/units/index.test.ts   # 1ファイル
 npx vitest run -t "入金消込"                      # テスト名で絞り込み
 npx tsc --noEmit                                 # 型チェック
 ```
+
+> **注意: 負荷が高いと、在庫の承認のテストが時間切れになることがあります。**
+> 廃棄・返品・品質区分の変更の承認を流すテスト(`src/routes/inventory/{disposals,returns,reclassifications}/*-workflow-lifecycle.test.ts`)は、
+> 最初のテストで承認の処理一式を読み込むため、単独でも1ファイル約10秒かかります(上限は15秒)。
+> frontend のテストを同時に流すなど負荷が重なると、上限を超えて失敗することがあります。単独で流し直して成功すれば、
+> テストの環境の問題で、本体の不具合ではありません。全体のテストは、他の重い処理と同時に流さないでください。
 
 ### 2-2. Frontend
 
@@ -51,6 +57,7 @@ npm run test:browser
 ```bash
 # リポジトリのルートで(Windows ではフォルダ指定が動かないため、ファイルを指定する)
 node --test infra/scripts/sync-wrangler.test.mjs
+node --test infra/scripts/d1-reorder-export.test.mjs
 node --test packages/backend/scripts/db-docs/generate-db-docs.test.mjs
 node --test packages/frontend/scripts/csp/generate-csp-headers.test.mjs
 ```

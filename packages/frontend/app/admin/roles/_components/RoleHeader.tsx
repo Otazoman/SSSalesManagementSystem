@@ -17,7 +17,7 @@ export function RoleHeader({
         <h1 className="text-2xl font-black text-slate-900">
           🛡️ 役職・ロールマスタ
         </h1>
-        <p className="text-xs text-slate-500 mt-1">
+        <p className="text-xs text-slate-700 mt-1">
           承認ワークフローや画面アクセス権限に紐づく社内の役割・グループを一元管理します。
         </p>
       </div>

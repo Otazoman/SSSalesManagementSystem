@@ -28,18 +28,19 @@ import type {
   HistoryPreviewParams,
   HistoryPreviewResult,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
 
 // ---- 請求への入金 ----
 
-async function findPaymentReceipt(db: any, id: string) {
+async function findPaymentReceipt(db: AppDb, id: string) {
   const [row] = await db.select().from(schema.paymentReceipts).where(eq(schema.paymentReceipts.id, id)).limit(1);
   return row ?? null;
 }
 
 // REQ-030 手順4a: 請求の消込額は「入金+差額 − 返金(承認済み)」。消込済みは消込額が合計と等しくなった時(合計がマイナスの請求にも対応)。
 // 他の場所(返金の承認など)からも使う
-export async function recalcBilling(db: any, billingHeaderId: string, operator: string, now: Date) {
+export async function recalcBilling(db: AppDb, billingHeaderId: string, operator: string, now: Date) {
   const [header] = await db
     .select()
     .from(schema.billingHeaders)
@@ -79,7 +80,7 @@ export async function recalcBilling(db: any, billingHeaderId: string, operator: 
   await syncAdvanceFromBilling(db, billingHeaderId);
 }
 
-async function paymentReceiptPreview(db: any, targetId: string) {
+async function paymentReceiptPreview(db: AppDb, targetId: string) {
   const receipt = await findPaymentReceipt(db, targetId);
   if (!receipt) return null;
   const [billing] = await db
@@ -104,7 +105,7 @@ export const paymentReceiptsAdapter: TargetAdapter = {
     if (!receipt) throw new NotFoundError("対象の入金が存在しません");
     return Number(receipt.amount || 0);
   },
-  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
+  async applyApproved({ db, reqParent, userId, now, scope }: ApplyApprovedParams) {
     const receipt = await findPaymentReceipt(db, reqParent.targetId);
     if (!receipt) throw new NotFoundError("対象の入金が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
@@ -135,21 +136,21 @@ export const paymentReceiptsAdapter: TargetAdapter = {
       .where(eq(schema.paymentReceipts.id, receipt.id));
     await recalcBilling(db, receipt.billingHeaderId, operator, now);
     // REQ-030 手順4a: 差額を含めた入金が承認されたら、差額の仕訳を自動で起こす
-    if (c && receipt.adjustmentAmount > 0) {
+    if (scope && receipt.adjustmentAmount > 0) {
       await autoPostJournal({
-        db: c.env.DB,
-        dbJournal: c.env.DB_JOURNAL,
+        db: scope.env.DB,
+        dbJournal: scope.env.DB_JOURNAL,
         kind: "payment_receipt_adjustment",
         sourceRefId: receipt.id,
         performedById: operator,
-        companySettings: c.env.COMPANY_SETTINGS,
+        companySettings: scope.env.COMPANY_SETTINGS,
       });
     }
     // REQ-030 手順3: 単体入金の紐づけが承認されたら、仮受金の振替(仮受金 / 売掛金)の仕訳を自動で起こす
-    if (c && receipt.cashReceiptId) {
+    if (scope && receipt.cashReceiptId) {
       await autoPostJournal({
-        db: c.env.DB,
-        dbJournal: c.env.DB_JOURNAL,
+        db: scope.env.DB,
+        dbJournal: scope.env.DB_JOURNAL,
         kind: "cash_receipt_link",
         sourceRefId: receipt.id,
         performedById: operator,
@@ -194,12 +195,12 @@ export const paymentReceiptsAdapter: TargetAdapter = {
 
 // ---- 単体入金 ----
 
-async function findCashReceipt(db: any, id: string) {
+async function findCashReceipt(db: AppDb, id: string) {
   const [row] = await db.select().from(schema.cashReceipts).where(eq(schema.cashReceipts.id, id)).limit(1);
   return row ?? null;
 }
 
-async function setCashReceiptApproval(db: any, id: string, approvalStatus: string, now: Date, operator?: string) {
+async function setCashReceiptApproval(db: AppDb, id: string, approvalStatus: string, now: Date, operator?: string) {
   await db
     .update(schema.cashReceipts)
     .set({ approvalStatus, updatedAt: now, ...(operator ? { updatedBy: operator } : {}) })
@@ -216,15 +217,15 @@ export const cashReceiptsAdapter: TargetAdapter = {
     if (!receipt) throw new NotFoundError("対象の入金が存在しません");
     return Number(receipt.amount || 0);
   },
-  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
+  async applyApproved({ db, reqParent, userId, now, scope }: ApplyApprovedParams) {
     if (!(await findCashReceipt(db, reqParent.targetId))) throw new NotFoundError("対象の入金が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
     await setCashReceiptApproval(db, reqParent.targetId, "APPROVED", now, operator);
     // REQ-030 手順3: 承認された単体入金は、仮受金(現金預金 / 仮受金)の仕訳を自動で起こす(作れなくても承認は取り消さない)
-    if (c) {
+    if (scope) {
       await autoPostJournal({
-        db: c.env.DB,
-        dbJournal: c.env.DB_JOURNAL,
+        db: scope.env.DB,
+        dbJournal: scope.env.DB_JOURNAL,
         kind: "cash_receipt",
         sourceRefId: reqParent.targetId,
         performedById: operator,
@@ -252,7 +253,7 @@ export const cashReceiptsAdapter: TargetAdapter = {
 
 // ---- 得意先への返金(REQ-030 手順4a。承認は「入金の承認」) ----
 
-async function findRefund(db: any, id: string) {
+async function findRefund(db: AppDb, id: string) {
   const [row] = await db.select().from(schema.refunds).where(eq(schema.refunds.id, id)).limit(1);
   return row ?? null;
 }
@@ -271,7 +272,7 @@ function refundsAdapterOf(side: "CUSTOMER" | "SUPPLIER"): TargetAdapter {
     if (!refund) throw new NotFoundError("対象の返金が存在しません");
     return Number(refund.amount || 0);
   },
-  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
+  async applyApproved({ db, reqParent, userId, now, scope }: ApplyApprovedParams) {
     const refund = await findRefund(db, reqParent.targetId);
     if (!refund) throw new NotFoundError("対象の返金が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
@@ -282,10 +283,10 @@ function refundsAdapterOf(side: "CUSTOMER" | "SUPPLIER"): TargetAdapter {
     if (refund.sourceType === "BILLING") await recalcBilling(db, refund.sourceId, operator, now);
     if (refund.sourceType === "PAYMENT") await recalcPayment(db, refund.sourceId, operator, now);
     // 承認された返金は、仕訳(仮受金・売掛金 / 現金預金、現金預金 / 仮払金・買掛金)を自動で起こす
-    if (c) {
+    if (scope) {
       await autoPostJournal({
-        db: c.env.DB,
-        dbJournal: c.env.DB_JOURNAL,
+        db: scope.env.DB,
+        dbJournal: scope.env.DB_JOURNAL,
         kind: side === "CUSTOMER" ? "refund_to_customer" : "refund_from_supplier",
         sourceRefId: refund.id,
         performedById: operator,
@@ -315,12 +316,12 @@ export const supplierRefundsAdapter = refundsAdapterOf("SUPPLIER");
 
 // ---- 単体支払(REQ-030 手順3b。単体入金と同じ形。承認は「支払消込の承認」) ----
 
-async function findCashDisbursement(db: any, id: string) {
+async function findCashDisbursement(db: AppDb, id: string) {
   const [row] = await db.select().from(schema.cashDisbursements).where(eq(schema.cashDisbursements.id, id)).limit(1);
   return row ?? null;
 }
 
-async function setCashDisbursementApproval(db: any, id: string, approvalStatus: string, now: Date, operator?: string) {
+async function setCashDisbursementApproval(db: AppDb, id: string, approvalStatus: string, now: Date, operator?: string) {
   await db
     .update(schema.cashDisbursements)
     .set({ approvalStatus, updatedAt: now, ...(operator ? { updatedBy: operator } : {}) })
@@ -337,15 +338,15 @@ export const cashDisbursementsAdapter: TargetAdapter = {
     if (!disbursement) throw new NotFoundError("対象の単体支払が存在しません");
     return Number(disbursement.amount || 0);
   },
-  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
+  async applyApproved({ db, reqParent, userId, now, scope }: ApplyApprovedParams) {
     if (!(await findCashDisbursement(db, reqParent.targetId))) throw new NotFoundError("対象の単体支払が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
     await setCashDisbursementApproval(db, reqParent.targetId, "APPROVED", now, operator);
     // 承認された単体支払は、仮払金(仮払金 / 現金預金)の仕訳を自動で起こす(作れなくても承認は取り消さない)
-    if (c) {
+    if (scope) {
       await autoPostJournal({
-        db: c.env.DB,
-        dbJournal: c.env.DB_JOURNAL,
+        db: scope.env.DB,
+        dbJournal: scope.env.DB_JOURNAL,
         kind: "cash_disbursement",
         sourceRefId: reqParent.targetId,
         performedById: operator,
@@ -377,7 +378,7 @@ export const cashDisbursementsAdapter: TargetAdapter = {
 
 // ---- 支払の消込 ----
 
-async function findDisbursement(db: any, id: string) {
+async function findDisbursement(db: AppDb, id: string) {
   const [row] = await db
     .select()
     .from(schema.paymentDisbursements)
@@ -386,7 +387,7 @@ async function findDisbursement(db: any, id: string) {
   return row ?? null;
 }
 
-export async function recalcPayment(db: any, paymentHeaderId: string, operator: string, now: Date) {
+export async function recalcPayment(db: AppDb, paymentHeaderId: string, operator: string, now: Date) {
   const [header] = await db
     .select()
     .from(schema.paymentHeaders)
@@ -427,7 +428,7 @@ export async function recalcPayment(db: any, paymentHeaderId: string, operator: 
   await syncAdvanceFromPayment(db, paymentHeaderId);
 }
 
-async function disbursementPreview(db: any, targetId: string) {
+async function disbursementPreview(db: AppDb, targetId: string) {
   const disbursement = await findDisbursement(db, targetId);
   if (!disbursement) return null;
   const [payment] = await db
@@ -452,7 +453,7 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
     if (!disbursement) throw new NotFoundError("対象の支払が存在しません");
     return Number(disbursement.amount || 0);
   },
-  async applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams) {
+  async applyApproved({ db, reqParent, userId, now, scope }: ApplyApprovedParams) {
     const disbursement = await findDisbursement(db, reqParent.targetId);
     if (!disbursement) throw new NotFoundError("対象の支払が存在しません");
     const operator = await resolveEmployeeNumberByUserId(db, userId);
@@ -489,21 +490,21 @@ export const paymentDisbursementsAdapter: TargetAdapter = {
       .where(eq(schema.paymentDisbursements.id, disbursement.id));
     await recalcPayment(db, disbursement.paymentHeaderId, operator, now);
     // REQ-030 手順4b: 差額を含めた支払消込が承認されたら、差額の仕訳を自動で起こす
-    if (c && disbursement.adjustmentAmount > 0) {
+    if (scope && disbursement.adjustmentAmount > 0) {
       await autoPostJournal({
-        db: c.env.DB,
-        dbJournal: c.env.DB_JOURNAL,
+        db: scope.env.DB,
+        dbJournal: scope.env.DB_JOURNAL,
         kind: "payment_disbursement_adjustment",
         sourceRefId: disbursement.id,
         performedById: operator,
-        companySettings: c.env.COMPANY_SETTINGS,
+        companySettings: scope.env.COMPANY_SETTINGS,
       });
     }
     // REQ-030 手順3b: 単体支払の紐づけが承認されたら、仮払金の振替(買掛金 / 仮払金)の仕訳を自動で起こす
-    if (c && disbursement.cashDisbursementId) {
+    if (scope && disbursement.cashDisbursementId) {
       await autoPostJournal({
-        db: c.env.DB,
-        dbJournal: c.env.DB_JOURNAL,
+        db: scope.env.DB,
+        dbJournal: scope.env.DB_JOURNAL,
         kind: "cash_disbursement_link",
         sourceRefId: disbursement.id,
         performedById: operator,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   MailTemplateSetting,
   UserProfile,
@@ -9,6 +9,7 @@ import {
 } from "../_types";
 import { SystemSettings } from "../../company-settings/_types";
 import { apiFetch, clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 
 export function useMailSettings() {
@@ -16,13 +17,29 @@ export function useMailSettings() {
   const [templates, setTemplates] = useState<MailTemplateSetting[]>([]);
   const [activeTab, setActiveTab] = useState<string>("");
 
-  // 💡 見積書OTPダウンロードの詳細設定(会社・システム設定から移設)。実体は引き続き
+  // 見積書OTPダウンロードの詳細設定(会社・システム設定から移設)。実体は引き続き
   // company-settings側のKV(config)に保存されているため、既存の/api/company-settingsを
   // そのまま読み書きする(全項目を保持したオブジェクトとして取得し、OTP関連フィールドだけを
   // 本画面で編集・保存する。他のフィールドを巻き込んで初期化してしまわないため)。
   const [otpSettings, setOtpSettings] = useState<SystemSettings | null>(null);
   const [otpSettingsLoading, setOtpSettingsLoading] = useState(true);
   const [otpSettingsSubmitting, setOtpSettingsSubmitting] = useState(false);
+  // 開くたびに最新を読み、読めた時点で1回だけ反映する(読み直しで入力中の値を上書きしない)
+  const otpInitRef = useRef(false);
+  const { mutate: mutateOtpSettings } = useCompanySettingsData({
+    fresh: true,
+    onLoad: (loaded) => {
+      if (otpInitRef.current) return;
+      otpInitRef.current = true;
+      setOtpSettings(loaded);
+      setOtpSettingsLoading(false);
+    },
+    onError: (err) => {
+      console.error("初期化エラー:", err);
+      setError("システム初期化中にエラーが発生しました");
+      setOtpSettingsLoading(false);
+    },
+  });
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -61,24 +78,19 @@ export function useMailSettings() {
   useEffect(() => {
     const initializePage = async () => {
       try {
-        const [userProfile, currentTemplates, currentCompanySettings] =
-          await Promise.all([
-            apiFetch<UserProfile>("/api/auth/profile", {
-              defaultErrorMessage: "必要な設定データの同期に失敗しました",
-            }),
-            apiFetch<MailTemplateSetting[]>("/api/mail-settings", {
-              defaultErrorMessage: "必要な設定データの同期に失敗しました",
-            }),
-            apiFetch<SystemSettings>("/api/company-settings", {
-              defaultErrorMessage: "OTPダウンロード設定の取得に失敗しました",
-            }),
-          ]);
+        const [userProfile, currentTemplates] = await Promise.all([
+          apiFetch<UserProfile>("/api/auth/profile", {
+            defaultErrorMessage: "必要な設定データの同期に失敗しました",
+          }),
+          apiFetch<MailTemplateSetting[]>("/api/mail-settings", {
+            defaultErrorMessage: "必要な設定データの同期に失敗しました",
+          }),
+        ]);
 
         setTemplates(currentTemplates);
         if (currentTemplates.length > 0) {
           setActiveTab(currentTemplates[0].id);
         }
-        setOtpSettings(currentCompanySettings);
 
         // 既存の厳格な権限判定判定ロジックを適用
         if (userProfile.roleId === "admin") {
@@ -98,7 +110,6 @@ export function useMailSettings() {
         console.error("初期化エラー:", err);
         setError("システム初期化中にエラーが発生しました");
       } finally {
-        setOtpSettingsLoading(false);
         setLoading(false);
       }
     };
@@ -135,8 +146,9 @@ export function useMailSettings() {
         json: otpSettings,
         defaultErrorMessage: "OTPダウンロード設定の更新に失敗しました",
       });
-      // PERF-06: 会社設定を各画面が取り直すようにする
+      // 会社設定を各画面が取り直すようにする
       clearSharedApiCache("/api/company-settings");
+      void mutateOtpSettings();
 
       setMessage("OTPダウンロードの詳細設定を保存しました");
     } catch (err) {
@@ -269,10 +281,13 @@ export function useMailSettings() {
           isError: false,
         },
       }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       setUploadStatuses((prev) => ({
         ...prev,
-        [fileType]: { message: `❌ エラー: ${err.message}`, isError: true },
+        [fileType]: {
+          message: `❌ エラー: ${err instanceof Error ? err.message : "アップロードに失敗しました"}`,
+          isError: true,
+        },
       }));
     } finally {
       setUploadingType(null);
@@ -405,7 +420,7 @@ export function useMailSettings() {
     templates,
     activeTab,
     setActiveTab,
-    loading,
+    loading: loading || otpSettingsLoading,
     submitting,
     message,
     setMessage,

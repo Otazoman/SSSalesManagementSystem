@@ -7,10 +7,14 @@ import { warehouseContactDocumentTypeSchema } from "../../../constants/contact-d
 const documentTypesSchema = v.optional(v.array(warehouseContactDocumentTypeSchema));
 
 // Item6 Phase6-4: 倉庫マスタの複数連絡先(OTPダウンロード宛先)。partner-contacts.schema.tsと同型
-export const querySchema = v.object({
-  warehouseId: v.optional(v.string()),
-  status: v.optional(v.string()),
-});
+// 一覧の query・応答の定義は packages/shared/src/master/warehouse-contacts.ts(入力の登録・更新はここに残す。理由は shared 側のファイル冒頭)
+import { warehouseContactListQuerySchema as querySchema } from "shared/master/warehouse-contacts";
+export { querySchema };
+export {
+  warehouseContactRecordSchema,
+  warehouseContactListResponseSchema,
+  warehouseContactMutationResponseSchema,
+} from "shared/master/warehouse-contacts";
 
 export const createWarehouseContactSchema = v.object({
   warehouseId: requiredString("倉庫IDは必須です"),
@@ -29,7 +33,7 @@ export const updateWarehouseContactSchema = v.object({
   isEmailTarget: v.boolean(),
   documentTypes: documentTypesSchema,
   memo: v.nullable(v.string()),
-  status: requiredString("ステータスは必須です"),
+  status: v.picklist(["active", "temporary", "suspended"], "ステータスは active・temporary・suspended のいずれかを指定してください"),
 });
 
 export type CreateWarehouseContactInput = v.InferOutput<typeof createWarehouseContactSchema>;

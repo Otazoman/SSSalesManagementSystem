@@ -1,4 +1,4 @@
-// utils/pdfGenerator.ts
+// utils/pdf-generator.ts
 import { PDFDocument, rgb, PDFPage, PDFFont } from "pdf-lib";
 import { fitTextToWidth, wrapTextToWidth } from "./fit-text";
 import fontkit from "@pdf-lib/fontkit";
@@ -249,7 +249,7 @@ function drawPartnerAndConditionsBlock(
         rgb(0.1, 0.1, 0.1),
       );
 
-      // 💡【バグ修正】金額文字列の正確なピクセル幅を計算し、ボックスの右端（50 + 260 = 310）から引き算して1ミリの狂いもなく右寄せします
+      // 【バグ修正】金額文字列の正確なピクセル幅を計算し、ボックスの右端（50 + 260 = 310）から引き算して1ミリの狂いもなく右寄せします
       const totalAmountText = `¥${data.totalAmount.toLocaleString()}-`;
       const totalAmountWidth = customFont.widthOfTextAtSize(totalAmountText, 10);
       const totalAmountX = 305 - totalAmountWidth; // 右端から5px内側にマージン
@@ -303,7 +303,7 @@ async function drawCompanyInfoBlock(
     }
   }
 
-  // 💡【TEL/FAX パディング解消】文字の間に細かく1マスずつ挟み込まれている半角・全角の空白を完全に消去します
+  // 【TEL/FAX パディング解消】文字の間に細かく1マスずつ挟み込まれている半角・全角の空白を完全に消去します
   const forceCleanHalfWidth = (str: string) => {
     if (!str) return "";
     // (E2) 特殊なホワイトスペースコード(U+00A0など)も含め、文字間にパディングされたすべてのスペースを完全に除去
@@ -330,12 +330,12 @@ async function drawCompanyInfoBlock(
 
   // 会社名などのテキスト情報
   const finalCompName = data.customCompanyName || "株式会社 サンプル";
-  const rawZip = forceCleanHalfWidth(data.customCompanyZip || ""); // 👈 整形処理を適用
+  const rawZip = forceCleanHalfWidth(data.customCompanyZip || ""); // 整形処理を適用
   const finalCompZip = rawZip
     ? rawZip.startsWith("〒")
       ? rawZip
       : `〒${rawZip}`
-    : "〒000-0000"; // 👈 〒マークの補正とフォールバック
+    : "〒000-0000"; // 〒マークの補正とフォールバック
   const finalCompAddr = data.customCompanyAddress || "東京都港区芝浦X-X-X";
 
   drawTextOnPage(
@@ -511,7 +511,7 @@ function drawItemsTable(
   // 余白が窮屈という指摘を受け、フロアを従来のheight-250からさらに15pt下げてheight-265に変更。
   // ハンコ枠下端(height-230)との間に約35ptの空きが生まれる
   let currentY = Math.min(initialCurrentY - 30, height - 265);
-  let tableTopY = currentY; // 💡 縦枠線の起点としてテーブルの最上部を記憶
+  let tableTopY = currentY; // 縦枠線の起点としてテーブルの最上部を記憶
   // 新規要望(2026-10-18): いずれかの明細に納期がある場合のみ、品目名列(75〜310)を
   // 75〜250と250〜310(納期)に分ける
   const showDeliveryDate = data.items.some((item) => !!item.deliveryDate);
@@ -541,7 +541,7 @@ function drawItemsTable(
   let subTotal = 0;
   const rowHeight = 18;
 
-  // 💡 縦の境界線を引くヘルパー関数（品名、数量、単価、金額の各列を正確に区切る）
+  // 縦の境界線を引くヘルパー関数（品名、数量、単価、金額の各列を正確に区切る）
   const drawTableVerticalLines = (
     p: PDFPage,
     startTopY: number,
@@ -568,7 +568,7 @@ function drawItemsTable(
     const lineAmount = hasPrice ? item.quantity * (item.unitPrice as number) : null;
     if (lineAmount != null) subTotal += lineAmount;
 
-    // 💡【ページ跨ぎ修正】次の1行を引く前に、このページに収まるかを正しく安全に判定します
+    // 【ページ跨ぎ修正】次の1行を引く前に、このページに収まるかを正しく安全に判定します
     if (currentY - rowHeight < bottomLimit) {
       // ⭕ 現在のページの最終行の底辺に合わせて、縦線を隙間なくピタッと閉じて終了させます
       drawTableVerticalLines(page, tableTopY, currentY);
@@ -602,18 +602,18 @@ function drawItemsTable(
       drawTextOnPage(page, item.deliveryDate, 255, currentY + 5, 9);
     }
 
-    // 💡【数量の完全右寄せ】右区切り線(370)の手前でピタッと揃えます
+    // 【数量の完全右寄せ】右区切り線(370)の手前でピタッと揃えます
     const qtyStr = String(item.quantity);
     const qtyWidth = customFont.widthOfTextAtSize(qtyStr, 9);
     drawTextOnPage(page, qtyStr, 365 - qtyWidth, currentY + 5, 9);
 
     if (hasPrice) {
-      // 💡【単価の完全右寄せ】右区切り線(450)の手前で、0円を含めて1ミリのズレもなく右揃えにします
+      // 【単価の完全右寄せ】右区切り線(450)の手前で、0円を含めて1ミリのズレもなく右揃えにします
       const priceStr = `¥${(item.unitPrice as number).toLocaleString()}`;
       const priceWidth = customFont.widthOfTextAtSize(priceStr, 9);
       drawTextOnPage(page, priceStr, 445 - priceWidth, currentY + 5, 9);
 
-      // 💡【金額の完全右寄せ】右区切り線(545)の手前で、0円を含めて1ミリのズレもなく右揃えにします
+      // 【金額の完全右寄せ】右区切り線(545)の手前で、0円を含めて1ミリのズレもなく右揃えにします
       const amountStr = `¥${(lineAmount as number).toLocaleString()}`;
       const amountWidth = customFont.widthOfTextAtSize(amountStr, 9);
       drawTextOnPage(page, amountStr, 540 - amountWidth, currentY + 5, 9);
@@ -694,7 +694,7 @@ function drawFooterBlock(
       9.5,
       rgb(0.2, 0.2, 0.2),
     );
-    // 💡【小計の完全右寄せ】明細の金額列の右端（540）に合わせて完璧に揃えます
+    // 【小計の完全右寄せ】明細の金額列の右端（540）に合わせて完璧に揃えます
     const finalSubTotalText = `¥${subTotal.toLocaleString()}`;
     const finalSubTotalWidth = customFont.widthOfTextAtSize(
       finalSubTotalText,
@@ -743,7 +743,7 @@ function drawFooterBlock(
       9.5,
       rgb(0.2, 0.2, 0.2),
     );
-    // 💡【消費税の完全右寄せ】同じく右端（540）に合わせて完璧に揃えます
+    // 【消費税の完全右寄せ】同じく右端（540）に合わせて完璧に揃えます
     const finalTaxText = `¥${data.taxAmount.toLocaleString()}`;
     const finalTaxWidth = customFont.widthOfTextAtSize(finalTaxText, 9.5);
     drawTextOnPage(
@@ -769,7 +769,7 @@ function drawFooterBlock(
       10.5,
       rgb(0.1, 0.1, 0.1),
     );
-    // 💡【税込合計金額の完全右寄せ】右端（540）に合わせて、フォントサイズ11.5の横幅を計算して完璧に揃えます
+    // 【税込合計金額の完全右寄せ】右端（540）に合わせて、フォントサイズ11.5の横幅を計算して完璧に揃えます
     const finalTotalText = `¥${data.totalAmount.toLocaleString()}`;
     const finalTotalWidth = customFont.widthOfTextAtSize(finalTotalText, 11.5);
     drawTextOnPage(
@@ -813,7 +813,7 @@ function drawFooterBlock(
     breakdownBottomY = breakdownY;
   }
 
-  // 💡【修正】備考欄を綺麗な長方形の枠線（ボックス）で囲む処理
+  // 【修正】備考欄を綺麗な長方形の枠線（ボックス）で囲む処理
   if (data.memo) {
     // 枠線の配置座標を計算 (左側：x=50 から 幅260px のエリアに綺麗に配置)
     const boxX = 50;

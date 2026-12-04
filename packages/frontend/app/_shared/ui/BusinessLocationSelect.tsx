@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiFetch, apiFetchShared } from "../hooks/use-api-fetch";
+import useSWR from "swr";
+import { apiFetch } from "../hooks/use-api-fetch";
+import { MASTER_SWR_OPTIONS } from "../data/swr-presets";
+import { useCompanySettingsData } from "../data/use-company-settings-data";
 
 // REQ-003: 見積・受注・売上の「発行元・自社情報」に、営業拠点マスタの住所などを展開する選択欄。
 // 拠点を選ぶと、会社名は「会社名 拠点名」(例: ○○株式会社 大阪営業所)、郵便番号・住所・電話・FAX は拠点の値にする
@@ -55,6 +58,8 @@ export function buildCompanyInfo(
   };
 }
 
+const NO_LOCATIONS: BusinessLocationOption[] = [];
+
 export function BusinessLocationSelect({
   onApply,
   disabled = false,
@@ -64,26 +69,23 @@ export function BusinessLocationSelect({
   disabled?: boolean;
   className?: string;
 }) {
-  const [locations, setLocations] = useState<BusinessLocationOption[]>([]);
-  const [company, setCompany] = useState<CompanySettings | null>(null);
+  // 営業拠点はマスタ(MASTER の preset)。会社設定は共通の hook で読む
+  const { data: locationData } = useSWR<BusinessLocationOption[]>(
+    "/api/business-locations?status=active",
+    (url: string) => apiFetch<BusinessLocationOption[]>(url),
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => console.error("営業拠点マスタの取得に失敗しました", err),
+    },
+  );
+  const locations: BusinessLocationOption[] = locationData ?? NO_LOCATIONS;
+  const { settings, error: companyError } = useCompanySettingsData();
+  const company: CompanySettings | null = settings ?? null;
   const [selectedId, setSelectedId] = useState("");
 
   useEffect(() => {
-    let cancelled = false;
-    apiFetch<BusinessLocationOption[]>("/api/business-locations?status=active")
-      .then((list) => {
-        if (!cancelled) setLocations(list);
-      })
-      .catch((err) => console.error("営業拠点マスタの取得に失敗しました", err));
-    apiFetchShared<CompanySettings>("/api/company-settings")
-      .then((settings) => {
-        if (!cancelled) setCompany(settings);
-      })
-      .catch((err) => console.error("会社設定の取得に失敗しました", err));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (companyError) console.error("会社設定の取得に失敗しました", companyError);
+  }, [companyError]);
 
   const handleChange = (id: string) => {
     setSelectedId(id);

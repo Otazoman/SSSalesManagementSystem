@@ -21,10 +21,14 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import type { QuotePayload } from "../../routes/sales/quotes/quote.schema";
+
+// 退避データ(承認申請の内容)の型。旧い退避データには無い項目があるため、header は optional(Partial)にする
+type QuoteUpdateItem = NonNullable<QuotePayload["items"]>[number];
 
 interface QuoteUpdateSnapshot {
-  header?: Record<string, any>;
-  items?: Array<Record<string, any>>;
+  header?: Partial<QuotePayload>;
+  items?: QuoteUpdateItem[];
 }
 
 async function resolveAmount({
@@ -52,7 +56,7 @@ async function applyApproved({
   reqParent,
   userId,
   now,
-  c,
+  scope,
 }: ApplyApprovedParams): Promise<void> {
   const repo = QuoteRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(
@@ -61,14 +65,15 @@ async function applyApproved({
   );
 
   if (reqParent.requestType === "DELETE") {
-    if (!c) {
+    if (!scope) {
       console.error(
-        "見積の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません",
+        "見積の削除承認確定にはRequestScope(R2バインディング)が必要ですが渡されていません",
       );
       return;
     }
-    const service = new QuoteService(new QuoteRepository(c.env.DB));
-    await service.performQuoteDeletion(c, reqParent.targetId);
+    const repo = new QuoteRepository(scope.env.DB);
+    const service = new QuoteService(repo, scope);
+    await service.performQuoteDeletion(reqParent.targetId);
     return;
   }
 
@@ -115,11 +120,11 @@ async function applyApproved({
   }
   const header = snapshot.header || {};
 
-  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。Context が無い場合は申請時の値
-  const totals = c
+  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。RequestScope が無い場合は申請時の値
+  const totals = scope
     ? await recalculateDocumentTotals(
-        c.env.COMPANY_SETTINGS,
-        { items: snapshot.items as any[] | undefined, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
+        scope.env.COMPANY_SETTINGS,
+        { items: snapshot.items, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )
     : header;

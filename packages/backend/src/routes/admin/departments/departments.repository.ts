@@ -1,12 +1,13 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, isNull, isNotNull, lte, gte, or, SQL, count } from "drizzle-orm";
 import { aliasedTable } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
+import type { AppContext } from "../../../platform/http/app-context";
+import { todayJst } from "shared/date/jst-date";
 
 // 1. テーブル直接取得用（findAll, findBySurrogateId）の型定義
 export interface DepartmentRecord {
@@ -68,7 +69,7 @@ export class DepartmentsRepository {
     return this.db;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -79,7 +80,7 @@ export class DepartmentsRepository {
   ): SQL[] {
     const dateStr = targetDateParam
       ? targetDateParam.split("T")[0]
-      : new Date().toLocaleDateString("sv-SE");
+      : todayJst(); // 登録の有効開始日と同じく日本時間の今日で判定する(Worker は UTC で動く)
     const startOfTargetDate = new Date(`${dateStr}T00:00:00.000Z`);
     const endOfTargetDate = new Date(`${dateStr}T23:59:59.999Z`);
 
@@ -257,20 +258,8 @@ export class DepartmentsRepository {
   }
 
   // 新規挿入
-  async insertDepartment(data: {
-    surrogateId: string;
-    id: string;
-    name: string;
-    parentDepartmentSurrogateId: string | null;
-    memo: string | null;
-    validFrom: Date;
-    validTo: Date | null;
-    createdBy: string;
-    createdAt: Date;
-    updatedBy: string;
-    updatedAt: Date;
-  }) {
-    return await this.db.insert(schema.departments).values(data as any);
+  async insertDepartment(data: typeof schema.departments.$inferInsert) {
+    return await this.db.insert(schema.departments).values(data);
   }
 
   // 更新
@@ -289,7 +278,7 @@ export class DepartmentsRepository {
   ) {
     return await this.db
       .update(schema.departments)
-      .set(data as any)
+      .set(data)
       .where(eq(schema.departments.surrogateId, surrogateId));
   }
 

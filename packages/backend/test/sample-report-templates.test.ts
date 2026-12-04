@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { env } from "cloudflare:test";
 import { PDFDocument } from "pdf-lib";
 import { compileTemplateLayout } from "../src/platform/report-templates/compile-template";
-import { renderLayoutToPdf } from "../src/platform/report-templates/render-layout-pdf";
-import { computeRenderPages } from "../src/platform/report-templates/compute-render-pages";
-import type { CompiledLayout } from "../src/platform/report-templates/types";
+import { renderLayoutToPdf } from "report-renderer/render-layout-pdf";
+import { computeRenderPages } from "report-renderer/compute-render-pages";
+import type { CompiledLayout } from "report-renderer/types";
 import { resolveQuotePlaceholders } from "../src/platform/report-templates/resolve-quote-placeholders";
 import { resolveOrderPlaceholders } from "../src/platform/report-templates/resolve-order-placeholders";
 import { resolvePurchaseOrderPlaceholders } from "../src/platform/report-templates/resolve-purchase-order-placeholders";
@@ -15,7 +15,7 @@ import {
   resolveSalesRecognitionPlaceholders,
   resolvePurchaseRecognitionPlaceholders,
 } from "../src/platform/report-templates/resolve-document-placeholders";
-import type { InstructionPdfData } from "../src/platform/report-templates/generate-instruction-pdf";
+import type { InstructionPdfData } from "report-renderer/generate-instruction-pdf";
 
 // リポジトリ直下の samplereport/*.xlsx(帳票テンプレートのサンプル)が、
 //   ① システムのコンパイル処理でレイアウトに変換でき

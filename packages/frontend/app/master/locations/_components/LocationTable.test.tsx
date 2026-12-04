@@ -3,13 +3,14 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LocationTable } from "./LocationTable";
 import { LocationRecord, WarehouseSimple } from "../_types";
+import { locationListFixture } from "../_test-support/location-api-fixtures";
 
 const warehouses: WarehouseSimple[] = [{ id: "WH-1", name: "本社倉庫" }];
-const locations: LocationRecord[] = [
+const locations: LocationRecord[] = locationListFixture([
   { id: "LOC-A-01", warehouseId: "WH-1", name: "A棚1段目", memo: "メモ", status: "active" },
   { id: "LOC-B-01", warehouseId: "WH-1", name: "仮登録棚", memo: null, status: "temporary" },
   { id: "LOC-C-01", warehouseId: "WH-1", name: "廃止棚", memo: null, status: "suspended" },
-];
+]);
 
 function setup(overrides: Partial<Parameters<typeof LocationTable>[0]> = {}) {
   const onSelect = vi.fn();

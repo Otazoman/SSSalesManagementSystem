@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { TaxCategoryRecord } from "./_types";
 import { TaxCategoryForm } from "./_components/TaxCategoryForm";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
@@ -49,6 +49,7 @@ export default function TaxCategoriesPage() {
   } = usePaginatedList<TaxCategoryRecord>("/api/tax-categories", {
     paginationEnabled: false,
     enabled: canRead && !loading,
+    cachePreset: "master",
   });
 
   // BUG-039: 他のマスタと同じく、CSVダウンロード・CSVインポート・テンプレートを用意する
@@ -170,7 +171,7 @@ export default function TaxCategoriesPage() {
 
       {/* サブバー */}
       <div className="flex justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200">
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
           📊 該当件数:{" "}
           <span className="text-sm font-black text-indigo-600">
             {categories.length}

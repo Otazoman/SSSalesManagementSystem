@@ -30,7 +30,7 @@ export function StatusTabs<T extends string>({
           className={`flex-1 px-2 py-1.5 rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
             value === opt.value
               ? "bg-white text-indigo-600 shadow-sm"
-              : "text-slate-600 hover:text-slate-800"
+              : "text-slate-800 hover:text-slate-900"
           }`}
         >
           {opt.label}

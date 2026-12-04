@@ -22,7 +22,7 @@ export function CsvImportPanel({
     onError,
   });
 
-  const isAllowed = canCreate && !isProductWfEnabled;
+  const isAllowed = canCreate;
 
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!isAllowed) return;
@@ -35,15 +35,15 @@ export function CsvImportPanel({
         <h3 className="text-xs font-bold text-slate-900 border-b pb-1 mb-2">
           📦 品目マスタ CSV一括インポート
         </h3>
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-slate-700 leading-relaxed">
           ヘッダー定義順：
           <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1.5 rounded block mt-2 font-mono text-[9px] overflow-x-auto whitespace-nowrap">
             id,name,isPurchased,isSales,isService,baseUnitCode,taxCategoryCode,productBarcode,accountCode,standardSalesPrice,standardPurchasePrice,memo,status,supplierId,supplierPartNumber
           </code>
         </p>
         {isProductWfEnabled && (
-          <p className="text-[10px] text-amber-600 font-bold mt-2">
-            ※承認機能が有効な間は利用できません
+          <p className="text-[10px] text-slate-600 font-bold mt-2">
+            承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください
           </p>
         )}
       </div>
@@ -54,12 +54,10 @@ export function CsvImportPanel({
         <span className="text-xs font-bold text-slate-700 block">
           📁 品目一括同期用CSVファイルを選択
         </span>
-        <span className="text-[10px] text-slate-600 block mt-1">
+        <span className="text-[10px] text-slate-700 block mt-1">
           {isAllowed
             ? "※クリックしてパソコンからファイルを選択してください"
-            : !canCreate
-              ? "⚠️ CSVインポートする権限がありません"
-              : "⚠️ 承認機能が有効な間は利用できません"}
+            : "⚠️ CSVインポートする権限がありません"}
         </span>
         <input
           type="file"

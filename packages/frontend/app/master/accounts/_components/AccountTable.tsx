@@ -61,7 +61,7 @@ export function AccountTable({
             {a.code}
           </td>
           <td className="px-4 py-3 font-semibold text-slate-900">{a.name}</td>
-          <td className="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">
+          <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
             {a.externalMappingCode || (
               <span className="text-slate-600 italic">未割当</span>
             )}
@@ -69,7 +69,7 @@ export function AccountTable({
           <td className="px-4 py-3 text-center whitespace-nowrap">
             <StatusBadge {...getMasterLifecycleStatus(a.status)} />
           </td>
-          <td className="px-4 py-3 text-slate-500 truncate max-w-[150px]">
+          <td className="px-4 py-3 text-slate-700 truncate max-w-[150px]">
             {a.memo || "—"}
           </td>
           <td
@@ -82,7 +82,7 @@ export function AccountTable({
               className={`font-bold ${
                 canUpdate && !isSubmitting
                   ? "text-indigo-600 hover:underline cursor-pointer"
-                  : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                  : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
               }`}
             >
               変更
@@ -96,7 +96,7 @@ export function AccountTable({
                   className={`font-bold ${
                     canSuspend && !isSubmitting
                       ? "text-amber-600 hover:underline cursor-pointer"
-                      : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                      : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
                   }`}
                 >
                   無効化
@@ -109,7 +109,7 @@ export function AccountTable({
                 className={`font-bold ${
                   canDelete && !isSubmitting
                     ? "text-red-600 hover:underline cursor-pointer"
-                    : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                    : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
                 }`}
               >
                 削除

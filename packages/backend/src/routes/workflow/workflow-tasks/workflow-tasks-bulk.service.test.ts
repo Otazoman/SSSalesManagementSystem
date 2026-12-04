@@ -16,6 +16,10 @@ vi.mock("../../../workflow-engine/notifier", () => ({
 
 import { WorkflowTasksBulkService } from "./workflow-tasks-bulk.service";
 import { sendWorkflowMail } from "../../../workflow-engine/notifier";
+import { unitsAdapter } from "../../../workflow-engine/target-adapters/units.adapter";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const mockedSendWorkflowMail = vi.mocked(sendWorkflowMail);
 
@@ -31,13 +35,13 @@ function buildTestApp() {
 
   app.post("/bulk-approve", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksBulkService.bulkApprove(c, db, body);
+    const result = await new WorkflowTasksBulkService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).bulkApprove(db, body);
     return c.json(result);
   });
 
   app.post("/bulk-remand", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksBulkService.bulkRemand(c, db, body);
+    const result = await new WorkflowTasksBulkService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).bulkRemand(db, body);
     return c.json(result);
   });
 
@@ -401,6 +405,96 @@ describe("WorkflowTasksBulkService.bulkApprove", () => {
       .where(eq(schema.masterApprovalRequests.id, "req-1"));
     expect(request[0].status).toBe("PENDING");
   });
+
+  // TSK-023 案C: 承認を有効にした変更申請は、申請前に行を temporary にしている。一括承認では申請の内容(名称・状態)を対象へ反映する
+  async function seedTemporaryUnitUpdateRequestForApprove() {
+    await seedUser("applicant-1");
+    await seedUser("approver-1");
+    await seedRole("role1");
+    await seedUserRole("approver-1", "role1", null);
+    await seedApprovalFlow("flow-units", "master_units", [{ order: 1, roleId: "role1" }]);
+    await db.delete(schema.units);
+    await db.insert(schema.units).values({
+      code: "PCS",
+      name: "個",
+      status: "temporary",
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-1",
+      targetType: "master_units",
+      targetId: "PCS",
+      requestType: "UPDATE",
+      status: "PENDING",
+      applicantId: "applicant-1",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(schema.masterApprovalContexts).values({
+      id: "ctx-1",
+      requestId: "req-1",
+      generalMemo: JSON.stringify({ name: "ピース", status: "active" }),
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+    await db.insert(schema.workflowLogs).values({
+      id: "log-1",
+      targetType: "master_units",
+      targetId: "PCS",
+      approverRoleId: "role1",
+      layer: 1,
+      status: "PENDING",
+    });
+  }
+
+  it("マスタ(単位)の変更申請を一括承認すると、申請を承認済みにし、対象へ申請の内容を反映する", async () => {
+    await seedTemporaryUnitUpdateRequestForApprove();
+
+    const res = await callBulkApprove({ logIds: ["log-1"], userId: "approver-1" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.success).toBe(true);
+    expect(body.message).toContain("1 件を承認しました");
+
+    const unit = await db.select().from(schema.units).where(eq(schema.units.code, "PCS"));
+    expect(unit[0].status).toBe("active");
+    expect(unit[0].name).toBe("ピース");
+
+    const log = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.id, "log-1"));
+    expect(log[0].status).toBe("APPROVED");
+    const request = await db.select().from(schema.masterApprovalRequests).where(eq(schema.masterApprovalRequests.id, "req-1"));
+    expect(request[0].status).toBe("APPROVED");
+  });
+
+  it("対象の承認処理(applyApproved)が失敗した件は、手番・申請・対象のいずれも書き込まれず、失敗として数える", async () => {
+    await seedTemporaryUnitUpdateRequestForApprove();
+    const spy = vi.spyOn(unitsAdapter, "applyApproved").mockRejectedValueOnce(new Error("反映に失敗"));
+
+    try {
+      const res = await callBulkApprove({ logIds: ["log-1"], userId: "approver-1" });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { success: boolean; message: string };
+      expect(body.success).toBe(false);
+      expect(body.message).toContain("0 件を承認しました");
+      expect(body.message).toContain("失敗: 1件");
+    } finally {
+      spy.mockRestore();
+    }
+
+    const log = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.id, "log-1"));
+    expect(log[0].status).toBe("PENDING");
+    const request = await db.select().from(schema.masterApprovalRequests).where(eq(schema.masterApprovalRequests.id, "req-1"));
+    expect(request[0].status).toBe("PENDING");
+    const unit = await db.select().from(schema.units).where(eq(schema.units.code, "PCS"));
+    expect(unit[0].status).toBe("temporary");
+    expect(unit[0].name).toBe("個");
+    expect(mockedSendWorkflowMail).not.toHaveBeenCalled();
+  });
 });
 
 describe("WorkflowTasksBulkService.bulkRemand", () => {
@@ -470,6 +564,93 @@ describe("WorkflowTasksBulkService.bulkRemand", () => {
     expect(mockedSendWorkflowMail.mock.calls[0][0].category).toBe(
       "workflow_result",
     );
+  });
+
+  // TSK-023 案C: 承認を有効にした変更申請は、申請前に行を temporary にしている。一括差戻しでも申請前の状態(退避データの active)へ戻す
+  async function seedTemporaryUnitUpdateRequest() {
+    await seedUser("applicant-1");
+    await seedUser("approver-1");
+    await seedRole("role1");
+    await seedUserRole("approver-1", "role1", null);
+    await db.delete(schema.units);
+    await db.insert(schema.units).values({
+      code: "PCS",
+      name: "個",
+      status: "temporary",
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-1",
+      targetType: "master_units",
+      targetId: "PCS",
+      requestType: "UPDATE",
+      status: "PENDING",
+      applicantId: "applicant-1",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(schema.masterApprovalContexts).values({
+      id: "ctx-1",
+      requestId: "req-1",
+      generalMemo: JSON.stringify({ name: "ピース", status: "active" }),
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+    await db.insert(schema.workflowLogs).values({
+      id: "log-1",
+      targetType: "master_units",
+      targetId: "PCS",
+      approverRoleId: "role1",
+      layer: 1,
+      status: "PENDING",
+    });
+  }
+
+  it("マスタ(単位)の変更申請を一括差戻しすると、temporary にした行を申請前の状態(active)へ戻す", async () => {
+    await seedTemporaryUnitUpdateRequest();
+
+    const res = await callBulkRemand({ logIds: ["log-1"], userId: "approver-1", comment: "まとめて差戻し" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.success).toBe(true);
+
+    const unit = await db.select().from(schema.units).where(eq(schema.units.code, "PCS"));
+    expect(unit[0].status).toBe("active");
+    expect(unit[0].name).toBe("個");
+
+    const log = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.id, "log-1"));
+    expect(log[0].status).toBe("REMANDED");
+    const request = await db.select().from(schema.masterApprovalRequests).where(eq(schema.masterApprovalRequests.id, "req-1"));
+    expect(request[0].status).toBe("REMANDED");
+  });
+
+  it("対象の差戻し処理(applyRemanded)が失敗した件は、手番・申請・対象のいずれも書き込まれず、失敗として数える", async () => {
+    await seedTemporaryUnitUpdateRequest();
+    const spy = vi.spyOn(unitsAdapter, "applyRemanded").mockRejectedValueOnce(new Error("反映に失敗"));
+
+    try {
+      const res = await callBulkRemand({ logIds: ["log-1"], userId: "approver-1" });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { success: boolean; message: string };
+      expect(body.success).toBe(false);
+      expect(body.message).toContain("0 件を差戻しました");
+      expect(body.message).toContain("失敗: 1件");
+    } finally {
+      spy.mockRestore();
+    }
+
+    const log = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.id, "log-1"));
+    expect(log[0].status).toBe("PENDING");
+    const request = await db.select().from(schema.masterApprovalRequests).where(eq(schema.masterApprovalRequests.id, "req-1"));
+    expect(request[0].status).toBe("PENDING");
+    const unit = await db.select().from(schema.units).where(eq(schema.units.code, "PCS"));
+    expect(unit[0].status).toBe("temporary");
+    expect(mockedSendWorkflowMail).not.toHaveBeenCalled();
   });
 });
 

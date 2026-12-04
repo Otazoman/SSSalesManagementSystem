@@ -1,15 +1,22 @@
-import * as v from "valibot";
 import { BadRequestError } from "../http/http-error";
+import {
+  QUANTITY_DECIMALS,
+  QUANTITY_DECIMALS_MESSAGE,
+  hasValidQuantityDecimals,
+  quantityDecimals,
+} from "shared/validation/quantity-decimals";
+
+// 小数桁・入力チェックの定義は packages/shared/src/validation/quantity-decimals.ts に置く(backend と frontend・shared の入力定義で同じもの)。
+// ここは既存の読み込み先を変えないための再公開。
+export { QUANTITY_DECIMALS, QUANTITY_DECIMALS_MESSAGE, hasValidQuantityDecimals, quantityDecimals };
 
 /**
  * TSK-015: 数量(数量・引当数・残数・在庫数など)は DB では浮動小数(real)のため、
  * 0.1 + 0.2 = 0.30000000000000004 のような誤差が出る。数量は小数3桁までとし(入力の下限 0.001 と同じ)、
  * 足し引き・合計の結果と、DB から読んだ値を、比較の前にこの桁へ丸める(DB の列は変えない。ユーザー確認済み)
  */
-export const QUANTITY_DECIMALS = 3;
 const SCALE = 10 ** QUANTITY_DECIMALS;
 
-export const QUANTITY_DECIMALS_MESSAGE = `数量は小数${QUANTITY_DECIMALS}桁までで入力してください`;
 /** 小数の桁の誤りで止めた時の BadRequestError の code(取込の処理が、他のエラーと見分けて文言をそのまま返すため) */
 export const QUANTITY_DECIMALS_ERROR_CODE = "QUANTITY_DECIMALS";
 
@@ -26,25 +33,6 @@ export function sumQuantities(values: Iterable<number | string | null | undefine
   let total = 0;
   for (const value of values) total += Number(value ?? 0) || 0;
   return roundQuantity(total);
-}
-
-/** 小数3桁までの数か(1.2345 は false。数値でないものは false) */
-export function hasValidQuantityDecimals(value: number): boolean {
-  if (!Number.isFinite(value)) return false;
-  const scaled = value * SCALE;
-  return Math.abs(scaled - Math.round(scaled)) < 1e-6;
-}
-
-/**
- * valibot の入力の確認: 小数3桁まで(v.pipe の最後に付ける)。
- * 止めるのは「数として読めて、小数4桁以上」の時だけ。未指定・空・数として読めない値の扱いは、元のスキーマ・処理のまま変えない
- */
-export function quantityDecimals<TInput>(message: string = QUANTITY_DECIMALS_MESSAGE) {
-  return v.check<TInput, string>((value: TInput) => {
-    if (value === undefined || value === null || value === "") return true;
-    const n = typeof value === "number" ? value : Number(value);
-    return !Number.isFinite(n) || hasValidQuantityDecimals(n);
-  }, message);
 }
 
 /**

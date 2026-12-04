@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useCompanySettings } from "./useCompanySettings";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -40,7 +41,7 @@ afterEach(() => {
 describe("useCompanySettings", () => {
   it("adminロールの場合は全権限がtrueになる", async () => {
     mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useCompanySettings());
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.hasMenuAccess).toBe(true);
@@ -54,7 +55,7 @@ describe("useCompanySettings", () => {
       roleId: "general_user",
       permissions: ["company_settings:menu", "company_settings:read"],
     });
-    const { result } = renderHook(() => useCompanySettings());
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.hasMenuAccess).toBe(true);
@@ -70,7 +71,7 @@ describe("useCompanySettings", () => {
         return jsonResponse({});
       }),
     );
-    const { result } = renderHook(() => useCompanySettings());
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBe("システム初期化中にエラーが発生しました");
@@ -78,7 +79,7 @@ describe("useCompanySettings", () => {
 
   it("saveSettingsはcanWrite:falseの場合エラーを設定しPUTしない", async () => {
     const fetchSpy = mockFetch({ roleId: "general_user", permissions: [] });
-    const { result } = renderHook(() => useCompanySettings());
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -96,7 +97,7 @@ describe("useCompanySettings", () => {
 
   it("saveSettingsはcanWrite:trueの場合設定全体をPUTし成功メッセージを設定する", async () => {
     const fetchSpy = mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useCompanySettings());
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => {
@@ -119,6 +120,45 @@ describe("useCompanySettings", () => {
     expect(result.current.message).toBe("Cloudflare KVマスタ設定を上書き更新しました");
   });
 
+  it("メールログ・OTP の記録の保存期間は、PUTの本文に数値・null のまま含まれる", async () => {
+    const fetchSpy = mockFetch({ roleId: "admin" });
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      result.current.setSettings((prev) => ({ ...prev, mail_log_retention_days: 365, otp_log_retention_days: null }));
+    });
+    await act(async () => {
+      await result.current.saveSettings();
+    });
+
+    const call = fetchSpy.mock.calls.find(
+      (c) => c[0] === "/api/company-settings" && (c[1] as RequestInit).method === "PUT",
+    );
+    const body = JSON.parse((call?.[1] as RequestInit).body as string);
+    expect(body.mail_log_retention_days).toBe(365);
+    expect(body.otp_log_retention_days).toBeNull();
+  });
+
+  it("監査ログの保存期間(audit_log_retention_days)は、PUTの本文に数値・null のまま含まれる", async () => {
+    const fetchSpy = mockFetch({ roleId: "admin" });
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      result.current.setSettings((prev) => ({ ...prev, audit_log_retention_days: 90 }));
+    });
+    await act(async () => {
+      await result.current.saveSettings();
+    });
+
+    const call = fetchSpy.mock.calls.find(
+      (c) => c[0] === "/api/company-settings" && (c[1] as RequestInit).method === "PUT",
+    );
+    const body = JSON.parse((call?.[1] as RequestInit).body as string);
+    expect(body.audit_log_retention_days).toBe(90);
+  });
+
   it("saveSettings失敗時はdata.messageをerrorへ設定する", async () => {
     vi.stubGlobal(
       "fetch",
@@ -132,7 +172,7 @@ describe("useCompanySettings", () => {
         return jsonResponse({});
       }),
     );
-    const { result } = renderHook(() => useCompanySettings());
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -144,7 +184,7 @@ describe("useCompanySettings", () => {
 
   it("sendTestEmailは送信先未入力の場合何もしない", async () => {
     const fetchSpy = mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useCompanySettings());
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -159,7 +199,7 @@ describe("useCompanySettings", () => {
 
   it("sendTestEmailは送信先入力時にテストメールを送信しtestMessageを設定する", async () => {
     mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useCompanySettings());
+    const { result } = renderHook(() => useCompanySettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => {

@@ -7,7 +7,7 @@ import { DataTable } from "../../../_shared/ui/DataTable";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { useTemporaryHoldings } from "../_hooks/useTemporaryHoldings";
 import { HOLDING_CATEGORY_LABELS, HOLDING_STATUS_LABELS, TemporaryHolding } from "../_types/temporary-holdings";
 import { PurchaseOrderLineSource, TemporaryHoldingReceiveModal } from "./TemporaryHoldingReceiveModal";

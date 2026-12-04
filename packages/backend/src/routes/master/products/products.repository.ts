@@ -1,8 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, sql, isNull, count, inArray } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
   SearchProductsQuery,
@@ -17,6 +15,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText, endsWithText, startsWithText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PRODUCTS_SORT_COLUMNS = {
@@ -43,6 +42,25 @@ const PRODUCT_SELECT_COLUMNS = {
   standardPurchasePrice: sql<number>`COALESCE((SELECT unit_price FROM item_prices WHERE item_id = items.id AND price_type = 'PURCHASE' AND partner_id IS NULL LIMIT 1), 0)`,
 };
 
+// CSV 取込 1行(products.service の行の組み立て結果)
+export type ProductCsvImportRow = {
+  rowNo: number;
+  id: string;
+  name: string;
+  isPurchased: boolean;
+  isSales: boolean;
+  isService: boolean;
+  baseUnitCode: string;
+  taxCategoryCode: string;
+  productBarcode: string | null;
+  accountCode: string | null;
+  supplierId: string | null;
+  supplierPartNumber: string | null;
+  memo: string | null;
+  salesPriceVal: number;
+  purchasePriceVal: number;
+};
+
 export class ProductsRepository {
   private db;
 
@@ -56,7 +74,7 @@ export class ProductsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -85,7 +103,7 @@ export class ProductsRepository {
       conditions.push(containsText(schema.items.productBarcode, barcode));
     if (accountCode) conditions.push(eq(schema.items.accountCode, accountCode));
     if (statusParam && statusParam !== "all")
-      conditions.push(eq(schema.items.status, statusParam as any));
+      conditions.push(eq(schema.items.status, statusParam));
     if (taxCategoryCode)
       conditions.push(eq(schema.items.taxCategoryCode, taxCategoryCode));
 
@@ -159,7 +177,7 @@ export class ProductsRepository {
     return res[0] || null;
   }
 
-  // ➕ 指定した商品に属する添付ファイルを1件取得(他商品のファイルは取得できない)
+  // 指定した商品に属する添付ファイルを1件取得(他商品のファイルは取得できない)
   async findAttachmentByIdAndItemId(attachmentId: string, itemId: string) {
     const res = await this.db
       .select()
@@ -387,6 +405,14 @@ export class ProductsRepository {
     return new Set(rows.map((r) => r.code));
   }
 
+  /** 承認機能が有効な間の CSV 取込の事前読み込み: 既存の品目の id → 状態(TSK-023。チャンクごとに読む) */
+  async findExistingStatusByIds(ids: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db.select({ id: schema.items.id, status: schema.items.status }).from(schema.items).where(inArray(schema.items.id, chunk)),
+    );
+    return new Map(rows.map((r) => [r.id, r.status] as const));
+  }
+
   async findExistingAccountCodes(codes: string[]): Promise<Set<string>> {
     const rows = await fetchInChunks(codes, (chunk) =>
       this.db.select({ code: schema.accounts.code }).from(schema.accounts).where(inArray(schema.accounts.code, chunk)),
@@ -395,7 +421,8 @@ export class ProductsRepository {
   }
 
   // TSK-016: existingPartnerIds(findExistingPartnerIds の結果)を渡すと、仕入先の確認で DB を読まない
-  async importProductRow(row: any, opId: string, now: Date, existingPartnerIds?: Set<string>) {
+  // TSK-023: 新規の品目の状態(承認機能が有効な間は "temporary"。既存の品目の状態は変えない)
+  async importProductRow(row: ProductCsvImportRow, opId: string, now: Date, existingPartnerIds?: Set<string>, status: string = "active") {
     let resolvedSupplierId: string | null = null;
 
     if (row.supplierId) {
@@ -434,7 +461,7 @@ export class ProductsRepository {
         accountCode: row.accountCode,
         supplierId: resolvedSupplierId,
         supplierPartNumber: row.supplierPartNumber,
-        status: "active",
+        status,
         memo: row.memo,
         createdBy: opId,
         createdAt: now,

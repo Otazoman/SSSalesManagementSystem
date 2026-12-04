@@ -89,15 +89,15 @@ export function WarehouseTable({
               </div>
             </td>
             <td className="px-4 py-3">
-              <div className="text-slate-600 font-medium">
+              <div className="text-slate-700 font-medium">
                 TEL: {w.phoneNumber || "-"} / FAX: {w.faxNumber || "-"}
               </div>
               {w.email && (
-                <div className="text-slate-500 text-[11px] font-medium truncate">
+                <div className="text-slate-700 text-[11px] font-medium truncate">
                   ✉️ {w.email}
                 </div>
               )}
-              <div className="text-slate-500 text-[11px] mt-0.5">
+              <div className="text-slate-700 text-[11px] mt-0.5">
                 <span>
                   〒{w.postalCode || "---"} {w.address || ""}
                 </span>
@@ -116,7 +116,7 @@ export function WarehouseTable({
                 )}
               </div>
             </td>
-            <td className="px-4 py-3 space-y-1 text-slate-600 font-medium">
+            <td className="px-4 py-3 space-y-1 text-slate-700 font-medium">
               <div className="text-[11px] text-slate-800 font-bold">
                 🕒 営業時間: {w.businessStartTime || "未設定"} 〜{" "}
                 {w.businessEndTime || "未設定"}
@@ -163,7 +163,7 @@ export function WarehouseTable({
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 hover:bg-indigo-50 border text-slate-600 hover:text-indigo-700 font-bold transition-colors"
+                        className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 hover:bg-indigo-50 border text-slate-700 hover:text-indigo-700 font-bold transition-colors"
                       >
                         <span>{att.storageType === "R2" ? "📁" : "🔗"}</span>
                         <span className="truncate max-w-[120px]">

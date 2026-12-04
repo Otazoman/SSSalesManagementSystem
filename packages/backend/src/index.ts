@@ -1,4 +1,4 @@
-import { Hono, type Context, type Next } from "hono";
+import { Hono, type Next } from "hono";
 import { cors } from "hono/cors";
 import { drizzle } from "drizzle-orm/d1";
 import { count } from "drizzle-orm";
@@ -8,6 +8,7 @@ import * as routers from "./routes";
 import { rejectMalformedJson, respondError } from "./platform/http/error-handler";
 import { adminGuard } from "./platform/auth/guard-admin-apis";
 import { sessionGuard } from "./platform/auth/guard-revoked-sessions";
+import { guardPasswordChange } from "./platform/auth/guard-password-change";
 import { safeFileResponse } from "./platform/http/apply-safe-file-headers";
 import { openAPIRouteHandler } from "hono-openapi";
 import { swaggerUI } from "@hono/swagger-ui";
@@ -19,6 +20,11 @@ import {
   type AuditLogRetryMessage,
 } from "./queue/audit-log-retry";
 import { processReportTemplateCompiles } from "./scheduled/process-report-template-compiles";
+import { AUDIT_LOG_PURGE_CRON } from "./platform/audit/audit-log-purge";
+import { runScheduledLogRetentionPurge } from "./platform/audit/log-retention-purge";
+import type { AppContext } from "./platform/http/app-context";
+// Hono の c.get / c.set の型(ContextVariableMap)を読み込む。型だけで、実行時の処理は無い
+import type {} from "./routes/context-variables";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -130,6 +136,9 @@ app.use("/api/*", async (c, next) => {
 // 発行されたものかを確かめる。対象外(ログイン前に使うAPI)は platform/auth/guard-revoked-sessions.ts
 app.use("/api/*", sessionGuard);
 
+// 初回のパスワードの変更が必要なユーザーは、パスワードを変えるまで業務のAPIを使えない(対象の一覧は platform/auth/guard-password-change.ts)
+app.use("/api/*", guardPasswordChange);
+
 // BUG-020: 管理者だけのAPI(権限の変更・システムの設定・ログやD1/R2の参照など)は、
 // セッションのユーザーが現在も管理者かをDBで確かめる。対象の一覧は platform/auth/guard-admin-apis.ts
 app.use("/api/*", adminGuard);
@@ -140,14 +149,77 @@ app.use("/api/*", rejectMalformedJson);
 // ==========================================
 // 3. ルールベースによる全ルーターの自動マウント
 // ==========================================
-Object.entries(routers).forEach(([key, router]) => {
-  // キャメルケースをケバブケースに自動変換
-  // 例: "companySettings" ➜ "company-settings"
-  // 例: "workflowTasks"   ➜ "workflow-tasks"
-  const routePath = key.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-
-  app.route(`/api/${routePath}`, router as any);
-});
+// 各ルーターを個別に登録する(Object.entries のループで回すと、ルーターごとの型が1つの型にまとまらず as any が必要になるため)。
+// 登録の順番と URL は、以前のループ(キー名の昇順)と同じ。URL は キャメルケース ➜ ケバブケース(例: companySettings ➜ company-settings)。
+// ルーターを追加したら、ここに1行足す。
+app.route("/api/accounts", routers.accounts);
+app.route("/api/analytics", routers.analytics);
+app.route("/api/announcements", routers.announcements);
+app.route("/api/approval-flows", routers.approvalFlows);
+app.route("/api/approvals", routers.approvals);
+app.route("/api/audit-logs", routers.auditLogs);
+app.route("/api/auth", routers.auth);
+app.route("/api/business-locations", routers.businessLocations);
+app.route("/api/company-settings", routers.companySettings);
+app.route("/api/d1-explorer", routers.d1Explorer);
+app.route("/api/departments", routers.departments);
+app.route("/api/document-completion", routers.documentCompletion);
+app.route("/api/inventory-cost-closing", routers.inventoryCostClosing);
+app.route("/api/item-reorder-settings", routers.itemReorderSettings);
+app.route("/api/item-structures", routers.itemStructures);
+app.route("/api/journal-batches", routers.journalBatches);
+app.route("/api/journal-export", routers.journalExport);
+app.route("/api/journal-export-format", routers.journalExportFormat);
+app.route("/api/journal-posting-events", routers.journalPostingEvents);
+app.route("/api/journal-posting-rules", routers.journalPostingRules);
+app.route("/api/journal-sources", routers.journalSources);
+app.route("/api/locations", routers.locations);
+app.route("/api/mail-logs", routers.mailLogs);
+app.route("/api/mail-settings", routers.mailSettings);
+app.route("/api/otp-logs", routers.otpLogs);
+app.route("/api/partner-contacts", routers.partnerContacts);
+app.route("/api/partner-delivery-destinations", routers.partnerDeliveryDestinations);
+app.route("/api/partners", routers.partners);
+app.route("/api/permissions", routers.permissions);
+app.route("/api/product-prices", routers.productPrices);
+app.route("/api/products", routers.products);
+app.route("/api/progress", routers.progress);
+app.route("/api/projects", routers.projects);
+app.route("/api/purchase-cash-disbursements", routers.purchaseCashDisbursements);
+app.route("/api/purchase-orders", routers.purchaseOrders);
+app.route("/api/purchase-payments", routers.purchasePayments);
+app.route("/api/purchase-recognitions", routers.purchaseRecognitions);
+app.route("/api/purchase-refunds", routers.purchaseRefunds);
+app.route("/api/purchase-requisitions", routers.purchaseRequisitions);
+app.route("/api/quotes", routers.quotes);
+app.route("/api/r2-explorer", routers.r2Explorer);
+app.route("/api/receipt-instructions", routers.receiptInstructions);
+app.route("/api/report-assets", routers.reportAssets);
+app.route("/api/roles", routers.roles);
+app.route("/api/sales-billing", routers.salesBilling);
+app.route("/api/sales-cash-receipts", routers.salesCashReceipts);
+app.route("/api/sales-deals", routers.salesDeals);
+app.route("/api/sales-invoices", routers.salesInvoices);
+app.route("/api/sales-orders", routers.salesOrders);
+app.route("/api/sales-refunds", routers.salesRefunds);
+app.route("/api/screen-descriptions", routers.screenDescriptions);
+app.route("/api/shipment-instructions", routers.shipmentInstructions);
+app.route("/api/stock-audits", routers.stockAudits);
+app.route("/api/stock-disposals", routers.stockDisposals);
+app.route("/api/stock-receipts", routers.stockReceipts);
+app.route("/api/stock-reclassifications", routers.stockReclassifications);
+app.route("/api/stock-returns", routers.stockReturns);
+app.route("/api/stock-shipments", routers.stockShipments);
+app.route("/api/stock-transfers", routers.stockTransfers);
+app.route("/api/stocks", routers.stocks);
+app.route("/api/tax-categories", routers.taxCategories);
+app.route("/api/temporary-holdings", routers.temporaryHoldings);
+app.route("/api/units", routers.units);
+app.route("/api/user-preferences", routers.userPreferences);
+app.route("/api/users", routers.users);
+app.route("/api/warehouse-contacts", routers.warehouseContacts);
+app.route("/api/warehouses", routers.warehouses);
+app.route("/api/workflow-tasks", routers.workflowTasks);
 
 // ==========================================
 // 4. APIドキュメント(OpenAPI仕様 & Swagger UI)
@@ -158,7 +230,7 @@ Object.entries(routers).forEach(([key, router]) => {
 // ENABLE_API_DOCS=true の時だけ有効で、Staging・本番(この値を登録しない)では 404 を返す
 // (設定し忘れても「公開されない」側に倒れるよう、明示的に "true" の時だけ有効にしている)
 const apiDocsOnlyWhenEnabled = async (
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   next: Next,
 ) => {
   if (c.env.ENABLE_API_DOCS !== "true") return c.notFound();
@@ -192,6 +264,11 @@ Object.assign(app, {
     env: Env,
     ctx: ExecutionContext,
   ) {
+    // 毎日の保存期間による削除(監査ログ・メール送信の記録・OTP の記録。未設定なら何もしない)は、日次の Cron だけで動かす
+    if (controller.cron === AUDIT_LOG_PURGE_CRON) {
+      ctx.waitUntil(runScheduledLogRetentionPurge(env));
+      return;
+    }
     ctx.waitUntil(processNotificationOutbox(env));
     ctx.waitUntil(processReportTemplateCompiles(env));
   },

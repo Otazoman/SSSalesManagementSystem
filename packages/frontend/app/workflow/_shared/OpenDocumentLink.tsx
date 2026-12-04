@@ -1,24 +1,20 @@
-import { useEffect, useState } from "react";
-import { usePermissionContext } from "../../context/permissioncontext";
+import useSWR from "swr";
+import { usePermissionContext } from "../../_shared/app/permission-context";
+import { DOCUMENT_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { buildApprovalDocumentHref } from "./document-link";
-import { fetchTargetEditPath } from "./useWorkflowScreensAndUsers";
+import { editPathUrl, fetchEditPath } from "./useWorkflowScreensAndUsers";
 
 // REQ-016: 承認のプレビューの右上に出す「伝票を開く」(別タブ)のリンク。
 // 参照する権限(read か menu。管理者は全て)が無い画面へのリンクは出さない。
 export function OpenDocumentLink({ targetType, targetId }: { targetType: string; targetId: string }) {
   const { user, flatScreens } = usePermissionContext();
-  const [path, setPath] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!user) return;
-    let canceled = false;
-    void fetchTargetEditPath(targetType, targetId).then((resolved) => {
-      if (!canceled) setPath(resolved);
-    });
-    return () => {
-      canceled = true;
-    };
-  }, [user, targetType, targetId]);
+  // 取得に失敗した時はリンクを出さない(fetchTargetEditPath と同じく null 扱い)
+  const { data: resolvedPath } = useSWR<string | null>(
+    user ? editPathUrl(targetType, targetId) : null,
+    fetchEditPath,
+    DOCUMENT_SWR_OPTIONS,
+  );
+  const path = resolvedPath ?? null;
 
   const href = buildApprovalDocumentHref(targetType, path, targetId);
   if (!user || !path || !href) return null;

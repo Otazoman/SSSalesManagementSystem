@@ -1,11 +1,7 @@
 import { BadRequestError } from "../../../platform/http/http-error";
-import { Context } from "hono";
-import { setCookie } from "hono/cookie";
 import { CompanySettingsRepository } from "./company-settings.repository";
-import { writeAuditLog } from "../../../utils/logger";
-import { sendEmail } from "../../../utils/mailer";
-import { Env } from "../../../types/env";
-import { refreshSessionCookie } from "../../../platform/auth/get-session";
+import { sendEmail } from "../../../platform/mail/mailer";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import {
   UpdateCompanySettingsInput,
   SendTestEmailInput,
@@ -22,6 +18,9 @@ const DEFAULT_SETTINGS: UpdateCompanySettingsInput = {
   company_fax: "",
   company_invoice_registration_no: "",
   is_audit_log_enabled: true,
+  audit_log_retention_days: null,
+  mail_log_retention_days: null,
+  otp_log_retention_days: null,
   is_partner_approval_enabled: false,
   is_partner_contact_approval_enabled: false,
   is_product_approval_enabled: false,
@@ -59,6 +58,7 @@ const DEFAULT_SETTINGS: UpdateCompanySettingsInput = {
   is_return_approval_enabled: false,
   is_pagination_enabled: false,
   tax_rounding_mode: "floor",
+  fiscal_year_start_month: "4",
   smtp_host: "smtp.gmail.com",
   smtp_port: "465",
   smtp_user: "",
@@ -98,8 +98,8 @@ const DEFAULT_SETTINGS: UpdateCompanySettingsInput = {
 export class CompanySettingsService {
   private repo: CompanySettingsRepository;
 
-  constructor(env: Env) {
-    this.repo = new CompanySettingsRepository(env);
+  constructor(private readonly scope: RequestScope) {
+    this.repo = new CompanySettingsRepository(scope.env);
   }
 
   // 1. システム設定情報の取得
@@ -142,7 +142,6 @@ export class CompanySettingsService {
 
   // 2. システム設定情報の保存・更新 & Cookieセット
   async updateSettings(
-    c: Context<{ Bindings: Env }>,
     body: UpdateCompanySettingsInput,
   ) {
     const oldKvData = await this.repo.getConfig();
@@ -158,6 +157,9 @@ export class CompanySettingsService {
       company_invoice_registration_no:
         body.company_invoice_registration_no.trim(),
       is_audit_log_enabled: body.is_audit_log_enabled,
+      audit_log_retention_days: body.audit_log_retention_days,
+      mail_log_retention_days: body.mail_log_retention_days,
+      otp_log_retention_days: body.otp_log_retention_days,
       is_partner_approval_enabled: body.is_partner_approval_enabled,
       is_partner_contact_approval_enabled:
         body.is_partner_contact_approval_enabled,
@@ -208,6 +210,7 @@ export class CompanySettingsService {
       is_return_approval_enabled: body.is_return_approval_enabled,
       is_pagination_enabled: body.is_pagination_enabled,
       tax_rounding_mode: body.tax_rounding_mode,
+      fiscal_year_start_month: body.fiscal_year_start_month,
       smtp_host: body.smtp_host.trim(),
       smtp_port: body.smtp_port.trim(),
       smtp_user: body.smtp_user.trim(),
@@ -265,47 +268,28 @@ export class CompanySettingsService {
       slack_bot_token: "********",
     };
 
-    await writeAuditLog(
-      c,
-      "UPDATE_KV_SYSTEM_SETTINGS",
-      RESOURCE_KEY,
-      "GLOBAL_CONFIG",
-      maskedOldSnapshot,
-      maskedNewSettings,
-      true,
-    );
+    await this.scope.recordAuditsNow([{ action: "UPDATE_KV_SYSTEM_SETTINGS", tableName: RESOURCE_KEY, recordId: "GLOBAL_CONFIG", oldValues: maskedOldSnapshot, newValues: maskedNewSettings }], true);
 
-    const maxAgeSeconds = 60 * 60 * 24; // 1日
-
-    // 操作中の管理者自身のセッションcookieに、変更後の会社名・監査ログ有効設定を即時反映する
-    // (再ログインなしで以後のリクエストに反映されるようにするため)。未ログイン状態なら何もしない。
-    await refreshSessionCookie(c, {
-      companyName: newSettings.company_name,
-      isAuditEnabled: newSettings.is_audit_log_enabled,
-    });
-
-    setCookie(
-      c,
-      "login_user_master_approval_enabled",
-      newSettings.is_partner_approval_enabled ? "true" : "false",
-      { maxAge: maxAgeSeconds, path: "/", secure: true, sameSite: "Lax" },
-    );
-
-    setCookie(
-      c,
-      "login_user_quote_approval_enabled",
-      newSettings.is_quote_approval_enabled ? "true" : "false",
-      { maxAge: maxAgeSeconds, path: "/", secure: true, sameSite: "Lax" },
-    );
-
+    // Cookie の書き込み(セッション・承認フラグ)は応答の組み立て側(ルーター)で行う。
+    // ここは、その時に使う値を返すだけ(書き込みの順序は従来どおり、監査ログの後・応答の直前)
     return {
-      success: true,
-      message: "Cloudflare KVにシステム設定を同期・保存しました",
+      response: {
+        success: true,
+        message: "Cloudflare KVにシステム設定を同期・保存しました",
+      },
+      cookieUpdates: {
+        session: {
+          companyName: newSettings.company_name,
+          isAuditEnabled: newSettings.is_audit_log_enabled,
+        },
+        isPartnerApprovalEnabled: newSettings.is_partner_approval_enabled,
+        isQuoteApprovalEnabled: newSettings.is_quote_approval_enabled,
+      },
     };
   }
 
   // 3. テストメール送信機能
-  async sendTestEmail(c: Context<{ Bindings: Env }>, body: SendTestEmailInput) {
+  async sendTestEmail(body: SendTestEmailInput) {
     const { toEmail, settings } = body;
 
     const companyName = settings.company_name || "システム共通";
@@ -348,20 +332,12 @@ export class CompanySettingsService {
     }
 
     const isAuditEnabled = settings.is_audit_log_enabled !== false;
-    await writeAuditLog(
-      c,
-      "EXECUTE_SMTP_TEST_EMAIL",
-      RESOURCE_KEY,
-      "SMTP_CONNECTION_TEST",
-      null,
-      {
+    await this.scope.recordAuditsNow([{ action: "EXECUTE_SMTP_TEST_EMAIL", tableName: RESOURCE_KEY, recordId: "SMTP_CONNECTION_TEST", oldValues: null, newValues: {
         recipient: toEmail,
         smtpHost: settings.smtp_host,
         smtpPort: settings.smtp_port,
         smtpFrom: settings.smtp_from || settings.smtp_user,
-      },
-      isAuditEnabled,
-    );
+      } }], isAuditEnabled);
 
     return {
       success: true,

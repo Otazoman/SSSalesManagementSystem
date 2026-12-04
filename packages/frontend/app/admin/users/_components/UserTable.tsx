@@ -130,7 +130,7 @@ export function UserTable({
                     className={`font-bold ${
                       hasUpdate && !isSubmitting
                         ? "text-indigo-600 hover:underline cursor-pointer"
-                        : "text-slate-600 no-underline cursor-not-allowed"
+                        : "text-slate-800 no-underline cursor-not-allowed"
                     }`}
                   >
                     変更
@@ -196,7 +196,7 @@ export function UserTable({
                     className={`text-xs font-bold px-2 py-0.5 rounded border transition-colors ${
                       canPurge && !isSubmitting
                         ? "text-rose-700 border-rose-200 bg-rose-50 hover:bg-rose-100 cursor-pointer"
-                        : "text-slate-600 border-slate-100 bg-slate-50 cursor-not-allowed"
+                        : "text-slate-800 border-slate-100 bg-slate-50 cursor-not-allowed"
                     }`}
                   >
                     削除

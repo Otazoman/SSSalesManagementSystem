@@ -80,7 +80,7 @@ export function FlowForm({
   const isEditable = editingFlowId ? canUpdate : canCreate;
 
   const inputClass =
-    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed";
+    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed";
 
   return (
     <form
@@ -102,7 +102,7 @@ export function FlowForm({
         </h3>
 
         <div>
-          <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+          <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
             フロー識別名称
           </label>
           <input
@@ -117,7 +117,7 @@ export function FlowForm({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               対象申請種別
             </label>
             <select
@@ -136,7 +136,7 @@ export function FlowForm({
             </select>
           </div>
           <div>
-            <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               下限金額 (円以上)
             </label>
             <input
@@ -150,7 +150,7 @@ export function FlowForm({
         </div>
 
         <div>
-          <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+          <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
             上限金額 (円未満)
           </label>
           <input
@@ -166,11 +166,11 @@ export function FlowForm({
           <span className="block text-[10px] font-bold text-slate-700">
             🎯 詳細マッチ条件(任意)
           </span>
-          <p className="text-[10px] text-slate-600">
+          <p className="text-[10px] text-slate-700">
             金額レンジに加え、申請データ内の特定フィールドが指定した値の場合のみこのフローを適用したい場合に設定します。両方空欄なら金額レンジのみで判定します。
           </p>
           {/* BUG-103: 承認フローはメニュー単位。同じメニューの中で伝票の種類ごとに承認者を変える時の値 */}
-          <p className="text-[10px] text-slate-600">
+          <p className="text-[10px] text-slate-700">
             同じメニューの中で伝票の種類ごとに分ける時は、対象フィールド名に <span className="font-mono font-bold">documentKind</span>、期待値に次の値を入れます
             (分岐条件の無いフローは、そのメニューの全ての伝票に使います)。
             入荷: RECEIPT(入庫・入荷実績)・RECEIPT_INSTRUCTION(入荷指示) / 出荷: SHIPMENT(出庫・出荷実績)・SHIPMENT_INSTRUCTION(出荷指示) /
@@ -180,7 +180,7 @@ export function FlowForm({
           </p>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+              <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
                 対象フィールド名
               </label>
               <input
@@ -192,7 +192,7 @@ export function FlowForm({
               />
             </div>
             <div>
-              <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+              <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
                 期待値
               </label>
               <input
@@ -212,7 +212,7 @@ export function FlowForm({
           </span>
 
           <div>
-            <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               ステップ名称 (例: 部長決裁、経理確認)
             </label>
             <input
@@ -298,7 +298,7 @@ export function FlowForm({
                       {roleObj?.name || s.approverRoleId}
                     </span>
                     {deptObj && (
-                      <span className="text-[10px] text-slate-500 font-normal ml-1">
+                      <span className="text-[10px] text-slate-700 font-normal ml-1">
                         ({deptObj.name})
                       </span>
                     )}
@@ -333,7 +333,7 @@ export function FlowForm({
           <button
             type="button"
             onClick={handleCancelEdit}
-            className="border border-slate-200 text-slate-600 bg-white px-3 py-2 rounded text-xs font-bold hover:bg-slate-50 cursor-pointer"
+            className="border border-slate-200 text-slate-800 bg-white px-3 py-2 rounded text-xs font-bold hover:bg-slate-50 cursor-pointer"
           >
             キャンセル
           </button>

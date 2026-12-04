@@ -384,3 +384,221 @@ describe("proxy.ts ページルートのガード", () => {
     expect(res.status).toBe(200);
   });
 });
+
+// --- 認証前 API の回数の制限(Workers Rate Limiting)と Turnstile の確認 ---
+
+const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const LOGIN_INIT: RequestInit = {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7" },
+  body: JSON.stringify({ email: "a@example.com", password: "pw" }),
+};
+
+// Turnstile の確認(Siteverify)と Backend への転送を、URL で振り分けて応答させる
+function fetchWithSiteverify(siteverify: Record<string, unknown> | "throw") {
+  return vi.fn(async (input: unknown) => {
+    const url = typeof input === "string" ? input : (input as Request).url;
+    if (url === SITEVERIFY_URL) {
+      if (siteverify === "throw") throw new TypeError("network down");
+      return new Response(JSON.stringify(siteverify), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  });
+}
+
+describe("proxy.ts: 回数の制限(Workers Rate Limiting)", () => {
+  it("制限に掛かると429(JSON・Retry-After)を返し、Backendへ転送しない。キーは CF-Connecting-IP を使う", async () => {
+    const fetchSpy = fetchWithSiteverify({ success: true });
+    vi.stubGlobal("fetch", fetchSpy);
+    const limit = vi.fn(async () => ({ success: false }));
+
+    const res = await callProxy("/api/auth/login", LOGIN_INIT, makeEnv({ RATE_LIMIT_AUTH: { limit } }));
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("60");
+    expect(res.headers.get("Content-Type")).toContain("application/json");
+    expect(await res.json()).toEqual({
+      success: false,
+      message: expect.stringContaining("リクエストが多すぎます"),
+    });
+    expect(limit).toHaveBeenCalledWith({ key: "login:203.0.113.7" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("X-Forwarded-For だけでは IP として扱わず、CF-Connecting-IP が無ければ unknown にまとめる", async () => {
+    vi.stubGlobal("fetch", fetchWithSiteverify({ success: true }));
+    const limit = vi.fn(async () => ({ success: true }));
+    const init: RequestInit = {
+      ...LOGIN_INIT,
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "198.51.100.9" },
+    };
+
+    const res = await callProxy("/api/auth/login", init, makeEnv({ RATE_LIMIT_AUTH: { limit } }));
+
+    expect(res.status).toBe(200);
+    expect(limit).toHaveBeenCalledWith({ key: "login:unknown" });
+  });
+
+  it("OTP の再送・パスワード再設定は RATE_LIMIT_SENSITIVE、OTP の確認は RATE_LIMIT_AUTH で数える", async () => {
+    vi.stubGlobal("fetch", fetchWithSiteverify({ success: true }));
+    const auth = vi.fn<(options: { key: string }) => Promise<{ success: boolean }>>(async () => ({ success: true }));
+    const sensitive = vi.fn<(options: { key: string }) => Promise<{ success: boolean }>>(async () => ({ success: true }));
+    const env = makeEnv({ RATE_LIMIT_AUTH: { limit: auth }, RATE_LIMIT_SENSITIVE: { limit: sensitive } });
+    const post = { method: "POST", headers: { "CF-Connecting-IP": "203.0.113.7" } };
+
+    await callProxy("/api/auth/login/otp/resend", post, env);
+    await callProxy("/api/auth/login/otp/verify", post, env);
+    await callProxy("/api/users/forgot-password", post, env);
+    await callProxy("/api/quotes/download-request/q-1", post, env);
+    await callProxy("/api/quotes/download-verify/q-1", post, env);
+
+    expect(sensitive.mock.calls.map(([o]) => o.key)).toEqual([
+      "otp-resend:203.0.113.7",
+      "forgot-password:203.0.113.7",
+      "download-request:203.0.113.7",
+    ]);
+    expect(auth.mock.calls.map(([o]) => o.key)).toEqual([
+      "otp-verify:203.0.113.7",
+      "download-verify:203.0.113.7",
+    ]);
+  });
+
+  it("binding が無い(ローカル開発・テスト)時は制限せず、そのまま転送する", async () => {
+    const fetchSpy = fetchWithSiteverify({ success: true });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const res = await callProxy("/api/auth/login", LOGIN_INIT, makeEnv());
+
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("制限の確認自体が失敗しても、ログインは止めずに転送する(fail open)", async () => {
+    const fetchSpy = fetchWithSiteverify({ success: true });
+    vi.stubGlobal("fetch", fetchSpy);
+    const limit = vi.fn(async () => {
+      throw new Error("limiter unavailable");
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await callProxy("/api/auth/login", LOGIN_INIT, makeEnv({ RATE_LIMIT_AUTH: { limit } }));
+
+    expect(res.status).toBe(200);
+  });
+
+  it("GET は制限の対象にしない", async () => {
+    vi.stubGlobal("fetch", fetchWithSiteverify({ success: true }));
+    const limit = vi.fn(async () => ({ success: false }));
+
+    const res = await callProxy("/api/users/count", { method: "GET" }, makeEnv({ RATE_LIMIT_AUTH: { limit } }));
+
+    expect(res.status).toBe(200);
+    expect(limit).not.toHaveBeenCalled();
+  });
+});
+
+describe("proxy.ts: Turnstile の確認(ログイン・パスワード再設定・初期管理者の登録)", () => {
+  const TURNSTILE_ENV = { TURNSTILE_SECRET_KEY: fakeSecret("ts-secret") };
+  const withToken = (token: string) => ({
+    ...LOGIN_INIT,
+    headers: { ...(LOGIN_INIT.headers as Record<string, string>), "cf-turnstile-response": token },
+  });
+
+  it("確認に通れば転送する。Siteverify には secret と token を送り、Backend へは token のヘッダーを渡さない", async () => {
+    const fetchSpy = fetchWithSiteverify({ success: true, hostname: "frontend.example.com" });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const res = await callProxy("/api/auth/login", withToken("tok-1"), makeEnv(TURNSTILE_ENV));
+
+    expect(res.status).toBe(200);
+    const [verifyCall, forwardCall] = fetchSpy.mock.calls as unknown as [[string, RequestInit], [Request]];
+    expect(verifyCall[0]).toBe(SITEVERIFY_URL);
+    const sent = new URLSearchParams(verifyCall[1].body as string);
+    expect(sent.get("secret")).toBe("ts-secret");
+    expect(sent.get("response")).toBe("tok-1");
+    expect(sent.get("remoteip")).toBe("203.0.113.7");
+    expect(forwardCall[0].headers.get("cf-turnstile-response")).toBeNull();
+  });
+
+  it("token が無ければ403を返し、Backendへ転送しない", async () => {
+    const fetchSpy = fetchWithSiteverify({ success: true });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const res = await callProxy("/api/auth/login", LOGIN_INIT, makeEnv(TURNSTILE_ENV));
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ success: false });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("Siteverify が失敗を返したら403を返し、Backendへ転送しない", async () => {
+    const fetchSpy = fetchWithSiteverify({ success: false, "error-codes": ["invalid-input-response"] });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const res = await callProxy("/api/users/setup-admin", {
+      method: "POST",
+      headers: { "cf-turnstile-response": "bad" },
+      body: "{}",
+    }, makeEnv(TURNSTILE_ENV));
+
+    expect(res.status).toBe(403);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("hostname が一致しなければ403を返す", async () => {
+    vi.stubGlobal("fetch", fetchWithSiteverify({ success: true, hostname: "other.example.com" }));
+
+    const res = await callProxy("/api/auth/login", withToken("tok-2"), makeEnv(TURNSTILE_ENV));
+
+    expect(res.status).toBe(403);
+  });
+
+  it("Siteverify に届かない時は503を返す(安全側に倒して転送しない)", async () => {
+    const fetchSpy = fetchWithSiteverify("throw");
+    vi.stubGlobal("fetch", fetchSpy);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await callProxy("/api/users/forgot-password", {
+      method: "POST",
+      headers: { "cf-turnstile-response": "tok-3" },
+      body: "{}",
+    }, makeEnv(TURNSTILE_ENV));
+
+    expect(res.status).toBe(503);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("秘密の値が設定されていない(binding が無い)時は確認せず転送する", async () => {
+    const fetchSpy = fetchWithSiteverify({ success: false });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const res = await callProxy("/api/auth/login", LOGIN_INIT, makeEnv());
+
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("binding はあるのに値が読めない時は500を返す(API キーの欠落と同じ扱い)", async () => {
+    const fetchSpy = fetchWithSiteverify({ success: true });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const res = await callProxy("/api/auth/login", withToken("tok-4"), makeEnv({ TURNSTILE_SECRET_KEY: fakeSecret("") }));
+
+    expect(res.status).toBe(500);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("確認の対象外の API(OTP の確認など)は token が無くても転送する", async () => {
+    vi.stubGlobal("fetch", fetchWithSiteverify({ success: false }));
+
+    const res = await callProxy("/api/auth/login/otp/verify", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": "203.0.113.7" },
+      body: "{}",
+    }, makeEnv(TURNSTILE_ENV));
+
+    expect(res.status).toBe(200);
+  });
+});

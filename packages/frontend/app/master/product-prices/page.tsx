@@ -5,8 +5,9 @@ import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { usePriceOperations } from "./_hooks/usePriceOperations";
+import { PriceRecord } from "./_types";
 import { PriceForm } from "./_components/PriceForm";
 import { SearchPanel } from "./_components/SearchPanel";
 import { PriceTable } from "./_components/PriceTable";
@@ -57,12 +58,12 @@ export default function AdminProductPricesPage() {
     onClose: handleClose,
   });
 
-  const handleSelectPrice = (p: any) => {
+  const handleSelectPrice = (p: PriceRecord) => {
     form.handleEditSelect(p);
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (以前は単位マスタ等に無く、差戻し修正が正しく該当レコードを開けない不具合があった。
   // 商品単価マスタにも同じ処理が抜けていたため追加)
   const urlSearchParams = useSearchParams();
@@ -147,7 +148,7 @@ export default function AdminProductPricesPage() {
           />
         </div>
         <div className="flex items-center space-x-4">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             📊 該当件数:{" "}
             <span className="text-sm font-black text-indigo-600">
               {form.total}

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
@@ -145,6 +145,20 @@ describe("REQ-030 手順6: 前受請求の作成", () => {
     await seedOrder("SO-1");
     await db.update(schema.salesOrders).set({ status: "DRAFT" }).where(eq(schema.salesOrders.id, "SO-1"));
     expect((await call(salesOrdersRouter, "/SO-1/advance-billing")).status).toBe(400);
+  });
+
+  // BUG-043 / 19-33: 前受請求の請求日は、日本時間の今日の 0時(UTC)。UTC 16:00(= 日本時間 翌 01:00)でも日本時間の日付になる
+  it("前受請求の請求日は、日本時間の今日(UTC 0時)で作られる", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-02T16:00:00Z"));
+      await seedOrder("SO-1");
+      const billingId = await createAdvanceBilling();
+      const [header] = await db.select().from(schema.billingHeaders).where(eq(schema.billingHeaders.id, billingId));
+      expect(header.billingDate).toEqual(new Date("2026-12-03T00:00:00Z"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("受注の詳細に前受請求の番号と消込の状況を出す", async () => {

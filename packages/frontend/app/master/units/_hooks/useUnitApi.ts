@@ -1,12 +1,16 @@
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import { useState, useCallback, useEffect } from "react";
 import { UnitRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 
 interface UseUnitApiProps {
   canRead: boolean;
@@ -28,7 +32,7 @@ export function useUnitApi({
   departments = [],
 }: UseUnitApiProps) {
   const confirm = useConfirm();
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
@@ -43,7 +47,7 @@ export function useUnitApi({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  // 🔎 ステータス絞り込み（取引先マスタと同じパターン）
+  // ステータス絞り込み（取引先マスタと同じパターン）
   const [filterStatus, setFilterStatus] = useState<string>(
     isUnitWfEnabled ? "temporary" : "active",
   );
@@ -55,8 +59,7 @@ export function useUnitApi({
     }
   }, [isUnitWfEnabled]);
 
-  const searchParams = new URLSearchParams({ status: filterStatus });
-
+  // 一覧は会社設定(ページ単位の有無)が分かってから読む。分かる前に読むと、同じ一覧を2回取得していた
   const {
     items: units,
     page,
@@ -70,9 +73,10 @@ export function useUnitApi({
     sortDirection,
     sortKeys,
     setSort,
-  } = usePaginatedList<UnitRecord>(`/api/units?${searchParams.toString()}`, {
+  } = usePaginatedList<UnitRecord>(`/api/units?${new URLSearchParams({ status: filterStatus }).toString()}`, {
     paginationEnabled,
-    enabled: canRead && !permsLoading,
+    enabled: canRead && !permsLoading && !paginationSettingLoading,
+    cachePreset: "master",
   });
 
   const [code, setCode] = useState("");
@@ -84,32 +88,19 @@ export function useUnitApi({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const latestRequest = useLatestRequest(
+    editingUnit && isUnitWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingUnit.code}?targetType=master_units`
+      : null,
+    status,
+  );
+  const wfStatus = latestRequest?.status ?? null;
 
-  // 💡 取引先マスタと同じロック機構: 編集中の単位が承認ワークフロー審査中(PENDING)なら、
+  // 取引先マスタと同じロック機構: 編集中の単位が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isUnitCurrentlyLocked =
     !!editingUnit && isUnitWfEnabled && status === "temporary" && wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingUnit || !isUnitWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingUnit.code}?targetType=master_units`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-
-    void fetchWfStatus();
-  }, [editingUnit, isUnitWfEnabled, status]);
 
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "units_export",
@@ -131,7 +122,7 @@ export function useUnitApi({
   // CSVインポート
   // REQ-024: 取込に成功したら true を返す
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>): Promise<boolean> => {
-    if (!canCreate || isSubmitting || isUnitWfEnabled) return false;
+    if (!canCreate || isSubmitting) return false;
     setError("");
     setMessage("");
     return importCsv("/api/units/bulk-register", e);
@@ -143,7 +134,6 @@ export function useUnitApi({
     setCode("");
     setName("");
     setStatus(isUnitWfEnabled ? "temporary" : "active");
-    setWfStatus(null);
   }, [isUnitWfEnabled]);
 
   // 編集モードを開始
@@ -180,21 +170,29 @@ export function useUnitApi({
 
     try {
       if (isUnitWfEnabled) {
-        // 💡 承認機能有効時であっても、まずはマスタ本体へ「仮登録(temporary)」状態として
+        // 承認機能有効時であっても、まずはマスタ本体へ「仮登録(temporary)」状態として
         // 先行して直接書き込み・更新を行う(取引先マスタと同じ二段階方式)
         const preSaveUrl = editingUnit
           ? `/api/units/${editingUnit.code}`
           : "/api/units/register";
         const preSaveMethod = editingUnit ? "PUT" : "POST";
 
-        const preSavePayload = editingUnit
-          ? {
-              // 変更申請時は、変更後の値を本体に書き込んではいけない。
-              // 変更前の状態を維持するため、ステータスだけを"temporary"(ロック)にして送信する。
-              name: editingUnit.name,
-              status: "temporary",
-            }
-          : { ...payload, status: "temporary" };
+        // 承認申請の前に上書きされる前の行の状態(読み込んだ行の状態)
+        const previousStatus = editingUnit?.status ?? null;
+        // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+        // 単位の承認ではsnapshotは適用されないため、REGISTER の時は編集値を先行書き込みする
+        const isRegistration =
+          !editingUnit || shouldUseRegisterRequest(previousStatus, latestRequest);
+
+        const preSavePayload =
+          editingUnit && !isRegistration
+            ? {
+                // 変更申請時は、変更後の値を本体に書き込んではいけない。
+                // 変更前の状態を維持するため、ステータスだけを"temporary"(ロック)にして送信する。
+                name: editingUnit.name,
+                status: "temporary",
+              }
+            : { ...payload, status: "temporary" };
 
         await apiFetch(preSaveUrl, {
           method: preSaveMethod,
@@ -205,7 +203,9 @@ export function useUnitApi({
         // 最終承認時に反映させたいステータスを設定(新規登録の場合はactiveになるようにする)
         const workflowPayload = {
           ...payload,
-          status: editingUnit ? status : "active",
+          status: isRegistration ? "active" : status,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingUnit ? { previousStatus } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -213,12 +213,12 @@ export function useUnitApi({
           json: {
             targetType: "master_units",
             targetId: finalCode,
-            requestType: editingUnit ? "UPDATE" : "REGISTER",
+            requestType: isRegistration ? "REGISTER" : "UPDATE",
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingUnit
-              ? `単位マスタ[${finalCode}] 情報変更申請`
-              : `単位マスタ[${finalCode}] 新規登録申請`,
+            comment: isRegistration
+              ? `単位マスタ[${finalCode}] 新規登録申請`
+              : `単位マスタ[${finalCode}] 情報変更申請`,
           },
           defaultErrorMessage: "承認の申請に失敗しました",
         });
@@ -314,7 +314,12 @@ export function useUnitApi({
             targetType: "master_units",
             targetId: u.code,
             requestType: "UPDATE",
-            payload: { code: u.code, name: u.name, status: "suspended" },
+            payload: {
+              code: u.code,
+              name: u.name,
+              status: "suspended",
+              previousStatus: u.status,
+            },
             applicantDepartmentSurrogateId,
             comment: `単位マスタ[${u.code}] 無効化申請`,
           },

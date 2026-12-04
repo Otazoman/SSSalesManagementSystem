@@ -4,7 +4,7 @@ import { DataTable } from "../../../_shared/ui/DataTable";
 import { PurchaseRequisitionRecord, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getDocumentLifecycleStatus } from "../../../_shared/status/document-lifecycle-status";
-import { formatJstDate } from "../../../_shared/jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 
 const CATEGORY_LABEL: Record<string, string> = {
   ONE_TIME: "都度",
@@ -90,7 +90,7 @@ export function PurchaseRequisitionTable({
           <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
             {r.createdAt ? formatJstDate(new Date(r.createdAt)) : "-"}
           </td>
-          <td className="px-4 py-3 text-xs text-slate-600">
+          <td className="px-4 py-3 text-xs text-slate-700">
             {CATEGORY_LABEL[r.requestType] || r.requestType}
           </td>
           <td className="px-4 py-3 text-xs whitespace-nowrap">
@@ -131,7 +131,7 @@ export function PurchaseRequisitionTable({
               className={`font-bold ${
                 canUpdate && !isSubmitting
                   ? "text-indigo-600 hover:underline cursor-pointer"
-                  : "text-slate-600 no-underline cursor-not-allowed"
+                  : "text-slate-800 no-underline cursor-not-allowed"
               }`}
             >
               変更
@@ -142,8 +142,8 @@ export function PurchaseRequisitionTable({
               disabled={!canCreate || isSubmitting}
               className={`font-bold ${
                 canCreate && !isSubmitting
-                  ? "text-slate-500 hover:underline cursor-pointer"
-                  : "text-slate-600 no-underline cursor-not-allowed"
+                  ? "text-slate-800 hover:underline cursor-pointer"
+                  : "text-slate-800 no-underline cursor-not-allowed"
               }`}
             >
               コピー
@@ -156,7 +156,7 @@ export function PurchaseRequisitionTable({
                 className={`font-bold ${
                   canDelete && !isSubmitting
                     ? "text-red-600 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed"
+                    : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 削除

@@ -1,4 +1,5 @@
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々1851行の単一ファイルだったworkflow-tasks.service.tsを、workflow-tasks-queue/
 // approval/bulk/history.service.tsの4ファイルへ分割した際、複数グループから共通で使われる
@@ -20,7 +21,7 @@ export const RESOURCE_KEY_HISTORIES = "wf_histories";
  * アクティブフローが1件のみの場合は金額を見ずにそのまま返すため、単一フローのマスタには影響しない。
  */
 export async function resolveTargetAmountForFlow(
-  db: any,
+  db: AppDb,
   targetType: string,
   targetId: string,
 ): Promise<number> {

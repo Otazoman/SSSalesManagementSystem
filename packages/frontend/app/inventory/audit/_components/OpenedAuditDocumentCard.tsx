@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getApprovalResultStatus } from "../../../_shared/status";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
@@ -107,28 +108,23 @@ interface OpenedAuditDocumentCardProps {
 }
 
 export function OpenedAuditDocumentCard({ kind, id, onClose }: OpenedAuditDocumentCardProps) {
-  const [found, setFound] = useState<{ kind: OpenedAuditDocumentKind; record: DocRecord } | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let canceled = false;
-    void (async () => {
-      setFound(null);
-      setError("");
+  // 種類が分かる時はその種類だけ、分からない時は棚卸→品質区分変更→廃棄→返品の順に探す(見つかった時点で止める)
+  const { data: found, error: findError } = useSWR<{ kind: OpenedAuditDocumentKind; record: DocRecord }>(
+    `opened-audit-document:${kind ?? "any"}:${id}`,
+    async () => {
       for (const k of kind ? [kind] : SEARCH_ORDER) {
         const record = await apiFetch<DocRecord>(KIND_CONFIG[k].url(id)).catch(() => null);
-        if (canceled) return;
-        if (record) {
-          setFound({ kind: k, record });
-          return;
-        }
+        if (record) return { kind: k, record };
       }
-      setError(kind ? `${KIND_CONFIG[kind].title}が見つかりませんでした` : "対象の棚卸/品質区分変更/廃棄/返品データが見つかりませんでした");
-    })();
-    return () => {
-      canceled = true;
-    };
-  }, [kind, id]);
+      throw new Error(
+        kind
+          ? `${KIND_CONFIG[kind].title}が見つかりませんでした`
+          : "対象の棚卸/品質区分変更/廃棄/返品データが見つかりませんでした",
+      );
+    },
+    DOCUMENT_SWR_OPTIONS,
+  );
+  const error = findError instanceof Error ? findError.message : "";
 
   const config = found ? KIND_CONFIG[found.kind] : null;
 

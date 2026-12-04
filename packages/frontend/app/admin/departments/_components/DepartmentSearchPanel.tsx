@@ -27,7 +27,7 @@ export function DepartmentSearchPanel({
         <h2 className="text-xs font-bold text-slate-700 flex items-center space-x-1">
           <span>📅 組織ツリー図 タイムトラベル指定日参照</span>
         </h2>
-        <span className="text-[10px] text-slate-600 font-bold">
+        <span className="text-[10px] text-slate-700 font-bold">
           指定日:{" "}
           <span className="text-slate-700 font-mono">
             {targetDate
@@ -40,7 +40,7 @@ export function DepartmentSearchPanel({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             参照基準日
           </label>
           <input
@@ -52,7 +52,7 @@ export function DepartmentSearchPanel({
         </div>
 
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             表示フィルタ
           </label>
           <StatusTabs

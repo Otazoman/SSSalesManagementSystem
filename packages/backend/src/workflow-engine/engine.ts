@@ -1,10 +1,11 @@
-import { Context } from "hono";
-import { and, eq, or, gte, isNull, lte, inArray } from "drizzle-orm";
+import { and, eq, or, gte, isNull, lte, inArray, type SQL } from "drizzle-orm";
 import * as schema from "../db/schema";
-import { Env } from "../types/env";
 import { resolveEmployeeNumberByUserId } from "../platform/repository/fallback-operator";
 import { resolveConfiguredDocumentId } from "../platform/id/resolve-document-id";
 import { resolveFlowTarget, type FlowTarget } from "./target-adapters/registry";
+import type { RequestScope } from "../platform/http/request-scope";
+import type { AppDb } from "../platform/db/create-db";
+import type { BatchItem } from "drizzle-orm/batch";
 
 interface StartWorkflowParams {
   targetType: string;
@@ -42,7 +43,7 @@ export const WorkflowEngine = {
    * REQ-011(2): この申請の種類に、有効な承認フローが1つでもあるか(金額は問わない)。
    * 「承認フローが無ければ承認なしですぐ確定する」種類(一時保管)が、申請を作る前に確かめる。他の種類の動きは変えない
    */
-  async hasActiveFlow(db: any, targetType: string): Promise<boolean> {
+  async hasActiveFlow(db: AppDb, targetType: string): Promise<boolean> {
     const rows = await db
       .select({ id: schema.approvalFlows.id })
       .from(schema.approvalFlows)
@@ -52,12 +53,12 @@ export const WorkflowEngine = {
   },
 
   /**
-   * 💡 ワークフローの開始
+   * ワークフローの開始
    */
   async startWorkflow(
-    db: any,
+    db: AppDb,
     params: StartWorkflowParams,
-    c: Context<{ Bindings: Env }>,
+    scope: RequestScope,
   ): Promise<{
     success: boolean;
     message: string;
@@ -124,7 +125,7 @@ export const WorkflowEngine = {
     }
 
     const requestId = await resolveConfiguredDocumentId(
-      c,
+      scope.env,
       "approval_request",
       (id) =>
         db
@@ -146,7 +147,7 @@ export const WorkflowEngine = {
     const validatedApplicantDepartmentSurrogateId =
       params.applicantDepartmentSurrogateId &&
       applicantRoles.some(
-        (r: any) =>
+        (r) =>
           r.departmentSurrogateId === params.applicantDepartmentSurrogateId,
       )
         ? params.applicantDepartmentSurrogateId
@@ -168,7 +169,7 @@ export const WorkflowEngine = {
       const currentStep = steps[currentStepIndex];
 
       const hasRole = applicantRoles.some(
-        (r: any) => r.roleId === currentStep.approverRoleId,
+        (r) => r.roleId === currentStep.approverRoleId,
       );
 
       if (hasRole && currentStepIndex === 0) {
@@ -207,7 +208,7 @@ export const WorkflowEngine = {
     // BUG-044: 書き込みは全て1回の batch で行う(D1 は batch だけが、途中で失敗した時にまとめて取り消される)。
     // 以前は1つずつ書き込んでいたため、途中で失敗すると「古い申請だけ取り消され、新しい申請が無い」状態が残りえた。
     // また、承認フローが見つからない場合も先に古い申請を取り消していたが、今は何も書き込まずに失敗を返す。
-    const writes: any[] = [];
+    const writes: BatchItem<"sqlite">[] = [];
     if (oldRequests.length > 0) {
       writes.push(
         db
@@ -217,7 +218,7 @@ export const WorkflowEngine = {
             comment: `[システム自動クローズ] 新しい再申請が起票されたため終了。`,
             updatedAt: now,
           })
-          .where(inArray(schema.masterApprovalRequests.id, oldRequests.map((r: any) => r.id))),
+          .where(inArray(schema.masterApprovalRequests.id, oldRequests.map((r) => r.id))),
       );
       writes.push(
         db
@@ -271,9 +272,9 @@ export const WorkflowEngine = {
           specificationMemo: ctx.specificationMemo || null,
           generalMemo: ctx.generalMemo || null,
           createdAt: now,
-          createdBy: applicantEmployeeNumber,
+          createdBy: applicantEmployeeNumber!,
           updatedAt: now,
-          updatedBy: applicantEmployeeNumber,
+          updatedBy: applicantEmployeeNumber!,
         }),
       );
     }
@@ -282,7 +283,7 @@ export const WorkflowEngine = {
       writes.push(db.insert(schema.workflowLogs).values(log));
     }
 
-    await db.batch(writes);
+    await db.batch(writes as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 
     let approverEmails: string[] = [];
 
@@ -308,7 +309,7 @@ export const WorkflowEngine = {
           );
 
         approverEmails = users
-          .map((u: any) => u.email)
+          .map((u) => u.email)
           .filter((email: string | null) => email && email.trim() !== "");
       }
     }
@@ -331,9 +332,9 @@ export const WorkflowEngine = {
    *   (既存の「金額レンジの重複は管理画面側の運用でカバーする」という暗黙ルールを踏襲)。
    */
   pickBestMatchingFlow(
-    candidates: any[],
+    candidates: (typeof schema.approvalFlows.$inferSelect)[],
     matchPayload: Record<string, unknown> | undefined,
-  ): any | undefined {
+  ): (typeof schema.approvalFlows.$inferSelect) | undefined {
     const eligible = candidates.filter((f) => {
       if (!f.matchField) return true;
       const payloadValue = matchPayload?.[f.matchField];
@@ -345,7 +346,7 @@ export const WorkflowEngine = {
   },
 
   async resolveApprovers(
-    db: any,
+    db: AppDb,
     applicantId: string,
     targetRoleId: string,
     targetDepartmentSurrogateId: string | null,
@@ -361,7 +362,7 @@ export const WorkflowEngine = {
       deptSurrogateId = applicantRoles[0]?.departmentSurrogateId || null;
     }
 
-    const conditions = [
+    const conditions: (SQL | undefined)[] = [
       eq(schema.userRoles.roleId, targetRoleId),
       eq(schema.users.isActive, true),
     ];
@@ -371,7 +372,7 @@ export const WorkflowEngine = {
         or(
           eq(schema.userRoles.departmentSurrogateId, deptSurrogateId),
           isNull(schema.userRoles.departmentSurrogateId),
-        ) as any,
+        ),
       );
     }
 
@@ -381,17 +382,17 @@ export const WorkflowEngine = {
       .innerJoin(schema.users, eq(schema.userRoles.userId, schema.users.id))
       .where(and(...conditions));
 
-    return matchingUsers.map((u: any) => String(u.userId));
+    return matchingUsers.map((u) => String(u.userId));
   },
 
   /**
-   * 💡 下書きの伝票を直接削除する時に、その伝票の差し戻された申請(REMANDED)を閉じる(BUG-015)。
+   * 下書きの伝票を直接削除する時に、その伝票の差し戻された申請(REMANDED)を閉じる(BUG-015)。
    * 差戻しで下書きに戻った伝票を削除すると、申請だけが「差戻し」のまま残り、対象のない申請
    * (「不明な見積」など)として申請者の一覧に表示され続けるため。申請者の取下げと同じ CANCELED にする。
    * 過去の申請ラウンド(再申請で SUPERSEDED になったもの)のログは履歴として書き換えない。
    */
   async closeRemandedRequestsOfDeletedTarget(
-    db: any,
+    db: AppDb,
     targetType: string,
     targetId: string,
   ): Promise<void> {

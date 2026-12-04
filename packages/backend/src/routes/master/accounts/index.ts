@@ -5,6 +5,7 @@ import { AccountsRepository } from "./accounts.repository";
 import { AccountsService } from "./accounts.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeListRoute,
@@ -18,17 +19,23 @@ import {
   RegisterAccountBodySchema,
   UpdateAccountBodySchema,
   CodeParamSchema,
+  accountListResponseSchema,
+  registerAccountResponseSchema,
 } from "./accounts.schema";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const accountsRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_accounts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_accounts)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_accounts");
 
-// DIヘルパー関数
-function getService(c: any) {
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(段階D で units と同じ形に統一)。
+// c から取る値(操作者の解決・監査ログ)は、ここで作る scope だけが持つ
+function getService(c: AppContext) {
   const repo = new AccountsRepository(c.env.DB);
-  return new AccountsService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new AccountsService(repo, scope);
 }
 
 // 1. 一覧取得
@@ -40,6 +47,7 @@ accountsRouter.get(
     tags: ["accounts"],
     query: GetAccountsQuerySchema,
     itemDescription: "勘定科目マスタ",
+    responseSchema: accountListResponseSchema,
   }),
   vValidator("query", GetAccountsQuerySchema, validationHook()),
   async (c) => {
@@ -70,13 +78,14 @@ accountsRouter.post(
     tags: ["accounts"],
     json: RegisterAccountBodySchema,
     successDescription: "仮登録成功(有効化には申請承認が必要)",
+    successSchema: registerAccountResponseSchema,
   }),
   vValidator("json", RegisterAccountBodySchema, validationHook()),
   async (c) => {
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.registerAccount(c, body);
+      const result = await service.registerAccount(body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -93,6 +102,7 @@ accountsRouter.put(
     tags: ["accounts"],
     json: UpdateAccountBodySchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", CodeParamSchema, validationHook()),
   vValidator("json", UpdateAccountBodySchema, validationHook()),
@@ -101,7 +111,7 @@ accountsRouter.put(
       const { code } = c.req.valid("param");
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.updateAccount(c, code, body);
+      const result = await service.updateAccount(code, body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -117,13 +127,14 @@ accountsRouter.post(
     summary: "勘定科目マスタ無効化",
     tags: ["accounts"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", CodeParamSchema, validationHook()),
   async (c) => {
     try {
       const { code } = c.req.valid("param");
       const service = getService(c);
-      const result = await service.suspendAccount(c, code);
+      const result = await service.suspendAccount(code);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -139,6 +150,7 @@ accountsRouter.delete(
     summary: "勘定科目マスタ削除",
     tags: ["accounts"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [
       { status: 400, description: "有効は直接削除不可、または他データから参照されているため削除不可" },
     ],
@@ -148,7 +160,7 @@ accountsRouter.delete(
     try {
       const { code } = c.req.valid("param");
       const service = getService(c);
-      const result = await service.deleteAccount(c, code);
+      const result = await service.deleteAccount(code);
 
       return c.json(result);
     } catch (e) {
@@ -166,7 +178,7 @@ accountsRouter.get(
   try {
     const query = c.req.valid("query");
     const service = getService(c);
-    const csvContent = await service.downloadCsv(c, query);
+    const csvContent = await service.downloadCsv(query);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="accounts.csv"`,
@@ -184,6 +196,7 @@ accountsRouter.post(
     summary: "勘定科目マスタCSV一括同期",
     tags: ["accounts"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {
@@ -200,7 +213,7 @@ accountsRouter.post(
 
     const text = await file.text();
     const service = getService(c);
-    const result = await service.bulkRegisterCsv(c, text);
+    const result = await service.bulkRegisterCsv(text);
     return c.json(result);
   } catch (e) {
     return respondError(c, e);

@@ -106,14 +106,14 @@ export function ContactTable({
                 )}
               </div>
               {(c.phone || c.fax) && (
-                <div className="text-[10px] text-slate-600 font-medium">
+                <div className="text-[10px] text-slate-700 font-medium">
                   {c.phone && <span>TEL: {c.phone}</span>}
                   {c.phone && c.fax && <span className="mx-1.5">/</span>}
                   {c.fax && <span>FAX: {c.fax}</span>}
                 </div>
               )}
 
-              <div className="text-[10px] text-slate-600">
+              <div className="text-[10px] text-slate-700">
                 {c.departmentName}
               </div>
             </td>

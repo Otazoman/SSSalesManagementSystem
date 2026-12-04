@@ -3,7 +3,9 @@ import * as v from "valibot";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { WarehousesRepository } from "./warehouses.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { WarehousesService } from "./warehouses.service";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -17,19 +19,25 @@ import {
 import {
   warehouseUpsertSchema,
   bulkRegisterSchema,
-  GetWarehousesQuerySchema,
+  warehouseListQuerySchema,
+  warehouseListResponseSchema,
+  registerWarehouseResponseSchema,
 } from "./warehouses.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { attachmentUploadResponseSchema } from "shared/master/warehouses";
 
 const warehousesRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_warehouses)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_warehouses)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_warehouses");
 
 // DI（リポジトリ・サービスの初期化ヘルパー）
-const getService = (c: any) => {
+const getService = (c: AppContext) => {
   const repo = new WarehousesRepository(c.env.DB);
-  return new WarehousesService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new WarehousesService(repo, scope);
 };
 
 // 1. 一覧取得 (GET /)
@@ -39,10 +47,11 @@ warehousesRouter.get(
   describeListRoute({
     summary: "倉庫マスタ一覧取得",
     tags: ["warehouses"],
-    query: GetWarehousesQuerySchema,
+    query: warehouseListQuerySchema,
     itemDescription: "倉庫マスタ(添付ファイル・受付可能日込み)",
+    responseSchema: warehouseListResponseSchema,
   }),
-  vValidator("query", GetWarehousesQuerySchema, validationHook()),
+  vValidator("query", warehouseListQuerySchema, validationHook()),
   async (c) => {
   try {
     const searchParams = c.req.valid("query");
@@ -70,6 +79,7 @@ warehousesRouter.post(
     tags: ["warehouses"],
     json: warehouseUpsertSchema,
     successDescription: "登録成功",
+    successSchema: registerWarehouseResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -78,7 +88,7 @@ warehousesRouter.post(
     const parsed = v.parse(warehouseUpsertSchema, rawBody);
 
     const service = getService(c);
-    const result = await service.registerWarehouse(c, parsed);
+    const result = await service.registerWarehouse(parsed);
 
     return c.json({ success: true, message: "倉庫情報を登録しました", id: result?.id });
   } catch (err) {
@@ -96,6 +106,7 @@ warehousesRouter.put(
     json: warehouseUpsertSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "入力データ検証エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
@@ -104,7 +115,7 @@ warehousesRouter.put(
     const parsed = v.parse(warehouseUpsertSchema, { ...rawBody, id });
 
     const service = getService(c);
-    await service.updateWarehouse(c, id, parsed);
+    await service.updateWarehouse(id, parsed);
 
     return c.json({ success: true, message: "倉庫情報を更新しました" });
   } catch (err) {
@@ -120,12 +131,13 @@ warehousesRouter.post(
     summary: "倉庫マスタ無効化",
     tags: ["warehouses"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
   try {
     const service = getService(c);
-    await service.suspendWarehouse(c, id);
+    await service.suspendWarehouse(id);
 
     return c.json({ success: true, message: "該当倉庫を無効化しました" });
   } catch (err) {
@@ -141,6 +153,7 @@ warehousesRouter.delete(
     summary: "倉庫マスタ削除",
     tags: ["warehouses"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [
       { status: 400, description: "suspended状態でない倉庫は削除不可" },
     ],
@@ -149,7 +162,7 @@ warehousesRouter.delete(
   const id = c.req.param("id");
   try {
     const service = getService(c);
-    await service.deleteWarehouse(c, id);
+    await service.deleteWarehouse(id);
 
     return c.json({ success: true, message: "倉庫を削除しました" });
   } catch (err) {
@@ -161,7 +174,7 @@ warehousesRouter.delete(
 warehousesRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "倉庫マスタCSVダウンロード", tags: ["warehouses"] }),
-  vValidator("query", GetWarehousesQuerySchema, validationHook()),
+  vValidator("query", warehouseListQuerySchema, validationHook()),
   async (c) => {
   try {
     const searchParams = c.req.valid("query");
@@ -185,6 +198,7 @@ warehousesRouter.post(
     summary: "倉庫マスタCSVインポート",
     tags: ["warehouses"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -193,11 +207,13 @@ warehousesRouter.post(
     const parsed = v.parse(bulkRegisterSchema, rawBody);
 
     const service = getService(c);
-    const count = await service.bulkRegisterCsv(c, parsed.csvData);
+    const { count, approvalOn } = await service.bulkRegisterCsv(parsed.csvData);
 
     return c.json({
       success: true,
-      message: `CSVから ${count} 件の倉庫データを同期(登録・更新)しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(count, "temporary")
+        : `CSVから ${count} 件の倉庫データを同期(登録・更新)しました`,
     });
   } catch (err) {
     return respondError(c, err, "インポートに失敗しました");
@@ -215,6 +231,7 @@ warehousesRouter.post(
       200: { description: "アップロード成功" },
       400: { description: "ファイルが見つからない" },
     },
+    responseSchema: attachmentUploadResponseSchema,
   }),
   async (c) => {
   try {
@@ -229,7 +246,7 @@ warehousesRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.uploadFile(c, file);
+    const result = await service.uploadFile(file);
 
     return c.json({
       success: true,
@@ -256,7 +273,7 @@ warehousesRouter.get(
     const warehouseId = c.req.param("warehouseId");
     const attachmentId = c.req.param("attachmentId");
     const service = getService(c);
-    const res = await service.getFile(c, warehouseId, attachmentId);
+    const res = await service.getFile(warehouseId, attachmentId);
 
     if (!res) {
       return c.text("ファイルが見つかりません", 404);

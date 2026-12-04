@@ -22,10 +22,13 @@ const activeFlow: ApprovalFlowRecord = {
   steps: [
     {
       id: "s1",
+      flowId: "f1",
       stepOrder: 1,
       approverRoleId: "general_user",
       roleName: "一般ユーザー",
       targetDepartmentSurrogateId: null,
+      targetDepartmentId: null,
+      targetDepartmentName: null,
       stepName: "承認",
       memo: null,
     },

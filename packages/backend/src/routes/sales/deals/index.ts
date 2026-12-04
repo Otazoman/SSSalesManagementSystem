@@ -14,6 +14,7 @@ import {
   UpdateDealSchema,
 } from "./deals.schema";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import {
   describeApiRoute,
@@ -22,16 +23,32 @@ import {
 } from "../../../platform/openapi/describe-route";
 import { DealsCsvImportService } from "./deals-csv-import.service";
 import { DealsCsvExportService } from "./deals-csv-export.service";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
+import {
+  dealIdMessageResponseSchema,
+  dealMessageResponseSchema,
+  dealAttachmentUploadResponseSchema,
+  dealsCsvImportResponseSchema,
+  dealListResponseSchema,
+  dealOpenTasksResponseSchema,
+  dealQuoteCandidatesResponseSchema,
+  dealAttendeeCandidatesResponseSchema,
+  prospectContactListResponseSchema,
+  dealDetailResponseSchema,
+} from "shared/sales/deals";
 const dealsRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(sales_deals)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(sales_deals)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("sales_deals");
 
 dealsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any) => new DealsService(new DealsRepository(c.env.DB_DEALS, c.env.DB));
+const getService = (c: AppContext) => {
+  const repo = new DealsRepository(c.env.DB_DEALS, c.env.DB);
+  return new DealsService(repo, createRequestScope(c, () => repo.getOperatorEmployeeNumber(c)));
+};
 
 const TAGS = ["sales-deals"];
 
@@ -44,6 +61,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "商談の一覧(取引先・状態・期間・キーワード・未完了タスクで絞り込み。新しい順)",
     tags: TAGS,
+    responseSchema: dealListResponseSchema,
     query: SearchDealsQuerySchema,
     responses: { 200: { description: "商談の配列(面談者名・未完了タスク数・添付数・紐づけ見積番号を含む)" } },
   }),
@@ -63,8 +81,9 @@ dealsRouter.get(
   async (c) => {
     const parsed = v.safeParse(SearchDealsQuerySchema, c.req.query());
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    const service = new DealsCsvExportService(new DealsRepository(c.env.DB_DEALS, c.env.DB));
-    const { csv, total, included } = await service.exportCsv(c, parsed.output);
+    const repo = new DealsRepository(c.env.DB_DEALS, c.env.DB);
+    const service = new DealsCsvExportService(repo, createRequestScope(c, () => repo.getOperatorEmployeeNumber(c)));
+    const { csv, total, included } = await service.exportCsv(parsed.output);
     return c.body(csv, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       // 取込の書き込み上限に収まらず一部の商談のみ出力した場合に、画面が警告できるよう件数を返す
@@ -81,6 +100,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "未完了タスクの一覧(期限の早い順。assigneeEmployeeNumberで担当者、partnerIdで取引先を絞り込み)",
     tags: TAGS,
+    responseSchema: dealOpenTasksResponseSchema,
     query: OpenTasksQuerySchema,
     responses: { 200: { description: "タスクの配列(商談番号・商談名・取引先名を含む)" } },
   }),
@@ -96,6 +116,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "商談に紐づけられる見積の候補(指定した取引先の見積)",
     tags: TAGS,
+    responseSchema: dealQuoteCandidatesResponseSchema,
     query: QuoteCandidatesQuerySchema,
     responses: { 200: { description: "見積の配列" } },
   }),
@@ -111,6 +132,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "面談者として選べる相手(取引先担当者マスタ+見込客担当者)",
     tags: TAGS,
+    responseSchema: dealAttendeeCandidatesResponseSchema,
     query: QuoteCandidatesQuerySchema,
     responses: { 200: { description: "{partnerContacts, prospectContacts}" } },
   }),
@@ -127,6 +149,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "見込客担当者の一覧(partnerIdで絞り込み)",
     tags: TAGS,
+    responseSchema: prospectContactListResponseSchema,
     query: SearchProspectContactsQuerySchema,
     responses: { 200: { description: "見込客担当者の配列" } },
   }),
@@ -140,6 +163,7 @@ dealsRouter.get(
 dealsRouter.post(
   "/prospect-contacts",
   describeApiRoute({
+    responseSchema: dealIdMessageResponseSchema,
     permission: permission.update,
     summary: "見込客担当者の登録",
     tags: TAGS,
@@ -149,13 +173,14 @@ dealsRouter.post(
   async (c) => {
     const parsed = v.safeParse(ProspectContactInputSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).createProspectContact(c, parsed.output));
+    return c.json(await getService(c).createProspectContact(parsed.output));
   },
 );
 
 dealsRouter.put(
   "/prospect-contacts/:id",
   describeApiRoute({
+    responseSchema: dealIdMessageResponseSchema,
     permission: permission.update,
     summary: "見込客担当者の更新",
     tags: TAGS,
@@ -165,25 +190,27 @@ dealsRouter.put(
   async (c) => {
     const parsed = v.safeParse(ProspectContactInputSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).updateProspectContact(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).updateProspectContact(c.req.param("id"), parsed.output));
   },
 );
 
 dealsRouter.delete(
   "/prospect-contacts/:id",
   describeApiRoute({
+    responseSchema: dealMessageResponseSchema,
     permission: permission.delete,
     summary: "見込客担当者の削除(過去の商談の面談者名は残る)",
     tags: TAGS,
     responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },
   }),
-  async (c) => c.json(await getService(c).removeProspectContact(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).removeProspectContact(c.req.param("id"))),
 );
 
 // ---------- 商談本体 ----------
 dealsRouter.post(
   "/register",
   describeApiRoute({
+    responseSchema: dealIdMessageResponseSchema,
     permission: permission.create,
     summary: "商談の登録(面談者・次回までのタスク・紐づけ見積を含む)",
     tags: TAGS,
@@ -193,13 +220,14 @@ dealsRouter.post(
   async (c) => {
     const parsed = v.safeParse(RegisterDealSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).register(c, parsed.output));
+    return c.json(await getService(c).register(parsed.output));
   },
 );
 
 dealsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    successSchema: dealsCsvImportResponseSchema,
     permission: permission.create,
     summary: "商談CSV一括インポート(同じgroupKeyの行を1商談にまとめる。dealId指定で既存商談を全項目置き換え)",
     tags: TAGS,
@@ -210,8 +238,9 @@ dealsRouter.post(
     const formData = await c.req.formData().catch(() => null);
     const file = formData?.get("file");
     if (!(file instanceof File)) return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
-    const service = new DealsCsvImportService(new DealsRepository(c.env.DB_DEALS, c.env.DB));
-    return c.json(await service.importCsv(c, file));
+    const repo = new DealsRepository(c.env.DB_DEALS, c.env.DB);
+    const service = new DealsCsvImportService(repo, createRequestScope(c, () => repo.getOperatorEmployeeNumber(c)));
+    return c.json(await service.importCsv(file));
   },
 );
 
@@ -220,6 +249,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "商談の詳細(面談者・タスク・添付・紐づけ見積を含む)",
     tags: TAGS,
+    responseSchema: dealDetailResponseSchema,
     responses: { 200: { description: "商談" }, 404: { description: "存在しない" } },
   }),
   async (c) => c.json(await getService(c).getById(c.req.param("id"))),
@@ -228,6 +258,7 @@ dealsRouter.get(
 dealsRouter.put(
   "/:id",
   describeApiRoute({
+    responseSchema: dealIdMessageResponseSchema,
     permission: permission.update,
     summary: "商談の更新(全項目の置き換え。面談者・タスク・紐づけ見積は指定した内容が最終状態になる)",
     tags: TAGS,
@@ -237,24 +268,26 @@ dealsRouter.put(
   async (c) => {
     const parsed = v.safeParse(UpdateDealSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).update(c, c.req.param("id"), parsed.output));
+    return c.json(await getService(c).update(c.req.param("id"), parsed.output));
   },
 );
 
 dealsRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: dealMessageResponseSchema,
     permission: permission.delete,
     summary: "商談の削除(面談者・タスク・添付・見積紐づけも削除。添付の実体もR2から削除)",
     tags: TAGS,
     responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },
   }),
-  async (c) => c.json(await getService(c).remove(c, c.req.param("id"))),
+  async (c) => c.json(await getService(c).remove(c.req.param("id"))),
 );
 
 dealsRouter.put(
   "/:id/tasks/:taskId/done",
   describeApiRoute({
+    responseSchema: dealMessageResponseSchema,
     permission: permission.update,
     summary: "次回までのタスクの完了/未完了の切替",
     tags: TAGS,
@@ -264,7 +297,7 @@ dealsRouter.put(
   async (c) => {
     const parsed = v.safeParse(SetTaskDoneSchema, await c.req.json().catch(() => null));
     if (!parsed.success) return respondValidationError(c, parsed.issues);
-    return c.json(await getService(c).setTaskDone(c, c.req.param("id"), c.req.param("taskId"), parsed.output.isDone));
+    return c.json(await getService(c).setTaskDone(c.req.param("id"), c.req.param("taskId"), parsed.output.isDone));
   },
 );
 
@@ -272,6 +305,7 @@ dealsRouter.put(
 dealsRouter.post(
   "/:id/attachments",
   describeApiRoute({
+    responseSchema: dealAttachmentUploadResponseSchema,
     permission: permission.update,
     summary: "商談への添付ファイルのアップロード(multipart/form-data の file。20MBまで)",
     tags: TAGS,
@@ -281,7 +315,7 @@ dealsRouter.post(
     const formData = await c.req.formData().catch(() => null);
     const file = formData?.get("file");
     if (!(file instanceof File)) return c.json({ success: false, message: "ファイルがありません" }, 400);
-    return c.json(await getService(c).uploadAttachment(c, c.req.param("id"), file));
+    return c.json(await getService(c).uploadAttachment(c.req.param("id"), file));
   },
 );
 
@@ -293,7 +327,7 @@ dealsRouter.get(
     responses: { 200: { description: "ファイル本体" }, 404: { description: "存在しない" } },
   }),
   async (c) => {
-    const file = await getService(c).getAttachment(c, c.req.param("id"), c.req.param("attachmentId"));
+    const file = await getService(c).getAttachment(c.req.param("id"), c.req.param("attachmentId"));
     if (!file) return c.text("ファイルが見つかりません", 404);
     return new Response(file.body, {
       headers: { "content-type": file.contentType, "content-disposition": file.contentDisposition },
@@ -304,12 +338,13 @@ dealsRouter.get(
 dealsRouter.delete(
   "/:id/attachments/:attachmentId",
   describeApiRoute({
+    responseSchema: dealMessageResponseSchema,
     permission: permission.update,
     summary: "商談の添付ファイルの削除",
     tags: TAGS,
     responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },
   }),
-  async (c) => c.json(await getService(c).removeAttachment(c, c.req.param("id"), c.req.param("attachmentId"))),
+  async (c) => c.json(await getService(c).removeAttachment(c.req.param("id"), c.req.param("attachmentId"))),
 );
 
 export { dealsRouter };

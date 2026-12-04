@@ -20,8 +20,7 @@ export default function CsvImportPanel({
   onImport,
 }: CsvImportPanelProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const isAllowed =
-    canCreate && !editingId && !isSubmitting && !isWarehouseWfEnabled;
+  const isAllowed = canCreate && !editingId && !isSubmitting;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!isAllowed) return;
@@ -49,18 +48,18 @@ export default function CsvImportPanel({
               ※編集中は利用できません
             </span>
           )}
-          {!editingId && isWarehouseWfEnabled && (
-            <span className="text-[9px] bg-amber-50 text-amber-700 px-1 rounded font-medium">
-              ※承認機能が有効な間は利用できません
-            </span>
-          )}
         </div>
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-slate-700 leading-relaxed">
           下記ヘッダーに準拠したCSVファイルを選択してください：
           <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[8px] overflow-x-auto whitespace-nowrap">
             {headerFormat}
           </code>
         </p>
+        {!editingId && isWarehouseWfEnabled && (
+          <p className="text-[10px] text-slate-600 leading-relaxed mt-1">
+            承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください
+          </p>
+        )}
       </div>
 
       <label

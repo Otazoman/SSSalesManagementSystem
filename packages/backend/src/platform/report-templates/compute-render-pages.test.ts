@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { computeRenderPages } from "./compute-render-pages";
-import { CompiledLayout } from "./types";
+import { computeRenderPages } from "report-renderer/compute-render-pages";
+import { CompiledLayout } from "report-renderer/types";
 
 describe("computeRenderPages", () => {
   function buildPaginatedLayout(): CompiledLayout {

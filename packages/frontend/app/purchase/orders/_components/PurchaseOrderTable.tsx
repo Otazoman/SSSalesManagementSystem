@@ -1,6 +1,6 @@
 "use client";
 
-import { formatJstDate } from "../../../_shared/jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { PurchaseOrderRecord, PartnerLookup, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
@@ -62,7 +62,7 @@ export function PurchaseOrderTable({
         { key: "select", label: "選択", align: "center" },
         { key: "id", label: "発注番号", sortable: true },
         { key: "title", label: "件名", sortable: true },
-        { key: "partnerId", label: "仕入先", sortable: true },
+        { key: "partnerId", label: "仕入先", sortable: true, className: "min-w-[10rem] whitespace-nowrap" },
         // BUG-102: 発注担当者・入力者(見積の一覧の「自社担当者」「入力担当者」と同じ)
         { key: "purchasePersonEmployeeNumber", label: "発注担当者", sortable: true },
         { key: "inputPersonEmployeeNumber", label: "入力者", sortable: true },
@@ -75,6 +75,8 @@ export function PurchaseOrderTable({
         { key: "preview", label: "内容確認", align: "center" },
         { key: "actions", label: "操作", align: "center" },
       ]}
+      // 列が多いため、狭い画面では表の枠内で横スクロールにする(仕入先などが1文字ずつ折り返さないように)
+      minWidth={1300}
       data={orders}
       sortBy={sortBy}
       sortDirection={sortDirection}
@@ -107,7 +109,7 @@ export function PurchaseOrderTable({
             )}
           </td>
           <td className="px-4 py-3 font-semibold text-slate-900">{r.title || "-"}</td>
-          <td className="px-4 py-3 text-xs text-slate-600">{partnerName(r.partnerId)}</td>
+          <td className="min-w-[10rem] whitespace-nowrap px-4 py-3 text-xs text-slate-700">{partnerName(r.partnerId)}</td>
           <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">{userName(r.purchasePersonEmployeeNumber)}</td>
           <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">{userName(r.inputPersonEmployeeNumber)}</td>
           <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
@@ -148,7 +150,7 @@ export function PurchaseOrderTable({
               className={`font-bold ${
                 canUpdate && !isSubmitting
                   ? "text-indigo-600 hover:underline cursor-pointer"
-                  : "text-slate-600 no-underline cursor-not-allowed"
+                  : "text-slate-800 no-underline cursor-not-allowed"
               }`}
             >
               変更
@@ -165,8 +167,8 @@ export function PurchaseOrderTable({
                 }
                 className={`font-bold ${
                   canCopy && !isSubmitting
-                    ? "text-slate-700 hover:text-slate-900 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed opacity-50"
+                    ? "text-slate-800 hover:text-slate-900 hover:underline cursor-pointer"
+                    : "text-slate-800 no-underline cursor-not-allowed opacity-50"
                 }`}
               >
                 複写
@@ -180,7 +182,7 @@ export function PurchaseOrderTable({
                 className={`font-bold ${
                   canDelete && !isSubmitting
                     ? "text-red-600 hover:underline cursor-pointer"
-                    : "text-slate-600 no-underline cursor-not-allowed"
+                    : "text-slate-800 no-underline cursor-not-allowed"
                 }`}
               >
                 削除

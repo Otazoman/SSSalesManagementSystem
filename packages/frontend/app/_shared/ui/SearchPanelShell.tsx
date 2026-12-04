@@ -35,7 +35,7 @@ export function SearchPanelShell({
           <button
             type="button"
             onClick={onClearSearch}
-            className="text-xs text-slate-600 font-bold hover:text-slate-800 transition-colors cursor-pointer"
+            className="text-xs text-slate-800 font-bold hover:text-slate-900 transition-colors cursor-pointer"
           >
             条件をクリア
           </button>

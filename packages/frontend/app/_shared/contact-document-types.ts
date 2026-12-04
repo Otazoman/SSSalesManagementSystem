@@ -1,7 +1,15 @@
 /**
  * 担当者マスタで「メールで送る帳票」を選ぶ際の帳票種別と表示名(V-5)。
- * キーはバックエンドの backend/src/constants/contact-document-types.ts と同じ。表示名は用語集(docs/glossary.md)に従う。
+ * 帳票種別のキー・表示名の定義元(source of truth)は packages/report-renderer/src/contact-document-types.ts。
+ * このファイルはそこから選択肢(OPTIONS)を作り、選択肢の判定・集計の関数だけを持つ。
+ * バックエンドの backend/src/constants/contact-document-types.ts も同じ定義元から導出する。
  */
+import {
+  PARTNER_CONTACT_DOCUMENT_TYPE_LABELS,
+  PARTNER_CONTACT_DOCUMENT_TYPES,
+  WAREHOUSE_CONTACT_DOCUMENT_TYPE_LABELS,
+  WAREHOUSE_CONTACT_DOCUMENT_TYPES,
+} from "report-renderer/contact-document-types";
 
 export interface DocumentTypeOption {
   value: string;
@@ -9,24 +17,14 @@ export interface DocumentTypeOption {
 }
 
 /** 取引先担当者向け。売上関連書類は内訳(売上/返品/値引/赤伝(訂正))ごとに選べる */
-export const PARTNER_CONTACT_DOCUMENT_TYPE_OPTIONS: DocumentTypeOption[] = [
-  { value: "quote", label: "見積書" },
-  { value: "sales_order", label: "注文請書" },
-  { value: "delivery_note", label: "納品書" },
-  { value: "sales_invoice_sale", label: "売上関連書類(売上)" },
-  { value: "sales_invoice_return", label: "売上関連書類(返品)" },
-  { value: "sales_invoice_discount", label: "売上関連書類(値引)" },
-  { value: "sales_invoice_correction", label: "売上関連書類(赤伝(訂正))" },
-  { value: "billing", label: "請求書" },
-  { value: "purchase_order", label: "発注書" },
-  { value: "acceptance_inspection", label: "検収書" },
-];
+export const PARTNER_CONTACT_DOCUMENT_TYPE_OPTIONS: DocumentTypeOption[] = PARTNER_CONTACT_DOCUMENT_TYPES.map(
+  (value) => ({ value, label: PARTNER_CONTACT_DOCUMENT_TYPE_LABELS[value] }),
+);
 
 /** 倉庫担当者向け */
-export const WAREHOUSE_CONTACT_DOCUMENT_TYPE_OPTIONS: DocumentTypeOption[] = [
-  { value: "shipment_instruction", label: "出荷指示書" },
-  { value: "receipt_instruction", label: "入荷指示書" },
-];
+export const WAREHOUSE_CONTACT_DOCUMENT_TYPE_OPTIONS: DocumentTypeOption[] = WAREHOUSE_CONTACT_DOCUMENT_TYPES.map(
+  (value) => ({ value, label: WAREHOUSE_CONTACT_DOCUMENT_TYPE_LABELS[value] }),
+);
 
 /** 売上関連書類の内訳(SALE/RETURN/DISCOUNT/CORRECTION)→帳票種別のキー */
 export function salesInvoiceContactDocumentType(documentType: string): string {

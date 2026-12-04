@@ -2,11 +2,10 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq, and, inArray, sql, asc } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
-import { Env } from "../../../types/env";
-import { Context } from "hono";
 import { JournalExportQuery } from "./journal-export.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // Item11-1: 仕訳データ出力(CSV)専用のリポジトリ。K-6(journal-batches.repository.ts)と
 // 検索条件は同じだが、あちらはページング一覧・こちらは条件に一致する全件出力という
@@ -20,7 +19,7 @@ export class JournalExportRepository {
     this.journalDb = drizzle(journalD1, { schema: journalSchema });
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

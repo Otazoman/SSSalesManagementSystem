@@ -10,6 +10,9 @@ const activeUser: UserRecord = {
   name: "山田 太郎",
   email: "yamada@example.com",
   isActive: true,
+  slackUserId: null,
+  notificationChannel: "email",
+  loginOtpEnabled: false,
   relations: [
     { departmentId: "d1", departmentName: "開発部", roleId: "general_user", roleName: "一般" },
   ],
@@ -21,6 +24,9 @@ const adminUser: UserRecord = {
   name: "システム管理者",
   email: "admin@example.com",
   isActive: true,
+  slackUserId: null,
+  notificationChannel: "email",
+  loginOtpEnabled: false,
   relations: [],
 };
 
@@ -30,6 +36,9 @@ const inactiveUser: UserRecord = {
   name: "退職 花子",
   email: "taisyoku@example.com",
   isActive: false,
+  slackUserId: null,
+  notificationChannel: "email",
+  loginOtpEnabled: false,
   relations: [],
 };
 

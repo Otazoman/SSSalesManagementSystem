@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { salesOrderRecordFixture } from "./_test-support/order-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
 const mockUsePermissionContext = vi.fn();
-vi.mock("../../context/permissioncontext", () => ({
+vi.mock("../../_shared/app/permission-context", () => ({
   usePermissionContext: () => mockUsePermissionContext(),
 }));
 
@@ -61,7 +62,7 @@ describe("SalesOrdersPage: 更新の権限とボタン", () => {
       isSalesOrderWfEnabled: false,
       loading: false,
     });
-    mockFetch([{ id: "SO-1", title: "テスト受注", partnerId: "P-1", status: "APPROVED", totalAmount: 1000 }]);
+    mockFetch([salesOrderRecordFixture({ id: "SO-1", title: "テスト受注", partnerId: "P-1", status: "APPROVED", totalAmount: 1000 })]);
     const Page = await importPage();
     render(<Page />);
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());

@@ -28,7 +28,8 @@ export function resolveD1(env: Env, key: string): D1Database | undefined {
 }
 
 // 値をマスクする列名のパターン(パスワードハッシュ・トークン・秘密鍵・OTPコード等)
-export const MASKED_COLUMN_PATTERN = /password|hash|secret|token|otp_code/i;
+// session は session_id 等の識別子だけ(sessions_valid_after のような時刻列は秘密ではないためマスクしない)
+export const MASKED_COLUMN_PATTERN = /password|hash|secret|token|otp_code|session_?id|cookie|api_?key|salt|credential/i;
 
 // 1ページの最大行数・許容する最大オフセット(D1無料プランの日次読み取り行数を画面操作で
 // 使い切らないためのガードレール。OFFSETはスキップした行も読み取り行数に計上される)

@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { PartnersService } from "./partners.service";
+import { PartnersRepository } from "./partners.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -16,17 +18,25 @@ import {
   querySchema,
   createPartnerSchema,
   updatePartnerSchema,
+  partnerListResponseSchema,
+  registerPartnerResponseSchema,
 } from "./partners.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { attachmentUploadResponseSchema } from "shared/master/partners";
 
 const partnersRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_partners)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_partners)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_partners");
 
 // DIヘルパー関数
-function getService(c: any) {
-  return new PartnersService(c);
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(19-07 案B・19-08 案C)
+function getService(c: AppContext) {
+  const repo = new PartnersRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new PartnersService(repo, scope);
 }
 
 // 1. 一覧取得（💡 パスを "/" に修正）
@@ -37,6 +47,7 @@ partnersRouter.get(
     tags: ["partners"],
     query: querySchema,
     itemDescription: "取引先マスタ(添付ファイル込み)",
+    responseSchema: partnerListResponseSchema,
   }),
   async (c) => {
   try {
@@ -75,6 +86,7 @@ partnersRouter.post(
     tags: ["partners"],
     json: createPartnerSchema,
     successDescription: "登録成功",
+    successSchema: registerPartnerResponseSchema,
     errors: [{ status: 400, description: "重複または不正な入力値" }],
   }),
   async (c) => {
@@ -108,6 +120,7 @@ partnersRouter.put(
     tags: ["partners"],
     json: updatePartnerSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -131,6 +144,7 @@ partnersRouter.post(
     summary: "取引先取引停止処理",
     tags: ["partners"],
     successDescription: "停止成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -154,6 +168,7 @@ partnersRouter.delete(
       200: { description: "削除成功" },
       400: { description: "担当者や他データから参照されているため削除不可" },
     },
+    responseSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -211,6 +226,7 @@ partnersRouter.post(
     summary: "取引先マスタCSV一括流し込み",
     tags: ["partners"],
     successDescription: "取り込み成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {
@@ -243,6 +259,7 @@ partnersRouter.post(
       200: { description: "アップロード成功" },
       400: { description: "ファイルが見つからない" },
     },
+    responseSchema: attachmentUploadResponseSchema,
   }),
   async (c) => {
   try {

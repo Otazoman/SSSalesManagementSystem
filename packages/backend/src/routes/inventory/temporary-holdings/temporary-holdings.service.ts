@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { TemporaryHoldingsRepository } from "./temporary-holdings.repository";
 import {
   MoveTemporaryHoldingToStockInput,
@@ -15,17 +13,16 @@ import {
   pendingDecreaseOf,
 } from "./temporary-holdings.ledger";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
-import { createDb } from "../../../platform/db/create-db";
-import { formatJstDate } from "../../../platform/date/format-jst-date";
+import { formatJstDate } from "shared/date/jst-date";
 import { ReceiptsService } from "../receipts/receipts.service";
 import { ReceiptsRepository } from "../receipts/receipts.repository";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "inventory_temporary_holdings";
 
@@ -38,7 +35,10 @@ const MOVEMENT_LABELS: Record<string, string> = { RECEIVE: "受入", RELEASE: "�
  * 在庫数・引当・棚卸・在庫評価・仕訳には含めない。発注の明細から受け入れても、発注の「入荷済数量」には数えない。
  */
 export class TemporaryHoldingsService {
-  constructor(private repo: TemporaryHoldingsRepository) {}
+  constructor(
+    private repo: TemporaryHoldingsRepository,
+    private scope: RequestScope,
+  ) {}
 
   async list(query: SearchTemporaryHoldingsQuery) {
     const holdings = await this.repo.findMany(query);
@@ -60,7 +60,7 @@ export class TemporaryHoldingsService {
     return { ...holding, movements };
   }
 
-  async receive(c: Context<{ Bindings: Env }>, input: ReceiveTemporaryHoldingInput) {
+  async receive(input: ReceiveTemporaryHoldingInput) {
     if (input.category === "CUSTODY" && !input.partnerId) {
       throw new BadRequestError("預り品は取引先(預け主)が必須です");
     }
@@ -89,8 +89,8 @@ export class TemporaryHoldingsService {
       partnerId = partnerId ?? found.partnerId ?? null;
     }
 
-    const operator = await this.repo.getFallbackOperatorId(c);
-    const id = await resolveConfiguredDocumentId(c, "temporary_holding", (candidate) => this.repo.existsId(candidate), null);
+    const operator = await this.scope.operatorId();
+    const id = await resolveConfiguredDocumentId(this.scope.env, "temporary_holding", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     await this.repo.insertHolding({
       id,
@@ -114,7 +114,7 @@ export class TemporaryHoldingsService {
       updatedAt: now,
     });
     try {
-      const result = await this.recordMovement(c, id, {
+      const result = await this.recordMovement(id, {
         movementType: "RECEIVE",
         quantity: input.quantity,
         movementDate: receivedDate,
@@ -128,7 +128,7 @@ export class TemporaryHoldingsService {
     }
   }
 
-  async release(c: Context<{ Bindings: Env }>, id: string, input: ReleaseTemporaryHoldingInput) {
+  async release(id: string, input: ReleaseTemporaryHoldingInput) {
     const holding = await this.loadActiveHolding(id);
     if (input.salesOrderId || input.salesOrderItemId) {
       if (!input.salesOrderId || !input.salesOrderItemId) {
@@ -142,7 +142,7 @@ export class TemporaryHoldingsService {
     }
     await this.assertNotBelowZero(holding.id, input.quantity, "払出");
     const movementDate = this.parseDate(input.movementDate, "払出日");
-    const result = await this.recordMovement(c, holding.id, {
+    const result = await this.recordMovement(holding.id, {
       movementType: "RELEASE",
       quantity: -input.quantity,
       movementDate,
@@ -154,11 +154,11 @@ export class TemporaryHoldingsService {
     return { ...result, message: result.pending ? "払出を記録し、承認を申請しました" : "払い出しました" };
   }
 
-  async adjust(c: Context<{ Bindings: Env }>, id: string, input: AdjustTemporaryHoldingInput) {
+  async adjust(id: string, input: AdjustTemporaryHoldingInput) {
     const holding = await this.loadActiveHolding(id);
     if (input.quantity < 0) await this.assertNotBelowZero(holding.id, -input.quantity, "減らす調整");
     const movementDate = this.parseDate(input.movementDate, "調整日");
-    const result = await this.recordMovement(c, holding.id, {
+    const result = await this.recordMovement(holding.id, {
       movementType: "ADJUST",
       quantity: input.quantity,
       movementDate,
@@ -171,7 +171,7 @@ export class TemporaryHoldingsService {
    * REQ-011(3): 自社品を品目マスタの品目として在庫へ移す。残りの数量で入庫を作り(今の入庫と承認の流れを通る)、
    * 入庫が確定したら台帳を「在庫へ移行済」にする。預り品は自社の在庫にしないため対象外。承認待ちの動きがある間はできない
    */
-  async moveToStock(c: Context<{ Bindings: Env }>, id: string, input: MoveTemporaryHoldingToStockInput) {
+  async moveToStock(id: string, input: MoveTemporaryHoldingToStockInput) {
     const holding = await this.loadActiveHolding(id);
     if (holding.category !== "OWN") throw new BadRequestError("預り品は自社の在庫に移せません(払出で返却してください)");
     if (holding.status !== "HOLDING" || holding.quantity <= 0) {
@@ -183,7 +183,7 @@ export class TemporaryHoldingsService {
     }
     const receivedDate = this.parseDate(input.receivedDate, "入庫日");
 
-    const receipt = await new ReceiptsService(new ReceiptsRepository(c.env.DB)).createReceipt(c, {
+    const receipt = await new ReceiptsService(new ReceiptsRepository(this.scope.env.DB), this.scope).createReceipt({
       receivedDate: input.receivedDate,
       items: [
         {
@@ -198,9 +198,9 @@ export class TemporaryHoldingsService {
       memo: `一時保管[${holding.id}] ${holding.itemName} から在庫へ移行`,
       partnerId: null,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-    } as Parameters<ReceiptsService["createReceipt"]>[1]);
+    } as Parameters<ReceiptsService["createReceipt"]>[0]);
 
-    const operator = await this.repo.getFallbackOperatorId(c);
+    const operator = await this.scope.operatorId();
     const now = new Date();
     const movementId = crypto.randomUUID();
     await this.repo.insertMovement({
@@ -220,19 +220,17 @@ export class TemporaryHoldingsService {
       updatedAt: now,
     });
     // 入庫の承認が無効ですぐ確定した場合は、台帳もすぐ「在庫へ移行済」にする
-    const header = await new ReceiptsRepository(c.env.DB).findHeaderById(receipt.headerId);
+    const header = await new ReceiptsRepository(this.scope.env.DB).findHeaderById(receipt.headerId);
     const confirmed = header?.status === "APPROVED";
     if (confirmed) await confirmHoldingMovement(this.repo, movementId, operator, now);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "TEMPORARY_HOLDING_MOVE_TO_STOCK", RESOURCE_KEY, id, holding, {
-        movementId,
-        itemId: input.itemId,
-        receiptId: receipt.headerId,
-        quantity: holding.quantity,
-        confirmed,
-      }),
-    );
+    this.scope.recordAudit("TEMPORARY_HOLDING_MOVE_TO_STOCK", RESOURCE_KEY, id, holding, {
+      movementId,
+      itemId: input.itemId,
+      receiptId: receipt.headerId,
+      quantity: holding.quantity,
+      confirmed,
+    });
     return {
       success: true,
       movementId,
@@ -245,7 +243,7 @@ export class TemporaryHoldingsService {
   }
 
   // 確定した動きが無く、承認待ちも無い行(差し戻された受入だけの行など)は削除できる
-  async remove(c: Context<{ Bindings: Env }>, id: string) {
+  async remove(id: string) {
     const holding = await this.repo.findById(id);
     if (!holding) throw new NotFoundError("対象の一時保管が見つかりません");
     const movements = await this.repo.findMovements(id);
@@ -256,19 +254,16 @@ export class TemporaryHoldingsService {
       throw new BadRequestError("確定した受入・払出がある一時保管は削除できません(数量の調整・払出で管理してください)");
     }
     await this.repo.deleteHolding(id);
-    const db = createDb(c.env.DB);
     for (const m of movements) {
-      await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(db, HOLDING_TARGET_TYPE, m.id);
+      await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(this.scope.db, HOLDING_TARGET_TYPE, m.id);
     }
-    c.executionCtx.waitUntil(logAuditEvent(c, "DELETE_TEMPORARY_HOLDING", RESOURCE_KEY, id, holding, null));
+    this.scope.recordAudit("DELETE_TEMPORARY_HOLDING", RESOURCE_KEY, id, holding, null);
     return { success: true, message: "一時保管を削除しました" };
   }
 
-  async exportCsv(c: Context<{ Bindings: Env }>, query: SearchTemporaryHoldingsQuery) {
+  async exportCsv(query: SearchTemporaryHoldingsQuery) {
     const rows = await this.list(query);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_TEMPORARY_HOLDINGS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length }),
-    );
+    this.scope.recordAudit("EXPORT_TEMPORARY_HOLDINGS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length });
     const headers = [
       "id", "category", "itemName", "spec", "quantity", "pendingQuantity", "unitName", "warehouseId", "locationId",
       "sourceType", "sourceId", "sourceItemId", "partnerId", "receivedDate", "plannedReleaseDate", "status",
@@ -327,7 +322,6 @@ export class TemporaryHoldingsService {
   }
 
   private async recordMovement(
-    c: Context<{ Bindings: Env }>,
     holdingId: string,
     movement: {
       movementType: "RECEIVE" | "RELEASE" | "ADJUST";
@@ -339,13 +333,13 @@ export class TemporaryHoldingsService {
       sourceItemId?: string | null;
     },
   ): Promise<{ success: true; movementId: string; pending: boolean }> {
-    const operator = await this.repo.getFallbackOperatorId(c);
+    const operator = await this.scope.operatorId();
     const now = new Date();
     const movementId = crypto.randomUUID();
     // 承認フローが1つも無ければ、承認なしですぐ確定する
-    const needsApproval = await WorkflowEngine.hasActiveFlow(createDb(c.env.DB), HOLDING_TARGET_TYPE);
+    const needsApproval = await WorkflowEngine.hasActiveFlow(this.scope.db, HOLDING_TARGET_TYPE);
     // TSK-017: 承認の申請を作る時は、動きと申請の書き込みを1回の batch で行う
-    const workflowTx = needsApproval ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = needsApproval ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).insertMovement({
       id: movementId,
       holdingId,
@@ -365,7 +359,7 @@ export class TemporaryHoldingsService {
 
     if (needsApproval) {
       await startReconciliationApproval(
-        c,
+        this.scope,
         {
           targetType: HOLDING_TARGET_TYPE,
           targetId: movementId,
@@ -383,13 +377,11 @@ export class TemporaryHoldingsService {
       }
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, `TEMPORARY_HOLDING_${movement.movementType}`, RESOURCE_KEY, holdingId, null, {
-        movementId,
-        quantity: movement.quantity,
-        approvalStatus: needsApproval ? "PENDING" : "CONFIRMED",
-      }),
-    );
+    this.scope.recordAudit(`TEMPORARY_HOLDING_${movement.movementType}`, RESOURCE_KEY, holdingId, null, {
+      movementId,
+      quantity: movement.quantity,
+      approvalStatus: needsApproval ? "PENDING" : "CONFIRMED",
+    });
     return { success: true, movementId, pending: needsApproval };
   }
 }

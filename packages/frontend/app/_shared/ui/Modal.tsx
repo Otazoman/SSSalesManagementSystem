@@ -71,7 +71,7 @@ export function Modal({
               type="button"
               aria-label="ダイアログを閉じる"
               onClick={requestClose}
-              className="-mr-2 flex h-11 w-11 items-center justify-center font-bold text-slate-600 hover:text-slate-800 sm:h-8 sm:w-8"
+              className="-mr-2 flex h-11 w-11 items-center justify-center font-bold text-slate-800 hover:text-slate-900 sm:h-8 sm:w-8"
             >
               ✕
             </button>

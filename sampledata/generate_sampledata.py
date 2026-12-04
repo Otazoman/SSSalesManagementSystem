@@ -16,7 +16,7 @@ CSVを変更したい場合は、CSVを直接編集せず、このスクリプ�
 - 実在の企業・地名・ドメイン・電話番号・法人番号を使わない(社名は「サンプル〇〇」、住所は架空の区市名、
   メールは example.com、電話は 0000 の局番、郵便番号は 000-0000、適格請求書/法人番号は先頭0で実在しない形式)
 - 全ファイルを同じ設定(マスタ)から作り、ID・金額・数量の整合を保つ
-- 出力: UTF-8(BOM付き)・CRLF・全項目を二重引用符で囲む(Excelで開いても文字化けしない)
+- 出力: UTF-8(BOM付き)・LF・全項目を二重引用符で囲む(Excelで開いても文字化けしない)
 """
 import csv
 import io
@@ -33,7 +33,7 @@ os.makedirs(OUT, exist_ok=True)
 
 def write(name, header, rows):
     buf = io.StringIO()
-    w = csv.writer(buf, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    w = csv.writer(buf, quoting=csv.QUOTE_ALL, lineterminator="\n")
     w.writerow(header)
     for r in rows:
         assert len(r) == len(header), (name, len(r), len(header), r)
@@ -707,7 +707,7 @@ def deal(key, partner, title, date, st, et, loc, memo, status, owner, quotes, at
 
 DEAL_ROWS = []
 DEAL_ROWS += deal("D1", "PROS-0001", "初回ヒアリング", "2026-08-10", "10:00", "11:30", "先方本社 会議室",
-                  "現状の課題と予算感をヒアリング。\r\n次回までに製品Xの見積を提示する。", "OPEN", "EMP0004", "",
+                  "現状の課題と予算感をヒアリング。\n次回までに製品Xの見積を提示する。", "OPEN", "EMP0004", "",
                   [("PARTNER_CONTACT", "見込客 一郎", ""), ("PARTNER_CONTACT", "見込客 二郎", "決裁に関わる"), ("EMPLOYEE", "EMP0002", "同席(課長)")],
                   [("見積の作成", "2026-08-17", "EMP0004", "1"), ("製品Xのカタログ送付", "2026-08-12", "EMP0004", "1")])
 DEAL_ROWS += deal("D2", "PROS-0001", "見積提示・デモ", "2026-08-24", "14:00", "15:30", "オンライン",

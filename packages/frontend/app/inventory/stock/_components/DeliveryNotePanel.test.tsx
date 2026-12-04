@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { DeliveryNotePanel } from "./DeliveryNotePanel";
 import type { ShipmentHeaderRecord } from "../_types";
+import { shipmentHeaderFixture } from "../_test-support/shipment-api-fixtures";
 
 // BUG-030: 納品書PDFを画面から作成(作り直し)でき、PDF が無くてもメール送信を選べる
 const refetch = vi.fn(async () => {});
@@ -43,7 +44,7 @@ vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
 
 // TSK-020: PDF の作成・送信は更新の権限で出す(この画面の更新の権限がある人として表示する)
 const mockUsePagePermissions = vi.fn(() => ({ canUpdate: true }));
-vi.mock("../../../hooks/use-page-permission", () => ({
+vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -52,19 +53,14 @@ vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
 }));
 
 function header(overrides: Partial<ShipmentHeaderRecord>): ShipmentHeaderRecord {
-  return {
+  return shipmentHeaderFixture({
     id: "SH-1",
     shippedDate: "2026-09-28",
     status: "APPROVED",
-    memo: null,
     partnerId: "P-1",
-    createdBy: "EMP001",
     createdAt: "2026-09-28T00:00:00.000Z",
-    salesOrderId: null,
-    deliveryNoteR2Path: null,
-    destinationWarehouseId: null,
     ...overrides,
-  };
+  });
 }
 
 beforeEach(() => {

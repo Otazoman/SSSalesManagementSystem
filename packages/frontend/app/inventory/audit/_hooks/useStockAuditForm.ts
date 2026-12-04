@@ -11,6 +11,20 @@ import {
 } from "../../stock/_types";
 import { AuditRecord } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
+import {
+  LOCATIONS_URL,
+  PRODUCTS_URL,
+  WAREHOUSES_URL,
+  errorMessage,
+  useDocumentRead,
+  useMasterRead,
+  useReportLoadError,
+} from "../../_data/inventory-swr";
+
+const NO_LOCATIONS: LocationRecord[] = [];
+const NO_WAREHOUSES: WarehouseRecord[] = [];
+const NO_PRODUCTS: ProductRecord[] = [];
+const NO_STOCKS: StockRecord[] = [];
 
 export interface AuditEditTarget {
   auditId: string;
@@ -40,10 +54,22 @@ export function useStockAuditForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  const [locations, setLocations] = useState<LocationRecord[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-  const [products, setProducts] = useState<ProductRecord[]>([]);
-  const [stocks, setStocks] = useState<StockRecord[]>([]);
+  // マスタは SWR で読む(5分のキャッシュ)。在庫は伝票と同じ短いキャッシュ
+  const { data: locationData, error: locationError } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  const { data: stockData, error: stockError, mutate: mutateStocks } = useDocumentRead<StockRecord[]>(
+    "/api/stocks",
+  );
+  const locations = locationData ?? NO_LOCATIONS;
+  const warehouses = warehouseData ?? NO_WAREHOUSES;
+  const products = productData ?? NO_PRODUCTS;
+  const stocks = stockData ?? NO_STOCKS;
+  // 在庫を読み直す(棚卸の登録・修正の後)。読み込みの失敗は呼び出し元の catch で扱う
+  const reloadStocks = useCallback(
+    () => mutateStocks(apiFetch<StockRecord[]>("/api/stocks"), { revalidate: false }),
+    [mutateStocks],
+  );
 
   const [selectedLocationState, setSelectedLocationState] = useState<LocationRecord | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null);
@@ -52,28 +78,13 @@ export function useStockAuditForm(
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const reloadStocks = useCallback(async () => {
-    const result = await apiFetch<StockRecord[]>("/api/stocks");
-    setStocks(result);
-  }, []);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [locs, whs, prods] = await Promise.all([
-          apiFetch<LocationRecord[]>("/api/locations?status=active"),
-          apiFetch<WarehouseRecord[]>("/api/warehouses?status=active"),
-          apiFetch<ProductRecord[]>("/api/products?status=active"),
-        ]);
-        setLocations(locs);
-        setWarehouses(whs);
-        setProducts(prods);
-        await reloadStocks();
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "マスタ情報の取得に失敗しました");
-      }
-    })();
-  }, [reloadStocks]);
+  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
+  const loadError = errorMessage(
+    locationError ?? warehouseError ?? productError ?? stockError,
+    "マスタ情報の取得に失敗しました",
+  );
+  useReportLoadError(loadError, setError);
 
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の内容を復元する
   useEffect(() => {

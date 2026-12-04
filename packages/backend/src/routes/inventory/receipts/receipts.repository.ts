@@ -1,4 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
+import type { BatchItem } from "drizzle-orm/batch";
 import { eq, and, count, desc, gte, lte, inArray, sum } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { findMailTemplate, findTaxCategoryRates, findUnitNames } from "../../../platform/repository/common-queries";
@@ -40,7 +41,7 @@ export class ReceiptsRepository {
     operatorId: string,
     now: Date,
   ) {
-    const batchQueries: [any, ...any[]] = [
+    const batchQueries: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       this.db.insert(schema.itemReceiptHeaders).values({
         id: headerId,
         orderId: input.orderId || null,
@@ -88,7 +89,7 @@ export class ReceiptsRepository {
     resolvedItems: Array<{ id: string; accountCode: string }>,
     status: "UNAPPROVED" | "APPROVED",
   ) {
-    const batchQueries: [any, ...any[]] = [
+    const batchQueries: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       this.db
         .update(schema.itemReceiptHeaders)
         .set({

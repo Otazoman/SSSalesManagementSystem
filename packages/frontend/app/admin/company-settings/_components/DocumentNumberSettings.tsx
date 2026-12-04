@@ -32,13 +32,13 @@ export function DocumentNumberSettings({ settings, setSettings, canWrite }: Docu
   return (
     <div className="p-6 space-y-4 bg-slate-50/50">
       <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">伝票番号フォーマット</h3>
-      <p className="text-[11px] text-slate-600">
+      <p className="text-[11px] text-slate-700">
         伝票種別ごとに、番号のプレフィックス有無・桁数(乱数部分)を設定します。既存レコードの番号は変わらず、新規登録分のみ反映されます。
       </p>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <table className="w-full text-xs">
-          <thead className="bg-slate-100 text-slate-600 font-bold">
+          <thead className="bg-slate-100 text-slate-800 font-bold">
             <tr>
               <th className="px-3 py-2 text-left">伝票種別</th>
               <th className="px-3 py-2 text-center w-24">プレフィックス</th>
@@ -67,7 +67,7 @@ export function DocumentNumberSettings({ settings, setSettings, canWrite }: Docu
                       disabled={!canWrite || !format.usePrefix}
                       value={format.prefix}
                       onChange={(e) => updateFormat(key, defaultPrefix, { prefix: e.target.value })}
-                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50 text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-70"
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-70"
                     />
                   </td>
                   <td className="px-3 py-2">
@@ -80,7 +80,7 @@ export function DocumentNumberSettings({ settings, setSettings, canWrite }: Docu
                       onChange={(e) =>
                         updateFormat(key, defaultPrefix, { digitCount: Number(e.target.value) || 1 })
                       }
-                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50 text-slate-900 font-bold disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-70"
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-slate-900 font-bold disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-70"
                     />
                   </td>
                 </tr>

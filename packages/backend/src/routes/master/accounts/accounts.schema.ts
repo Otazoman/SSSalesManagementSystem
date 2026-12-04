@@ -1,44 +1,19 @@
-import * as v from "valibot";
-
-// ステータス定義
-export const AccountStatusSchema = v.enum({
-  temporary: "temporary",
-  active: "active",
-  suspended: "suspended",
-});
-
-// GET / 検索クエリ
-export const GetAccountsQuerySchema = v.object({
-  code: v.optional(v.string()),
-  name: v.optional(v.string()),
-  status: v.optional(v.string()),
-  sortBy: v.optional(v.string()),
-  sortOrder: v.optional(v.string()),
-});
-
-// POST /register 登録ボディ
-export const RegisterAccountBodySchema = v.object({
-  code: v.pipe(v.string(), v.minLength(1, "コードは必須です")),
-  name: v.pipe(v.string(), v.minLength(1, "名称は必須です")),
-  externalMappingCode: v.optional(v.nullable(v.string())),
-  memo: v.optional(v.nullable(v.string())),
-});
-
-// PUT /:code 更新ボディ
-export const UpdateAccountBodySchema = v.object({
-  name: v.pipe(v.string(), v.minLength(1, "名称は必須です")),
-  externalMappingCode: v.optional(v.nullable(v.string())),
-  status: v.optional(AccountStatusSchema),
-  memo: v.optional(v.nullable(v.string())),
-});
-
-// パラメータ (:code)
-export const CodeParamSchema = v.object({
-  code: v.string(),
-});
-
-export type GetAccountsQuery = v.InferOutput<typeof GetAccountsQuerySchema>;
-export type RegisterAccountInput = v.InferOutput<
-  typeof RegisterAccountBodySchema
->;
-export type UpdateAccountInput = v.InferOutput<typeof UpdateAccountBodySchema>;
+// 勘定科目マスタの入力チェック・応答の定義は packages/shared/src/master/accounts.ts に1か所だけ置く
+// (API の説明書(/api/openapi.json)・backend の入力チェックと service の型・frontend の型が同じ定義を使う)。
+// ここは既存の読み込み先(routes・repository・service)を変えないための再公開。
+export {
+  AccountStatusSchema,
+  GetAccountsQuerySchema,
+  RegisterAccountBodySchema,
+  UpdateAccountBodySchema,
+  CodeParamSchema,
+  accountRecordSchema,
+  accountListResponseSchema,
+  registerAccountResponseSchema,
+} from "shared/master/accounts";
+export type {
+  GetAccountsQuery,
+  RegisterAccountInput,
+  UpdateAccountInput,
+  AccountRecordRow,
+} from "shared/master/accounts";

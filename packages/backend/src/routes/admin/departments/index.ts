@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { DepartmentsService } from "./departments.service";
+import { DepartmentsRepository } from "./departments.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -12,16 +14,23 @@ import {
   describeCsvImportRoute,
 } from "../../../platform/openapi/describe-route";
 import {
-  GetDepartmentsQuerySchema,
-  CreateDepartmentSchema,
-  UpdateDepartmentSchema,
+  getDepartmentsQuerySchema,
+  departmentListQuerySchema,
+  departmentListResponseSchema,
+  departmentMutationResponseSchema,
+  createDepartmentSchema,
+  updateDepartmentSchema,
 } from "./departments.schema";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 export const departmentsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
-  return new DepartmentsService(c.env);
+function getService(c: AppContext) {
+  const repo = new DepartmentsRepository(c.env);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new DepartmentsService(repo, scope);
 }
 
 // 1. 部署一覧取得
@@ -30,10 +39,11 @@ departmentsRouter.get(
   describeListRoute({
     summary: "部署マスタ一覧取得",
     tags: ["departments"],
-    query: GetDepartmentsQuerySchema,
+    query: departmentListQuerySchema,
     itemDescription: "部署マスタ(親部署結合)",
+    responseSchema: departmentListResponseSchema,
   }),
-  vValidator("query", GetDepartmentsQuerySchema, validationHook()),
+  vValidator("query", getDepartmentsQuerySchema, validationHook()),
   async (c) => {
     try {
       const { status, filter, targetDate, sortBy, sortOrder } = c.req.valid("query");
@@ -71,15 +81,16 @@ departmentsRouter.post(
   describeMutationRoute({
     summary: "部署マスタ新規追加",
     tags: ["departments"],
-    json: CreateDepartmentSchema,
+    json: createDepartmentSchema,
     successDescription: "追加成功",
+    successSchema: departmentMutationResponseSchema,
   }),
-  vValidator("json", CreateDepartmentSchema, validationHook()),
+  vValidator("json", createDepartmentSchema, validationHook()),
   async (c) => {
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.createDepartment(c, body);
+      const result = await service.createDepartment(body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "部署マスタの追加に失敗しました");
@@ -93,18 +104,19 @@ departmentsRouter.put(
   describeMutationRoute({
     summary: "部署マスタ変更",
     tags: ["departments"],
-    json: UpdateDepartmentSchema,
+    json: updateDepartmentSchema,
     successDescription: "変更成功",
+    successSchema: departmentMutationResponseSchema,
     errors: [{ status: 400, description: "組織階層のループが検出された" }],
   }),
-  vValidator("json", UpdateDepartmentSchema, validationHook()),
+  vValidator("json", updateDepartmentSchema, validationHook()),
   async (c) => {
     const idOrSurrogate = c.req.param("idOrSurrogate");
     const body = c.req.valid("json");
 
     try {
       const service = getService(c);
-      const result = await service.updateDepartment(c, idOrSurrogate, body);
+      const result = await service.updateDepartment(idOrSurrogate, body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "部署の変更に失敗しました");
@@ -119,13 +131,14 @@ departmentsRouter.post(
     summary: "部署マスタ無効化",
     tags: ["departments"],
     successDescription: "無効化成功",
+    successSchema: departmentMutationResponseSchema,
   }),
   async (c) => {
   const idOrSurrogate = c.req.param("idOrSurrogate");
 
   try {
     const service = getService(c);
-    const result = await service.suspendDepartment(c, idOrSurrogate);
+    const result = await service.suspendDepartment(idOrSurrogate);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "部署の無効化に失敗しました");
@@ -139,13 +152,14 @@ departmentsRouter.post(
     summary: "部署マスタ復元(無期限化)",
     tags: ["departments"],
     successDescription: "復元成功",
+    successSchema: departmentMutationResponseSchema,
   }),
   async (c) => {
   const idOrSurrogate = c.req.param("idOrSurrogate");
 
   try {
     const service = getService(c);
-    const result = await service.restoreDepartment(c, idOrSurrogate);
+    const result = await service.restoreDepartment(idOrSurrogate);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "部署の復元に失敗しました");
@@ -156,13 +170,13 @@ departmentsRouter.post(
 departmentsRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "部署マスタCSVダウンロード", tags: ["departments"] }),
-  vValidator("query", GetDepartmentsQuerySchema, validationHook()),
+  vValidator("query", getDepartmentsQuerySchema, validationHook()),
   async (c) => {
   try {
     const { status, filter, targetDate } = c.req.valid("query");
 
     const service = getService(c);
-    const responseBody = await service.generateCsv(c, status, filter, targetDate);
+    const responseBody = await service.generateCsv(status, filter, targetDate);
 
     return c.body(responseBody, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -181,6 +195,7 @@ departmentsRouter.post(
     tags: ["departments"],
     successDescription: "同期成功",
     errors: [{ status: 400, description: "CSVファイル未添付" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -195,7 +210,7 @@ departmentsRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.bulkRegister(c, file);
+    const result = await service.bulkRegister(file);
 
     return c.json(result);
   } catch (err) {

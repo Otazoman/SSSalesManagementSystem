@@ -12,12 +12,24 @@ import {
   r2ExplorerQuerySchema,
   uploadFileSchema,
 } from "./mail-settings.schema";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { createDb } from "../../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import {
+  mailR2ExplorerResponseSchema,
+  mailReportTemplateDeleteResponseSchema,
+  mailTemplateListResponseSchema,
+  mailTemplateUpdateResponseSchema,
+  mailTestEmailResponseSchema,
+  mailUploadFileResponseSchema,
+} from "shared/admin/mail-settings";
 
 export const mailSettingsRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
-  return new MailSettingsService(c.env);
+function getService(c: AppContext) {
+  return new MailSettingsService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
 }
 
 // 1. 全ての帳票メール設定を取得 (無ければ初期登録)
@@ -28,17 +40,18 @@ mailSettingsRouter.get(
     summary: "帳票メール設定一覧取得(無ければ初期登録)",
     tags: ["mail-settings"],
     itemDescription: "帳票メール設定",
+    responseSchema: mailTemplateListResponseSchema,
   }),
   async (c) => {
   try {
     const service = getService(c);
     const query = c.req.query();
     if (query.page === undefined && query.limit === undefined) {
-      const templates = await service.getOrInitTemplates(c);
+      const templates = await service.getOrInitTemplates();
       return c.json(templates);
     }
     const params = parsePaginationParams(query);
-    const result = await service.getTemplatesPage(c, params);
+    const result = await service.getTemplatesPage(params);
     return c.json(result);
   } catch (err) {
     return respondError(c, err,
@@ -53,8 +66,9 @@ mailSettingsRouter.put(
     summary: "帳票メール設定の保存・更新",
     tags: ["mail-settings"],
     json: updateTemplateSchema,
+    responseSchema: mailTemplateUpdateResponseSchema,
     responses: {
-      200: { description: "更新成功" },
+      200: { description: "更新成功", schema: mailTemplateUpdateResponseSchema },
       400: { description: "入力内容に不備がある" },
     },
   }),
@@ -63,7 +77,7 @@ mailSettingsRouter.put(
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.updateTemplate(c, body);
+      const result = await service.updateTemplate(body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "D1データベースへの永続化に失敗しました");
@@ -78,8 +92,9 @@ mailSettingsRouter.post(
     summary: "テストメール送信",
     tags: ["mail-settings"],
     json: sendTestEmailSchema,
+    responseSchema: mailTestEmailResponseSchema,
     responses: {
-      200: { description: "送信成功" },
+      200: { description: "送信成功", schema: mailTestEmailResponseSchema },
       400: { description: "入力内容に不備がある" },
       500: { description: "SMTP接続または認証エラー" },
     },
@@ -89,16 +104,16 @@ mailSettingsRouter.post(
     try {
       const body = c.req.valid("json");
       const service = getService(c);
-      const result = await service.sendTestEmail(c, body);
+      const result = await service.sendTestEmail(body);
       return c.json(result);
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (isHttpError(err)) return respondError(c, err);
       console.error("Template test email send error:", err);
       return c.json(
         {
           success: false,
           // BUG-025: SMTPのエラー文は原因の切り分けに必要なため残し、スタックトレースは返さない(ログにだけ出す)
-          message: `テスト送信失敗: ${err.message || "SMTP接続または認証エラー"}`,
+          message: `テスト送信失敗: ${(err instanceof Error && err.message) || "SMTP接続または認証エラー"}`,
         },
         500,
       );
@@ -113,8 +128,9 @@ mailSettingsRouter.get(
     summary: "R2オブジェクト一覧取得",
     tags: ["mail-settings"],
     query: r2ExplorerQuerySchema,
+    responseSchema: mailR2ExplorerResponseSchema,
     responses: {
-      200: { description: "指定バケット・プレフィックス配下のオブジェクト一覧" },
+      200: { description: "指定バケット・プレフィックス配下のオブジェクト一覧", schema: mailR2ExplorerResponseSchema },
       400: { description: "クエリパラメータに不備がある" },
     },
   }),
@@ -123,7 +139,7 @@ mailSettingsRouter.get(
     try {
       const { prefix = "", bucket = "system" } = c.req.valid("query");
       const service = getService(c);
-      const result = await service.listR2Objects(c, prefix, bucket);
+      const result = await service.listR2Objects(prefix, bucket);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "R2オブジェクトのリスト取得に失敗しました");
@@ -138,8 +154,9 @@ mailSettingsRouter.post(
     summary: "アセットファイル(フォント・ロゴ・印影)のアップロード",
     tags: ["mail-settings"],
     form: uploadFileSchema,
+    responseSchema: mailUploadFileResponseSchema,
     responses: {
-      200: { description: "アップロード成功" },
+      200: { description: "アップロード成功", schema: mailUploadFileResponseSchema },
       400: { description: "アップロードパラメータに不備がある" },
       500: { description: "R2へのアップロードに失敗" },
     },
@@ -150,7 +167,6 @@ mailSettingsRouter.post(
       const { fileType, file, documentTypeId } = c.req.valid("form");
       const service = getService(c);
       const result = await service.uploadSystemAsset(
-        c,
         fileType,
         file,
         documentTypeId,
@@ -168,8 +184,9 @@ mailSettingsRouter.delete(
   describeApiRoute({
     summary: "帳票Excelテンプレートの削除(既定のpdf-lib描画へフォールバック)",
     tags: ["mail-settings"],
+    responseSchema: mailReportTemplateDeleteResponseSchema,
     responses: {
-      200: { description: "削除成功" },
+      200: { description: "削除成功", schema: mailReportTemplateDeleteResponseSchema },
       400: { description: "テンプレートが未登録" },
       404: { description: "指定された帳票マスタが存在しない" },
     },
@@ -178,7 +195,7 @@ mailSettingsRouter.delete(
     try {
       const documentTypeId = c.req.param("documentTypeId");
       const service = getService(c);
-      const result = await service.deleteReportTemplate(c, documentTypeId);
+      const result = await service.deleteReportTemplate(documentTypeId);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "テンプレートの削除に失敗しました");

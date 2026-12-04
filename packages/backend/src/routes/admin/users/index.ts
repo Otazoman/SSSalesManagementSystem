@@ -3,6 +3,9 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { UserRepository } from "./user.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 import { UserService } from "./user.service";
 import { PasswordService } from "./password.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
@@ -25,20 +28,26 @@ import {
   forgotPasswordSchema,
   resetPasswordViaTokenSchema,
   userIdParamSchema,
+  userListResponseSchema,
 } from "./user.schema";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { userCountResponseSchema } from "shared/admin/users";
 
 const usersRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getRepo(c: any) {
+function getRepo(c: AppContext) {
   return new UserRepository(c.env.DB);
 }
-function getUserService(c: any) {
-  return new UserService(getRepo(c), c.env);
+function getUserService(c: AppContext) {
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new UserService(getRepo(c), c.env, scope);
 }
-function getPasswordService(c: any) {
-  return new PasswordService(getRepo(c), c.env);
+function getPasswordService(c: AppContext) {
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new PasswordService(getRepo(c), c.env, scope);
 }
 
 // 1. カウント
@@ -47,7 +56,8 @@ usersRouter.get(
   describeApiRoute({
     summary: "登録ユーザー数取得(初期セットアップ判定用)",
     tags: ["users"],
-    responses: { 200: { description: "総ユーザー数" } },
+    responseSchema: userCountResponseSchema,
+    responses: { 200: { description: "総ユーザー数", schema: userCountResponseSchema } },
   }),
   async (c) => {
   const repo = getRepo(c);
@@ -64,6 +74,7 @@ usersRouter.post(
     json: setupAdminSchema,
     successDescription: "登録成功",
     errors: [{ status: 403, description: "初期セットアップトークンが正しくない" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", setupAdminSchema, validationHook()),
   async (c) => {
@@ -71,7 +82,7 @@ usersRouter.post(
     const body = c.req.valid("json");
 
     try {
-      await service.setupInitialAdmin(c, body);
+      await service.setupInitialAdmin(body);
       return c.json({ success: true, message: "初期管理者を登録しました" });
     } catch (err) {
       return respondError(c, err, "初期化に失敗しました");
@@ -87,6 +98,7 @@ usersRouter.get(
     tags: ["users"],
     query: userListQuerySchema,
     itemDescription: "ユーザー(所属・権限マトリクス込み)",
+    responseSchema: userListResponseSchema,
   }),
   vValidator("query", userListQuerySchema, validationHook()),
   async (c) => {
@@ -111,6 +123,8 @@ usersRouter.post(
     tags: ["users"],
     json: registerUserSchema,
     successDescription: "登録成功",
+    errors: [{ status: 400, description: "従業員番号またはメールアドレスが既に使われている" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", registerUserSchema, validationHook()),
   async (c) => {
@@ -118,7 +132,7 @@ usersRouter.post(
     const body = c.req.valid("json");
 
     try {
-      await service.registerUser(c, body);
+      await service.registerUser(body);
       return c.json({
         success: true,
         message: "ユーザーと所属・権限情報を登録しました",
@@ -138,7 +152,7 @@ usersRouter.get(
   const service = getUserService(c);
   try {
     const query = c.req.valid("query");
-    const buffer = await service.exportCsvBuffer(c, query);
+    const buffer = await service.exportCsvBuffer(query);
 
     return c.body(buffer, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -156,7 +170,8 @@ usersRouter.post(
     summary: "ユーザーマスタCSV一括インポート(所属・権限含む)",
     tags: ["users"],
     successDescription: "同期成功",
-    errors: [{ status: 400, description: "CSVファイル未添付" }],
+    errors: [{ status: 400, description: "CSVファイル未添付、またはCSVの内容の誤り(メールアドレスが別の社員と重複する行を含む)" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const service = getUserService(c);
@@ -170,7 +185,7 @@ usersRouter.post(
       );
     }
 
-    const count = await service.bulkRegisterFromCsv(c, file);
+    const count = await service.bulkRegisterFromCsv(file);
     return c.json({
       success: true,
       message: `CSVから ${count} 行の所属・配属権限データを完全同期しました`,
@@ -189,7 +204,8 @@ usersRouter.put(
     tags: ["users"],
     json: updateUserSchema,
     successDescription: "更新成功",
-    errors: [{ status: 400, description: "無効なID形式" }],
+    errors: [{ status: 400, description: "無効なID形式、またはメールアドレスが他のユーザーで使われている" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", userIdParamSchema, validationHook("無効なID形式です")),
   vValidator("json", updateUserSchema, validationHook()),
@@ -201,7 +217,7 @@ usersRouter.put(
     const operatorUserId = (await getSession(c))?.userId || "";
 
     try {
-      await service.updateUserProfile(c, id, body, operatorUserId);
+      await service.updateUserProfile(id, body, operatorUserId);
       return c.json({ success: true, message: "ユーザー情報を更新しました" });
     } catch (err) {
       return respondError(c, err, "ユーザー情報の更新に失敗しました");
@@ -217,6 +233,7 @@ usersRouter.post(
     tags: ["users"],
     successDescription: "無効化成功(所属・権限も解除)",
     errors: [{ status: 400, description: "無効なID形式" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", userIdParamSchema, validationHook("無効なID形式です")),
   async (c) => {
@@ -226,7 +243,7 @@ usersRouter.post(
     const operatorUserId = (await getSession(c))?.userId || "";
 
     try {
-      await service.suspendUser(c, id, operatorUserId);
+      await service.suspendUser(id, operatorUserId);
       return c.json({
         success: true,
         message: "ユーザーを無効化し、所属・権限を解除しました",
@@ -245,6 +262,7 @@ usersRouter.delete(
     tags: ["users"],
     successDescription: "消去成功",
     errors: [{ status: 400, description: "無効なID形式" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", userIdParamSchema, validationHook("無効なID形式です")),
   async (c) => {
@@ -254,7 +272,7 @@ usersRouter.delete(
     const operatorUserId = (await getSession(c))?.userId || "";
 
     try {
-      await service.purgeUser(c, id, operatorUserId);
+      await service.purgeUser(id, operatorUserId);
       return c.json({
         success: true,
         message: "ユーザーアカウントを完全に消去しました",
@@ -273,6 +291,7 @@ usersRouter.post(
     tags: ["users"],
     json: changePasswordSchema,
     successDescription: "変更成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", changePasswordSchema, validationHook()),
   async (c) => {
@@ -296,6 +315,7 @@ usersRouter.post(
     tags: ["users"],
     json: forgotPasswordSchema,
     successDescription: "送信成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", forgotPasswordSchema, validationHook()),
   async (c) => {
@@ -303,7 +323,7 @@ usersRouter.post(
     const { email } = c.req.valid("json");
 
     try {
-      await service.forgotPassword(c, email);
+      await service.forgotPassword(email);
       return c.json({
         success: true,
         message: "入力されたメールアドレス宛に再設定の案内の送信を予約しました",
@@ -323,6 +343,7 @@ usersRouter.post(
     json: resetPasswordViaTokenSchema,
     successDescription: "再設定成功",
     errors: [{ status: 400, description: "URLの有効期限切れ、または既に利用済み" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", resetPasswordViaTokenSchema, validationHook()),
   async (c) => {
@@ -330,7 +351,7 @@ usersRouter.post(
     const body = c.req.valid("json");
 
     try {
-      await service.resetPasswordViaToken(c, body);
+      await service.resetPasswordViaToken(body);
       return c.json({
         success: true,
         message:

@@ -1,14 +1,18 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, count } from "drizzle-orm";
-import { Context } from "hono";
+import { eq, count, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { BusinessLocationUpsertInput } from "./business-locations.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import {
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import type { AppContext } from "../../../platform/http/app-context";
 
 type BusinessLocationSearchParams = { id?: string; name?: string; status?: string };
 
@@ -36,7 +40,7 @@ export class BusinessLocationsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db, "SYSTEM_USER");
   }
 
@@ -175,8 +179,32 @@ export class BusinessLocationsRepository {
       .where(combineConditions(this.buildConditions(searchParams)));
   }
 
+  // TSK-023: CSV 取込(承認 ON)の事前確認。既存の営業拠点の状態(id → status)を、IN 句を分けて読む
+  async findStatusesByIds(ids: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.businessLocations.id, status: schema.businessLocations.status })
+        .from(schema.businessLocations)
+        .where(inArray(schema.businessLocations.id, chunk)),
+    );
+    return new Map(rows.map((r) => [r.id, r.status]));
+  }
+
+  // TSK-023: 承認申請中(PENDING)の営業拠点の id を返す
+  async findPendingApprovalIds(ids: string[]): Promise<Set<string>> {
+    return await findPendingApprovalTargetIds(this.db, "master_business_locations", ids);
+  }
+
+  // TSK-023: 承認の履歴(承認済み・変更/停止/削除の申請)がある営業拠点の id を返す
+  async findApprovalHistoryIds(ids: string[]): Promise<Set<string>> {
+    return await findApprovalHistoryBlockedTargetIds(this.db, "master_business_locations", ids);
+  }
+
   // 一括Upsert(CSV)
-  async upsertBusinessLocationFromCsv(row: any, operatorId: string) {
+  async upsertBusinessLocationFromCsv(
+    row: Pick<typeof schema.businessLocations.$inferInsert, "id" | "name" | "postalCode" | "address" | "phoneNumber" | "faxNumber" | "status" | "memo">,
+    operatorId: string,
+  ) {
     const now = new Date();
     await this.db
       .insert(schema.businessLocations)

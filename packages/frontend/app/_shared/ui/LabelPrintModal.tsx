@@ -90,7 +90,7 @@ export function LabelPrintModal({
           className={`text-xs px-3 py-1.5 rounded font-bold cursor-pointer border ${
             format === "qr"
               ? "bg-indigo-600 text-white border-indigo-600"
-              : "bg-white text-slate-600 border-slate-300"
+              : "bg-white text-slate-800 border-slate-300"
           }`}
         >
           QRコード
@@ -101,7 +101,7 @@ export function LabelPrintModal({
           className={`text-xs px-3 py-1.5 rounded font-bold cursor-pointer border ${
             format === "barcode"
               ? "bg-indigo-600 text-white border-indigo-600"
-              : "bg-white text-slate-600 border-slate-300"
+              : "bg-white text-slate-800 border-slate-300"
           }`}
         >
           バーコード
@@ -128,7 +128,7 @@ export function LabelPrintModal({
         <button
           type="button"
           onClick={onClose}
-          className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded font-bold cursor-pointer"
+          className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-2 rounded font-bold cursor-pointer"
         >
           閉じる
         </button>

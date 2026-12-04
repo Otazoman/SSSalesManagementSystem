@@ -1,3 +1,9 @@
+import * as v from "valibot";
+import {
+  purchaseRecognitionItemRecordSchema,
+  purchaseRecognitionRecordSchema,
+} from "shared/purchase/recognitions";
+
 // K-2-b: 明細単位の勘定科目選択肢(master/products/_types/index.tsのAccountLookupと同型)
 export interface AccountLookup {
   code: string;
@@ -11,54 +17,47 @@ export interface PurchaseRecognitionAttachment {
   attachmentR2Path?: string | null;
   externalUrl?: string | null;
   fileType?: string;
+  // 旧形式の添付データ(snake_case)の読み替え用。保存時の fileType 未指定の場合の代替として参照する
+  file_type?: string;
 }
 
-export interface PurchaseRecognitionItem {
-  itemId: string;
-  itemName?: string;
-  inputType: "MASTER" | "DIRECT";
-  quantity: number;
-  unitPrice: number;
-  memo?: string | null;
-  unitCode?: string | null;
-  taxCategoryCode?: string | null;
-  // K-2-b: 明細単位で個別セットする勘定科目(未設定なら品目マスタのaccountCodeを使う)
-  accountCode?: string | null;
-  // Item10: 発注明細単位で仕入を起こす場合の参照(単独仕入/発注ヘッダー単位の場合はnull)
-  sourceOrderItemId?: string | null;
-}
+// 明細行の型(フォームの入力と共用)。応答の定義(purchaseRecognitionItemRecordSchema)から、画面が読む・書く項目を取る。
+// 入力行には id・金額・順序が無いので Partial にして省けるようにする。品目は入力で必ず選ぶため itemId は string(応答では null もありうる)。
+type SharedPurchaseRecognitionItem = v.InferInput<typeof purchaseRecognitionItemRecordSchema>;
+export type PurchaseRecognitionItem = Partial<
+  Pick<
+    SharedPurchaseRecognitionItem,
+    "id" | "purchaseRecognitionId" | "amount" | "sortOrder" | "sourceOrderItemId" | "memo" | "unitCode" | "taxCategoryCode" | "accountCode"
+  >
+> &
+  Pick<SharedPurchaseRecognitionItem, "quantity" | "unitPrice"> & {
+    itemId: string;
+    itemName?: string;
+    inputType: "MASTER" | "DIRECT";
+  };
 
 export type PurchaseRecognitionDocumentType = "PURCHASE" | "RETURN" | "DISCOUNT" | "CORRECTION";
 
-export interface PurchaseRecognitionRecord {
-  id: string;
-  title: string | null;
-  partnerId: string;
-  orderId?: string | null;
-  recognitionDate: string;
+// 仕入1件(伝票ヘッダー)の型は packages/shared/src/purchase/recognitions.ts の応答の定義(purchaseRecognitionRecordSchema)から作る。
+// 画面が絞って使う項目(状態・伝票種別・添付)だけ手で上書きする。
+export type PurchaseRecognitionRecord = Omit<
+  v.InferInput<typeof purchaseRecognitionRecordSchema>,
+  "status" | "documentType" | "attachments"
+> & {
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
   documentType: PurchaseRecognitionDocumentType;
-  originalRecognitionId?: string | null;
-  totalAmount: number;
-  taxAmount: number;
-  memo: string | null;
-  paymentStatus?: string;
-  items?: PurchaseRecognitionItem[];
   attachments?: PurchaseRecognitionAttachment[];
-  companyName?: string;
-  companyDepartment?: string | null;
-  companyAddress?: string;
-  companyTel?: string;
-  companyFax?: string;
-  paymentTerms?: string;
-  updatedBy?: string;
-  purchasePersonEmployeeNumber?: string | null;
-  inputPersonEmployeeNumber?: string | null;
-  // 追加要望: プロジェクト。発注からそのまま引き継ぐ
-  projectId?: string | null;
+  // 明細は詳細取得の応答にのみ付く(フォームの入力と共用の型)
+  items?: PurchaseRecognitionItem[];
   // L-1-b: 対象検収(入庫)のid一覧。詳細取得(GET /:id)でのみ返る
   receiptIds?: string[];
-}
+  // 旧形式のデータ(snake_case)の読み替え用。画面の初期値に使う
+  company_name?: string;
+  company_address?: string;
+  company_tel?: string;
+  company_fax?: string;
+  company_department?: string | null;
+};
 
 export interface ProjectLookup {
   id: string;
@@ -135,3 +134,43 @@ export interface OrderSummary {
   // 追加要望: プロジェクト。仕入計上へそのまま引き継ぐ
   projectId?: string | null;
 }
+
+// 仕入フォームの保存時に親へ渡すペイロード(usePurchaseRecognitionForm.buildCurrentPayload の戻り値)
+export interface PurchaseRecognitionFormPayload {
+  recognitionId: string;
+  recognitionTitle: string;
+  partnerId: string;
+  orderId: string;
+  recognitionDate: string;
+  status: PurchaseRecognitionRecord["status"];
+  documentType: PurchaseRecognitionDocumentType;
+  originalRecognitionId: string;
+  companyDepartment: string;
+  purchasePersonEmployeeNumber: string;
+  inputPersonEmployeeNumber: string;
+  memo: string;
+  companyName: string;
+  companyAddress: string;
+  companyTel: string;
+  companyFax: string;
+  paymentTerms: string;
+  projectId: string;
+  receiptIds: string[];
+  items: PurchaseRecognitionItem[];
+  attachments: PurchaseRecognitionAttachment[];
+  selectedFiles: { [key: string]: File };
+  totalAmount: number;
+  taxAmount: number;
+}
+
+// 仕入一覧の絞り込み条件(usePurchaseRecognitionListActions の filters)
+export type PurchaseRecognitionSearchFilters = {
+  id: string;
+  title: string;
+  partnerId: string;
+  itemName: string;
+  documentType: string;
+  startDate: string;
+  endDate: string;
+  purchasePerson: string;
+};

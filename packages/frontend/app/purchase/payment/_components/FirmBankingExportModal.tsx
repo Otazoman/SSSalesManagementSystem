@@ -38,14 +38,14 @@ export function FirmBankingExportModal({
 
   return (
     <Modal title="🏦 ファームバンキングデータ作成" size="lg" onClose={onClose}>
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-slate-700">
         選択した支払{" "}
         <span className="font-bold text-indigo-600">{selectedCount}</span>{" "}
         件から、全銀協会「総合振込」フォーマットの振込データファイルを作成します。金額は各支払の未消込残額です。
       </p>
 
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-600">
+        <label className="text-[10px] font-bold text-slate-800">
           取組日(振込指定日)*
         </label>
         <input
@@ -62,13 +62,13 @@ export function FirmBankingExportModal({
         <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50 space-y-2 text-xs">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <span className="text-slate-600 font-bold block">対象件数</span>
+              <span className="text-slate-700 font-bold block">対象件数</span>
               <span className="font-mono font-bold text-slate-800">
                 {preview.recordCount} 件
               </span>
             </div>
             <div>
-              <span className="text-slate-600 font-bold block">合計金額</span>
+              <span className="text-slate-700 font-bold block">合計金額</span>
               <span className="font-mono font-bold text-indigo-600">
                 ¥{preview.totalAmount.toLocaleString()}
               </span>
@@ -90,7 +90,7 @@ export function FirmBankingExportModal({
         </div>
       )}
 
-      <p className="text-[10px] text-slate-500">
+      <p className="text-[10px] text-slate-700">
         ※
         生成されるファイルの項目仕様は標準的な全銀フォーマットに基づいています。実際の振込にご利用の際は、必ず取引銀行のファームバンキングソフトのテスト読み込み・検証機能で事前確認してください。
       </p>
@@ -99,7 +99,7 @@ export function FirmBankingExportModal({
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors"
+          className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg transition-colors"
         >
           キャンセル
         </button>

@@ -9,7 +9,7 @@
 import { AccountsRepository } from "../../routes/master/accounts/accounts.repository";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
 import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallback-operator";
-import { resolveMasterPreview } from "./master-pending-change";
+import { resolveMasterPreview, restoreMasterStatusOnRemand } from "./master-pending-change";
 import type {
   TargetAdapter,
   ApplyApprovedParams,
@@ -95,8 +95,20 @@ async function getHistoryPreview({
   };
 }
 
+async function applyRemanded(params: ApplyApprovedParams): Promise<void> {
+  const repo = AccountsRepository.fromDb(params.db);
+  await restoreMasterStatusOnRemand(params, {
+    findStatus: async (id) => (await repo.findByCode(id))?.status,
+    setStatus: async (id, status) => {
+      const operator = await resolveEmployeeNumberByUserId(params.db, params.userId);
+      await repo.updateStatus(id, status, operator, params.now);
+    },
+  });
+}
+
 export const accountsAdapter: TargetAdapter = {
   applyApproved,
+  applyRemanded,
   getTaskPreview,
   getHistoryPreview,
 };

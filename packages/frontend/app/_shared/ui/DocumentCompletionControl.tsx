@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../hooks/use-api-fetch";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { DOCUMENT_SWR_OPTIONS } from "../data/swr-presets";
+import { usePagePermissions } from "../app/use-page-permission";
 import type { ProgressStageKey } from "../../progress/_types";
 
 type ForcedState = "COMPLETED" | "IN_PROGRESS" | null;
@@ -12,12 +14,6 @@ interface DocumentCompletionControlProps {
   stageKey: ProgressStageKey;
   /** 対象の伝票番号。未指定(新規起票中など)の場合は何も表示しない */
   documentId: string | null | undefined;
-}
-
-interface Loaded {
-  key: string;
-  forced: ForcedState;
-  failed: boolean;
 }
 
 const OPTIONS: { value: string; label: string }[] = [
@@ -31,29 +27,25 @@ const OPTIONS: { value: string; label: string }[] = [
 // 「自動判定」に戻すと設定は解除される。変更できるのはこの画面の更新権限がある場合のみ
 export function DocumentCompletionControl({ stageKey, documentId }: DocumentCompletionControlProps) {
   const { canUpdate } = usePagePermissions();
-  const key = documentId ? `${stageKey}:${documentId}` : "";
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!documentId) return;
-    let cancelled = false;
-    apiFetch<{ forcedState: ForcedState }>(`/api/document-completion/${stageKey}/${encodeURIComponent(documentId)}`)
-      .then((data) => {
-        if (!cancelled) setLoaded({ key, forced: data.forcedState, failed: false });
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded({ key, forced: null, failed: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [stageKey, documentId, key]);
+  // 読み込みは SWR(伝票の preset)。保存の後は、取得したキャッシュをその値に置き換える
+  const swrKey = documentId ? `/api/document-completion/${stageKey}/${encodeURIComponent(documentId)}` : null;
+  const { data, error: loadError, mutate } = useSWR<{ forcedState: ForcedState }>(
+    swrKey,
+    (url: string) => apiFetch<{ forcedState: ForcedState }>(url),
+    DOCUMENT_SWR_OPTIONS,
+  );
 
   if (!documentId) return null;
-  const current = loaded?.key === key ? loaded : null;
+  // 読み込み前・読み込み失敗の時は操作させない(以前と同じ)
+  const current: { forced: ForcedState; failed: boolean } | null = loadError
+    ? { forced: null, failed: true }
+    : data
+      ? { forced: data.forcedState, failed: false }
+      : null;
 
   const change = async (value: string) => {
     const forcedState = (value || null) as ForcedState;
@@ -66,7 +58,7 @@ export function DocumentCompletionControl({ stageKey, documentId }: DocumentComp
         json: { forcedState },
         defaultErrorMessage: "完了状態の更新に失敗しました",
       });
-      setLoaded({ key, forced: forcedState, failed: false });
+      await mutate({ forcedState }, { revalidate: false });
       setMessage("進捗確認の完了状態を更新しました");
     } catch (err) {
       setError(err instanceof Error ? err.message : "完了状態の更新に失敗しました");

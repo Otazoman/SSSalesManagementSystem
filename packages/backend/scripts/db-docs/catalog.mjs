@@ -50,6 +50,8 @@ export const TABLES = {
   items: { domain: "master", label: "商品(品目)", description: "販売・購買・在庫で扱う商品。仕入品・販売品・サービスの区分、基本単位、バーコードなどを持つ" },
   item_attachments: { domain: "master", label: "商品の添付ファイル", description: "商品に添付した図面・写真などのファイル(実体は R2)" },
   item_structures: { domain: "master", label: "商品構成", description: "親商品を構成する子商品と数量(部品表)" },
+  analysis_item_categories: { domain: "master", label: "分析用の品目の分類", description: "分析の集計の単位にする品目の分類(品目マスタの区分とは別)" },
+  analysis_item_category_items: { domain: "master", label: "分析用の品目の分類の紐づけ", description: "分析用の分類と品目の紐づけ。1つの品目を複数の分類に入れられる" },
   item_prices: { domain: "master", label: "商品単価", description: "商品の販売単価・仕入単価。取引先・数量・有効期間ごとに設定できる" },
   item_reorder_settings: { domain: "master", label: "発注点", description: "商品 × 倉庫ごとの発注点・安全在庫(欠品の自動提案に使う)" },
   warehouses: { domain: "master", label: "倉庫", description: "自社倉庫・外部倉庫。住所・営業時間などを持つ" },
@@ -101,6 +103,9 @@ export const TABLES = {
   // ---- 在庫
   stocks: { domain: "inventory", label: "在庫", description: "商品 × 倉庫 × ロケーション × ロット × 品質区分ごとの在庫数" },
   stock_transactions: { domain: "inventory", label: "在庫の増減履歴", description: "入庫・出庫・棚卸・品質区分の変更・廃棄・返品による在庫の増減の記録" },
+  inventory_cost_closings: { domain: "inventory", label: "在庫の月次の締め", description: "在庫を締めた月(YYYY-MM)と、締めた人・日時" },
+  item_monthly_costs: { domain: "inventory", label: "品目の月の評価単価", description: "品目ごとの月の数量・金額(月初・仕入・月末)と評価単価(月別総平均法)の計算結果" },
+  item_opening_costs: { domain: "inventory", label: "期首の在庫の単価", description: "最初に締める月の前月末の品目の単価(自動計算またはCSV取込)" },
   item_stock_reservations: { domain: "inventory", label: "在庫の引当(商品単位)", description: "受注による商品単位の在庫の引当(以前の方式。倉庫別の引当より前に承認された受注用)" },
   warehouse_stock_reservations: { domain: "inventory", label: "在庫の引当(倉庫単位)", description: "受注による商品 × 倉庫単位の在庫の引当数" },
   item_receipt_headers: { domain: "inventory", label: "入庫", description: "入庫(検収)のヘッダー。仕入先・移動元倉庫・入庫日・承認状態・発注との紐づけなど" },
@@ -118,9 +123,9 @@ export const TABLES = {
   stock_reclassifications: { domain: "inventory", label: "品質区分の変更", description: "良品・破損品・検品待ちの区分の変更。1行 = 1回の変更" },
   stock_disposals: { domain: "inventory", label: "廃棄", description: "在庫の廃棄。1行 = 1回の廃棄" },
   stock_returns: { domain: "inventory", label: "返品", description: "仕入先への返品・得意先からの返品。1行 = 1回の返品" },
-  stock_transfers: { domain: "inventory", label: "倉庫間移動", description: "倉庫から倉庫への移動の伝票。実際の在庫の増減は出庫・入庫で行い、この伝票が束ねる(REQ-006)" },
+  stock_transfers: { domain: "inventory", label: "倉庫間移動", description: "倉庫から倉庫への移動の伝票。実際の在庫の増減は出庫・入庫で行い、この伝票が束ねる" },
   stock_transfer_items: { domain: "inventory", label: "倉庫間移動の明細", description: "移動する品目・数量と、入庫済み・差異の数量" },
-  temporary_holdings: { domain: "inventory", label: "一時保管", description: "品目マスタに無い物(自社品・預り品)の台帳。在庫には含めない(REQ-011)" },
+  temporary_holdings: { domain: "inventory", label: "一時保管", description: "品目マスタに無い物(自社品・預り品)の台帳。在庫には含めない" },
   temporary_holding_movements: { domain: "inventory", label: "一時保管の動き", description: "一時保管の受入・払出・調整の1件ずつ。確定した動きだけを台帳の数量に数える" },
 
   // ---- 会計(仕訳)

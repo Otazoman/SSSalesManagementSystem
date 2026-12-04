@@ -9,6 +9,9 @@ import type { Env } from "../../../types/env";
 import { paymentRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 // REQ-026: 支払の作成の承認。会社設定 is_payment_approval_enabled が ON の時は、承認済みの支払だけ支払の記録・総合振込データの対象にできる。
 // OFF の時は今までと同じ。ヘルパーは billing-approval.test.ts(REQ-017)と同じ形(複製)
@@ -18,9 +21,9 @@ const now = new Date();
 
 function buildWorkflowTestApp() {
   const app = new Hono<{ Bindings: Env }>();
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
-  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(c, db, await c.req.json())));
-  app.post("/cancel", async (c) => c.json(await WorkflowTasksService.cancelTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/cancel", async (c) => c.json(await WorkflowTasksService.cancelTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   return app;
 }
 
@@ -124,6 +127,20 @@ async function seedPayment(id: string, status = "DRAFT") {
 const statusOf = async (id: string) =>
   (await db.select().from(schema.paymentHeaders).where(eq(schema.paymentHeaders.id, id)))[0]?.status;
 
+async function importPaymentCsv(csv: string) {
+  const form = new FormData();
+  form.append("file", new File([csv], "payments.csv", { type: "text/csv" }));
+  const ctx = createExecutionContext();
+  const res = await paymentRouter.request(
+    "/bulk-register",
+    { method: "POST", headers: { Cookie: await cookieOf("applicant-1") }, body: form },
+    env,
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return res;
+}
+
 async function submitAndFindTask(id: string) {
   const res = await call(`/${id}/submit-for-approval`, { method: "POST", body: "{}" });
   expect(res.status).toBe(200);
@@ -218,23 +235,42 @@ describe("REQ-026: 支払の承認", () => {
     expect(await statusOf("PM-1")).toBe("DRAFT");
   });
 
-  it("承認が ON の時、承認済みの支払は CSV で書き換えられない", async () => {
+  it("承認が ON の時、新規の支払は CSV の状態によらず下書きで取り込まれる", async () => {
     await enablePaymentApproval();
-    await seedPayment("PM-1", "APPROVED");
-    const csv = "id,partnerId,status,totalAmount\nPM-1,P-1,DRAFT,1\n";
-    const form = new FormData();
-    form.append("file", new File([csv], "payments.csv", { type: "text/csv" }));
-    const ctx = createExecutionContext();
-    const res = await paymentRouter.request(
-      "/bulk-register",
-      { method: "POST", headers: { Cookie: await cookieOf("applicant-1") }, body: form },
-      env,
-      ctx,
-    );
-    await waitOnExecutionContext(ctx);
+    const res = await importPaymentCsv("id,partnerId,status,totalAmount\nPM-NEW,P-1,APPROVED,1\n");
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).toContain("1件を下書きで取り込みました");
+    expect(await statusOf("PM-NEW")).toBe("DRAFT");
+  });
+
+  it("承認が ON の時、既存の下書きの支払は CSV で上書きできる", async () => {
+    await enablePaymentApproval();
+    await seedPayment("PM-2", "DRAFT");
+    const res = await importPaymentCsv("id,partnerId,status,totalAmount\nPM-2,P-1,APPROVED,1\n");
+    expect(res.status).toBe(200);
+    expect(await statusOf("PM-2")).toBe("DRAFT");
+  });
+
+  it("承認が ON の時、承認済みの支払が1つでもあると、行ごとの誤りを返し1件も書き込まない", async () => {
+    await enablePaymentApproval();
+    await seedPayment("PM-3", "APPROVED");
+    await seedPayment("PM-4", "DRAFT");
+    const csv = "id,partnerId,status,totalAmount\nPM-NEW2,P-1,DRAFT,1\nPM-4,P-1,DRAFT,1\nPM-3,P-1,DRAFT,1\n";
+    const res = await importPaymentCsv(csv);
     expect(res.status).toBe(400);
-    // TSK-023: 承認が ON の間は、承認済みかどうかに関係なく CSV の取込そのものを断る
-    expect(JSON.stringify(await res.json())).toContain("支払の承認機能が有効なため、CSV からは取り込めません");
-    expect(await statusOf("PM-1")).toBe("APPROVED");
+    expect(JSON.stringify(await res.json())).toContain("4行目: 支払「PM-3」は承認済みのため、承認機能が有効な間は CSV で上書きできません");
+    expect(await statusOf("PM-NEW2")).toBeUndefined();
+    expect(await statusOf("PM-3")).toBe("APPROVED");
+    expect(await statusOf("PM-4")).toBe("DRAFT");
+    const [pm4] = await db.select().from(schema.paymentHeaders).where(eq(schema.paymentHeaders.id, "PM-4"));
+    expect(pm4.totalAmount).toBe(11000);
+  });
+
+  it("承認が OFF の時は、CSV の状態のまま取り込まれる(今までどおり)", async () => {
+    await seedPayment("PM-5", "APPROVED");
+    const res = await importPaymentCsv("id,partnerId,status,totalAmount\nPM-5,P-1,DRAFT,1\nPM-6,P-1,APPROVED,1\n");
+    expect(res.status).toBe(200);
+    expect(await statusOf("PM-5")).toBe("DRAFT");
+    expect(await statusOf("PM-6")).toBe("APPROVED");
   });
 });

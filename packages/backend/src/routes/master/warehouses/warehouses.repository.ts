@@ -1,9 +1,8 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, count, ne, inArray } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "../../../platform/inventory/direct-shipment-warehouse";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { WarehouseUpsertInput } from "./warehouses.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -12,8 +11,30 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { assertWarehouseIdNotUsedByPartner, assertWarehouseIdNotUsedByKnownPartner, syncWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import {
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
+import type { AppContext } from "../../../platform/http/app-context";
 
 type WarehouseSearchParams = { id?: string; name?: string; status?: string; includeDirect?: string };
+
+// CSV 取込の1行(service が組み立てる。status は service が必ず文字列を入れる)
+export type WarehouseCsvRow = {
+  id: string;
+  name: string;
+  postalCode: string | null;
+  address: string | null;
+  phoneNumber: string | null;
+  faxNumber: string | null;
+  email: string | null;
+  businessStartTime: string | null;
+  businessEndTime: string | null;
+  storageRestrictions: string | null;
+  warehouseType: string | null;
+  status: string;
+  memo: string | null;
+};
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const WAREHOUSES_SORT_COLUMNS = {
@@ -29,7 +50,7 @@ export class WarehousesRepository {
     this.db = drizzle(d1, { schema });
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db, "SYSTEM_USER");
   }
 
@@ -47,9 +68,9 @@ export class WarehousesRepository {
     return conditions;
   }
 
-  private async attachRelations(rawWarehouses: any[]) {
+  private async attachRelations(rawWarehouses: Array<typeof schema.warehouses.$inferSelect>) {
     return await Promise.all(
-      rawWarehouses.map(async (w: any) => {
+      rawWarehouses.map(async (w) => {
         const days = await this.db
           .select()
           .from(schema.warehouseAvailableDays)
@@ -142,7 +163,7 @@ export class WarehousesRepository {
       .where(eq(schema.warehouseAttachments.warehouseId, warehouseId));
   }
 
-  // ➕ 指定した倉庫に属する添付ファイルを1件取得(他倉庫のファイルは取得できない)
+  // 指定した倉庫に属する添付ファイルを1件取得(他倉庫のファイルは取得できない)
   async findAttachmentByIdAndWarehouseId(
     attachmentId: string,
     warehouseId: string,
@@ -187,12 +208,12 @@ export class WarehousesRepository {
 
     // REQ-006: 倉庫コードと同じ番号の普通の取引先があれば登録しない(倉庫の取引先に同じ番号を使うため)
     await assertWarehouseIdNotUsedByPartner(this.db, data.id);
-    const batchQueries: [any, ...any[]] = [
+    const batchQueries: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       this.db.insert(schema.warehouses).values(warehouseInsert),
     ];
 
     if (data.availableDays && Array.isArray(data.availableDays)) {
-      data.availableDays.forEach((day: any, index: number) => {
+      data.availableDays.forEach((day, index) => {
         const dayInsert = {
           id: `${data.id}_DAY_${Date.now()}_${index}`,
           warehouseId: data.id,
@@ -257,7 +278,7 @@ export class WarehousesRepository {
       updatedAt: now,
     };
 
-    const batchQueries: [any, ...any[]] = [
+    const batchQueries: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       this.db
         .update(schema.warehouses)
         .set(warehouseUpdate)
@@ -268,7 +289,7 @@ export class WarehousesRepository {
     ];
 
     if (data.availableDays && Array.isArray(data.availableDays)) {
-      data.availableDays.forEach((day: any, index: number) => {
+      data.availableDays.forEach((day, index) => {
         const dayInsert = {
           id: `${id}_DAY_${Date.now()}_${index}`,
           warehouseId: id,
@@ -342,11 +363,32 @@ export class WarehousesRepository {
     return fetchInChunks(ids, (chunk) => this.db.select().from(schema.partners).where(inArray(schema.partners.id, chunk)));
   }
 
+  // TSK-023: CSV 取込(承認 ON)の事前確認。既存の倉庫の状態(id → status)を、IN 句を分けて読む
+  async findStatusesByIds(ids: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.warehouses.id, status: schema.warehouses.status })
+        .from(schema.warehouses)
+        .where(inArray(schema.warehouses.id, chunk)),
+    );
+    return new Map(rows.map((r) => [r.id, r.status]));
+  }
+
+  // TSK-023: 承認申請中(PENDING)の倉庫の id を返す
+  async findPendingApprovalIds(ids: string[]): Promise<Set<string>> {
+    return await findPendingApprovalTargetIds(this.db, "master_warehouses", ids);
+  }
+
+  // TSK-023: 承認の履歴(承認済み・変更/停止/削除の申請)がある倉庫の id を返す
+  async findApprovalHistoryIds(ids: string[]): Promise<Set<string>> {
+    return await findApprovalHistoryBlockedTargetIds(this.db, "master_warehouses", ids);
+  }
+
   // 一括Upsert（CSV）
   // TSK-016: options.knownPartner(倉庫と同じ番号の取引先。まとめて読んだもの。無ければ null)を渡すと、取引先を DB から読まない。
   // options.skipPartnerSync は、倉庫の取引先を合わせる処理を呼び出し元が後で行う時(直送の倉庫の取引先を消す時。消せなければ停止にするため、batch に入れられない)
   async upsertWarehouseFromCsv(
-    row: any,
+    row: WarehouseCsvRow,
     operatorId: string,
     options?: { knownPartner?: { type: string | null; name: string } | null; skipPartnerSync?: boolean },
   ) {

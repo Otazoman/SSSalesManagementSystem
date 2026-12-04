@@ -15,8 +15,7 @@ export function BomCsvPanel({
   isItemStructureWfEnabled = false,
   onImportCsv,
 }: BomCsvPanelProps) {
-  const isEnabled =
-    canCsvAction && !editingId && !isSubmitting && !isItemStructureWfEnabled;
+  const isEnabled = canCsvAction && !editingId && !isSubmitting;
 
   return (
     <div className="bg-white p-5 rounded-lg flex flex-col justify-between border border-slate-200 shadow-sm">
@@ -30,18 +29,18 @@ export function BomCsvPanel({
               ※編集中は利用できません
             </span>
           )}
-          {!editingId && isItemStructureWfEnabled && (
-            <span className="text-[9px] bg-amber-50 text-amber-700 px-1 rounded font-medium">
-              ※承認機能が有効な間は利用できません
-            </span>
-          )}
         </div>
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-slate-700 leading-relaxed">
           全品目の品目構成・ツリー設計データを一括インポートします：
           <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[8px] overflow-x-auto whitespace-nowrap">
             id,parentItemId,childItemId,quantityRequired,revision,validFrom,validTo,memo,status
           </code>
         </p>
+        {!editingId && isItemStructureWfEnabled && (
+          <p className="text-[10px] text-slate-600 leading-relaxed mt-1">
+            承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください
+          </p>
+        )}
       </div>
 
       <label
@@ -61,9 +60,7 @@ export function BomCsvPanel({
             : editingId
               ? "インポート不可"
               : canCsvAction
-                ? isItemStructureWfEnabled
-                  ? "承認機能が有効な間は利用できません"
-                  : "BOM構成CSVファイルを選択"
+                ? "BOM構成CSVファイルを選択"
                 : "🔒 CSVインポートする権限がありません"}
         </span>
         <input

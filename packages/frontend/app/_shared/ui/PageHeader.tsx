@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useCurrentScreenDescription } from "../../context/screen-descriptions";
+import { useCurrentScreenDescription } from "../app/screen-descriptions";
 import { RichHtml } from "./RichHtml";
 
 interface PageHeaderProps {

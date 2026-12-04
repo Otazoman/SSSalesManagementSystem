@@ -1,7 +1,6 @@
-import type { Context } from "hono";
-import type { Env } from "../../types/env";
-import { checkAuditLogEnabled } from "../../utils/auditcheck";
-import { writeAuditLog } from "../../utils/logger";
+import { checkAuditLogEnabled } from "./audit-check";
+import { writeAuditLog } from "./audit-logger";
+import type { AppContext } from "../http/app-context";
 
 /**
  * 会社設定の監査ログ出力トグル(checkAuditLogEnabled)を確認した上でwriteAuditLogを呼び出す。
@@ -10,12 +9,12 @@ import { writeAuditLog } from "../../utils/logger";
  * 対象外とし、従来通りcheckAuditLogEnabledを直接利用する。
  */
 export async function logAuditEvent(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   action: string,
   tableName: string,
   recordId: string,
-  oldValues?: any,
-  newValues?: any,
+  oldValues?: unknown,
+  newValues?: unknown,
 ): Promise<void> {
   const isAuditEnabled = await checkAuditLogEnabled(c.env.COMPANY_SETTINGS);
   await writeAuditLog(

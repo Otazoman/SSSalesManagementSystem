@@ -2,12 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AccountTable } from "./AccountTable";
-import { AccountRecord } from "../_types";
+import { accountRecordFixture } from "../_test-support/account-api-fixtures";
 
-const accounts: AccountRecord[] = [
-  { code: "1111", name: "現金", externalMappingCode: "OB_1111", status: "active", memo: "メモ1" },
-  { code: "2222", name: "仮登録科目", externalMappingCode: null, status: "temporary", memo: null },
-  { code: "3333", name: "廃止科目", externalMappingCode: null, status: "suspended", memo: null },
+const accounts = [
+  accountRecordFixture({ code: "1111", name: "現金", externalMappingCode: "OB_1111", status: "active", memo: "メモ1" }),
+  accountRecordFixture({ code: "2222", name: "仮登録科目", externalMappingCode: null, status: "temporary", memo: null }),
+  accountRecordFixture({ code: "3333", name: "廃止科目", externalMappingCode: null, status: "suspended", memo: null }),
 ];
 
 function setup(overrides: Partial<Parameters<typeof AccountTable>[0]> = {}) {

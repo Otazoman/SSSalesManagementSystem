@@ -1,56 +1,31 @@
-import { Context } from "hono";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { ShipmentsRepository } from "./shipments.repository";
 import { BulkSendDeliveryNoteEmailInput } from "./shipments.schema";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { PartnerContactsRepository } from "../../master/partner-contacts/partner-contacts.repository";
-import { writeMailDeliveryLog } from "../../../utils/mailLogger";
+import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
 
 const RESOURCE_KEY = "inventory_stock";
-
-// 納品書メール送信(方式A): sales-order-mail.service.tsのappendOrInjectDownloadLinkと同じ方針。
-// メール本文へOTPダウンロードリンクを差し込む({download_link}があれば置換、無ければ末尾追記)。
-// リンク自体はdelivery-note-pdf.service.tsが元々自動送信時に使っていたものと同じ形式
-// (shipmentHeaderIdをinstructionId/attachmentIdの両方に使い回す)を踏襲する。
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  shipmentHeaderId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/delivery-note-download?instructionId=${encodeURIComponent(shipmentHeaderId)}&attachmentId=${encodeURIComponent(shipmentHeaderId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "納品書のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
 
 // Item7残課題7フォローアップ: 見積・受注・発注と同じ「選択して送信(方式A)」を納品書にも導入。
 // 従来はdelivery-note-pdf.service.ts側で出庫確定時に登録済み連絡先全員へ自動一斉送信していたが、
 // ユーザー判断により自動送信は廃止し、本サービス経由の手動送信(個別/一括)に一本化した。
 export class DeliveryNoteMailService {
-  constructor(private repo: ShipmentsRepository) {}
+  constructor(
+    private repo: ShipmentsRepository,
+    private scope: RequestScope,
+  ) {}
 
   // BUG-030: 納品書の PDF が無ければ、その場で作る(承認時の自動作成に失敗した場合など)。
   // 作れた場合は header の R2 パスを更新する。得意先が無い・作成に失敗した場合は何もしない(呼び出し側で送信エラーにする)
-  async bulkSendEmail(c: Context, payload: BulkSendDeliveryNoteEmailInput) {
+  async bulkSendEmail(payload: BulkSendDeliveryNoteEmailInput) {
     const { shipmentHeaderIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("sales_invoice");
@@ -63,8 +38,8 @@ export class DeliveryNoteMailService {
       throw new NotFoundError("承認済みかつ有効な出庫データが見つかりませんでした");
     }
 
-    const partnersRepo = new PartnersRepository(c.env.DB);
-    const contactsRepo = new PartnerContactsRepository(c.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
+    const contactsRepo = new PartnerContactsRepository(this.scope.env.DB);
 
     let successCount = 0;
     let failCount = 0;
@@ -83,7 +58,7 @@ export class DeliveryNoteMailService {
         // 得意先が設定されていない出庫は送れないため、今までどおり記録を残す
         if (!header.partnerId) {
           await writeMailDeliveryLog({
-            dbLogBinding: c.env.DB_LOG,
+            dbLogBinding: this.scope.env.DB_LOG,
             category: "delivery_note",
             documentId: header.id,
             smtpFrom: "",
@@ -111,7 +86,7 @@ export class DeliveryNoteMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "delivery_note",
           documentId: header.id,
           smtpFrom: "",
@@ -139,11 +114,25 @@ export class DeliveryNoteMailService {
       let replacedBody = mailTemplate.bodyTemplate
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, header.id);
-      replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, header.id);
+      // 添付の表が無いため出庫ID(shipmentHeaderId)を instructionId と attachmentId の両方に使う(delivery-note-download.service.ts と同じ扱い)。
+      // attachmentId は照合用(ワンタイムパスワード・回数制限のキー)にだけ使う。
+      // リンクは納品書の既存の形式を踏襲する(shipmentHeaderId を instructionId と attachmentId の両方に使う)
+      replacedBody = appendOrInjectDownloadLink(
+        replacedBody,
+        systemConfig,
+        {
+          path: "/delivery-note-download",
+          query: [
+            ["instructionId", header.id],
+            ["attachmentId", header.id],
+          ],
+          documentLabel: "納品書",
+        },
+      );
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "delivery_note",
           documentId: header.id,
@@ -157,13 +146,13 @@ export class DeliveryNoteMailService {
 
         successCount++;
         executionResults.push({ id: header.id, status: "PENDING" });
-      } catch (enqueueErr: any) {
+      } catch (enqueueErr: unknown) {
         failCount++;
-        executionResults.push({ id: header.id, status: "FAILED", error: enqueueErr.message });
+        executionResults.push({ id: header.id, status: "FAILED", error: (enqueueErr instanceof Error ? enqueueErr.message : undefined) });
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_DELIVERY_NOTES_EMAIL", RESOURCE_KEY, "BULK", null, {
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_DELIVERY_NOTES_EMAIL", RESOURCE_KEY, "BULK", null, {
       requestedCount: shipmentHeaderIds.length,
       successCount,
       failCount,
@@ -178,13 +167,12 @@ export class DeliveryNoteMailService {
   }
 
   async singleSendEmail(
-    c: Context,
     shipmentHeaderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("sales_invoice");
@@ -207,7 +195,7 @@ export class DeliveryNoteMailService {
       );
     }
 
-    const partnersRepo = new PartnersRepository(c.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
     const partner = header.partnerId ? await partnersRepo.findById(header.partnerId) : null;
 
     const targetToEmails = recipientEmail.trim();
@@ -220,10 +208,24 @@ export class DeliveryNoteMailService {
     let replacedBody = mailTemplate.bodyTemplate
       .replace(/{company_name}/g, samplePartnerName)
       .replace(/{doc_id}/g, header.id);
-    replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, header.id);
+    // 添付の表が無いため出庫ID(shipmentHeaderId)を instructionId と attachmentId の両方に使う(delivery-note-download.service.ts と同じ扱い)。
+    // attachmentId は照合用(ワンタイムパスワード・回数制限のキー)にだけ使う。
+    // リンクは納品書の既存の形式を踏襲する(shipmentHeaderId を instructionId と attachmentId の両方に使う)
+    replacedBody = appendOrInjectDownloadLink(
+      replacedBody,
+      systemConfig,
+      {
+        path: "/delivery-note-download",
+        query: [
+          ["instructionId", header.id],
+          ["attachmentId", header.id],
+        ],
+        documentLabel: "納品書",
+      },
+    );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "delivery_note",
       documentId: header.id,
@@ -235,12 +237,10 @@ export class DeliveryNoteMailService {
       performedById: header.createdBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_DELIVERY_NOTE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
-        shipmentHeaderId,
-        recipientEmail,
-      }),
-    );
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_DELIVERY_NOTE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+      shipmentHeaderId,
+      recipientEmail,
+    });
 
     return {
       success: true,

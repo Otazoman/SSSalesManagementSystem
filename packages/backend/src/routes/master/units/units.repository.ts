@@ -1,14 +1,13 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, inArray, count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { CreateUnitInput, UpdateUnitInput } from "./units.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)のパイロット実装。許可する列のみをここで宣言する
 const UNITS_SORT_COLUMNS = {
@@ -33,7 +32,7 @@ export class UnitsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -137,6 +136,18 @@ export class UnitsRepository {
       this.db.select({ code: schema.units.code }).from(schema.units).where(inArray(schema.units.code, chunk)),
     );
     return new Set(existingRows.map((r) => r.code));
+  }
+
+  /** 承認機能が有効な間の CSV 取込の事前読み込み: 既存の単位の code → 状態(TSK-023。1クエリ(チャンクごと)で読む) */
+  async findExistingStatusByCodes(codes: string[]) {
+    if (codes.length === 0) return new Map<string, string | null>();
+    const existingRows = await fetchInChunks(codes, (chunk) =>
+      this.db
+        .select({ code: schema.units.code, status: schema.units.status })
+        .from(schema.units)
+        .where(inArray(schema.units.code, chunk)),
+    );
+    return new Map(existingRows.map((r) => [r.code, r.status] as const));
   }
 
   async upsertUnitFromCsv(

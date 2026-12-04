@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useAccounts } from "./_hooks/useAccounts";
 import { SearchPanel } from "./_components/SearchPanel";
 import { AccountForm } from "./_components/AccountForm";
@@ -85,7 +85,7 @@ export default function AdminAccountsPage() {
   };
 
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (以前は単位マスタ等に無く、差戻し修正が正しく該当レコードを開けない不具合があった。
   // 勘定科目マスタにも同じ処理が抜けていたため追加)
   const urlSearchParams = useSearchParams();
@@ -145,7 +145,7 @@ export default function AdminAccountsPage() {
       {/* 通知メッセージ */}
       <MessageBanner message={message} error={error} />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <SearchPanel
         searchCode={searchCode}
         setSearchCode={setSearchCode}
@@ -154,7 +154,7 @@ export default function AdminAccountsPage() {
         onClear={handleClearSearch}
       />
 
-      {/* 🟢🟡🔴🌐 取引先マスタと揃えたサブバー(ステータスタブ ＋ 該当件数 ＋ ボタン) */}
+      {/* 取引先マスタと揃えたサブバー(ステータスタブ ＋ 該当件数 ＋ ボタン) */}
       <div className="flex flex-wrap justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200 gap-4">
         <div className="min-w-72 shrink-0">
           <StatusTabs
@@ -170,7 +170,7 @@ export default function AdminAccountsPage() {
         </div>
 
         <div className="flex items-center space-x-4">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             📊 該当件数:{" "}
             <span className="text-sm font-black text-indigo-600">{total}</span>{" "}
             件
@@ -227,7 +227,7 @@ export default function AdminAccountsPage() {
         </MasterFormModal>
       )}
 
-      {/* 📋 データ一覧テーブル */}
+      {/* データ一覧テーブル */}
       <AccountTable
         accounts={accounts}
         onSelectAccount={onSelectAccount}

@@ -1,4 +1,4 @@
-import { todayJst } from "../date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 // 見積番号(quote-crud.service.ts)と同じ発想の短い管理番号。UUIDよりも人が読み書きしやすい。
 export function generateShortCode(prefix: string): string {

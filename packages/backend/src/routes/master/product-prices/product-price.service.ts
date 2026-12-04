@@ -1,13 +1,11 @@
-import { Context } from "hono";
 import { ProductPriceRepository } from "./product-price.repository";
 import {
   RegisterProductPriceInput,
   ItemPriceStatus,
 } from "./product-price.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
@@ -16,14 +14,26 @@ import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  csvApprovalImportMessage,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_prices";
 
+// 単価の CSV の状態の列で受け付ける値(ItemPriceStatus と同じ3つ)
+const PRODUCT_PRICE_CSV_STATUSES = ["active", "temporary", "suspended"] as const;
+
 export class ProductPriceService {
   private repo: ProductPriceRepository;
+  private scope: RequestScope;
 
-  constructor(d1: D1Database) {
-    this.repo = new ProductPriceRepository(d1);
+  constructor(repo: ProductPriceRepository, scope: RequestScope) {
+    this.repo = repo;
+    this.scope = scope;
   }
 
   // マスタ管理画面(パターンB)・CSVエクスポート共通の条件マッピング。
@@ -93,11 +103,8 @@ export class ProductPriceService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerPrice(
-    c: Context<{ Bindings: Env }>,
-    input: RegisterProductPriceInput,
-  ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async registerPrice(input: RegisterProductPriceInput) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const partnerId = input.partnerId || null; // input.customerId -> input.partnerId
@@ -128,7 +135,7 @@ export class ProductPriceService {
       );
     }
 
-    // 💡 承認機能展開: statusが明示指定されていればそれを優先(承認フローの仮ロック/申請時の
+    // 承認機能展開: statusが明示指定されていればそれを優先(承認フローの仮ロック/申請時の
     // 最終ステータス指定に使う)。未指定の場合、新規登録は会社設定に応じてtemporary/activeを
     // 決定し(取引先・単位等と同じdetermineXxxInitialStatusパターン)、既存レコードの更新は
     // 現在のstatusを維持する(フィールド編集だけでstatusが意図せず変わらないようにする)。
@@ -139,7 +146,7 @@ export class ProductPriceService {
       targetStatus = existingRecord.status as ItemPriceStatus;
     } else {
       targetStatus = await determineProductPriceInitialStatus(
-        c.env.COMPANY_SETTINGS,
+        this.scope.env.COMPANY_SETTINGS,
       );
     }
 
@@ -155,8 +162,7 @@ export class ProductPriceService {
         updatedAt: now,
       });
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPDATE_PRODUCT_PRICE", RESOURCE_KEY, existingRecord.id, oldSnapshot, {
+      this.scope.recordAudit("UPDATE_PRODUCT_PRICE", RESOURCE_KEY, existingRecord.id, oldSnapshot, {
         id: existingRecord.id,
         itemId: input.itemId,
         priceType: input.priceType,
@@ -164,8 +170,7 @@ export class ProductPriceService {
         minQuantity,
         unitPrice,
         unitCode,
-      }),
-      );
+      });
 
       return {
         success: true,
@@ -194,8 +199,7 @@ export class ProductPriceService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_PRODUCT_PRICE", RESOURCE_KEY, newPriceId, null, {
+    this.scope.recordAudit("CREATE_PRODUCT_PRICE", RESOURCE_KEY, newPriceId, null, {
       id: newPriceId,
       itemId: input.itemId,
       priceType: input.priceType,
@@ -203,8 +207,7 @@ export class ProductPriceService {
       minQuantity,
       unitPrice,
       unitCode,
-    }),
-    );
+    });
 
     return {
       success: true,
@@ -216,7 +219,7 @@ export class ProductPriceService {
     };
   }
 
-  async deletePrice(c: Context<{ Bindings: Env }>, id: string) {
+  async deletePrice(id: string) {
     const oldSnapshot = await this.repo.findPriceById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("削除対象の単価設定が存在しません");
@@ -228,15 +231,12 @@ export class ProductPriceService {
     }
     await this.repo.deletePrice(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_PRODUCT_PRICE", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_PRODUCT_PRICE", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "単価設定を削除しました" };
   }
 
   async exportCsv(
-    c: Context<{ Bindings: Env }>,
     query: {
       itemId?: string;
       priceType?: string;
@@ -246,11 +246,9 @@ export class ProductPriceService {
   ) {
     const data = await this.repo.getPricesForMaster(this.toMasterParams(query));
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -278,19 +276,27 @@ export class ProductPriceService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: Context<{ Bindings: Env }>, file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineProductPriceInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("品目単価の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async bulkRegisterCsv(file: File) {
+    // TSK-023: 承認機能が有効な間は、すべての行を仮登録で書く(取引先なしの標準単価も含む。CSV の状態は無視する)。
+    // 既存の単価は、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = (await determineProductPriceInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const text = await file.text();
     const allRows = parseCsv(text);
     // TSK-015: 書き込みの前に数量の列(5列目)を全行確かめる
     assertCsvQuantityColumn(allRows, 4);
+    // 状態の列も、書き込みの前に全行確かめる(不正な値はその行の誤り。BUG-039)。空欄は今までどおり
+    // (取引先つきの単価は temporary、取引先なしの標準単価は active)
+    const statusErrors: string[] = [];
+    allRows.slice(1).forEach((cols, i) => {
+      if (!cols[1] || !cols[2]) return;
+      if (!readCsvStatus(cols[7], PRODUCT_PRICE_CSV_STATUSES)) {
+        statusErrors.push(csvStatusErrorMessage(i + 2, PRODUCT_PRICE_CSV_STATUSES));
+      }
+    });
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
 
     // TSK-016: 品目と既存の単価は、行ごとではなく最初にまとめて読む。書き込みは記録だけして、最後に1回の batch で書き込む
     // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
@@ -301,12 +307,41 @@ export class ProductPriceService {
     // 同じ品目・種類・最小数量・取引先の単価(findMatchingPrice と同じ条件)。CSV の前の行で登録した単価も入れ、後の行では更新にする
     const priceKey = (itemId: string, priceType: string, minQuantity: number, partnerId: string | null) =>
       JSON.stringify([itemId, priceType, minQuantity, partnerId]);
+    const existingPrices = await this.repo.findPricesByItemIds(csvItemIds);
     const priceIdByKey = new Map<string, string>();
-    for (const price of await this.repo.findPricesByItemIds(csvItemIds)) {
+    for (const price of existingPrices) {
       const key = priceKey(price.itemId, price.priceType, price.minQuantity, price.partnerId ?? null);
       if (!priceIdByKey.has(key)) priceIdByKey.set(key, price.id);
     }
-    const tx = recordWritesForBatch(this.repo);
+    // 承認機能の確認は、書き込む前に DB にある単価だけを見る(CSV の前の行で作る単価は含めない)
+    const dbPriceIdByKey = new Map(priceIdByKey);
+
+    if (approvalOn) {
+      // 承認機能が有効: 書き込む行のうち、既存の単価が上書きできるかを確かめる(1件も書かない)。
+      // key は既存の単価の id(誤りの文言に出す)。既存の単価が無い行は、既存の単価の id と重ならない文字列を使う(誤りにならない)
+      const writeRows = allRows.slice(1).map((cols, i) => ({ cols, rowNo: i + 2 })).filter(({ cols }) => {
+        const [, itemId, priceType] = cols;
+        if (!itemId || !priceType) return false;
+        return (itemStatusCache.get(itemId) ?? "NOT_FOUND") === "active";
+      });
+      const keyOf = ({ cols }: { cols: string[] }) => {
+        const [, itemId, priceType, partnerId, minQuantity] = cols;
+        return priceKey(itemId, priceType, Number(minQuantity || 0), partnerId || null);
+      };
+      const matchedIds = writeRows.map((row) => dbPriceIdByKey.get(keyOf(row))).filter((id): id is string => !!id);
+      const pendingIds = await findPendingApprovalTargetIds(this.scope.db, "master_prices", matchedIds);
+      const approvedIds = await findApprovalHistoryBlockedTargetIds(this.scope.db, "master_prices", matchedIds);
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: writeRows.map((row) => ({ rowNo: row.rowNo, key: dbPriceIdByKey.get(keyOf(row)) ?? keyOf(row) })),
+        existingStatusByKey: new Map(existingPrices.map((p) => [p.id, p.status] as const)),
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+        label: "単価",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     let count = 0;
     let skipCount = 0;
 
@@ -332,12 +367,10 @@ export class ProductPriceService {
       const targetPartner = partnerId || null; // customerId -> partnerId
       const targetQty = Number(minQuantity || 0);
 
-      let parsedStatus: ItemPriceStatus = "temporary";
-      if (status === "active" || status === "suspended") {
-        parsedStatus = status;
-      }
-      const rowStatus: ItemPriceStatus =
-        targetPartner === null ? "active" : parsedStatus;
+      const parsedStatus: ItemPriceStatus = readCsvStatus(status, PRODUCT_PRICE_CSV_STATUSES)?.status ?? "temporary";
+      const rowStatus: ItemPriceStatus = approvalOn
+        ? "temporary"
+        : targetPartner === null ? "active" : parsedStatus;
 
       const matchKey = priceKey(itemId, priceType, targetQty, targetPartner);
       const existingPriceId = priceIdByKey.get(matchKey);
@@ -376,16 +409,16 @@ export class ProductPriceService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: count,
       skippedCount: skipCount,
-    }),
-    );
+    });
 
     return {
       success: true,
-      message: `CSVから ${count} 件のデータを同期しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(count, "temporary")
+        : `CSVから ${count} 件のデータを同期しました`,
     };
   }
 }

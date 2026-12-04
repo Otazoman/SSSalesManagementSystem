@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import { Modal } from "../../../_shared/ui/Modal";
 import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { ScreenRecord } from "../_types";
 
 interface PreviewUser {
@@ -41,24 +44,25 @@ interface RoutePreviewModalProps {
  * (経路)を通るかをread-onlyでシミュレーションする(GET /api/approval-flows/preview-route)。
  * 一覧から選ぶだけの参照専用モーダルのため、DiscardGuard(warnOnDiscard)の対象外。
  */
+const NO_USERS: PreviewUser[] = [];
+
 export function RoutePreviewModal({ screens, onClose }: RoutePreviewModalProps) {
-  const [users, setUsers] = useState<PreviewUser[]>([]);
-  const [userId, setUserId] = useState("");
+  // ユーザーの一覧(MASTER: 5分キャッシュ)。読めた後、最初のユーザーを既定にする
+  const { data: userData, error: userError } = useSWR<PreviewUser[]>(
+    "/api/users",
+    (key: string) => swrFetcher(key) as Promise<PreviewUser[]>,
+    MASTER_SWR_OPTIONS,
+  );
+  const users: PreviewUser[] =
+    userError || !Array.isArray(userData) ? NO_USERS : userData;
+  // 選んだユーザー。未選択の間は一覧の先頭を使う(読み込み後に既定にする)
+  const [selectedUserId, setUserId] = useState("");
+  const userId = selectedUserId || (users[0]?.id ?? "");
   const [targetType, setTargetType] = useState(screens[0]?.resource ?? "");
   const [amount, setAmount] = useState("0");
   const [result, setResult] = useState<PreviewResult | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    apiFetch<PreviewUser[]>("/api/users")
-      .then((data) => {
-        const list = Array.isArray(data) ? data : [];
-        setUsers(list);
-        if (list.length > 0) setUserId((prev) => prev || list[0].id);
-      })
-      .catch(() => setUsers([]));
-  }, []);
 
   const handlePreview = async () => {
     setError("");

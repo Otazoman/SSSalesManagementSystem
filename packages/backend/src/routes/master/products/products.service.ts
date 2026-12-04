@@ -1,12 +1,9 @@
-import { Context } from "hono";
 import { ProductsRepository } from "./products.repository";
 import {
   RegisterProductInput,
   UpdateProductInput,
   SearchProductsQuery,
 } from "./products.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import {
   withBom,
   buildCsvContent,
@@ -26,15 +23,22 @@ import { determineProductInitialStatus } from "../../../workflow-engine/settings
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_products";
 
 export class ProductsService {
-  private repo: ProductsRepository;
-
-  constructor(d1: D1Database) {
-    this.repo = new ProductsRepository(d1);
-  }
+  // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)
+  constructor(
+    private readonly repo: ProductsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async searchProducts(query: SearchProductsQuery, sort?: SortQuery) {
     return await this.repo.searchProducts(query, sort);
@@ -53,15 +57,14 @@ export class ProductsService {
   }
 
   async registerProduct(
-    c: Context<{ Bindings: Env }>,
     input: RegisterProductInput,
   ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const now = new Date();
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const newItemId =
       input.id?.trim() ||
-      (await generateUniqueMasterCode(c, "products", (id) =>
+      (await generateUniqueMasterCode(this.scope.env, "products", (id) =>
         this.repo.findProductById(id).then((r) => !!r),
       ));
 
@@ -72,28 +75,25 @@ export class ProductsService {
       );
     }
 
-    // 💡 承認機能展開: 以前は新規登録時のstatusを常に"temporary"固定していたが、
+    // 承認機能展開: 以前は新規登録時のstatusを常に"temporary"固定していたが、
     // 他マスタと同じく会社設定のワークフロー有効フラグに従って決定するよう変更
     // (フロント側が承認申請時に明示的にstatus="temporary"を送ってくる場合はそちらを優先する)
     const status =
-      input.status || (await determineProductInitialStatus(c.env.COMPANY_SETTINGS));
+      input.status || (await determineProductInitialStatus(this.scope.env.COMPANY_SETTINGS));
     await this.repo.createProduct({ ...input, id: newItemId }, opId, now, status);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_PRODUCT", RESOURCE_KEY, newItemId, null, {
+    this.scope.recordAudit("CREATE_PRODUCT", RESOURCE_KEY, newItemId, null, {
       name: input.name.trim(),
-    }),
-    );
+    });
 
     return { id: newItemId, name: input.name };
   }
 
   async updateProduct(
-    c: Context<{ Bindings: Env }>,
     id: string,
     input: UpdateProductInput,
   ) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const existing = await this.repo.findProductById(id);
@@ -101,25 +101,21 @@ export class ProductsService {
       throw new NotFoundError("対象レコードが見つかりません");
     }
 
-    await this.repo.updateProduct(id, input, opId, now, c.env.PRODUCTS_BUCKET);
+    await this.repo.updateProduct(id, input, opId, now, this.scope.env.PRODUCTS_BUCKET);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_PRODUCT", RESOURCE_KEY, id, null, {
+    this.scope.recordAudit("UPDATE_PRODUCT", RESOURCE_KEY, id, null, {
       name: input.name.trim(),
-    }),
-    );
+    });
   }
 
-  async suspendProduct(c: Context<{ Bindings: Env }>, id: string) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async suspendProduct(id: string) {
+    const opId = await this.scope.operatorId();
     await this.repo.suspendProduct(id, opId);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_PRODUCT", RESOURCE_KEY, id, null, null),
-    );
+    this.scope.recordAudit("SUSPEND_PRODUCT", RESOURCE_KEY, id, null, null);
   }
 
-  async deleteProduct(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteProduct(id: string) {
     const existing = await this.repo.findProductById(id);
     if (!existing) {
       throw new NotFoundError("対象の品目が見つかりません");
@@ -129,10 +125,10 @@ export class ProductsService {
         "削除拒否: 無効化状態の品目のみ物理削除できます",
       );
     }
-    await this.repo.deleteProduct(id, c.env.PRODUCTS_BUCKET);
+    await this.repo.deleteProduct(id, this.scope.env.PRODUCTS_BUCKET);
   }
 
-  // ➕ ファイル配信処理(DB経由: itemId + attachmentId から添付ファイルレコードを引いてR2から配信)
+  // ファイル配信処理(DB経由: itemId + attachmentId から添付ファイルレコードを引いてR2から配信)
   async getFile(itemId: string, attachmentId: string, bucket: R2Bucket) {
     const attachment = await this.repo.findAttachmentByIdAndItemId(
       attachmentId,
@@ -207,19 +203,23 @@ export class ProductsService {
     return withBom(buildCsvContent(header, csvRows, CRLF));
   }
 
-  async importCsv(c: Context<{ Bindings: Env }>) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineProductInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("品目の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(c);
+  // 注意: c は残す。Content-Type の判定と JSON・text の本文読み取りは RequestScope に無いため(multipart は scope.readFormData)
+  /** 承認機能が有効か(有効な間の CSV 取込は、新規の状態を仮登録で書く。完了メッセージも変わる) */
+  async isApprovalImportEnabled(): Promise<boolean> {
+    return (await determineProductInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
+  }
+
+  async importCsv(c: AppContext) {
+    // TSK-023: 承認機能が有効な間は、新規の品目を仮登録で書く(CSV の状態は無いため、既存の状態は変えない)。
+    // 既存の品目は、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = await this.isApprovalImportEnabled();
+    const opId = await this.scope.operatorId();
     const now = new Date();
     let csvData = "";
 
     const contentType = c.req.header("content-type") || "";
     if (contentType.includes("multipart/form-data")) {
-      const formData = await c.req.formData();
+      const formData = await this.scope.readFormData();
       const file = formData.get("file");
       if (file && file instanceof File) csvData = await file.text();
     } else if (contentType.includes("application/json")) {
@@ -268,9 +268,9 @@ export class ProductsService {
       const supplierIds =
         idxSupplier === -1 ? [] : allRows.slice(1).map((cols) => cols[idxSupplier]).filter((id): id is string => !!id);
       const existingPartnerIds = await this.repo.findExistingPartnerIds(supplierIds);
-      const tx = recordWritesForBatch(this.repo);
+      const tx = recordWritesForBatch(this.repo, this.scope.db);
       const rowsToImport = [];
-      for (const cols of allRows.slice(1)) {
+      for (const [index, cols] of allRows.slice(1).entries()) {
         const rawId = cols[idxId];
         const rawName = cols[idxName];
 
@@ -278,6 +278,7 @@ export class ProductsService {
         currentProcessingId = rawId;
 
         const row = {
+          rowNo: index + 2,
           id: rawId,
           name: rawName,
           isPurchased:
@@ -327,6 +328,31 @@ export class ProductsService {
         rowsToImport.push(row);
       }
 
+      if (approvalOn) {
+        // 承認機能が有効: 既存の品目が上書きできるかを確かめる(1件も書かない)
+        const ids = rowsToImport.map((row) => row.id);
+        const existingStatusByKey = await this.repo.findExistingStatusByIds(ids);
+        const pendingIds = await findPendingApprovalTargetIds(
+          this.scope.db,
+          "master_products",
+          ids.filter((id) => existingStatusByKey.has(id)),
+        );
+        const approvedIds = await findApprovalHistoryBlockedTargetIds(
+          this.scope.db,
+          "master_products",
+          ids.filter((id) => existingStatusByKey.has(id)),
+        );
+        const overwriteErrors = collectCsvOverwriteErrors({
+          rows: rowsToImport.map((row) => ({ rowNo: row.rowNo, key: row.id })),
+          existingStatusByKey,
+          overwritableStatuses: ["temporary"],
+          pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+          label: "品目コード",
+        });
+        if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+      }
+
       // まとめて書き込むと、失敗してもどの行かは分からないため、基本単位・勘定科目が登録されているかを書き込む前に確かめ、
       // 登録されていない行は、以前(1行ずつ書き込んで外部キーの制約で失敗した時)と同じ案内文で止める
       const existingUnitCodes = await this.repo.findExistingUnitCodes(rowsToImport.map((row) => row.baseUnitCode));
@@ -339,7 +365,7 @@ export class ProductsService {
           missingReference = true;
           throw new Error("参照先のマスタが登録されていません");
         }
-        await tx.repo.importProductRow(row, opId, now, existingPartnerIds);
+        await tx.repo.importProductRow(row, opId, now, existingPartnerIds, approvalOn ? "temporary" : "active");
         count++;
       }
       currentProcessingId = "UNKNOWN";
@@ -356,11 +382,9 @@ export class ProductsService {
       throw new BadRequestError(friendlyMessage);
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PRODUCTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_PRODUCTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: count,
-    }),
-    );
+    });
 
     return count;
   }

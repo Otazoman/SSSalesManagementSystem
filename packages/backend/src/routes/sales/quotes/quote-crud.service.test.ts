@@ -356,6 +356,7 @@ describe("PUT /:id のステータスガード", () => {
     await seedQuote("Q-1", { status: "APPROVED" });
     const res = await callUpdateQuote("Q-1", "applicant-1", {
       quoteDate: "2026-01-01",
+      partnerId: "partner-1",
       items: [],
     });
     expect(res.status).toBe(400);

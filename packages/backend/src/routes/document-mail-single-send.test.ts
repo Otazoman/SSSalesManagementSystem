@@ -6,12 +6,27 @@ import { QuoteMailService } from "./sales/quotes/quote-mail.service";
 import { SalesOrderMailService } from "./sales/orders/sales-order-mail.service";
 import { PurchaseOrderMailService } from "./purchase/orders/purchase-order-mail.service";
 import { SalesInvoiceMailService } from "./sales/invoices/sales-invoice-mail.service";
+import type { AppContext } from "../platform/http/app-context";
+import { createTestRequestScope } from "../platform/http/request-scope.test-helper";
 
 // BUG-029 → PERF-07 B-6: 帳票の PDF はブラウザで作るため、メール送信の時にサーバーでは作らない。
 // PDF が無ければ「先に PDF を発行してください」(400)を返す(画面は、送る前に未発行なら発行してから送る)。
 // サーバーで作る処理を呼んでいないことを確かめるため、作成の呼び出しを数える偽物を渡す。
 
-type AnyService = { singleSendEmail: (c: any, id: string, payload: { recipientEmail: string }) => Promise<unknown> };
+type AnyService = { singleSendEmail: (c: AppContext, id: string, payload: { recipientEmail: string }) => Promise<unknown> };
+
+// 見積書・注文請書・発注書・売上関連書類の単独送信は c を受け取らない(TSK-019 段階D)。他の帳票は従来どおり c を受け取る
+async function singleSendEmailFor(service: AnyService, c: AppContext, id: string, payload: { recipientEmail: string }) {
+  if (
+    service instanceof QuoteMailService ||
+    service instanceof SalesOrderMailService ||
+    service instanceof PurchaseOrderMailService ||
+    service instanceof SalesInvoiceMailService
+  ) {
+    return service.singleSendEmail(id, payload);
+  }
+  return service.singleSendEmail(c, id, payload);
+}
 
 const doc = { id: "DOC-1", companyName: "テスト商事", partnerName: "テスト商事", totalAmount: 1000, updatedBy: "EMP001" };
 
@@ -36,7 +51,7 @@ async function send(service: AnyService) {
   const app = new Hono<{ Bindings: typeof env }>();
   app.post("/send", async (c) => {
     try {
-      return c.json(await service.singleSendEmail(c, "DOC-1", { recipientEmail: "to@example.com" }));
+      return c.json(await singleSendEmailFor(service, c, "DOC-1", { recipientEmail: "to@example.com" }));
     } catch (err) {
       // 各ルーターと同じく、業務エラー(HttpError)は理由をそのまま返す
       return respondError(c, err);
@@ -63,7 +78,7 @@ describe("1件のメール送信と PDF(PERF-07 B-6)", () => {
   for (const { label, Service, findApproved } of cases) {
     it(`${label}: PDF が無ければ、サーバーでは作らずに「先に PDF を発行してください」(400)を返す`, async () => {
       const { repo, pdfService, state } = makeFakes(findApproved, { pdfCreatable: true });
-      const service = new (Service as any)(repo, pdfService) as AnyService;
+      const service = new (Service as any)(repo, pdfService, createTestRequestScope(env)) as AnyService;
       const res = await send(service);
       expect(state.generateCalls).toBe(0);
       expect(res.status).toBe(400);
@@ -73,7 +88,7 @@ describe("1件のメール送信と PDF(PERF-07 B-6)", () => {
     it(`${label}: PDF が既にあれば送る`, async () => {
       const { repo, pdfService, state } = makeFakes(findApproved, { pdfCreatable: true });
       state.pdfCreated = true;
-      const service = new (Service as any)(repo, pdfService) as AnyService;
+      const service = new (Service as any)(repo, pdfService, createTestRequestScope(env)) as AnyService;
       const res = await send(service);
       expect(state.generateCalls).toBe(0);
       expect(res.status).toBe(200);
@@ -88,7 +103,7 @@ describe("1件のメール送信での設定の不足(BUG-040)", () => {
     it(`${label}: 会社設定が無い場合は、理由を 400 で返す`, async () => {
       await env.COMPANY_SETTINGS.delete("config");
       const { repo, pdfService } = makeFakes(findApproved, { pdfCreatable: true });
-      const res = await send(new (Service as any)(repo, pdfService) as AnyService);
+      const res = await send(new (Service as any)(repo, pdfService, createTestRequestScope(env)) as AnyService);
       expect(res.status).toBe(400);
       expect(res.body.message).toBe("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
     });
@@ -96,7 +111,7 @@ describe("1件のメール送信での設定の不足(BUG-040)", () => {
     it(`${label}: メールのテンプレートが無い場合は、理由を 400 で返す`, async () => {
       const { repo, pdfService } = makeFakes(findApproved, { pdfCreatable: true });
       repo.findMailTemplate = async () => null;
-      const res = await send(new (Service as any)(repo, pdfService) as AnyService);
+      const res = await send(new (Service as any)(repo, pdfService, createTestRequestScope(env)) as AnyService);
       expect(res.status).toBe(400);
       expect(res.body.message).toMatch(/^メール送信設定に「.+」のテンプレートが登録されていません$/);
     });

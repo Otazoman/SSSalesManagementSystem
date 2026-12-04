@@ -23,10 +23,14 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import type { PurchaseRequisitionPayload } from "../../routes/purchase/requisitions/purchase-requisition.schema";
+
+// 退避データ(承認申請の内容)の型。旧い退避データには無い項目があるため、header は optional(Partial)にする
+type PurchaseRequisitionUpdateItem = NonNullable<PurchaseRequisitionPayload["items"]>[number];
 
 interface PurchaseRequisitionUpdateSnapshot {
-  header?: Record<string, any>;
-  items?: Array<Record<string, any>>;
+  header?: Partial<PurchaseRequisitionPayload>;
+  items?: PurchaseRequisitionUpdateItem[];
 }
 
 async function resolveAmount({
@@ -55,20 +59,21 @@ async function applyApproved({
   reqParent,
   userId,
   now,
-  c,
+  scope,
 }: ApplyApprovedParams): Promise<void> {
   const repo = PurchaseRequisitionRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
 
   if (reqParent.requestType === "DELETE") {
-    if (!c) {
+    if (!scope) {
       console.error(
-        "購買申請の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません",
+        "購買申請の削除承認確定にはRequestScope(R2バインディング)が必要ですが渡されていません",
       );
       return;
     }
-    const service = new PurchaseRequisitionService(new PurchaseRequisitionRepository(c.env.DB));
-    await service.performRequisitionDeletion(c, reqParent.targetId);
+    const repo = new PurchaseRequisitionRepository(scope.env.DB);
+    const service = new PurchaseRequisitionService(repo, scope);
+    await service.performRequisitionDeletion(reqParent.targetId);
     return;
   }
 
@@ -109,11 +114,11 @@ async function applyApproved({
   }
   const header = snapshot.header || {};
 
-  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。Context が無い場合は申請時の値
-  const totals = c
+  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。RequestScope が無い場合は申請時の値
+  const totals = scope
     ? await recalculateDocumentTotals(
-        c.env.COMPANY_SETTINGS,
-        { items: (snapshot.items as any[] | undefined)?.map((i) => ({ ...i, unitPrice: i.estimatedUnitPrice })), totalAmount: header.totalAmount, taxAmount: header.taxAmount },
+        scope.env.COMPANY_SETTINGS,
+        { items: snapshot.items?.map((i) => ({ ...i, unitPrice: i.estimatedUnitPrice })), totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )
     : header;

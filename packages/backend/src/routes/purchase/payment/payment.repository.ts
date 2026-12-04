@@ -1,10 +1,8 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, sql, asc, inArray, sum, and } from "drizzle-orm";
 import { count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { findPartnerById, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
-import { Env } from "../../../types/env";
 import { SearchPaymentQuery } from "./payment.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -13,6 +11,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const PAYMENT_HEADERS_SORT_COLUMNS = {
   id: schema.paymentHeaders.id,
@@ -43,7 +42,7 @@ export class PaymentRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -425,7 +424,7 @@ export class PaymentRepository {
       .orderBy(asc(schema.paymentDisbursements.paymentHeaderId));
   }
 
-  async upsertHeaderFromCsv(data: any) {
+  async upsertHeaderFromCsv(data: typeof schema.paymentHeaders.$inferInsert) {
     await this.db
       .insert(schema.paymentHeaders)
       .values(data)

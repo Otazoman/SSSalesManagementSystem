@@ -1,12 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { env } from "cloudflare:test";
-import type { Context } from "hono";
 import type { Env } from "../../types/env";
 import { resolveConfiguredDocumentId } from "./resolve-document-id";
 
-// このユニットテストではHonoアプリを経由せず、env.COMPANY_SETTINGSだけを使う最小限のContextを
-// 自前で組み立てて直接関数を呼ぶ(resolveConfiguredDocumentIdはc.env.COMPANY_SETTINGSしか参照しないため)
-const c = { env } as unknown as Context<{ Bindings: Env }>;
+// このユニットテストではHonoアプリを経由せず、env.COMPANY_SETTINGSだけを使う(Env を直接渡す)
+const testEnv = env as unknown as Env;
 
 beforeEach(async () => {
   await env.COMPANY_SETTINGS.delete("config");
@@ -14,12 +12,12 @@ beforeEach(async () => {
 
 describe("resolveConfiguredDocumentId", () => {
   it("会社設定が未設定の場合、種別のデフォルトプレフィックス+4桁で採番する(日付部分は含まない)", async () => {
-    const id = await resolveConfiguredDocumentId(c, "sales_order", async () => false, null);
+    const id = await resolveConfiguredDocumentId(testEnv, "sales_order", async () => false, null);
     expect(id).toMatch(/^SO-\d{4}$/);
   });
 
   it("未登録の種別キーの場合、デフォルトプレフィックス'DOC'+4桁で採番する", async () => {
-    const id = await resolveConfiguredDocumentId(c, "unknown_type", async () => false, null);
+    const id = await resolveConfiguredDocumentId(testEnv, "unknown_type", async () => false, null);
     expect(id).toMatch(/^DOC-\d{4}$/);
   });
 
@@ -30,7 +28,7 @@ describe("resolveConfiguredDocumentId", () => {
         document_number_formats: { sales_order: { usePrefix: true, prefix: "SO", digitCount: 8 } },
       }),
     );
-    const id = await resolveConfiguredDocumentId(c, "sales_order", async () => false, null);
+    const id = await resolveConfiguredDocumentId(testEnv, "sales_order", async () => false, null);
     expect(id).toMatch(/^SO-\d{8}$/);
   });
 
@@ -41,18 +39,18 @@ describe("resolveConfiguredDocumentId", () => {
         document_number_formats: { audit: { usePrefix: false, prefix: "TK", digitCount: 4 } },
       }),
     );
-    const id = await resolveConfiguredDocumentId(c, "audit", async () => false, null);
+    const id = await resolveConfiguredDocumentId(testEnv, "audit", async () => false, null);
     expect(id).toMatch(/^\d{4}$/);
   });
 
   it("candidateIdが指定され未使用であれば、そのまま採用する", async () => {
-    const id = await resolveConfiguredDocumentId(c, "quote", async () => false, "QT-CUSTOM-1");
+    const id = await resolveConfiguredDocumentId(testEnv, "quote", async () => false, "QT-CUSTOM-1");
     expect(id).toBe("QT-CUSTOM-1");
   });
 
   it("candidateIdが既に使用済みの場合、通常のフォーマット採番にフォールバックする", async () => {
     const id = await resolveConfiguredDocumentId(
-      c,
+      testEnv,
       "quote",
       async (checkId) => checkId === "QT-DUP",
       "QT-DUP",
@@ -66,7 +64,7 @@ describe("resolveConfiguredDocumentId", () => {
       attempts++;
       return attempts <= 2; // 最初の2回(通常生成+-1)は衝突、3回目(-2)で成功
     };
-    const id = await resolveConfiguredDocumentId(c, "sales_order", existsFn, null);
+    const id = await resolveConfiguredDocumentId(testEnv, "sales_order", existsFn, null);
     expect(id).toMatch(/^SO-\d{4}-2$/);
   });
 });

@@ -1,14 +1,23 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import useSWR from "swr";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   SourceQuoteSummary,
   SourceQuoteItem,
   OrderPrefillData,
 } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
+
+const NO_QUOTES: SourceQuoteSummary[] = [];
+
+function fetchApprovedQuotes(url: string): Promise<SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>> {
+  return swrFetcher(url) as Promise<SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>>;
+}
 
 interface QuotePickerModalProps {
   onClose: () => void;
@@ -31,9 +40,7 @@ export function QuotePickerModal({
   onPrefill,
 }: QuotePickerModalProps) {
   const [step, setStep] = useState<"PICK_QUOTE" | "PICK_ITEMS">("PICK_QUOTE");
-  const [quotes, setQuotes] = useState<SourceQuoteSummary[]>([]);
   const [quoteSearch, setQuoteSearch] = useState("");
-  const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [selectedQuote, setSelectedQuote] = useState<SourceQuoteSummary | null>(
     null,
   );
@@ -47,27 +54,26 @@ export function QuotePickerModal({
     Record<string, number>
   >({});
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoadingQuotes(true);
-    apiFetch<SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>>(
-      `/api/quotes?status=APPROVED${quoteSearch ? `&title=${encodeURIComponent(quoteSearch)}` : ""}`,
-    )
-      .then((data) => {
-        if (cancelled) return;
-        setQuotes(Array.isArray(data) ? data : data.data);
-      })
-      .catch((err) => {
-        console.error("見積一覧の取得に失敗しました", err);
-        if (!cancelled) setQuotes([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingQuotes(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [quoteSearch]);
+  // 承認済みの見積の一覧(検索語ごとに読む。DOCUMENT の preset)。結果が来るまでは前の一覧を残す
+  const { data: quoteData, error: quoteError, isValidating: loadingQuotes } = useSWR<
+    SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>
+  >(
+    `/api/quotes?status=APPROVED${quoteSearch ? `&title=${encodeURIComponent(quoteSearch)}` : ""}`,
+    fetchApprovedQuotes,
+    {
+      ...DOCUMENT_SWR_OPTIONS,
+      keepPreviousData: true,
+      onError: (err) => console.error("見積一覧の取得に失敗しました", err),
+    },
+  );
+  // 取得に失敗した時は空の一覧にする(以前の実装と同じ)
+  const quotes: SourceQuoteSummary[] = quoteError
+    ? NO_QUOTES
+    : quoteData
+      ? Array.isArray(quoteData)
+        ? quoteData
+        : quoteData.data
+      : NO_QUOTES;
 
   const handleSelectQuote = async (quote: SourceQuoteSummary) => {
     setError("");
@@ -192,14 +198,14 @@ export function QuotePickerModal({
             placeholder="件名で絞り込み検索..."
             value={quoteSearch}
             onChange={(e) => setQuoteSearch(e.target.value)}
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none"
           />
           {loadingQuotes ? (
-            <p className="text-xs text-slate-600 text-center py-6">
+            <p className="text-xs text-slate-700 text-center py-6">
               読み込み中...
             </p>
           ) : quotes.length === 0 ? (
-            <p className="text-xs text-slate-600 text-center py-6">
+            <p className="text-xs text-slate-700 text-center py-6">
               承認済みの見積が見つかりません。
             </p>
           ) : (
@@ -232,13 +238,13 @@ export function QuotePickerModal({
       {step === "PICK_ITEMS" && (
         <div className="flex-1 overflow-y-auto space-y-3">
           <div className="flex justify-between items-center">
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-700">
               選択した明細(数量は変更可能。既に受注した数量を除いた残数量を初期値にしています)を受注フォームへコピーします。まだ保存はされません。内容を確認・調整してから画面下部の保存操作で確定してください。
             </p>
             <button
               type="button"
               onClick={() => setStep("PICK_QUOTE")}
-              className="text-[11px] font-bold text-slate-500 hover:text-slate-700 shrink-0 ml-2"
+              className="text-[11px] font-bold text-slate-800 hover:text-slate-800 shrink-0 ml-2"
             >
               ← 見積を選び直す
             </button>
@@ -296,7 +302,7 @@ export function QuotePickerModal({
                         className="w-full border border-slate-300 p-1 text-base sm:text-xs rounded bg-white text-slate-900 disabled:bg-slate-100"
                       />
                     </td>
-                    <td className="p-2 text-right font-mono text-slate-600">
+                    <td className="p-2 text-right font-mono text-slate-700">
                       ¥{item.unitPrice.toLocaleString()}
                     </td>
                   </tr>
@@ -312,7 +318,7 @@ export function QuotePickerModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 border border-slate-300 text-slate-600 font-bold text-xs rounded hover:bg-slate-50"
+            className="px-3 py-1.5 border border-slate-300 text-slate-800 font-bold text-xs rounded hover:bg-slate-50 bg-white"
           >
             キャンセル
           </button>

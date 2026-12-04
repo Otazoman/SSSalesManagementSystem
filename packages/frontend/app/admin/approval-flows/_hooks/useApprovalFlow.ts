@@ -90,7 +90,7 @@ export function useApprovalFlow({
             `/api/approval-flows?${flowsParams.toString()}`,
           ).catch(() => []),
           apiFetch<RoleRecord[]>("/api/roles").catch(() => []),
-          apiFetchShared<any[]>("/api/permissions/screens").catch(() => []),
+          apiFetchShared<ScreenRecord[]>("/api/permissions/screens").catch(() => []),
           apiFetch<DepartmentOption[]>(
             "/api/departments?filter=active_and_future",
           ).catch(() => []),
@@ -105,7 +105,7 @@ export function useApprovalFlow({
       }
 
       const filtered = (allScreens || []).filter(
-        (s: any) =>
+        (s) =>
           s.category === "daily_work" || s.category === "business_master",
       );
       // BUG-103: 承認フローはメニュー単位(入金は請求管理、支払の消込は支払管理などのメニューで作る)
@@ -169,7 +169,7 @@ export function useApprovalFlow({
     setError("");
   };
 
-  // 💡 message はここでクリアしない: handleSubmitFlow/handleDisableFlow/handlePurgeFlowが
+  // message はここでクリアしない: handleSubmitFlow/handleDisableFlow/handlePurgeFlowが
   // 成功メッセージをsetMessage()した直後にこの関数を呼ぶため、ここでクリアすると
   // 同期的なstate更新により成功メッセージが即座に空文字で上書きされてしまう。
   // 手動キャンセル時のメッセージクリアは呼び出し側(page.tsxのhandleCloseForm)で行う。

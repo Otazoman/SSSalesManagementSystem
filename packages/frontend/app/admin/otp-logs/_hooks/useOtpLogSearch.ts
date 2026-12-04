@@ -1,6 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import { OtpDownloadLogRecord, PartnerLookup, WarehouseLookup } from "../_types";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+
+const NO_PARTNERS: PartnerLookup[] = [];
+const NO_WAREHOUSES: WarehouseLookup[] = [];
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
@@ -27,25 +32,28 @@ export function useOtpLogSearch() {
   const [documentType, setDocumentType] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
 
-  // 💡 取引先・倉庫はリストボックス選択式にするため、各マスタから一覧を取得する
+  // 取引先・倉庫はリストボックス選択式にするため、各マスタから一覧を取得する
   // (過去のOTPログが停止/廃止済みの取引先・倉庫を参照している場合にも検索できるよう全件取得)
-  const [partners, setPartners] = useState<PartnerLookup[]>([]);
-  useEffect(() => {
-    apiFetch<PartnerLookup[]>("/api/partners?status=all")
-      .then(setPartners)
-      .catch((err) => {
-        console.error("取引先マスタの取得に失敗しました", err);
-      });
-  }, []);
+  // 取引先・倉庫の一覧(MASTER: 5分キャッシュ)
+  const { data: partnerData } = useSWR<PartnerLookup[]>(
+    "/api/partners?status=all",
+    (key: string) => swrFetcher(key) as Promise<PartnerLookup[]>,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => console.error("取引先マスタの取得に失敗しました", err),
+    },
+  );
+  const partners = partnerData ?? NO_PARTNERS;
 
-  const [warehouses, setWarehouses] = useState<WarehouseLookup[]>([]);
-  useEffect(() => {
-    apiFetch<WarehouseLookup[]>("/api/warehouses?status=all")
-      .then(setWarehouses)
-      .catch((err) => {
-        console.error("倉庫マスタの取得に失敗しました", err);
-      });
-  }, []);
+  const { data: warehouseData } = useSWR<WarehouseLookup[]>(
+    "/api/warehouses?status=all",
+    (key: string) => swrFetcher(key) as Promise<WarehouseLookup[]>,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => console.error("倉庫マスタの取得に失敗しました", err),
+    },
+  );
+  const warehouses = warehouseData ?? NO_WAREHOUSES;
 
   const {
     items: logs,

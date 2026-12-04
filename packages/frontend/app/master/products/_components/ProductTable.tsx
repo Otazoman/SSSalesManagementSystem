@@ -78,7 +78,7 @@ export function ProductTable({
             key={i.id}
             className={`transition-colors cursor-pointer ${
               i.status === "suspended"
-                ? "bg-slate-50/60 text-slate-500"
+                ? "bg-slate-50/60 text-slate-700"
                 : "hover:bg-slate-50"
             }`}
             onClick={() => onEdit(i)}
@@ -141,7 +141,7 @@ export function ProductTable({
             >
               <button
                 onClick={() => setLabelTarget(i)}
-                className="text-slate-600 font-bold hover:underline cursor-pointer"
+                className="text-slate-800 font-bold hover:underline cursor-pointer"
               >
                 🏷️ QR/バーコード
               </button>

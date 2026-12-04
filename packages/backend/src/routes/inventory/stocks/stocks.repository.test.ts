@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { StockRepository } from "./stocks.repository";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { createDb } from "../../../platform/db/create-db";
 
 const db = drizzle(env.DB, { schema });
 const now = new Date();
@@ -52,7 +53,7 @@ describe("StockRepository.decreaseQuantityOrFail(BUG-049)", () => {
   it("batch の中で足りない場合は、同じ batch の他の減算も取り消される", async () => {
     await seedStock("S-1", "ITEM-S1", 10);
     await seedStock("S-2", "ITEM-S2", 1);
-    const tx = recordWritesForBatch(new StockRepository(env.DB));
+    const tx = recordWritesForBatch(new StockRepository(env.DB), createDb(env.DB));
     await tx.repo.decreaseQuantityOrFail("S-1", 5, now);
     await tx.repo.decreaseQuantityOrFail("S-2", 3, now);
     await expect(tx.commit()).rejects.toThrow();

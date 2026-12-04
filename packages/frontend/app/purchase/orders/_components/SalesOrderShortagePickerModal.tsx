@@ -10,7 +10,7 @@ import {
   SourceSalesOrderItem,
 } from "../../requisitions/_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { fetchDirectShipmentPlace } from "../_hooks/direct-shipment-place";
 
 interface SalesOrderShortagePickerModalProps {
@@ -353,7 +353,7 @@ export function SalesOrderShortagePickerModal({
             <button
               type="button"
               onClick={() => setStep("PICK_ORDER")}
-              className="text-[11px] font-bold text-slate-700 hover:text-slate-900 shrink-0 ml-2"
+              className="text-[11px] font-bold text-slate-800 hover:text-slate-900 shrink-0 ml-2"
             >
               {isAggregateMode ? "← 選び直す" : "← 受注を選び直す"}
             </button>

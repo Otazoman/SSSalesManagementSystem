@@ -7,6 +7,8 @@ import {
   TaxCategoryLookup,
   AccountLookup,
   ProjectLookup,
+  PurchaseRecognitionFormPayload,
+  PurchaseRecognitionRecord,
 } from "../_types";
 import { usePurchaseRecognitionForm } from "../_hooks/usePurchaseRecognitionForm";
 import { PurchaseRecognitionFormHeader } from "./PurchaseRecognitionFormHeader";
@@ -35,15 +37,15 @@ interface PurchaseRecognitionFormProps {
   accounts?: AccountLookup[];
   projects?: ProjectLookup[];
   onBackToList: () => void;
-  onSubmit: (formData: any) => void;
+  onSubmit: (formData: PurchaseRecognitionFormPayload) => void;
   isSubmitting: boolean;
   isPurchaseRecognitionWfEnabled: boolean;
   onSubmitForApproval: (id: string) => void;
-  onSubmitApprovedEdit: (formData: any) => void;
+  onSubmitApprovedEdit: (formData: PurchaseRecognitionFormPayload) => void;
   onGeneratePDF: (id: string) => void;
-  initialData?: any;
+  initialData?: PurchaseRecognitionRecord | null;
   // 追加要望L-2-a: 元の仕入から「赤伝を起票」する場合の元伝票(新規フォームへプレフィルする)
-  redSlipSource?: any;
+  redSlipSource?: PurchaseRecognitionRecord | null;
   currentUserEmployeeNumber?: string;
   // TSK-020: 画面の権限。編集中は更新の権限、新規は登録の権限が無いと参照だけの表示にする(サーバーも 403 で止める)
   canCreate?: boolean;

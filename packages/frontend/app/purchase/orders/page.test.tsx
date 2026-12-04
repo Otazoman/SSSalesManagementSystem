@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor, fireEvent, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { purchaseOrderHeaderFixture } from "../_test-support/order-api-fixtures";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
 const mockUsePermissionContext = vi.fn();
-vi.mock("../../context/permissioncontext", () => ({
+vi.mock("../../_shared/app/permission-context", () => ({
   usePermissionContext: () => mockUsePermissionContext(),
 }));
 
@@ -61,7 +67,15 @@ describe("PurchaseOrdersPage: 更新の権限とボタン", () => {
       isPurchaseOrderWfEnabled: false,
       loading: false,
     });
-    mockFetch([{ id: "PO-1", title: "テスト発注", supplierId: "S-1", status: "APPROVED", totalAmount: 1000 }]);
+    mockFetch([
+      purchaseOrderHeaderFixture({
+        id: "PO-1",
+        title: "テスト発注",
+        partnerId: "S-1",
+        status: "APPROVED",
+        totalAmount: 1000,
+      }),
+    ]);
     const Page = await importPage();
     render(<Page />);
     // 一覧の行の選択欄を押す(検索欄など、ほかのチェックボックスと取り違えないように)

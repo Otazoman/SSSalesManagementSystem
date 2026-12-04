@@ -1,10 +1,8 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, or, inArray, sql, asc, desc } from "drizzle-orm";
 import { count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
-import { Env } from "../../../types/env";
 import { SearchJournalBatchQuery } from "./journal-batches.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -12,6 +10,7 @@ import { startsWithText } from "../../../platform/repository/text-search";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 const JOURNAL_BATCHES_SORT_COLUMNS = {
   entryDate: journalSchema.journalBatches.entryDate,
@@ -33,7 +32,7 @@ export class JournalBatchesRepository {
     this.journalDb = drizzle(journalD1, { schema: journalSchema });
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

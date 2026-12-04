@@ -7,13 +7,13 @@
 //   - 特定の業務(見積・マスタ変更等)に依存しない、汎用的な承認フローの「仕組み」のみを持つ
 //
 // 他ファイルとの関係:
-//   - schema-biz.ts: quotes・masterApprovalRequests等が本ファイルのapprovalFlows等を参照して
+//   - schema-biz-*.ts(分野ごとのファイル): quotes・masterApprovalRequests等が本ファイルのapprovalFlows等を参照して
 //     実際の承認申請を行う
-//   - 分担: 「承認フローの仕組み」はここ、「承認フローを使った実際の申請履歴」はschema-biz.ts
+//   - 分担: 「承認フローの仕組み」はここ、「承認フローを使った実際の申請履歴」はschema-biz-*.ts
 // ==========================================================================
 
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
-import { roles, departments } from "./schema-core"; // 💡 正しいインポート先
+import { roles, departments } from "./schema-core"; // 正しいインポート先
 
 // ==========================================
 // 1. 動的ワークフロー・決裁権限定義基盤
@@ -36,7 +36,7 @@ export const approvalFlows = sqliteTable("approval_flows", {
   minAmount: integer("min_amount").notNull().default(0),
   maxAmount: integer("max_amount").notNull(),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
-  // Item9: 金額レンジに加え、申請payload内の任意フィールドでも分岐できるようにする汎用マッチ軸。
+  // 金額レンジに加え、申請payload内の任意フィールドでも分岐できるようにする汎用マッチ軸。
   // 両方nullなら従来通りrequestType+金額レンジのみで判定(既存の全フローは無変更のまま動作する)。
   // 片方のみ設定されることは想定しない(engine.ts側でmatchField有無を判定に使う)。
   matchField: text("match_field"),
@@ -63,7 +63,7 @@ export const workflowLogs = sqliteTable("workflow_logs", {
   id: text("id").primaryKey(),
   targetType: text("target_type").notNull(),
   targetId: text("target_id").notNull(),
-  approverId: text("approver_id"), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  approverId: text("approver_id"), // employeeNumberを保存(FK制約は意図的に外している)
   approverRoleId: text("approver_role_id")
     .notNull()
     .references(() => roles.id),
@@ -71,8 +71,8 @@ export const workflowLogs = sqliteTable("workflow_logs", {
   status: text("status").notNull(),
   comment: text("comment"),
   performedAt: integer("performed_at", { mode: "timestamp" }),
-  // このログがどのmasterApprovalRequests(schema-biz.ts)に属するかを明示するID。
-  // schema-biz.tsが本ファイルのapprovalFlowsを参照する依存方向のため、循環importを避けるべく
+  // このログがどのmasterApprovalRequests(schema-biz-approval-requests.ts)に属するかを明示するID。
+  // schema-biz-approval-requests.tsが本ファイルのapprovalFlowsを参照する依存方向のため、循環importを避けるべく
   // FK制約は張らない(既存のapproverId列と同じ「意図的にFK制約を外す」規約を踏襲)。
   // nullable: このカラム追加(migration)以前に作られた既存ログ行はnullのまま(後方互換)。
   // 同一targetId/targetTypeへ複数回申請(差戻し→再提出)された場合に、各ログ行が

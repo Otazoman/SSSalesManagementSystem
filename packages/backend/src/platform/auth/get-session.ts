@@ -1,7 +1,7 @@
-import { Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { Env } from "../../types/env";
 import { SessionPayload, signSessionToken, verifySessionToken } from "./session-token";
+import type { AppContext } from "../http/app-context";
 
 export const SESSION_COOKIE_NAME = "session_token";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24;
@@ -27,7 +27,7 @@ async function readSessionSecret(env: Env): Promise<string | null> {
 const sessionByRequest = new WeakMap<object, Promise<SessionPayload | null>>();
 
 async function verifyRequestSession(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
 ): Promise<SessionPayload | null> {
   const token = getCookie(c, SESSION_COOKIE_NAME);
   const secret = await readSessionSecret(c.env);
@@ -38,7 +38,7 @@ async function verifyRequestSession(
 // 署名付きセッションcookieを検証し、有効であればペイロードを返す。
 // auth機能に限らず、リクエストの実行者を必要とするあらゆる場所(監査ログ等)から呼び出せる共通口。
 export async function getSession(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
 ): Promise<SessionPayload | null> {
   let pending = sessionByRequest.get(c);
   if (!pending) {
@@ -49,7 +49,7 @@ export async function getSession(
 }
 
 export async function setSessionCookie(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   payload: Omit<SessionPayload, "exp">,
 ): Promise<void> {
   // ログイン成立時にSESSION_SECRETが取得できないのは設定不備のため、ここは例外のまま伝播させる
@@ -69,7 +69,7 @@ export async function setSessionCookie(
   });
 }
 
-export function clearSessionCookie(c: Context<{ Bindings: Env }>): void {
+export function clearSessionCookie(c: AppContext): void {
   setCookie(c, SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     secure: isSecureContext(c.env),
@@ -82,7 +82,7 @@ export function clearSessionCookie(c: Context<{ Bindings: Env }>): void {
 // company-settings更新時など、ログイン中のセッションの一部フィールドだけを書き換えて再署名する。
 // 未ログイン状態(cookieなし/検証失敗)の場合は何もしない。
 export async function refreshSessionCookie(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   updates: Partial<Omit<SessionPayload, "userId" | "employeeNumber" | "exp">>,
 ): Promise<void> {
   const current = await getSession(c);

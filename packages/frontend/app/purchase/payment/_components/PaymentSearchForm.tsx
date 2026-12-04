@@ -1,10 +1,10 @@
 import React from "react";
-import { PartnerMaster } from "../_types";
+import { PartnerMaster, PaymentSearchFilters } from "../_types";
 
 interface PaymentSearchFormProps {
   partners: PartnerMaster[];
-  filters: any;
-  setFilters: React.Dispatch<React.SetStateAction<any>>;
+  filters: PaymentSearchFilters;
+  setFilters: React.Dispatch<React.SetStateAction<PaymentSearchFilters>>;
   onClear: () => void;
 }
 
@@ -16,10 +16,10 @@ export function PaymentSearchForm({
   onClear,
 }: PaymentSearchFormProps) {
   const inputClass =
-    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
+    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
-  const handleChange = (field: string, value: string) => {
-    setFilters((prev: any) => ({ ...prev, [field]: value }));
+  const handleChange = (field: keyof PaymentSearchFilters, value: string) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
   return (
@@ -29,7 +29,7 @@ export function PaymentSearchForm({
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             支払管理コード
           </label>
           <input
@@ -41,7 +41,7 @@ export function PaymentSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             支払件名
           </label>
           <input
@@ -53,7 +53,7 @@ export function PaymentSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">支払先</label>
+          <label className="text-[10px] font-bold text-slate-800">支払先</label>
           <select
             className={inputClass}
             value={filters.partnerId || ""}
@@ -68,7 +68,7 @@ export function PaymentSearchForm({
           </select>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             支払日 (FROM)
           </label>
           <input
@@ -79,7 +79,7 @@ export function PaymentSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             支払日 (TO)
           </label>
           <input
@@ -94,7 +94,7 @@ export function PaymentSearchForm({
         <button
           type="button"
           onClick={onClear}
-          className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors border border-slate-300 shadow-sm"
+          className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg transition-colors border border-slate-300 shadow-sm"
         >
           🧹 条件をクリア
         </button>

@@ -5,13 +5,14 @@ import {
 } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
 import { SearchFilters } from "../_types";
+import type { WorkflowUserMasterEntry } from "../../_shared/useWorkflowScreensAndUsers";
 
 interface WorkflowSearchFormProps {
   filters: SearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<SearchFilters>>;
   onClear: () => void;
   isAdmin: boolean;
-  userMaster: any[];
+  userMaster: WorkflowUserMasterEntry[];
 }
 
 export function WorkflowSearchForm({
@@ -35,7 +36,7 @@ export function WorkflowSearchForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
         <div className="flex flex-col space-y-1">
           <label className={formFieldLabelClass}>申請者</label>
-          {/* ⭕ input から select ボックスへ修正 */}
+          {/* input から select ボックスへ修正 */}
           <select
             className={`${inputClass} cursor-pointer`}
             value={filters.applicantId}

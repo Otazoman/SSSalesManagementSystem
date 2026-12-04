@@ -5,7 +5,7 @@ import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { useSearchParams } from "next/navigation";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useProjects } from "./_hooks/useProjects";
 import { ProjectForm } from "./_components/ProjectForm";
 import { ProjectCsvImport } from "./_components/ProjectCsvImport";
@@ -148,7 +148,7 @@ export default function MasterProjectsPage() {
         </div>
 
         <div className="flex items-center space-x-4">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             📊 該当件数:{" "}
             <span className="text-sm font-black text-indigo-600">{total}</span>{" "}
             件

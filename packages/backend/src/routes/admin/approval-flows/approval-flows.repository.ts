@@ -7,6 +7,7 @@ import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { WorkflowTasksRepository } from "../../workflow/workflow-tasks/workflow-tasks.repository";
+import type { BatchItem } from "drizzle-orm/batch";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const APPROVAL_FLOWS_SORT_COLUMNS = {
@@ -146,9 +147,9 @@ export class ApprovalFlowsRepository {
   }
 
   // バッチクエリ実行
-  async executeBatch(queries: any[]) {
+  async executeBatch(queries: BatchItem<"sqlite">[]) {
     if (queries.length === 0) return;
-    return await this.db.batch(queries as any);
+    return await this.db.batch(queries as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
   // 統合クエリビルダー用ヘルパー

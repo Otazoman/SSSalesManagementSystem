@@ -2,22 +2,23 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { PaymentDetailModal } from "./PaymentDetailModal";
 import { PaymentDetail } from "../_types";
+import { refundFixture } from "../../../_shared/_test-support/refund-api-fixtures";
+import { paymentHeaderFixture } from "../../_test-support/payment-api-fixtures";
 
 // BUG-045: 確認(useConfirm)は結果を Promise で返すため、クリックの後に確認の結果を待つ
 const flush = () => act(async () => {});
 
 const DETAIL: PaymentDetail = {
-  id: "PAY-1",
-  partnerId: "P-1",
-  title: "テスト支払",
-  paymentDate: "2026-09-01T00:00:00.000Z",
-  mode: "PER_TRANSACTION",
-  status: "DRAFT",
-  totalAmount: 11000,
-  taxAmount: 1000,
-  reconciledAmount: 0,
-  reconciliationStatus: "UNRECONCILED",
-  memo: null,
+  ...paymentHeaderFixture({
+    id: "PAY-1",
+    partnerId: "P-1",
+    title: "テスト支払",
+    paymentDate: "2026-09-01T00:00:00.000Z",
+    mode: "PER_TRANSACTION",
+    status: "DRAFT",
+    totalAmount: 11000,
+    taxAmount: 1000,
+  }),
   items: [],
   disbursements: [],
 };
@@ -187,7 +188,7 @@ describe("PaymentDetailModal: REQ-018 支払の消込の承認", () => {
         detail={{
           ...DETAIL,
           disbursements: [
-            { id: "D-1", paymentHeaderId: "PAY-1", paidDate: "2026-11-15", amount: 6000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", approvalStatus: "PENDING" },
+            { id: "D-1", paymentHeaderId: "PAY-1", paidDate: "2026-11-15", amount: 6000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", memo: null, cashDisbursementId: null, adjustmentAmount: 0, adjustmentReason: null, approvalStatus: "PENDING" },
           ],
         }}
         onClose={vi.fn()}
@@ -259,6 +260,7 @@ describe("PaymentDetailModal: 支払消込の取消・支払の削除", () => {
   const disbursement = {
     id: "PD-1", paymentHeaderId: "PAY-1", paidDate: "2026-09-10T00:00:00.000Z", amount: 1000, method: "BANK_TRANSFER" as const,
     reconciledById: "EMP001", reconciledAt: "2026-09-10T00:00:00.000Z", approvalStatus: "APPROVED" as const,
+    memo: null, cashDisbursementId: null, adjustmentAmount: 0, adjustmentReason: null,
   };
 
   it("承認済みの支払消込に取消を出し、押すと支払と支払消込の番号で取り消す。支払消込がある支払は削除を出さない", () => {
@@ -323,5 +325,51 @@ describe("PaymentDetailModal: 支払の差額・返金", () => {
     expect(screen.queryByRole("button", { name: /0円で消込を完了する/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "返金を登録" }));
     expect(screen.getByLabelText("返金額")).toHaveValue(1000);
+  });
+});
+
+// REQ-030 手順6: 前払の支払(ADVANCE)は、合計がプラスでも支払った前渡金を仕入先から返金してもらえる
+describe("PaymentDetailModal: REQ-030 手順6 前払の支払の返金", () => {
+  it("前払の支払は、合計がプラスでも返金の欄を出し、差額と承認待ちの返金を除いた返金できる残りを出して返金を登録できる", () => {
+    const onRegisterRefund = vi.fn(async () => true);
+    render(
+      <PaymentDetailModal
+        detail={{
+          ...DETAIL,
+          status: "APPROVED",
+          paymentType: "ADVANCE",
+          totalAmount: 10000,
+          reconciledAmount: 10000,
+          disbursements: [
+            { id: "D-1", paymentHeaderId: "PAY-1", paidDate: "2026-11-15", amount: 9000, method: "BANK_TRANSFER", reconciledById: "E", reconciledAt: "2026-11-15", memo: null, cashDisbursementId: null, approvalStatus: "APPROVED", adjustmentAmount: 1000, adjustmentReason: "FEE" },
+          ],
+          refunds: [
+            refundFixture({ id: "RF-1", direction: "FROM_SUPPLIER", refundDate: "2026-11-20T00:00:00.000Z", amount: 2000, method: "BANK_TRANSFER", sourceType: "PAYMENT", sourceId: "PAY-1", approvalStatus: "PENDING" }),
+          ],
+        }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onRegisterRefund={onRegisterRefund}
+      />,
+    );
+    expect(screen.getByText("💴 前渡金の返金(前払の支払)")).toBeInTheDocument();
+    // 支払 10,000 - 差額 1,000 - 承認待ちの返金 2,000 = 7,000
+    expect(screen.getByText("¥7,000")).toBeInTheDocument();
+    expect(screen.getByText(/返金を登録すると発注は前払済みでなくなります/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返金を登録" }));
+    expect(screen.getByLabelText("返金額")).toHaveValue(7000);
+  });
+
+  it("合計がプラスの通常の支払には、返金の欄を出さない", () => {
+    render(
+      <PaymentDetailModal
+        detail={{ ...DETAIL, status: "APPROVED", totalAmount: 10000, reconciledAmount: 10000 }}
+        onClose={vi.fn()}
+        onRecordDisbursement={vi.fn(async () => true)}
+        onRegisterRefund={vi.fn(async () => true)}
+      />,
+    );
+    expect(screen.queryByText(/返金/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "返金を登録" })).not.toBeInTheDocument();
   });
 });

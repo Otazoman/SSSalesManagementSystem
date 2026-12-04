@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { SalesOrderService } from "./sales-order.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { BillingService } from "../billing/billing.service";
 import { BillingRepository } from "../billing/billing.repository";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
@@ -17,6 +18,8 @@ import {
 import {
   SearchOrdersQuerySchema,
   SalesOrderPayloadSchema,
+  salesOrderListResponseSchema,
+  salesOrderDetailResponseSchema,
   BulkSendEmailSchema,
   BulkShipmentPlanSchema,
   SingleSendEmailSchema,
@@ -24,27 +27,30 @@ import {
   VerifyDownloadOtpSchema,
 } from "./sales-order.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  salesOrderService: SalesOrderService;
-};
 
-const salesOrdersRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-// TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
+import { salesOrderIdMessageWarningResponseSchema, salesOrderMessageWarningResponseSchema, salesOrderRetryBackorderResponseSchema, salesOrderBulkShipmentPlanResponseSchema, salesOrderBulkShipmentExecuteResponseSchema, salesOrderBackorderedItemsResponseSchema, salesOrderQuoteProgressResponseSchema, salesOrderShipmentProgressResponseSchema, salesOrderWarehouseStockResponseSchema, salesOrderItemReservationsResponseSchema } from "shared/sales/orders";
+const salesOrdersRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("sales_orders");
 const billingPermission = screenPermissions("sales_billing");
 
 salesOrdersRouter.use("*", async (c, next) => {
   const repo = new SalesOrderRepository(c.env.DB);
-  c.set("salesOrderService", new SalesOrderService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("salesOrderService", new SalesOrderService(repo, scope));
   await next();
 });
 
 salesOrdersRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): SalesOrderService => c.get("salesOrderService");
+const getService = (c: AppContext): SalesOrderService => c.get("salesOrderService");
 
 // ==========================================
 // 一覧検索
@@ -56,6 +62,7 @@ salesOrdersRouter.get(
     tags: ["sales-orders"],
     query: SearchOrdersQuerySchema,
     itemDescription: "受注(添付ファイル込み)",
+    responseSchema: salesOrderListResponseSchema,
   }),
   async (c) => {
     const queryParams = c.req.query();
@@ -67,11 +74,11 @@ salesOrdersRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchOrders(c, parsed.output, sort);
+      const result = await getService(c).searchOrders(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
-    const result = await getService(c).searchOrdersPage(c, parsed.output, paginationParams, sort);
+    const result = await getService(c).searchOrdersPage(parsed.output, paginationParams, sort);
     return c.json(result);
   },
 );
@@ -83,7 +90,7 @@ salesOrdersRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "受注CSVダウンロード", tags: ["sales-orders"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="sales_orders_export_${todayJst()}.csv"`,
@@ -97,6 +104,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "受注CSVインポート",
     tags: ["sales-orders"],
@@ -112,7 +120,7 @@ salesOrdersRouter.post(
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
 
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -125,12 +133,13 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "承認済み受注の欠品(引当不足)明細一覧(受注横断)",
     tags: ["sales-orders"],
+    responseSchema: salesOrderBackorderedItemsResponseSchema,
     responses: {
       200: { description: "欠品明細一覧" },
     },
   }),
   async (c) => {
-    const result = await getService(c).getBackorderedItems(c);
+    const result = await getService(c).getBackorderedItems();
     return c.json(result);
   },
 );
@@ -143,14 +152,15 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "受注個別詳細取得",
     tags: ["sales-orders"],
+    responseSchema: salesOrderDetailResponseSchema,
     responses: {
-      200: { description: "受注詳細" },
+      200: { description: "受注詳細", schema: salesOrderDetailResponseSchema },
       404: { description: "対象の受注が見つからない" },
     },
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getOrderDetail(c, id);
+    const detail = await getService(c).getOrderDetail(id);
     if (!detail) {
       return c.json({ success: false, message: "対象の受注が見つかりません" }, 404);
     }
@@ -164,6 +174,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/register",
   describeApiRoute({
+    responseSchema: salesOrderIdMessageWarningResponseSchema,
     permission: permission.create,
     summary: "受注新規登録",
     tags: ["sales-orders"],
@@ -182,7 +193,7 @@ salesOrdersRouter.post(
       );
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(orderDataStr);
     } catch {
@@ -194,7 +205,7 @@ salesOrdersRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).createOrder(c, formData, parsed.output);
+    const result = await getService(c).createOrder(formData, parsed.output);
     return c.json(result);
   },
 );
@@ -205,6 +216,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.put(
   "/:id",
   describeApiRoute({
+    responseSchema: salesOrderMessageWarningResponseSchema,
     permission: permission.update,
     summary: "受注修正",
     tags: ["sales-orders"],
@@ -221,7 +233,7 @@ salesOrdersRouter.put(
       return c.json({ success: false, message: "修正データが見つかりません" }, 400);
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(orderDataStr);
     } catch {
@@ -233,7 +245,7 @@ salesOrdersRouter.put(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).updateOrder(c, id, formData, parsed.output);
+    const result = await getService(c).updateOrder(id, formData, parsed.output);
     return c.json(result);
   },
 );
@@ -244,6 +256,7 @@ salesOrdersRouter.put(
 salesOrdersRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "受注削除",
     tags: ["sales-orders"],
@@ -251,7 +264,7 @@ salesOrdersRouter.delete(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).deleteOrder(c, id);
+    const result = await getService(c).deleteOrder(id);
     return c.json(result);
   },
 );
@@ -262,6 +275,7 @@ salesOrdersRouter.delete(
 salesOrdersRouter.post(
   "/:id/advance-billing",
   describeApiRoute({
+    responseSchema: successIdMessageResponseSchema,
     permission: billingPermission.create,
     summary: "前受の受注から前受請求を作成",
     tags: ["sales-orders"],
@@ -272,8 +286,9 @@ salesOrdersRouter.post(
     },
   }),
   async (c) => {
-    const service = new BillingService(new BillingRepository(c.env.DB));
-    return c.json(await service.createAdvanceBilling(c, c.req.param("id")));
+    const billingRepo = new BillingRepository(c.env.DB);
+    const service = new BillingService(billingRepo, createRequestScope(c, () => billingRepo.getFallbackOperatorId(c)));
+    return c.json(await service.createAdvanceBilling(c.req.param("id")));
   },
 );
 
@@ -283,6 +298,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: salesOrderMessageWarningResponseSchema,
     permission: permission.update,
     summary: "受注の承認申請(与信確認込み)",
     tags: ["sales-orders"],
@@ -296,7 +312,6 @@ salesOrdersRouter.post(
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
     const result = await getService(c).submitForApproval(
-      c,
       id,
       body?.applicantDepartmentSurrogateId || null,
     );
@@ -310,6 +325,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/submit-update",
   describeApiRoute({
+    responseSchema: salesOrderMessageWarningResponseSchema,
     permission: permission.update,
     summary: "承認済み受注への変更申請(申請時点で在庫を確保する)",
     tags: ["sales-orders"],
@@ -322,7 +338,7 @@ salesOrdersRouter.post(
   async (c) => {
     const id = c.req.param("id");
     const body = await c.req.json();
-    const result = await getService(c).submitUpdateForApproval(c, id, body);
+    const result = await getService(c).submitUpdateForApproval(id, body);
     return c.json(result);
   },
 );
@@ -335,6 +351,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "見積明細ごとの受注済み数量・残数量を取得(見積から受注を作成する画面用。BUG-059)",
     tags: ["sales-orders"],
+    responseSchema: salesOrderQuoteProgressResponseSchema,
     responses: {
       200: { description: "取得成功" },
       404: { description: "対象の見積が見つからない" },
@@ -352,6 +369,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "受注明細ごとの出荷済/残数量・倉庫別引当内訳を取得(出荷指示/出庫の作成導線用)",
     tags: ["sales-orders"],
+    responseSchema: salesOrderShipmentProgressResponseSchema,
     responses: {
       200: { description: "取得成功" },
       404: { description: "対象の受注が見つからない" },
@@ -359,7 +377,7 @@ salesOrdersRouter.get(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).getShipmentProgress(c, id);
+    const result = await getService(c).getShipmentProgress(id);
     return c.json(result);
   },
 );
@@ -372,13 +390,14 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "品目の倉庫別の利用可能在庫数量を取得(在庫が多い順)",
     tags: ["sales-orders"],
+    responseSchema: salesOrderWarehouseStockResponseSchema,
     responses: {
       200: { description: "取得成功" },
     },
   }),
   async (c) => {
     const itemId = c.req.param("itemId");
-    const result = await getService(c).getWarehouseStock(c, itemId);
+    const result = await getService(c).getWarehouseStock(itemId);
     return c.json(result);
   },
 );
@@ -391,6 +410,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "品目を引き当てている受注の一覧を取得",
     tags: ["sales-orders"],
+    responseSchema: salesOrderItemReservationsResponseSchema,
     responses: {
       200: { description: "取得成功" },
     },
@@ -408,6 +428,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/:id/retry-backorder",
   describeApiRoute({
+    responseSchema: salesOrderRetryBackorderResponseSchema,
     permission: permission.update,
     summary: "受注のバックオーダー(引当不足分)の再引当を試みる",
     tags: ["sales-orders"],
@@ -419,7 +440,7 @@ salesOrdersRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).retryBackorder(c, id);
+    const result = await getService(c).retryBackorder(id);
     return c.json(result);
   },
 );
@@ -430,6 +451,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "受注の削除申請(または未申請DRAFTの直接削除)",
     tags: ["sales-orders"],
@@ -441,7 +463,7 @@ salesOrdersRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).requestOrderDeletion(c, id);
+    const result = await getService(c).requestOrderDeletion(id);
     return c.json(result);
   },
 );
@@ -455,8 +477,8 @@ registerBrowserPdfRoutes(salesOrdersRouter, {
   tag: "sales-orders",
   label: "注文請書",
   resource: "sales_orders",
-  build: (c, id, withLayout) => getService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
@@ -500,6 +522,7 @@ salesOrdersRouter.get(
 salesOrdersRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "注文請書ダウンロード用OTPの発行(外部公開)",
     tags: ["sales-orders"],
     json: RequestDownloadOtpSchema,
@@ -519,7 +542,7 @@ salesOrdersRouter.post(
     }
 
     try {
-      const result = await getService(c).requestDownloadOtp(c, id, attachmentId, parsed.output.email);
+      const result = await getService(c).requestDownloadOtp(id, attachmentId, parsed.output.email);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -550,7 +573,6 @@ salesOrdersRouter.post(
 
     try {
       const { attachment } = await getService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -580,6 +602,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: permission.update,
     summary: "承認済み注文請書の一括メール送信",
     tags: ["sales-orders"],
@@ -598,7 +621,7 @@ salesOrdersRouter.post(
     }
 
     try {
-      const result = await getService(c).bulkSendEmail(c, parsed.output);
+      const result = await getService(c).bulkSendEmail(parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -612,6 +635,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/bulk-shipment-plan",
   describeApiRoute({
+    responseSchema: salesOrderBulkShipmentPlanResponseSchema,
     summary: "選択受注から作成予定の出荷指示/出庫のプレビューを計算(DB書き込みなし)",
     tags: ["sales-orders"],
     json: BulkShipmentPlanSchema,
@@ -628,7 +652,7 @@ salesOrdersRouter.post(
     }
 
     try {
-      const results = await getService(c).computeBulkShipmentPlan(c, parsed.output.orderIds);
+      const results = await getService(c).computeBulkShipmentPlan(parsed.output.orderIds);
       return c.json({ success: true, results });
     } catch (err) {
       return respondError(c, err);
@@ -642,6 +666,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/bulk-shipment-execute",
   describeApiRoute({
+    responseSchema: salesOrderBulkShipmentExecuteResponseSchema,
     permission: permission.update,
     summary: "選択受注から出荷指示/出庫をまとめて作成する(1受注1ヘッダー、部分失敗は個別に記録)",
     tags: ["sales-orders"],
@@ -659,7 +684,7 @@ salesOrdersRouter.post(
     }
 
     try {
-      const result = await getService(c).executeBulkShipmentPlan(c, parsed.output.orderIds);
+      const result = await getService(c).executeBulkShipmentPlan(parsed.output.orderIds);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -673,6 +698,7 @@ salesOrdersRouter.post(
 salesOrdersRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "個別注文請書の個別メール送信",
     tags: ["sales-orders"],
@@ -693,7 +719,7 @@ salesOrdersRouter.post(
     }
 
     try {
-      const result = await getService(c).singleSendEmail(c, id, parsed.output);
+      const result = await getService(c).singleSendEmail(id, parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);

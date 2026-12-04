@@ -3,6 +3,7 @@ import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { LocationsRepository } from "./locations.repository";
 import { LocationsService } from "./locations.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -13,22 +14,29 @@ import {
   describeCsvImportRoute,
 } from "../../../platform/openapi/describe-route";
 import {
-  GetLocationsQuerySchema,
-  RegisterLocationBodySchema,
-  UpdateLocationBodySchema,
+  getLocationsQuerySchema,
+  locationListQuerySchema,
+  locationListResponseSchema,
+  registerLocationSchema,
+  registerLocationResponseSchema,
+  updateLocationSchema,
   IdParamSchema,
 } from "./locations.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const locationsRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_locations)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_locations)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_locations");
 
-// DIヘルパー関数
-function getService(c: any) {
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(19-07 案B・19-08 案C)。
+// c から取る値(操作者の解決・監査ログ・フォームデータ)は、ここで作る scope だけが持つ
+function assemble(c: AppContext) {
   const repo = new LocationsRepository(c.env.DB);
-  return new LocationsService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return { service: new LocationsService(repo, scope) };
 }
 
 // 1. 一覧取得
@@ -38,14 +46,15 @@ locationsRouter.get(
   describeListRoute({
     summary: "ロケーションマスタ一覧取得",
     tags: ["locations"],
-    query: GetLocationsQuerySchema,
+    query: locationListQuerySchema,
     itemDescription: "ロケーションマスタ",
+    responseSchema: locationListResponseSchema,
   }),
-  vValidator("query", GetLocationsQuerySchema, validationHook()),
+  vValidator("query", getLocationsQuerySchema, validationHook()),
   async (c) => {
     try {
       const query = c.req.valid("query");
-      const service = getService(c);
+      const { service } = assemble(c);
       const rawQuery = c.req.query();
       const sort = { sortBy: query.sortBy, sortOrder: query.sortOrder };
       if (rawQuery.page === undefined && rawQuery.limit === undefined) {
@@ -68,15 +77,16 @@ locationsRouter.post(
     permission: permission.create,
     summary: "ロケーションマスタ個別登録",
     tags: ["locations"],
-    json: RegisterLocationBodySchema,
+    json: registerLocationSchema,
     successDescription: "登録成功",
+    successSchema: registerLocationResponseSchema,
   }),
-  vValidator("json", RegisterLocationBodySchema, validationHook()),
+  vValidator("json", registerLocationSchema, validationHook()),
   async (c) => {
     try {
       const body = c.req.valid("json");
-      const service = getService(c);
-      const result = await service.registerLocation(c, body);
+      const { service } = assemble(c);
+      const result = await service.registerLocation(body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -91,17 +101,18 @@ locationsRouter.put(
     permission: permission.update,
     summary: "ロケーションマスタ更新",
     tags: ["locations"],
-    json: UpdateLocationBodySchema,
+    json: updateLocationSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
-  vValidator("json", UpdateLocationBodySchema, validationHook()),
+  vValidator("json", updateLocationSchema, validationHook()),
   async (c) => {
     try {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
-      const service = getService(c);
-      const result = await service.updateLocation(c, id, body);
+      const { service } = assemble(c);
+      const result = await service.updateLocation(id, body);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -117,13 +128,14 @@ locationsRouter.post(
     summary: "ロケーションマスタ無効化",
     tags: ["locations"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   async (c) => {
     try {
       const { id } = c.req.valid("param");
-      const service = getService(c);
-      const result = await service.suspendLocation(c, id);
+      const { service } = assemble(c);
+      const result = await service.suspendLocation(id);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -139,13 +151,14 @@ locationsRouter.delete(
     summary: "ロケーションマスタ削除",
     tags: ["locations"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", IdParamSchema, validationHook()),
   async (c) => {
     try {
       const { id } = c.req.valid("param");
-      const service = getService(c);
-      const result = await service.deleteLocation(c, id);
+      const { service } = assemble(c);
+      const result = await service.deleteLocation(id);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);
@@ -157,12 +170,12 @@ locationsRouter.delete(
 locationsRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "ロケーションマスタCSVダウンロード", tags: ["locations"] }),
-  vValidator("query", GetLocationsQuerySchema, validationHook()),
+  vValidator("query", getLocationsQuerySchema, validationHook()),
   async (c) => {
   try {
     const query = c.req.valid("query");
-    const service = getService(c);
-    const csvContent = await service.downloadCsv(c, query);
+    const { service } = assemble(c);
+    const csvContent = await service.downloadCsv(query);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="locations_export.csv"`,
@@ -180,6 +193,7 @@ locationsRouter.post(
     summary: "ロケーションマスタCSVインポート",
     tags: ["locations"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付" }],
   }),
   async (c) => {
@@ -192,8 +206,8 @@ locationsRouter.post(
     }
 
     const text = await file.text();
-    const service = getService(c);
-    const result = await service.bulkRegisterCsv(c, text);
+    const { service } = assemble(c);
+    const result = await service.bulkRegisterCsv(text);
     return c.json(result);
   } catch (e) {
     return respondError(c, e);

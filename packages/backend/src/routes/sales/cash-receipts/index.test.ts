@@ -14,6 +14,7 @@ const now = new Date("2026-09-10T00:00:00Z");
 const audit = { createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now };
 
 beforeEach(async () => {
+  await db.delete(schema.refunds);
   await db.delete(schema.paymentReceipts);
   await db.delete(schema.cashReceipts);
   await db.delete(schema.billingItems);
@@ -207,5 +208,31 @@ describe("BUG-066: 取引停止の取引先", () => {
     });
     expect(res.status).toBe(400);
     expect(await db.select().from(schema.cashReceipts)).toHaveLength(0);
+  });
+});
+
+// 19-13(0円の紐づけ): 返金で残りが0円になった単体入金は、請求へ紐づけできない(購買の単体支払と同じ判定・文言の形)
+describe("全額の返金を行った単体入金は、請求へ紐づけできない", () => {
+  it("返金で残りが0円の単体入金は紐づけを400で断り、未紐づけのまま残る", async () => {
+    await seedBilling("BL-1", "P-1", 11000);
+    const id = await register({ amount: 5000 });
+    await db.insert(schema.refunds).values({
+      id: "RF-1",
+      direction: "TO_CUSTOMER",
+      partnerId: "P-1",
+      refundDate: now,
+      amount: 5000,
+      method: "BANK_TRANSFER",
+      sourceType: "CASH_RECEIPT",
+      sourceId: id,
+      approvalStatus: "APPROVED",
+      ...audit,
+    });
+
+    const res = await call(`/${id}/link`, "POST", { billingHeaderId: "BL-1" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ message: "全額の返金を行った単体入金は、請求へ紐づけできません" });
+    const after = (await (await call(`/${id}`)).json()) as { status: string; billingHeaderId: string | null };
+    expect(after).toMatchObject({ status: "UNLINKED", billingHeaderId: null });
   });
 });

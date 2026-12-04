@@ -1,4 +1,4 @@
-import { computeDocumentTotals } from "../report-templates/compute-quote-amount-breakdown";
+import { computeDocumentTotals } from "report-renderer/compute-quote-amount-breakdown";
 import { getTaxRoundingMode } from "./get-tax-rounding-mode";
 
 interface PayloadLike {

@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { paymentHeaderFixture } from "../_test-support/payment-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -55,7 +57,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("権限を確認中...")).toBeInTheDocument();
   });
@@ -71,7 +73,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
@@ -80,7 +82,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch([]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(screen.getByText("💳 支払管理")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("該当 0 件")).toBeInTheDocument());
@@ -88,22 +90,18 @@ describe("PurchasePaymentPage", () => {
 
   it("支払データがある場合は一覧に反映される", async () => {
     mockFetch([
-      {
+      paymentHeaderFixture({
         id: "PM-1",
         title: "9月度支払",
         partnerId: "P-1",
-        paymentDate: "2026-09-01T00:00:00.000Z",
-        mode: "PER_TRANSACTION",
         status: "DRAFT",
         totalAmount: 11000,
         taxAmount: 1000,
-        reconciledAmount: 0,
-        reconciliationStatus: "UNRECONCILED",
-      },
+      }),
     ]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());
   });
@@ -119,7 +117,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch();
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "📥 CSVダウンロード" })).toBeDisabled(),
@@ -130,7 +128,7 @@ describe("PurchasePaymentPage", () => {
     mockFetch([]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 0 件")).toBeInTheDocument());
 
@@ -145,7 +143,7 @@ describe("PurchasePaymentPage", () => {
     const fetchSpy = mockFetch([]);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 0 件")).toBeInTheDocument());
 
@@ -169,18 +167,14 @@ describe("PurchasePaymentPage", () => {
   });
 
   it("ファームバンキング: 支払を選択し確認するとpreview APIを呼び、結果を表示する", async () => {
-    const paymentRow = {
+    const paymentRow = paymentHeaderFixture({
       id: "PM-1",
       title: "9月度支払",
       partnerId: "P-1",
-      paymentDate: "2026-09-01T00:00:00.000Z",
-      mode: "PER_TRANSACTION",
       status: "DRAFT",
       totalAmount: 11000,
       taxAmount: 1000,
-      reconciledAmount: 0,
-      reconciliationStatus: "UNRECONCILED",
-    };
+    });
     const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
       const u = url.toString();
       if (init?.method === "POST" && u.includes("/firm-banking-preview")) {
@@ -192,7 +186,7 @@ describe("PurchasePaymentPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("checkbox"));

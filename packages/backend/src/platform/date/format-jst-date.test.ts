@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { formatJstDate, todayJst } from "./format-jst-date";
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { generateShortCode } from "../id/generate-short-code";
 
 afterEach(() => {

@@ -33,10 +33,21 @@ export function inlineScriptHashes(html) {
   return [...hashes].sort();
 }
 
+// Cloudflare Turnstile(ボット対策)を置く画面だけ、その提供元(challenges.cloudflare.com)の
+// スクリプトと枠(iframe)を許可する。ほかの画面には許可しない(最小限にするため)
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+export const TURNSTILE_PAGE_URLS = new Set(["/login", "/forgot-password", "/setup-init-admin"]);
+
 /** ページの Content-Security-Policy(スクリプトの実行元を、自分のサイトと、そのページのインラインスクリプトに限る) */
-export function buildPolicy(hashes) {
+export function buildPolicy(hashes, { turnstile = false } = {}) {
+  const scriptSources = [
+    "'self'",
+    ...hashes.map((h) => `'sha256-${h}'`),
+    ...(turnstile ? [TURNSTILE_ORIGIN] : []),
+  ];
   return [
-    `script-src 'self'${hashes.map((h) => ` 'sha256-${h}'`).join("")}`,
+    `script-src ${scriptSources.join(" ")}`,
+    ...(turnstile ? [`frame-src ${TURNSTILE_ORIGIN}`] : []),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -84,7 +95,9 @@ export function generate(outDir) {
     .filter(({ rel }) => !SKIP_PAGES.has(rel))
     .map(({ file, rel }) => ({
       url: pagePathToUrl(rel),
-      policy: buildPolicy(inlineScriptHashes(readFileSync(file, "utf8"))),
+      policy: buildPolicy(inlineScriptHashes(readFileSync(file, "utf8")), {
+        turnstile: TURNSTILE_PAGE_URLS.has(pagePathToUrl(rel)),
+      }),
     }))
     .sort((a, b) => a.url.localeCompare(b.url));
   const headersPath = join(outDir, "_headers");

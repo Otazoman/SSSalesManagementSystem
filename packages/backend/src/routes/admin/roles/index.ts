@@ -15,13 +15,22 @@ import {
   createRoleSchema,
   updateRoleSchema,
   roleParamSchema,
+  roleListResponseSchema,
 } from "./roles.schema";
+import type { AppContext } from "../../../platform/http/app-context";
+import { RolesRepository } from "./roles.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const rolesRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
-  return new RolesService(c.env);
+function getService(c: AppContext) {
+  const repo = new RolesRepository(c.env);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new RolesService(repo, scope);
 }
 
 // 1. ロール一覧取得
@@ -32,6 +41,7 @@ rolesRouter.get(
     summary: "ロールマスタ一覧取得",
     tags: ["roles"],
     itemDescription: "ロールマスタ",
+    responseSchema: roleListResponseSchema,
   }),
   async (c) => {
   const service = getService(c);
@@ -54,6 +64,7 @@ rolesRouter.post(
     tags: ["roles"],
     json: createRoleSchema,
     successDescription: "作成成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", createRoleSchema, validationHook()),
   async (c) => {
@@ -61,7 +72,7 @@ rolesRouter.post(
 
     try {
       const service = getService(c);
-      const result = await service.createRole(c, validatedBody);
+      const result = await service.createRole(validatedBody);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "ロールの登録に失敗しました");
@@ -78,6 +89,7 @@ rolesRouter.put(
     json: updateRoleSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "無効なIDフォーマット、または入力不備" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", roleParamSchema, validationHook("無効なIDフォーマットです")),
   vValidator("json", updateRoleSchema, validationHook()),
@@ -87,7 +99,7 @@ rolesRouter.put(
 
     try {
       const service = getService(c);
-      const result = await service.updateRole(c, id, validatedBody);
+      const result = await service.updateRole(id, validatedBody);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "ロール情報の更新に失敗しました");
@@ -105,6 +117,7 @@ rolesRouter.delete(
     errors: [
       { status: 400, description: "無効なIDフォーマット、または他マスタから参照されているため削除不可" },
     ],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("param", roleParamSchema, validationHook("無効なIDフォーマットです")),
   async (c) => {
@@ -112,7 +125,7 @@ rolesRouter.delete(
 
     try {
       const service = getService(c);
-      const result = await service.deleteRole(c, id);
+      const result = await service.deleteRole(id);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "ロールの削除に失敗しました");
@@ -127,7 +140,7 @@ rolesRouter.get(
   async (c) => {
   try {
     const service = getService(c);
-    const responseBody = await service.generateCsv(c);
+    const responseBody = await service.generateCsv();
 
     return c.body(responseBody, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -146,6 +159,7 @@ rolesRouter.post(
     tags: ["roles"],
     successDescription: "インポート成功",
     errors: [{ status: 400, description: "ファイル未添付などの入力エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -160,7 +174,7 @@ rolesRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.importCsv(c, file);
+    const result = await service.importCsv(file);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "ロールのインポートに失敗しました");

@@ -5,6 +5,9 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/schema";
 import type { Env } from "../types/env";
 import { WorkflowEngine } from "./engine";
+import { createRequestScope } from "../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../platform/repository/fallback-operator";
+import { createDb } from "../platform/db/create-db";
 
 // BUG-103: 承認フローはメニュー単位。申請は、伝票を作るメニューの承認フローを使う。分岐条件の無いフローはメニューの全ての伝票に使い、
 // documentKind の分岐条件があるフローは、その伝票の種類だけに使う(条件のあるフローを優先する)
@@ -17,7 +20,7 @@ async function start(targetType: string, targetId: string) {
   const app = new Hono<{ Bindings: Env }>();
   let result: Awaited<ReturnType<typeof WorkflowEngine.startWorkflow>> | null = null;
   app.get("/", async (c) => {
-    result = await WorkflowEngine.startWorkflow(db, { targetType, targetId, applicantId: "applicant", requestType: "REGISTER", amount: 0 }, c);
+    result = await WorkflowEngine.startWorkflow(db, { targetType, targetId, applicantId: "applicant", requestType: "REGISTER", amount: 0 }, createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))));
     return c.json({});
   });
   const ctx = createExecutionContext();

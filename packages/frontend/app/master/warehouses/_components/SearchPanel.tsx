@@ -21,7 +21,7 @@ export function SearchPanel({
   return (
     <SearchPanelShell title="🔍 倉庫を絞り込み検索" onClearSearch={onClear} columns={2}>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           倉庫コード
         </label>
         <input
@@ -33,7 +33,7 @@ export function SearchPanel({
         />
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">倉庫名</label>
+        <label className="text-[10px] font-bold text-slate-800">倉庫名</label>
         <input
           type="text"
           className={formFieldInputClass}

@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { departmentsRouter } from "./index";
+import { eq } from "drizzle-orm";
 
 const db = drizzle(env.DB, { schema });
 
@@ -151,4 +152,75 @@ describe("GET /", () => {
     expect(body.data).toHaveLength(1);
     expect(body.pagination).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2 });
   });
+});
+
+describe("空白だけの部署コードは400で拒否する", () => {
+  it("POST /register: 部署コードが空白だけなら400・登録しない", async () => {
+    const res = await reqJson("/register", "POST", { id: "   ", name: "空コード部署" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "部署コードを入力してください",
+    });
+    const rows = await db.select().from(schema.departments);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("PUT: 部署コードに空白だけを指定したら400・変更しない", async () => {
+    await reqJson("/register", "POST", { id: "DEPT-3-A", name: "部署A" });
+    const res = await reqJson("/DEPT-3-A", "PUT", { id: "  ", name: "部署A改" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "部署コードを入力してください",
+    });
+    const rows = await db.select().from(schema.departments).where(eq(schema.departments.id, "DEPT-3-A"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].name).toBe("部署A");
+  });
+
+  it("POST /bulk-register: 部署コードが空白だけの行があれば400・全行を取り込まない", async () => {
+    const csv = [
+      "id,name,parentDepartmentId,memo,validFrom,validTo",
+      "DEPT-3-B,部署B,,,,",
+      "   ,空コード部署,,,,",
+    ].join("\n");
+    const formData = new FormData();
+    formData.set("file", new File([csv], "depts.csv", { type: "text/csv" }));
+    const res = await departmentsRouter.request(
+      "/bulk-register",
+      { method: "POST", body: formData },
+      env,
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "データ2行目: 部署コードを入力してください",
+    });
+    const rows = await db.select().from(schema.departments);
+    expect(rows).toHaveLength(0);
+  });
+});
+
+// 「有効な部署」の今日は日本時間で判定する。日本時間の 0時〜9時(UTC では前日)に登録した部署も、その日の一覧に出る
+describe("GET / (日本時間の今日で判定)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  for (const [label, iso] of [
+    ["日本時間 0時30分(UTC は前日の 15時30分)", "2026-12-04T15:30:00Z"],
+    ["日本時間 8時59分(UTC は前日の 23時59分)", "2026-12-04T23:59:00Z"],
+    ["日本時間 12時(UTC も同じ日)", "2026-12-05T03:00:00Z"],
+  ] as const) {
+    it(`${label}に登録した部署は、有効な一覧に出る`, async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(iso));
+      await reqJson("/register", "POST", { id: "DEPT-JST", name: "日本時間の部署" });
+      const res = await departmentsRouter.request("/?status=active", {}, env);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Array<{ id: string }>;
+      expect(body.some((d) => d.id === "DEPT-JST")).toBe(true);
+    });
+  }
 });

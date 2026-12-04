@@ -1,11 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { env } from "cloudflare:test";
-import type { Context } from "hono";
 import type { Env } from "../../types/env";
 import { generateUniqueMasterCode, getMasterCodeFormatConfig } from "./resolve-master-id";
 
-// resolve-document-id.test.tsと同じ方針(env.COMPANY_SETTINGSだけを使う最小限のContextを自前で組み立てる)
-const c = { env } as unknown as Context<{ Bindings: Env }>;
+// resolve-document-id.test.tsと同じ方針(env.COMPANY_SETTINGSだけを使う。Env を直接渡す)
+const testEnv = env as unknown as Env;
 
 beforeEach(async () => {
   await env.COMPANY_SETTINGS.delete("config");
@@ -13,19 +12,19 @@ beforeEach(async () => {
 
 describe("getMasterCodeFormatConfig", () => {
   it("会社設定が未設定の場合、種別の既定プレフィックス+4桁にフォールバックする", async () => {
-    const config = await getMasterCodeFormatConfig(c, "partners");
+    const config = await getMasterCodeFormatConfig(testEnv, "partners");
     expect(config).toEqual({ usePrefix: true, prefix: "PT", digitCount: 4 });
   });
 
   it("未登録の種別キーの場合、デフォルトプレフィックス'M'+4桁にフォールバックする", async () => {
-    const config = await getMasterCodeFormatConfig(c, "unknown_type");
+    const config = await getMasterCodeFormatConfig(testEnv, "unknown_type");
     expect(config).toEqual({ usePrefix: true, prefix: "M", digitCount: 4 });
   });
 });
 
 describe("generateUniqueMasterCode", () => {
   it("会社設定が未設定の場合、種別のデフォルトプレフィックス+4桁で採番する", async () => {
-    const id = await generateUniqueMasterCode(c, "partners", async () => false);
+    const id = await generateUniqueMasterCode(testEnv, "partners", async () => false);
     expect(id).toMatch(/^PT-\d{4}$/);
   });
 
@@ -36,7 +35,7 @@ describe("generateUniqueMasterCode", () => {
         master_code_formats: { products: { usePrefix: true, prefix: "PRD", digitCount: 6 } },
       }),
     );
-    const id = await generateUniqueMasterCode(c, "products", async () => false);
+    const id = await generateUniqueMasterCode(testEnv, "products", async () => false);
     expect(id).toMatch(/^PRD-\d{6}$/);
   });
 
@@ -47,7 +46,7 @@ describe("generateUniqueMasterCode", () => {
         master_code_formats: { warehouses: { usePrefix: false, prefix: "WH", digitCount: 4 } },
       }),
     );
-    const id = await generateUniqueMasterCode(c, "warehouses", async () => false);
+    const id = await generateUniqueMasterCode(testEnv, "warehouses", async () => false);
     expect(id).toMatch(/^\d{4}$/);
   });
 
@@ -57,7 +56,7 @@ describe("generateUniqueMasterCode", () => {
       attempts++;
       return attempts <= 2; // 最初の2回(通常生成+-1)は衝突、3回目(-2)で成功
     };
-    const id = await generateUniqueMasterCode(c, "partners", existsFn);
+    const id = await generateUniqueMasterCode(testEnv, "partners", existsFn);
     expect(id).toMatch(/^PT-\d{4}-2$/);
   });
 });

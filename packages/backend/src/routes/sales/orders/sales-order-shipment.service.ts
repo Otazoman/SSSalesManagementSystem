@@ -36,10 +36,10 @@ export class SalesOrderShipmentService {
 
     // BUG-065: サービス品目(役務)は在庫を持たず出荷しないため、出荷の残数量(出荷指示・出庫の作成用)に含めない
     const allItems = await this.repo.findOrderItems(orderId);
-    const serviceItemIds = await this.repo.findServiceItemIds(allItems.map((i: any) => i.itemId));
+    const serviceItemIds = await this.repo.findServiceItemIds(allItems.map((i) => i.itemId));
     // REQ-011(1): 品目マスタに無い明細(直接入力)も含めない
-    const items = allItems.filter((i: any) => !isOutsideInventoryLine(i, serviceItemIds));
-    const itemIds = items.map((i: any) => i.id);
+    const items = allItems.filter((i) => !isOutsideInventoryLine(i, serviceItemIds));
+    const itemIds = items.map((i) => i.id);
 
     const warehouseReservationRepo = new WarehouseStockReservationRepository(d1);
     const [shippedRows, reservationRows, directItemIds] = await Promise.all([
@@ -76,7 +76,7 @@ export class SalesOrderShipmentService {
       reservationsByItemId.set(r.salesOrderItemId, list);
     }
 
-    return items.map((item: any) => {
+    return items.map((item) => {
       const shippedQuantity = shippedByItemId.get(item.id) || 0;
       return {
         salesOrderItemId: item.id,
@@ -132,16 +132,16 @@ export class SalesOrderShipmentService {
   async recalculateShipmentStatus(orderId: string): Promise<void> {
     // BUG-065: サービス品目(役務)は出荷しないため、出荷状況の判定に含めない
     const allItems = await this.repo.findOrderItems(orderId);
-    const serviceItemIds = await this.repo.findServiceItemIds(allItems.map((i: any) => i.itemId));
+    const serviceItemIds = await this.repo.findServiceItemIds(allItems.map((i) => i.itemId));
     // REQ-011(1): 品目マスタに無い明細(直接入力)も含めない
-    const items = allItems.filter((i: any) => !isOutsideInventoryLine(i, serviceItemIds));
-    const itemIds = items.map((i: any) => i.id);
+    const items = allItems.filter((i) => !isOutsideInventoryLine(i, serviceItemIds));
+    const itemIds = items.map((i) => i.id);
     const shippedRows = await this.repo.getShippedQuantitiesByOrderItemIds(itemIds);
     const shippedByItemId = new Map(shippedRows.map((r) => [r.salesOrderItemId, r.shippedQuantity]));
 
     // TSK-015: 合計は小数3桁に丸めて比べる(誤差で「出荷済み」にならないことを防ぐ)
-    const totalOrdered = sumQuantities(items.map((i: any) => i.quantity));
-    const totalShipped = sumQuantities(items.map((i: any) => Math.min(shippedByItemId.get(i.id) || 0, i.quantity)));
+    const totalOrdered = sumQuantities(items.map((i) => i.quantity));
+    const totalShipped = sumQuantities(items.map((i) => Math.min(shippedByItemId.get(i.id) || 0, i.quantity)));
 
     const nextStatus =
       totalShipped <= 0 ? "NOT_SHIPPED" : totalShipped >= totalOrdered ? "SHIPPED" : "PARTIALLY_SHIPPED";

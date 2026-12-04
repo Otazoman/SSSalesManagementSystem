@@ -114,7 +114,7 @@ export function StockInquiryTab({
           <button
             type="button"
             onClick={() => void inquiry.refetch()}
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
           >
             {inquiry.loading ? "更新中..." : "🔄 再読込"}
           </button>
@@ -129,7 +129,7 @@ export function StockInquiryTab({
               const qs = csvParams.toString();
               void downloadStocksCsv(`/api/stocks/csv-download${qs ? `?${qs}` : ""}`);
             }}
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
           >
             📊 在庫表CSV
           </button>

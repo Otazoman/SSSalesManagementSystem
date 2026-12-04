@@ -1,24 +1,36 @@
-import { Context } from "hono";
 import { LocationsRepository } from "./locations.repository";
 import {
   GetLocationsQuery,
   RegisterLocationInput,
   UpdateLocationInput,
 } from "./locations.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { determineLocationInitialStatus } from "../../../workflow-engine/settings";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  csvApprovalImportMessage,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_locations";
 
+// CSV の status 列で受け付ける値(units の UNIT_CSV_STATUSES・画面の選択肢・DB の status と同じ3つ)
+const LOCATION_CSV_STATUSES = ["active", "temporary", "suspended"];
+
 export class LocationsService {
-  constructor(private repo: LocationsRepository) {}
+  // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)
+  constructor(
+    private readonly repo: LocationsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getLocations(query: GetLocationsQuery, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
@@ -36,16 +48,13 @@ export class LocationsService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerLocation(
-    c: Context<{ Bindings: Env }>,
-    input: RegisterLocationInput,
-  ) {
+  async registerLocation(input: RegisterLocationInput) {
     const now = new Date();
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
 
     // Item5: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
     const status = await determineLocationInitialStatus(
-      c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
 
     await this.repo.insert({
@@ -60,21 +69,19 @@ export class LocationsService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_LOCATION", RESOURCE_KEY, input.id, null, {
+    this.scope.recordAudit("CREATE_LOCATION", RESOURCE_KEY, input.id, null, {
       id: input.id,
       warehouseId: input.warehouseId,
       name: input.name,
       memo: input.memo || null,
       status,
-    }),
-    );
+    });
 
     return { success: true, message: "ロケーションを登録しました", status };
   }
 
-  async suspendLocation(c: Context<{ Bindings: Env }>, id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  async suspendLocation(id: string) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象のロケーションが見つかりません");
@@ -86,22 +93,16 @@ export class LocationsService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
       id,
       status: "suspended",
-    }),
-    );
+    });
 
     return { success: true, message: "ロケーションを無効化しました" };
   }
 
-  async updateLocation(
-    c: Context<{ Bindings: Env }>,
-    id: string,
-    input: UpdateLocationInput,
-  ) {
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+  async updateLocation(id: string, input: UpdateLocationInput) {
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
 
     await this.repo.update(id, {
@@ -113,20 +114,18 @@ export class LocationsService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UPDATE_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_LOCATION", RESOURCE_KEY, id, oldSnapshot, {
       id,
       warehouseId: input.warehouseId,
       name: input.name,
       memo: input.memo || null,
       status: input.status,
-    }),
-    );
+    });
 
     return { success: true, message: "ロケーション情報を更新しました" };
   }
 
-  async deleteLocation(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteLocation(id: string) {
     const oldSnapshot = await this.repo.findById(id);
 
     if (!oldSnapshot) {
@@ -142,21 +141,17 @@ export class LocationsService {
 
     await this.repo.delete(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_LOCATION", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_LOCATION", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "ロケーションを削除しました" };
   }
 
-  async downloadCsv(c: Context<{ Bindings: Env }>, query: GetLocationsQuery) {
+  async downloadCsv(query: GetLocationsQuery) {
     const data = await this.repo.findMany(query);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_LOCATIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_LOCATIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,
-    }),
-    );
+    });
 
     const headers = ["id", "warehouseId", "name", "status", "memo"];
     const rows = data.map((l) =>
@@ -172,14 +167,12 @@ export class LocationsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: Context<{ Bindings: Env }>, fileText: string) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineLocationInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("ロケーションの承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+  async bulkRegisterCsv(fileText: string) {
+    // TSK-023: 承認機能が有効な間は、状態を仮登録で書く(CSV の状態列は無視する)。
+    // 既存のロケーションは、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = (await determineLocationInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const now = new Date();
-    const operatorId = await this.repo.getFallbackOperatorId(c);
+    const operatorId = await this.scope.operatorId();
 
     const allRows = parseCsv(fileText);
 
@@ -193,36 +186,74 @@ export class LocationsService {
     const idxStatus = header.indexOf("status");
     const idxMemo = header.indexOf("memo");
 
+    // BUG-039 と同じ方針: 全行を確かめてから書き込む(1行でも不正なら何も登録しない)
     const recordsToInsert = [];
-    for (const cols of allRows.slice(1)) {
+    const errors: string[] = [];
+    for (let i = 1; i < allRows.length; i++) {
+      const cols = allRows[i];
       const id = idxId !== -1 ? cols[idxId] : undefined;
       const warehouseId = idxWarehouseId !== -1 ? cols[idxWarehouseId] : undefined;
       const name = idxName !== -1 ? cols[idxName] : undefined;
 
       if (!id || !warehouseId || !name) continue;
 
+      // status は任意。空欄・列なしは "active"。3つ以外の値はその行の誤りとして報告する(大文字・前後の空白は受け付ける)
+      const parsedStatus = readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, LOCATION_CSV_STATUSES);
+      if (!parsedStatus) {
+        errors.push(csvStatusErrorMessage(i + 1, LOCATION_CSV_STATUSES));
+        continue;
+      }
+      const status = approvalOn ? "temporary" : (parsedStatus.status ?? "active");
+
       recordsToInsert.push({
         id,
         warehouseId,
         name,
         memo: (idxMemo !== -1 ? cols[idxMemo] : null) || null,
-        status: (idxStatus !== -1 ? cols[idxStatus] : "") || "active",
+        status,
+        rowNo: i + 1,
         opId: operatorId,
         now,
       });
     }
+    if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
+
+    if (approvalOn) {
+      // 承認機能が有効: 既存のロケーションが上書きできるかを確かめる(1件も書かない)
+      const ids = recordsToInsert.map((r) => r.id);
+      const existingStatusByKey = await this.repo.findStatusByIds(ids);
+      const pendingIds = await findPendingApprovalTargetIds(
+        this.scope.db,
+        "master_locations",
+        ids.filter((id) => existingStatusByKey.has(id)),
+      );
+      const approvedIds = await findApprovalHistoryBlockedTargetIds(
+        this.scope.db,
+        "master_locations",
+        ids.filter((id) => existingStatusByKey.has(id)),
+      );
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: recordsToInsert.map((r) => ({ rowNo: r.rowNo, key: r.id })),
+        existingStatusByKey,
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+        label: "ロケーションID",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
 
     const successCount = await this.repo.bulkUpsert(recordsToInsert);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_LOCATIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_LOCATIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: successCount,
-    }),
-    );
+    });
 
     return {
       success: true,
-      message: `CSVから ${successCount} 件のロケーションデータを同期しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(successCount, "temporary")
+        : `CSVから ${successCount} 件のロケーションデータを同期しました`,
     };
   }
 }

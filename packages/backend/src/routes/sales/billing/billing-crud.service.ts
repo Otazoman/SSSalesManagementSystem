@@ -1,9 +1,8 @@
-import { Context } from "hono";
+import { todayJst } from "shared/date/jst-date";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { CreateBillingPayload } from "./billing.schema";
 import { SalesInvoiceRepository } from "../invoices/sales-invoice.repository";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
@@ -11,41 +10,39 @@ import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-docume
 import { SearchBillingQuery } from "./billing.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { signedAmount } from "../../../platform/documents/red-slip";
-import { RefundsRepository } from "../refunds/refunds.repository";
-import { computeDocumentTotals } from "../../../platform/report-templates/compute-quote-amount-breakdown";
-import { roundTaxAmount } from "../../../platform/tax/compute-tax-amounts";
+import { RefundsRepository } from "../../../platform/refunds/refunds.repository";
+import { computeDocumentTotals } from "report-renderer/compute-quote-amount-breakdown";
+import { roundTaxAmount } from "report-renderer/compute-tax-amounts";
 import { getTaxRoundingMode } from "../../../platform/tax/get-tax-rounding-mode";
 import { buildBillingTaxLines } from "./billing-tax-lines";
 import * as schema from "../../../db/schema";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { assertBillingNotPendingApproval } from "./billing-approval.service";
 import { asc, eq } from "drizzle-orm";
-import { createDb } from "../../../platform/db/create-db";
 import { findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: 既にAPPROVED確定済みのsales_invoicesを束ねて請求(billing_headers)を作成する。
 // quote-crud.service.ts等と異なり承認ワークフローは持たない(束ねる対象自体が承認済みのため)
 export class BillingCrudService {
   private repo: BillingRepository;
 
-  constructor(repo: BillingRepository) {
+  // TSK-019 段階D: scope(操作者・DB・環境・監査ログ)はコンストラクタで受け取る
+  constructor(repo: BillingRepository, private scope: RequestScope) {
     this.repo = repo;
   }
 
-  async searchHeaders(c: Context, query: SearchBillingQuery, sort?: SortQuery) {
+  async searchHeaders(query: SearchBillingQuery, sort?: SortQuery) {
     const result = await this.repo.findHeaders(query, sort);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_BILLING_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-      }),
-    );
+    this.scope.recordAudit("SEARCH_BILLING_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    });
     return result;
   }
 
   async searchHeadersPage(
-    c: Context,
     query: SearchBillingQuery,
     params: PaginationParams,
     sort?: SortQuery,
@@ -54,23 +51,21 @@ export class BillingCrudService {
       this.repo.findHeadersPage(query, params, sort),
       this.repo.countHeaders(query),
     ]);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SEARCH_BILLING_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
-        searchConditions: { ...query },
-        viewedRecordCount: result.length,
-      }),
-    );
+    this.scope.recordAudit("SEARCH_BILLING_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    });
     return buildListResponse(result, buildPaginationMeta(params, total));
   }
 
-  async getBillingDetail(c: Context, id: string) {
+  async getBillingDetail(id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) return null;
 
     const itemRows = await this.repo.findItemsWithInvoiceDetail(id);
     const paymentReceipts = await this.repo.findPaymentReceiptsByHeaderId(id);
     // REQ-030 手順4a: この請求(合計がマイナス)への返金
-    const refunds = await new RefundsRepository(c.env.DB).findMany("TO_CUSTOMER", { sourceType: "BILLING", sourceId: id });
+    const refunds = await new RefundsRepository(this.scope.env.DB).findMany("TO_CUSTOMER", { sourceType: "BILLING", sourceId: id });
 
     // K-4-2: 消込画面で対象請求に含まれる売上の明細(品目・数量・単価)まで参照できるよう、
     // billing-pdf.service.tsのPERIODICモードと同じ取得メソッドを流用して展開する。
@@ -117,13 +112,13 @@ export class BillingCrudService {
     }
   }
 
-  async createBilling(c: Context, body: CreateBillingPayload) {
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId);
+  async createBilling(body: CreateBillingPayload) {
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     // 直接service層を呼ぶテスト等でvalibotのデフォルト値([])を経由しないケースに備える
     const manualItems = body.manualItems ?? [];
     this.validateCreatePayload(body, manualItems);
 
-    const salesInvoiceRepo = new SalesInvoiceRepository(c.env.DB);
+    const salesInvoiceRepo = new SalesInvoiceRepository(this.scope.env.DB);
     const targetInvoices = await this.repo.findSalesInvoicesByIds(body.salesInvoiceIds);
 
     if (targetInvoices.length !== body.salesInvoiceIds.length) {
@@ -154,7 +149,7 @@ export class BillingCrudService {
     // 自前でamount/taxAmountを算出する(sales_invoice由来の行は既存の確定済み金額をそのまま使う)
     // BUG-042: 行ごとの消費税は表示用。請求の消費税は下で請求書全体から税率ごとに1回計算する
     const taxCategoryRates = await this.repo.findTaxCategoryRates();
-    const roundingMode = await getTaxRoundingMode(c.env.COMPANY_SETTINGS);
+    const roundingMode = await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS);
     const manualLines = manualItems.map((item) => {
       const amount = Math.round(item.quantity * item.unitPrice);
       const rate = item.taxCategoryCode ? (taxCategoryRates.get(item.taxCategoryCode) ?? 0.1) : 0.1;
@@ -162,9 +157,9 @@ export class BillingCrudService {
       return { ...item, amount, taxAmount };
     });
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const billingId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "billing",
       (id) => this.repo.existsHeader(id),
       null,
@@ -258,16 +253,14 @@ export class BillingCrudService {
       throw err;
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_BILLING", RESOURCE_KEY, billingId, null, {
-        id: billingId,
-        partnerId: body.partnerId,
-        mode: body.mode,
-        salesInvoiceIds: body.salesInvoiceIds,
-        manualItemCount: manualItems.length,
-        totalAmount,
-      }),
-    );
+    this.scope.recordAudit("CREATE_BILLING", RESOURCE_KEY, billingId, null, {
+      id: billingId,
+      partnerId: body.partnerId,
+      mode: body.mode,
+      salesInvoiceIds: body.salesInvoiceIds,
+      manualItemCount: manualItems.length,
+      totalAmount,
+    });
 
     return { success: true, message: "請求情報を新規登録しました", id: billingId };
   }
@@ -276,20 +269,20 @@ export class BillingCrudService {
    * REQ-030 手順6: 前受の受注から前受請求を作る(受注1件に1つ)。明細は受注の明細を写し、金額は明細から計算する
    * (請求書の税率ごとの消費税の計算。受注と同じ計算のため、受注の合計と同じになる)。承認・発行・入金消込は今の請求と同じ
    */
-  async createAdvanceBilling(c: Context, salesOrderId: string) {
-    const db = createDb(c.env.DB);
+  async createAdvanceBilling(salesOrderId: string) {
+    const db = this.scope.db;
     const [order] = await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, salesOrderId)).limit(1);
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
     if (order.transactionType !== "ADVANCE") {
       throw new BadRequestError("取引区分が「前受」の受注だけ、前受請求を作れます");
     }
-    if ((await isSalesOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) && order.status !== "APPROVED") {
+    if ((await isSalesOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) && order.status !== "APPROVED") {
       throw new BadRequestError("受注が承認済みではないため、前受請求を作れません");
     }
     if (!order.partnerId) throw new BadRequestError("得意先が設定されていない受注からは、前受請求を作れません");
-    const existing = await findAdvanceBillingOfOrder(c.env.DB, salesOrderId);
+    const existing = await findAdvanceBillingOfOrder(this.scope.env.DB, salesOrderId);
     if (existing) throw new BadRequestError(`この受注には既に前受請求[${existing.id}]があります`);
-    await assertPartnerNotSuspended(c.env.DB, order.partnerId);
+    await assertPartnerNotSuspended(this.scope.env.DB, order.partnerId);
 
     const orderItems = await db
       .select()
@@ -299,7 +292,7 @@ export class BillingCrudService {
     if (orderItems.length === 0) throw new BadRequestError("明細の無い受注からは、前受請求を作れません");
 
     const taxCategoryRates = await this.repo.findTaxCategoryRates();
-    const roundingMode = await getTaxRoundingMode(c.env.COMPANY_SETTINGS);
+    const roundingMode = await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS);
     const manualLines = orderItems.map((item) => {
       const amount = Math.round(item.quantity * item.unitPrice);
       const rate = item.taxCategoryCode ? (taxCategoryRates.get(item.taxCategoryCode) ?? 0.1) : 0.1;
@@ -318,15 +311,15 @@ export class BillingCrudService {
       roundingMode,
     );
 
-    const opId = await this.repo.getFallbackOperatorId(c);
-    const billingId = await resolveConfiguredDocumentId(c, "billing", (id) => this.repo.existsHeader(id), null);
+    const opId = await this.scope.operatorId();
+    const billingId = await resolveConfiguredDocumentId(this.scope.env, "billing", (id) => this.repo.existsHeader(id), null);
     const now = new Date();
     await this.repo.insertHeaderWithItems(
       {
         id: billingId,
         partnerId: order.partnerId,
         title: order.title ? `${order.title}(前受金)` : `受注[${order.id}]の前受金`,
-        billingDate: now,
+        billingDate: new Date(`${todayJst()}T00:00:00Z`),
         mode: "PER_TRANSACTION",
         periodStart: null,
         periodEnd: null,
@@ -358,21 +351,19 @@ export class BillingCrudService {
       })),
     );
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_ADVANCE_BILLING", RESOURCE_KEY, billingId, null, {
-        id: billingId,
-        salesOrderId,
-        partnerId: order.partnerId,
-        totalAmount,
-      }),
-    );
+    this.scope.recordAudit("CREATE_ADVANCE_BILLING", RESOURCE_KEY, billingId, null, {
+      id: billingId,
+      salesOrderId,
+      partnerId: order.partnerId,
+      totalAmount,
+    });
     return { success: true, message: `前受請求[${billingId}]を作成しました`, id: billingId };
   }
 
   // 追加要望: 請求の削除。入金消込が既に記録されている場合は、消込実績を無に帰さないよう削除を拒否する。
   // billing_items/payment_receiptsはonDelete: cascadeのためヘッダー削除だけで道連れ削除されるが、
   // 紐づいていた売上のbillingStatusはBILLEDのまま取り残されるため、明示的にUNBILLEDへ戻す
-  async deleteBilling(c: Context, id: string) {
+  async deleteBilling(id: string) {
     const header = await this.repo.findHeaderById(id);
     if (!header) {
       throw new NotFoundError("対象の請求データが見つかりません");
@@ -395,16 +386,14 @@ export class BillingCrudService {
       .map((item) => item.salesInvoiceId)
       .filter((invoiceId): invoiceId is string => !!invoiceId);
 
-    const salesInvoiceRepo = new SalesInvoiceRepository(c.env.DB);
+    const salesInvoiceRepo = new SalesInvoiceRepository(this.scope.env.DB);
     await salesInvoiceRepo.markInvoicesAsUnbilled(salesInvoiceIds);
     await this.repo.deleteHeader(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_BILLING", RESOURCE_KEY, id, header, {
-        id,
-        salesInvoiceIds,
-      }),
-    );
+    this.scope.recordAudit("DELETE_BILLING", RESOURCE_KEY, id, header, {
+      id,
+      salesInvoiceIds,
+    });
 
     return { success: true, message: "請求情報を削除しました" };
   }

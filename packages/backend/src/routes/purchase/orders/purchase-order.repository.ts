@@ -2,10 +2,10 @@ import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
 import { sql, eq, and, asc, desc, inArray } from "drizzle-orm";
 import { count as sqlCount } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
+import type { BatchItem } from "drizzle-orm/batch";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { findActiveContactsByPartnerId, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
-import { Env } from "../../../types/env";
 import { SearchOrdersQuery } from "./purchase-order.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -15,6 +15,7 @@ import { containsText } from "../../../platform/repository/text-search";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { buildPurchaseOrderItemInsertRow, PurchaseOrderItemInput } from "./purchase-order-item-mapper";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 type PurchaseOrderItemRow = ReturnType<typeof buildPurchaseOrderItemInsertRow>;
 
@@ -53,7 +54,7 @@ export class PurchaseOrderRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -220,11 +221,11 @@ export class PurchaseOrderRepository {
     return res.length > 0;
   }
 
-  async insertOrder(data: any) {
+  async insertOrder(data: typeof schema.orders.$inferInsert) {
     await this.db.insert(schema.orders).values(data);
   }
 
-  async insertOrderItem(data: any) {
+  async insertOrderItem(data: typeof schema.orderItems.$inferInsert) {
     await this.db.insert(schema.orderItems).values(data);
   }
 
@@ -340,7 +341,10 @@ export class PurchaseOrderRepository {
   // 削除しようとしている発注明細を参照している伝票の種類(参照が無ければ空配列)
   async findItemReferencesForRemoval(orderItemIds: string[]): Promise<string[]> {
     if (orderItemIds.length === 0) return [];
-    const exists = async (table: any, column: any) =>
+    const exists = async (
+      table: typeof schema.itemReceiptItems | typeof schema.purchaseRecognitionItems | typeof schema.orderAttachments,
+      column: SQLiteColumn,
+    ) =>
       (await this.db.select({ id: table.id }).from(table).where(inArray(column, orderItemIds)).limit(1)).length > 0;
     const checks: Array<[string, Promise<boolean>]> = [
       ["入庫", exists(schema.itemReceiptItems, schema.itemReceiptItems.orderItemId)],
@@ -354,7 +358,7 @@ export class PurchaseOrderRepository {
   // 2026-10-18: 明細IDを保ったまま、発注の明細を保存内容(rows)に合わせる書き込みを組み立てる(まだ実行しない)。
   // 以前は明細を全件削除して新しいIDで入れ直していたため、入庫・仕入から参照されている発注を保存すると
   // FK制約違反(500)になっていた。保存内容に無い明細は削除し、参照されている明細の削除は400で止める
-  async buildItemSyncWrites(orderId: string, rows: PurchaseOrderItemRow[]): Promise<any[]> {
+  async buildItemSyncWrites(orderId: string, rows: PurchaseOrderItemRow[]): Promise<BatchItem<"sqlite">[]> {
     const existingIds = (await this.findOrderItems(orderId)).map((row) => row.id);
     const keptIds = new Set(rows.map((row) => row.id).filter((id) => existingIds.includes(id)));
     const removedIds = existingIds.filter((id) => !keptIds.has(id));
@@ -366,7 +370,7 @@ export class PurchaseOrderRepository {
       );
     }
 
-    const writes: any[] = [];
+    const writes: BatchItem<"sqlite">[] = [];
     if (removedIds.length > 0) {
       writes.push(this.db.delete(schema.orderItems).where(inArray(schema.orderItems.id, removedIds)));
     }
@@ -388,12 +392,12 @@ export class PurchaseOrderRepository {
     header: Partial<typeof schema.orders.$inferInsert>,
     itemRows: PurchaseOrderItemRow[] | null,
   ) {
-    const statements: any[] = [this.db.update(schema.orders).set(header).where(eq(schema.orders.id, orderId))];
+    const statements: BatchItem<"sqlite">[] = [this.db.update(schema.orders).set(header).where(eq(schema.orders.id, orderId))];
     if (itemRows) {
       // 2026-10-18: 明細IDを保ったまま更新する(入庫・仕入・受注とのつながりを保つ)
       statements.push(...(await this.buildItemSyncWrites(orderId, itemRows)));
     }
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
   // 新規要望(2026-10-18): 明細の希望納期・回答納期のみを更新する(他の列・明細IDは変えない)
@@ -401,7 +405,7 @@ export class PurchaseOrderRepository {
     rows: Array<{ id: string; requestedDeliveryDate: string | null; answeredDeliveryDate: string | null }>,
   ) {
     if (rows.length === 0) return;
-    const statements = rows.map((row) =>
+    const statements: BatchItem<"sqlite">[] = rows.map((row) =>
       this.db
         .update(schema.orderItems)
         .set({
@@ -410,10 +414,10 @@ export class PurchaseOrderRepository {
         })
         .where(eq(schema.orderItems.id, row.id)),
     );
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
-  async insertOrderAttachment(data: any) {
+  async insertOrderAttachment(data: typeof schema.orderAttachments.$inferInsert) {
     await this.db.insert(schema.orderAttachments).values(data);
   }
 
@@ -433,7 +437,7 @@ export class PurchaseOrderRepository {
       .where(eq(schema.orderAttachments.orderId, orderId));
   }
 
-  async updateOrder(id: string, data: any) {
+  async updateOrder(id: string, data: Partial<typeof schema.orders.$inferInsert>) {
     await this.db.update(schema.orders).set(data).where(eq(schema.orders.id, id));
   }
 
@@ -524,8 +528,18 @@ export class PurchaseOrderRepository {
       .orderBy(asc(schema.orders.id), asc(schema.orderItems.sortOrder));
   }
 
+  // 承認機能が ON の間の CSV 取込で、既存の発注の状態を読む(IN 句は分割して読む)
+  async findOrderStatusesByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.orders.id, status: schema.orders.status })
+        .from(schema.orders)
+        .where(inArray(schema.orders.id, chunk)),
+    );
+  }
+
   // 発注ヘッダー Upsert (CSVインポート用)
-  async upsertOrderFromCsv(data: any) {
+  async upsertOrderFromCsv(data: typeof schema.orders.$inferInsert) {
     await this.db
       .insert(schema.orders)
       .values(data)

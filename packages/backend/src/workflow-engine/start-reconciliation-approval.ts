@@ -1,8 +1,8 @@
-import { Context } from "hono";
 import { WorkflowEngine } from "./engine";
 import { notifyApprovalRequestSubmitted } from "./notifier";
-import { getSession } from "../platform/auth/get-session";
 import { BadRequestError } from "../platform/http/http-error";
+import type { RequestScope } from "../platform/http/request-scope";
+import type { AppDb } from "../platform/db/create-db";
 
 /**
  * REQ-018: 入金・支払の消込の承認申請(請求への入金・単体入金・支払の消込で共通)。
@@ -24,15 +24,15 @@ export const RECONCILIATION_TARGET_TYPES = {
 export { RECONCILIATION_COUNTED_STATUSES } from "./reconciliation-statuses";
 
 export async function startReconciliationApproval(
-  c: Context,
+  scope: RequestScope,
   // REQ-030 手順2: requestType は記録の申請が REGISTER(既定)、承認済みの消込の取消の申請が DELETE
   params: { targetType: string; targetId: string; amount: number; comment: string; requestType?: "REGISTER" | "DELETE" },
   // TSK-017: 呼び出し元が、申請の対象(入金・支払・一時保管の動きなど)の書き込みを記録した recordWritesForBatch。
   // 対象の書き込みと承認の申請の書き込みを、申請を作れた時に1回の batch で書き込む
   // (以前は対象を書いてから申請を作り、作れなければ対象を消していた。申請の処理がエラーを投げると対象が残った)
-  workflowTx: { db: unknown; commit: () => Promise<void> },
+  workflowTx: { db: AppDb; commit: () => Promise<void> },
 ): Promise<void> {
-  const session = await getSession(c);
+  const session = await scope.session();
   if (!session?.userId) {
     throw new BadRequestError("認証情報が確認できません");
   }
@@ -47,12 +47,12 @@ export async function startReconciliationApproval(
       comment: params.comment,
       applicantDepartmentSurrogateId: null,
     },
-    c,
+    scope,
   );
   if (!result.success) throw new BadRequestError(result.message);
   await workflowTx.commit();
   await notifyApprovalRequestSubmitted({
-    c,
+    scope,
     requestId: result.requestId!,
     approverEmails: result.approverEmails || [],
     comment: params.comment,

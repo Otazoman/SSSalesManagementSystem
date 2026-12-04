@@ -1,5 +1,5 @@
 // Item4-b: quoteItemsから値引き合計・税率別内訳(10%/8%/0%)を算出する純粋関数。
-// resolve-quote-placeholders.ts(カスタムテンプレート用)とpdfGenerator.ts(標準レイアウト用)の
+// resolve-quote-placeholders.ts(カスタムテンプレート用)とpdf-generator.ts(標準レイアウト用)の
 // 両方から共通で使う(重複実装を避けるため)。
 // BUG-042: 消費税は、伝票ごと・税率ごとに1回、会社設定の方法(切り捨て・四捨五入・切り上げ)で端数処理する
 import { roundTaxAmount, type TaxRoundingMode } from "./compute-tax-amounts";

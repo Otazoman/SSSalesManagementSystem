@@ -26,7 +26,7 @@ function BomTreeNodeRow({ node }: { node: BomTreeNode }) {
         }`}
       >
         <div className="flex items-center space-x-2">
-          <span className="text-slate-600">└──</span>
+          <span className="text-slate-700">└──</span>
           <span>{hasChildren ? "📦" : "📄"}</span>
           <strong className="text-slate-900 font-mono">
             {node.childItemId}
@@ -48,7 +48,7 @@ function BomTreeNodeRow({ node }: { node: BomTreeNode }) {
           </span>
           {node.depth > 0 && (
             <span
-              className="text-slate-600"
+              className="text-slate-700"
               title="最上位品番1個あたりの累計必要数"
             >
               (累計 {node.effectiveQuantity})
@@ -56,7 +56,7 @@ function BomTreeNodeRow({ node }: { node: BomTreeNode }) {
           )}
           <span>
             単価:{" "}
-            <span className="text-slate-600">
+            <span className="text-slate-700">
               ¥{(node.childUnitPrice || 0).toLocaleString()}
             </span>
           </span>
@@ -87,7 +87,7 @@ export function BomTreeViewer({
   bomTree,
   totalTreeBomCost,
 }: BomTreeViewerProps) {
-  // 💡 対象商品（親品番）に存在する全リビジョン（REV）リストを動的抽出
+  // 対象商品（親品番）に存在する全リビジョン（REV）リストを動的抽出
   const availableRevisions = useMemo(() => {
     if (!treeTargetParentId) return [];
     const revs = structures
@@ -110,13 +110,13 @@ export function BomTreeViewer({
 
         <div className="flex items-center space-x-2">
           <select
-            className="border border-slate-300 p-1.5 text-base sm:text-xs bg-slate-50 text-slate-900 rounded focus:bg-white focus:border-indigo-600 focus:outline-none font-bold cursor-pointer"
+            className="border border-slate-300 p-1.5 text-base sm:text-xs bg-white text-slate-900 rounded focus:bg-white focus:border-indigo-600 focus:outline-none font-bold cursor-pointer"
             value={treeTargetParentId}
             onChange={(e) => {
               const selectedId = e.target.value;
               setTreeTargetParentId(selectedId);
 
-              // 💡 選択された親品番の最新（数値最大）リビジョンを自動セット
+              // 選択された親品番の最新（数値最大）リビジョンを自動セット
               const parentRevs = structures
                 .filter((s) => s.parentItemId === selectedId)
                 .map((s) => s.revision);
@@ -144,7 +144,7 @@ export function BomTreeViewer({
 
       {treeTargetParentId ? (
         <div className="space-y-3">
-          {/* 💡 対象品目内のリビジョン選択タブ/バッジエリア */}
+          {/* 対象品目内のリビジョン選択タブ/バッジエリア */}
           <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-lg border border-slate-200">
             <div className="flex items-center space-x-2 flex-wrap gap-y-1">
               <span className="text-xs font-bold text-slate-700">
@@ -160,21 +160,21 @@ export function BomTreeViewer({
                     className={`px-2 py-0.5 text-xs font-mono font-bold rounded cursor-pointer transition-colors border ${
                       treeTargetRevision === rev
                         ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                        : "bg-white text-slate-800 border-slate-200 hover:bg-slate-100"
                     }`}
                   >
                     REV {rev}
                   </button>
                 ))
               ) : (
-                <span className="text-xs text-slate-600 italic">
+                <span className="text-xs text-slate-700 italic">
                   登録済みリビジョンなし
                 </span>
               )}
             </div>
 
             <div className="text-right">
-              <span className="text-[10px] text-slate-500 font-bold block">
+              <span className="text-[10px] text-slate-700 font-bold block">
                 【REV {treeTargetRevision}】 積算合計原価
               </span>
               <span className="text-base font-black text-indigo-600 font-mono">
@@ -190,7 +190,7 @@ export function BomTreeViewer({
                 <BomTreeNodeRow key={node.id} node={node} />
               ))
             ) : (
-              <div className="text-center py-4 text-slate-600 italic text-xs">
+              <div className="text-center py-4 text-slate-700 italic text-xs">
                 REV {treeTargetRevision}{" "}
                 に該当するパーツ構成データが存在しません。
               </div>
@@ -198,7 +198,7 @@ export function BomTreeViewer({
           </div>
         </div>
       ) : (
-        <div className="text-center py-6 text-slate-600 italic text-xs bg-slate-50 rounded-lg border border-dashed border-slate-200">
+        <div className="text-center py-6 text-slate-700 italic text-xs bg-slate-50 rounded-lg border border-dashed border-slate-200">
           対象品目を選択すると、登録されているリビジョン一覧と構成ツリー、および積算原価がリアルタイムに自動計算されます。
         </div>
       )}

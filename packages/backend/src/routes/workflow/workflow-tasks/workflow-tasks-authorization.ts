@@ -11,6 +11,7 @@ import {
   type WorkflowLog,
 } from "./workflow-tasks.repository";
 import { resolveTargetAmountForFlow } from "./workflow-tasks-shared";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // BUG-013: 承認・差戻し・取下げを、操作する本人が行ってよいかを確かめる。
 // 管理者(admin・workflow_admin)は、承認者・申請者でなくても代理で操作できる(2026-09-24 ユーザー決定)。
@@ -45,7 +46,7 @@ export function isApproverForLog(params: {
 
 /** 承認・差戻しの前に: タスクが承認待ちで、本人がその段の承認者(または管理者)であることを確かめる */
 export async function assertCanDecideTask(
-  db: any,
+  db: AppDb,
   userId: string,
   log: WorkflowLog | null,
   reqParent: MasterApprovalRequest | null,
@@ -97,7 +98,7 @@ export async function assertCanDecideTask(
 
 /** 取下げの前に: 本人が申請者(または管理者)であることを確かめる */
 export async function assertCanCancelRequest(
-  db: any,
+  db: AppDb,
   userId: string,
   reqParent: MasterApprovalRequest,
 ): Promise<void> {

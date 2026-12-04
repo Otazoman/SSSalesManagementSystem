@@ -1,5 +1,4 @@
 import * as v from "valibot";
-import type { Context } from "hono";
 import type {
   DynamicScreenPermission,
   ScreenAction,
@@ -7,6 +6,7 @@ import type {
   ScreenPermissionResolution,
 } from "../../../platform/auth/screen-permission";
 import { ApprovalRequestSchema } from "./approvals.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 /**
  * TSK-008 段階9: 申請の種類(targetType。workflow-engine/target-adapters/registry.ts)→ 申請者に要る画面(constants/screens.ts の resource)。
@@ -85,7 +85,7 @@ export function approvalRequestPermission(
 export const approvalRequestScreenPermission: DynamicScreenPermission = {
   description:
     "本文の targetType の画面の、requestType に応じた権限(REGISTER は登録、UPDATE・省略は更新、SUSPEND・DELETE は削除。本文の payload.status が suspended の UPDATE(無効化の申請)は削除)。登録されていない targetType は 400",
-  resolve: async (c: Context) => {
+  resolve: async (c: AppContext) => {
     const parsed = v.safeParse(ApprovalRequestSchema, await c.req.json().catch(() => null));
     // 本文の形が不正な時は、処理側の入力の確認(同じスキーマで 400)に任せる
     if (!parsed.success) return undefined;

@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { locationListFixture } from "./_test-support/location-api-fixtures";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -76,9 +82,9 @@ describe("AdminLocationsPage", () => {
   it("倉庫一覧・ロケーション一覧を取得し表示する", async () => {
     mockUsePagePermissions.mockReturnValue(basePermissions());
     const fetchSpy = vi.fn();
-    mockRoutes(fetchSpy, [
+    mockRoutes(fetchSpy, locationListFixture([
       { id: "LOC-A-01", warehouseId: "WH-1", name: "A棚1段目", memo: null, status: "active" },
-    ]);
+    ]));
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
@@ -91,9 +97,9 @@ describe("AdminLocationsPage", () => {
   it("削除確認後、対象のDELETEエンドポイントを呼ぶ", async () => {
     mockUsePagePermissions.mockReturnValue(basePermissions());
     const fetchSpy = vi.fn();
-    mockRoutes(fetchSpy, [
+    mockRoutes(fetchSpy, locationListFixture([
       { id: "LOC-A-01", warehouseId: "WH-1", name: "A棚1段目", memo: null, status: "suspended" },
-    ]);
+    ]));
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 

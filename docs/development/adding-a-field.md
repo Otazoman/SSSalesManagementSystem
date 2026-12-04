@@ -23,7 +23,7 @@
 対象のテーブルの定義に列を追加し、**列の直前にコメントで意味を書きます**(DB のドキュメントの説明になります)。
 
 ```ts
-// packages/backend/src/db/schemas/schema-biz.ts
+// packages/backend/src/db/schemas/schema-biz-receiving-shipping.ts
 export const itemShipmentHeaders = sqliteTable("item_shipment_headers", {
   // ...
   // 倉庫間移動の出庫側。得意先(partnerId)の代わりに、移動先となる倉庫を指定できる
@@ -121,7 +121,7 @@ node packages/backend/scripts/db-docs/generate-db-docs.mjs
 
 | 手順 | ファイル |
 |---|---|
-| 1. スキーマ | `packages/backend/src/db/schemas/schema-biz.ts` |
+| 1. スキーマ | `packages/backend/src/db/schemas/schema-biz-receiving-shipping.ts`(入出庫の業務テーブル) |
 | 2. migration | `packages/backend/drizzle/main/0092_next_katie_power.sql`(`ALTER TABLE ... ADD` の2文)、`meta/` |
 | 4. Backend | `routes/inventory/receipts/receipts.{schema,repository,service}.ts`、`routes/inventory/shipments/shipments.{schema,repository,service}.ts` |
 | 6. Frontend | `app/inventory/stock/_types/index.ts`、`_hooks/useStockReceiptForm.ts`・`useStockShipmentForm.ts`、`_components/ReceiptScanPanel.tsx`・`ShipmentScanPanel.tsx`・`InventoryHistoryPanel.tsx`・`OpenedStockDocumentCard.tsx`、`app/inventory/receiving/page.tsx`・`shipping/page.tsx` |

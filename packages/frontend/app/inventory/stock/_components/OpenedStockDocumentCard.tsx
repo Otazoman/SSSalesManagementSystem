@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { SourceDocumentLink } from "./SourceDocumentLink";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { errorMessage, useDocumentRead } from "../../_data/inventory-swr";
 import { StatusBadge, StatusBadgeSpec } from "../../../_shared/ui/StatusBadge";
 import { getApprovalResultStatus, getInstructionStatus } from "../../../_shared/status";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
@@ -137,20 +136,11 @@ interface OpenedStockDocumentCardProps {
 
 export function OpenedStockDocumentCard({ kind, id, onClose }: OpenedStockDocumentCardProps) {
   const config = KIND_CONFIG[kind];
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    void (async () => {
-      setDetail(null);
-      setError("");
-      try {
-        setDetail(await apiFetch<Detail>(config.url(id), { defaultErrorMessage: `${config.title}の取得に失敗しました` }));
-      } catch (err) {
-        setError(err instanceof Error ? err.message : `${config.title}の取得に失敗しました`);
-      }
-    })();
-  }, [config, id]);
+  // 読み込み中・失敗の表示は SWR の状態から出す(id が変わると読み直す)
+  const { data: detail, error: detailError } = useDocumentRead<Detail>(config.url(id), {
+    defaultErrorMessage: `${config.title}の取得に失敗しました`,
+  });
+  const error = errorMessage(detailError, `${config.title}の取得に失敗しました`);
 
   return (
     <div className="border-2 border-indigo-500 rounded-lg bg-white text-slate-900 p-4 space-y-3 text-sm">

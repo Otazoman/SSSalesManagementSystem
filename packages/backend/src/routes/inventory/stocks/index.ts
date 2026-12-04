@@ -6,7 +6,8 @@ import { StocksService } from "./stocks.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { parsePaginationParams } from "../../../platform/http/pagination";
-import { GetStocksQuerySchema } from "./stocks.schema";
+import { GetStocksQuerySchema, stockListResponseSchema } from "./stocks.schema";
+import { createDb } from "../../../platform/db/create-db";
 
 const stocksRouter = new Hono<{ Bindings: Env }>();
 
@@ -15,6 +16,7 @@ const stocksRouter = new Hono<{ Bindings: Env }>();
 stocksRouter.get(
   "/",
   describeListRoute({
+    responseSchema: stockListResponseSchema,
     summary: "在庫現在高一覧取得",
     tags: ["stocks"],
     query: GetStocksQuerySchema,
@@ -24,7 +26,7 @@ stocksRouter.get(
   async (c) => {
     try {
       const searchParams = c.req.valid("query");
-      const service = new StocksService(new StockRepository(c.env.DB));
+      const service = new StocksService(new StockRepository(c.env.DB), createDb(c.env.DB));
       const rawQuery = c.req.query();
       const sort = { sortBy: searchParams.sortBy, sortOrder: searchParams.sortOrder };
       if (rawQuery.page === undefined && rawQuery.limit === undefined) {
@@ -48,7 +50,7 @@ stocksRouter.get(
   async (c) => {
     try {
       const searchParams = c.req.valid("query");
-      const service = new StocksService(new StockRepository(c.env.DB));
+      const service = new StocksService(new StockRepository(c.env.DB), createDb(c.env.DB));
       const csvContent = await service.generateCsv(searchParams);
       return c.body(csvContent, 200, {
         "Content-Type": "text/csv; charset=utf-8",

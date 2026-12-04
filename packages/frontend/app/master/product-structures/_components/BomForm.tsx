@@ -99,7 +99,7 @@ export function BomForm({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               親品目コード (上位アセンブリ) *
             </label>
             <select
@@ -118,7 +118,7 @@ export function BomForm({
             </select>
           </div>
           <div>
-            <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               構成部品コード (子品目パーツ) *
             </label>
             <select
@@ -146,7 +146,7 @@ export function BomForm({
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
-              <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+              <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
                 必要数量 (員数) *
               </label>
               <input
@@ -160,7 +160,7 @@ export function BomForm({
               />
             </div>
             <div>
-              <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+              <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
                 リビジョン (REV) *
               </label>
               <input
@@ -174,7 +174,7 @@ export function BomForm({
               />
             </div>
             <div>
-              <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+              <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
                 適用開始日 *
               </label>
               <input
@@ -190,7 +190,7 @@ export function BomForm({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               適用終了日 (空欄は無期限)
             </label>
             <input
@@ -201,7 +201,7 @@ export function BomForm({
             />
           </div>
           <div>
-            <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               設計変更メモ / 理由
             </label>
             <input
@@ -226,7 +226,7 @@ export function BomForm({
             <option value="suspended">無効</option>
           </select>
           {isItemStructureWfEnabled && (
-            <p className="text-[10px] text-slate-600 mt-1">
+            <p className="text-[10px] text-slate-700 mt-1">
               承認機能が有効なため、ステータスは一覧の「無効化」操作から申請してください。
             </p>
           )}
@@ -269,7 +269,7 @@ export function BomForm({
           <button
             type="button"
             onClick={onCancel}
-            className="border border-slate-200 text-slate-600 bg-white px-3 py-2 rounded text-xs font-bold hover:bg-slate-50 cursor-pointer"
+            className="border border-slate-200 text-slate-800 bg-white px-3 py-2 rounded text-xs font-bold hover:bg-slate-50 cursor-pointer"
           >
             キャンセル
           </button>

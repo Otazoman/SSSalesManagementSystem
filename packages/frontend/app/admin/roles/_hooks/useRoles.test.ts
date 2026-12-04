@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useRoles } from "./useRoles";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -35,7 +36,7 @@ describe("useRoles", () => {
     mockCompanySettingsAndRoles(fetchSpy, [{ id: "admin", name: "管理者", description: null, createdAt: "" }]);
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useRoles(true, false));
+    const { result } = renderHook(() => useRoles(true, false), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.roles.length).toBe(1));
   });
@@ -44,7 +45,7 @@ describe("useRoles", () => {
     const fetchSpy = vi.fn();
     mockCompanySettingsAndRoles(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useRoles(true, false));
+    const { result } = renderHook(() => useRoles(true, false), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.roles).toEqual([]));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -70,7 +71,7 @@ describe("useRoles", () => {
     const fetchSpy = vi.fn();
     mockCompanySettingsAndRoles(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useRoles(true, false));
+    const { result } = renderHook(() => useRoles(true, false), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.roles).toEqual([]));
 
     act(() => result.current.setEditingId("finance_checker"));
@@ -94,7 +95,7 @@ describe("useRoles", () => {
     const fetchSpy = vi.fn();
     mockCompanySettingsAndRoles(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useRoles(true, false));
+    const { result } = renderHook(() => useRoles(true, false), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.roles).toEqual([]));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -115,7 +116,7 @@ describe("useRoles", () => {
     const fetchSpy = vi.fn();
     mockCompanySettingsAndRoles(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useRoles(true, false));
+    const { result } = renderHook(() => useRoles(true, false), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.roles).toEqual([]));
 
     fetchSpy.mockImplementation(async () => jsonResponse({ message: "IDが重複しています" }, 400));
@@ -131,7 +132,7 @@ describe("useRoles", () => {
     const fetchSpy = vi.fn();
     mockCompanySettingsAndRoles(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useRoles(true, false));
+    const { result } = renderHook(() => useRoles(true, false), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.roles).toEqual([]));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {

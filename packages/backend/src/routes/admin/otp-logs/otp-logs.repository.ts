@@ -19,6 +19,32 @@ const OTP_LOGS_SORT_COLUMNS = {
   verifiedAt: otpSchema.otpChallenges.verifiedAt,
 };
 
+// 応答に出す列だけを select する。otp_challenges.otp_code(確認コードのハッシュ)は
+// ブラウザへ返さない(総当たりされ得るため)。select() の全列取得に戻さないこと
+const OTP_LOG_SELECT = {
+  id: otpSchema.otpChallenges.id,
+  documentType: otpSchema.otpChallenges.documentType,
+  documentId: otpSchema.otpChallenges.documentId,
+  attachmentId: otpSchema.otpChallenges.attachmentId,
+  email: otpSchema.otpChallenges.email,
+  expiresAt: otpSchema.otpChallenges.expiresAt,
+  attemptCount: otpSchema.otpChallenges.attemptCount,
+  verifiedAt: otpSchema.otpChallenges.verifiedAt,
+  createdAt: otpSchema.otpChallenges.createdAt,
+};
+
+type OtpLogRow = {
+  id: string;
+  documentType: string;
+  documentId: string;
+  attachmentId: string;
+  email: string;
+  expiresAt: Date;
+  attemptCount: number;
+  verifiedAt: Date | null;
+  createdAt: Date | null;
+};
+
 export interface OtpLogSearchParams {
   parsedStart: number | null;
   parsedEnd: number | null;
@@ -207,7 +233,7 @@ export class OtpLogsRepository {
   // 件名相当・取引先名を解決してマージする。出荷指示・入荷指示には「件名」の概念が無いため、
   // 文書種別のラベル("出荷指示書"/"入荷指示書")をquoteTitle欄に代用する
   private async attachDocumentInfo(
-    rows: (typeof otpSchema.otpChallenges.$inferSelect)[],
+    rows: OtpLogRow[],
   ): Promise<OtpDownloadLogRecord[]> {
     const documentIds = Array.from(new Set(rows.map((r) => r.documentId)));
     const quoteMap = new Map<
@@ -375,7 +401,7 @@ export class OtpLogsRepository {
       [desc(otpSchema.otpChallenges.createdAt)];
 
     const rows = await this.otpDb
-      .select()
+      .select(OTP_LOG_SELECT)
       .from(otpSchema.otpChallenges)
       .where(combineConditions(conditions))
       .orderBy(...orderBy);
@@ -399,7 +425,7 @@ export class OtpLogsRepository {
       [desc(otpSchema.otpChallenges.createdAt)];
 
     const rows = await this.otpDb
-      .select()
+      .select(OTP_LOG_SELECT)
       .from(otpSchema.otpChallenges)
       .where(combineConditions(conditions))
       .orderBy(...orderBy)

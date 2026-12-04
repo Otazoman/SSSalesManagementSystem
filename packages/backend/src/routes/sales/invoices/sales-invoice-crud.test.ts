@@ -7,8 +7,10 @@ import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
 import { postSalesInvoiceJournal } from "../../admin/journal-sources/document-posting";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import { SalesInvoiceService } from "./sales-invoice.service";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
 
 vi.mock("../../../workflow-engine/notifier", () => ({
   sendWorkflowMail: vi.fn(async () => {}),
@@ -23,13 +25,13 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new SalesInvoiceRepository(c.env.DB);
-    c.set("service" as never, new SalesInvoiceService(repo) as never);
+    c.set("service" as never, new SalesInvoiceService(repo, createTestRequestScope(c.env)) as never);
     await next();
   });
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -48,7 +50,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): SalesInvoiceService {
+function getService(c: AppContext): SalesInvoiceService {
   return c.get("service" as never) as SalesInvoiceService;
 }
 
@@ -166,12 +168,12 @@ describe("SalesInvoiceCrudService: 新規登録・承認機能OFF時の直接確
     );
 
     const created = await withContext((c) =>
-      getService(c).createInvoice(c, formData, JSON.parse(formData.get("invoiceData") as string)),
+      getService(c).createInvoice(formData, JSON.parse(formData.get("invoiceData") as string)),
     );
     expect(created.success).toBe(true);
     const invoiceId = (created as any).id as string;
 
-    const submitResult = await withContext((c) => getService(c).submitForApproval(c, invoiceId));
+    const submitResult = await withContext((c) => getService(c).submitForApproval(invoiceId));
     expect(submitResult.success).toBe(true);
 
     const invoiceRows = await db
@@ -251,10 +253,10 @@ describe("SalesInvoiceCrudService: 新規登録・承認機能OFF時の直接確
     );
 
     const created = await withContext((c) =>
-      getService(c).createInvoice(c, formData, JSON.parse(formData.get("invoiceData") as string)),
+      getService(c).createInvoice(formData, JSON.parse(formData.get("invoiceData") as string)),
     );
     const invoiceId = (created as any).id as string;
-    await withContext((c) => getService(c).submitForApproval(c, invoiceId));
+    await withContext((c) => getService(c).submitForApproval(invoiceId));
 
     // V-4: 承認(確定)しただけでは自動転記されない。仕訳データ出力画面と同じく、伝票を選んで仕訳にする
     expect(await journalDb.select().from(journalSchema.journalBatches)).toHaveLength(0);
@@ -292,7 +294,7 @@ describe("SalesInvoiceCrudService: documentTypeバリデーション", () => {
     formData.append("invoiceData", JSON.stringify(body));
 
     await expect(
-      withContext((c) => getService(c).createInvoice(c, formData, body as any)),
+      withContext((c) => getService(c).createInvoice(formData, body as any)),
     ).rejects.toThrow(/元の売上/);
   });
 
@@ -302,12 +304,12 @@ describe("SalesInvoiceCrudService: documentTypeバリデーション", () => {
     const discount = { ...base, documentType: "DISCOUNT" };
     const fd1 = new FormData();
     fd1.append("invoiceData", JSON.stringify(discount));
-    await expect(withContext((c) => getService(c).createInvoice(c, fd1, discount as any))).rejects.toThrow(/元の売上/);
+    await expect(withContext((c) => getService(c).createInvoice(fd1, discount as any))).rejects.toThrow(/元の売上/);
 
     const correction = { ...base, documentType: "CORRECTION" };
     const fd2 = new FormData();
     fd2.append("invoiceData", JSON.stringify(correction));
-    const created = await withContext((c) => getService(c).createInvoice(c, fd2, correction as any));
+    const created = await withContext((c) => getService(c).createInvoice(fd2, correction as any));
     expect((created as any).id).toBeTruthy();
   });
 });
@@ -336,7 +338,7 @@ describe("SalesInvoiceCrudService: 受注明細単位の残数量検証", () => 
     formData.append("invoiceData", JSON.stringify(body));
 
     await expect(
-      withContext((c) => getService(c).createInvoice(c, formData, body as any)),
+      withContext((c) => getService(c).createInvoice(formData, body as any)),
     ).rejects.toThrow(/残数量/);
   });
 
@@ -364,24 +366,24 @@ describe("SalesInvoiceCrudService: 受注明細単位の残数量検証", () => 
     const formData1 = new FormData();
     const body1 = makeBody(6);
     formData1.append("invoiceData", JSON.stringify(body1));
-    const created1 = await withContext((c) => getService(c).createInvoice(c, formData1, body1 as any));
+    const created1 = await withContext((c) => getService(c).createInvoice(formData1, body1 as any));
     const id1 = (created1 as any).id as string;
     // APPROVEDにしないと残数量計算に反映されない(getInvoicedQuantitiesByOrderItemIdsはAPPROVEDのみ集計)
-    await withContext((c) => getService(c).submitForApproval(c, id1));
+    await withContext((c) => getService(c).submitForApproval(id1));
 
     // 残り4のところへ5を起票しようとするとエラー
     const formData2 = new FormData();
     const body2 = makeBody(5);
     formData2.append("invoiceData", JSON.stringify(body2));
     await expect(
-      withContext((c) => getService(c).createInvoice(c, formData2, body2 as any)),
+      withContext((c) => getService(c).createInvoice(formData2, body2 as any)),
     ).rejects.toThrow(/残数量/);
 
     // 残り4ちょうどなら成功する
     const formData3 = new FormData();
     const body3 = makeBody(4);
     formData3.append("invoiceData", JSON.stringify(body3));
-    const created3 = await withContext((c) => getService(c).createInvoice(c, formData3, body3 as any));
+    const created3 = await withContext((c) => getService(c).createInvoice(formData3, body3 as any));
     expect(created3.success).toBe(true);
   });
 });
@@ -423,7 +425,7 @@ describe("SalesInvoiceCrudService: BUG-050 受注の得意先との一致", () =
     formData.append("invoiceData", JSON.stringify(body));
 
     await expect(
-      withContext((c) => getService(c).createInvoice(c, formData, body as any)),
+      withContext((c) => getService(c).createInvoice(formData, body as any)),
     ).rejects.toThrow(/得意先/);
     expect(await db.select().from(schema.salesInvoices)).toHaveLength(0);
   });
@@ -435,7 +437,7 @@ describe("SalesInvoiceCrudService: BUG-050 受注の得意先との一致", () =
     formData.append("invoiceData", JSON.stringify(body));
 
     await expect(
-      withContext((c) => getService(c).createInvoice(c, formData, body as any)),
+      withContext((c) => getService(c).createInvoice(formData, body as any)),
     ).rejects.toThrow(/得意先/);
   });
 
@@ -445,7 +447,7 @@ describe("SalesInvoiceCrudService: BUG-050 受注の得意先との一致", () =
     const formData = new FormData();
     formData.append("invoiceData", JSON.stringify(body));
 
-    const created = await withContext((c) => getService(c).createInvoice(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createInvoice(formData, body as any));
     expect(created.success).toBe(true);
   });
 
@@ -454,11 +456,11 @@ describe("SalesInvoiceCrudService: BUG-050 受注の得意先との一致", () =
     const body = makeBody("P-1", orderItemId);
     const formData = new FormData();
     formData.append("invoiceData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createInvoice(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createInvoice(formData, body as any));
     const id = (created as any).id as string;
 
     await expect(
-      withContext((c) => getService(c).updateInvoice(c, id, new FormData(), makeBody("P-2", orderItemId) as any)),
+      withContext((c) => getService(c).updateInvoice(id, new FormData(), makeBody("P-2", orderItemId) as any)),
     ).rejects.toThrow(/得意先/);
   });
 });
@@ -494,7 +496,7 @@ describe("SalesInvoiceCrudService: BUG-065 サービス品目は「出荷済み�
     const formData = new FormData();
     formData.append("invoiceData", JSON.stringify(b));
 
-    const created = await withContext((c) => getService(c).createInvoice(c, formData, b as any));
+    const created = await withContext((c) => getService(c).createInvoice(formData, b as any));
 
     expect(created.success).toBe(true);
   });
@@ -510,7 +512,7 @@ describe("SalesInvoiceCrudService: BUG-065 サービス品目は「出荷済み�
     const formData = new FormData();
     formData.append("invoiceData", JSON.stringify(b));
 
-    const created = await withContext((c) => getService(c).createInvoice(c, formData, b as any));
+    const created = await withContext((c) => getService(c).createInvoice(formData, b as any));
     expect(created.success).toBe(true);
   });
 
@@ -520,14 +522,14 @@ describe("SalesInvoiceCrudService: BUG-065 サービス品目は「出荷済み�
     const formData = new FormData();
     formData.append("invoiceData", JSON.stringify(b));
 
-    await expect(withContext((c) => getService(c).createInvoice(c, formData, b as any))).rejects.toThrow(/残数量/);
+    await expect(withContext((c) => getService(c).createInvoice(formData, b as any))).rejects.toThrow(/残数量/);
   });
 
   it("「受注から選択」用の残数量でも、サービス品目は受注数量を基準にする", async () => {
     const stockLineId = await seedSalesOrder("SO-SVC", 10);
     await db.update(schema.salesOrderItems).set({ itemId: "ITEM-SVC" }).where(eq(schema.salesOrderItems.id, stockLineId));
 
-    const progress = await withContext((c) => getService(c).getOrderInvoiceProgress(c, "SO-SVC"));
+    const progress = await withContext((c) => getService(c).getOrderInvoiceProgress("SO-SVC"));
 
     expect(progress[0]).toMatchObject({ remainingQuantity: 10, basis: "ORDERED" });
   });
@@ -544,10 +546,10 @@ describe("SalesInvoiceCrudService: 削除", () => {
       items: [],
     };
     formData.append("invoiceData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createInvoice(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createInvoice(formData, body as any));
     const id = (created as any).id as string;
 
-    const result = await withContext((c) => getService(c).deleteInvoice(c, id));
+    const result = await withContext((c) => getService(c).deleteInvoice(id));
     expect(result.success).toBe(true);
 
     const rows = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, id));
@@ -564,11 +566,11 @@ describe("SalesInvoiceCrudService: 削除", () => {
       items: [],
     };
     formData.append("invoiceData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createInvoice(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createInvoice(formData, body as any));
     const id = (created as any).id as string;
-    await withContext((c) => getService(c).submitForApproval(c, id));
+    await withContext((c) => getService(c).submitForApproval(id));
 
-    await expect(withContext((c) => getService(c).deleteInvoice(c, id))).rejects.toThrow(
+    await expect(withContext((c) => getService(c).deleteInvoice(id))).rejects.toThrow(
       /削除申請/,
     );
   });
@@ -585,7 +587,7 @@ describe("SalesInvoiceCrudService: 請求済み(BILLED)の売上の編集", () =
       items: [],
     };
     formData.append("invoiceData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createInvoice(c, formData, body as any));
+    const created = await withContext((c) => getService(c).createInvoice(formData, body as any));
     return { id: (created as any).id as string, formData, body };
   }
 
@@ -598,7 +600,7 @@ describe("SalesInvoiceCrudService: 請求済み(BILLED)の売上の編集", () =
 
     await expect(
       withContext((c) =>
-        getService(c).updateInvoice(c, id, formData, { ...body, totalAmount: 2000 } as any),
+        getService(c).updateInvoice(id, formData, { ...body, totalAmount: 2000 } as any),
       ),
     ).rejects.toThrow("請求済みの売上は編集できません");
 
@@ -610,7 +612,7 @@ describe("SalesInvoiceCrudService: 請求済み(BILLED)の売上の編集", () =
     const { id, formData, body } = await createDraft();
 
     await withContext((c) =>
-      getService(c).updateInvoice(c, id, formData, { ...body, totalAmount: 2000 } as any),
+      getService(c).updateInvoice(id, formData, { ...body, totalAmount: 2000 } as any),
     );
 
     const rows = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, id));
@@ -622,7 +624,7 @@ describe("SalesInvoiceCrudService: 受注から選択ピッカー用の残数量
   it("受注数量基準(is_sales_invoice_requires_shipment未設定)で残数量を返す", async () => {
     const orderItemId = await seedSalesOrder("SO-PROG-1", 10);
 
-    const progress = await withContext((c) => getService(c).getOrderInvoiceProgress(c, "SO-PROG-1"));
+    const progress = await withContext((c) => getService(c).getOrderInvoiceProgress("SO-PROG-1"));
     expect(progress).toHaveLength(1);
     expect(progress[0].salesOrderItemId).toBe(orderItemId);
     expect(progress[0].basis).toBe("ORDERED");
@@ -648,18 +650,18 @@ describe("SalesInvoiceCrudService: 受注から選択ピッカー用の残数量
       ],
     };
     formData.append("invoiceData", JSON.stringify(body));
-    const created = await withContext((c) => getService(c).createInvoice(c, formData, body as any));
-    await withContext((c) => getService(c).submitForApproval(c, (created as any).id));
+    const created = await withContext((c) => getService(c).createInvoice(formData, body as any));
+    await withContext((c) => getService(c).submitForApproval((created as any).id));
 
     const progressAfter = await withContext((c) =>
-      getService(c).getOrderInvoiceProgress(c, "SO-PROG-1"),
+      getService(c).getOrderInvoiceProgress("SO-PROG-1"),
     );
     expect(progressAfter[0].remainingQuantity).toBe(4);
   });
 
   it("存在しない受注IDはNotFoundError", async () => {
     await expect(
-      withContext((c) => getService(c).getOrderInvoiceProgress(c, "NOPE")),
+      withContext((c) => getService(c).getOrderInvoiceProgress("NOPE")),
     ).rejects.toThrow(/受注が見つかりません/);
   });
 });

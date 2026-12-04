@@ -38,11 +38,11 @@ export function WorkflowTimeline({
           }
 
           let statusBadge = (
-            <span className="text-[9px] bg-slate-100 text-slate-500 font-bold px-1.5 py-0.5 rounded">
+            <span className="text-[9px] bg-slate-100 text-slate-700 font-bold px-1.5 py-0.5 rounded">
               待機中
             </span>
           );
-          let cardBg = "bg-white border-slate-200 text-slate-600";
+          let cardBg = "bg-white border-slate-200 text-slate-700";
 
           if (step.stepOrder === 1) {
             statusBadge = (
@@ -89,7 +89,7 @@ export function WorkflowTimeline({
                 </div>
                 <div className="mt-2 text-[10px] space-y-1">
                   <div>
-                    <span className="text-slate-600">担当者:</span>{" "}
+                    <span className="text-slate-700">担当者:</span>{" "}
                     <strong className="text-slate-700">
                       {step.performedBy ? (
                         `✅ ${step.performedBy}`
@@ -106,8 +106,8 @@ export function WorkflowTimeline({
                   </div>
                   {step.performedAt && (
                     <div>
-                      <span className="text-slate-600">処理日時:</span>{" "}
-                      <span className="text-slate-600 font-mono">
+                      <span className="text-slate-700">処理日時:</span>{" "}
+                      <span className="text-slate-700 font-mono">
                         {new Date(step.performedAt).toLocaleString("ja-JP")}
                       </span>
                     </div>
@@ -115,7 +115,7 @@ export function WorkflowTimeline({
                 </div>
               </div>
               {step.comment && (
-                <div className="mt-2 pt-1.5 border-t border-dashed border-slate-200 text-[10px] text-slate-600 bg-white/70 p-1 rounded italic">
+                <div className="mt-2 pt-1.5 border-t border-dashed border-slate-200 text-[10px] text-slate-700 bg-white/70 p-1 rounded italic">
                   💬 {step.comment}
                 </div>
               )}

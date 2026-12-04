@@ -1,12 +1,7 @@
-import { Context } from "hono";
 import { and, desc, eq, inArray, like, or } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
-import { createDb } from "../../../platform/db/create-db";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { ShipmentsService } from "../shipments/shipments.service";
 import { ShipmentsRepository } from "../shipments/shipments.repository";
@@ -25,6 +20,7 @@ import {
 import { receivedByTransferItem, recalculateTransfer } from "./transfers.ledger";
 import { requireWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "inventory_stock_transfers";
 
@@ -36,8 +32,10 @@ export const RESOURCE_KEY = "inventory_stock_transfers";
  *  - 届かない分は「差異で完了」で閉じ、差異の数量を記録する(在庫は戻さない)。輸送中の数量は、どちらの倉庫の在庫数にも含めない。
  */
 export class StockTransfersService {
-  async list(c: Context<{ Bindings: Env }>, query: SearchStockTransfersQuery) {
-    const db = createDb(c.env.DB);
+  constructor(private scope: RequestScope) {}
+
+  async list(query: SearchStockTransfersQuery) {
+    const db = this.scope.db;
     const t = schema.stockTransfers;
     const keyword = query.keyword?.trim();
     const transfers = await db
@@ -57,8 +55,8 @@ export class StockTransfersService {
     return transfers.map((x) => ({ ...x, items: items.filter((i) => i.transferId === x.id) }));
   }
 
-  async getDetail(c: Context<{ Bindings: Env }>, id: string) {
-    const db = createDb(c.env.DB);
+  async getDetail(id: string) {
+    const db = this.scope.db;
     const [transfer] = await db.select().from(schema.stockTransfers).where(eq(schema.stockTransfers.id, id)).limit(1);
     if (!transfer) throw new NotFoundError("対象の倉庫間移動が見つかりません");
     const items = await db
@@ -90,8 +88,8 @@ export class StockTransfersService {
   }
 
   /** 輸送中の在庫(在庫照会に出す)。出庫が承認済みで、まだ入庫も差異もしていない数量 */
-  async listInTransit(c: Context<{ Bindings: Env }>, query: { itemId?: string; warehouseId?: string }) {
-    const db = createDb(c.env.DB);
+  async listInTransit(query: { itemId?: string; warehouseId?: string }) {
+    const db = this.scope.db;
     const rows = await db
       .select({ transfer: schema.stockTransfers, item: schema.stockTransferItems })
       .from(schema.stockTransferItems)
@@ -118,8 +116,8 @@ export class StockTransfersService {
       .filter((r) => r.quantity > 1e-9);
   }
 
-  async create(c: Context<{ Bindings: Env }>, input: CreateStockTransferInput) {
-    const db = createDb(c.env.DB);
+  async create(input: CreateStockTransferInput) {
+    const db = this.scope.db;
     if (input.sourceWarehouseId === input.destinationWarehouseId) {
       throw new BadRequestError("移動元と移動先の倉庫が同じです");
     }
@@ -145,9 +143,9 @@ export class StockTransfersService {
     const shipmentInstructionPartnerId = sourceExternal ? await requireWarehousePartner(db, destination.id) : null;
     const receiptInstructionPartnerId = destinationExternal ? await requireWarehousePartner(db, source.id) : null;
 
-    const operator = await resolveOperatorEmployeeNumber(c, db);
+    const operator = await this.scope.operatorId();
     const id = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "stock_transfer",
       async (candidate) => (await db.select({ id: schema.stockTransfers.id }).from(schema.stockTransfers).where(eq(schema.stockTransfers.id, candidate))).length > 0,
       null,
@@ -177,17 +175,17 @@ export class StockTransfersService {
       if (sourceExternal) {
         // 移動元が外部倉庫: 出荷指示(宛先は移動先の倉庫)。実績の取込で出庫が作られる
         const partnerId = shipmentInstructionPartnerId!;
-        const result = await new ShipmentInstructionsService(new ShipmentInstructionsRepository(c.env.DB)).createInstruction(c, {
+        const result = await new ShipmentInstructionsService(new ShipmentInstructionsRepository(this.scope.env.DB), this.scope).createInstruction({
           partnerId,
           warehouseId: source.id,
           instructedShipDate: input.shippedDate,
           items: input.items.map((i) => ({ itemId: i.itemId, lotNumber: i.lotNumber || "NONE", instructedQuantity: i.quantity })),
           memo,
           applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-        } as Parameters<ShipmentInstructionsService["createInstruction"]>[1]);
+        } as Parameters<ShipmentInstructionsService["createInstruction"]>[0]);
         shipmentInstructionId = result.headerId;
       } else {
-        const result = await new ShipmentsService(new ShipmentsRepository(c.env.DB)).createShipment(c, {
+        const result = await new ShipmentsService(new ShipmentsRepository(this.scope.env.DB), this.scope).createShipment({
           shippedDate: input.shippedDate,
           items: input.items.map((i) => ({
             itemId: i.itemId,
@@ -199,20 +197,20 @@ export class StockTransfersService {
           memo,
           destinationWarehouseId: destination.id,
           applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-        } as Parameters<ShipmentsService["createShipment"]>[1]);
+        } as Parameters<ShipmentsService["createShipment"]>[0]);
         shipmentId = result.headerId;
       }
       if (destinationExternal) {
         // 移動先が外部倉庫: 入荷指示(送り主は移動元の倉庫)。実績の取込で作られた入庫を、移動の明細に消し込む
         const partnerId = receiptInstructionPartnerId!;
-        const result = await new ReceiptInstructionsService(new ReceiptInstructionsRepository(c.env.DB)).createInstruction(c, {
+        const result = await new ReceiptInstructionsService(new ReceiptInstructionsRepository(this.scope.env.DB), this.scope).createInstruction({
           partnerId,
           warehouseId: destination.id,
           instructedReceiveDate: input.shippedDate,
           items: input.items.map((i) => ({ itemId: i.itemId, lotNumber: i.lotNumber || "NONE", instructedQuantity: i.quantity })),
           memo,
           applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-        } as Parameters<ReceiptInstructionsService["createInstruction"]>[1]);
+        } as Parameters<ReceiptInstructionsService["createInstruction"]>[0]);
         receiptInstructionId = result.headerId;
       }
 
@@ -251,7 +249,7 @@ export class StockTransfersService {
     }
 
     const [created] = await db.select().from(schema.stockTransfers).where(eq(schema.stockTransfers.id, id));
-    c.executionCtx.waitUntil(logAuditEvent(c, "CREATE_STOCK_TRANSFER", RESOURCE_KEY, id, null, { ...input, id, status: created.status }));
+    this.scope.recordAudit("CREATE_STOCK_TRANSFER", RESOURCE_KEY, id, null, { ...input, id, status: created.status });
     return {
       success: true,
       id,
@@ -265,8 +263,8 @@ export class StockTransfersService {
     };
   }
 
-  async receive(c: Context<{ Bindings: Env }>, id: string, input: ReceiveStockTransferInput) {
-    const detail = await this.getDetail(c, id);
+  async receive(id: string, input: ReceiveStockTransferInput) {
+    const detail = await this.getDetail(id);
     if (detail.receiptInstructionId) {
       throw new BadRequestError("移動先が外部倉庫のため、入荷指示の実績の取込で入庫してください");
     }
@@ -284,31 +282,31 @@ export class StockTransfersService {
         stockTransferItemId: item.id,
       };
     });
-    const result = await new ReceiptsService(new ReceiptsRepository(c.env.DB)).createReceipt(c, {
+    const result = await new ReceiptsService(new ReceiptsRepository(this.scope.env.DB), this.scope).createReceipt({
       receivedDate: input.receivedDate,
       items,
       memo: `倉庫間移動[${id}]の入庫`,
       sourceWarehouseId: detail.sourceWarehouseId,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId ?? null,
-    } as Parameters<ReceiptsService["createReceipt"]>[1]);
-    const db = createDb(c.env.DB);
+    } as Parameters<ReceiptsService["createReceipt"]>[0]);
+    const db = this.scope.db;
     await recalculateTransfer(db, id);
     const [after] = await db.select().from(schema.stockTransfers).where(eq(schema.stockTransfers.id, id));
-    c.executionCtx.waitUntil(logAuditEvent(c, "RECEIVE_STOCK_TRANSFER", RESOURCE_KEY, id, null, { receiptId: result.headerId, items: input.items }));
+    this.scope.recordAudit("RECEIVE_STOCK_TRANSFER", RESOURCE_KEY, id, null, { receiptId: result.headerId, items: input.items });
     return { success: true, receiptId: result.headerId, status: after.status, message: result.message };
   }
 
   // 届かない分を差異として閉じる(在庫は戻さない)。承認待ちの入庫がある間はできない
-  async closeWithDifference(c: Context<{ Bindings: Env }>, id: string, input: CloseStockTransferInput) {
-    const detail = await this.getDetail(c, id);
+  async closeWithDifference(id: string, input: CloseStockTransferInput) {
+    const detail = await this.getDetail(id);
     if (detail.status !== "IN_TRANSIT" && detail.status !== "PARTIALLY_RECEIVED") {
       throw new BadRequestError("輸送中・一部入庫の倉庫間移動だけ差異で完了できます");
     }
     if (detail.items.some((i) => i.pendingReceiptQuantity > 0)) {
       throw new BadRequestError("承認待ちの入庫があるため差異で完了できません(入庫が承認されるか取り下げられてから完了してください)");
     }
-    const db = createDb(c.env.DB);
-    const operator = await resolveOperatorEmployeeNumber(c, db);
+    const db = this.scope.db;
+    const operator = await this.scope.operatorId();
     const now = new Date();
     for (const item of detail.items) {
       const difference = Math.max(roundQuantity(item.quantity - item.receivedQuantity), 0);
@@ -318,12 +316,10 @@ export class StockTransfersService {
       .update(schema.stockTransfers)
       .set({ status: "CLOSED_WITH_DIFFERENCE", closedReason: input.reason, updatedBy: operator, updatedAt: now })
       .where(eq(schema.stockTransfers.id, id));
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CLOSE_STOCK_TRANSFER_WITH_DIFFERENCE", RESOURCE_KEY, id, detail, {
-        reason: input.reason,
-        differences: detail.items.map((i) => ({ itemId: i.itemId, difference: Math.max(roundQuantity(i.quantity - i.receivedQuantity), 0) })),
-      }),
-    );
+    this.scope.recordAudit("CLOSE_STOCK_TRANSFER_WITH_DIFFERENCE", RESOURCE_KEY, id, detail, {
+      reason: input.reason,
+      differences: detail.items.map((i) => ({ itemId: i.itemId, difference: Math.max(roundQuantity(i.quantity - i.receivedQuantity), 0) })),
+    });
     return { success: true, message: "差異で完了しました(届かなかった数量を差異として記録しました)" };
   }
 }

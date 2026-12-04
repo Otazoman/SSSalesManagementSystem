@@ -5,6 +5,8 @@ import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import type { ApplicantDepartmentOption } from "../../../types";
 
+const inputClass = formFieldInputClass;
+
 interface UnitFormProps {
   code: string;
   name: string;
@@ -81,7 +83,7 @@ export function UnitForm({
               type="text"
               required
               disabled={!!editingUnit}
-              className={formFieldInputClass}
+              className={inputClass}
               placeholder="例: PCS, KG, M"
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -92,7 +94,7 @@ export function UnitForm({
             <input
               type="text"
               required
-              className={formFieldInputClass}
+              className={inputClass}
               placeholder="例: 個, キログラム"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -106,7 +108,7 @@ export function UnitForm({
           </label>
           <select
             disabled={isUnitWfEnabled}
-            className={`${formFieldInputClass} ${isUnitWfEnabled ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "cursor-pointer"}`}
+            className={`${inputClass} ${isUnitWfEnabled ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "cursor-pointer"}`}
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
@@ -136,7 +138,7 @@ export function UnitForm({
           <button
             type="button"
             onClick={onCancel}
-            className="w-1/3 border border-slate-300 bg-white text-slate-600 py-2 rounded text-xs font-bold cursor-pointer hover:bg-slate-50 text-center shadow-sm"
+            className="w-1/3 border border-slate-300 bg-white text-slate-800 py-2 rounded text-xs font-bold cursor-pointer hover:bg-slate-50 text-center shadow-sm"
           >
             キャンセル
           </button>

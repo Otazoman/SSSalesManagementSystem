@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { taxCategoryListFixture, taxCategoryMessageFixture } from "./_test-support/tax-category-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -35,7 +36,7 @@ afterEach(() => {
 describe("TaxCategoriesPage(権限ガード)", () => {
   it("権限確認中はLoadingGateを表示しAPIを呼ばない", async () => {
     mockUsePagePermissions.mockReturnValue({ ...basePermissions(), loading: true });
-    const fetchSpy = vi.fn(async () => jsonResponse([]));
+    const fetchSpy = vi.fn(async () => jsonResponse(taxCategoryListFixture([])));
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
@@ -47,7 +48,7 @@ describe("TaxCategoriesPage(権限ガード)", () => {
 
   it("canRead:falseの場合はAccessDeniedInlineを表示しAPIを呼ばない(元々権限ガード自体が欠落していた画面のための重点確認)", async () => {
     mockUsePagePermissions.mockReturnValue({ ...basePermissions(), canRead: false });
-    const fetchSpy = vi.fn(async () => jsonResponse([]));
+    const fetchSpy = vi.fn(async () => jsonResponse(taxCategoryListFixture([])));
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
@@ -62,9 +63,7 @@ describe("TaxCategoriesPage(権限ガード)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
-        jsonResponse([
-          { code: "TAX_10", name: "10%標準税率", taxType: "STANDARD", taxRate: 0.1, validFrom: null, validTo: null },
-        ]),
+        jsonResponse(taxCategoryListFixture([{ code: "TAX_10", name: "10%標準税率", taxType: "STANDARD", taxRate: 0.1 }])),
       ),
     );
     const Page = await importPage();
@@ -80,9 +79,7 @@ describe("TaxCategoriesPage(権限ガード)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
-        jsonResponse([
-          { code: "TAX_10", name: "10%標準税率", taxType: "STANDARD", taxRate: 0.1, validFrom: null, validTo: null },
-        ]),
+        jsonResponse(taxCategoryListFixture([{ code: "TAX_10", name: "10%標準税率", taxType: "STANDARD", taxRate: 0.1 }])),
       ),
     );
     const Page = await importPage();
@@ -101,9 +98,7 @@ describe("TaxCategoriesPage(権限ガード)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
-        jsonResponse([
-          { code: "TAX_10", name: "10%標準税率", taxType: "STANDARD", taxRate: 0.1, validFrom: null, validTo: null },
-        ]),
+        jsonResponse(taxCategoryListFixture([{ code: "TAX_10", name: "10%標準税率", taxType: "STANDARD", taxRate: 0.1 }])),
       ),
     );
     const Page = await importPage();
@@ -118,9 +113,7 @@ describe("TaxCategoriesPage(権限ガード)", () => {
     mockUsePagePermissions.mockReturnValue(basePermissions());
     const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
       async () =>
-        jsonResponse([
-          { code: "TAX_10", name: "10%標準税率", taxType: "STANDARD", taxRate: 0.1, validFrom: null, validTo: null },
-        ]),
+        jsonResponse(taxCategoryListFixture([{ code: "TAX_10", name: "10%標準税率", taxType: "STANDARD", taxRate: 0.1 }])),
     );
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
@@ -131,7 +124,7 @@ describe("TaxCategoriesPage(権限ガード)", () => {
     const calledUrls: string[] = [];
     fetchSpy.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
       calledUrls.push(`${init?.method ?? "GET"} ${url.toString()}`);
-      return jsonResponse([]);
+      return jsonResponse(taxCategoryListFixture([]));
     });
 
     await userEvent.click(screen.getByRole("button", { name: "削除" }));
@@ -148,8 +141,8 @@ describe("TaxCategoriesPage(CSV BUG-039)", () => {
     mockUsePagePermissions.mockReturnValue(basePermissions());
     const fetchSpy = vi.fn(async (url: string) =>
       url.includes("/bulk-register")
-        ? jsonResponse({ success: true, message: "CSVから 1 件の消費税区分を登録・更新しました" })
-        : jsonResponse([]),
+        ? jsonResponse(taxCategoryMessageFixture("CSVから 1 件の消費税区分を登録・更新しました"))
+        : jsonResponse(taxCategoryListFixture([])),
     );
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
@@ -172,7 +165,7 @@ describe("TaxCategoriesPage(CSV BUG-039)", () => {
 
   it("更新の権限が無い場合は、CSVインポートを表示しない(CSVダウンロードは表示する)", async () => {
     mockUsePagePermissions.mockReturnValue({ ...basePermissions(), canUpdate: false });
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([])));
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(taxCategoryListFixture([]))));
     const Page = await importPage();
     render(<Page />);
     expect(screen.getByText("📥 CSVダウンロード")).toBeInTheDocument();

@@ -1,3 +1,9 @@
+import type {
+  StockTransferInTransitRow,
+  StockTransferItemRecord,
+  StockTransferRecord,
+} from "shared/inventory/transfers";
+
 // REQ-006: 倉庫間移動(横持ち)
 export type StockTransferStatus =
   | "SHIPPING_PENDING"
@@ -7,32 +13,14 @@ export type StockTransferStatus =
   | "CLOSED_WITH_DIFFERENCE"
   | "CANCELED";
 
-export interface StockTransferItem {
-  id: string;
-  transferId: string;
-  itemId: string;
-  lotNumber: string;
-  accountCode: string | null;
-  sourceLocationId: string | null;
-  quantity: number;
-  receivedQuantity: number;
-  differenceQuantity: number;
-  sortOrder: number;
+/** 倉庫間移動の明細・伝票・輸送中の行の形は packages/shared/src/inventory/transfers.ts(backend の応答の定義から作る) */
+export interface StockTransferItem extends StockTransferItemRecord {
   /** 承認待ちの入庫の数量(詳細だけ) */
   pendingReceiptQuantity?: number;
 }
 
-export interface StockTransfer {
-  id: string;
-  sourceWarehouseId: string;
-  destinationWarehouseId: string;
-  shippedDate: string;
+export interface StockTransfer extends Omit<StockTransferRecord, "status"> {
   status: StockTransferStatus;
-  shipmentId: string | null;
-  shipmentInstructionId: string | null;
-  receiptInstructionId: string | null;
-  closedReason: string | null;
-  memo: string | null;
   items: StockTransferItem[];
 }
 
@@ -41,15 +29,7 @@ export interface StockTransferDetail extends StockTransfer {
   receipts: Array<{ id: string; status: string; receivedDate: string }>;
 }
 
-export interface InTransitRow {
-  transferId: string;
-  shippedDate: string;
-  sourceWarehouseId: string;
-  destinationWarehouseId: string;
-  itemId: string;
-  lotNumber: string;
-  quantity: number;
-}
+export type InTransitRow = StockTransferInTransitRow;
 
 export const TRANSFER_STATUS_LABELS: Record<StockTransferStatus, string> = {
   SHIPPING_PENDING: "出庫の承認待ち",

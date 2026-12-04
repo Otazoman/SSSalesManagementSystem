@@ -28,7 +28,7 @@ describe("UnitForm", () => {
 
   it("編集時(承認ワークフロー無効)は「変更を直接保存」ボタンとキャンセルボタンを表示する", () => {
     render(
-      <UnitForm {...baseProps()} editingUnit={{ code: "PCS", name: "個" }} />,
+      <UnitForm {...baseProps()} editingUnit={{ code: "PCS", name: "個", status: "active", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" }} />,
     );
     expect(screen.getByText("単位情報の編集")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存" })).toBeInTheDocument();
@@ -53,7 +53,7 @@ describe("UnitForm", () => {
 
   it("編集時は単位コード入力欄が無効化される(コード変更不可)", () => {
     render(
-      <UnitForm {...baseProps()} editingUnit={{ code: "PCS", name: "個" }} />,
+      <UnitForm {...baseProps()} editingUnit={{ code: "PCS", name: "個", status: "active", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" }} />,
     );
     expect(screen.getByPlaceholderText("例: PCS, KG, M")).toBeDisabled();
   });
@@ -62,7 +62,7 @@ describe("UnitForm", () => {
     const { container } = render(
       <UnitForm
         {...baseProps()}
-        editingUnit={{ code: "PCS", name: "個" }}
+        editingUnit={{ code: "PCS", name: "個", status: "active", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" }}
         isUnitWfEnabled
         isUnitCurrentlyLocked
       />,

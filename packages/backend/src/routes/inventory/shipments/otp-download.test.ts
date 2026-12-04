@@ -3,6 +3,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { Hono } from "hono";
 import type { Env } from "../../../types/env";
 import { DeliveryNotePdfService } from "./delivery-note-pdf.service";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import { ShipmentsRepository } from "./shipments.repository";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
@@ -11,6 +12,7 @@ import * as otpSchema from "../../../db/otp-schema";
 import { stockShipmentsRouter } from "./index";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
 import { latestDownloadOtpCodeFromMail } from "../../../../test/support/otp-mail";
+import type { AppContext } from "../../../platform/http/app-context";
 
 /**
  * Item7残課題7: 納品書PDF/納品予定データCSVのOTPダウンロード。
@@ -305,7 +307,7 @@ describe("Item7残課題7: 納品書OTPダウンロード", () => {
 });
 
 // BUG-092: 帳票の担当者名は、作成者の氏名(従業員番号ではない)
-async function buildSourceInContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function buildSourceInContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = new Hono<{ Bindings: Env }>();
   let result!: T;
   let caught: unknown;
@@ -340,13 +342,13 @@ describe("BUG-092: 納品書の担当者・登録番号", () => {
   it("担当に出庫の作成者の氏名を渡す。引けない時は空欄(担当の行を描かない)", async () => {
     await seedStaffUser();
     const built = await buildSourceInContext((c) =>
-      new DeliveryNotePdfService(new ShipmentsRepository(c.env.DB)).buildPdfSource(c, HEADER_LINKED_ID, false),
+      new DeliveryNotePdfService(new ShipmentsRepository(c.env.DB), createTestRequestScope(c.env)).buildPdfSource(HEADER_LINKED_ID, false),
     );
     expect(built!.source.fallback).toMatchObject({ kind: "document", data: { templateType: "DELIVERY", salesPersonName: "倉庫花子" } });
 
     await db.delete(schema.users).where(eq(schema.users.employeeNumber, "EMP001"));
     const noName = await buildSourceInContext((c) =>
-      new DeliveryNotePdfService(new ShipmentsRepository(c.env.DB)).buildPdfSource(c, HEADER_LINKED_ID, false),
+      new DeliveryNotePdfService(new ShipmentsRepository(c.env.DB), createTestRequestScope(c.env)).buildPdfSource(HEADER_LINKED_ID, false),
     );
     expect((noName!.source.fallback as { data: { salesPersonName?: string } }).data.salesPersonName).toBe("");
   });

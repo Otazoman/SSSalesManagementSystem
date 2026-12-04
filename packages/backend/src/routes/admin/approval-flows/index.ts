@@ -2,6 +2,10 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { ApprovalFlowsService } from "./approval-flows.service";
+import { ApprovalFlowsRepository } from "./approval-flows.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -15,14 +19,21 @@ import {
 import {
   createApprovalFlowSchema,
   previewRouteQuerySchema,
+  approvalFlowListResponseSchema,
+  previewApprovalRouteResponseSchema,
 } from "./approval-flows.schema";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const approvalFlowsRouter = new Hono<{ Bindings: Env }>();
 
-// DIヘルパー関数
-function getService(c: any) {
-  return new ApprovalFlowsService(c.env);
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(段階D で units と同じ形に統一)。
+// 承認フローの service は操作者の ID を使わない(監査ログは scope.recordAuditNow が書く)ため、操作者の解決は実際の DB で行う
+function getService(c: AppContext) {
+  const repo = new ApprovalFlowsRepository(c.env);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new ApprovalFlowsService(repo, scope);
 }
 
 // 1. 全ての承認フローを一覧取得
@@ -33,6 +44,7 @@ approvalFlowsRouter.get(
     summary: "承認フロー一覧取得",
     tags: ["approval-flows"],
     itemDescription: "承認フロー(ステップ込み)",
+    responseSchema: approvalFlowListResponseSchema,
   }),
   async (c) => {
   const service = getService(c);
@@ -56,13 +68,14 @@ approvalFlowsRouter.post(
     json: createApprovalFlowSchema,
     successDescription: "作成成功",
     errors: [{ status: 400, description: "入力パラメータが不正" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", createApprovalFlowSchema, validationHook()),
   async (c) => {
     const body = c.req.valid("json");
     try {
       const service = getService(c);
-      const result = await service.createFlow(c, body);
+      const result = await service.createFlow(body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "データベースへの永続化に失敗しました");
@@ -79,6 +92,7 @@ approvalFlowsRouter.put(
     json: createApprovalFlowSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "入力パラメータが不正" }],
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", createApprovalFlowSchema, validationHook()),
   async (c) => {
@@ -87,7 +101,7 @@ approvalFlowsRouter.put(
 
     try {
       const service = getService(c);
-      const result = await service.updateFlow(c, id, body);
+      const result = await service.updateFlow(id, body);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "承認フローの更新に失敗しました");
@@ -102,13 +116,14 @@ approvalFlowsRouter.post(
     summary: "承認フロー無効化",
     tags: ["approval-flows"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
 
   try {
     const service = getService(c);
-    const result = await service.suspendFlow(c, id);
+    const result = await service.suspendFlow(id);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "承認フローの無効化に失敗しました");
@@ -123,13 +138,14 @@ approvalFlowsRouter.delete(
     tags: ["approval-flows"],
     successDescription: "削除成功",
     errors: [{ status: 400, description: "有効なフローは削除不可(先に無効化が必要)" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   const id = c.req.param("id");
 
   try {
     const service = getService(c);
-    const result = await service.purgeFlow(c, id);
+    const result = await service.purgeFlow(id);
     return c.json(result);
   } catch (err) {
     return respondError(c, err, "承認フローの完全削除に失敗しました");
@@ -143,7 +159,7 @@ approvalFlowsRouter.get(
   async (c) => {
   try {
     const service = getService(c);
-    const responseBody = await service.generateCsv(c);
+    const responseBody = await service.generateCsv();
 
     return c.body(responseBody, 200, {
       "Content-Type": "text/csv; charset=utf-8",
@@ -162,6 +178,7 @@ approvalFlowsRouter.post(
     tags: ["approval-flows"],
     successDescription: "インポート成功",
     errors: [{ status: 400, description: "ファイル未添付などの入力エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -176,7 +193,7 @@ approvalFlowsRouter.post(
     }
 
     const service = getService(c);
-    const result = await service.bulkRegister(c, file);
+    const result = await service.bulkRegister(file);
 
     return c.json(result);
   } catch (err) {
@@ -191,7 +208,8 @@ approvalFlowsRouter.get(
     summary: "承認フローの申請経路プレビュー(ユーザー・書類種別・仮の金額から経路をシミュレーション)",
     tags: ["approval-flows"],
     query: previewRouteQuerySchema,
-    responses: { 200: { description: "シミュレーション結果" } },
+    responseSchema: previewApprovalRouteResponseSchema,
+    responses: { 200: { description: "シミュレーション結果", schema: previewApprovalRouteResponseSchema } },
   }),
   vValidator("query", previewRouteQuerySchema, validationHook()),
   async (c) => {

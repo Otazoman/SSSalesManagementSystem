@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { productPricesRouter as productPricesRouterBase } from "./index";
@@ -315,5 +316,151 @@ describe("GET / (マスタ管理モード)", () => {
     };
     expect(body.data).toHaveLength(1);
     expect(body.pagination).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2 });
+  });
+
+  it("page/limitを重複指定(配列)しても400にならず、従来どおり{data,pagination}形式で返す", async () => {
+    await seedItem("ITEM-A");
+    await postJson("/register", { itemId: "ITEM-A", priceType: "SALES", unitPrice: 100 });
+    const ctx = createExecutionContext();
+    const res = await productPricesRouter.request("/?page=1&page=2", {}, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: unknown[]; pagination: unknown };
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.pagination).toBeDefined();
+  });
+});
+
+// TSK-023: 承認機能が有効な間の CSV 取込は、すべての行を仮登録で書く(取引先なしの標準単価も)。既存の単価は、仮登録で承認申請中でない行だけ上書きできる
+describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
+  const HEADER = "id,itemId,priceType,partnerId,minQuantity,unitPrice,unitCode,status";
+
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    await db.delete(schema.masterApprovalRequests);
+  });
+
+  async function bulk(csv: string) {
+    const formData = new FormData();
+    formData.append("file", new File([csv], "product_prices.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await productPricesRouter.request("/bulk-register", { method: "POST", body: formData }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+  async function findPrice(id: string) {
+    return (await db.select().from(schema.itemPrices)).find((r) => r.id === id);
+  }
+  const approvalOn = () => env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_price_approval_enabled: true }));
+
+  it("新規の標準単価も CSV の状態(active)を無視して仮登録で取り込み、仮登録の完了メッセージを返す", async () => {
+    await seedItem("ITEM-A");
+    await approvalOn();
+
+    const res = await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,100,PCS,active"].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      message: "承認機能が有効なため、1件を仮登録で取り込みました。画面から承認を申請してください。",
+    });
+    expect(await findPrice("PRC-S-ITEM-A")).toMatchObject({ status: "temporary", unitPrice: 100 });
+  });
+
+  it("既存の仮登録の単価は、承認申請中でなければ上書きできる(状態は仮登録のまま)", async () => {
+    await seedItem("ITEM-A");
+    await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,100,PCS,"].join("\n")); // 承認機能が無効の間に登録する(有効 = active)
+    await db.update(schema.itemPrices).set({ status: "temporary" }).where(eq(schema.itemPrices.id, "PRC-S-ITEM-A"));
+    await approvalOn();
+
+    const res = await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,200,PCS,"].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect(await findPrice("PRC-S-ITEM-A")).toMatchObject({ unitPrice: 200, status: "temporary" });
+  });
+
+  it("既存の有効な単価があれば400で、同じCSVの他の行も書かない(行番号付きの文言)", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,100,PCS,"].join("\n")); // 承認機能が無効の間に登録する(標準単価は有効)
+    await approvalOn();
+
+    const res = await bulk([HEADER, "PRC-S-ITEM-B,ITEM-B,SALES,,0,300,PCS,", "PRC-S-ITEM-A,ITEM-A,SALES,,0,200,PCS,"].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("3行目: 単価「PRC-S-ITEM-A」は有効のため、承認機能が有効な間は CSV で上書きできません");
+    expect(await findPrice("PRC-S-ITEM-B")).toBeUndefined();
+    expect(await findPrice("PRC-S-ITEM-A")).toMatchObject({ unitPrice: 100 });
+  });
+
+  it("仮登録の単価でも承認申請中(PENDING)なら400で、書かない", async () => {
+    await seedItem("ITEM-A");
+    await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,100,PCS,"].join("\n"));
+    await db.update(schema.itemPrices).set({ status: "temporary" }).where(eq(schema.itemPrices.id, "PRC-S-ITEM-A"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-prices-pending",
+      targetType: "master_prices",
+      targetId: "PRC-S-ITEM-A",
+      requestType: "REGISTER",
+      status: "PENDING",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await approvalOn();
+
+    const res = await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,200,PCS,"].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("2行目: 単価「PRC-S-ITEM-A」は承認申請中のため、CSV で上書きできません");
+    expect(await findPrice("PRC-S-ITEM-A")).toMatchObject({ unitPrice: 100 });
+  });
+
+  it("承認済みの申請(承認された登録・変更・停止・削除)があれば、仮登録でも400で、書かない", async () => {
+    await seedItem("ITEM-A");
+    await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,100,PCS,"].join("\n"));
+    await db.update(schema.itemPrices).set({ status: "temporary" }).where(eq(schema.itemPrices.id, "PRC-S-ITEM-A"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-prices-pending-approved",
+      targetType: "master_prices",
+      targetId: "PRC-S-ITEM-A",
+      requestType: "UPDATE",
+      status: "APPROVED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await approvalOn();
+
+    const res = await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,200,PCS,"].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("2行目: 単価「PRC-S-ITEM-A」は承認されたこと(または変更・停止の申請)があるため、CSV で上書きできません");
+    expect(await findPrice("PRC-S-ITEM-A")).toMatchObject({ unitPrice: 100 });
+  });
+
+  it("差戻しの新規申請だけの仮登録は、承認申請中でなければ上書きできる", async () => {
+    await seedItem("ITEM-A");
+    await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,100,PCS,"].join("\n"));
+    await db.update(schema.itemPrices).set({ status: "temporary" }).where(eq(schema.itemPrices.id, "PRC-S-ITEM-A"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-prices-pending-remanded",
+      targetType: "master_prices",
+      targetId: "PRC-S-ITEM-A",
+      requestType: "REGISTER",
+      status: "REMANDED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await approvalOn();
+
+    const res = await bulk([HEADER, "PRC-S-ITEM-A,ITEM-A,SALES,,0,200,PCS,"].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect(await findPrice("PRC-S-ITEM-A")).toMatchObject({ unitPrice: 200 });
   });
 });

@@ -1,25 +1,12 @@
-import * as v from "valibot";
-import { requiredTrimmedString } from "../../../platform/validation/common-schema";
-
-// 💡 DEDUP-BE-09で発見した抜け穴の修正: trimしてから空文字チェックする順序に統一
-//    (旧: 空文字チェック→trim だと、空白のみの入力が必須チェックを一旦通過してしまっていた)
-
-// 新規登録用ボディ
-export const createUnitSchema = v.object({
-  code: v.pipe(
-    v.string(),
-    v.transform((val) => val.trim()),
-    v.nonEmpty("単位コードは必須です。"),
-    v.transform((val) => val.toUpperCase()),
-  ),
-  name: requiredTrimmedString("単位名は必須です。"),
-});
-
-// 更新用ボディ
-export const updateUnitSchema = v.object({
-  name: requiredTrimmedString("単位名は必須です。"),
-  status: requiredTrimmedString("ステータスは必須です。"),
-});
-
-export type CreateUnitInput = v.InferOutput<typeof createUnitSchema>;
-export type UpdateUnitInput = v.InferOutput<typeof updateUnitSchema>;
+// 単位マスタの入力チェック・応答の定義は packages/shared/src/master/units.ts に1か所だけ置く
+// (API の説明書(/api/openapi.json)・backend の入力チェックと service の型・frontend の型が同じ定義を使う)。
+// ここは既存の読み込み先(routes・repository・service)を変えないための再公開。
+export {
+  createUnitSchema,
+  updateUnitSchema,
+  unitRecordSchema,
+  unitListQuerySchema,
+  unitListResponseSchema,
+  registerUnitResponseSchema,
+} from "shared/master/units";
+export type { CreateUnitInput, UpdateUnitInput, UnitRecordRow, UnitPageRow } from "shared/master/units";

@@ -45,10 +45,22 @@ export async function apiFetch<T = unknown>(
   if (!res.ok) {
     const body = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
     const message = typeof body?.message === "string" ? body.message : defaultErrorMessage;
+    // 初回のパスワードの変更が済んでいない時は、変更の画面へ移す(下の throw で呼び出し元は止まる)
+    if (res.status === 403 && body?.code === "PASSWORD_CHANGE_REQUIRED") goToPasswordChangePage();
     throw new Error(message);
   }
 
   return data as T;
+}
+
+const PASSWORD_CHANGE_PATH = "/force-password-change";
+
+/** 初回のパスワードの変更の画面へ移す(ブラウザでのみ動き、すでにその画面なら何もしない) */
+export function goToPasswordChangePage(): void {
+  if (typeof window === "undefined") return;
+  if (window.location.pathname === PASSWORD_CHANGE_PATH) return;
+  // 画面の状態(前の画面のデータ)を残さないよう、ページを読み直して移す(router ではなく通常の移動)
+  window.location.href = new URL(PASSWORD_CHANGE_PATH, window.location.origin).href;
 }
 
 // ==========================================
@@ -66,6 +78,8 @@ export class ApiFetchError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    /** 応答の code(例: PASSWORD_CHANGE_REQUIRED)。無い応答では undefined */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "ApiFetchError";
@@ -101,7 +115,8 @@ export function apiFetchShared<T = unknown>(
     if (!res.ok) {
       const body = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
       const message = typeof body?.message === "string" ? body.message : defaultErrorMessage;
-      throw new ApiFetchError(message, res.status);
+      const code = typeof body?.code === "string" ? body.code : undefined;
+      throw new ApiFetchError(message, res.status, code);
     }
     return data;
   })();

@@ -1,13 +1,11 @@
-import type { Context } from "hono";
-import type { Env } from "../../../types/env";
 import { DealsRepository } from "./deals.repository";
 import type { SearchDealsQuery } from "./deals.schema";
 import { RESOURCE_KEY } from "./deals.service";
 import { DEALS_CSV_HEADERS } from "./deals-csv-import.service";
 import { MAX_IMPORT_ROWS } from "./deals-csv-import.service";
 import { CRLF, csvField, withBom } from "../../../platform/csv/csv-writer";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { formatJstDate } from "../../../platform/date/format-jst-date";
+import { formatJstDate } from "shared/date/jst-date";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 出力の対象にする商談数の上限(検索条件に一致するものを新しい順に取得する)
 const EXPORT_FETCH_LIMIT = 300;
@@ -29,11 +27,14 @@ export interface DealsCsvExportResult {
 export class DealsCsvExportService {
   private repo: DealsRepository;
 
-  constructor(repo: DealsRepository) {
+  private scope: RequestScope;
+
+  constructor(repo: DealsRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async exportCsv(c: Context<{ Bindings: Env }>, query: SearchDealsQuery): Promise<DealsCsvExportResult> {
+  async exportCsv(query: SearchDealsQuery): Promise<DealsCsvExportResult> {
     const matched = await this.repo.findMany({ ...query, limit: String(EXPORT_FETCH_LIMIT) });
     const ids = matched.map((d) => d.id);
     const [allAttendees, allTasks, allQuoteLinks] = await Promise.all([
@@ -130,12 +131,10 @@ export class DealsCsvExportService {
       }
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_DEALS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: deals.length,
-        matchedCount: matched.length,
-      }),
-    );
+    this.scope.recordAudit("EXPORT_DEALS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: deals.length,
+      matchedCount: matched.length,
+    });
     return {
       csv: withBom([DEALS_CSV_HEADERS.join(","), ...lines].join(CRLF) + CRLF),
       total: matched.length,

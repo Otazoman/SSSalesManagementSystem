@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
-import { usePermissionContext } from "../../../context/permissioncontext";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { runBulkActionOneByOne, type BulkActionResponse } from "./bulk-action-one-by-one";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
@@ -25,7 +25,7 @@ export function useWorkflowTasks() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // 💡 対象マスタ名の日本語表示・承認フロー進捗タイムラインの承認候補者解決
+  // 対象マスタ名の日本語表示・承認フロー進捗タイムラインの承認候補者解決
   // (申請履歴画面と共通、workflow/_shared/useWorkflowScreensAndUsers.ts)
   const { getTargetTypeJapanese, getEligibleApprovers } =
     useWorkflowScreensAndUsers(!loading && canRead);

@@ -1,6 +1,9 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { PurchaseRecognitionRecord } from "../_types";
+import {
+  PurchaseRecognitionRecord,
+  PurchaseRecognitionSearchFilters,
+} from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
@@ -34,15 +37,15 @@ export function usePurchaseRecognitionListActions({
   const confirm = useConfirm();
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [previewRecognition, setPreviewRecognition] = useState<any | null>(null);
+  const [previewRecognition, setPreviewRecognition] = useState<PurchaseRecognitionRecord | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [recognitionId, setRecognitionId] = useState("");
-  const [initialFormData, setInitialFormData] = useState<any | null>(null);
+  const [initialFormData, setInitialFormData] = useState<PurchaseRecognitionRecord | null>(null);
   // 追加要望L-2-a: 元の仕入から「赤伝を起票」するときの元伝票(フォームへプレフィルする)
-  const [redSlipSource, setRedSlipSource] = useState<any | null>(null);
+  const [redSlipSource, setRedSlipSource] = useState<PurchaseRecognitionRecord | null>(null);
 
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<PurchaseRecognitionSearchFilters>({
     id: "",
     title: "",
     partnerId: "",
@@ -119,7 +122,7 @@ export function usePurchaseRecognitionListActions({
 
   const handleOpenPreview = async (id: string) => {
     try {
-      const data = await apiFetch(`/api/purchase-recognitions/${id}`, {
+      const data = await apiFetch<PurchaseRecognitionRecord>(`/api/purchase-recognitions/${id}`, {
         defaultErrorMessage: "仕入詳細情報の取得に失敗しました",
       });
       setPreviewRecognition(data);
@@ -156,8 +159,8 @@ export function usePurchaseRecognitionListActions({
     try {
       await issueReportPdf("/api/purchase-recognitions", id, { defaultErrorMessage: "PDF生成に失敗しました" });
 
+      await handleOpenEditForm(id);
       setMessage("✅ 仕入計上書PDFの生成に成功しました。添付ファイル欄をご確認ください。");
-      void handleOpenEditForm(id);
       void syncRecognitions({ ...filters, status: filterStatus });
     } catch (err) {
       setError(err instanceof Error ? err.message : "PDF生成に失敗しました");

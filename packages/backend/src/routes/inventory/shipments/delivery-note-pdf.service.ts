@@ -1,7 +1,6 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
+import { formatJstDate } from "shared/date/jst-date";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { findUserName } from "../../../platform/repository/common-queries";
-import { createDb } from "../../../platform/db/create-db";
 import { ShipmentsRepository } from "./shipments.repository";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { PartnersRepository } from "../../master/partners/partners.repository";
@@ -13,8 +12,13 @@ import { type ReportPdfSource, type InstructionPdfData, type PDFInvoiceData } fr
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { resolveInstructionPlaceholders } from "../../../platform/report-templates/resolve-instruction-placeholders";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { todayJst } from "../../../platform/date/format-jst-date";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import { todayJst } from "shared/date/jst-date";
+import type { UpdateCompanySettingsInput } from "shared/admin/company-settings";
+
+// KV の会社設定のうち、帳票の会社情報に使う項目(保存値は文字列。古い設定では欠けることがあるため Partial)
+type CompanyPdfSettings = Partial<
+  Pick<UpdateCompanySettingsInput, "company_name" | "company_zip" | "company_address" | "company_tel" | "company_fax">
+>;
 
 const REPORT_TEMPLATE_CATEGORY = "sales_invoice";
 
@@ -25,11 +29,14 @@ const REPORT_TEMPLATE_CATEGORY = "sales_invoice";
 // Item7残課題7: 得意先へのOTPダウンロード配布に対応。得意先への案内メールは「選択して送信(方式A)」
 // (delivery-note-mail.service.tsのDeliveryNoteMailService)で、PDF が未発行なら送らない。
 export class DeliveryNotePdfService {
-  constructor(private repo: ShipmentsRepository) {}
+  constructor(
+    private repo: ShipmentsRepository,
+    private scope: RequestScope,
+  ) {}
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。作れない場合は理由をエラーで返す。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context<{ Bindings: Env }>, shipmentHeaderId: string, withLayout = true) {
+  async buildPdfSource(shipmentHeaderId: string, withLayout = true) {
     const header = await this.repo.findHeaderById(shipmentHeaderId);
     if (!header) throw new NotFoundError("対象の出庫が見つかりません");
     if (!header.partnerId) throw new BadRequestError("得意先が設定されていない出庫には、納品書を作成できません");
@@ -37,12 +44,12 @@ export class DeliveryNotePdfService {
     const items = await this.repo.findItemsWithPricingByHeaderId(shipmentHeaderId);
     if (items.length === 0) throw new BadRequestError("明細の無い出庫には、納品書を作成できません");
 
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const partnersRepo = new PartnersRepository(c.env.DB);
-    const productsRepo = new ProductsRepository(c.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
+    const partnersRepo = new PartnersRepository(this.scope.env.DB);
+    const productsRepo = new ProductsRepository(this.scope.env.DB);
 
     const [warehouse, partner] = await Promise.all([
-      warehousesRepo.findById((items[0] as any).warehouseId),
+      warehousesRepo.findById(items[0].warehouseId),
       partnersRepo.findById(header.partnerId),
     ]);
     if (!partner) throw new BadRequestError("出庫の得意先が取引先マスタに見つかりません");
@@ -53,14 +60,14 @@ export class DeliveryNotePdfService {
     // 従来通りpartner.addressにフォールバックする
     let orderDeliveryPlace: string | null = null;
     if (header.salesOrderId) {
-      const salesOrderRepo = new SalesOrderRepository(c.env.DB);
+      const salesOrderRepo = new SalesOrderRepository(this.scope.env.DB);
       const salesOrder = await salesOrderRepo.findOrderById(header.salesOrderId);
       orderDeliveryPlace = salesOrder?.deliveryPlace || null;
     }
     const recipientAddress = orderDeliveryPlace || partner.address;
 
     const itemsWithNames = await Promise.all(
-      items.map(async (item: any) => {
+      items.map(async (item) => {
         const product = await productsRepo.findProductById(item.itemId);
         return {
           itemId: item.itemId,
@@ -76,9 +83,9 @@ export class DeliveryNotePdfService {
       }),
     );
 
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig: CompanyPdfSettings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     // BUG-092: 納品書の担当は出庫の作成者の氏名(引けない時は担当の行を描かない)
-    const staffName = await findUserName(createDb(c.env.DB), header.createdBy);
+    const staffName = await findUserName(this.scope.db, header.createdBy);
 
     const deliveryNoteData: InstructionPdfData = {
       documentTitle: "納品書",
@@ -91,12 +98,12 @@ export class DeliveryNotePdfService {
       partnerLabel: "出荷元倉庫",
       partnerName: warehouse?.name || "-",
       scheduledDateLabel: "出荷日",
-      scheduledDate: new Date(header.shippedDate).toISOString().slice(0, 10),
-      companyName: (systemConfig as any).company_name || "",
-      companyZip: (systemConfig as any).company_zip || "",
-      companyAddress: (systemConfig as any).company_address || "",
-      companyTel: (systemConfig as any).company_tel || "",
-      companyFax: (systemConfig as any).company_fax || "",
+      scheduledDate: formatJstDate(new Date(header.shippedDate)),
+      companyName: systemConfig.company_name || "",
+      companyZip: systemConfig.company_zip || "",
+      companyAddress: systemConfig.company_address || "",
+      companyTel: systemConfig.company_tel || "",
+      companyFax: systemConfig.company_fax || "",
       memo: header.memo,
       items: itemsWithNames,
       // Item7残課題7: 受注に紐づく出庫のみ設定(単独出庫はnullのまま、受注番号欄・単価列を出さない)
@@ -108,12 +115,12 @@ export class DeliveryNotePdfService {
     // カスタムExcelテンプレート判定は既存の指示書向けデータ構造(InstructionPdfData)のまま
     // 維持する(resolveInstructionPlaceholders側で既に納品書のフィールドを解決できているため
     // 変更不要)。既定レイアウト(フォールバック)のみ、画面構成再編により注文請書と同じ
-    // pdfGenerator.tsのパイプラインへ切り替える(忠実移行: ロット番号は品名へ付記し、
+    // pdf-generator.tsのパイプラインへ切り替える(忠実移行: ロット番号は品名へ付記し、
     // 小計/消費税/合計はreport-layouts.json(report-renderer)のDELIVERYエントリでshowTotals:falseとして
     // 元々表示していなかった見た目を維持する)
     const customLayout = !withLayout
       ? null
-      : await loadCustomLayoutSource(c.env, REPORT_TEMPLATE_CATEGORY, () =>
+      : await loadCustomLayoutSource(this.scope.env, REPORT_TEMPLATE_CATEGORY, () =>
           resolveInstructionPlaceholders(deliveryNoteData),
         );
 
@@ -122,16 +129,16 @@ export class DeliveryNotePdfService {
         templateType: "DELIVERY",
         code: shipmentHeaderId,
         date: todayJst(),
-        customCompanyName: (systemConfig as any).company_name || "",
-        customCompanyZip: (systemConfig as any).company_zip || "",
-        customCompanyAddress: (systemConfig as any).company_address || "",
-        customCompanyTel: (systemConfig as any).company_tel || "",
-        customCompanyFax: (systemConfig as any).company_fax || "",
+        customCompanyName: systemConfig.company_name || "",
+        customCompanyZip: systemConfig.company_zip || "",
+        customCompanyAddress: systemConfig.company_address || "",
+        customCompanyTel: systemConfig.company_tel || "",
+        customCompanyFax: systemConfig.company_fax || "",
         customerName: partner.name,
         totalAmount: 0,
         taxAmount: 0,
         memo: header.memo,
-        deliveryDate: new Date(header.shippedDate).toISOString().slice(0, 10),
+        deliveryDate: formatJstDate(new Date(header.shippedDate)),
         deliveryPlace: recipientAddress,
         sourceWarehouseName: warehouse?.name || "-",
         salesOrderNumber: header.salesOrderId || "",
@@ -153,7 +160,6 @@ export class DeliveryNotePdfService {
 
   // PERF-07 B-4: できた PDF を保存し、出庫に納品書として記録する(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context<{ Bindings: Env }>,
     shipmentHeaderId: string,
     pdfBinary: Uint8Array,
     _built?: unknown,
@@ -163,20 +169,18 @@ export class DeliveryNotePdfService {
       `inventory-documents/delivery-notes/${shipmentHeaderId}`,
       "delivery_note.pdf",
     );
-    await c.env.DELIVERY_NOTES_BUCKET.put(r2Path, pdfBinary, {
+    await this.scope.env.DELIVERY_NOTES_BUCKET.put(r2Path, pdfBinary, {
       httpMetadata: { contentType: "application/pdf" },
     });
     await this.repo.updateDeliveryNotePath(shipmentHeaderId, r2Path);
     // 納品書はこれまで監査ログを残していなかった。ブラウザから受け取った時は、誰がどの大きさの PDF を上げたかを残す(PERF-07 B-4)
     if (uploadedBy) {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPLOAD_DELIVERY_NOTE_PDF", "inventory_stock", shipmentHeaderId, null, {
-          r2Path,
-          generatedIn: "browser",
-          uploadedBy: uploadedBy.userId,
-          pdfBytes: uploadedBy.size,
-        }),
-      );
+      this.scope.recordAudit("UPLOAD_DELIVERY_NOTE_PDF", "inventory_stock", shipmentHeaderId, null, {
+        r2Path,
+        generatedIn: "browser",
+        uploadedBy: uploadedBy.userId,
+        pdfBytes: uploadedBy.size,
+      });
     }
     return { success: true as const, message: "納品書PDFを作成しました" };
   }

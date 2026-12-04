@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePermissionContext } from "../../context/permissioncontext";
-import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import useSWR from "swr";
+import { usePermissionContext } from "../../_shared/app/permission-context";
+import { swrFetcher } from "../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
 import { WorkflowTask } from "../../workflow/tasks/_types";
@@ -15,28 +16,21 @@ interface PendingResponse {
   pagination: { total: number };
 }
 
-function PendingApprovalsBody({ userId }: { userId: string }) {
-  const [tasks, setTasks] = useState<WorkflowTask[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+function fetchPendingPage(url: string): Promise<PendingResponse> {
+  return swrFetcher(url) as Promise<PendingResponse>;
+}
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        // page/limitを指定するとbackendは{data, pagination}形式で返す(会社設定のページング有無に依存しない)
-        const res = await apiFetch<PendingResponse>(
-          `/api/workflow-tasks/my-pending?userId=${encodeURIComponent(userId)}&page=1&limit=${DASHBOARD_LIMIT}`,
-        );
-        setTasks(res.data);
-        setTotal(res.pagination.total);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "承認待ち案件の取得に失敗しました");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [userId]);
+function PendingApprovalsBody({ userId }: { userId: string }) {
+  // page/limitを指定するとbackendは{data, pagination}形式で返す(会社設定のページング有無に依存しない)
+  const { data, error: loadError, isLoading } = useSWR<PendingResponse>(
+    `/api/workflow-tasks/my-pending?userId=${encodeURIComponent(userId)}&page=1&limit=${DASHBOARD_LIMIT}`,
+    fetchPendingPage,
+    DOCUMENT_SWR_OPTIONS,
+  );
+  const tasks: WorkflowTask[] = data?.data ?? [];
+  const total = data?.pagination.total ?? 0;
+  const loading = isLoading;
+  const error = loadError ? (loadError instanceof Error ? loadError.message : "承認待ち案件の取得に失敗しました") : "";
 
   if (loading) return <LoadingGate label="読み込み中..." />;
 

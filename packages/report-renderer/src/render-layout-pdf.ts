@@ -1,7 +1,7 @@
 // Item4-a Stage2: computeRenderPages()の結果をpdf-libで実際にPDFへ描画する薄いラッパー。
 // レイアウト計算(明細ひな形行の複製・ヘッダー/フッターのページ割り当て・プレースホルダー解決)は
 // compute-render-instructions.tsに分離済み。この関数自体はベクター描画のみで軽量(xlsx解析を含まない)
-// なため、既存pdfGenerator.tsと同様に同期リクエスト内(見積送信時)で実行してよい。
+// なため、既存pdf-generator.tsと同様に同期リクエスト内(見積送信時)で実行してよい。
 // 明細件数が多く1ページに収まらない場合は自動的に複数ページへ分割する(v1: 継続ページへの
 // 列見出し等の繰り返しは無い)。
 import { PDFDocument, PDFFont, PDFImage, PDFPage, rgb } from "pdf-lib";

@@ -25,7 +25,7 @@ interface OrderCompanyAndTermsFieldsProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function OrderCompanyAndTermsFields({
   companyName,
@@ -65,7 +65,7 @@ export function OrderCompanyAndTermsFields({
           }}
         />
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
             会社名
           </label>
           <input
@@ -77,7 +77,7 @@ export function OrderCompanyAndTermsFields({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
               郵便番号
             </label>
             <input
@@ -90,7 +90,7 @@ export function OrderCompanyAndTermsFields({
           </div>
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
             社屋住所
           </label>
           <input
@@ -102,7 +102,7 @@ export function OrderCompanyAndTermsFields({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
               TEL
             </label>
             <input
@@ -113,7 +113,7 @@ export function OrderCompanyAndTermsFields({
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
               FAX
             </label>
             <input
@@ -140,7 +140,7 @@ export function OrderCompanyAndTermsFields({
             onChange={(e) => setDeliveryDate(e.target.value)}
           />
           {/* BUG-075 */}
-          <p className="text-[10px] text-slate-600 mt-0.5">
+          <p className="text-[10px] text-slate-700 mt-0.5">
             日付(例: 2026/11/20・11/20)を入れると、納期が空欄の明細と、これから追加する明細にも同じ日付が入ります(明細で入力した日付は変わりません。年を省くと今年、過ぎた日付なら来年)
           </p>
         </div>
@@ -185,7 +185,7 @@ export function OrderCompanyAndTermsFields({
           </select>
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
             支払条件
           </label>
           <input

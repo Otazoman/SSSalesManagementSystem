@@ -18,7 +18,7 @@ const activeFlow: ApprovalFlowRecord = {
   matchField: null,
   matchValue: null,
   steps: [
-    { id: "s1", stepOrder: 1, approverRoleId: "general_user", roleName: "一般ユーザー", targetDepartmentSurrogateId: null, stepName: "承認", memo: null },
+    { id: "s1", flowId: "f1", stepOrder: 1, approverRoleId: "general_user", roleName: "一般ユーザー", targetDepartmentSurrogateId: null, targetDepartmentId: null, targetDepartmentName: null, stepName: "承認", memo: null },
   ],
 };
 const inactiveFlow: ApprovalFlowRecord = { ...activeFlow, id: "f2", isActive: false, name: "廃止フロー" };

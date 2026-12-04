@@ -6,9 +6,8 @@ import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallbac
 import { fetchInChunks } from "../../platform/repository/chunked-fetch";
 import { containsText } from "../../platform/repository/text-search";
 import { findPartnerNames, findUserNames } from "../../platform/repository/common-queries";
-import type { Context } from "hono";
-import type { Env } from "../../types/env";
 import { roundQuantity } from "../../platform/quantity/quantity";
+import type { AppContext } from "../../platform/http/app-context";
 
 function jstStartTimestamp(date: string) {
   return Math.floor(new Date(`${date}T00:00:00+09:00`).getTime() / 1000);
@@ -159,7 +158,7 @@ export class ProgressRepository {
   }
 
   // ---- 担当設定(Item12-2/12-4) ----
-  getOperatorEmployeeNumber(c: Context<{ Bindings: Env }>): Promise<string> {
+  getOperatorEmployeeNumber(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

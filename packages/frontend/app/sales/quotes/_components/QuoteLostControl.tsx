@@ -6,7 +6,7 @@ import { Modal } from "../../../_shared/ui/Modal";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 
 // REQ-015: 見積の失注。承認済み(確定済み)の見積を失注にする(失注日・理由)。失注の見積は失注日・理由を出し、失注を取り消せる。
 // 受注に使われている見積は、サーバーが断る(理由を画面に出す)

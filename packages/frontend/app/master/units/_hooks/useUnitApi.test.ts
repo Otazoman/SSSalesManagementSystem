@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useUnitApi } from "./useUnitApi";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { unitListFixture, unitRecordFixture, registerUnitFixture } from "../_test-support/unit-api-fixtures";
+
+// SWR のキャッシュをテストごとに分けるため、SWR の包みの中で hook を描画する
+function renderUnitHook<T>(callback: () => T) {
+  return renderHook(callback, { wrapper: SwrTestWrapper });
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -43,13 +50,13 @@ afterEach(() => {
 describe("useUnitApi", () => {
   it("初期状態: 会社設定と単位一覧を取得しunitsへ反映する", async () => {
     const fetchSpy = vi.fn();
-    mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
+    mockInitialFetches(fetchSpy, unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
 
     await waitFor(() => expect(result.current.units).toEqual([
-      { code: "PCS", name: "個", status: "active" },
+      unitRecordFixture({ code: "PCS", name: "個", status: "active" }),
     ]));
     expect(result.current.filterStatus).toBe("active");
   });
@@ -59,7 +66,7 @@ describe("useUnitApi", () => {
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() =>
+    const { result } = renderUnitHook(() =>
       useUnitApi({ ...defaultProps(), isUnitWfEnabled: true }),
     );
 
@@ -71,14 +78,14 @@ describe("useUnitApi", () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units).toEqual([]));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.toString().includes("/api/units/register")) {
         expect(init?.method).toBe("POST");
         expect(JSON.parse(init?.body as string)).toEqual({ code: "PCS", name: "個" });
-        return jsonResponse({ code: "PCS", name: "個" });
+        return jsonResponse(registerUnitFixture());
       }
       return jsonResponse([]);
     });
@@ -100,7 +107,7 @@ describe("useUnitApi", () => {
     const fetchSpy = vi.fn();
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() =>
+    const { result } = renderUnitHook(() =>
       useUnitApi({ ...defaultProps(), isUnitWfEnabled: true }),
     );
     await waitFor(() => expect(result.current.filterStatus).toBe("temporary"));
@@ -114,7 +121,7 @@ describe("useUnitApi", () => {
           name: "個",
           status: "temporary",
         });
-        return jsonResponse({});
+        return jsonResponse(registerUnitFixture("temporary"));
       }
       if (url.toString().includes("/api/approvals/request-update")) {
         const body = JSON.parse(init?.body as string);
@@ -150,7 +157,7 @@ describe("useUnitApi", () => {
       { surrogateId: "dept-a", id: "D001", name: "営業統括部" },
       { surrogateId: "dept-b", id: "D002", name: "人事総務部" },
     ];
-    const { result } = renderHook(() =>
+    const { result } = renderUnitHook(() =>
       useUnitApi({ ...defaultProps(), isUnitWfEnabled: true, departments }),
     );
     await waitFor(() => expect(result.current.filterStatus).toBe("temporary"));
@@ -183,12 +190,51 @@ describe("useUnitApi", () => {
     );
   });
 
+  it("承認ワークフロー有効の仮登録のまま未承認の既存行: REGISTERで申請し、pre-saveは編集値・snapshotにpreviousStatusを含める", async () => {
+    const calls: { url: string; method?: string; body: Record<string, unknown> | null }[] = [];
+    const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      calls.push({
+        url: u,
+        method: init?.method,
+        body: init?.body ? JSON.parse(init.body as string) : null,
+      });
+      if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+      if (u.includes("request-status")) return jsonResponse({ hasRequest: false, status: null });
+      if (u.startsWith("/api/units?") && !init?.method) return jsonResponse([]);
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderUnitHook(() => useUnitApi({ ...defaultProps(), isUnitWfEnabled: true }));
+
+    act(() =>
+      result.current.handleStartEdit(
+        unitRecordFixture({ code: "PCS", name: "個", status: "temporary" }),
+      ),
+    );
+    await waitFor(() => expect(calls.some((c) => c.url.includes("request-status"))).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    act(() => result.current.setName("個(変更後)"));
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const preSave = calls.find((c) => c.url === "/api/units/PCS" && c.method === "PUT");
+    expect(preSave!.body).toMatchObject({ code: "PCS", name: "個(変更後)", status: "temporary" });
+    const request = calls.find((c) => c.url === "/api/approvals/request-update");
+    expect(request!.body).toMatchObject({ requestType: "REGISTER", targetId: "PCS" });
+    expect(request!.body!.payload).toMatchObject({ status: "active", previousStatus: "temporary" });
+  });
+
   it("削除確認でキャンセルした場合はDELETEを呼ばない", async () => {
     vi.stubGlobal("confirm", vi.fn(() => false));
     const fetchSpy = vi.fn();
-    mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
+    mockInitialFetches(fetchSpy, unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units.length).toBe(1));
 
     await act(async () => {
@@ -203,9 +249,9 @@ describe("useUnitApi", () => {
 
   it("削除確認でOKした場合はDELETEし、成功メッセージを設定する", async () => {
     const fetchSpy = vi.fn();
-    mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
+    mockInitialFetches(fetchSpy, unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units.length).toBe(1));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -224,9 +270,9 @@ describe("useUnitApi", () => {
 
   it("無効化(承認ワークフロー無効)は/suspendエンドポイントを呼ぶ", async () => {
     const fetchSpy = vi.fn();
-    mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
+    mockInitialFetches(fetchSpy, unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units.length).toBe(1));
 
     const calledUrls: string[] = [];
@@ -248,7 +294,7 @@ describe("useUnitApi", () => {
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
 
-    renderHook(() => useUnitApi({ ...defaultProps(), canRead: false }));
+    renderUnitHook(() => useUnitApi({ ...defaultProps(), canRead: false }));
 
     await new Promise((r) => setTimeout(r, 10));
     expect(fetchSpy).not.toHaveBeenCalledWith(
@@ -259,9 +305,9 @@ describe("useUnitApi", () => {
 
   it("handleCancelEditは編集状態をリセットする", async () => {
     const fetchSpy = vi.fn();
-    mockInitialFetches(fetchSpy, [{ code: "PCS", name: "個", status: "active" }]);
+    mockInitialFetches(fetchSpy, unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useUnitApi(defaultProps()));
+    const { result } = renderUnitHook(() => useUnitApi(defaultProps()));
     await waitFor(() => expect(result.current.units.length).toBe(1));
 
     act(() => {

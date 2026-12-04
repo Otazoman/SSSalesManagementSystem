@@ -43,7 +43,7 @@ export function QuoteFormHeader({
             <select
               value={quoteId}
               onChange={(e) => e.target.value && onOpenEditForm(e.target.value)}
-              className="text-[11px] font-medium text-indigo-700 bg-white border border-slate-300 rounded px-1.5 py-0.5 focus:outline-none"
+              className="text-[11px] font-medium text-slate-900 bg-white border border-slate-300 rounded px-1.5 py-0.5 focus:outline-none"
             >
               {siblingVersions.map((q) => {
                 const parts = q.id.split("-");

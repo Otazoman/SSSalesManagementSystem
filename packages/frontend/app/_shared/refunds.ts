@@ -1,18 +1,19 @@
 // REQ-030 手順4a・4b: 返金(得意先へ・仕入先から)。元の伝票とつなぐ
+// 返金1件の形は packages/shared の応答の定義(売上側・仕入側)から作る。direction / approvalStatus は実際の値に絞る。
+import type { RefundRecord as SalesRefundRecord } from "shared/sales/refunds";
+
 export type RefundSourceType = "CASH_RECEIPT" | "BILLING" | "CASH_DISBURSEMENT" | "PAYMENT";
 
-export interface RefundRecord {
-  id: string;
-  direction: "TO_CUSTOMER" | "FROM_SUPPLIER";
-  partnerId: string;
-  refundDate: string;
-  amount: number;
-  method: "BANK_TRANSFER" | "CASH" | "OTHER";
-  memo?: string | null;
+export type RefundDirection = "TO_CUSTOMER" | "FROM_SUPPLIER";
+
+export type RefundApprovalStatus = "PENDING" | "APPROVED" | "REMANDED";
+
+export type RefundRecord = Omit<SalesRefundRecord, "direction" | "sourceType" | "approvalStatus" | "method"> & {
+  direction: RefundDirection;
   sourceType: RefundSourceType;
-  sourceId: string;
-  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
-}
+  approvalStatus: RefundApprovalStatus;
+  method: "BANK_TRANSFER" | "CASH" | "OTHER";
+};
 
 export interface RefundPayload {
   sourceType: RefundSourceType;
@@ -22,7 +23,6 @@ export interface RefundPayload {
   method: string;
   memo?: string;
 }
-
 export const REFUND_SOURCE_LABELS: Record<RefundSourceType, string> = {
   CASH_RECEIPT: "単体入金",
   BILLING: "請求",

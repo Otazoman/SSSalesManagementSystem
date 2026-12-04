@@ -1,14 +1,18 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count } from "drizzle-orm";
-import { Context } from "hono";
+import { eq, and, count, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
-import { GetProjectsQuery } from "./projects.schema";
+import type { ProjectListQuery as GetProjectsQuery } from "./projects.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import {
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PROJECTS_SORT_COLUMNS = {
@@ -35,7 +39,7 @@ export class ProjectsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -98,6 +102,27 @@ export class ProjectsRepository {
 
   async delete(id: string): Promise<void> {
     await this.db.delete(schema.projects).where(eq(schema.projects.id, id));
+  }
+
+  // TSK-023: CSV 取込(承認 ON)の事前確認。既存の行の状態(id → status)を、IN 句を分けて読む
+  async findStatusesByIds(ids: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.projects.id, status: schema.projects.status })
+        .from(schema.projects)
+        .where(inArray(schema.projects.id, chunk)),
+    );
+    return new Map(rows.map((r) => [r.id, r.status]));
+  }
+
+  // TSK-023: 承認申請中(PENDING)の行の id を返す
+  async findPendingApprovalIds(ids: string[]): Promise<Set<string>> {
+    return await findPendingApprovalTargetIds(this.db, "master_projects", ids);
+  }
+
+  // TSK-023: 承認の履歴(承認済み・変更/停止/削除の申請)がある行の id を返す
+  async findApprovalHistoryIds(ids: string[]): Promise<Set<string>> {
+    return await findApprovalHistoryBlockedTargetIds(this.db, "master_projects", ids);
   }
 
   async bulkUpsert(

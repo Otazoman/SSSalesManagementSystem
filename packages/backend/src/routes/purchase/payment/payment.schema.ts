@@ -1,95 +1,18 @@
-import * as v from "valibot";
-
-// Item10 Phase5: billing.schema.tsと同じヘルパー方針
-const optionalString = v.optional(v.nullable(v.string()));
-
-export const SearchPaymentQuerySchema = v.object({
-  id: v.optional(v.string()),
-  title: v.optional(v.string()),
-  partnerId: v.optional(v.string()),
-  mode: v.optional(v.string()),
-  status: v.optional(v.string()),
-  reconciliationStatus: v.optional(v.string()),
-  startDate: v.optional(v.string()),
-  endDate: v.optional(v.string()),
-  sortBy: v.optional(v.string()),
-  sortOrder: v.optional(v.string()),
-});
-
-const numberish = v.union([
-  v.number(),
-  v.pipe(
-    v.string(),
-    v.transform((val) => Number(val) || 0),
-  ),
-]);
-
-// K-5-1: 検収記録(item_receipt_headers)を仕入計上を介さず直接支払対象にする際の選択行。
-// 発注紐付きの検収は金額をサービス層で自動計算するためamount/taxAmountは省略可。発注非依存の検収
-// (単価情報を持たない)の場合はサービス層が必須とし、未指定なら400を返す
-export const ItemReceiptPaymentItemSchema = v.object({
-  id: v.string(),
-  amount: v.optional(numberish),
-  taxAmount: v.optional(numberish),
-});
-
-// K-5-3: 完全手動入力の明細行(購買申請・発注・検収・仕入いずれにも紐づかない支払)。
-// billing_itemsと異なり数量×単価の内訳は持たず、支払金額(税込)とその内消費税を直接入力する
-// (支払側は対外文書を発行しないため、税区分マスタからの計算は不要という基本方針による)
-export const ManualPaymentItemSchema = v.object({
-  itemName: v.pipe(v.string(), v.minLength(1, "品目名は必須です")),
-  amount: numberish,
-  taxAmount: v.optional(numberish, 0),
-});
-
-// 支払確定ペイロード。mode=PER_TRANSACTIONはpurchaseRecognitionIds/itemReceipts/manualItemsの
-// 合計が1件のみ許可(サービス層で検証)、PERIODICはperiodStart/periodEndが必須(サービス層で検証)。
-// K-5-1/K-5-3: 3つの起点(仕入計上/検収記録/完全手動)は排他ではなく併用可能(合計1件以上あればよい)
-export const CreatePaymentPayloadSchema = v.object({
-  partnerId: v.string(),
-  mode: v.picklist(["PER_TRANSACTION", "PERIODIC"]),
-  paymentDate: v.string(),
-  periodStart: optionalString,
-  periodEnd: optionalString,
-  title: optionalString,
-  memo: optionalString,
-  purchaseRecognitionIds: v.optional(v.array(v.string()), []),
-  itemReceipts: v.optional(v.array(ItemReceiptPaymentItemSchema), []),
-  manualItems: v.optional(v.array(ManualPaymentItemSchema), []),
-});
-
-// 手動消込(支払実績記録)ペイロード
-export const PaymentDisbursementPayloadSchema = v.object({
-  paidDate: v.string(),
-  amount: v.union([
-    v.number(),
-    v.pipe(
-      v.string(),
-      v.transform((val) => Number(val) || 0),
-    ),
-  ]),
-  method: v.optional(v.picklist(["BANK_TRANSFER", "CASH", "OTHER"])),
-  memo: optionalString,
-  // REQ-030 手順4b: 支払が未消込額より少ない時、差額を理由つきで消込に含めて消込済みにする(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。
-  // 差額(税込)は「未消込額 − 支払額」と同じにする
-  adjustment: v.optional(
-    v.object({
-      reason: v.picklist(["FEE", "DISCOUNT", "OTHER"], "差額の理由は 振込手数料・値引・その他 のいずれかです"),
-      amount: v.pipe(v.number("差額は数値で指定してください"), v.integer("差額は整数で指定してください"), v.minValue(1, "差額は1円以上で指定してください")),
-    }),
-  ),
-});
-
-// ファームバンキング: 全銀「総合振込」フォーマットの振込データファイル作成ペイロード
-export const ExportFirmBankingPayloadSchema = v.object({
-  paymentHeaderIds: v.pipe(
-    v.array(v.string()),
-    v.minLength(1, "振込対象の支払を1件以上選択してください"),
-  ),
-  transferDate: v.string(),
-});
-
-export type SearchPaymentQuery = v.InferOutput<typeof SearchPaymentQuerySchema>;
-export type ExportFirmBankingPayload = v.InferOutput<typeof ExportFirmBankingPayloadSchema>;
-export type CreatePaymentPayload = v.InferOutput<typeof CreatePaymentPayloadSchema>;
-export type PaymentDisbursementPayload = v.InferOutput<typeof PaymentDisbursementPayloadSchema>;
+// 支払の入力チェック・応答の定義は packages/shared/src/purchase/payment.ts に1か所だけ置く
+// (API の説明書・backend の入力チェック・frontend の型が同じ定義を使う)。ここは既存の読み込み先を変えないための再公開。
+export {
+  SearchPaymentQuerySchema,
+  ItemReceiptPaymentItemSchema,
+  ManualPaymentItemSchema,
+  CreatePaymentPayloadSchema,
+  PaymentDisbursementPayloadSchema,
+  ExportFirmBankingPayloadSchema,
+  paymentListResponseSchema,
+  paymentDetailResponseSchema,
+} from "shared/purchase/payment";
+export type {
+  SearchPaymentQuery,
+  ExportFirmBankingPayload,
+  CreatePaymentPayload,
+  PaymentDisbursementPayload,
+} from "shared/purchase/payment";

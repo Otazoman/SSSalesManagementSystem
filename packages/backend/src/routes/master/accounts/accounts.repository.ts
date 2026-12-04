@@ -1,14 +1,18 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count } from "drizzle-orm";
-import { Context } from "hono";
+import { eq, and, count, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { GetAccountsQuery } from "./accounts.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import {
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText, startsWithText } from "../../../platform/repository/text-search";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const ACCOUNTS_SORT_COLUMNS = {
@@ -35,7 +39,7 @@ export class AccountsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -118,6 +122,27 @@ export class AccountsRepository {
       .update(schema.accounts)
       .set({ status, updatedBy: opId, updatedAt: now })
       .where(eq(schema.accounts.code, code));
+  }
+
+  // TSK-023: CSV 取込(承認 ON)の事前確認。既存の科目の状態(code → status)を、IN 句を分けて読む
+  async findStatusesByCodes(codes: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(codes, (chunk) =>
+      this.db
+        .select({ code: schema.accounts.code, status: schema.accounts.status })
+        .from(schema.accounts)
+        .where(inArray(schema.accounts.code, chunk)),
+    );
+    return new Map(rows.map((r) => [r.code, r.status]));
+  }
+
+  // TSK-023: 承認申請中(PENDING)の科目のコードを返す(科目の承認の対象IDは科目コード)
+  async findPendingApprovalCodes(codes: string[]): Promise<Set<string>> {
+    return await findPendingApprovalTargetIds(this.db, "master_accounts", codes);
+  }
+
+  // TSK-023: 承認の履歴(承認済み・変更/停止/削除の申請)がある科目のコードを返す
+  async findApprovalHistoryCodes(codes: string[]): Promise<Set<string>> {
+    return await findApprovalHistoryBlockedTargetIds(this.db, "master_accounts", codes);
   }
 
   async bulkUpsert(

@@ -50,6 +50,9 @@ export default defineConfig(async () => {
       setupFiles: ["./test/apply-migrations.ts", "./test/check-report-pdf-source.ts"],
       // scripts/ のテスト(DB ドキュメントの生成など)は Node 標準のテスト(node --test)で書いているため、
       // Vitest の対象から外す(実行方法は docs/development/testing.md)
+      // packages/shared(backend と frontend の共通の処理)のテストも、backend のテストで実行する
+      // (shared には独自の Vitest を置かない)
+      include: ["**/*.{test,spec}.?(c|m)[jt]s?(x)", "../shared/src/**/*.{test,spec}.ts"],
       exclude: ["**/node_modules/**", "scripts/**"],
       // BUG-083: sanitize-html(と依存の postcss)は CommonJS の require の連鎖を持ち、テストのモジュール解決では
       // 読み込めないため、事前に1つにバンドルして読み込む(テスト専用。本番の wrangler のバンドルでは

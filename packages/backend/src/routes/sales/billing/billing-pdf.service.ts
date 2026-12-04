@@ -1,20 +1,20 @@
-import { Context } from "hono";
+import { formatJstDate } from "shared/date/jst-date";
 import { BillingRepository } from "./billing.repository";
 import { findUserName } from "../../../platform/repository/common-queries";
-import { createDb } from "../../../platform/db/create-db";
 import { RESOURCE_KEY } from "./billing-constants";
-import { type ReportPdfSource } from "report-renderer";
-import { DEFAULT_ITEM_NAME, DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
-import { computeQuoteAmountBreakdown } from "../../../platform/report-templates/compute-quote-amount-breakdown";
+import { DEFAULT_PAYMENT_TERMS } from "../../../platform/documents/document-defaults";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
 import { resolveBillingPlaceholders } from "../../../platform/report-templates/resolve-document-placeholders";
 import { loadCustomLayoutSource } from "../../../platform/report-templates/load-custom-layout";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { buildBillingTaxLines } from "./billing-tax-lines";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { toTaxRoundingMode } from "../../../platform/tax/compute-tax-amounts";
+import { toTaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { assertBillingApprovedIfRequired } from "./billing-approval.service";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import { buildPdfLineItem } from "../../../platform/report-templates/build-pdf-line-item";
+import { type ReportPdfSource } from "report-renderer";
 
 // Item8 Phase4: 対象のsales_invoice(群)の明細を1つのテーブルへ合算し、
 // computeQuoteAmountBreakdown()で税率区分別内訳を再計算した適格請求書PDFを生成する
@@ -28,7 +28,7 @@ import { assertBillingApprovedIfRequired } from "./billing-approval.service";
 export class BillingPdfService {
   private repo: BillingRepository;
 
-  constructor(repo: BillingRepository) {
+  constructor(repo: BillingRepository, private scope: RequestScope) {
     this.repo = repo;
   }
 
@@ -47,11 +47,11 @@ export class BillingPdfService {
 
   // PERF-07 B-3: PDF を作るためのデータ(GET /:id/pdf-source)。対象が無ければ null(発行できない状態ならエラー)。
   // withLayout が false の時(受け取った PDF の保存の時)は、Excel テンプレートのレイアウトを読まない
-  async buildPdfSource(c: Context, billingHeaderId: string, withLayout = true) {
+  async buildPdfSource(billingHeaderId: string, withLayout = true) {
     const header = await this.repo.findHeaderById(billingHeaderId);
     if (!header) return null;
     // REQ-017: 承認が ON の時は、承認済みの請求だけ PDF を発行できる(再発行も同じ)
-    await assertBillingApprovedIfRequired(c, header, "PDF を発行");
+    await assertBillingApprovedIfRequired(this.scope.env.COMPANY_SETTINGS, header, "PDF を発行");
 
     const items = await this.repo.findItemsByHeaderId(billingHeaderId);
     if (items.length === 0) {
@@ -77,8 +77,8 @@ export class BillingPdfService {
       }));
     const allLineItems = [...invoiceLineItems, ...manualLineItems];
     const taxCategoryRates = await this.repo.findTaxCategoryRates();
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const staffName = await findUserName(createDb(c.env.DB), header.createdBy);
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const staffName = await findUserName(this.scope.db, header.createdBy);
 
     // BUG-042: 税率別の内訳は、請求の合計(billing-crud.service.ts)と同じ明細・同じ計算で出す(返品・値引の売上はマイナス)
     const invoices = await this.repo.findSalesInvoicesByIds(invoiceIds);
@@ -92,7 +92,7 @@ export class BillingPdfService {
       templateType: "INVOICE" as const,
       // REQ-030 手順6: 前受請求も今の請求書の様式・表題(御請求書)のまま出す(2026-11-29 ユーザー確認)
       code: header.id,
-      date: header.billingDate ? new Date(header.billingDate).toISOString().split("T")[0] : "",
+      date: header.billingDate ? formatJstDate(new Date(header.billingDate)) : "",
       customerName: partner?.name || "ご担当者",
       totalAmount: header.totalAmount,
       taxAmount: header.taxAmount,
@@ -109,11 +109,7 @@ export class BillingPdfService {
       companyInvoiceNo: systemConfig.company_invoice_registration_no
         ? String(systemConfig.company_invoice_registration_no)
         : "",
-      items: allLineItems.map((i) => ({
-        itemName: i.itemName || DEFAULT_ITEM_NAME,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-      })),
+      items: allLineItems.map(buildPdfLineItem),
       discountTotal,
       taxBreakdown,
     };
@@ -121,7 +117,7 @@ export class BillingPdfService {
     const unitNames = await this.repo.findUnitNames();
     const customLayout = !withLayout
       ? null
-      : await loadCustomLayoutSource(c.env, "billing_invoice", () =>
+      : await loadCustomLayoutSource(this.scope.env, "billing_invoice", () =>
         resolveBillingPlaceholders({
           billingNo: header.id,
           billingDate: header.billingDate,
@@ -158,7 +154,6 @@ export class BillingPdfService {
 
   // PERF-07 B-4: できた PDF を保存し、記録・監査ログを残す(generate-pdf と、ブラウザから受け取った PDF の両方)
   async storePdf(
-    c: Context,
     billingHeaderId: string,
     pdfBinary: Uint8Array,
     built: Omit<NonNullable<Awaited<ReturnType<BillingPdfService["buildPdfSource"]>>>, "source">,
@@ -166,11 +161,11 @@ export class BillingPdfService {
   ) {
     const { header } = built;
     const r2Path = generateAttachmentKey(`billing/${header.id}`, "generated_invoice.pdf");
-    await c.env.BILLING_BUCKET.put(r2Path, pdfBinary, {
+    await this.scope.env.BILLING_BUCKET.put(r2Path, pdfBinary, {
       httpMetadata: { contentType: "application/pdf" },
     });
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     await this.repo.updateHeader(header.id, {
       status: "ISSUED",
       invoicePdfR2Path: r2Path,
@@ -178,14 +173,12 @@ export class BillingPdfService {
       updatedAt: new Date(),
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "GENERATE_BILLING_PDF", RESOURCE_KEY, header.id, header, {
-        mode: header.mode,
-        r2Path,
-        totalAmount: header.totalAmount,
-        ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
-      }),
-    );
+    this.scope.recordAudit("GENERATE_BILLING_PDF", RESOURCE_KEY, header.id, header, {
+      mode: header.mode,
+      r2Path,
+      totalAmount: header.totalAmount,
+      ...(uploadedBy ? { generatedIn: "browser", uploadedBy: uploadedBy.userId, pdfBytes: uploadedBy.size } : {}),
+    });
 
     return {
       success: true,

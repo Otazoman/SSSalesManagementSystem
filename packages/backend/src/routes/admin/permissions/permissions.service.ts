@@ -1,14 +1,13 @@
-import { Context } from "hono";
 import { PermissionsRepository } from "./permissions.repository";
 import { SCREEN_MASTER } from "../../../constants/screens";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { BulkCreatePermissionsInput } from "./permissions.schema";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { BadRequestError } from "../../../platform/http/http-error";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import type { BatchItem } from "drizzle-orm/batch";
 
 const RESOURCE_KEY = "admin_permissions";
 
@@ -40,8 +39,8 @@ export function buildStandardPermissions() {
 export class PermissionsService {
   private repo: PermissionsRepository;
 
-  constructor(env: Env) {
-    this.repo = new PermissionsRepository(env);
+  constructor(private readonly scope: RequestScope) {
+    this.repo = new PermissionsRepository(scope.env);
   }
 
   // KVキャッシュ削除用プライベートヘルパー
@@ -73,7 +72,6 @@ export class PermissionsService {
 
   // 3. 基本権限の一括自動生成
   async bulkCreatePermissions(
-    c: Context<{ Bindings: Env }>,
     items: BulkCreatePermissionsInput["items"],
   ) {
     if (items.length === 0) {
@@ -92,16 +90,7 @@ export class PermissionsService {
 
     await this.repo.executeBatch(queries);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-      c,
-      "BULK_CREATE_PERMISSION_KEYS",
-      RESOURCE_KEY,
-      "BULK_AUTO_GENERATION",
-      null,
-      { count: items.length },
-    ),
-    );
+    this.scope.recordAudit("BULK_CREATE_PERMISSION_KEYS", RESOURCE_KEY, "BULK_AUTO_GENERATION", null, { count: items.length });
 
     return {
       success: true,
@@ -117,13 +106,13 @@ export class PermissionsService {
    */
   async ensureStandardPermissions() {
     const queries = buildStandardPermissions().map((p) => this.repo.buildInsertPermissionIfMissingQuery(p));
-    if (queries.length > 0) await this.repo.executeBatch(queries as [any, ...any[]]);
+    if (queries.length > 0) await this.repo.executeBatch(queries);
   }
 
   // 4. ロール紐づく権限ID一覧の取得 (KVキャッシュ付き)
-  async getPermissionsByRoleId(c: Context<{ Bindings: Env }>, roleId: string) {
+  async getPermissionsByRoleId(roleId: string) {
     try {
-      const cached: string[] | null = await c.env.KV_PERMISSIONS.get(
+      const cached: string[] | null = await this.scope.env.KV_PERMISSIONS.get(
         `role_permissions:${roleId}`,
         { type: "json" },
       );
@@ -136,7 +125,7 @@ export class PermissionsService {
     const permissionIds = result.map((r) => r.permissionId);
 
     try {
-      await c.env.KV_PERMISSIONS.put(
+      await this.scope.env.KV_PERMISSIONS.put(
         `role_permissions:${roleId}`,
         JSON.stringify(permissionIds),
         { expirationTtl: 86400 },
@@ -150,7 +139,6 @@ export class PermissionsService {
 
   // 5. ロールの権限上書き更新 (PUT)
   async updateRolePermissions(
-    c: Context<{ Bindings: Env }>,
     roleId: string,
     permissionIds: string[],
   ) {
@@ -161,7 +149,7 @@ export class PermissionsService {
       assignedPermissions: beforeMapping.map((b) => b.permissionId),
     };
 
-    const queries: any[] = [
+    const queries: BatchItem<"sqlite">[] = [
       this.repo.buildDeleteRolePermissionsByRoleIdQuery(roleId),
     ];
 
@@ -172,18 +160,9 @@ export class PermissionsService {
     });
 
     await this.repo.executeBatch(queries);
-    await this.clearRoleCache(c.env.KV_PERMISSIONS, roleId);
+    await this.clearRoleCache(this.scope.env.KV_PERMISSIONS, roleId);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-      c,
-      "UPDATE_ROLE_MATRIX_PERMISSIONS",
-      "role_permissions",
-      roleId,
-      oldSnapshot,
-      { roleId, assignedPermissions: permissionIds },
-    ),
-    );
+    this.scope.recordAudit("UPDATE_ROLE_MATRIX_PERMISSIONS", "role_permissions", roleId, oldSnapshot, { roleId, assignedPermissions: permissionIds });
 
     return {
       success: true,
@@ -192,14 +171,12 @@ export class PermissionsService {
   }
 
   // 6. CSVダウンロード（ロール×権限マトリクス）
-  async generateCsv(c: Context<{ Bindings: Env }>) {
+  async generateCsv() {
     const result = await this.repo.findAllRolePermissions();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_ROLE_MATRIX_CSV", "role_permissions", "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_ROLE_MATRIX_CSV", "role_permissions", "ALL_RECORDS", null, {
         recordCount: result.length,
-      }),
-    );
+      });
 
     const headers = ["role_id", "permission_id"];
     const rows = result.map((r) => {
@@ -212,7 +189,7 @@ export class PermissionsService {
   }
 
   // 7. CSVインポート（ロール×権限マトリクス、ロール単位で全上書き）
-  async importCsv(c: Context<{ Bindings: Env }>, file: File) {
+  async importCsv(file: File) {
     const text = await file.text();
     const allRows = parseCsv(text);
 
@@ -245,7 +222,7 @@ export class PermissionsService {
 
     const uniqueRoleIds = Array.from(new Set(mappings.map((m) => m.roleId)));
 
-    const queries: any[] = uniqueRoleIds.map((rId) =>
+    const queries: BatchItem<"sqlite">[] = uniqueRoleIds.map((rId) =>
       this.repo.buildDeleteRolePermissionsByRoleIdQuery(rId),
     );
     mappings.forEach((mapping) => {
@@ -255,19 +232,10 @@ export class PermissionsService {
     await this.repo.executeBatch(queries);
 
     for (const rId of uniqueRoleIds) {
-      await this.clearRoleCache(c.env.KV_PERMISSIONS, rId);
+      await this.clearRoleCache(this.scope.env.KV_PERMISSIONS, rId);
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-        c,
-        "IMPORT_ROLE_MATRIX_CSV",
-        "role_permissions",
-        "CSV_IMPORT",
-        null,
-        { affectedRoles: uniqueRoleIds, totalCount: mappings.length },
-      ),
-    );
+    this.scope.recordAudit("IMPORT_ROLE_MATRIX_CSV", "role_permissions", "CSV_IMPORT", null, { affectedRoles: uniqueRoleIds, totalCount: mappings.length });
 
     return {
       success: true,

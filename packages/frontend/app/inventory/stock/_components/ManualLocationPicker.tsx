@@ -43,7 +43,7 @@ export function ManualLocationPicker({
       <select
         value={warehouseId}
         onChange={(e) => setWarehouseId(e.target.value)}
-        className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+        className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
       >
         <option value="">倉庫で絞り込み(すべて)</option>
         {warehouses.map((w) => (
@@ -57,22 +57,22 @@ export function ManualLocationPicker({
         value={keyword}
         onChange={(e) => setKeyword(e.target.value)}
         placeholder="ロケーションコード・名称で検索"
-        className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+        className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
       />
       <div className="max-h-40 overflow-y-auto border border-slate-100 rounded divide-y divide-slate-100">
         {filtered.length === 0 && (
-          <p className="text-sm text-slate-500 p-2">該当するロケーションがありません</p>
+          <p className="text-sm text-slate-700 p-2">該当するロケーションがありません</p>
         )}
         {filtered.slice(0, 50).map((l) => (
           <button
             type="button"
             key={l.id}
             onClick={() => onSelect(l)}
-            className="w-full text-left text-sm px-2 py-2 hover:bg-indigo-50 cursor-pointer"
+            className="w-full text-left text-sm px-2 py-2 text-slate-800 hover:bg-indigo-50 cursor-pointer"
           >
             <span className="font-bold text-slate-800">{l.id}</span>{" "}
-            <span className="text-slate-600">{l.name}</span>{" "}
-            <span className="text-slate-500">({warehouseName(l.warehouseId)})</span>
+            <span className="text-slate-700">{l.name}</span>{" "}
+            <span className="text-slate-700">({warehouseName(l.warehouseId)})</span>
           </button>
         ))}
       </div>

@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
 import { SearchPaymentQuery, CreatePaymentPayload, PaymentDisbursementPayload } from "./payment.schema";
 import { PaginationParams } from "../../../platform/http/pagination";
@@ -7,6 +6,7 @@ import { PaymentCsvService } from "./payment-csv.service";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { PaymentFirmBankingService } from "./payment-firm-banking.service";
 import { SortQuery } from "../../../platform/http/sort";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10 Phase5: billing.service.tsと同じファサード構成。PDF発行は対象外(仕入側に発行書類なし)
 export class PaymentService {
@@ -15,82 +15,82 @@ export class PaymentService {
   private reconciliation: PaymentReconciliationService;
   private firmBanking: PaymentFirmBankingService;
 
-  constructor(repo: PaymentRepository) {
-    this.crud = new PaymentCrudService(repo);
-    this.csv = new PaymentCsvService(repo);
-    this.reconciliation = new PaymentReconciliationService(repo);
-    this.firmBanking = new PaymentFirmBankingService(repo);
+  constructor(repo: PaymentRepository, scope: RequestScope) {
+    this.crud = new PaymentCrudService(repo, scope);
+    this.csv = new PaymentCsvService(repo, scope);
+    this.reconciliation = new PaymentReconciliationService(repo, scope);
+    this.firmBanking = new PaymentFirmBankingService(repo, scope);
   }
 
   // --- 検索/CRUD ---
-  searchHeaders(c: Context, query: SearchPaymentQuery, sort?: SortQuery) {
-    return this.crud.searchHeaders(c, query, sort);
+  searchHeaders(query: SearchPaymentQuery, sort?: SortQuery) {
+    return this.crud.searchHeaders(query, sort);
   }
 
-  searchHeadersPage(c: Context, query: SearchPaymentQuery, params: PaginationParams, sort?: SortQuery) {
-    return this.crud.searchHeadersPage(c, query, params, sort);
+  searchHeadersPage(query: SearchPaymentQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.crud.searchHeadersPage(query, params, sort);
   }
 
-  getPaymentDetail(c: Context, id: string) {
-    return this.crud.getPaymentDetail(c, id);
+  getPaymentDetail(id: string) {
+    return this.crud.getPaymentDetail(id);
   }
 
   // REQ-030 手順6
-  createAdvancePayment(c: Context, orderId: string) {
-    return this.crud.createAdvancePayment(c, orderId);
+  createAdvancePayment(orderId: string) {
+    return this.crud.createAdvancePayment(orderId);
   }
 
-  createPayment(c: Context, body: CreatePaymentPayload) {
-    return this.crud.createPayment(c, body);
+  createPayment(body: CreatePaymentPayload) {
+    return this.crud.createPayment(body);
   }
 
   // K-5-1: 支払作成モーダルの「検収から選択」タブ用候補一覧
-  listCandidateItemReceipts(c: Context, partnerId: string) {
-    return this.crud.listCandidateItemReceipts(c, partnerId);
+  listCandidateItemReceipts(partnerId: string) {
+    return this.crud.listCandidateItemReceipts(partnerId);
   }
 
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧(前払実績込み)
-  listCandidateRecognitions(c: Context, partnerId: string) {
-    return this.crud.listCandidateRecognitions(c, partnerId);
+  listCandidateRecognitions(partnerId: string) {
+    return this.crud.listCandidateRecognitions(partnerId);
   }
 
   // --- 消込 ---
-  recordDisbursement(c: Context, paymentHeaderId: string, body: PaymentDisbursementPayload) {
-    return this.reconciliation.recordDisbursement(c, paymentHeaderId, body);
+  recordDisbursement(paymentHeaderId: string, body: PaymentDisbursementPayload) {
+    return this.reconciliation.recordDisbursement(paymentHeaderId, body);
   }
 
   // REQ-030 手順2
-  cancelDisbursement(c: Context, paymentHeaderId: string, disbursementId: string) {
-    return this.reconciliation.cancelDisbursement(c, paymentHeaderId, disbursementId);
+  cancelDisbursement(paymentHeaderId: string, disbursementId: string) {
+    return this.reconciliation.cancelDisbursement(paymentHeaderId, disbursementId);
   }
 
-  deletePayment(c: Context, id: string) {
-    return this.crud.deletePayment(c, id);
+  deletePayment(id: string) {
+    return this.crud.deletePayment(id);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: Context) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: Context, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
-  exportDisbursementsCsv(c: Context) {
-    return this.csv.exportDisbursementsCsv(c);
+  exportDisbursementsCsv() {
+    return this.csv.exportDisbursementsCsv();
   }
 
-  bulkImportDisbursementsCsv(c: Context, file: File) {
-    return this.csv.bulkImportDisbursementsCsv(c, file);
+  bulkImportDisbursementsCsv(file: File) {
+    return this.csv.bulkImportDisbursementsCsv(file);
   }
 
   // --- ファームバンキング ---
-  previewFirmBankingFile(c: Context, paymentHeaderIds: string[], transferDate: string) {
-    return this.firmBanking.previewTransferFile(c, paymentHeaderIds, transferDate);
+  previewFirmBankingFile(paymentHeaderIds: string[], transferDate: string) {
+    return this.firmBanking.previewTransferFile(paymentHeaderIds, transferDate);
   }
 
-  exportFirmBankingFile(c: Context, paymentHeaderIds: string[], transferDate: string) {
-    return this.firmBanking.exportTransferFile(c, paymentHeaderIds, transferDate);
+  exportFirmBankingFile(paymentHeaderIds: string[], transferDate: string) {
+    return this.firmBanking.exportTransferFile(paymentHeaderIds, transferDate);
   }
 }

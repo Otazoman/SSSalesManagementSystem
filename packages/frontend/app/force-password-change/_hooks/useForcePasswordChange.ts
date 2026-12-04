@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ChangePasswordResponse } from "../_types";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 
 export function useForcePasswordChange() {
   const router = useRouter();
@@ -15,18 +16,18 @@ export function useForcePasswordChange() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // 完了後の画面移動(setTimeout)のIDを保持し、画面を離れたら止める
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     async function loadProfile() {
       try {
-        const res = await fetch("/api/auth/profile", {
-          method: "GET",
-          credentials: "include",
-        });
-        if (!res.ok) {
-          router.push("/login");
-          return;
-        }
-        const data = await res.json();
+        const data = await apiFetch<{ id: string; name?: string | null }>("/api/auth/profile", { method: "GET" });
         setUserId(data.id);
         setUserName(data.name || "");
       } catch (err) {
@@ -49,19 +50,16 @@ export function useForcePasswordChange() {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/users/change-password", {
+      await apiFetch<ChangePasswordResponse>("/api/users/change-password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, currentPassword, newPassword }),
-        credentials: "include",
+        json: { userId, currentPassword, newPassword },
+        defaultErrorMessage: "更新に失敗しました",
       });
-      const data: ChangePasswordResponse = await res.json();
-      if (!res.ok) throw new Error(data.message || "更新に失敗しました");
 
       setMessage(
         "パスワードを初期化しました。新しいパスワードで再度ログインしてください。",
       );
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         router.push("/login");
       }, 2500);
     } catch (err) {

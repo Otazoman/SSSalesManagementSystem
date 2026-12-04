@@ -1,40 +1,26 @@
 import * as v from "valibot";
 
-// GET / 検索クエリ
-export const GetLocationsQuerySchema = v.object({
-  id: v.optional(v.string()),
-  warehouseId: v.optional(v.string()),
-  name: v.optional(v.string()),
-  status: v.optional(v.string()),
-  sortBy: v.optional(v.string()),
-  sortOrder: v.optional(v.string()),
-});
+// ロケーションマスタの入力チェック・応答の定義は packages/shared/src/master/locations.ts に1か所だけ置く
+// (API の説明書(/api/openapi.json)・backend の入力チェックと service の型・frontend の型が同じ定義を使う)。
+// ここは既存の読み込み先(routes・service)を変えないための再公開。
+export {
+  registerLocationSchema,
+  updateLocationSchema,
+  getLocationsQuerySchema,
+  locationListQuerySchema,
+  locationRecordSchema,
+  locationListResponseSchema,
+  registerLocationResponseSchema,
+} from "shared/master/locations";
+export type {
+  RegisterLocationInput,
+  UpdateLocationInput,
+  GetLocationsQuery,
+  LocationRecordRow,
+  LocationPageRow,
+} from "shared/master/locations";
 
-// POST /register 登録ボディ
-export const RegisterLocationBodySchema = v.object({
-  id: v.pipe(v.string(), v.minLength(1, "ロケーションIDは必須です")),
-  warehouseId: v.pipe(v.string(), v.minLength(1, "倉庫IDは必須です")),
-  name: v.pipe(v.string(), v.minLength(1, "ロケーション名は必須です")),
-  memo: v.optional(v.nullable(v.string())),
-});
-
-// PUT /:id 更新ボディ
-export const UpdateLocationBodySchema = v.object({
-  warehouseId: v.pipe(v.string(), v.minLength(1, "倉庫IDは必須です")),
-  name: v.pipe(v.string(), v.minLength(1, "ロケーション名は必須です")),
-  memo: v.optional(v.nullable(v.string())),
-  status: v.pipe(v.string(), v.minLength(1, "ステータスは必須です")),
-});
-
-// パラメータ (:id)
+// パラメータ (:id)。ロケーションのルート固有の定義のためここに残す
 export const IdParamSchema = v.object({
   id: v.string(),
 });
-
-export type GetLocationsQuery = v.InferOutput<typeof GetLocationsQuerySchema>;
-export type RegisterLocationInput = v.InferOutput<
-  typeof RegisterLocationBodySchema
->;
-export type UpdateLocationInput = v.InferOutput<
-  typeof UpdateLocationBodySchema
->;

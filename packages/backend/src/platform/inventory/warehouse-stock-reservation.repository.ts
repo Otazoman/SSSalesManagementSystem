@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "./service-items";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "./direct-shipment-warehouse";
 import * as schema from "../../db/schema";
 import { roundQuantity, sumQuantities } from "../quantity/quantity";
@@ -185,7 +186,7 @@ export class WarehouseStockReservationRepository {
 
     // BUG-048: 消費する行の削除・減算は1回の batch で書き込む(途中で失敗して一部の行だけ消費されないように)
     // TSK-015: 消費する数量と行の数量は小数3桁に丸めて比べ、引いた結果も丸める
-    const statements: any[] = [];
+    const statements: BatchItem<"sqlite">[] = [];
     let remaining = roundQuantity(quantity);
     for (const row of rows) {
       if (remaining <= 0) break;
@@ -205,7 +206,7 @@ export class WarehouseStockReservationRepository {
         remaining = 0;
       }
     }
-    if (statements.length > 0) await this.db.batch(statements as [any, ...any[]]);
+    if (statements.length > 0) await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
   // REQ-005: 直送(直送用の倉庫からの出庫)では、どの倉庫の引当を消費するかが決まらないため、倉庫を問わず
@@ -223,7 +224,7 @@ export class WarehouseStockReservationRepository {
       .where(eq(schema.salesOrderItemReservations.salesOrderItemId, salesOrderItemId))
       .orderBy(asc(schema.salesOrderItemReservations.createdAt));
 
-    const statements: any[] = [];
+    const statements: BatchItem<"sqlite">[] = [];
     const consumed: WarehouseAllocationRequestLine[] = [];
     let remaining = roundQuantity(quantity);
     for (const row of rows) {
@@ -242,7 +243,7 @@ export class WarehouseStockReservationRepository {
       consumed.push({ warehouseId: row.warehouseId, quantity: take });
       remaining = roundQuantity(remaining - take);
     }
-    if (statements.length > 0) await this.db.batch(statements as [any, ...any[]]);
+    if (statements.length > 0) await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
     return consumed;
   }
 }
@@ -261,12 +262,17 @@ export interface WarehouseAwareOrderItem {
   warehouseAllocationRequest?: string | null;
 }
 
+// id を読まない処理(引当の調整・不足のプレビュー)が受け取る明細の型。新しく追加した明細はまだ id が無いため
+export type WarehouseAwareOrderItemWithoutId = Omit<WarehouseAwareOrderItem, "id">;
+
 export interface WarehouseAwareReservationResult {
   reservations: WarehouseAllocationRequestLine[];
   backorderedQuantity: number;
 }
 
-function isReservableLine(item: WarehouseAwareOrderItem): item is WarehouseAwareOrderItem & { itemId: string } {
+function isReservableLine(
+  item: WarehouseAwareOrderItemWithoutId,
+): item is WarehouseAwareOrderItemWithoutId & { itemId: string } {
   return !!item.itemId && item.inputType === "MASTER";
 }
 
@@ -474,7 +480,7 @@ export interface PendingUpdateReservationOutcome {
 export async function adjustReservationForUpdateSubmission(
   repo: WarehouseStockReservationRepository,
   oldItems: Array<{ id: string; itemId: string | null }>,
-  newItems: WarehouseAwareOrderItem[],
+  newItems: WarehouseAwareOrderItemWithoutId[],
   now: Date,
 ): Promise<PendingUpdateReservationOutcome> {
   // 1. 旧明細の引当をカウンタから解放する(ledger行自体はここでは消さない。差戻し時の
@@ -556,7 +562,7 @@ export interface StockShortagePreviewItem {
 // 足りるか」→「倉庫内訳を指定している場合はその倉庫単体でも足りるか」の2段階でチェックする
 export async function previewStockShortage(
   repo: WarehouseStockReservationRepository,
-  items: WarehouseAwareOrderItem[],
+  items: WarehouseAwareOrderItemWithoutId[],
 ): Promise<StockShortagePreviewItem[]> {
   // 同一受注内に同じ商品が複数明細ある場合に対応するため、品目単位で数量・倉庫内訳を合算する
   const byItem = new Map<

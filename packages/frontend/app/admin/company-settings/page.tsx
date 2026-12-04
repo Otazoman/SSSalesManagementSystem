@@ -8,6 +8,7 @@ import { BasicSettings } from "./_components/BasicSettings";
 import { SmtpSettings } from "./_components/SmtpSettings";
 import { NotificationOutboxSettings } from "./_components/NotificationOutboxSettings";
 import { SecuritySettings } from "./_components/SecuritySettings";
+import { AuditLogRetentionSettings } from "./_components/AuditLogRetentionSettings";
 import { DocumentNumberSettings } from "./_components/DocumentNumberSettings";
 import { MasterCodeSettings } from "./_components/MasterCodeSettings";
 import { FirmBankingSettings } from "./_components/FirmBankingSettings";
@@ -93,14 +94,14 @@ export default function AdminCompanySettingsPage() {
         onSubmit={handleSubmit}
         className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden divide-y divide-slate-100"
       >
-        {/* 🏢 会社識別情報セクション */}
+        {/* 会社識別情報セクション */}
         <BasicSettings
           settings={settings}
           setSettings={setSettings}
           canWrite={canWrite}
         />
 
-        {/* ✉️ SMTP設定セクション */}
+        {/* SMTP設定セクション */}
         <SmtpSettings
           settings={settings}
           setSettings={setSettings}
@@ -115,35 +116,42 @@ export default function AdminCompanySettingsPage() {
           setTestMessage={setTestMessage}
         />
 
-        {/* 📨 通知送信キュー・Slack連携設定セクション */}
+        {/* 通知送信キュー・Slack連携設定セクション */}
         <NotificationOutboxSettings
           settings={settings}
           setSettings={setSettings}
           canWrite={canWrite}
         />
 
-        {/* 🔒 内部統制・承認機能設定セクション */}
+        {/* 内部統制・承認機能設定セクション */}
         <SecuritySettings
           settings={settings}
           setSettings={setSettings}
           canWrite={canWrite}
         />
 
-        {/* 🔢 伝票番号フォーマット設定セクション */}
+        {/* 監査ログの保存期間(空欄は削除しない) */}
+        <AuditLogRetentionSettings
+          settings={settings}
+          setSettings={setSettings}
+          canWrite={canWrite}
+        />
+
+        {/* 伝票番号フォーマット設定セクション */}
         <DocumentNumberSettings
           settings={settings}
           setSettings={setSettings}
           canWrite={canWrite}
         />
 
-        {/* 🔢 マスタコードフォーマット設定セクション */}
+        {/* マスタコードフォーマット設定セクション */}
         <MasterCodeSettings
           settings={settings}
           setSettings={setSettings}
           canWrite={canWrite}
         />
 
-        {/* 🏦 ファームバンキング設定セクション */}
+        {/* ファームバンキング設定セクション */}
         <FirmBankingSettings
           settings={settings}
           setSettings={setSettings}

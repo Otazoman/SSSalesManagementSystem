@@ -1,9 +1,11 @@
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -57,6 +59,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+function renderWithSwr(ui: ReactElement) {
+  return render(ui, { wrapper: SwrTestWrapper });
+}
+
 describe("AdminProductStructuresPage", () => {
   it("権限確認中はLoadingGateを表示する", async () => {
     mockUsePagePermissions.mockReturnValue({ ...basePermissions(), loading: true });
@@ -65,7 +71,7 @@ describe("AdminProductStructuresPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    renderWithSwr(<Page />);
 
     expect(screen.getByText("権限を確認中...")).toBeInTheDocument();
   });
@@ -77,7 +83,7 @@ describe("AdminProductStructuresPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    renderWithSwr(<Page />);
 
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
@@ -108,7 +114,7 @@ describe("AdminProductStructuresPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    renderWithSwr(<Page />);
 
     await waitFor(() => expect(screen.getByText("CHILD")).toBeInTheDocument());
     expect(screen.getByText("🛠️ 品目構成マスタ")).toBeInTheDocument();
@@ -121,7 +127,7 @@ describe("AdminProductStructuresPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    renderWithSwr(<Page />);
     await waitFor(() => expect(screen.queryByText("権限を確認中...")).not.toBeInTheDocument());
 
     await userEvent.click(

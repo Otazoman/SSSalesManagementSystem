@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoiceService } from "./sales-invoice.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
@@ -15,28 +16,33 @@ import {
   VerifyDownloadOtpSchema,
   BulkSendEmailSchema,
   SingleSendEmailSchema,
+  salesInvoiceListResponseSchema,
+  salesInvoiceDetailSchema,
 } from "./sales-invoice.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
 
-type Variables = {
-  salesInvoiceService: SalesInvoiceService;
-};
 
-const salesInvoicesRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-// TSK-008: 書き込みの API は画面(sales_invoices)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
+import { salesInvoiceOrderProgressResponseSchema } from "shared/sales/invoices";
+const salesInvoicesRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(sales_invoices)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("sales_invoices");
 
 salesInvoicesRouter.use("*", async (c, next) => {
   const repo = new SalesInvoiceRepository(c.env.DB);
-  c.set("salesInvoiceService", new SalesInvoiceService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("salesInvoiceService", new SalesInvoiceService(repo, scope));
   await next();
 });
 
 salesInvoicesRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): SalesInvoiceService => c.get("salesInvoiceService");
+const getService = (c: AppContext): SalesInvoiceService => c.get("salesInvoiceService");
 
 // ==========================================
 // 1. 検索機能付き一覧取得
@@ -48,6 +54,7 @@ salesInvoicesRouter.get(
     tags: ["sales-invoices"],
     query: SearchSalesInvoicesQuerySchema,
     itemDescription: "売上(添付ファイル込み)",
+    responseSchema: salesInvoiceListResponseSchema,
   }),
   async (c) => {
     const queryParams = c.req.query();
@@ -59,11 +66,11 @@ salesInvoicesRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchInvoices(c, parsed.output, sort);
+      const result = await getService(c).searchInvoices(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
-    const result = await getService(c).searchInvoicesPage(c, parsed.output, paginationParams, sort);
+    const result = await getService(c).searchInvoicesPage(parsed.output, paginationParams, sort);
     return c.json(result);
   },
 );
@@ -75,7 +82,7 @@ salesInvoicesRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "売上CSVダウンロード", tags: ["sales-invoices"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="sales_invoices_export_${todayJst()}.csv"`,
@@ -89,6 +96,7 @@ salesInvoicesRouter.get(
 salesInvoicesRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "売上CSVインポート",
     tags: ["sales-invoices"],
@@ -103,7 +111,7 @@ salesInvoicesRouter.post(
     if (!file) {
       return c.json({ success: false, message: "CSVファイルが添付されていません" }, 400);
     }
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -116,6 +124,7 @@ salesInvoicesRouter.get(
   describeApiRoute({
     summary: "受注明細ごとの売上残数量取得(受注から選択ピッカー用)",
     tags: ["sales-invoices"],
+    responseSchema: salesInvoiceOrderProgressResponseSchema,
     responses: {
       200: { description: "受注明細ごとの残数量一覧" },
       404: { description: "対象の受注が見つからない" },
@@ -123,7 +132,7 @@ salesInvoicesRouter.get(
   }),
   async (c) => {
     const salesOrderId = c.req.param("salesOrderId");
-    const result = await getService(c).getOrderInvoiceProgress(c, salesOrderId);
+    const result = await getService(c).getOrderInvoiceProgress(salesOrderId);
     return c.json(result);
   },
 );
@@ -136,6 +145,7 @@ salesInvoicesRouter.get(
   describeApiRoute({
     summary: "売上個別詳細取得",
     tags: ["sales-invoices"],
+    responseSchema: salesInvoiceDetailSchema,
     responses: {
       200: { description: "売上詳細" },
       404: { description: "対象の売上が見つからない" },
@@ -143,7 +153,7 @@ salesInvoicesRouter.get(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getInvoiceDetail(c, id);
+    const detail = await getService(c).getInvoiceDetail(id);
     if (!detail) {
       return c.json({ success: false, message: "対象の売上が見つかりません" }, 404);
     }
@@ -157,6 +167,7 @@ salesInvoicesRouter.get(
 salesInvoicesRouter.post(
   "/register",
   describeApiRoute({
+    responseSchema: successIdMessageResponseSchema,
     permission: permission.create,
     summary: "売上新規登録",
     tags: ["sales-invoices"],
@@ -172,7 +183,7 @@ salesInvoicesRouter.post(
       return c.json({ success: false, message: "売上データ(invoiceData)が送信されていません" }, 400);
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(dataStr);
     } catch {
@@ -184,7 +195,7 @@ salesInvoicesRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).createInvoice(c, formData, parsed.output);
+    const result = await getService(c).createInvoice(formData, parsed.output);
     return c.json(result);
   },
 );
@@ -195,6 +206,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.put(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "売上修正",
     tags: ["sales-invoices"],
@@ -211,7 +223,7 @@ salesInvoicesRouter.put(
       return c.json({ success: false, message: "修正データが見つかりません" }, 400);
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(dataStr);
     } catch {
@@ -223,7 +235,7 @@ salesInvoicesRouter.put(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).updateInvoice(c, id, formData, parsed.output);
+    const result = await getService(c).updateInvoice(id, formData, parsed.output);
     return c.json(result);
   },
 );
@@ -234,6 +246,7 @@ salesInvoicesRouter.put(
 salesInvoicesRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "売上削除",
     tags: ["sales-invoices"],
@@ -241,7 +254,7 @@ salesInvoicesRouter.delete(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).deleteInvoice(c, id);
+    const result = await getService(c).deleteInvoice(id);
     return c.json(result);
   },
 );
@@ -252,6 +265,7 @@ salesInvoicesRouter.delete(
 salesInvoicesRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "売上の承認申請",
     tags: ["sales-invoices"],
@@ -265,7 +279,6 @@ salesInvoicesRouter.post(
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
     const result = await getService(c).submitForApproval(
-      c,
       id,
       body?.applicantDepartmentSurrogateId || null,
     );
@@ -279,6 +292,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "売上の削除申請(または未申請DRAFTの直接削除)",
     tags: ["sales-invoices"],
@@ -290,7 +304,7 @@ salesInvoicesRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).requestInvoiceDeletion(c, id);
+    const result = await getService(c).requestInvoiceDeletion(id);
     return c.json(result);
   },
 );
@@ -304,8 +318,8 @@ registerBrowserPdfRoutes(salesInvoicesRouter, {
   tag: "sales-invoices",
   label: "売上計上書",
   resource: "sales_invoices",
-  build: (c, id, withLayout) => getService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
@@ -348,6 +362,7 @@ salesInvoicesRouter.get(
 salesInvoicesRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "売上関連書類ダウンロード用OTPの発行(外部公開)",
     tags: ["sales-invoices"],
     json: RequestDownloadOtpSchema,
@@ -368,7 +383,6 @@ salesInvoicesRouter.post(
 
     try {
       const result = await getService(c).requestDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -403,7 +417,6 @@ salesInvoicesRouter.post(
 
     try {
       const { attachment } = await getService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -436,6 +449,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: permission.update,
     summary: "承認済み売上関連書類の一括メール送信",
     tags: ["sales-invoices"],
@@ -454,7 +468,7 @@ salesInvoicesRouter.post(
     }
 
     try {
-      const result = await getService(c).bulkSendEmail(c, parsed.output);
+      const result = await getService(c).bulkSendEmail(parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -468,6 +482,7 @@ salesInvoicesRouter.post(
 salesInvoicesRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "個別売上関連書類の個別メール送信",
     tags: ["sales-invoices"],
@@ -488,7 +503,7 @@ salesInvoicesRouter.post(
     }
 
     try {
-      const result = await getService(c).singleSendEmail(c, id, parsed.output);
+      const result = await getService(c).singleSendEmail(id, parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);

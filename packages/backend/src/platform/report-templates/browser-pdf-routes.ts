@@ -1,4 +1,5 @@
 import type { Context, Hono } from "hono";
+import type { AppContext } from "../http/app-context";
 import type { ReportPdfSource } from "report-renderer";
 import type { Env } from "../../types/env";
 import { getSession } from "../auth/get-session";
@@ -7,6 +8,7 @@ import { BadRequestError } from "../http/http-error";
 import { respondError } from "../http/error-handler";
 import { describeApiRoute } from "../openapi/describe-route";
 import { logAuditEvent } from "../audit/log-audit-event";
+import { reportPdfSaveResponseSchema, reportPdfSourceSchema } from "shared/report/pdf";
 
 // PERF-07 B-3・B-4: 帳票 PDF をブラウザで作るための API(帳票ごとに同じ形)。
 // - GET  /:id/pdf-source … PDF を作るためのデータ(ReportPdfSource)。ブラウザは report-renderer の renderReportPdf で描く
@@ -80,8 +82,12 @@ export function registerBrowserPdfRoutes<
     describeApiRoute({
       summary: `${config.label}PDF を作るためのデータ(ブラウザで描く)`,
       tags: [config.tag],
+      responseSchema: reportPdfSourceSchema,
       responses: {
-        200: { description: "ReportPdfSource(帳票の種類・既定レイアウト用のデータ・Excel テンプレートのレイアウトと差し込む値)" },
+        200: {
+          description: "ReportPdfSource(帳票の種類・既定レイアウト用のデータ・Excel テンプレートのレイアウトと差し込む値)",
+          schema: reportPdfSourceSchema,
+        },
         400: { description: "発行できない状態" },
         404: { description: "対象データがない" },
       },
@@ -105,8 +111,9 @@ export function registerBrowserPdfRoutes<
     describeApiRoute({
       summary: `ブラウザで作った${config.label}PDF を保存する`,
       tags: [config.tag],
+      responseSchema: reportPdfSaveResponseSchema,
       responses: {
-        200: { description: "保存した(後処理は generate-pdf と同じ)" },
+        200: { description: "保存した(後処理は generate-pdf と同じ)", schema: reportPdfSaveResponseSchema },
         400: { description: "PDF でない・大きすぎる・発行できない状態" },
         404: { description: "対象データがない" },
       },
@@ -117,7 +124,7 @@ export function registerBrowserPdfRoutes<
         // Hono の型(ルーターごとの Variables)をまたぐため、ここで1回だけ型を合わせる
         const ctx = c as unknown as Context<E>;
         // 権限は describeApiRoute の permission で確認済み。保存した人の記録に使うためにセッションを読む
-        const session = await getSession(c as unknown as Context<{ Bindings: Env }>);
+        const session = await getSession(c as unknown as AppContext);
         if (!session) return c.json({ success: false, message: "ログインが必要です" }, 401);
         const pdf = await readUploadedPdf(ctx);
         const id = c.req.param("id");
@@ -126,7 +133,7 @@ export function registerBrowserPdfRoutes<
         const result = await config.store(ctx, id, pdf, built, { userId: session.userId, size: pdf.byteLength });
         // TSK-009: 受け取った PDF の SHA-256・大きさ・送った人を監査ログに残す(サーバーは中身を確かめられないため、後から照らし合わせられるように)。
         // 保存できた時だけ記録する。会社設定で監査ログを OFF にしている時は残らない
-        await logAuditEvent(c as unknown as Context<{ Bindings: Env }>, "UPLOAD_BROWSER_PDF", config.resource, id, null, {
+        await logAuditEvent(c as unknown as AppContext, "UPLOAD_BROWSER_PDF", config.resource, id, null, {
           label: config.label,
           sha256: await sha256Hex(pdf),
           pdfBytes: pdf.byteLength,

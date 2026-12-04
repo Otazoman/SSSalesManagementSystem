@@ -1,12 +1,17 @@
 import React from "react";
-import { PartnerMaster, UserOption, ProductMaster } from "../_types";
+import {
+  PartnerMaster,
+  UserOption,
+  ProductMaster,
+  OrderSearchFilters,
+} from "../_types";
 
 interface OrderSearchFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  filters: any;
-  setFilters: React.Dispatch<React.SetStateAction<any>>;
+  filters: OrderSearchFilters;
+  setFilters: React.Dispatch<React.SetStateAction<OrderSearchFilters>>;
   onClear: () => void;
 }
 
@@ -21,8 +26,8 @@ export function OrderSearchForm({
   const inputClass =
     "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
-  const handleChange = (field: string, value: string) => {
-    setFilters((prev: any) => ({ ...prev, [field]: value }));
+  const handleChange = (field: keyof OrderSearchFilters, value: string) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
   return (
@@ -177,7 +182,7 @@ export function OrderSearchForm({
         <button
           type="button"
           onClick={onClear}
-          className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors border border-slate-300 shadow-sm"
+          className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg transition-colors border border-slate-300 shadow-sm"
         >
           🧹 条件をクリア
         </button>

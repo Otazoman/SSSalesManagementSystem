@@ -71,7 +71,7 @@ export function BomTable({
             key={s.id}
             className={`hover:bg-slate-50 transition-colors ${
               periodStatus.code === "expired"
-                ? "bg-slate-50/60 text-slate-600"
+                ? "bg-slate-50/60 text-slate-700"
                 : ""
             } cursor-pointer`}
             onClick={() => onSelectEdit(s)}
@@ -80,7 +80,7 @@ export function BomTable({
               <div className="font-bold text-slate-900">
                 {s.parentItemId}
               </div>
-              <div className="text-[10px] text-slate-600 truncate max-w-[150px]">
+              <div className="text-[10px] text-slate-700 truncate max-w-[150px]">
                 {s.parentItemName}
               </div>
             </td>
@@ -89,7 +89,7 @@ export function BomTable({
                 <span
                   className={
                     periodStatus.code === "expired"
-                      ? "line-through text-slate-600"
+                      ? "line-through text-slate-700"
                       : "text-slate-800"
                   }
                 >
@@ -101,11 +101,11 @@ export function BomTable({
                   </span>
                 )}
               </div>
-              <div className="text-[10px] text-slate-500 truncate max-w-[150px]">
+              <div className="text-[10px] text-slate-700 truncate max-w-[150px]">
                 {s.childItemName}
               </div>
             </td>
-            <td className="px-4 py-3 text-center font-mono font-bold text-slate-600 whitespace-nowrap">
+            <td className="px-4 py-3 text-center font-mono font-bold text-slate-700 whitespace-nowrap">
               <span className="bg-slate-100 border text-slate-700 px-1.5 py-0.5 rounded text-[10px]">
                 REV {s.revision}
               </span>
@@ -113,7 +113,7 @@ export function BomTable({
             <td className="px-4 py-3 text-right font-mono font-bold text-slate-700">
               {s.quantityRequired}
             </td>
-            <td className="px-4 py-3 text-right font-mono text-slate-500">
+            <td className="px-4 py-3 text-right font-mono text-slate-700">
               ¥{(s.childUnitPrice || 0).toLocaleString()}
             </td>
             <td className="px-4 py-3 text-right font-mono font-black text-indigo-600">
@@ -131,7 +131,7 @@ export function BomTable({
                 </span>
               </div>
               {s.memo && (
-                <div className="text-[10px] text-slate-600 mt-0.5 italic max-w-[160px] truncate">
+                <div className="text-[10px] text-slate-700 mt-0.5 italic max-w-[160px] truncate">
                   💬 {s.memo}
                 </div>
               )}
@@ -149,7 +149,7 @@ export function BomTable({
                 className={`font-bold ${
                   canUpdate && !isSubmitting
                     ? "text-indigo-600 hover:underline cursor-pointer"
-                    : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                    : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
                 }`}
               >
                 変更
@@ -163,7 +163,7 @@ export function BomTable({
                     className={`font-bold ${
                       canSuspend && !isSubmitting
                         ? "text-amber-600 hover:underline cursor-pointer"
-                        : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                        : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
                     }`}
                   >
                     無効化
@@ -176,7 +176,7 @@ export function BomTable({
                   className={`font-bold ${
                     canDelete && !isSubmitting
                       ? "text-red-600 hover:underline cursor-pointer"
-                      : "text-slate-600 opacity-60 no-underline cursor-not-allowed"
+                      : "text-slate-800 opacity-60 no-underline cursor-not-allowed"
                   }`}
                 >
                   解除

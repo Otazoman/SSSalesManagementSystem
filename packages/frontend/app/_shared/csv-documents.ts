@@ -91,3 +91,27 @@ export async function importCsvByDocument(
   }
   return documents.length;
 }
+
+/**
+ * 伝票ごとの取込結果(サーバーの成功メッセージ)を、画面に出す1つのメッセージにまとめる。
+ * - 1件の時: サーバーのメッセージをそのまま使う
+ * - 承認申請中の件数(メッセージ中の「N件を承認申請中」の合計)が全件の時: 承認申請中である旨
+ * - 一部だけ承認申請中の時: 承認申請中と、承認なしで反映した件数を分けて伝える
+ * - 承認申請中が無い時: 従来どおり、件数の後に最後のサーバーメッセージを付ける
+ */
+export function summarizeInventoryImportMessages(count: number, messages: string[]): string {
+  const lastMessage = messages[messages.length - 1] ?? "";
+  if (count === 1 && lastMessage) return lastMessage;
+  const pending = messages.reduce((sum, message) => {
+    const match = /(\d+)件を承認申請中/.exec(message);
+    return sum + (match ? Number(match[1]) : 0);
+  }, 0);
+  const applied = count - pending;
+  if (pending > 0 && applied === 0) {
+    return `${count}件の伝票を承認申請中で取り込みました。承認されると反映されます。`;
+  }
+  if (pending > 0 && applied > 0) {
+    return `${count}件の伝票を取り込みました。${pending}件は承認申請中、${applied}件は承認なしで反映しました。`;
+  }
+  return `${count} 件の伝票を処理しました。${lastMessage}`;
+}

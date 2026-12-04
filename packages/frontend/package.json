@@ -22,7 +22,9 @@
     "qrcode-generator": "^2.0.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "report-renderer": "file:../report-renderer"
+    "report-renderer": "0.1.0",
+    "shared": "0.1.0",
+    "swr": "^2.5.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.21.0",
@@ -44,8 +46,5 @@
     "typescript": "^5",
     "vitest": "^4.1.10",
     "wrangler": "^4.123.0"
-  },
-  "overrides": {
-    "zod": "^4.6.6"
   }
 }

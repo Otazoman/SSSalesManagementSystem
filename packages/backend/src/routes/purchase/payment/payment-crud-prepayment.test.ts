@@ -7,6 +7,8 @@ import * as schema from "../../../db/schema";
 import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 // #14-2⑥: 元々1121行あったpayment-crud.test.tsから、発注前払との統合(K-5-2)の部分を分割
 // したもの。ロジック変更なし。ヘルパー関数は既存の慣習(payment-csv.test.ts、
@@ -20,13 +22,13 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new PaymentRepository(c.env.DB);
-    c.set("service" as never, new PaymentService(repo) as never);
+    c.set("service" as never, new PaymentService(repo, createTestRequestScope(env)) as never);
     await next();
   });
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -45,7 +47,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): PaymentService {
+function getService(c: AppContext): PaymentService {
   return c.get("service" as never) as PaymentService;
 }
 
@@ -183,7 +185,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-1", { orderId: "PO-PREPAID-1", totalAmount: 11000, taxAmount: 1000 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -224,7 +226,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-2", { orderId: "PO-PREPAID-2", totalAmount: 11000, taxAmount: 1000 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -248,7 +250,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-3", { orderId: null, totalAmount: 11000, taxAmount: 1000 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -275,7 +277,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-4C", { orderId: null, totalAmount: 5500, taxAmount: 500 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PERIODIC",
         paymentDate: now.toISOString(),
@@ -308,7 +310,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
     await seedRecognition("SR-PREPAID-6", { orderId: "PO-PREPAID-6", totalAmount: 11000, taxAmount: 1000 });
 
     const created = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -320,7 +322,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
       }),
     );
 
-    const detail = await withContext((c) => getService(c).getPaymentDetail(c, created.id));
+    const detail = await withContext((c) => getService(c).getPaymentDetail(created.id));
     expect(detail?.items[0].advanceOrder?.id).toBe("PO-PREPAID-6");
     expect(detail?.items[0].advanceOrder?.isPaid).toBe(true);
   });
@@ -333,7 +335,7 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
       await seedRecognition("SR-CAND-2", { orderId: "PO-CAND-2" });
       await seedRecognition("SR-CAND-3", { orderId: null });
 
-      const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, "P-1"));
+      const candidates = await withContext((c) => getService(c).listCandidateRecognitions("P-1"));
       const byId = new Map(candidates.map((r: any) => [r.id, r]));
       expect(byId.get("SR-CAND-1").isAdvancePrepaid).toBe(true);
       expect(byId.get("SR-CAND-1").advanceOrderId).toBe("PO-CAND-1");
@@ -345,14 +347,14 @@ describe("PaymentCrudService.createPayment: 発注前払との統合(K-5-2)", ()
       await seedRecognition("SR-CAND-P", { orderId: null });
       await seedRecognition("SR-CAND-R", { orderId: null, documentType: "RETURN" });
 
-      const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, "P-1"));
+      const candidates = await withContext((c) => getService(c).listCandidateRecognitions("P-1"));
       const byId = new Map(candidates.map((r: any) => [r.id, r]));
       expect(byId.get("SR-CAND-P").documentType).toBe("PURCHASE");
       expect(byId.get("SR-CAND-R").documentType).toBe("RETURN");
     });
 
     it("取引先未指定の場合は空配列を返す", async () => {
-      const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, ""));
+      const candidates = await withContext((c) => getService(c).listCandidateRecognitions(""));
       expect(candidates).toEqual([]);
     });
   });

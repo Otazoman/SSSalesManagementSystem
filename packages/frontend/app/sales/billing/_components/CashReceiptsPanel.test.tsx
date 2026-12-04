@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CashReceiptsPanel } from "./CashReceiptsPanel";
 import type { CashReceipt } from "../_types/cash-receipts";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { cashReceiptFixture } from "../_test-support/cash-receipt-api-fixtures";
+
+const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
 
 // 請求管理の「入金(単体入金)」タブの行の操作。
 // 未紐づけ: 請求へ紐づけ(更新の権限)・削除(削除の権限)。紐づけ済み: 紐づけを解除(削除の権限。REQ-030 手順2)
@@ -10,19 +14,7 @@ const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
 function receipt(overrides: Partial<CashReceipt>): CashReceipt {
-  return {
-    id: "CR-1",
-    partnerId: "P-1",
-    receiptDate: "2026-09-10T00:00:00.000Z",
-    amount: 3000,
-    method: "BANK_TRANSFER",
-    memo: null,
-    status: "UNLINKED",
-    billingHeaderId: null,
-    linkedAt: null,
-    approvalStatus: "APPROVED",
-    ...overrides,
-  };
+  return cashReceiptFixture(overrides);
 }
 
 function stubFetch(rows: CashReceipt[]) {

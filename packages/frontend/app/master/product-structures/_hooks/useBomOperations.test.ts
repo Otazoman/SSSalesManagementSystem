@@ -1,7 +1,9 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useBomOperations, getPeriodStatus, formatToInputDate } from "./useBomOperations";
 import { StructureRecord } from "../_types";
+import { structureRecordFixture } from "../_test-support/bom-api-fixtures";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -15,23 +17,7 @@ function defaultProps() {
 }
 
 function makeStructure(overrides: Partial<StructureRecord> = {}): StructureRecord {
-  return {
-    id: "STR-1",
-    parentItemId: "ITEM-PARENT",
-    parentItemName: "完成品A",
-    childItemId: "ITEM-CHILD",
-    childItemName: "部品B",
-    childItemStatus: "active",
-    quantityRequired: 2,
-    revision: "1.0",
-    validFrom: "2026-01-01",
-    validTo: null,
-    memo: null,
-    childUnitPrice: 100,
-    subTotalCost: 200,
-    status: "active",
-    ...overrides,
-  };
+  return structureRecordFixture(overrides);
 }
 
 function mockLookupsAndStructures(
@@ -55,6 +41,10 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+function renderHookWithSwr<R>(callback: () => R) {
+  return renderHook(callback, { wrapper: SwrTestWrapper });
+}
 
 describe("getPeriodStatus", () => {
   it("開始日が未来の場合はfutureを返す", () => {
@@ -86,6 +76,12 @@ describe("formatToInputDate", () => {
     const ts = new Date("2026-05-01").getTime();
     expect(formatToInputDate(ts)).toBe("2026-05-01");
   });
+
+  // BUG-043 / 19-33: 時刻付きの値(登録時の現在時刻)は日本時間の日付にする。UTC 16:00 は日本時間の翌 01:00
+  it("時刻付きの値は、日本時間の日付にする(UTC 16:00 は翌日)", () => {
+    expect(formatToInputDate("2026-12-02T16:00:00.000Z")).toBe("2026-12-03");
+    expect(formatToInputDate(new Date("2026-12-02T16:00:00Z").getTime())).toBe("2026-12-03");
+  });
 });
 
 describe("useBomOperations", () => {
@@ -94,7 +90,7 @@ describe("useBomOperations", () => {
     mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
 
     await waitFor(() => expect(result.current.structures).toHaveLength(1));
     expect(result.current.allItems).toEqual([
@@ -112,7 +108,7 @@ describe("useBomOperations", () => {
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(2));
 
     expect(result.current.displayedStructures).toHaveLength(1);
@@ -133,7 +129,7 @@ describe("useBomOperations", () => {
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(2));
 
     act(() => {
@@ -165,7 +161,7 @@ describe("useBomOperations", () => {
     ];
     mockLookupsAndStructures(fetchSpy, { structures });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(2));
 
     act(() => {
@@ -189,7 +185,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -218,7 +214,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
 
     fetchSpy.mockClear();
@@ -241,7 +237,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true }),
     );
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
@@ -291,14 +287,14 @@ describe("useBomOperations", () => {
       { surrogateId: "dept-a", id: "D001", name: "営業統括部" },
       { surrogateId: "dept-b", id: "D002", name: "人事総務部" },
     ];
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithSwr(() =>
       useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true, departments }),
     );
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
     expect(result.current.applicantDepartmentSurrogateId).toBe("dept-a");
     act(() => result.current.setApplicantDepartmentSurrogateId("dept-b"));
 
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(init.body as string) : null;
       calledUrls.push({ url: url.toString(), body });
@@ -322,7 +318,7 @@ describe("useBomOperations", () => {
     });
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.applicantDepartmentSurrogateId).toBe("dept-b");
+    expect(request!.body?.applicantDepartmentSurrogateId).toBe("dept-b");
   });
 
   it("handleDeleteLinkは確認キャンセル時はDELETEを呼ばない", async () => {
@@ -330,7 +326,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(1));
 
     await act(async () => {
@@ -347,7 +343,7 @@ describe("useBomOperations", () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.structures).toHaveLength(1));
 
     const calledUrls: string[] = [];
@@ -367,11 +363,80 @@ describe("useBomOperations", () => {
     expect(result.current.message).toBe("品目構成を無効化しました");
   });
 
+  it("承認ワークフロー有効の無効化: 申請の payload に previousStatus(読込時の状態)を含める", async () => {
+    const fetchSpy = vi.fn();
+    mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHookWithSwr(() =>
+      useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.structures).toHaveLength(1));
+
+    const target = result.current.structures[0];
+    const bodies: Record<string, unknown>[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      if (u.includes("/api/approvals/request-update")) bodies.push(JSON.parse(init?.body as string));
+      if (u.includes("/api/item-structures?")) return jsonResponse([]);
+      if (u.includes("/api/item-structures/active-parents")) return jsonResponse([]);
+      if (u.includes("/api/products")) return jsonResponse([]);
+      return jsonResponse({});
+    });
+    await act(async () => {
+      await result.current.handleSuspend(target);
+    });
+
+    expect(bodies[0]).toMatchObject({
+      requestType: "UPDATE",
+      payload: { status: "suspended", previousStatus: target.status },
+    });
+  });
+
+  it("承認ワークフロー有効: 仮登録のまま未承認の既存構成は REGISTER で申請し、編集値を仮登録で本体へ書き込む", async () => {
+    const fetchSpy = vi.fn();
+    mockLookupsAndStructures(fetchSpy, { structures: [] });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHookWithSwr(() =>
+      useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.allItems.length).toBe(1));
+
+    const bodies: { url: string; body: Record<string, unknown> }[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      if (u.includes("/api/workflow-tasks/request-status/")) return jsonResponse({ hasRequest: false });
+      if (u.includes("/api/item-structures/register") || u.includes("/api/approvals/request-update")) {
+        bodies.push({ url: u, body: JSON.parse(init?.body as string) });
+        return jsonResponse({ id: "STR-1" });
+      }
+      if (u.includes("/api/item-structures?")) return jsonResponse([]);
+      if (u.includes("/api/item-structures/active-parents")) return jsonResponse([]);
+      if (u.includes("/api/products")) return jsonResponse([]);
+      return jsonResponse({});
+    });
+
+    act(() => {
+      result.current.handleSelectEdit(makeStructure({ status: "temporary" }));
+    });
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const pre = bodies.find((b) => b.url.includes("/api/item-structures/register"));
+    expect(pre!.body).toMatchObject({ parentItemId: "ITEM-PARENT", status: "temporary" });
+    const request = bodies.find((b) => b.url.includes("/api/approvals/request-update"));
+    expect(request!.body).toMatchObject({
+      requestType: "REGISTER",
+      targetId: "STR-1",
+      payload: { status: "active", previousStatus: "temporary" },
+    });
+  });
+
   it("handleClearSearch/handleClearFormは検索条件・フォーム状態をリセットする", async () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useBomOperations(defaultProps()));
+    const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
     await waitFor(() => expect(result.current.allItems.length).toBe(1));
 
     act(() => {

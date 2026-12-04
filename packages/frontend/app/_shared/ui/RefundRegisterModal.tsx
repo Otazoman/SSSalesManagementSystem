@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Modal } from "./Modal";
 import { FormActions } from "./FormActions";
-import { todayJst } from "../jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { REFUND_JOURNAL_LABELS, REFUND_SOURCE_LABELS, type RefundPayload } from "../refunds";
 
 const INPUT_CLASS =

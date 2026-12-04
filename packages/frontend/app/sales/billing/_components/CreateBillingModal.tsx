@@ -101,7 +101,7 @@ export function CreateBillingModal({
             請求先*
           </label>
           <select
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
             value={createForm.partnerId}
             onChange={(e) => onPartnerChange(e.target.value)}
           >
@@ -118,7 +118,7 @@ export function CreateBillingModal({
             請求方式*
           </label>
           <select
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
             value={createForm.mode}
             onChange={(e) =>
               setCreateForm((prev) => ({
@@ -138,7 +138,7 @@ export function CreateBillingModal({
           </label>
           <input
             type="date"
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
             value={createForm.billingDate}
             onChange={(e) =>
               setCreateForm((prev) => ({
@@ -152,7 +152,7 @@ export function CreateBillingModal({
           <label className="text-[10px] font-bold text-slate-800">件名</label>
           <input
             type="text"
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
             value={createForm.title}
             onChange={(e) =>
               setCreateForm((prev) => ({ ...prev, title: e.target.value }))
@@ -167,7 +167,7 @@ export function CreateBillingModal({
               </label>
               <input
                 type="date"
-                className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
                 value={createForm.periodStart}
                 onChange={(e) =>
                   setCreateForm((prev) => ({
@@ -183,7 +183,7 @@ export function CreateBillingModal({
               </label>
               <input
                 type="date"
-                className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
                 value={createForm.periodEnd}
                 onChange={(e) =>
                   setCreateForm((prev) => ({
@@ -211,7 +211,7 @@ export function CreateBillingModal({
                 className={`px-3 py-1.5 text-xs font-bold rounded-t cursor-pointer transition-colors ${
                   inputTab === t.key
                     ? "bg-indigo-50 text-indigo-700 border-b-2 border-indigo-600"
-                    : "text-slate-700 hover:bg-slate-50"
+                    : "text-slate-800 hover:bg-slate-50"
                 }`}
               >
                 {t.label}
@@ -221,13 +221,13 @@ export function CreateBillingModal({
 
           {inputTab === "INVOICES" && (
             <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-600 border-b border-slate-200">
+              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-700 border-b border-slate-200">
                 対象の未請求売上(承認済み)
                 {createForm.mode === "PER_TRANSACTION" && "・合計1件のみ選択可"}
               </div>
               <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
                 {candidateInvoices.length === 0 ? (
-                  <div className="text-center py-4 text-slate-500 text-xs italic">
+                  <div className="text-center py-4 text-slate-700 text-xs italic">
                     対象の未請求売上がありません
                   </div>
                 ) : (
@@ -249,7 +249,7 @@ export function CreateBillingModal({
                         <span className="font-mono font-bold text-indigo-600">
                           {inv.id}
                         </span>
-                        <span className="text-slate-600">
+                        <span className="text-slate-700">
                           {inv.invoiceDate?.split("T")[0]}
                         </span>
                       </span>
@@ -265,7 +265,7 @@ export function CreateBillingModal({
 
           {inputTab === "MANUAL" && (
             <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-600 border-b border-slate-200 flex justify-between items-center">
+              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-700 border-b border-slate-200 flex justify-between items-center">
                 <span>
                   明細を直接入力(売上計上を介さない請求)
                   {createForm.mode === "PER_TRANSACTION" &&
@@ -284,7 +284,7 @@ export function CreateBillingModal({
               </div>
               <div className="divide-y divide-slate-100">
                 {createForm.manualItems.length === 0 ? (
-                  <div className="text-center py-4 text-slate-500 text-xs italic">
+                  <div className="text-center py-4 text-slate-700 text-xs italic">
                     「＋行を追加」で明細を入力してください
                   </div>
                 ) : (
@@ -296,7 +296,7 @@ export function CreateBillingModal({
                       <input
                         type="text"
                         placeholder="品目名*"
-                        className="col-span-4 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                        className="col-span-4 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                         value={item.itemName}
                         onChange={(e) =>
                           onManualItemChange(index, "itemName", e.target.value)
@@ -305,7 +305,7 @@ export function CreateBillingModal({
                       <input
                         type="number" step="any"
                         placeholder="数量"
-                        className="col-span-2 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                        className="col-span-2 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                         value={item.quantity}
                         onChange={(e) =>
                           onManualItemChange(index, "quantity", e.target.value)
@@ -314,14 +314,14 @@ export function CreateBillingModal({
                       <input
                         type="number"
                         placeholder="単価"
-                        className="col-span-2 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                        className="col-span-2 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                         value={item.unitPrice}
                         onChange={(e) =>
                           onManualItemChange(index, "unitPrice", e.target.value)
                         }
                       />
                       <select
-                        className="col-span-3 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                        className="col-span-3 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                         value={item.taxCategoryCode}
                         onChange={(e) =>
                           onManualItemChange(
@@ -341,7 +341,7 @@ export function CreateBillingModal({
                       <button
                         type="button"
                         onClick={() => onRemoveManualItem(index)}
-                        className="col-span-1 text-red-400 hover:text-red-600 text-xs cursor-pointer"
+                        className="col-span-1 text-red-700 hover:text-red-600 text-xs cursor-pointer"
                       >
                         ✕
                       </button>
@@ -355,7 +355,7 @@ export function CreateBillingModal({
       )}
 
       <div className="flex justify-between items-center pt-2 border-t border-slate-100">
-        <span className="text-xs font-bold text-slate-600">
+        <span className="text-xs font-bold text-slate-700">
           選択合計:{" "}
           <span className="text-indigo-600 font-mono">
             ¥{selectedTotal.toLocaleString()}

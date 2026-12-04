@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { DocumentTypeChecklist } from "../../../_shared/ui/DocumentTypeChecklist";
 import {
@@ -11,23 +14,16 @@ import {
   summarizeDocumentTypes,
 } from "../../../_shared/contact-document-types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import type { WarehouseContactRecord as SharedWarehouseContactRecord } from "shared/master/warehouse-contacts";
 
 const ALL_DOCUMENT_TYPES = WAREHOUSE_CONTACT_DOCUMENT_TYPE_OPTIONS.map(
   (o) => o.value,
 );
 
-interface WarehouseContactRecord {
-  id: string;
-  warehouseId: string;
-  name: string | null;
-  email: string | null;
-  phone: string | null;
-  isEmailTarget: boolean;
-  /** メールで送る帳票(V-5) */
-  documentTypes?: string[];
-  memo: string | null;
-  status: string;
-}
+// 倉庫担当者の型は packages/shared/src/master/warehouse-contacts.ts(Backend の応答の定義から作る)を使う
+type WarehouseContactRecord = SharedWarehouseContactRecord;
+
+const NO_CONTACTS: WarehouseContactRecord[] = [];
 
 interface WarehouseContactsModalProps {
   warehouseId: string;
@@ -53,8 +49,6 @@ export function WarehouseContactsModal({
   onClose,
 }: WarehouseContactsModalProps) {
   const confirm = useConfirm();
-  const [contacts, setContacts] = useState<WarehouseContactRecord[]>([]);
-  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -68,28 +62,25 @@ export function WarehouseContactsModal({
   const [draftDocumentTypes, setDraftDocumentTypes] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
-  const refetch = async () => {
-    setLoading(true);
-    try {
-      const data = await apiFetch<WarehouseContactRecord[]>(
-        `/api/warehouse-contacts?warehouseId=${encodeURIComponent(warehouseId)}&status=all`,
-      );
-      setContacts(data);
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "連絡先の取得に失敗しました",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  // 連絡先の一覧(伝票と同じ DOCUMENT の preset。追加・変更・削除の後は refetch で読み直す)
+  const {
+    data: contactData,
+    isValidating: loading,
+    mutate,
+  } = useSWR<WarehouseContactRecord[]>(
+    `/api/warehouse-contacts?warehouseId=${encodeURIComponent(warehouseId)}&status=all`,
+    (key: string) => swrFetcher(key) as Promise<WarehouseContactRecord[]>,
+    {
+      ...DOCUMENT_SWR_OPTIONS,
+      onError: (err: unknown) =>
+        setError(err instanceof Error ? err.message : "連絡先の取得に失敗しました"),
+    },
+  );
+  const contacts = contactData ?? NO_CONTACTS;
 
-  useEffect(() => {
-    void (async () => {
-      await refetch();
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [warehouseId]);
+  const refetch = async () => {
+    await mutate();
+  };
 
   const handleAdd = async (e: React.SyntheticEvent) => {
     e.preventDefault();

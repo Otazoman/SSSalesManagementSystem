@@ -5,7 +5,7 @@ import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { WarehouseRecord } from "./_types";
 import { useWarehouseForm } from "./_hooks/useWarehouseForm";
 import { SearchPanel } from "./_components/SearchPanel";
@@ -36,7 +36,7 @@ export default function AdminWarehousesPage() {
     loading: permsLoading,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isWarehouseWfEnabled ? "temporary" : "active",
@@ -53,7 +53,7 @@ export default function AdminWarehousesPage() {
     }
   }, [isWarehouseWfEnabled]);
 
-  // 🔍 検索条件State (searchStatusを削除)
+  // 検索条件State (searchStatusを削除)
   const [searchId, setSearchId] = useState("");
   const [searchName, setSearchName] = useState("");
 
@@ -71,7 +71,7 @@ export default function AdminWarehousesPage() {
     setShowForm(false);
   };
 
-  // 🚀 フォーム専用カスタムフック
+  // フォーム専用カスタムフック
   const form = useWarehouseForm({
     canCreate,
     canUpdate,
@@ -83,7 +83,7 @@ export default function AdminWarehousesPage() {
     onClose: handleClose,
   });
 
-  // 🔄 倉庫リストの同期 (statusはfilterStatusを直接渡す)
+  // 倉庫リストの同期 (statusはfilterStatusを直接渡す)
   const searchParams = new URLSearchParams({
     status: filterStatus,
     id: searchId,
@@ -107,10 +107,14 @@ export default function AdminWarehousesPage() {
     setSort,
   } = usePaginatedList<WarehouseRecord>(
     `/api/warehouses?${searchParams.toString()}`,
-    { paginationEnabled, enabled: canRead && !permsLoading },
+    {
+      paginationEnabled,
+      enabled: canRead && !permsLoading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
-  // 📥 CSVダウンロード
+  // CSVダウンロード
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "warehouses_export",
     onError: setError,
@@ -123,9 +127,8 @@ export default function AdminWarehousesPage() {
     );
   };
 
-  // 📤 CSVインポート
+  // CSVインポート
   const handleImportCsvFile = async (file: File) => {
-    if (isWarehouseWfEnabled) return;
     setError("");
     setMessage("");
 
@@ -146,15 +149,15 @@ export default function AdminWarehousesPage() {
 
         setMessage(data.message || "CSVインポートが成功しました");
         void syncWarehouses();
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : String(err));
       }
     };
 
     reader.readAsText(file, "UTF-8");
   };
 
-  // 🗑️ データ削除
+  // データ削除
   const handleDeleteWarehouse = async (id: string, name: string) => {
     if (
       !(await confirm(
@@ -175,18 +178,18 @@ export default function AdminWarehousesPage() {
         form.handleCloseForm();
       }
       void syncWarehouses();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 
-  // 📝 編集ターゲット選択
+  // 編集ターゲット選択
   const handleSelectWarehouse = (w: WarehouseRecord) => {
     form.selectWarehouseForEdit(w);
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (以前は単位マスタ等に無く、差戻し修正が正しく該当レコードを開けない不具合があった。
   // 倉庫マスタにも同じ処理が抜けていたため追加)
   const urlSearchParams = useSearchParams();

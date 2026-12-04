@@ -84,7 +84,7 @@ function SortableTh({
     >
       {label}
       {isSortable && (
-        <span className="ml-1 inline-block w-4 text-slate-600">
+        <span className="ml-1 inline-block w-4 text-slate-700">
           {isActive
             ? `${priority ?? ""}${activeSortKey!.direction === "asc" ? "▲" : "▼"}`
             : ""}
@@ -121,13 +121,13 @@ export function OrderTable({
         <span className="text-xs font-bold text-slate-700">
           📋 受注データ一覧
         </span>
-        <span className="text-xs font-semibold text-slate-500 bg-slate-200/60 px-2 py-0.5 rounded-full">
+        <span className="text-xs font-semibold text-slate-700 bg-slate-200/60 px-2 py-0.5 rounded-full">
           該当 {orders.length} 件
         </span>
       </div>
       {/* K-1(2026-09-14): Shift+クリックでの複合ソートの常時表示ヒント(DataTable.tsxと同じ) */}
       {onSortChange && (
-        <div className="px-3 py-1 text-[10px] text-slate-600 border-b border-slate-100 bg-slate-50 shrink-0">
+        <div className="px-3 py-1 text-[10px] text-slate-700 border-b border-slate-100 bg-slate-50 shrink-0">
           💡 列見出しクリックでソート /
           Shift+クリックで複数列を優先順位付きソート
         </div>
@@ -140,7 +140,7 @@ export function OrderTable({
         className="overflow-y-auto max-h-[calc(100vh-280px)] relative"
       >
         <table className="w-full text-left text-xs border-collapse">
-          <thead className="bg-slate-100 text-slate-600 font-bold select-none sticky top-0 z-10">
+          <thead className="bg-slate-100 text-slate-700 font-bold select-none sticky top-0 z-10">
             <tr>
               <th className="px-3 py-3 w-12 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
                 選択
@@ -271,7 +271,7 @@ export function OrderTable({
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-3 font-semibold font-mono text-slate-600 min-w-[8rem]">
+                    <td className="px-3 py-3 font-semibold font-mono text-slate-700 min-w-[8rem]">
                       {partners.find((p) => p.id === order.partnerId)?.name ||
                         order.partnerId}
                     </td>
@@ -281,10 +281,10 @@ export function OrderTable({
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
                       {inputPersonUser ? inputPersonUser.name : "未設定"}
                     </td>
-                    <td className="px-3 py-3 text-slate-600 whitespace-nowrap font-mono font-medium">
+                    <td className="px-3 py-3 text-slate-700 whitespace-nowrap font-mono font-medium">
                       {order.orderDate ? order.orderDate.split("T")[0] : ""}
                     </td>
-                    <td className="px-3 py-3 text-slate-500 whitespace-nowrap font-mono text-[11px]">
+                    <td className="px-3 py-3 text-slate-700 whitespace-nowrap font-mono text-[11px]">
                       {order.sourceQuoteId || "-"}
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
@@ -334,7 +334,7 @@ export function OrderTable({
                           onClick={() => onCopyOrder(order.id)}
                           disabled={!canCreate}
                           title="この受注の内容を複写して新規作成します"
-                          className="font-bold text-slate-700 hover:text-slate-900 hover:underline disabled:opacity-30 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
+                          className="font-bold text-slate-800 hover:text-slate-900 hover:underline disabled:opacity-30 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
                         >
                           複写
                         </button>
@@ -355,7 +355,7 @@ export function OrderTable({
               <tr>
                 <td
                   colSpan={12}
-                  className="text-center py-8 text-slate-600 italic bg-slate-50"
+                  className="text-center py-8 text-slate-700 italic bg-slate-50"
                 >
                   レコードが見つかりません。
                 </td>

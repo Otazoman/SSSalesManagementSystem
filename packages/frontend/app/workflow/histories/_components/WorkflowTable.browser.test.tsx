@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { WorkflowTable } from "./WorkflowTable";
+import type { WorkflowHistoryTask } from "../_types";
+import type { WorkflowUserMasterEntry } from "../../_shared/useWorkflowScreensAndUsers";
 import { WorkflowSearchForm } from "./WorkflowSearchForm";
 import {
   WIDTHS,
@@ -14,9 +16,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {} }),
 }));
 
-const histories: any[] = [
+const histories: WorkflowHistoryTask[] = [
   {
     logId: "L1",
+    requestId: "R1",
     targetId: "QT-1",
     targetType: "quote",
     targetName: "サンプル商事向け見積(長い件名のサンプル)",
@@ -38,6 +41,7 @@ const histories: any[] = [
   },
   {
     logId: "L2",
+    requestId: "R2",
     targetId: "QT-2",
     targetType: "quote",
     targetName: "別の見積",
@@ -143,15 +147,15 @@ describe("申請履歴の検索欄", () => {
                 endDate: "",
                 applicantId: "",
                 targetName: "",
+                requestType: "",
                 status: "",
-                targetType: "",
-              } as any
+              }
             }
             setFilters={() => {}}
             onClear={() => {}}
             isAdmin
             userMaster={
-              [{ id: "u1", name: "サンプル 太郎", employeeNumber: "E1" }] as any
+              [{ id: "u1", name: "サンプル 太郎" }] as WorkflowUserMasterEntry[]
             }
           />
         </div>,

@@ -4,7 +4,8 @@ import { Env } from "../../../types/env";
 import { DisposalsRepository } from "./disposals.repository";
 import { DisposalsService } from "./disposals.service";
 import { respondError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { disposalRecordSchema, disposalMutationResponseSchema, disposalListResponseSchema } from "./disposals.schema";
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import {
   describeMutationRoute,
@@ -19,16 +20,24 @@ import {
   GetDisposalsQuerySchema,
   bulkRegisterDisposalSchema,
 } from "./disposals.schema";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockDisposalsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) =>
-  new DisposalsService(new DisposalsRepository(c.env.DB));
+const getService = (c: AppContext) =>
+  new DisposalsService(
+    new DisposalsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 
 // 廃棄履歴一覧 (GET /)
 stockDisposalsRouter.get(
   "/",
   describeListRoute({
+    responseSchema: disposalListResponseSchema,
     summary: "廃棄履歴一覧取得",
     tags: ["stock-disposals"],
     query: GetDisposalsQuerySchema,
@@ -71,6 +80,7 @@ stockDisposalsRouter.get(
 stockDisposalsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    successSchema: disposalMutationResponseSchema,
     permission: auditPermission.create,
     summary: "廃棄CSVインポート",
     tags: ["stock-disposals"],
@@ -83,7 +93,7 @@ stockDisposalsRouter.post(
       const parsed = v.parse(bulkRegisterDisposalSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.bulkImportCsv(c, parsed.csvData);
+      const result = await service.bulkImportCsv(parsed.csvData);
 
       return c.json(result);
     } catch (err) {
@@ -96,6 +106,7 @@ stockDisposalsRouter.post(
 stockDisposalsRouter.get(
   "/:id",
   describeApiRoute({
+    responseSchema: disposalRecordSchema,
     summary: "廃棄詳細取得",
     tags: ["stock-disposals"],
     responses: {
@@ -121,6 +132,7 @@ stockDisposalsRouter.post(
   "/register",
   describeMutationRoute({
     permission: stockAdjustmentFromInquiryPermission,
+    successSchema: disposalMutationResponseSchema,
     summary: "在庫の廃棄決定",
     tags: ["stock-disposals"],
     json: createDisposalSchema,
@@ -133,7 +145,7 @@ stockDisposalsRouter.post(
       const parsed = v.parse(createDisposalSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createDisposal(c, parsed);
+      const result = await service.createDisposal(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -147,6 +159,7 @@ stockDisposalsRouter.put(
   "/:id",
   describeMutationRoute({
     permission: auditPermission.update,
+    successSchema: disposalMutationResponseSchema,
     summary: "廃棄の修正・再申請",
     tags: ["stock-disposals"],
     json: createDisposalSchema,
@@ -163,7 +176,7 @@ stockDisposalsRouter.put(
       const parsed = v.parse(createDisposalSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitDisposal(c, id, parsed);
+      const result = await service.resubmitDisposal(id, parsed);
 
       return c.json(result);
     } catch (err) {

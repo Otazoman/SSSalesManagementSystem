@@ -134,11 +134,11 @@ export function DisposalModal({
       onClose={onClose}
     >
       <div className="text-sm bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
-        <p className="text-slate-600">
+        <p className="text-slate-700">
           対象: <span className="font-bold text-slate-900">{itemLabel}</span>{" "}
           (ロケーション: {locationLabel} / ロット: {lotNumber})
         </p>
-        <p className="text-slate-600">
+        <p className="text-slate-700">
           品質区分:{" "}
           <span className="font-bold">
             {QUALITY_LABELS[qualityStatus] || qualityStatus}
@@ -155,16 +155,16 @@ export function DisposalModal({
 
       <div className="space-y-3">
         <div>
-          <label className="text-sm text-slate-600 block mb-1">廃棄数量</label>
+          <label className="text-sm text-slate-800 block mb-1">廃棄数量</label>
           <input
             type="number" step="any"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
           />
         </div>
         <div>
-          <label className="text-sm text-slate-600 block mb-1">
+          <label className="text-sm text-slate-800 block mb-1">
             廃棄理由(任意)
           </label>
           <textarea
@@ -172,7 +172,7 @@ export function DisposalModal({
             onChange={(e) => setMemo(e.target.value)}
             rows={2}
             placeholder="例: 品質保持期限切れのため"
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
           />
         </div>
       </div>

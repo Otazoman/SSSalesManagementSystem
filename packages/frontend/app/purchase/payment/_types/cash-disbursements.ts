@@ -1,19 +1,11 @@
+import type { CashDisbursementRecord } from "shared/purchase/cash-disbursements";
+
 // REQ-030 手順3b: 単体支払(支払を介さない支払。後から支払へ紐づけて消込する)。単体入金(sales/billing/_types/cash-receipts.ts)と同じ形
-export interface CashDisbursement {
-  id: string;
-  partnerId: string;
-  disbursementDate: string;
-  amount: number;
-  method: "BANK_TRANSFER" | "CASH" | "OTHER";
-  memo: string | null;
-  status: "UNLINKED" | "LINKED";
-  paymentHeaderId: string | null;
-  linkedAt: string | null;
-  // 承認の状態(支払消込の承認。承認済みだけを支払へ紐づけられる)
-  approvalStatus?: "PENDING" | "APPROVED" | "REMANDED";
-  // REQ-030 手順4b: 返金してもらった額(承認申請中を含む)。返してもらっていない残りだけを支払へ紐づけ・返金を登録できる
+// 単体支払1件の形は packages/shared/src/purchase/cash-disbursements.ts(API の応答と同じ定義)から取る。
+// 一覧の応答は refundedAmount(返金してもらった額)を添える。詳細・登録の応答には無いことがあるため optional
+export type CashDisbursement = CashDisbursementRecord & {
   refundedAmount?: number;
-}
+};
 
 export interface PartnerLookup {
   id: string;

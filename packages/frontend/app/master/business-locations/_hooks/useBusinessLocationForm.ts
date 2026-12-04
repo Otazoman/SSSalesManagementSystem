@@ -1,3 +1,4 @@
+import { pickEditRequestType, useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { BusinessLocationRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -53,7 +54,13 @@ export function useBusinessLocationForm({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState(initialBusinessLocationFormState);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const wfStatus = useRequestStatus(
+    editingId && isBusinessLocationWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_business_locations`
+      : null,
+    formData.status,
+  );
   const [editingRecord, setEditingRecord] =
     useState<BusinessLocationRecord | null>(null);
 
@@ -64,24 +71,6 @@ export function useBusinessLocationForm({
     isBusinessLocationWfEnabled &&
     formData.status === "temporary" &&
     wfStatus === "PENDING";
-
-  useEffect(() => {
-    if (!editingId || !isBusinessLocationWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_business_locations`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-    void fetchWfStatus();
-  }, [editingId, isBusinessLocationWfEnabled, formData.status]);
 
   const handleInputChange = (
     field: keyof typeof initialBusinessLocationFormState,
@@ -94,7 +83,6 @@ export function useBusinessLocationForm({
     setFormData(initialBusinessLocationFormState);
     setEditingId(null);
     setEditingRecord(null);
-    setWfStatus(null);
     if (onClose) onClose();
   };
 
@@ -144,8 +132,21 @@ export function useBusinessLocationForm({
         // 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として先行して
         // 直接書き込み・更新を行う(取引先・倉庫等と同じ二段階方式)。変更申請時は変更後の値を
         // 本体に書き込んではいけないため、既存レコードの値をそのまま使いstatusだけロックする。
+        // 仮登録のまま一度も承認されていない既存行は REGISTER として申請し直す(編集値を本体へ書き込む)
+        const requestType: "UPDATE" | "REGISTER" = editingId
+          ? await pickEditRequestType(
+            editingRecord?.status ?? "",
+            `/api/workflow-tasks/request-status/${encodeURIComponent(editingId)}?targetType=master_business_locations`,
+          )
+          : "REGISTER";
         let registerResult: { id?: string } | undefined;
-        if (editingId) {
+        if (editingId && requestType === "REGISTER") {
+          await apiFetch(`/api/business-locations/${editingId}`, {
+            method: "PUT",
+            json: { ...payload, status: "temporary" as const },
+            defaultErrorMessage: "マスタ本体への一時保存(仮登録)に失敗しました",
+          });
+        } else if (editingId) {
           await apiFetch(`/api/business-locations/${editingId}`, {
             method: "PUT",
             json: {
@@ -177,7 +178,9 @@ export function useBusinessLocationForm({
         const workflowPayload = {
           ...payload,
           id: targetId,
-          status: editingId ? formData.status : "active",
+          status: requestType === "UPDATE" ? formData.status : "active",
+          // 既存行の申請: 承認・差戻し時に元の状態へ戻すため、申請前(読込時)の状態を残す
+          ...(editingId ? { previousStatus: editingRecord?.status ?? null } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -185,10 +188,10 @@ export function useBusinessLocationForm({
           json: {
             targetType: "master_business_locations",
             targetId,
-            requestType: editingId ? "UPDATE" : "REGISTER",
+            requestType,
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingId
+            comment: requestType === "UPDATE"
               ? `営業拠点[${targetId}] 情報変更申請`
               : `営業拠点 新規登録申請`,
           },
@@ -196,7 +199,7 @@ export function useBusinessLocationForm({
         });
 
         onSuccess(
-          editingId
+          requestType === "UPDATE"
             ? "営業拠点の変更承認をワークフローへ申請しました(承認待ちロック)"
             : "営業拠点を仮登録し、承認を申請しました(承認待ち)",
         );
@@ -216,8 +219,8 @@ export function useBusinessLocationForm({
 
       handleCloseForm();
       return true;
-    } catch (err: any) {
-      onError(err.message);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
       return false;
     } finally {
       setIsSubmitting(false);
@@ -265,6 +268,7 @@ export function useBusinessLocationForm({
               faxNumber: loc.faxNumber ?? null,
               memo: loc.memo,
               status: "suspended",
+              previousStatus: loc.status,
             },
             applicantDepartmentSurrogateId,
             comment: `営業拠点[${loc.id}] 無効化申請`,
@@ -282,8 +286,8 @@ export function useBusinessLocationForm({
       }
 
       if (editingId === loc.id) handleCloseForm();
-    } catch (err: any) {
-      onError(err.message);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsSubmitting(false);
     }

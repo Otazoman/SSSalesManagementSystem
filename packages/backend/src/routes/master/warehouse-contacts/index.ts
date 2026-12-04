@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { WarehouseContactsService } from "./warehouse-contacts.service";
+import { WarehouseContactsRepository } from "./warehouse-contacts.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import {
@@ -13,16 +15,23 @@ import {
   querySchema,
   createWarehouseContactSchema,
   updateWarehouseContactSchema,
+  warehouseContactListResponseSchema,
+  warehouseContactMutationResponseSchema,
 } from "./warehouse-contacts.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const warehouseContactsRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_warehouses)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_warehouses)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_warehouses");
 
-function getService(c: any) {
-  return new WarehouseContactsService(c);
+// 1リクエストごとに repo・scope を組み立て、service へコンストラクタで渡す(段階D)
+function getService(c: AppContext) {
+  const repo = new WarehouseContactsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new WarehouseContactsService(repo, scope);
 }
 
 // 1. 一覧取得 (warehouseIdで絞り込み)
@@ -33,6 +42,7 @@ warehouseContactsRouter.get(
     tags: ["warehouse-contacts"],
     query: querySchema,
     itemDescription: "倉庫連絡先",
+    responseSchema: warehouseContactListResponseSchema,
   }),
   async (c) => {
     try {
@@ -54,6 +64,7 @@ warehouseContactsRouter.post(
     tags: ["warehouse-contacts"],
     json: createWarehouseContactSchema,
     successDescription: "登録成功",
+    successSchema: warehouseContactMutationResponseSchema,
     errors: [{ status: 400, description: "倉庫コードがマスタに存在しない" }],
   }),
   async (c) => {
@@ -83,6 +94,7 @@ warehouseContactsRouter.put(
     tags: ["warehouse-contacts"],
     json: updateWarehouseContactSchema,
     successDescription: "更新成功",
+    successSchema: warehouseContactMutationResponseSchema,
   }),
   async (c) => {
     try {
@@ -105,6 +117,7 @@ warehouseContactsRouter.post(
     summary: "倉庫連絡先無効化",
     tags: ["warehouse-contacts"],
     successDescription: "無効化成功",
+    successSchema: warehouseContactMutationResponseSchema,
     errors: [{ status: 404, description: "対象の連絡先が見つからない" }],
   }),
   async (c) => {
@@ -126,6 +139,7 @@ warehouseContactsRouter.delete(
     summary: "倉庫連絡先削除",
     tags: ["warehouse-contacts"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "無効化済み以外は削除不可" }],
   }),
   async (c) => {

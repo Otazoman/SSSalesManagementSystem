@@ -11,8 +11,8 @@ import {
   DealTask,
   ProspectContact,
 } from "../_types";
-import { todayJst } from "../../../_shared/jst-date";
-import { usePermissionContext } from "../../../context/permissioncontext";
+import { todayJst } from "shared/date/jst-date";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
 
 const BASE = "/api/sales-deals";
 

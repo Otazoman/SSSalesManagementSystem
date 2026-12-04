@@ -1,68 +1,68 @@
-import { useCallback, useEffect, useState } from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useCallback, useMemo, useState } from "react";
 import { LocationRecord, ProductRecord, WarehouseRecord } from "../_types";
 import { StockTransfer } from "../_types/stock-transfers";
+import {
+  LOCATIONS_URL,
+  PRODUCTS_URL,
+  WAREHOUSES_URL,
+  errorMessage,
+  useDocumentRead,
+  useMasterRead,
+} from "../../_data/inventory-swr";
+
+const NO_LOCATIONS: LocationRecord[] = [];
+const NO_PRODUCTS: ProductRecord[] = [];
+const NO_TRANSFERS: StockTransfer[] = [];
+const NO_WAREHOUSES: WarehouseRecord[] = [];
 
 // REQ-006: 倉庫間移動の一覧と、倉庫・ロケーション・品目の名前
 export function useStockTransfers(enabled: boolean) {
   const [status, setStatus] = useState("open");
   const [warehouseId, setWarehouseId] = useState("");
-  const [transfers, setTransfers] = useState<StockTransfer[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-  const [locations, setLocations] = useState<LocationRecord[]>([]);
-  const [products, setProducts] = useState<ProductRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    void Promise.all([
-      apiFetch<WarehouseRecord[]>("/api/warehouses?status=active").catch(() => []),
-      apiFetch<LocationRecord[]>("/api/locations?status=active").catch(() => []),
-      apiFetch<ProductRecord[]>("/api/products?status=active").catch(() => []),
-    ]).then(([w, l, p]) => {
-      if (cancelled) return;
-      setWarehouses((Array.isArray(w) ? w : []).filter((x) => x.warehouseType !== "DIRECT"));
-      setLocations(Array.isArray(l) ? l : []);
-      setProducts(Array.isArray(p) ? p : []);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled]);
+  // 倉庫・ロケーション・品目の名前(マスタ)。取れなくても一覧は表示する(エラーは表示しない)
+  const { data: warehouseData } = useMasterRead<WarehouseRecord[]>(
+    enabled ? WAREHOUSES_URL : null,
+  );
+  const { data: locationData } = useMasterRead<LocationRecord[]>(
+    enabled ? LOCATIONS_URL : null,
+  );
+  const { data: productData } = useMasterRead<ProductRecord[]>(
+    enabled ? PRODUCTS_URL : null,
+  );
+  const warehouses = useMemo(
+    () => (warehouseData ?? NO_WAREHOUSES).filter((x) => x.warehouseType !== "DIRECT"),
+    [warehouseData],
+  );
+  const locations = locationData ?? NO_LOCATIONS;
+  const products = productData ?? NO_PRODUCTS;
 
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    const params = new URLSearchParams();
-    // 「進行中」は出庫の承認待ち・輸送中・一部入庫
-    if (status !== "all" && status !== "open") params.set("status", status);
-    if (warehouseId) params.set("warehouseId", warehouseId);
-    void (async () => {
-      setLoading(true);
-      try {
-        const rows = await apiFetch<StockTransfer[]>(`/api/stock-transfers${params.size ? `?${params}` : ""}`, {
-          defaultErrorMessage: "倉庫間移動の一覧の取得に失敗しました",
-        });
-        if (cancelled) return;
-        setTransfers(
-          status === "open" ? rows.filter((t) => ["SHIPPING_PENDING", "IN_TRANSIT", "PARTIALLY_RECEIVED"].includes(t.status)) : rows,
-        );
-        setError("");
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "倉庫間移動の一覧の取得に失敗しました");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, status, warehouseId, reloadKey]);
+  const params = new URLSearchParams();
+  // 「進行中」は出庫の承認待ち・輸送中・一部入庫
+  if (status !== "all" && status !== "open") params.set("status", status);
+  if (warehouseId) params.set("warehouseId", warehouseId);
+  const listKey = enabled ? `/api/stock-transfers${params.size ? `?${params}` : ""}` : null;
 
-  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+  const {
+    data: rows,
+    error: listError,
+    isValidating,
+    mutate,
+  } = useDocumentRead<StockTransfer[]>(listKey, {
+    defaultErrorMessage: "倉庫間移動の一覧の取得に失敗しました",
+    keepPreviousData: true,
+  });
+  const transfers = useMemo(() => {
+    if (!rows) return NO_TRANSFERS;
+    return status === "open"
+      ? rows.filter((t) => ["SHIPPING_PENDING", "IN_TRANSIT", "PARTIALLY_RECEIVED"].includes(t.status))
+      : rows;
+  }, [rows, status]);
+  const error = errorMessage(listError, "倉庫間移動の一覧の取得に失敗しました");
+
+  const reload = useCallback(() => {
+    void mutate();
+  }, [mutate]);
   return {
     status,
     setStatus,
@@ -72,7 +72,7 @@ export function useStockTransfers(enabled: boolean) {
     warehouses,
     locations,
     products,
-    loading,
+    loading: isValidating,
     error,
     reload,
     warehouseName: (id: string | null) => warehouses.find((w) => w.id === id)?.name ?? id ?? "",

@@ -1,5 +1,3 @@
-import type { Context } from "hono";
-import type { Env } from "../../types/env";
 import type { ProgressService } from "./progress.service";
 import { PROGRESS_STAGE_KEYS, PROGRESS_STAGE_LABELS, type ProgressStageKey } from "./progress.schema";
 import { CRLF, csvField, withBom } from "../../platform/csv/csv-writer";
@@ -58,7 +56,7 @@ export class StageOwnersCsvService {
     return withBom([STAGE_OWNERS_CSV_HEADERS.join(","), ...lines].join(CRLF) + CRLF);
   }
 
-  async importCsv(c: Context<{ Bindings: Env }>, file: File) {
+  async importCsv(file: File) {
     const rows = parseCsv(await file.text());
     const header = rows[0]?.map((h) => h.trim()) ?? [];
     const indexOf = (name: string) => header.indexOf(name);
@@ -139,7 +137,7 @@ export class StageOwnersCsvService {
         assigneeRef: o.assigneeRef,
       }));
     for (const owner of specified.values()) if (owner) next.push(owner);
-    await this.progress.saveStageOwners(c, { owners: next });
+    await this.progress.saveStageOwners({ owners: next });
 
     const cleared = [...specified.values()].filter((o) => o === null).length;
     const updated = specified.size - cleared;

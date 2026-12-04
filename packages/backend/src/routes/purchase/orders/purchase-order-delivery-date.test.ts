@@ -124,6 +124,7 @@ async function seedPurchaseOrderWithItems(
   await db.insert(schema.orders).values({
     id,
     title: `発注${id}`,
+    partnerId: "P-1",
     orderDate: now,
     status,
     totalAmount: 1000,

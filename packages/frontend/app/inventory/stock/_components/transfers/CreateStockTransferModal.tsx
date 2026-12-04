@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { Modal } from "../../../../_shared/ui/Modal";
 import { Button } from "../../../../_shared/ui/Button";
 import {
@@ -9,7 +9,8 @@ import {
 } from "../../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../../_shared/hooks/use-api-fetch";
-import { todayJst } from "../../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
+import { errorMessage, useDocumentRead, useReportLoadError } from "../../../_data/inventory-swr";
 import { ProductRecord, StockRecord, WarehouseRecord } from "../../_types";
 
 // REQ-006: 倉庫間移動を作る。移動元が自社倉庫なら在庫(ロケーション・ロット)から選んで出庫し、外部倉庫なら品目と数量で出荷指示を作る
@@ -30,6 +31,7 @@ interface Line {
   quantity: string;
 }
 
+const NO_STOCKS: StockRecord[] = [];
 export function CreateStockTransferModal({
   warehouses,
   products,
@@ -40,7 +42,6 @@ export function CreateStockTransferModal({
   const [destinationWarehouseId, setDestinationWarehouseId] = useState("");
   const [shippedDate, setShippedDate] = useState(todayJst());
   const [memo, setMemo] = useState("");
-  const [stocks, setStocks] = useState<StockRecord[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
   const [externalItemId, setExternalItemId] = useState("");
   const [error, setError] = useState("");
@@ -50,36 +51,25 @@ export function CreateStockTransferModal({
   const sourceExternal = source?.warehouseType === "EXTERNAL";
   const destination = warehouses.find((w) => w.id === destinationWarehouseId);
 
-  // 移動元が自社倉庫なら、その倉庫の在庫を出す(良品で数量があるもの)
-  useEffect(() => {
-    if (!sourceWarehouseId || sourceExternal) return;
-    let cancelled = false;
-    apiFetch<StockRecord[] | { data: StockRecord[] }>(
-      `/api/stocks?warehouseId=${encodeURIComponent(sourceWarehouseId)}`,
-    )
-      .then((rows) => {
-        if (!cancelled)
-          setStocks(
-            (Array.isArray(rows) ? rows : rows.data || []).filter(
-              (s) => s.quantity > 0,
-            ),
-          );
-      })
-      .catch((err) => {
-        if (!cancelled)
-          setError(
-            err instanceof Error ? err.message : "在庫の取得に失敗しました",
-          );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceWarehouseId, sourceExternal]);
+  // 移動元が自社倉庫なら、その倉庫の在庫を読む(良品で数量があるものだけ出す)
+  const stockKey =
+    sourceWarehouseId && !sourceExternal
+      ? `/api/stocks?warehouseId=${encodeURIComponent(sourceWarehouseId)}`
+      : null;
+  const { data: stockData, error: stockError } = useDocumentRead<
+    StockRecord[] | { data: StockRecord[] }
+  >(stockKey);
+  const stocks = useMemo(() => {
+    if (!stockData) return NO_STOCKS;
+    return (Array.isArray(stockData) ? stockData : stockData.data || NO_STOCKS).filter(
+      (s) => s.quantity > 0,
+    );
+  }, [stockData]);
+  useReportLoadError(errorMessage(stockError, "在庫の取得に失敗しました"), setError);
 
   const changeSource = (id: string) => {
     setSourceWarehouseId(id);
     setLines([]);
-    setStocks([]);
   };
 
   const addStockLine = (stock: StockRecord) => {

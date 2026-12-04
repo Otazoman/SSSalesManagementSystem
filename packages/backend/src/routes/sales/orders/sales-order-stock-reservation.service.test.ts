@@ -13,6 +13,9 @@ import {
   WarehouseStockReservationRepository,
 } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々2401行あったsales-order.service.test.tsから、在庫引当(ハード引当)・バックオーダー・
 // 欠品自動提案・関連する受注一覧検索(バックオーダー有無・注残有無)の部分を分割したもの。
@@ -26,17 +29,17 @@ function buildWorkflowTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.post("/approve", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksService.approveTask(c, db, body);
+    const result = await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   app.post("/remand", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksService.remandTask(c, db, body);
+    const result = await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   app.post("/cancel", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksService.cancelTask(c, db, body);
+    const result = await WorkflowTasksService.cancelTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   return app;

@@ -3,9 +3,10 @@ import { eq, and, or, isNull, lte, inArray, sql } from "drizzle-orm";
 import * as auditSchema from "../db/audit-schema";
 import * as mainSchema from "../db/schema";
 import { Env } from "../types/env";
-import { getCompanySettings } from "../platform/kv/company-settings-cache";
-import { sendEmail } from "../utils/mailer";
-import { sendSlackDirectMessage } from "../utils/slack";
+import { getCompanySettings, type StoredCompanySettings } from "../platform/kv/company-settings-cache";
+import { sendEmail } from "../platform/mail/mailer";
+import { sendSlackDirectMessage } from "../platform/notifications/slack";
+import { redactSentBody } from "../platform/notifications/redact-sent-body";
 
 const MAX_RETRY = 3;
 const DEFAULT_BATCH_SIZE = 5;
@@ -98,7 +99,7 @@ async function claimPendingRows(
 async function deliverClaimedRow(
   env: Env,
   dbLog: DbLog,
-  systemConfig: Record<string, any>,
+  systemConfig: StoredCompanySettings,
   row: MailDeliveryLogRow,
 ): Promise<void> {
   try {
@@ -110,7 +111,7 @@ async function deliverClaimedRow(
 
     await dbLog
       .update(auditSchema.mailDeliveryLogs)
-      .set({ status: "SUCCESS", errorMessage: null })
+      .set({ status: "SUCCESS", errorMessage: null, body: redactSentBody(row.category, row.body) })
       .where(eq(auditSchema.mailDeliveryLogs.id, row.id));
   } catch (err) {
     await handleSendFailure(dbLog, row, err);
@@ -125,7 +126,12 @@ async function deliverClaimedRow(
 async function recoverStuckRows(dbLog: DbLog, now: Date): Promise<void> {
   const cutoffSeconds = Math.floor((now.getTime() - STUCK_PROCESSING_MS) / 1000);
   const stuckRows = await dbLog
-    .select({ id: auditSchema.mailDeliveryLogs.id, retryCount: auditSchema.mailDeliveryLogs.retryCount })
+    .select({
+      id: auditSchema.mailDeliveryLogs.id,
+      retryCount: auditSchema.mailDeliveryLogs.retryCount,
+      category: auditSchema.mailDeliveryLogs.category,
+      body: auditSchema.mailDeliveryLogs.body,
+    })
     .from(auditSchema.mailDeliveryLogs)
     .where(
       and(
@@ -140,7 +146,12 @@ async function recoverStuckRows(dbLog: DbLog, now: Date): Promise<void> {
       .update(auditSchema.mailDeliveryLogs)
       .set(
         nextRetryCount >= MAX_RETRY
-          ? { status: "FAILED", errorMessage: message, retryCount: nextRetryCount }
+          ? {
+              status: "FAILED",
+              errorMessage: message,
+              retryCount: nextRetryCount,
+              body: redactSentBody(row.category, row.body),
+            }
           : { status: "PENDING", errorMessage: message, retryCount: nextRetryCount, nextAttemptAt: now },
       )
       .where(
@@ -172,6 +183,7 @@ async function handleSendFailure(
         status: "FAILED",
         errorMessage: message,
         retryCount: nextRetryCount,
+        body: redactSentBody(row.category, row.body),
       })
       .where(eq(auditSchema.mailDeliveryLogs.id, row.id));
     return;
@@ -193,7 +205,7 @@ async function handleSendFailure(
 }
 
 async function sendSlackRow(
-  systemConfig: Record<string, any>,
+  systemConfig: StoredCompanySettings,
   row: MailDeliveryLogRow,
 ): Promise<void> {
   const botToken = systemConfig.slack_bot_token;
@@ -211,7 +223,7 @@ async function sendSlackRow(
 
 async function sendEmailRow(
   env: Env,
-  systemConfig: Record<string, any>,
+  systemConfig: StoredCompanySettings,
   row: MailDeliveryLogRow,
 ): Promise<void> {
   const smtpFrom =
@@ -219,11 +231,11 @@ async function sendEmailRow(
   const attachments = await resolveAttachments(env, row);
 
   await sendEmail({
-    smtpHost: systemConfig.smtp_host,
-    smtpPort: systemConfig.smtp_port,
-    smtpUser: systemConfig.smtp_user,
-    smtpPass: systemConfig.smtp_pass,
-    smtpFrom,
+    smtpHost: systemConfig.smtp_host as string,
+    smtpPort: systemConfig.smtp_port as string,
+    smtpUser: systemConfig.smtp_user as string,
+    smtpPass: systemConfig.smtp_pass as string,
+    smtpFrom: smtpFrom as string,
     to: row.recipientTo,
     cc: row.recipientCc || undefined,
     subject: row.subject,

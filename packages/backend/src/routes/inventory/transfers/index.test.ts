@@ -12,6 +12,9 @@ import { stockReceiptsRouter } from "../receipts/index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { syncWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 // REQ-006: 倉庫間移動。出庫(移動元)で輸送中になり、移動先で分けて入庫でき、届かない分は差異で完了する。
 // 外部倉庫が絡む時は、出荷指示・入荷指示を作り、実績の取込で移動に結び付ける
@@ -43,7 +46,7 @@ const post = (router: Hono<any>, path: string, body: unknown) => call(router, pa
 
 async function approve(targetId: string) {
   const app = new Hono<{ Bindings: Env }>();
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   const [request] = await db.select().from(schema.masterApprovalRequests).where(eq(schema.masterApprovalRequests.targetId, targetId));
   const [log] = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.targetId, targetId));
   const ctx = createExecutionContext();

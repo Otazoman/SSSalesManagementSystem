@@ -1,8 +1,8 @@
 // 検収書発行(Item9): resolve-purchase-order-placeholders.tsと同じ方針だが、検収書固有の列
 // (orderId=発注番号、receivedDate=入荷日)に合わせて複製している
-import { computeQuoteAmountBreakdown } from "./compute-quote-amount-breakdown";
-import { DEFAULT_TAX_RATE, formatDate, formatYen } from "./format-values";
-import type { TaxRoundingMode } from "../tax/compute-tax-amounts";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
+import { DEFAULT_TAX_RATE, formatDate, formatYen } from "report-renderer/format-values";
+import type { TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 export interface AcceptanceInspectionPlaceholderItem {
   [key: string]: string;

@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { productsRouter as productsRouterBase } from "./index";
@@ -322,5 +323,202 @@ describe("GET /", () => {
     };
     expect(body.data).toHaveLength(1);
     expect(body.pagination).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2 });
+  });
+
+  it("page/limitを重複指定(配列)しても400にならず、従来どおり{data,pagination}形式で返す", async () => {
+    await postJson("/register", { id: "ITEM-A", name: "品目A" });
+    const ctx = createExecutionContext();
+    const res = await productsRouter.request("/?page=1&page=2", {}, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: unknown[]; pagination: unknown };
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.pagination).toBeDefined();
+  });
+});
+
+describe("PUT /:id の status(3つの値だけ受け付ける)", () => {
+  const STATUS_MESSAGE = "ステータスは active・temporary・suspended のいずれかを指定してください";
+
+  async function putProduct(body: unknown) {
+    const ctx = createExecutionContext();
+    const res = await productsRouter.request(
+      "/ITEM-A",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      env, ctx
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  it.each(["active", "temporary", "suspended"])("status=%s は200で更新できる", async (status) => {
+    await postJson("/register", { id: "ITEM-A", name: "品目A" });
+    const res = await putProduct({ name: "品目A改", status });
+    expect(res.status).toBe(200);
+    const rows = await db.select().from(schema.items);
+    expect(rows[0]).toMatchObject({ name: "品目A改", status });
+  });
+
+  it("3つ以外の status は400・validation のメッセージを返し、品目は変わらない", async () => {
+    await postJson("/register", { id: "ITEM-A", name: "品目A" });
+    const res = await putProduct({ name: "品目A改", status: "deleted" });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, message: STATUS_MESSAGE });
+    const rows = await db.select().from(schema.items);
+    expect(rows[0]).toMatchObject({ name: "品目A", status: "active" });
+  });
+});
+
+// TSK-023: 承認機能が有効な間の CSV 取込は、新規の品目を仮登録で書く。既存の品目は、仮登録で承認申請中でない行だけ上書きできる
+describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    await db.delete(schema.masterApprovalRequests);
+  });
+
+  async function postCsvJson(csvData: string) {
+    const ctx = createExecutionContext();
+    const res = await productsRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csvData }) },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+  async function insertItem(id: string, name: string, status: string) {
+    const now = new Date();
+    await db.insert(schema.items).values({
+      id,
+      name,
+      isPurchased: true,
+      isSales: true,
+      isService: false,
+      baseUnitCode: "pcs",
+      taxCategoryCode: "TAX_10",
+      status,
+      createdBy: "user-001",
+      createdAt: now,
+      updatedBy: "user-001",
+      updatedAt: now,
+    });
+  }
+  async function findItem(id: string) {
+    return (await db.select().from(schema.items)).find((r) => r.id === id);
+  }
+
+  it("新規は CSV に状態の列が無くても仮登録で取り込み、仮登録の完了メッセージを返す", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
+
+    const res = await postCsvJson("id,name\nITEM-N,新品目");
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      message: "承認機能が有効なため、1件を仮登録で取り込みました。画面から承認を申請してください。",
+    });
+    expect((await findItem("ITEM-N"))?.status).toBe("temporary");
+  });
+
+  it("既存の仮登録の品目は、承認申請中でなければ上書きできる(状態は仮登録のまま)", async () => {
+    await insertItem("ITEM-A", "品目A", "temporary");
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
+
+    const res = await postCsvJson("id,name\nITEM-A,品目A改");
+
+    expect(res.status).toBe(200);
+    expect(await findItem("ITEM-A")).toMatchObject({ name: "品目A改", status: "temporary" });
+  });
+
+  it("既存の有効な品目があれば400で、同じCSVの他の行も書かない(行番号付きの文言)", async () => {
+    await insertItem("ITEM-A", "品目A", "active");
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
+
+    const res = await postCsvJson("id,name\nITEM-N,新品目\nITEM-A,品目A改");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "3行目: 品目コード「ITEM-A」は有効のため、承認機能が有効な間は CSV で上書きできません",
+    });
+    expect(await findItem("ITEM-N")).toBeUndefined();
+    expect((await findItem("ITEM-A"))?.name).toBe("品目A");
+  });
+
+  it("仮登録の品目でも承認申請中(PENDING)なら400で、書かない", async () => {
+    await insertItem("ITEM-A", "品目A", "temporary");
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-products-pending",
+      targetType: "master_products",
+      targetId: "ITEM-A",
+      requestType: "REGISTER",
+      status: "PENDING",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
+
+    const res = await postCsvJson("id,name\nITEM-A,品目A改");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "2行目: 品目コード「ITEM-A」は承認申請中のため、CSV で上書きできません",
+    });
+    expect((await findItem("ITEM-A"))?.name).toBe("品目A");
+  });
+
+  it("承認済みの申請(承認された登録・変更・停止・削除)があれば、仮登録でも400で、書かない", async () => {
+    await insertItem("ITEM-A", "品目A", "temporary");
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-products-pending-approved",
+      targetType: "master_products",
+      targetId: "ITEM-A",
+      requestType: "UPDATE",
+      status: "APPROVED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
+
+    const res = await postCsvJson("id,name\nITEM-A,品目A改");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "2行目: 品目コード「ITEM-A」は承認されたこと(または変更・停止の申請)があるため、CSV で上書きできません",
+    });
+    expect((await findItem("ITEM-A"))?.name).toBe("品目A");
+  });
+
+  it("差戻しの新規申請だけの仮登録は、承認申請中でなければ上書きできる", async () => {
+    await insertItem("ITEM-A", "品目A", "temporary");
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-products-pending-remanded",
+      targetType: "master_products",
+      targetId: "ITEM-A",
+      requestType: "REGISTER",
+      status: "REMANDED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
+
+    const res = await postCsvJson("id,name\nITEM-A,品目A改");
+
+    expect(res.status).toBe(200);
+    expect((await findItem("ITEM-A"))?.name).toBe("品目A改");
   });
 });

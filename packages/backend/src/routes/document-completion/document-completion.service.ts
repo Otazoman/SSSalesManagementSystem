@@ -1,9 +1,7 @@
-import type { Context } from "hono";
-import type { Env } from "../../types/env";
 import { DocumentCompletionRepository } from "./document-completion.repository";
 import type { ProgressStageKey } from "../progress/progress.schema";
-import { logAuditEvent } from "../../platform/audit/log-audit-event";
 import { NotFoundError } from "../../platform/http/http-error";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 export type ForcedState = "COMPLETED" | "IN_PROGRESS";
 
@@ -12,7 +10,10 @@ export type ForcedState = "COMPLETED" | "IN_PROGRESS";
 export class DocumentCompletionService {
   private repo: DocumentCompletionRepository;
 
-  constructor(repo: DocumentCompletionRepository) {
+  constructor(
+    repo: DocumentCompletionRepository,
+    private readonly scope: RequestScope,
+  ) {
     this.repo = repo;
   }
 
@@ -22,7 +23,6 @@ export class DocumentCompletionService {
   }
 
   async set(
-    c: Context<{ Bindings: Env }>,
     stageKey: ProgressStageKey,
     documentId: string,
     forcedState: ForcedState | null,
@@ -34,17 +34,14 @@ export class DocumentCompletionService {
     if (forcedState === null) {
       await this.repo.remove(stageKey, documentId);
     } else {
-      await this.repo.upsert(stageKey, documentId, forcedState, await this.repo.getOperatorEmployeeNumber(c));
+      await this.repo.upsert(stageKey, documentId, forcedState, await this.scope.operatorId());
     }
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-        c,
-        "UPDATE_DOCUMENT_COMPLETION",
-        "document_completion",
-        `${stageKey}:${documentId}`,
-        { forcedState: before?.forcedState ?? null },
-        { forcedState },
-      ),
+    this.scope.recordAudit(
+      "UPDATE_DOCUMENT_COMPLETION",
+      "document_completion",
+      `${stageKey}:${documentId}`,
+      { forcedState: before?.forcedState ?? null },
+      { forcedState },
     );
     return { success: true, stageKey, documentId, forcedState };
   }

@@ -1,0 +1,251 @@
+"use client";
+
+import { useState } from "react";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
+import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
+import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { sendIdsInChunks, type BulkSendResult } from "../../../_shared/bulk-send-chunks";
+import {
+  useReceiptInstructionForm,
+  ReceiptInstructionEditTarget,
+} from "./useReceiptInstructionForm";
+import { useReceiptInstructionHistory } from "./useReceiptInstructionHistory";
+import {
+  ReceiptInstructionHeaderRecord,
+  ReceiptInstructionItemRecord,
+} from "../_types";
+import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { issueReportPdf, issueReportPdfs } from "../../../_shared/report-pdf/issue-report-pdf";
+import type { ReceiptInstructionPanelProps } from "../_components/ReceiptInstructionPanel";
+
+export function useReceiptInstructionPanelState({
+  initialEditTarget,
+  onEditConsumed,
+  createPrefill,
+}: ReceiptInstructionPanelProps) {
+  const confirm = useConfirm();
+  // TSK-020: 新規の発行は登録の権限、修正して再申請・取消・PDF の発行・メール送信は更新の権限で確かめる(サーバーと同じ)
+  const { isReceivingInstructionWfEnabled, departments, canCreate, canUpdate } = usePagePermissions();
+  const { paginationEnabled } = usePaginationSetting();
+  const [message, setMessageState] = useState<{
+    message?: string;
+    error?: string;
+  }>({});
+  const [editTarget, setEditTarget] =
+    useState<ReceiptInstructionEditTarget | null>(initialEditTarget || null);
+  const canSubmitForm = editTarget ? canUpdate : canCreate;
+
+  const history = useReceiptInstructionHistory(paginationEnabled, true);
+  const form = useReceiptInstructionForm(
+    (msg) => {
+      setMessageState({ message: msg });
+      setEditTarget(null);
+      onEditConsumed?.();
+      void history.refetch();
+    },
+    editTarget,
+    departments,
+    createPrefill,
+  );
+
+  const { download: downloadCsv } = useCsvDownload({
+    fileNamePrefix: "receipt_instructions_export",
+    onError: (msg) => setMessageState({ error: msg }),
+  });
+  const { download: downloadInstructionCsv } = useCsvDownload({
+    fileNamePrefix: "receipt_instruction",
+    onError: (msg) => setMessageState({ error: msg }),
+  });
+
+  const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkSending, setBulkSending] = useState(false);
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkSend = async () => {
+    if (selectedIds.size === 0) return;
+    setMessageState({});
+    setBulkSending(true);
+    try {
+      const result = await issueReportPdfs("/api/receipt-instructions", Array.from(selectedIds), { defaultErrorMessage: "一括PDF発行・送信に失敗しました" });
+      // BUG-113: REQ-012 で PDF の発行ではメールを送らなくなったため、発行できた指示書を倉庫の登録済みの担当者へ送る
+      const issuedIds = result.results.filter((r) => r.success).map((r) => r.id);
+      const issued = `${result.results.length}件中${issuedIds.length}件のPDFを発行しました。`;
+      if (issuedIds.length === 0) {
+        setMessageState({ error: `${issued}${result.results.map((r) => r.message).filter(Boolean).join(" / ")}` });
+      } else {
+        // TSK-016: サーバーへは数件ずつに分けて送る(1回の送信で D1 を使える回数の上限を超えないように)
+        const mail = await sendIdsInChunks(
+          issuedIds,
+          (ids) =>
+            apiFetch<BulkSendResult>("/api/receipt-instructions/bulk-send-email", {
+              method: "POST",
+              json: { ids },
+              defaultErrorMessage: "メールの一括送信に失敗しました",
+            }),
+          (results) => {
+            const failed = results.filter((r) => r.status === "FAILED").length;
+            return `${results.length - failed} 件の入荷指示書のメール送信を予約しました${failed > 0 ? `(失敗: ${failed}件)` : ""}`;
+          },
+        );
+        const failures = (mail.results ?? []).filter((r) => r.status === "FAILED").map((r) => `${r.id}: ${r.error}`);
+        setMessageState(
+          failures.length > 0
+            ? { message: `${issued}${mail.message ?? ""}`, error: failures.join(" / ") }
+            : { message: `${issued}${mail.message ?? ""}` },
+        );
+      }
+      setSelectedIds(new Set());
+      void history.refetch();
+    } catch (err: unknown) {
+      setMessageState({
+        error:
+          err instanceof Error
+            ? err.message
+            : "一括PDF発行・送信に失敗しました",
+      });
+    } finally {
+      setBulkSending(false);
+    }
+  };
+
+  const handleGeneratePdf = async (id: string) => {
+    setMessageState({});
+    setGeneratingPdfId(id);
+    try {
+      const result = await issueReportPdf<{ message: string }>("/api/receipt-instructions", id, { defaultErrorMessage: "入荷指示書PDFの生成に失敗しました" });
+      setMessageState({ message: result.message });
+      void history.refetch();
+    } catch (err: unknown) {
+      setMessageState({
+        error:
+          err instanceof Error
+            ? err.message
+            : "入荷指示書PDFの生成に失敗しました",
+      });
+    } finally {
+      setGeneratingPdfId(null);
+    }
+  };
+
+  // 消込状況(品目×ロット単位の指示数量/消込済み数量/残数量)の行展開表示
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedItems, setExpandedItems] = useState<
+    ReceiptInstructionItemRecord[]
+  >([]);
+  const [expandLoading, setExpandLoading] = useState(false);
+
+  const toggleExpand = async (id: string) => {
+    if (expandedId === id) {
+      setExpandedId(null);
+      return;
+    }
+    setExpandedId(id);
+    setExpandLoading(true);
+    try {
+      const detail = await apiFetch<{ items: ReceiptInstructionItemRecord[] }>(
+        `/api/receipt-instructions/${id}`,
+      );
+      setExpandedItems(detail.items);
+    } catch (err: unknown) {
+      setMessageState({
+        error:
+          err instanceof Error ? err.message : "消込状況の取得に失敗しました",
+      });
+      setExpandedId(null);
+    } finally {
+      setExpandLoading(false);
+    }
+  };
+
+  const [cancelingId, setCancelingId] = useState<string | null>(null);
+
+  const handleCancel = async (id: string) => {
+    if (!(await confirm(`入荷指示[${id}]を取消しますか？(取消後は元に戻せません)`)))
+      return;
+    setMessageState({});
+    setCancelingId(id);
+    try {
+      const result = await apiFetch<{ message: string }>(
+        `/api/receipt-instructions/${id}/cancel`,
+        {
+          method: "POST",
+          defaultErrorMessage: "入荷指示の取消に失敗しました",
+        },
+      );
+      setMessageState({ message: result.message });
+      void history.refetch();
+    } catch (err: unknown) {
+      setMessageState({
+        error:
+          err instanceof Error ? err.message : "入荷指示の取消に失敗しました",
+      });
+    } finally {
+      setCancelingId(null);
+    }
+  };
+
+  const handleEdit = async (id: string) => {
+    setMessageState({});
+    try {
+      const detail = await apiFetch<{
+        header: ReceiptInstructionHeaderRecord;
+        items: ReceiptInstructionItemRecord[];
+      }>(`/api/receipt-instructions/${id}`);
+      setEditTarget({
+        headerId: id,
+        partnerId: detail.header.partnerId,
+        orderId: detail.header.orderId,
+        warehouseId: detail.header.warehouseId,
+        instructedReceiveDate: detail.header.instructedReceiveDate,
+        memo: detail.header.memo,
+        items: detail.items,
+      });
+    } catch (err: unknown) {
+      setMessageState({
+        error: err instanceof Error ? err.message : "詳細の取得に失敗しました",
+      });
+    }
+  };
+
+  return {
+    message,
+    setMessageState,
+    editTarget,
+    setEditTarget,
+    canSubmitForm,
+    isReceivingInstructionWfEnabled,
+    departments,
+    canUpdate,
+    paginationEnabled,
+    history,
+    form,
+    downloadCsv,
+    downloadInstructionCsv,
+    generatingPdfId,
+    selectedIds,
+    setSelectedIds,
+    toggleSelected,
+    bulkSending,
+    handleBulkSend,
+    handleGeneratePdf,
+    expandedId,
+    expandedItems,
+    expandLoading,
+    toggleExpand,
+    cancelingId,
+    handleCancel,
+    handleEdit,
+  };
+}
+
+export type ReceiptInstructionPanelState = ReturnType<typeof useReceiptInstructionPanelState>;

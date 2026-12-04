@@ -1,3 +1,7 @@
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import { useEffect, useState } from "react";
 import { AttachmentItem, BankAccountItem, PartnerType } from "../_types";
 import { useAttachmentUpload } from "../../../_shared/hooks/use-attachment-upload";
@@ -29,6 +33,15 @@ export const initialFormState = {
   bankAccounts: [] as BankAccountItem[],
 };
 
+// 画面のフォーム状態。ワークフロー状態(wfStatus)は差戻し時に編集ロック判定のため同じオブジェクトに付加される
+export type PartnerFormState = typeof initialFormState & { wfStatus?: string | null };
+export type PartnerFormValue = PartnerFormState[keyof PartnerFormState];
+
+// Next.js がページ描画時に埋め込む __NEXT_DATA__ のうち、ログインユーザーIDの読み出しに使う部分だけ
+type NextDataWindow = Window & {
+  __NEXT_DATA__?: { props?: { pageProps?: { session?: { user?: { id?: string } } } } };
+};
+
 const EMPTY_BANK_ACCOUNT: BankAccountItem = {
   bankName: "",
   bankCode: "",
@@ -49,12 +62,19 @@ export function usePartnerForm(
   onClose: () => void,
   departments: ApplicantDepartmentOption[] = [],
 ) {
-  const [formData, setFormData] = useState(initialFormState);
+  const [formData, setFormData] = useState<PartnerFormState>(initialFormState);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [extUrlInput, setExtUrlInput] = useState("");
   const [extTitleInput, setExtTitleInput] = useState("");
   const [error, setError] = useState("");
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
+  // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
+  const latestRequest = useLatestRequest(
+    editingId && isPartnerWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}`
+      : null,
+    formData.status,
+  );
+  const wfStatus = latestRequest?.status ?? null;
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
   // 空配列のことがある。useState初期値だけでは反映されないため、ロード完了後にuseEffectで
@@ -72,11 +92,11 @@ export function usePartnerForm(
     !!editingId &&
     isPartnerWfEnabled &&
     formData.status === "temporary" &&
-    (wfStatus === "PENDING" || (formData as any).wfStatus === "PENDING");
+    (wfStatus === "PENDING" || formData.wfStatus === "PENDING");
 
   const handleInputChange = (
-    field: keyof typeof initialFormState,
-    value: any,
+    field: keyof PartnerFormState,
+    value: PartnerFormValue,
   ) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
@@ -88,7 +108,6 @@ export function usePartnerForm(
     });
     setExtUrlInput("");
     setExtTitleInput("");
-    setWfStatus(null);
     onClose();
   };
 
@@ -136,9 +155,14 @@ export function usePartnerForm(
       let url = "";
       let method: "POST" | "PUT" = "POST";
       let finalPayload: unknown = payload;
+      // 承認申請の前に上書きされる前の行の状態(フォームの状態は承認機能有効時は変更不可なので読み込んだ値)
+      const previousStatus = formData.status;
+      // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+      const isRegisterRequest =
+        !!editingId && shouldUseRegisterRequest(previousStatus, latestRequest);
 
       if (isPartnerWfEnabled) {
-        // 💡【追加】承認機能有効時であっても、まずはマスタ本体へ「仮登録 (temporary)」状態として先行して直接書き込み・更新を行う
+        // 【追加】承認機能有効時であっても、まずはマスタ本体へ「仮登録 (temporary)」状態として先行して直接書き込み・更新を行う
         const preSaveUrl = editingId
           ? `/api/partners/${editingId}`
           : "/api/partners/register";
@@ -198,14 +222,17 @@ export function usePartnerForm(
 
         // 先行書き込みが成功したら、従来通りワークフロー申請を行う
         const currentLoginUserId =
-          (window as any).__NEXT_DATA__?.props?.pageProps?.session?.user?.id ||
+          (window as NextDataWindow).__NEXT_DATA__?.props?.pageProps?.session?.user?.id ||
           "CURRENT_OPERATOR_ID";
 
-        // 💡 最終承認時に反映させたいステータスを設定（新規登録の場合は本取引中: "active" になるようにする）
+        // 最終承認時に反映させたいステータスを設定（新規登録の場合は本取引中: "active" になるようにする）
+        const isRegistration = !editingId || isRegisterRequest;
         const workflowPayload = {
           ...payload,
           id: resolvedTargetId,
-          status: editingId ? payload.status : "active",
+          status: isRegistration ? "active" : payload.status,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingId ? { previousStatus } : {}),
         };
 
         url = "/api/approvals/request-update";
@@ -213,13 +240,13 @@ export function usePartnerForm(
         finalPayload = {
           targetType: "master_partners",
           targetId: resolvedTargetId,
-          requestType: editingId ? "UPDATE" : "REGISTER",
+          requestType: isRegistration ? "REGISTER" : "UPDATE",
           applicantId: currentLoginUserId,
           payload: workflowPayload, // 💡 "active" に補正したペイロードを退避データとしてワークフローに送る
           applicantDepartmentSurrogateId,
-          comment: editingId
-            ? `取引先マスタ[${editingId}] 情報変更申請`
-            : `取引先マスタ[${resolvedTargetId}] 新規登録申請`,
+          comment: isRegistration
+            ? `取引先マスタ[${resolvedTargetId}] 新規登録申請`
+            : `取引先マスタ[${editingId}] 情報変更申請`,
         };
       } else {
         url = editingId
@@ -318,26 +345,7 @@ export function usePartnerForm(
     }));
   };
 
-  // 💡 取引先が選択されたら、その取引先の最新のワークフロー申請ステータスを裏で取得する
-  useEffect(() => {
-    if (!editingId || !isPartnerWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}`,
-        );
-        setWfStatus(data.status); // "PENDING" や "REMANDED" がセットされる
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-
-    void fetchWfStatus();
-  }, [editingId, isPartnerWfEnabled, formData.status]); // ステータス変更時にも再検証
+  // 取引先が選択されたら、その取引先の最新のワークフロー申請ステータスを裏で取得する
 
   return {
     formData,
@@ -350,7 +358,6 @@ export function usePartnerForm(
     error,
     setError,
     isMasterCurrentlyLocked,
-    setWfStatus,
     applicantDepartmentSurrogateId,
     setApplicantDepartmentSurrogateId,
     handleInputChange,

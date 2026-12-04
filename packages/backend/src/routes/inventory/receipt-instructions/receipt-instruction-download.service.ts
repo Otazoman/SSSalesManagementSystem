@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { ReceiptInstructionsRepository } from "./receipt-instructions.repository";
 import { ReceiptInstructionsService } from "./receipt-instructions.service";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
@@ -15,6 +13,7 @@ import {
   readDownloadOtpSettings,
 } from "../../../platform/otp/download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const DOCUMENT_TYPE = "receipt_instruction";
 
@@ -22,20 +21,22 @@ const DOCUMENT_TYPE = "receipt_instruction";
 // (宛先は倉庫の登録済み連絡先、未登録時は倉庫マスタ.emailへフォールバック。複数連絡先へ同じ
 // OTPコードを一斉送信するため、チャレンジの検索・レート制限はemailで絞り込まない)
 export class ReceiptInstructionDownloadService {
-  constructor(private repo: ReceiptInstructionsRepository) {}
+  constructor(
+    private repo: ReceiptInstructionsRepository,
+    private scope: RequestScope,
+  ) {}
 
   private async resolveRecipientEmails(
-    c: Context<{ Bindings: Env }>,
     warehouseId: string,
   ): Promise<string[]> {
-    const contactsRepo = new WarehouseContactsRepository(c.env.DB);
+    const contactsRepo = new WarehouseContactsRepository(this.scope.env.DB);
     const contacts = await contactsRepo.findActiveContactsForDocument(warehouseId, "receipt_instruction");
     const contactEmails = contacts
       .map((ct) => ct.email?.trim().toLowerCase())
       .filter((email): email is string => !!email);
     if (contactEmails.length > 0) return Array.from(new Set(contactEmails));
 
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
     const warehouse = await warehousesRepo.findById(warehouseId);
     if (!warehouse || !warehouse.email) {
       throw new BadRequestError(
@@ -45,7 +46,7 @@ export class ReceiptInstructionDownloadService {
     return [warehouse.email.trim().toLowerCase()];
   }
 
-  async requestDownloadOtp(c: Context<{ Bindings: Env }>, instructionId: string, attachmentId: string) {
+  async requestDownloadOtp(instructionId: string, attachmentId: string) {
     const header = await this.repo.findHeaderById(instructionId);
     if (!header) throw new NotFoundError("指定された入荷指示が見つかりません");
 
@@ -54,9 +55,9 @@ export class ReceiptInstructionDownloadService {
       throw new NotFoundError("指定されたファイルレコードが見つかりません");
     }
 
-    const emails = await this.resolveRecipientEmails(c, header.warehouseId);
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const otpRepo = new OtpRepository(c.env.DB_OTP);
+    const emails = await this.resolveRecipientEmails(header.warehouseId);
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const otpRepo = new OtpRepository(this.scope.env.DB_OTP);
     const now = new Date();
 
     const windowStart = new Date(now.getTime() - OTP_REQUEST_RATE_LIMIT_WINDOW_MINUTES * 60_000);
@@ -86,7 +87,7 @@ export class ReceiptInstructionDownloadService {
         });
 
         const notificationId = await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           category: "receipt_instruction_download_otp",
           documentId: instructionId,
           recipientTo: email,
@@ -101,7 +102,7 @@ export class ReceiptInstructionDownloadService {
           ].join("\n"),
         });
         // PERF-08: 確認コードのメールは、定期処理(1分ごと)を待たずにすぐ送る
-        sendNotificationNow(c, notificationId);
+        sendNotificationNow(this.scope, notificationId);
       }
     }
 
@@ -112,7 +113,6 @@ export class ReceiptInstructionDownloadService {
   }
 
   async verifyDownloadOtp(
-    c: Context<{ Bindings: Env }>,
     instructionId: string,
     attachmentId: string,
     otp: string,
@@ -121,7 +121,7 @@ export class ReceiptInstructionDownloadService {
     if (!header) throw new NotFoundError("指定された入荷指示が見つかりません");
 
     // BUG-122: 照合は共通の verifyDocumentOtp で行う(回数は DB の中で増やす・比較の時間は一定。以前はここに同じ処理を持っていた)
-    await verifyDocumentOtp(c, { documentType: DOCUMENT_TYPE, documentId: instructionId, attachmentId, otp });
+    await verifyDocumentOtp(this.scope, { documentType: DOCUMENT_TYPE, documentId: instructionId, attachmentId, otp });
 
     const attachment = await this.repo.findAttachmentByIdAndInstructionId(attachmentId, instructionId);
     if (!attachment || !attachment.attachmentR2Path) {
@@ -129,9 +129,7 @@ export class ReceiptInstructionDownloadService {
     }
 
     // Item6 Phase6-4: PDFと一緒に指示データCSVもOTPダウンロードページから取得できるようにする
-    const csv = await new ReceiptInstructionsService(this.repo).generateCsvForInstruction(
-      instructionId,
-    );
+    const csv = await new ReceiptInstructionsService(this.repo, this.scope).generateCsvForInstruction(instructionId);
 
     return { attachment, csv };
   }

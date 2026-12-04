@@ -1,11 +1,19 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import useSWR from "swr";
 import { PriceRecord, MasterItem, MasterPartner, UnitLookup } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { usePriceRowActions } from "./usePriceRowActions";
 
 export const initialPriceFormState = {
   id: "",
@@ -29,6 +37,10 @@ interface UsePriceOperationsProps {
   onClose?: () => void;
 }
 
+const NO_ITEMS: MasterItem[] = [];
+const NO_PARTNERS: MasterPartner[] = [];
+const NO_UNITS: UnitLookup[] = [];
+
 export function usePriceOperations({
   canCreate,
   canUpdate,
@@ -40,7 +52,7 @@ export function usePriceOperations({
   onClose,
 }: UsePriceOperationsProps) {
   const confirm = useConfirm();
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、useState初期値だけでは
   // 反映されない場合がある。ロード完了後にuseEffectで未選択(null)の場合のみ先頭部門を
@@ -54,16 +66,37 @@ export function usePriceOperations({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  const [items, setItems] = useState<MasterItem[]>([]);
-  const [partners, setPartners] = useState<MasterPartner[]>([]);
-  const [units, setUnits] = useState<UnitLookup[]>([]);
+  // マスタデータ(単価の選択肢)。以前の Promise.all と同じ読み込み先。各マスタは独立して読む(MASTER: 5分キャッシュ)
+  const lookupOptions = {
+    ...MASTER_SWR_OPTIONS,
+    onError: (e: unknown) => console.error("マスタ取得エラー", e),
+  };
+  const { data: itemData } = useSWR<MasterItem[]>(
+    "/api/products?status=active",
+    (url: string) => swrFetcher(url) as Promise<MasterItem[]>,
+    lookupOptions,
+  );
+  const { data: partnerData } = useSWR<MasterPartner[]>(
+    "/api/partners?status=all",
+    (url: string) => swrFetcher(url) as Promise<MasterPartner[]>,
+    lookupOptions,
+  );
+  const { data: unitData } = useSWR<UnitLookup[]>(
+    "/api/units",
+    (url: string) => swrFetcher(url) as Promise<UnitLookup[]>,
+    lookupOptions,
+  );
+  const items = itemData ?? NO_ITEMS;
+  const partners = partnerData ?? NO_PARTNERS;
+  const units = unitData ?? NO_UNITS;
+  // 読み込んだ後、最初の1回だけ既定の品目・単位を入れる(以前の「マウント時の1回」と同じ)
+  const defaultsAppliedRef = useRef(false);
 
   // フォーム用統合State
   const [formData, setFormData] = useState(initialPriceFormState);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingRecord, setEditingRecord] = useState<PriceRecord | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [wfStatus, setWfStatus] = useState<string | null>(null);
 
   // 検索用State
   const [searchItemId, setSearchItemId] = useState("");
@@ -74,7 +107,15 @@ export function usePriceOperations({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // 💡 取引先マスタ等と同じロック機構: 編集中の単価設定が承認ワークフロー審査中(PENDING)なら、
+  const latestRequest = useLatestRequest(
+    editingId && isProductPriceWfEnabled
+      ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_prices`
+      : null,
+    formData.status,
+  );
+  const wfStatus = latestRequest?.status ?? null;
+
+  // 取引先マスタ等と同じロック機構: 編集中の単価設定が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
   const isPriceCurrentlyLocked =
     !!editingId &&
@@ -82,37 +123,19 @@ export function usePriceOperations({
     formData.status === "temporary" &&
     wfStatus === "PENDING";
 
-  useEffect(() => {
-    if (!editingId || !isProductPriceWfEnabled) {
-      setWfStatus(null);
-      return;
-    }
-    const fetchWfStatus = async () => {
-      try {
-        const data = await apiFetch<{ status: string }>(
-          `/api/workflow-tasks/request-status/${editingId}?targetType=master_prices`,
-        );
-        setWfStatus(data.status);
-      } catch (err) {
-        console.error("最新の申請状態の取得に失敗しました", err);
-      }
-    };
-    void fetchWfStatus();
-  }, [editingId, isProductPriceWfEnabled, formData.status]);
-
   // フィールド更新ハンドラー
-  // 💡 itemId変更時は、選択された商品の基本単位(baseUnitCode)へunitCodeを自動追従させる
+  // itemId変更時は、選択された商品の基本単位(baseUnitCode)へunitCodeを自動追従させる
   // (商品単価マスタの単位を商品マスタの単位と連動させるため)
   const handleInputChange = (
     field: keyof typeof initialPriceFormState,
-    value: any,
+    value: string | number,
   ) => {
     setFormData((prev) => {
       if (field === "itemId") {
         const matchedItem = items.find((i) => i.id === value);
         return {
           ...prev,
-          itemId: value,
+          itemId: value as string,
           unitCode: matchedItem?.baseUnitCode || prev.unitCode,
         };
       }
@@ -121,7 +144,7 @@ export function usePriceOperations({
   };
 
   // フォーム閉じる＆初期化
-  // 💡 単位(unitCode)は商品マスタの基本単位(baseUnitCode)と連動させる。単価設定側で独自に
+  // 単位(unitCode)は商品マスタの基本単位(baseUnitCode)と連動させる。単価設定側で独自に
   // 単位を選ばせると商品マスタの単位と食い違うデータが登録できてしまっていたため、
   // 対象品目から自動的に導出する。
   const handleCloseForm = useCallback(() => {
@@ -135,40 +158,24 @@ export function usePriceOperations({
     });
     setEditingId(null);
     setEditingRecord(null);
-    setWfStatus(null);
     if (onClose) onClose();
   }, [items, units, isProductPriceWfEnabled, onClose]);
 
-  // マスタデータロード
+  // マスタが読めたら、最初の1回だけ既定の品目・単位を入れる(以前の loadLookups と同じ内容)
   useEffect(() => {
-    async function loadLookups() {
-      try {
-        const [itemData, custData, unitData] = await Promise.all([
-          apiFetch<MasterItem[]>("/api/products?status=active"),
-          apiFetch<MasterPartner[]>("/api/partners?status=all"),
-          apiFetch<UnitLookup[]>("/api/units"),
-        ]);
-
-        setItems(itemData);
-        setPartners(custData);
-        setUnits(unitData);
-
-        if (itemData.length > 0) {
-          const defaultItem = itemData[0];
-          setFormData((prev) => ({
-            ...prev,
-            itemId: defaultItem.id,
-            unitCode: defaultItem.baseUnitCode || prev.unitCode,
-          }));
-        } else if (unitData.length > 0) {
-          setFormData((prev) => ({ ...prev, unitCode: unitData[0].code }));
-        }
-      } catch (e) {
-        console.error("マスタ取得エラー", e);
-      }
+    if (defaultsAppliedRef.current || !itemData || !unitData) return;
+    defaultsAppliedRef.current = true;
+    if (itemData.length > 0) {
+      const defaultItem = itemData[0];
+      setFormData((prev) => ({
+        ...prev,
+        itemId: defaultItem.id,
+        unitCode: defaultItem.baseUnitCode || prev.unitCode,
+      }));
+    } else if (unitData.length > 0) {
+      setFormData((prev) => ({ ...prev, unitCode: unitData[0].code }));
     }
-    void loadLookups();
-  }, []);
+  }, [itemData, unitData]);
 
   // 検索条件を反映した一覧取得
   const searchParams = new URLSearchParams();
@@ -192,7 +199,11 @@ export function usePriceOperations({
     setSort,
   } = usePaginatedList<PriceRecord>(
     `/api/product-prices?${searchParams.toString()}`,
-    { paginationEnabled },
+    {
+      paginationEnabled,
+      enabled: !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
   const handleEditSelect = useCallback((p: PriceRecord) => {
@@ -240,24 +251,36 @@ export function usePriceOperations({
       };
 
       if (isProductPriceWfEnabled) {
-        // 💡 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
+        // 承認機能有効時は、まずマスタ本体へ「仮登録(temporary)」状態として
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコードの値を
         // そのまま使い、statusだけをtemporary(ロック)にして送信する。
-        const preSavePayload = editingId
-          ? {
-              id: editingId,
-              itemId: editingRecord?.itemId ?? payload.itemId,
-              priceType: editingRecord?.priceType ?? payload.priceType,
-              partnerId: editingRecord?.partnerId ?? null,
-              minQuantity: editingRecord?.minQuantity ?? payload.minQuantity,
-              unitPrice: editingRecord?.unitPrice ?? payload.unitPrice,
-              unitCode: editingRecord?.unitCode ?? payload.unitCode,
-              status: "temporary" as const,
-            }
-          : { ...payload, status: "temporary" as const };
+        // 承認申請の前に上書きされる前の行の状態(ステータスの選択は承認機能有効時は変更不可なので読み込んだ値)
+        const previousStatus = formData.status;
+        // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+        // 単価設定の承認ではsnapshotは適用されないため、REGISTER の時は編集値を先行書き込みする
+        const isRegistration =
+          !editingId || shouldUseRegisterRequest(previousStatus, latestRequest);
 
-        // 💡 商品単価のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
+        const preSavePayload =
+          editingId && !isRegistration
+            ? {
+                id: editingId,
+                itemId: editingRecord?.itemId ?? payload.itemId,
+                priceType: editingRecord?.priceType ?? payload.priceType,
+                partnerId: editingRecord?.partnerId ?? null,
+                minQuantity: editingRecord?.minQuantity ?? payload.minQuantity,
+                unitPrice: editingRecord?.unitPrice ?? payload.unitPrice,
+                unitCode: editingRecord?.unitCode ?? payload.unitCode,
+                status: "temporary" as const,
+              }
+            : {
+                ...(editingId ? { id: editingId } : {}),
+                ...payload,
+                status: "temporary" as const,
+              };
+
+        // 商品単価のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
         // codeを事前に確定できない)、仮登録レスポンスのidを承認申請のtargetIdとして使う。
         const preSaveResult = await apiFetch<{ id: string }>(
           "/api/product-prices/register",
@@ -272,7 +295,9 @@ export function usePriceOperations({
         const workflowPayload = {
           ...payload,
           id: targetId,
-          status: editingId ? formData.status : "active",
+          status: isRegistration ? "active" : formData.status,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingId ? { previousStatus } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -280,12 +305,12 @@ export function usePriceOperations({
           json: {
             targetType: "master_prices",
             targetId,
-            requestType: editingId ? "UPDATE" : "REGISTER",
+            requestType: isRegistration ? "REGISTER" : "UPDATE",
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingId
-              ? `品目単価[${editingId}] 情報変更申請`
-              : `品目単価 新規登録申請`,
+            comment: isRegistration
+              ? `品目単価 新規登録申請`
+              : `品目単価[${editingId}] 情報変更申請`,
           },
           defaultErrorMessage: "承認の申請に失敗しました",
         });
@@ -296,7 +321,7 @@ export function usePriceOperations({
             : "単価設定を仮登録し、承認を申請しました(承認待ち)",
         );
       } else {
-        const finalPayload: Record<string, any> = {
+        const finalPayload: Record<string, unknown> = {
           ...payload,
           status: formData.status,
         };
@@ -338,7 +363,7 @@ export function usePriceOperations({
   };
 
   const handleImportCsvFile = async (file: File) => {
-    if (!canCreate || !canUpdate || isProductPriceWfEnabled) return;
+    if (!canCreate || !canUpdate) return;
     const formDataObj = new FormData();
     formDataObj.append("file", file);
     setError("");
@@ -358,101 +383,21 @@ export function usePriceOperations({
     }
   };
 
-  const handleDeletePrice = async (id: string) => {
-    if (!canDelete) return;
-    if (!(await confirm("単価設定を削除しますか？"))) return;
-
-    try {
-      await apiFetch(`/api/product-prices/${id}`, {
-        method: "DELETE",
-        defaultErrorMessage: "削除に失敗しました",
-      });
-
-      setMessage("単価設定を削除しました");
-      if (editingId === id) handleCloseForm();
-      await syncPrices();
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : "削除に失敗しました";
-      setError(errMsg);
-      if (onError) onError(errMsg);
-    }
-  };
-
-  // 無効化。取引先・単位等と同じく、承認機能有効時は直接無効化せず承認申請を経由する。
-  const handleSuspendPrice = async (p: PriceRecord) => {
-    // TSK-020: 無効化のボタンと同じ条件(品目単価の無効化は POST /register で書き込むため登録の権限も要る)
-    if (!(canDelete && canCreate) || isSubmitting) return;
-    if (!(await confirm(`単価設定 [${p.id}] を無効化しますか？`))) return;
-
-    setError("");
-    setMessage("");
-    setIsSubmitting(true);
-
-    try {
-      if (isProductPriceWfEnabled) {
-        await apiFetch("/api/product-prices/register", {
-          method: "POST",
-          json: {
-            id: p.id,
-            itemId: p.itemId,
-            priceType: p.priceType,
-            partnerId: p.partnerId,
-            minQuantity: p.minQuantity,
-            unitPrice: p.unitPrice,
-            unitCode: p.unitCode,
-            status: "temporary",
-          },
-          defaultErrorMessage: "マスタ本体への一時保存(仮登録)に失敗しました",
-        });
-
-        await apiFetch("/api/approvals/request-update", {
-          method: "POST",
-          json: {
-            targetType: "master_prices",
-            targetId: p.id,
-            requestType: "UPDATE",
-            payload: {
-              itemId: p.itemId,
-              priceType: p.priceType,
-              partnerId: p.partnerId,
-              minQuantity: p.minQuantity,
-              unitPrice: p.unitPrice,
-              unitCode: p.unitCode,
-              status: "suspended",
-            },
-            applicantDepartmentSurrogateId,
-            comment: `単価設定[${p.id}] 無効化申請`,
-          },
-          defaultErrorMessage: "無効化の申請に失敗しました",
-        });
-
-        setMessage("単価設定の無効化をワークフローへ申請しました(承認待ちロック)");
-      } else {
-        await apiFetch("/api/product-prices/register", {
-          method: "POST",
-          json: {
-            id: p.id,
-            itemId: p.itemId,
-            priceType: p.priceType,
-            partnerId: p.partnerId,
-            minQuantity: p.minQuantity,
-            unitPrice: p.unitPrice,
-            unitCode: p.unitCode,
-            status: "suspended",
-          },
-          defaultErrorMessage: "無効化に失敗しました",
-        });
-        setMessage("単価設定を無効化しました");
-      }
-
-      if (editingId === p.id) handleCloseForm();
-      await syncPrices();
-    } catch (err) {
-      if (err instanceof Error) setError(err.message);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const { handleDeletePrice, handleSuspendPrice } = usePriceRowActions({
+    canCreate,
+    canDelete,
+    isProductPriceWfEnabled,
+    applicantDepartmentSurrogateId,
+    editingId,
+    isSubmitting,
+    setIsSubmitting,
+    setMessage,
+    setError,
+    onError,
+    handleCloseForm,
+    syncPrices,
+    confirm,
+  });
 
   const handleClearFilters = useCallback(() => {
     setSearchItemId("");

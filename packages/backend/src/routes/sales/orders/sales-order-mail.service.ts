@@ -1,58 +1,33 @@
-import { Context } from "hono";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { BulkSendEmailInput } from "./sales-order.schema";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { SalesOrderPdfService } from "./sales-order-pdf.service";
-import { writeMailDeliveryLog } from "../../../utils/mailLogger";
+import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
-
-// Item7: quote-mail.service.tsのappendOrInjectDownloadLinkと同じ方針。
-// メール本文へOTPダウンロードリンクを差し込む({download_link}があれば置換、無ければ末尾追記)
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  orderId: string,
-  attachmentId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/order-download?orderId=${encodeURIComponent(orderId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "注文請書のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote-mail.service.tsと同じ方針(PDF未生成の受注に対してその場でPDF自動生成を試みる)
 export class SalesOrderMailService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
   private pdfService: SalesOrderPdfService;
 
-  constructor(repo: SalesOrderRepository, pdfService: SalesOrderPdfService) {
+  constructor(repo: SalesOrderRepository, pdfService: SalesOrderPdfService, scope: RequestScope) {
     this.repo = repo;
     this.pdfService = pdfService;
+    this.scope = scope;
   }
 
-  async bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  async bulkSendEmail(payload: BulkSendEmailInput) {
     const { orderIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
-    // 💡 mail-settings.service.tsのINITIAL_TEMPLATESで予約されているid("order_acknowledgement")と
+    // mail-settings.service.tsのINITIAL_TEMPLATESで予約されているid("order_acknowledgement")と
     // 一致させる必要がある("sales_order"ではない。admin/mail-settings画面で管理される帳票種別idのため)
     const mailTemplate = await this.repo.findMailTemplate("order_acknowledgement");
     if (!mailTemplate) {
@@ -95,7 +70,7 @@ export class SalesOrderMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "sales_order",
           documentId: order.id,
           smtpFrom: "",
@@ -125,11 +100,22 @@ export class SalesOrderMailService {
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, order.id)
         .replace(/{total_amount}/g, `${order.totalAmount.toLocaleString()}円`);
-      replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, order.id, pdfAttachment.id);
+      replacedBody = appendOrInjectDownloadLink(
+        replacedBody,
+        systemConfig,
+        {
+          path: "/order-download",
+          query: [
+            ["orderId", order.id],
+            ["attachmentId", pdfAttachment.id],
+          ],
+          documentLabel: "注文請書",
+        },
+      );
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "sales_order",
           documentId: order.id,
@@ -143,13 +129,13 @@ export class SalesOrderMailService {
 
         successCount++;
         executionResults.push({ id: order.id, status: "PENDING" });
-      } catch (enqueueErr: any) {
+      } catch (enqueueErr: unknown) {
         failCount++;
-        executionResults.push({ id: order.id, status: "FAILED", error: enqueueErr.message });
+        executionResults.push({ id: order.id, status: "FAILED", error: (enqueueErr instanceof Error ? enqueueErr.message : undefined) });
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_SALES_ORDERS_EMAIL", RESOURCE_KEY, "BULK", null, {
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_SALES_ORDERS_EMAIL", RESOURCE_KEY, "BULK", null, {
       requestedCount: orderIds.length,
       successCount,
       failCount,
@@ -164,13 +150,12 @@ export class SalesOrderMailService {
   }
 
   async singleSendEmail(
-    c: Context,
     orderId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("order_acknowledgement");
@@ -203,10 +188,21 @@ export class SalesOrderMailService {
       .replace(/{company_name}/g, samplePartnerName)
       .replace(/{doc_id}/g, order.id)
       .replace(/{total_amount}/g, `${order.totalAmount.toLocaleString()}円`);
-    replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, order.id, pdfAttachment.id);
+    replacedBody = appendOrInjectDownloadLink(
+      replacedBody,
+      systemConfig,
+      {
+        path: "/order-download",
+        query: [
+          ["orderId", order.id],
+          ["attachmentId", pdfAttachment.id],
+        ],
+        documentLabel: "注文請書",
+      },
+    );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "sales_order",
       documentId: order.id,
@@ -218,12 +214,10 @@ export class SalesOrderMailService {
       performedById: order.updatedBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_SALES_ORDER_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_SALES_ORDER_EMAIL", RESOURCE_KEY, "SINGLE", null, {
         orderId,
         recipientEmail,
-      }),
-    );
+      });
 
     return {
       success: true,

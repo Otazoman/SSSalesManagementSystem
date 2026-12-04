@@ -56,7 +56,7 @@ export default function PartnerTable({
       renderRow={(c) => (
         <tr
           key={c.id}
-          className={`hover:bg-slate-50 transition-colors ${c.status === "suspended" ? "bg-slate-50/60 text-slate-500" : ""} cursor-pointer`}
+          className={`hover:bg-slate-50 transition-colors ${c.status === "suspended" ? "bg-slate-50/60 text-slate-700" : ""} cursor-pointer`}
           onClick={() => onSelectRow(c)}
         >
           <td className="px-4 py-3 font-mono font-bold text-slate-900">
@@ -90,7 +90,7 @@ export default function PartnerTable({
                 ? "未指定 (都度/個別調整)"
                 : `${c.closingDay === 99 ? "月末" : `${c.closingDay}日`}締め / ${c.paymentMonthOffset === 0 ? "当月" : c.paymentMonthOffset === 1 ? "翌月" : `${c.paymentMonthOffset}ヶ月後`}${c.paymentDay === 99 ? "末日" : `${c.paymentDay}日`}払い`}
             </div>
-            <div className="text-slate-600 font-mono text-[11px] mt-0.5">
+            <div className="text-slate-700 font-mono text-[11px] mt-0.5">
               枠: ¥{c.creditLimit.toLocaleString()}
             </div>
           </td>

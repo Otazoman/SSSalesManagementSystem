@@ -29,6 +29,8 @@ export function LoginForm() {
     handleVerifyOtp,
     handleResendOtp,
     backToPassword,
+    turnstileEnabled,
+    turnstileContainerRef,
   } = useAuth();
 
   // REQ-004: パスワードが合った後、確認コード(OTP)の入力を待つ画面
@@ -71,7 +73,7 @@ export function LoginForm() {
           <button
             type="button"
             onClick={() => backToPassword()}
-            className="text-xs sm:text-[11px] text-slate-700 font-bold hover:underline cursor-pointer py-2 sm:py-1"
+            className="text-xs sm:text-[11px] text-slate-800 font-bold hover:underline cursor-pointer py-2 sm:py-1"
           >
             ← 最初からやり直す
           </button>
@@ -92,7 +94,7 @@ export function LoginForm() {
     `flex-1 py-2.5 sm:py-1.5 rounded-lg transition-colors cursor-pointer ${
       loginMode === mode
         ? "bg-white text-indigo-700 shadow-sm"
-        : "text-slate-600 hover:text-slate-800"
+        : "text-slate-800 hover:text-slate-900"
     }`;
 
   return (
@@ -165,7 +167,6 @@ export function LoginForm() {
           <button
             type="button"
             onClick={() => {
-              console.log("パスワード再設定画面へ遷移します");
               router.push("/forgot-password");
             }}
             className="text-xs sm:text-[11px] text-indigo-700 font-bold hover:underline cursor-pointer select-none inline-block py-2 sm:py-1"
@@ -174,6 +175,10 @@ export function LoginForm() {
           </button>
         </div>
       </div>
+
+      {turnstileEnabled && (
+        <div ref={turnstileContainerRef} className="flex justify-center" />
+      )}
 
       <button
         type="submit"

@@ -116,3 +116,20 @@ describe("倉庫担当者: メールで送る帳票", () => {
     expect(rows).toEqual([]);
   });
 });
+
+describe("倉庫担当者: 更新時の status(3つの値だけ受け付ける)", () => {
+  it("3つ以外の status は400・validation のメッセージを返し、連絡先は変わらない", async () => {
+    await reqJson("/register", "POST", baseContact);
+    const [{ id }] = await listRows();
+    const res = await reqJson(`/${id}`, "PUT", {
+      name: "更新", email: null, phone: null, isEmailTarget: false, memo: null, status: "deleted",
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "ステータスは active・temporary・suspended のいずれかを指定してください",
+    });
+    const rows = await db.select().from(schema.warehouseContacts);
+    expect(rows[0]).toMatchObject({ name: "倉庫担当", status: "active" });
+  });
+});

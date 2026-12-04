@@ -9,6 +9,9 @@ import type { Env } from "../../../types/env";
 import { salesOrdersRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { grantScreenPermissionsToRole, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々2401行あったsales-order.service.test.tsから、承認ワークフロー(下書き保存時の
 // 与信確認・在庫不足警告、申請提出、削除申請、承認確定/差戻し確定によるsales-orders.adapter.ts
@@ -22,12 +25,12 @@ function buildWorkflowTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.post("/approve", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksService.approveTask(c, db, body);
+    const result = await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   app.post("/remand", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksService.remandTask(c, db, body);
+    const result = await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   return app;

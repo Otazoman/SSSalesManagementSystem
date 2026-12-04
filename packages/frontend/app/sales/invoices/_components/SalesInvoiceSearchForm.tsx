@@ -1,12 +1,17 @@
 import React from "react";
-import { PartnerMaster, ProductMaster, UserOption } from "../_types";
+import {
+  PartnerMaster,
+  ProductMaster,
+  UserOption,
+  SalesInvoiceSearchFilters,
+} from "../_types";
 
 interface SalesInvoiceSearchFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  filters: any;
-  setFilters: React.Dispatch<React.SetStateAction<any>>;
+  filters: SalesInvoiceSearchFilters;
+  setFilters: React.Dispatch<React.SetStateAction<SalesInvoiceSearchFilters>>;
   onClear: () => void;
 }
 
@@ -19,10 +24,10 @@ export function SalesInvoiceSearchForm({
   onClear,
 }: SalesInvoiceSearchFormProps) {
   const inputClass =
-    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
+    "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium";
 
-  const handleChange = (field: string, value: string) => {
-    setFilters((prev: any) => ({ ...prev, [field]: value }));
+  const handleChange = (field: keyof SalesInvoiceSearchFilters, value: string) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
   return (
@@ -32,7 +37,7 @@ export function SalesInvoiceSearchForm({
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             売上管理コード
           </label>
           <input
@@ -44,7 +49,7 @@ export function SalesInvoiceSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             売上件名
           </label>
           <input
@@ -56,7 +61,7 @@ export function SalesInvoiceSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">取引先</label>
+          <label className="text-[10px] font-bold text-slate-800">取引先</label>
           <select
             className={inputClass}
             value={filters.partnerId || ""}
@@ -71,7 +76,7 @@ export function SalesInvoiceSearchForm({
           </select>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             伝票種別
           </label>
           <select
@@ -87,7 +92,7 @@ export function SalesInvoiceSearchForm({
           </select>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             含まれる品目
           </label>
           <input
@@ -107,7 +112,7 @@ export function SalesInvoiceSearchForm({
           </datalist>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             作成日 (FROM)
           </label>
           <input
@@ -118,7 +123,7 @@ export function SalesInvoiceSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             作成日 (TO)
           </label>
           <input
@@ -129,7 +134,7 @@ export function SalesInvoiceSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             自社担当者
           </label>
           <select
@@ -150,7 +155,7 @@ export function SalesInvoiceSearchForm({
         <button
           type="button"
           onClick={onClear}
-          className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors border border-slate-300 shadow-sm"
+          className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg transition-colors border border-slate-300 shadow-sm"
         >
           🧹 条件をクリア
         </button>

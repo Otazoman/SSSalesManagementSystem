@@ -3,8 +3,8 @@
 
 import React from "react";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission"; // 環境に合わせて設定
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePagePermissions } from "../../_shared/app/use-page-permission"; // 環境に合わせて設定
+import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 
@@ -19,7 +19,7 @@ export default function WorkflowHistoryPage() {
   const { user } = usePermissionContext();
   const { canRead, loading: loadingPermissions } = usePagePermissions();
 
-  // 🎣 カスタムフックに必要な権限・認証コンテキストを渡し一元管理
+  // カスタムフックに必要な権限・認証コンテキストを渡し一元管理
   const {
     histories,
     loadingData,
@@ -41,7 +41,7 @@ export default function WorkflowHistoryPage() {
     loadingPermissions,
   });
 
-  // 🔄 画面日本語マッピング・ユーザーマスタ・編集画面パス解決・承認候補者解決
+  // 画面日本語マッピング・ユーザーマスタ・編集画面パス解決・承認候補者解決
   // (承認タスク画面と共通、workflow/_shared/useWorkflowScreensAndUsers.ts)
   const {
     userMaster,
@@ -79,7 +79,7 @@ export default function WorkflowHistoryPage() {
         }
       />
 
-      {/* 🔍 検索フィルター */}
+      {/* 検索フィルター */}
       <WorkflowSearchForm
         filters={filters}
         setFilters={setFilters}
@@ -88,7 +88,7 @@ export default function WorkflowHistoryPage() {
         userMaster={userMaster}
       />
 
-      {/* 📋 履歴一覧テーブル & プレビュー */}
+      {/* 履歴一覧テーブル & プレビュー */}
       <div className="md:bg-white md:border md:border-slate-200 md:rounded-xl md:shadow-sm md:overflow-hidden">
         {/* ヘッダー・カウントエリア */}
         <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex flex-col sm:flex-row gap-2 sm:justify-between sm:items-center md:min-w-[950px] border rounded-lg mb-3 md:mb-0 md:rounded-none md:border-0 md:border-b">

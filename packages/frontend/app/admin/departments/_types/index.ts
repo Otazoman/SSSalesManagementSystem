@@ -1,13 +1,7 @@
-export interface DepartmentRecord {
-  id: string;
-  name: string;
-  parentDepartmentId: string | null;
-  parentDepartmentSurrogateId?: string | null;
-  surrogateId?: string;
-  memo: string | null;
-  validFrom: string;
-  validTo: string | null;
-}
+// 部署マスタの型は packages/shared/src/master/departments.ts(Backend の応答の定義から作る)を使う
+import type { DepartmentRecord } from "shared/master/departments";
+
+export type { DepartmentRecord };
 
 export interface DepartmentTreeNode extends DepartmentRecord {
   children: DepartmentTreeNode[];

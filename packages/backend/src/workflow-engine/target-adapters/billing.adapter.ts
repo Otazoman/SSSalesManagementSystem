@@ -14,6 +14,7 @@ import type {
   HistoryPreviewParams,
   HistoryPreviewResult,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
 async function resolveAmount({ db, targetId, payload }: ResolveAmountParams): Promise<number> {
   if (payload?.totalAmount !== undefined) return Number(payload.totalAmount) || 0;
@@ -35,7 +36,7 @@ async function applyRemanded({ db, reqParent, now }: ApplyApprovedParams): Promi
   await BillingRepository.fromDb(db).updateHeader(reqParent.targetId, { status: "DRAFT", updatedAt: now });
 }
 
-async function loadPreview(db: any, targetId: string) {
+async function loadPreview(db: AppDb, targetId: string) {
   const repo = BillingRepository.fromDb(db);
   const header = await repo.findHeaderById(targetId);
   if (!header) return null;

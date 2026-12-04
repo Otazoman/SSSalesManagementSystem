@@ -21,14 +21,14 @@ export function TemplateTool({
       <h3 className="text-xs font-bold text-slate-900 border-b pb-2">
         📋 画面内ひな型コピーツール
       </h3>
-      <p className="text-[10px] text-slate-500 leading-normal">
+      <p className="text-[10px] text-slate-700 leading-normal">
         現在のロールのチェック状態を一時記憶し、他のロールに丸ごとコピーできます。
       </p>
       <div className="space-y-2 pt-1">
         <Button className="w-full" onClick={onCopy} disabled={!canUpdate}>
           ステップ①: 現在のマトリクスをコピー
         </Button>
-        <div className="text-center text-[10px] text-slate-600 font-bold py-0.5">
+        <div className="text-center text-[10px] text-slate-700 font-bold py-0.5">
           ▼ 選択ロール切り替え後に実行 ▼
         </div>
         <button

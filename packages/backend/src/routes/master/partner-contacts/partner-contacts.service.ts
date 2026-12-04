@@ -1,12 +1,9 @@
-import { Context } from "hono";
 import { PartnerContactsRepository } from "./partner-contacts.repository";
 import {
   CreateContactInput,
   UpdateContactInput,
   QueryInput,
 } from "./partner-contacts.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
@@ -22,6 +19,13 @@ import {
 } from "../../../constants/contact-document-types";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  csvApprovalImportMessage,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_contacts";
 
@@ -48,12 +52,12 @@ function parseDocumentTypesCell(cell: string, rowNo: number): PartnerContactDocu
   return normalizeDocumentTypes(PARTNER_CONTACT_DOCUMENT_TYPES, keys);
 }
 
+// scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)。
 export class PartnerContactsService {
-  private repo: PartnerContactsRepository;
-
-  constructor(private c: Context<{ Bindings: Env }>) {
-    this.repo = new PartnerContactsRepository(c.env.DB);
-  }
+  constructor(
+    private readonly repo: PartnerContactsRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   async getList(query: QueryInput, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
@@ -72,7 +76,7 @@ export class PartnerContactsService {
   }
 
   async create(data: CreateContactInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
 
     const targetPartner = await this.repo.findPartnerById(data.partnerId);
     if (!targetPartner) {
@@ -89,13 +93,13 @@ export class PartnerContactsService {
 
     // Item5: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で強制する
     const status = await determinePartnerContactInitialStatus(
-      this.c.env.COMPANY_SETTINGS,
+      this.scope.env.COMPANY_SETTINGS,
     );
 
     // マスタコード自動採番: コード未入力時のみmaster_code_formatsの設定に基づき自動採番する
     const resolvedId =
       data.id?.trim() ||
-      (await generateUniqueMasterCode(this.c, "partner_contacts", (id) =>
+      (await generateUniqueMasterCode(this.scope.env, "partner_contacts", (id) =>
         this.repo.findById(id).then((r) => !!r),
       ));
     const { documentTypes, ...contactData } = data;
@@ -109,22 +113,20 @@ export class PartnerContactsService {
       status,
     );
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "CREATE_PARTNER_CONTACT", RESOURCE_KEY, resolvedId, null, {
+    this.scope.recordAudit("CREATE_PARTNER_CONTACT", RESOURCE_KEY, resolvedId, null, {
       id: resolvedId,
       partnerId: data.partnerId,
       contactType: data.contactType,
       name: data.name,
       email: data.email,
       status,
-    }),
-    );
+    });
 
     return { success: true, message: "担当者を登録しました", status, id: resolvedId };
   }
 
   async suspend(id: string) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
     if (!oldSnapshot) {
       throw new NotFoundError("対象の担当者が見つかりません");
@@ -132,31 +134,27 @@ export class PartnerContactsService {
 
     await this.repo.updateStatus(id, "suspended", operatorId, new Date());
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "SUSPEND_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
       id,
       status: "suspended",
-    }),
-    );
+    });
 
     return { success: true, message: "担当者を無効化しました" };
   }
 
   async update(id: string, data: UpdateContactInput) {
-    const operatorId = await this.repo.getFallbackOperatorId(this.c);
+    const operatorId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findById(id);
 
     await this.repo.update(id, data, operatorId);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "UPDATE_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("UPDATE_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, {
       id,
       partnerId: data.partnerId,
       contactType: data.contactType,
       name: data.name,
       email: data.email,
-    }),
-    );
+    });
 
     return { success: true, message: "担当者情報を更新しました" };
   }
@@ -177,9 +175,7 @@ export class PartnerContactsService {
 
     await this.repo.delete(id);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "DELETE_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, null),
-    );
+    this.scope.recordAudit("DELETE_PARTNER_CONTACT", RESOURCE_KEY, id, oldSnapshot, null);
 
     return { success: true, message: "担当者を削除しました" };
   }
@@ -187,11 +183,9 @@ export class PartnerContactsService {
   async downloadCsv(query: QueryInput) {
     const data = await this.repo.findMany(query);
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(this.c, "EXPORT_PARTNER_CONTACTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_PARTNER_CONTACTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -229,12 +223,10 @@ export class PartnerContactsService {
   }
 
   async bulkRegister(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determinePartnerContactInitialStatus(this.c.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("取引先担当者の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(this.c);
+    // TSK-023: 承認機能が有効な間は、状態を仮登録で書く(既存の担当者の状態は変えないため、既存の行は仮登録のものだけ上書きできる)。
+    // それ以外の既存の行は行ごとの誤りにして、1件も書かない
+    const approvalOn = (await determinePartnerContactInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const text = await file.text();
@@ -255,14 +247,40 @@ export class PartnerContactsService {
     const existingIds = await this.repo.findAllIds();
     // BUG-008: 新規の担当者は、画面の登録と同じく承認機能の有効/無効で状態を決める(無効なら有効)。
     // 以前は状態を設定せず、DB の既定値(仮登録)で登録されていた
-    const initialStatus = await determinePartnerContactInitialStatus(this.c.env.COMPANY_SETTINGS);
+    const initialStatus = await determinePartnerContactInitialStatus(this.scope.env.COMPANY_SETTINGS);
+
+    if (approvalOn) {
+      // 承認機能が有効: 書き込む行(取引先・必須列がそろう行。既存の担当者は取引停止の取引先でも書く)を、書く前に確かめる
+      const writeRows = allRows
+        .slice(1)
+        .map((cols, index) => ({ cols, rowNo: index + 2 }))
+        .filter(({ cols }) => {
+          const [id, partnerId, contactType] = cols;
+          return !!id && !!partnerId && !!contactType && partnerStatusMap.has(partnerId);
+        });
+      const writeIds = writeRows.map(({ cols }) => cols[0]).filter((id) => existingIds.has(id));
+      const existingStatusByKey = await this.repo.findStatusByIds(writeIds);
+      const pendingIds = await findPendingApprovalTargetIds(this.scope.db, "master_contacts", writeIds);
+      const approvedIds = await findApprovalHistoryBlockedTargetIds(this.scope.db, "master_contacts", writeIds);
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: writeRows.map(({ cols, rowNo }) => ({ rowNo, key: cols[0] })),
+        existingStatusByKey,
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+        label: "担当者コード",
+      });
+      if (overwriteErrors.length > 0) {
+        throw new BadRequestError(overwriteErrors.join("\n"));
+      }
+    }
 
     let successCount = 0;
     let skipCount = 0;
     const skipDetails: string[] = [];
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const [rowIndex, cols] of allRows.slice(1).entries()) {
       const [
         id,
@@ -320,21 +338,14 @@ export class PartnerContactsService {
     }
     await tx.commit();
 
-    this.c.executionCtx.waitUntil(
-      logAuditEvent(
-      this.c,
-      "BULK_IMPORT_PARTNER_CONTACTS_CSV",
-      RESOURCE_KEY,
-      "BULK_OPERATION",
-      null,
-      {
-        processedCount: successCount,
-        skippedSuspendedCount: skipCount,
-      },
-    ),
-    );
+    this.scope.recordAudit("BULK_IMPORT_PARTNER_CONTACTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: successCount,
+      skippedSuspendedCount: skipCount,
+    });
 
-    let returnMessage = `CSVから ${successCount} 件の担当者データを同期しました。`;
+    let returnMessage = approvalOn
+      ? csvApprovalImportMessage(successCount, "temporary")
+      : `CSVから ${successCount} 件の担当者データを同期しました。`;
     if (skipCount > 0) {
       returnMessage += ` なお、取引停止中のアカウントに紐づく新規担当者 ${skipCount} 件 [対象コード例: ${skipDetails.join(", ")}] の追加処理をビジネスロジックに基づき安全にスキップしました。`;
     }

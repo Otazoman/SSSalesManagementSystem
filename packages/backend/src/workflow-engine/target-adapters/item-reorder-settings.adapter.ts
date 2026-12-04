@@ -8,7 +8,7 @@
 import { ItemReorderSettingsRepository } from "../../routes/master/item-reorder-settings/item-reorder-settings.repository";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
 import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallback-operator";
-import { resolveMasterPreview } from "./master-pending-change";
+import { resolveMasterPreview, restoreMasterStatusOnRemand } from "./master-pending-change";
 import type {
   TargetAdapter,
   ApplyApprovedParams,
@@ -17,6 +17,7 @@ import type {
   HistoryPreviewParams,
   HistoryPreviewResult,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
 async function applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams): Promise<void> {
   const repo = ItemReorderSettingsRepository.fromDb(db);
@@ -53,7 +54,7 @@ async function applyApproved({ db, reqParent, userId, now }: ApplyApprovedParams
   await repo.updateStatus(reqParent.targetId, "active", approverEmployeeNumber, now);
 }
 
-async function loadTarget(db: any, targetId: string) {
+async function loadTarget(db: AppDb, targetId: string) {
   const found = await ItemReorderSettingsRepository.fromDb(db).findWithNamesById(targetId);
   if (!found) return { name: "不明な発注点/安全在庫設定", row: null };
   const item = found.itemName ?? found.setting.itemId;
@@ -82,8 +83,20 @@ async function getHistoryPreview({
   };
 }
 
+async function applyRemanded(params: ApplyApprovedParams): Promise<void> {
+  const repo = ItemReorderSettingsRepository.fromDb(params.db);
+  await restoreMasterStatusOnRemand(params, {
+    findStatus: async (id) => (await repo.findById(id))?.status,
+    setStatus: async (id, status) => {
+      const operator = await resolveEmployeeNumberByUserId(params.db, params.userId);
+      await repo.updateStatus(id, status, operator, params.now);
+    },
+  });
+}
+
 export const itemReorderSettingsAdapter: TargetAdapter = {
   applyApproved,
+  applyRemanded,
   getTaskPreview,
   getHistoryPreview,
 };

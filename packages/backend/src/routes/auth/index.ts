@@ -11,15 +11,21 @@ import {
   verifyLoginOtpSchema,
   verifyProfileLoginOtpSchema,
 } from "./auth.schema";
-import { getSession } from "../../platform/auth/get-session";
+import { clearSessionCookie, getSession } from "../../platform/auth/get-session";
 import { describeApiRoute, successMessageSchema } from "../../platform/openapi/describe-route";
+import { authProfileResponseSchema } from "shared/auth/profile";
+import type { AppContext } from "../../platform/http/app-context";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { createDb } from "../../platform/db/create-db";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
 
 const authRouter = new Hono<{ Bindings: Env }>();
 
 // DIヘルパー関数
-function getService(c: any) {
+function getService(c: AppContext) {
   const repo = new AuthRepository(c.env.DB);
-  return new AuthService(repo, c.env);
+  const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+  return new AuthService(repo, c.env, scope);
 }
 
 // 1. ログイン
@@ -47,7 +53,7 @@ authRouter.post(
       const service = getService(c);
 
       const result = await service.login(c, body);
-      return c.json(result.data, result.status as any);
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "サーバー内部でエラーが発生しました");
     }
@@ -72,7 +78,7 @@ authRouter.post(
   async (c) => {
     try {
       const result = await getService(c).verifyLoginOtp(c, c.req.valid("json"));
-      return c.json(result.data, result.status as any);
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "サーバー内部でエラーが発生しました");
     }
@@ -96,8 +102,8 @@ authRouter.post(
   vValidator("json", resendLoginOtpSchema, validationHook()),
   async (c) => {
     try {
-      const result = await getService(c).resendLoginOtp(c, c.req.valid("json"));
-      return c.json(result.data, result.status as any);
+      const result = await getService(c).resendLoginOtp(c.req.valid("json"));
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "サーバー内部でエラーが発生しました");
     }
@@ -110,8 +116,9 @@ authRouter.get(
   describeApiRoute({
     summary: "ログイン中のユーザーのプロフィール(画面の権限・所属部門・承認機能のスイッチ・通知設定)",
     tags: ["auth"],
+    responseSchema: authProfileResponseSchema,
     responses: {
-      200: { description: "プロフィール(permissions は付与された全ロールの画面の権限を合わせたもの)" },
+      200: { description: "プロフィール(permissions は付与された全ロールの画面の権限を合わせたもの)", schema: authProfileResponseSchema },
       401: { description: "未ログイン" },
     },
   }),
@@ -121,8 +128,8 @@ authRouter.get(
 
     const service = getService(c);
 
-    const result = await service.getProfile(c, session);
-    return c.json(result.data, result.status as any);
+    const result = await service.getProfile(session);
+    return c.json(result.data, result.status);
   } catch (err) {
     return respondError(c, err, "プロフィールの取得に失敗しました");
   }
@@ -149,11 +156,10 @@ authRouter.put(
       const service = getService(c);
 
       const result = await service.updateNotificationSettings(
-        c,
         session,
         body,
       );
-      return c.json(result.data, result.status as any);
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "通知設定の更新に失敗しました");
     }
@@ -176,8 +182,8 @@ authRouter.post(
   }),
   async (c) => {
   try {
-    const result = await getService(c).startProfileLoginOtp(c, await getSession(c));
-    return c.json(result.data, result.status as any);
+    const result = await getService(c).startProfileLoginOtp(await getSession(c));
+    return c.json(result.data, result.status);
   } catch (err) {
     return respondError(c, err, "確認コードの送信に失敗しました");
   }
@@ -198,8 +204,8 @@ authRouter.post(
   vValidator("json", verifyProfileLoginOtpSchema, validationHook()),
   async (c) => {
     try {
-      const result = await getService(c).verifyProfileLoginOtp(c, await getSession(c), c.req.valid("json"));
-      return c.json(result.data, result.status as any);
+      const result = await getService(c).verifyProfileLoginOtp(await getSession(c), c.req.valid("json"));
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "確認コードの確認に失敗しました");
     }
@@ -216,9 +222,12 @@ authRouter.post(
   }),
   async (c) => {
   try {
+    const session = await getSession(c);
     const service = getService(c);
-    const result = await service.logout(c);
-    return c.json(result.data, result.status as any);
+    const result = await service.logout(session);
+    // cookie の削除は応答の組み立て(ここ)で行う(従来どおり、セッションの失効の後)
+    clearSessionCookie(c);
+    return c.json(result.data, result.status);
   } catch (err) {
     return respondError(c, err, "ログアウト処理に失敗しました");
   }

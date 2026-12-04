@@ -7,6 +7,7 @@
  */
 import { SalesOrderRepository } from "../../routes/sales/orders/sales-order.repository";
 import { SalesOrderService } from "../../routes/sales/orders/sales-order.service";
+import type { SalesOrderUpdateHeader, SalesOrderUpdateItem } from "../../routes/sales/orders/sales-order-approval.service";
 import {
   buildSalesOrderItemInsertRow,
   SalesOrderItemInput,
@@ -32,8 +33,8 @@ import type {
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
 
 interface SalesOrderUpdateSnapshot {
-  header?: Record<string, any>;
-  items?: Array<Record<string, any>>;
+  header?: SalesOrderUpdateHeader;
+  items?: SalesOrderUpdateItem[];
   // Item7残課題2-5フォローアップ6: 変更申請の提出時点(sales-order-crud.service.tsの
   // submitUpdateForApproval)で既に確保済みの引当結果。承認確定時はこれをそのままledgerへ
   // 反映するだけで、在庫チェックのやり直しは行わない(二重処理防止)
@@ -65,20 +66,21 @@ async function applyApproved({
   reqParent,
   userId,
   now,
-  c,
+  scope,
 }: ApplyApprovedParams): Promise<void> {
   const repo = SalesOrderRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
 
   if (reqParent.requestType === "DELETE") {
-    if (!c) {
+    if (!scope) {
       console.error(
-        "受注の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません",
+        "受注の削除承認確定にはRequestScope(R2バインディング)が必要ですが渡されていません",
       );
       return;
     }
-    const service = new SalesOrderService(new SalesOrderRepository(c.env.DB));
-    await service.performOrderDeletion(c, reqParent.targetId);
+    const orderRepo = new SalesOrderRepository(scope.env.DB);
+    const service = new SalesOrderService(orderRepo, scope);
+    await service.performOrderDeletion(reqParent.targetId);
     return;
   }
 
@@ -122,11 +124,11 @@ async function applyApproved({
   }
   const header = snapshot.header || {};
 
-  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。Context が無い場合は申請時の値
-  const totals = c
+  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。RequestScope が無い場合は申請時の値
+  const totals = scope
     ? await recalculateDocumentTotals(
-        c.env.COMPANY_SETTINGS,
-        { items: snapshot.items as any[] | undefined, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
+        scope.env.COMPANY_SETTINGS,
+        { items: snapshot.items, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )
     : header;

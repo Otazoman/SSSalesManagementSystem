@@ -1,9 +1,15 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { reorderSettingRecordFixture } from "./_test-support/reorder-api-fixtures";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -78,16 +84,11 @@ describe("ItemReorderSettingsPage(CRUD)", () => {
     const fetchSpy = vi.fn();
     mockAllFetches(fetchSpy, {
       settings: [
-        {
+        reorderSettingRecordFixture({
           id: "SET-1",
           itemId: "ITEM-1",
-          itemName: "品目A",
           warehouseId: "WH-1",
-          warehouseName: "本社倉庫",
-          reorderPoint: 10,
-          safetyStock: 20,
-          memo: null,
-        },
+        }),
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);
@@ -147,16 +148,11 @@ describe("ItemReorderSettingsPage(CRUD)", () => {
     const fetchSpy = vi.fn();
     mockAllFetches(fetchSpy, {
       settings: [
-        {
+        reorderSettingRecordFixture({
           id: "SET-1",
           itemId: "ITEM-1",
-          itemName: "品目A",
           warehouseId: "WH-1",
-          warehouseName: "本社倉庫",
-          reorderPoint: 10,
-          safetyStock: 20,
-          memo: null,
-        },
+        }),
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);
@@ -183,16 +179,11 @@ describe("ItemReorderSettingsPage(CRUD)", () => {
     const fetchSpy = vi.fn();
     mockAllFetches(fetchSpy, {
       settings: [
-        {
+        reorderSettingRecordFixture({
           id: "SET-1",
           itemId: "ITEM-1",
-          itemName: "品目A",
           warehouseId: "WH-1",
-          warehouseName: "本社倉庫",
-          reorderPoint: 10,
-          safetyStock: 20,
-          memo: null,
-        },
+        }),
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);

@@ -28,7 +28,7 @@ export function CsvImportPanel({
             権限マトリクスCSV一括インポート
           </h3>
         </div>
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-slate-700 leading-relaxed">
           ヘッダー行を含むCSVファイルを選択してください(ロール単位で全上書きされます)：
           <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[8px] overflow-x-auto whitespace-nowrap">
             role_id,permission_id

@@ -31,9 +31,14 @@ describe("CsvImportPanel(product-prices)", () => {
     expect(screen.getByText("インポート不可")).toBeInTheDocument();
   });
 
-  it("承認ワークフロー有効時はインポート不可", () => {
-    setup({ isProductPriceWfEnabled: true });
-    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
+  it("承認ワークフロー有効時も取込可能で、仮登録で取り込む旨の注記を表示する", () => {
+    const { container } = setup({ isProductPriceWfEnabled: true });
+    expect(
+      screen.getByText(
+        "承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください",
+      ),
+    ).toBeInTheDocument();
+    expect(container.querySelector("input[type=file]")).not.toBeDisabled();
   });
 
   it("ファイル選択でonImportを呼ぶ", async () => {

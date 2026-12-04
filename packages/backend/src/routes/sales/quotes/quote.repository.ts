@@ -1,9 +1,8 @@
 import { drizzle } from "drizzle-orm/d1";
 import { sql, eq, and, asc, inArray, desc, count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
+import type { BatchItem } from "drizzle-orm/batch";
 import { findActiveContactsByPartnerId, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
-import { Env } from "../../../types/env";
 import { SearchQuotesQuery } from "./quote.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -13,6 +12,7 @@ import { buildQuoteItemInsertRow, QuoteItemInput } from "./quote-item-mapper";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const QUOTES_SORT_COLUMNS = {
@@ -46,7 +46,7 @@ export class QuoteRepository {
   }
 
   // フォールバックオペレーター取得
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -153,7 +153,7 @@ export class QuoteRepository {
   }
 
   // 見積ヘッダー Upsert (CSVインポート用)
-  async upsertQuoteFromCsv(data: any) {
+  async upsertQuoteFromCsv(data: typeof schema.quotes.$inferInsert) {
     await this.db
       .insert(schema.quotes)
       .values(data)
@@ -193,6 +193,17 @@ export class QuoteRepository {
   // TSK-016: CSV の取込で、見積の明細をまとめて読む
   async findQuoteItemsByQuoteIds(quoteIds: string[]) {
     return fetchInChunks(quoteIds, (chunk) => this.db.select().from(schema.quoteItems).where(inArray(schema.quoteItems.quoteId, chunk)));
+  }
+
+  // TSK-023: 承認機能が有効な間の CSV 取込で、既存の見積の状態を ID ごとにまとめて読む(存在しない ID は Map に入らない)
+  async findQuoteStatusesByIds(quoteIds: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(quoteIds, (chunk) =>
+      this.db
+        .select({ id: schema.quotes.id, status: schema.quotes.status })
+        .from(schema.quotes)
+        .where(inArray(schema.quotes.id, chunk)),
+    );
+    return new Map(rows.map((row) => [row.id, row.status]));
   }
 
   // TSK-016: CSV の取込で、受注明細から参照されている見積明細の ID をまとめて読む(hasDownstreamItemReferences と同じ条件)
@@ -284,7 +295,7 @@ export class QuoteRepository {
       }
     }
 
-    const writes: any[] = [];
+    const writes: BatchItem<"sqlite">[] = [];
     if (removedIds.length > 0) {
       writes.push(this.db.delete(schema.quoteItems).where(inArray(schema.quoteItems.id, removedIds)));
     }
@@ -310,16 +321,16 @@ export class QuoteRepository {
     items: Array<QuoteItemInput & { id?: string | null }> | null,
     history: typeof schema.quoteHistoryLogs.$inferInsert,
   ) {
-    const statements: any[] = [this.db.update(schema.quotes).set(header).where(eq(schema.quotes.id, quoteId))];
+    const statements: BatchItem<"sqlite">[] = [this.db.update(schema.quotes).set(header).where(eq(schema.quotes.id, quoteId))];
     if (items) {
       statements.push(...(await this.buildItemSyncWrites(quoteId, items)));
     }
     statements.push(this.db.insert(schema.quoteHistoryLogs).values(history));
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
   // 明細単一追加
-  async insertQuoteItem(itemData: any) {
+  async insertQuoteItem(itemData: typeof schema.quoteItems.$inferInsert) {
     await this.db.insert(schema.quoteItems).values(itemData);
   }
 
@@ -361,17 +372,17 @@ export class QuoteRepository {
   }
 
   // 見積ヘッダー新規作成
-  async insertQuote(data: any) {
+  async insertQuote(data: typeof schema.quotes.$inferInsert) {
     await this.db.insert(schema.quotes).values(data);
   }
 
   // 添付ファイルインサート
-  async insertQuoteAttachment(data: any) {
+  async insertQuoteAttachment(data: typeof schema.quoteAttachments.$inferInsert) {
     await this.db.insert(schema.quoteAttachments).values(data);
   }
 
   // 見積ヘッダー更新
-  async updateQuote(id: string, data: any) {
+  async updateQuote(id: string, data: Partial<typeof schema.quotes.$inferInsert>) {
     await this.db
       .update(schema.quotes)
       .set(data)
@@ -396,7 +407,7 @@ export class QuoteRepository {
   }
 
   // 履歴ログ追加
-  async insertHistoryLog(data: any) {
+  async insertHistoryLog(data: typeof schema.quoteHistoryLogs.$inferInsert) {
     await this.db.insert(schema.quoteHistoryLogs).values(data);
   }
 
@@ -412,7 +423,7 @@ export class QuoteRepository {
         quotes: schema.quotes,
         partners: schema.partners,
         users: schema.users,
-        departmentName: schema.departments.name, // 👈 部署名を抽出するフィールドを追加
+        departmentName: schema.departments.name, // 部署名を抽出するフィールドを追加
       })
       .from(schema.quotes)
       .leftJoin(

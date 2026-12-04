@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContactTable } from "./ContactTable";
 import { ContactRecord, PartnerLookup, UserLookup } from "../_types";
+import { partnerContactFixture } from "../_test-support/partner-contact-api-fixtures";
 
 const partners: PartnerLookup[] = [
   { id: "P1", name: "取引先A", status: "active" },
@@ -13,7 +14,6 @@ const users: UserLookup[] = [{ id: "U1", name: "ユーザーA" }];
 const contacts: ContactRecord[] = [
   {
     id: "C1",
-    customerId: "P1",
     partnerId: "P1",
     contactType: "CUSTOMER_CONTACT",
     internalUserId: null,
@@ -28,7 +28,6 @@ const contacts: ContactRecord[] = [
   },
   {
     id: "C2",
-    customerId: "P1",
     partnerId: "P1",
     contactType: "COMPANY_SALES",
     internalUserId: "U1",
@@ -41,7 +40,7 @@ const contacts: ContactRecord[] = [
     memo: null,
     status: "suspended",
   },
-];
+].map((c) => partnerContactFixture(c));
 
 function setup(overrides: Partial<Parameters<typeof ContactTable>[0]> = {}) {
   const onEditClick = vi.fn();
@@ -111,7 +110,9 @@ describe("ContactTable", () => {
   });
 
   it("documentTypesが無い(旧API)場合は、isEmailTargetに従い「すべての帳票」または「なし」と表示する", () => {
-    setup();
+    // 実際の応答は documentTypes を必ず返す。旧API の形(項目なし)の時の表示だけを確かめるため、項目を外して渡す
+    const legacyContacts = contacts.map((c) => ({ ...c, documentTypes: undefined }) as unknown as ContactRecord);
+    setup({ contacts: legacyContacts });
     expect(screen.getByText("すべての帳票")).toBeInTheDocument();
     expect(screen.getByText("なし")).toBeInTheDocument();
   });

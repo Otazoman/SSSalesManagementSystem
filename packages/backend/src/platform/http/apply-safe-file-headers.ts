@@ -1,4 +1,5 @@
-import type { Context, Next } from "hono";
+import type { Next } from "hono";
+import type { AppContext } from "./app-context";
 
 // BUG-023: 添付ファイル・帳票などのファイルの応答を、ブラウザで安全に扱われる形にそろえる。
 // アップロード時にはファイルの種類を確かめない(ユーザー決定 2026-09-28)ため、返す時に次を行う:
@@ -25,7 +26,7 @@ export function applySafeFileHeaders(headers: Headers): void {
 }
 
 // Honoでは c.res を差し替えると元のヘッダーで上書きされるため、応答のヘッダーをその場で書き換える
-export async function safeFileResponse(c: Context, next: Next) {
+export async function safeFileResponse(c: AppContext, next: Next) {
   await next();
   applySafeFileHeaders(c.res.headers);
 }

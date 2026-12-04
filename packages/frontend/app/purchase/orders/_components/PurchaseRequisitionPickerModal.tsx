@@ -9,7 +9,7 @@ import {
   PurchaseOrderPrefillData,
 } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
-import { todayJst } from "../../../_shared/jst-date";
+import { todayJst } from "shared/date/jst-date";
 import { fetchDirectShipmentPlace } from "../_hooks/direct-shipment-place";
 
 interface PurchaseRequisitionPickerModalProps {
@@ -251,7 +251,7 @@ export function PurchaseRequisitionPickerModal({
             <button
               type="button"
               onClick={() => setStep("PICK_REQUISITION")}
-              className="text-[11px] font-bold text-slate-700 hover:text-slate-900 shrink-0 ml-2"
+              className="text-[11px] font-bold text-slate-800 hover:text-slate-900 shrink-0 ml-2"
             >
               ← 購買申請を選び直す
             </button>

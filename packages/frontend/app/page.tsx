@@ -18,7 +18,7 @@ export default function IndexPage() {
         if (!isMounted) return;
 
         if (data.totalUsers === 0) {
-          router.replace("/setup-init-admin"); // 💡 push ではなく replace にすることで「戻る」ボタンで再度このページに戻るのを防止
+          router.replace("/setup-init-admin"); // push ではなく replace にすることで「戻る」ボタンで再度このページに戻るのを防止
         } else {
           router.replace("/dashboard");
         }
@@ -36,7 +36,7 @@ export default function IndexPage() {
   }, [router]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-700">
       {isChecking
         ? "システムを最適化中..."
         : "システムの読み込みに失敗しました"}

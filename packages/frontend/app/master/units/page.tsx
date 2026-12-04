@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useUnitApi } from "./_hooks/useUnitApi";
 import { UnitForm } from "./_components/UnitForm";
 import { UnitCsvImport } from "./_components/UnitCsvImport";
@@ -80,7 +80,7 @@ export default function AdminUnitsPage() {
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (取引先マスタのpage.tsxと同じパターン。以前はこのURLパラメータ処理が単位マスタに無く、
   // 差戻し修正が常に取引先マスタへ誤って遷移していた不具合の一部として発見・追加)
   const searchParams = useSearchParams();
@@ -156,7 +156,7 @@ export default function AdminUnitsPage() {
             onChange={setFilterStatus}
           />
         </div>
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full shrink-0">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full shrink-0">
           📊 該当件数:{" "}
           <span className="text-sm font-black text-indigo-600">{total}</span> 件
         </span>

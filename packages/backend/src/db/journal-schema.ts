@@ -51,7 +51,7 @@ export const journalBatches = sqliteTable(
     // にする理由: このバッチ自体は取消(反対仕訳)ではなく新規の正規仕訳のため、意味を混同しない
     correctionOfBatchId: text("correction_of_batch_id"),
 
-    // Item11-1: 仕訳データ出力でのプロジェクト別集計用。勘定科目と同じく転記時点のスナップショット
+    // 仕訳データ出力でのプロジェクト別集計用。勘定科目と同じく転記時点のスナップショット
     // (別DBのためprojects.idへのFKは張れない。後日のプロジェクト名変更・削除で過去仕訳が
     // 書き換わらないようにするため)。ヘッダー(伝票)単位の値のためjournalLinesではなくこちらへ持たせる
     projectId: text("project_id"),

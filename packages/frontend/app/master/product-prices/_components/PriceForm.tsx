@@ -144,7 +144,7 @@ export function PriceForm({
         <FormField label="価格適用管理単位">
           <select
             disabled
-            className={`${inputClass} bg-slate-50 text-slate-500 cursor-not-allowed`}
+            className={`${inputClass} bg-white text-slate-500 cursor-not-allowed`}
             value={form.formData.unitCode}
           >
             {form.units.map((u) => (
@@ -153,7 +153,7 @@ export function PriceForm({
               </option>
             ))}
           </select>
-          <p className="text-[10px] text-slate-600 mt-1">
+          <p className="text-[10px] text-slate-700 mt-1">
             対象品目の品目マスタに登録されている基本単位と自動連動します(個別選択不可)。
           </p>
         </FormField>
@@ -170,7 +170,7 @@ export function PriceForm({
             <option value="suspended">無効</option>
           </select>
           {isProductPriceWfEnabled && (
-            <p className="text-[10px] text-slate-600 mt-1">
+            <p className="text-[10px] text-slate-700 mt-1">
               承認機能が有効なため、ステータスは一覧の「無効化」操作から申請してください。
             </p>
           )}

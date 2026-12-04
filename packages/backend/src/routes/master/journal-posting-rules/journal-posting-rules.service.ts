@@ -1,12 +1,9 @@
-import { Context } from "hono";
 import { JournalPostingRulesRepository } from "./journal-posting-rules.repository";
 import {
   JOURNAL_EVENT_TYPES,
   JournalEventType,
   UpdateJournalPostingRuleInput,
 } from "./journal-posting-rules.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
   derivePatternFromRule,
@@ -16,6 +13,7 @@ import {
   type PostingPattern,
 } from "../../../platform/journal/posting-patterns";
 import * as schema from "../../../db/schema";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "accounting_journal_rules";
 
@@ -38,12 +36,18 @@ const EVENT_TYPE_LABEL: Record<JournalEventType, string> = {
 
 type PostingRule = typeof schema.journalPostingRules.$inferSelect;
 
-export class JournalPostingRulesService {
-  private repo: JournalPostingRulesRepository;
+/** service が使うリポジトリの形(組み立てはルーターで行う)。 */
+export type JournalPostingRulesServiceRepository = Pick<
+  JournalPostingRulesRepository,
+  "findAll" | "findAllPatterns" | "findAccountByCode" | "findTaxCategoryByCode" | "findByEventType" | "findPatternsByEventType" | "upsert" | "upsertPatterns"
+>;
 
-  constructor(d1: D1Database) {
-    this.repo = new JournalPostingRulesRepository(d1);
-  }
+export class JournalPostingRulesService {
+  // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(段階D で全 service を統一)
+  constructor(
+    private readonly repo: JournalPostingRulesServiceRepository,
+    private readonly scope: RequestScope,
+  ) {}
 
   // eventTypeの全件(6件)を必ず返す。未設定分はenabled=false・科目すべてnullの既定値で埋める
   // (実在しない会社の勘定科目を推測で埋めることは絶対にしない)。
@@ -113,7 +117,6 @@ export class JournalPostingRulesService {
   }
 
   async update(
-    c: Context<{ Bindings: Env }>,
     eventType: JournalEventType,
     input: UpdateJournalPostingRuleInput,
   ) {
@@ -155,22 +158,19 @@ export class JournalPostingRulesService {
       }
     }
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const oldRule = await this.repo.findByEventType(eventType);
     const oldPatterns = await this.repo.findPatternsByEventType(eventType);
     const now = new Date();
     await this.repo.upsert(eventType, input, opId, now);
     await this.repo.upsertPatterns(eventType, patterns, opId, now);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(
-        c,
-        "UPDATE_JOURNAL_POSTING_RULE",
-        RESOURCE_KEY,
-        eventType,
-        oldRule ? { ...oldRule, patterns: oldPatterns } : null,
-        { eventType, ...input, patterns },
-      ),
+    this.scope.recordAudit(
+      "UPDATE_JOURNAL_POSTING_RULE",
+      RESOURCE_KEY,
+      eventType,
+      oldRule ? { ...oldRule, patterns: oldPatterns } : null,
+      { eventType, ...input, patterns },
     );
 
     return { success: true, message: `仕訳ルール(${eventType})を更新しました` };

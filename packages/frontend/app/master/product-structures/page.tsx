@@ -4,8 +4,9 @@ import { useEffect } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useBomOperations } from "./_hooks/useBomOperations";
+import { FilterPeriodType } from "./_types";
 import { BomSearchFilter } from "./_components/BomSearchFilter";
 import { BomTreeViewer } from "./_components/BomTreeViewer";
 import { BomForm } from "./_components/BomForm";
@@ -94,7 +95,7 @@ export default function AdminProductStructuresPage() {
   });
 
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   const urlSearchParams = useSearchParams();
   const urlEditId = urlSearchParams.get("editId");
 
@@ -149,7 +150,7 @@ export default function AdminProductStructuresPage() {
 
       <MessageBanner message={message} error={error} />
 
-      {/* 🔎 検索・条件切り替えパネル */}
+      {/* 検索・条件切り替えパネル */}
       <BomSearchFilter
         searchParentId={searchParentId}
         setSearchParentId={setSearchParentId}
@@ -158,7 +159,7 @@ export default function AdminProductStructuresPage() {
         onClearSearch={handleClearSearch}
       />
 
-      {/* 💡 サブバー(取引先マスタと完全同一のボタン・バッジレイアウト) */}
+      {/* サブバー(取引先マスタと完全同一のボタン・バッジレイアウト) */}
       <div className="flex flex-col gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-bold text-slate-700 w-16 shrink-0">
@@ -192,13 +193,13 @@ export default function AdminProductStructuresPage() {
                   { value: "all", label: "🌐 すべて" },
                 ]}
                 value={filterPeriod}
-                onChange={(v) => setFilterPeriod(v as any)}
+                onChange={(v) => setFilterPeriod(v as FilterPeriodType)}
               />
             </div>
           </div>
 
           <div className="flex items-center space-x-4">
-            <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+            <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
               📊 該当件数:{" "}
               <span className="text-sm font-black text-indigo-600">
                 {displayedStructures.length}
@@ -278,7 +279,7 @@ export default function AdminProductStructuresPage() {
             />
           </div>
 
-          {/* 🌴 ツリー構造ビューア(フォームと一緒に展開されるように内包化) */}
+          {/* ツリー構造ビューア(フォームと一緒に展開されるように内包化) */}
           <BomTreeViewer
             treeTargetParentId={treeTargetParentId}
             setTreeTargetParentId={setTreeTargetParentId}

@@ -7,7 +7,7 @@ import { AcceptanceInspectionPdfService } from "./acceptance-inspection-pdf.serv
 import { AcceptanceInspectionDownloadService } from "./acceptance-inspection-download.service";
 import { AcceptanceInspectionMailService } from "./acceptance-inspection-mail.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { receivingPermission } from "../inventory-permissions";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -26,17 +26,29 @@ import {
   VerifyAcceptanceInspectionDownloadOtpSchema,
   BulkSendAcceptanceInspectionEmailSchema,
   SingleSendAcceptanceInspectionEmailSchema,
+  receiptListResponseSchema,
+  receiptDetailResponseSchema,
+  receiptSubmitResponseSchema,
 } from "./receipts.schema";
 import { getWithFallback } from "../../../platform/r2/bucket-with-fallback";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
+import { successMessageResponseSchema } from "shared/validation/success-message";
+import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 
 const stockReceiptsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) => new ReceiptsService(new ReceiptsRepository(c.env.DB));
-const getPdfService = (c: any) => new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB));
-const getDownloadService = (c: any) =>
-  new AcceptanceInspectionDownloadService(new ReceiptsRepository(c.env.DB));
-const getMailService = (c: any) =>
-  new AcceptanceInspectionMailService(new ReceiptsRepository(c.env.DB), getPdfService(c));
+// リクエストの入れ物(scope)は、操作者の解決・監査ログ・環境の値を service に渡すためにルーターで作る
+const scopeOf = (c: AppContext) => createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+const getService = (c: AppContext) => new ReceiptsService(new ReceiptsRepository(c.env.DB), scopeOf(c));
+const getPdfService = (c: AppContext) =>
+  new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB), scopeOf(c));
+const getDownloadService = (c: AppContext) =>
+  new AcceptanceInspectionDownloadService(new ReceiptsRepository(c.env.DB), scopeOf(c));
+const getMailService = (c: AppContext) =>
+  new AcceptanceInspectionMailService(new ReceiptsRepository(c.env.DB), getPdfService(c), scopeOf(c));
 
 // 入庫履歴一覧 (GET /)
 stockReceiptsRouter.get(
@@ -45,6 +57,7 @@ stockReceiptsRouter.get(
     summary: "入庫履歴一覧取得",
     tags: ["stock-receipts"],
     query: GetReceiptsQuerySchema,
+    responseSchema: receiptListResponseSchema,
     itemDescription: "入庫ヘッダー",
   }),
   async (c) => {
@@ -88,6 +101,7 @@ stockReceiptsRouter.post(
     summary: "入庫CSVインポート",
     tags: ["stock-receipts"],
     successDescription: "登録成功(CSV の伝票ごとに登録する。画面は伝票ごとに分けて1件ずつ送る)",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー、または承認機能が有効なため取り込めない" }],
   }),
   async (c) => {
@@ -96,7 +110,7 @@ stockReceiptsRouter.post(
       const parsed = v.parse(bulkRegisterReceiptSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.bulkImportCsv(c, parsed.csvData);
+      const result = await service.bulkImportCsv(parsed.csvData);
 
       return c.json(result);
     } catch (err) {
@@ -111,6 +125,7 @@ stockReceiptsRouter.get(
   describeApiRoute({
     summary: "入庫詳細取得",
     tags: ["stock-receipts"],
+    responseSchema: receiptDetailResponseSchema,
     responses: {
       200: { description: "入庫ヘッダー+明細" },
       404: { description: "対象の入庫が見つからない" },
@@ -137,6 +152,7 @@ stockReceiptsRouter.post(
     tags: ["stock-receipts"],
     json: createReceiptSchema,
     successDescription: "入庫確定成功(承認機能ONの場合は承認を申請)",
+    successSchema: receiptSubmitResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -145,7 +161,7 @@ stockReceiptsRouter.post(
       const parsed = v.parse(createReceiptSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createReceipt(c, parsed);
+      const result = await service.createReceipt(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -163,6 +179,7 @@ stockReceiptsRouter.put(
     tags: ["stock-receipts"],
     json: createReceiptSchema,
     successDescription: "再申請成功(承認機能ONの場合は承認を申請)",
+    successSchema: receiptSubmitResponseSchema,
     errors: [
       { status: 400, description: "入力データ検証エラー、または差戻し状態以外の対象" },
       { status: 404, description: "対象の入庫が見つからない" },
@@ -175,7 +192,7 @@ stockReceiptsRouter.put(
       const parsed = v.parse(createReceiptSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitReceipt(c, id, parsed);
+      const result = await service.resubmitReceipt(id, parsed);
 
       return c.json(result);
     } catch (err) {
@@ -194,8 +211,8 @@ registerBrowserPdfRoutes(stockReceiptsRouter, {
   tag: "stock-receipts",
   label: "検収書",
   resource: "inventory_receiving",
-  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(c, id, withLayout),
-  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(c, id, pdf, built, uploadedBy),
+  build: (c, id, withLayout) => getPdfService(c).buildPdfSource(id, withLayout),
+  store: (c, id, pdf, built, uploadedBy) => getPdfService(c).storePdf(id, pdf, built, uploadedBy),
 });
 
 // ==========================================
@@ -242,6 +259,7 @@ stockReceiptsRouter.get(
 stockReceiptsRouter.post(
   "/download-request/:id/:attachmentId",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     summary: "検収書ダウンロード用OTPの発行(外部公開)",
     tags: ["stock-receipts"],
     json: RequestAcceptanceInspectionDownloadOtpSchema,
@@ -261,7 +279,7 @@ stockReceiptsRouter.post(
     }
 
     try {
-      const result = await getDownloadService(c).requestDownloadOtp(c, id, attachmentId, parsed.output.email);
+      const result = await getDownloadService(c).requestDownloadOtp(id, attachmentId, parsed.output.email);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -292,7 +310,6 @@ stockReceiptsRouter.post(
 
     try {
       const { attachment } = await getDownloadService(c).verifyDownloadOtp(
-        c,
         id,
         attachmentId,
         parsed.output.email,
@@ -322,6 +339,7 @@ stockReceiptsRouter.post(
 stockReceiptsRouter.post(
   "/bulk-send-email",
   describeApiRoute({
+    responseSchema: bulkMailResponseSchema,
     permission: receivingPermission.update,
     summary: "承認済み入庫(検収書)の一括メール送信",
     tags: ["stock-receipts"],
@@ -340,7 +358,7 @@ stockReceiptsRouter.post(
     }
 
     try {
-      const result = await getMailService(c).bulkSendEmail(c, parsed.output);
+      const result = await getMailService(c).bulkSendEmail(parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);
@@ -354,6 +372,7 @@ stockReceiptsRouter.post(
 stockReceiptsRouter.post(
   "/:id/send-email",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: receivingPermission.update,
     summary: "個別入庫(検収書)の個別メール送信",
     tags: ["stock-receipts"],
@@ -374,7 +393,7 @@ stockReceiptsRouter.post(
     }
 
     try {
-      const result = await getMailService(c).singleSendEmail(c, id, parsed.output);
+      const result = await getMailService(c).singleSendEmail(id, parsed.output);
       return c.json(result);
     } catch (err) {
       return respondError(c, err);

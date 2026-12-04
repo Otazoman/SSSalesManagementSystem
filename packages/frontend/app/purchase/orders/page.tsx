@@ -1,10 +1,10 @@
 "use client";
 
 import { useDiscardGuard } from "../../_shared/ui/DiscardGuard";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePermissionContext } from "../../_shared/app/permission-context";
 import { usePurchaseOrderOperations } from "./_hooks/usePurchaseOrderOperations";
 import { PurchaseOrderForm } from "./_components/PurchaseOrderForm";
 import { PurchaseOrderTable } from "./_components/PurchaseOrderTable";
@@ -31,6 +31,8 @@ export default function PurchaseOrdersPage() {
     canUpdate,
     canDelete,
     isPurchaseOrderWfEnabled,
+    // 申請部門選択用(購買申請・見積と同じ。所属部門の一覧)
+    departments: applicantDepartments = [],
     loading: permsLoading,
   } = usePagePermissions();
   const { user: currentUser } = usePermissionContext();
@@ -165,6 +167,8 @@ export default function PurchaseOrdersPage() {
     isEmailRestrictedToContacts,
     handleClearForm,
     handleSelectEdit,
+    applicantDepartmentSurrogateId,
+    setApplicantDepartmentSurrogateId,
     previewOrder,
     setPreviewOrder,
     handleOpenPreview,
@@ -187,6 +191,7 @@ export default function PurchaseOrdersPage() {
     canRead,
     isPurchaseOrderWfEnabled,
     currentUserEmployeeNumber: currentUser?.employeeNumber,
+    applicantDepartments,
   });
 
   // 進捗確認など他画面からの`?editId=xxx`で該当の発注を開く(handleSelectEdit内でGET-by-idして取得する)
@@ -222,7 +227,7 @@ export default function PurchaseOrdersPage() {
               type="button"
               onClick={handleDownloadCsv}
               disabled={isSubmitting}
-              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
+              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
             >
               📥 CSVダウンロード
             </button>
@@ -234,7 +239,7 @@ export default function PurchaseOrdersPage() {
                   handleClearForm();
                   setViewMode("LIST");
                 }}
-                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm"
+                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm"
               >
                 ↩ 一覧画面へ戻る
               </button>
@@ -257,7 +262,7 @@ export default function PurchaseOrdersPage() {
 
           <div className="flex flex-col gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-slate-700 w-16 shrink-0">
+              <span className="text-[10px] font-bold text-slate-800 w-16 shrink-0">
                 状態
               </span>
               <div className="min-w-96 shrink-0">
@@ -276,7 +281,7 @@ export default function PurchaseOrdersPage() {
             </div>
 
             <div className="flex justify-between items-center gap-4">
-              <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
                 📊 該当件数:{" "}
                 <span className="text-sm font-black text-indigo-600">
                   {orders.length}
@@ -291,26 +296,27 @@ export default function PurchaseOrdersPage() {
                       .getElementById("purchase-order-csv-import-input")
                       ?.click()
                   }
-                  disabled={
-                    !canCreate || isSubmitting || isPurchaseOrderWfEnabled
-                  }
+                  disabled={!canCreate || isSubmitting}
                   title={
                     isPurchaseOrderWfEnabled
-                      ? "承認機能有効時はCSVインポートを利用できません"
+                      ? "承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください"
                       : undefined
                   }
-                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 CSVインポート
                 </button>
+                {isPurchaseOrderWfEnabled && (
+                  <span className="text-xs text-slate-600">
+                    承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください
+                  </span>
+                )}
                 <input
                   id="purchase-order-csv-import-input"
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={
-                    !canCreate || isSubmitting || isPurchaseOrderWfEnabled
-                  }
+                  disabled={!canCreate || isSubmitting}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) void handleImportCsv(file);
@@ -546,6 +552,9 @@ export default function PurchaseOrdersPage() {
             isSubmitting={isSubmitting}
             onSubmit={handleSubmit}
             onSubmitForApproval={handleSubmitForApproval}
+            applicantDepartments={applicantDepartments}
+            applicantDepartmentSurrogateId={applicantDepartmentSurrogateId}
+            setApplicantDepartmentSurrogateId={setApplicantDepartmentSurrogateId}
             deliveryDateReflection={deliveryDateReflection}
             setDeliveryDateReflection={setDeliveryDateReflection}
             onSaveDeliveryDatesOnly={() => void handleSaveDeliveryDatesOnly()}

@@ -22,10 +22,14 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import type { PurchaseRecognitionPayload } from "../../routes/purchase/recognitions/purchase-recognition.schema";
+
+// 退避データ(承認申請の内容)の型。旧い退避データには無い項目があるため、header は optional(Partial)にする
+type PurchaseRecognitionUpdateItem = NonNullable<PurchaseRecognitionPayload["items"]>[number];
 
 interface PurchaseRecognitionUpdateSnapshot {
-  header?: Record<string, any>;
-  items?: Array<Record<string, any>>;
+  header?: Partial<PurchaseRecognitionPayload>;
+  items?: PurchaseRecognitionUpdateItem[];
 }
 
 async function resolveAmount({ db, targetId, payload }: ResolveAmountParams): Promise<number> {
@@ -40,17 +44,18 @@ async function resolveAmount({ db, targetId, payload }: ResolveAmountParams): Pr
   return Number(recognition.totalAmount || 0);
 }
 
-async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams): Promise<void> {
+async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprovedParams): Promise<void> {
   const repo = PurchaseRecognitionRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
 
   if (reqParent.requestType === "DELETE") {
-    if (!c) {
-      console.error("仕入の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません");
+    if (!scope) {
+      console.error("仕入の削除承認確定にはRequestScope(R2バインディング)が必要ですが渡されていません");
       return;
     }
-    const service = new PurchaseRecognitionService(new PurchaseRecognitionRepository(c.env.DB));
-    await service.performRecognitionDeletion(c, reqParent.targetId);
+    const repo = new PurchaseRecognitionRepository(scope.env.DB);
+    const service = new PurchaseRecognitionService(repo, scope);
+    await service.performRecognitionDeletion(reqParent.targetId);
     return;
   }
 
@@ -91,11 +96,11 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
   }
   const header = snapshot.header || {};
 
-  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。Context が無い場合は申請時の値
-  const totals = c
+  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。RequestScope が無い場合は申請時の値
+  const totals = scope
     ? await recalculateDocumentTotals(
-        c.env.COMPANY_SETTINGS,
-        { items: snapshot.items as any[] | undefined, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
+        scope.env.COMPANY_SETTINGS,
+        { items: snapshot.items, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )
     : header;

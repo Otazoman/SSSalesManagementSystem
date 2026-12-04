@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePermissionContext } from "../../context/permissioncontext";
-import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import useSWR from "swr";
+import { usePermissionContext } from "../../_shared/app/permission-context";
+import { swrFetcher } from "../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
 import { StatusBadge } from "../../_shared/ui/StatusBadge";
@@ -24,33 +25,28 @@ const STATUS_DISPLAY: Record<string, { label: string; tone: "amber" | "orange" |
   CANCELED: { label: "取下げ", tone: "sky" },
 };
 
-function MyApplicationsBody({ userId }: { userId: string }) {
-  const [items, setItems] = useState<WorkflowHistoryTask[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+function fetchHistoryPage(url: string): Promise<HistoryPageResponse> {
+  return swrFetcher(url) as Promise<HistoryPageResponse>;
+}
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        // 申請履歴画面の「要対応」タブ(ACTIVE_TASKS = 承認待ち・差戻し)を、申請者=自分で取得する
-        const params = new URLSearchParams({
-          userId,
-          applicantId: userId,
-          status: "ACTIVE_TASKS",
-          page: "1",
-          limit: String(DASHBOARD_LIMIT),
-        });
-        const res = await apiFetch<HistoryPageResponse>(`/api/workflow-tasks/history?${params.toString()}`);
-        setItems(res.data);
-        setTotal(res.pagination.total);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "申請状況の取得に失敗しました");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [userId]);
+function MyApplicationsBody({ userId }: { userId: string }) {
+  // 申請履歴画面の「要対応」タブ(ACTIVE_TASKS = 承認待ち・差戻し)を、申請者=自分で取得する
+  const params = new URLSearchParams({
+    userId,
+    applicantId: userId,
+    status: "ACTIVE_TASKS",
+    page: "1",
+    limit: String(DASHBOARD_LIMIT),
+  });
+  const { data, error: loadError, isLoading } = useSWR<HistoryPageResponse>(
+    `/api/workflow-tasks/history?${params.toString()}`,
+    fetchHistoryPage,
+    DOCUMENT_SWR_OPTIONS,
+  );
+  const items: WorkflowHistoryTask[] = data?.data ?? [];
+  const total = data?.pagination.total ?? 0;
+  const loading = isLoading;
+  const error = loadError ? (loadError instanceof Error ? loadError.message : "申請状況の取得に失敗しました") : "";
 
   if (loading) return <LoadingGate label="読み込み中..." />;
 

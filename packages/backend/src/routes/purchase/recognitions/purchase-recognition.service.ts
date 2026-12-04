@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import {
   SearchPurchaseRecognitionsQuery,
@@ -10,6 +9,7 @@ import { PurchaseRecognitionCsvService } from "./purchase-recognition-csv.servic
 import { PurchaseRecognitionPdfService } from "./purchase-recognition-pdf.service";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10: sales-invoice.service.tsと同じファサード構成。mail/OTPダウンロード機能は
 // 承認済み実装計画により対象外のため、その2機能に相当するサブサービスは持たない
@@ -19,66 +19,61 @@ export class PurchaseRecognitionService {
   private pdf: PurchaseRecognitionPdfService;
   private repo: PurchaseRecognitionRepository;
 
-  constructor(repo: PurchaseRecognitionRepository) {
+  constructor(repo: PurchaseRecognitionRepository, scope: RequestScope) {
     this.repo = repo;
-    this.crud = new PurchaseRecognitionCrudService(repo);
-    this.csv = new PurchaseRecognitionCsvService(repo);
-    this.pdf = new PurchaseRecognitionPdfService(repo);
+    this.crud = new PurchaseRecognitionCrudService(repo, scope);
+    this.csv = new PurchaseRecognitionCsvService(repo, scope);
+    this.pdf = new PurchaseRecognitionPdfService(repo, scope);
   }
 
   // --- 検索/CRUD ---
-  searchRecognitions(c: Context, query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
-    return this.crud.searchRecognitions(c, query, sort);
+  searchRecognitions(query: SearchPurchaseRecognitionsQuery, sort?: SortQuery) {
+    return this.crud.searchRecognitions(query, sort);
   }
 
-  searchRecognitionsPage(
-    c: Context,
-    query: SearchPurchaseRecognitionsQuery,
-    params: PaginationParams,
-    sort?: SortQuery,
-  ) {
-    return this.crud.searchRecognitionsPage(c, query, params, sort);
+  searchRecognitionsPage(query: SearchPurchaseRecognitionsQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.crud.searchRecognitionsPage(query, params, sort);
   }
 
-  getRecognitionDetail(c: Context, id: string) {
-    return this.crud.getRecognitionDetail(c, id);
+  getRecognitionDetail(id: string) {
+    return this.crud.getRecognitionDetail(id);
   }
 
-  getOrderRecognitionProgress(c: Context, orderId: string) {
-    return this.crud.getOrderRecognitionProgress(c, orderId);
+  getOrderRecognitionProgress(orderId: string) {
+    return this.crud.getOrderRecognitionProgress(orderId);
   }
 
-  createRecognition(c: Context, formData: FormData, body: PurchaseRecognitionPayload) {
-    return this.crud.createRecognition(c, formData, body);
+  createRecognition(formData: FormData, body: PurchaseRecognitionPayload) {
+    return this.crud.createRecognition(formData, body);
   }
 
-  updateRecognition(c: Context, id: string, formData: FormData, body: PurchaseRecognitionPayload) {
-    return this.crud.updateRecognition(c, id, formData, body);
+  updateRecognition(id: string, formData: FormData, body: PurchaseRecognitionPayload) {
+    return this.crud.updateRecognition(id, formData, body);
   }
 
-  deleteRecognition(c: Context, id: string) {
-    return this.crud.deleteRecognition(c, id);
+  deleteRecognition(id: string) {
+    return this.crud.deleteRecognition(id);
   }
 
-  performRecognitionDeletion(c: Context, id: string, knownSnapshot?: any) {
-    return this.crud.performRecognitionDeletion(c, id, knownSnapshot);
+  performRecognitionDeletion(id: string, knownSnapshot?: Awaited<ReturnType<PurchaseRecognitionRepository["findRecognitionById"]>>) {
+    return this.crud.performRecognitionDeletion(id, knownSnapshot);
   }
 
-  submitForApproval(c: Context, id: string, applicantDepartmentSurrogateId?: string | null) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+  submitForApproval(id: string, applicantDepartmentSurrogateId?: string | null) {
+    return this.crud.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestRecognitionDeletion(c: Context, id: string) {
-    return this.crud.requestRecognitionDeletion(c, id);
+  requestRecognitionDeletion(id: string) {
+    return this.crud.requestRecognitionDeletion(id);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: Context) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: Context, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
   // --- PDF生成 ---

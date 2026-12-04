@@ -14,7 +14,6 @@
  * 変更せず、新しいadapterファイルを追加してregistryに登録するだけで済む設計とする。
  */
 
-import type { Context } from "hono";
 import { partnersAdapter } from "./partners.adapter";
 import { quotesAdapter } from "./quotes.adapter";
 import { salesOrdersAdapter } from "./sales-orders.adapter";
@@ -47,16 +46,18 @@ import { businessLocationsAdapter } from "./business-locations.adapter";
 import { itemStructuresAdapter } from "./item-structures.adapter";
 import { inventoryStockAdapter } from "./inventory-stock.adapter";
 import { inventoryAuditAdapter } from "./inventory-audit.adapter";
+import type { AppDb } from "../../platform/db/create-db";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 export interface ResolveAmountParams {
-  db: any;
+  db: AppDb;
   targetId: string;
   isRegister: boolean;
-  payload: Record<string, any>;
+  payload: Record<string, unknown>;
 }
 
 export interface ApplyApprovedParams {
-  db: any;
+  db: AppDb;
   reqParent: {
     id: string;
     targetId: string;
@@ -66,8 +67,11 @@ export interface ApplyApprovedParams {
   };
   userId: string;
   now: Date;
-  /** R2等のbindingが必要なadapter(例: 見積のDELETE承認確定)向け。既存adapterは未使用で問題ない */
-  c?: Context;
+  /**
+   * R2等のbindingが必要なadapter(例: 見積のDELETE承認確定)・承認確定中の service 構築向けの、リクエストの値(env・操作者など)。
+   * 承認・差戻し・取下げの呼び出し元(WorkflowTasks*Service)が必ず渡す。無い場合(テストで直接呼ぶ等)は従来どおり c 無しと同じ動き
+   */
+  scope?: RequestScope;
   /**
    * applyRemandedの呼び出し元が「承認者による差戻し(REMAND)」「申請者による取り下げ(CANCEL)」の
    * どちらかを明示するための追加コンテキスト(workflow-tasks.service.tsのremandTask/cancelTaskが設定する)。
@@ -77,7 +81,7 @@ export interface ApplyApprovedParams {
 }
 
 export interface TaskPreviewParams {
-  db: any;
+  db: AppDb;
   requestId: string;
   targetId: string;
 }
@@ -88,7 +92,7 @@ export interface TaskPreviewResult {
 }
 
 export interface HistoryPreviewParams {
-  db: any;
+  db: AppDb;
   requestId: string;
   targetId: string;
   requestType: string;
@@ -101,7 +105,7 @@ export interface HistoryPreviewResult {
 }
 
 export interface ResolveEditPathParams {
-  db: any;
+  db: AppDb;
   targetType: string;
   targetId: string;
 }
@@ -117,7 +121,7 @@ export interface FlowTarget {
 
 export interface TargetAdapter {
   /** BUG-103: この申請に使う承認フローのメニューと伝票の種類。未定義の場合は targetType のフローを使う(マスタ・見積など、メニューと同じ種類) */
-  resolveFlowTarget?(params: { db: any; targetType: string; targetId: string }): Promise<FlowTarget | null>;
+  resolveFlowTarget?(params: { db: AppDb; targetType: string; targetId: string }): Promise<FlowTarget | null>;
   /** 申請提出時の金額解決。未定義の場合は常に0として扱う(=金額レンジ0のフローにのみ一致) */
   resolveAmount?(params: ResolveAmountParams): Promise<number>;
   /** 最終承認確定時に実マスタテーブルへ反映する */
@@ -200,7 +204,7 @@ export function getTargetAdapter(targetType: string): TargetAdapter | undefined 
 }
 
 /** BUG-103: 申請に使う承認フローのメニューと伝票の種類(アダプターが決めなければ、申請の種類そのもの) */
-export async function resolveFlowTarget(db: any, targetType: string, targetId: string): Promise<FlowTarget> {
+export async function resolveFlowTarget(db: AppDb, targetType: string, targetId: string): Promise<FlowTarget> {
   const adapter = registry[targetType];
   const target = adapter?.resolveFlowTarget ? await adapter.resolveFlowTarget({ db, targetType, targetId }) : null;
   return target ?? { requestType: targetType };

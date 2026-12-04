@@ -9,6 +9,9 @@ export interface SessionPayload {
   deptName: string;
   companyName: string;
   isAuditEnabled: boolean;
+  // 初回ログイン(管理者が作った直後など)で、パスワードの変更が済むまで true。
+  // 無い場合(この項目を入れる前に発行された cookie)は false として扱う
+  mustChangePassword?: boolean;
   exp: number; // unix seconds
 }
 

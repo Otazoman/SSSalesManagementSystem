@@ -1,11 +1,10 @@
 import { drizzle } from "drizzle-orm/d1";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { SearchCashReceiptsQuery } from "./cash-receipts.schema";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // 追加要望L-1-a: 単体入金(cash_receipts)の永続化
 export class CashReceiptsRepository {
@@ -15,7 +14,7 @@ export class CashReceiptsRepository {
     this.db = drizzle(d1, { schema });
   }
 
-  getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

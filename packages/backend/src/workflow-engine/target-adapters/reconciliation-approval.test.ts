@@ -12,6 +12,9 @@ import { paymentRouter } from "../../routes/purchase/payment/index";
 import { WorkflowTasksService } from "../../routes/workflow/workflow-tasks/workflow-tasks.service";
 import { listUnpostedJournalSources } from "../../platform/journal/journal-sources";
 import { grantScreenPermissionsToRole, BUSINESS_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
+import { createDb } from "../../platform/db/create-db";
 
 // REQ-018: 入金(請求への入金・単体入金)と支払の消込の承認。ON の時は「申請中」で記録し、承認されるまで消込額・仕訳に入れない。
 // 差戻しでは入らないまま(履歴として残す)。OFF の時の動きは既存のテスト(billing・cash-receipts・payment・journal)で確かめている
@@ -42,8 +45,8 @@ const post = (router: Hono<any>, path: string, body: unknown) => call(router, pa
 
 function workflowApp() {
   const app = new Hono<{ Bindings: Env }>();
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
-  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   return app;
 }
 

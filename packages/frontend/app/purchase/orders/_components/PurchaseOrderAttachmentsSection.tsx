@@ -17,7 +17,7 @@ interface PurchaseOrderAttachmentsSectionProps {
 
 // PurchaseRequisitionAttachmentsSection.tsxと同じ「R2ファイル選択/共有リンク貼付」両対応のUI
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function PurchaseOrderAttachmentsSection({
   orderId,
@@ -33,10 +33,10 @@ export function PurchaseOrderAttachmentsSection({
     <div className="space-y-3 pt-2 border-t border-slate-100">
       <div className="flex justify-between items-center">
         <div>
-          <label className="text-xs font-bold text-slate-700 block">
+          <label className="text-xs font-bold text-slate-800 block">
             📎 添付ファイルの管理
           </label>
-          <span className="text-[10px] text-slate-600 block">
+          <span className="text-[10px] text-slate-700 block">
             仕様書等をR2へバイナリ保存、または外部リンクで指定(生成された発注書PDFは自動で追加されます)
           </span>
         </div>

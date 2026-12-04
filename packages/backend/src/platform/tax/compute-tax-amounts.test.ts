@@ -4,7 +4,7 @@ import {
   allocateTaxToLines,
   roundTaxAmount,
   toTaxRoundingMode,
-} from "./compute-tax-amounts";
+} from "report-renderer/compute-tax-amounts";
 
 describe("roundTaxAmount", () => {
   it("切り捨て・四捨五入・切り上げ", () => {

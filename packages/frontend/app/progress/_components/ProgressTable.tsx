@@ -73,8 +73,8 @@ function UnissuedCell({ row, stage }: { row: ProgressRow; stage: ProgressStageKe
   if (!unissued) return <span className="text-slate-500">―</span>;
   return (
     <div className="space-y-0.5">
-      <div className="text-[11px] font-bold text-slate-600">未起票</div>
-      <div className="text-[10px] text-slate-600">担当予定: {unissued.assigneeName ?? "未設定"}</div>
+      <div className="text-[11px] font-bold text-slate-700">未起票</div>
+      <div className="text-[10px] text-slate-700">担当予定: {unissued.assigneeName ?? "未設定"}</div>
     </div>
   );
 }

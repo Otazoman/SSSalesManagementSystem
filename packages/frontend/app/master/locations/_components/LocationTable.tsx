@@ -83,7 +83,7 @@ export function LocationTable({
                 </span>
               )}
             </td>
-            <td className="px-4 py-3 text-slate-500 truncate max-w-[200px]">
+            <td className="px-4 py-3 text-slate-700 truncate max-w-[200px]">
               {l.memo || "-"}
             </td>
             <td
@@ -92,7 +92,7 @@ export function LocationTable({
             >
               <button
                 onClick={() => setQrTarget(l)}
-                className="text-slate-600 font-bold hover:underline cursor-pointer"
+                className="text-slate-800 font-bold hover:underline cursor-pointer"
               >
                 🏷️ QR/バーコード
               </button>

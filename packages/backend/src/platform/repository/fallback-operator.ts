@@ -1,11 +1,8 @@
-import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../db/schema";
-import { Env } from "../../types/env";
+import type { AppDb } from "../db/create-db";
 import { getSession } from "../auth/get-session";
-
-export type AppDb = ReturnType<typeof drizzle<typeof schema>>;
+import type { AppContext } from "../http/app-context";
 
 /**
  * 操作者(createdBy/updatedBy等)のフォールバックIDを取得する。
@@ -30,7 +27,7 @@ export async function getFallbackOperatorId(
  * セッションが無い場合(未ログイン文脈のバッチ処理等)のみ、従来のgetFallbackOperatorId()にフォールバックする。
  */
 export async function resolveOperatorEmployeeNumber(
-  c: Context<{ Bindings: Env }>,
+  c: AppContext,
   db: AppDb,
   fallback: string = "NO_USER_FOUND",
 ): Promise<string> {

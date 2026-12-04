@@ -2,10 +2,11 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import type { Env } from "../../types/env";
-import type { Context, MiddlewareHandler } from "hono";
+import type { MiddlewareHandler } from "hono";
 import type { SessionPayload } from "./session-token";
 import { getSession } from "./get-session";
 import { AuthRepository } from "../../routes/auth/auth.repository";
+import type { AppContext } from "../http/app-context";
 
 /** 画面の権限の操作(画面・権限マスタの create・read・update・delete) */
 export type ScreenAction = "create" | "read" | "update" | "delete";
@@ -33,7 +34,7 @@ export function screenPermissionList(permission: ScreenPermissionRequirement): r
  * undefined(入力の形が不正。権限は確かめず、処理側の入力の確認(400)に任せる。処理側が同じ条件で必ず 400 にする時だけ使う)
  */
 export interface DynamicScreenPermission {
-  resolve: (c: Context) => Promise<ScreenPermissionResolution> | ScreenPermissionResolution;
+  resolve: (c: AppContext) => Promise<ScreenPermissionResolution> | ScreenPermissionResolution;
   /** ドキュメントに載せる、必要な権限の説明(例: 「本文の targetType の画面の、requestType に応じた権限」) */
   description: string;
 }
@@ -127,7 +128,7 @@ export async function hasAnyScreenPermission(
  */
 export function requireScreenPermission(spec: ScreenPermissionSpec): MiddlewareHandler {
   return async (c, next) => {
-    const session = await getSession(c as Context<{ Bindings: Env }>);
+    const session = await getSession(c as AppContext);
     if (!session) return c.json({ success: false, message: "ログインが必要です" }, 401);
 
     const resolved = isDynamicScreenPermission(spec) ? await spec.resolve(c) : spec;

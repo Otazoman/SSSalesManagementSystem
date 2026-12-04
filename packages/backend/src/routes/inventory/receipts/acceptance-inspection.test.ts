@@ -10,9 +10,11 @@ import { Hono } from "hono";
 import type { Env } from "../../../types/env";
 import { AcceptanceInspectionPdfService } from "./acceptance-inspection-pdf.service";
 import { ReceiptsRepository } from "./receipts.repository";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
 import { latestDownloadOtpCodeFromMail } from "../../../../test/support/otp-mail";
 import { asUserWithScreenPermissions, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ
 const stockReceiptsRouter = asUserWithScreenPermissions(stockReceiptsRouterBase, INVENTORY_SCREEN_RESOURCES);
@@ -316,7 +318,7 @@ describe("検収書メール送信(方式A): 一括送信", () => {
 });
 
 // BUG-092: 帳票の担当者名は、作成者の氏名(従業員番号ではない)
-async function buildSourceInContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function buildSourceInContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = new Hono<{ Bindings: Env }>();
   let result!: T;
   let caught: unknown;
@@ -364,7 +366,7 @@ describe("BUG-092: 検収書の検収担当者", () => {
       accountCode: "ACC1",
     });
     const built = await buildSourceInContext((c) =>
-      new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB)).buildPdfSource(c, HEADER_APPROVED_ID, false),
+      new AcceptanceInspectionPdfService(new ReceiptsRepository(c.env.DB), createTestRequestScope(c.env)).buildPdfSource(HEADER_APPROVED_ID, false),
     );
     expect(built!.staffName).toBe("倉庫花子");
     expect(built!.source.fallback).toMatchObject({ kind: "document", data: { salesPersonName: "倉庫花子" } });

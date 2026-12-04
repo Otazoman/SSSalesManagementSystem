@@ -1,14 +1,10 @@
-export interface FlowStep {
-  id?: string;
-  stepOrder: number;
-  approverRoleId: string;
-  roleName?: string;
-  targetDepartmentSurrogateId: string | null;
-  targetDepartmentId?: string | null;
-  targetDepartmentName?: string | null;
-  stepName: string | null;
-  memo: string | null;
-}
+import type {
+  ApprovalFlowRecord as SharedApprovalFlowRecord,
+  ApprovalFlowStepRecord,
+} from "shared/admin/approval-flows";
+
+// 承認フローの型は packages/shared/src/admin/approval-flows.ts(Backend の応答の定義から作る)を使う
+export type FlowStep = ApprovalFlowStepRecord;
 
 export interface DepartmentOption {
   surrogateId: string;
@@ -18,17 +14,7 @@ export interface DepartmentOption {
   validTo: string | null;
 }
 
-export interface ApprovalFlowRecord {
-  id: string;
-  name: string;
-  requestType: string;
-  minAmount: number;
-  maxAmount: number;
-  isActive: boolean;
-  matchField: string | null;
-  matchValue: string | null;
-  steps: FlowStep[];
-}
+export type ApprovalFlowRecord = SharedApprovalFlowRecord;
 
 export interface RoleRecord {
   id: string;

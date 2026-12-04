@@ -71,7 +71,7 @@ export function R2ExplorerModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-600 hover:text-slate-600 font-bold text-sm focus:outline-none cursor-pointer"
+            className="text-slate-800 hover:text-slate-800 font-bold text-sm focus:outline-none cursor-pointer"
           >
             ✕
           </button>
@@ -84,7 +84,7 @@ export function R2ExplorerModal({
             className={`flex-1 py-1.5 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
               activeBucket === "system"
                 ? "bg-white text-indigo-600 shadow-xs border border-slate-200/60"
-                : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
+                : "text-slate-800 hover:text-slate-800 hover:bg-slate-200/50"
             }`}
           >
             ⚙️ System アセット
@@ -95,24 +95,24 @@ export function R2ExplorerModal({
             className={`flex-1 py-1.5 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
               activeBucket === "quotes"
                 ? "bg-white text-indigo-600 shadow-xs border border-slate-200/60"
-                : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
+                : "text-slate-800 hover:text-slate-800 hover:bg-slate-200/50"
             }`}
           >
             📄 Quotes 見積データ
           </button>
         </div>
 
-        <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-200 text-[10px] font-mono text-slate-500 flex items-center gap-1 truncate shrink-0">
+        <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-200 text-[10px] font-mono text-slate-700 flex items-center gap-1 truncate shrink-0">
           <span className="text-indigo-500 font-bold">
             [{activeBucket === "system" ? "system" : "my-erp-quotes"}]
           </span>
-          <span className="text-slate-600">/</span>
+          <span className="text-slate-700">/</span>
           <span>{currentPath || "(ルート直下)"}</span>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2 space-y-0.5 bg-slate-50/50">
           {explorerLoading ? (
-            <div className="text-center p-12 text-xs text-slate-600 italic animate-pulse">
+            <div className="text-center p-12 text-xs text-slate-700 italic animate-pulse">
               読み込み中...
             </div>
           ) : (
@@ -163,7 +163,7 @@ export function R2ExplorerModal({
                   </div>
                 ))
               ) : (
-                <div className="text-center py-12 text-xs text-slate-600 italic">
+                <div className="text-center py-12 text-xs text-slate-700 italic">
                   空のディレクトリ
                 </div>
               )}
@@ -173,12 +173,12 @@ export function R2ExplorerModal({
 
         <div className="p-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0">
           <div className="space-y-0.5">
-            <label className="block text-[9px] font-bold text-slate-600 uppercase">
+            <label className="block text-[9px] font-bold text-slate-800 uppercase">
               直接指定
             </label>
             <input
               type="text"
-              className="border border-slate-300 px-2 py-1 text-[11px] rounded bg-white w-44 font-mono text-slate-700 focus:outline-none focus:border-indigo-500"
+              className="border border-slate-300 px-2 py-1 text-[11px] rounded bg-white w-44 font-mono text-slate-900 focus:outline-none focus:border-indigo-500"
               value={selectedR2Path}
               onChange={(e) => onSelectPath(e.target.value)}
             />

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -239,7 +239,7 @@ export default function InventoryAuditPage() {
             className={`text-base px-4 py-2 font-bold cursor-pointer border-b-2 -mb-px ${
               tab === t.key
                 ? "border-indigo-600 text-indigo-700"
-                : "border-transparent text-slate-600 hover:text-slate-800"
+                : "border-transparent text-slate-800 hover:text-slate-900"
             }`}
           >
             {t.label}

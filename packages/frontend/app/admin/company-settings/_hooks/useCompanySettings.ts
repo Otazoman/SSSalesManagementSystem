@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { useState, useEffect, useRef } from "react";
+import { apiFetch, clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import { SystemSettings, UserProfile } from "../_types";
 
 export function useCompanySettings() {
@@ -50,7 +51,11 @@ export function useCompanySettings() {
     is_damage_approval_enabled: false,
     is_return_approval_enabled: false,
     is_pagination_enabled: false,
+    audit_log_retention_days: null,
+    mail_log_retention_days: null,
+    otp_log_retention_days: null,
     tax_rounding_mode: "floor",
+    fiscal_year_start_month: "4",
     is_otp_download_restricted_to_contacts: true,
     otp_digit_count: "4",
     otp_expiry_minutes: "10",
@@ -72,6 +77,8 @@ export function useCompanySettings() {
     smtp_pass: "",
     smtp_from: "",
     slack_bot_token: "",
+    smtp_pass_configured: false,
+    slack_bot_token_configured: false,
     mail_batch_size: "5",
     document_number_formats: {},
     master_code_formats: {},
@@ -90,6 +97,23 @@ export function useCompanySettings() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  // 会社設定は画面を開くたびに最新を読み、読めた時点で1回だけ画面の値へ反映する(読み直しで入力中の値を上書きしない)
+  const [settingsReady, setSettingsReady] = useState(false);
+  const settingsInitRef = useRef(false);
+  const { error: settingsError, mutate: mutateSettings } = useCompanySettingsData({
+    fresh: true,
+    onLoad: (loaded) => {
+      if (settingsInitRef.current) return;
+      settingsInitRef.current = true;
+      setSettings(loaded);
+      setSettingsReady(true);
+    },
+    onError: (err) => {
+      console.error("初期化エラー:", err);
+      setError("システム初期化中にエラーが発生しました");
+    },
+  });
+
   // 権限ステート
   const [hasMenuAccess, setHasMenuAccess] = useState(false);
   const [canRead, setCanRead] = useState(false);
@@ -104,20 +128,11 @@ export function useCompanySettings() {
   useEffect(() => {
     const initializePage = async () => {
       try {
-        const [profileRes, settingsRes] = await Promise.all([
-          fetch("/api/auth/profile", { credentials: "include" }),
-          fetch("/api/company-settings", { credentials: "include" }),
-        ]);
+        const userProfile = await apiFetch<UserProfile>("/api/auth/profile", {
+          defaultErrorMessage: "必要なマスタデータの同期に失敗しました",
+        });
 
-        if (!profileRes.ok || !settingsRes.ok) {
-          throw new Error("必要なマスタデータの同期に失敗しました");
-        }
-
-        const userProfile: UserProfile = await profileRes.json();
-        const currentSettings: SystemSettings = await settingsRes.json();
-        setSettings(currentSettings);
-
-        // 👑 権限判定ロジック
+        // 権限判定ロジック
         if (userProfile.roleId === "admin") {
           setHasMenuAccess(true);
           setCanRead(true);
@@ -154,17 +169,14 @@ export function useCompanySettings() {
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/company-settings", {
+      await apiFetch("/api/company-settings", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-        credentials: "include",
+        json: settings,
+        defaultErrorMessage: "更新に失敗しました",
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "更新に失敗しました");
-      // PERF-06: 会社設定と、それから決まるプロフィールの承認のスイッチを、各画面が取り直すようにする
+      // 会社設定と、それから決まるプロフィールの承認のスイッチを、各画面が取り直すようにする
       clearSharedApiCache();
+      void mutateSettings();
 
       setMessage("Cloudflare KVマスタ設定を上書き更新しました");
     } catch (err) {
@@ -181,14 +193,11 @@ export function useCompanySettings() {
     setTestMessage("");
     setSendingTest(true);
     try {
-      const res = await fetch("/api/company-settings/test-email", {
+      const data = await apiFetch<{ message: string }>("/api/company-settings/test-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ toEmail: testEmail, settings }),
-        credentials: "include",
+        json: { toEmail: testEmail, settings },
+        defaultErrorMessage: "送信に失敗しました",
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "送信に失敗しました");
       setTestMessage(data.message);
     } catch (err) {
       if (err instanceof Error) setTestError(err.message);
@@ -200,7 +209,7 @@ export function useCompanySettings() {
   return {
     settings,
     setSettings,
-    loading,
+    loading: loading || (!settingsReady && !settingsError),
     submitting,
     message,
     error,

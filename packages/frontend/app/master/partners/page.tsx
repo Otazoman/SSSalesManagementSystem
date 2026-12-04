@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { PartnerRecord } from "./_types";
 import { usePartnerForm } from "./_hooks/usePartnerForm";
 
@@ -24,6 +24,12 @@ import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useConfirm } from "../../_shared/hooks/use-confirm";
 
+// 一覧行には差戻し時のワークフロー状態(wfStatus)と退避データ(savedPayload)が付くことがあり、画面はそれを読む
+type PartnerListRow = PartnerRecord & {
+  wfStatus?: string | null;
+  savedPayload?: PartnerRecord | null;
+};
+
 export default function PartnersPage() {
   const confirm = useConfirm();
   const {
@@ -36,7 +42,7 @@ export default function PartnersPage() {
     departments,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isPartnerWfEnabled ? "temporary" : "active",
@@ -49,7 +55,7 @@ export default function PartnersPage() {
   const [deliveryDestinationsModalTarget, setDeliveryDestinationsModalTarget] =
     useState<PartnerRecord | null>(null);
 
-  // 🔎 検索パネル用State
+  // 検索パネル用State
   const [searchId, setSearchId] = useState("");
   const [searchName, setSearchName] = useState("");
   const [searchNameMode, setSearchNameMode] = useState<"partial" | "exact">(
@@ -90,7 +96,11 @@ export default function PartnersPage() {
     setSort,
   } = usePaginatedList<PartnerRecord>(
     `/api/partners?${searchParams2.toString()}`,
-    { paginationEnabled, enabled: canRead && !loading },
+    {
+      paginationEnabled,
+      enabled: canRead && !loading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
   const handleClearSearch = () => {
@@ -139,14 +149,14 @@ export default function PartnersPage() {
     departments,
   );
 
-  const handleRowSelection = (c: PartnerRecord) => {
+  const handleRowSelection = (c: PartnerListRow) => {
     setEditingId(c.id);
 
-    // 💡 差戻し状態（REMANDED）かつ、退避データが存在するかをチェック
-    const isRemanded =
-      (c as any).wfStatus === "REMANDED" && (c as any).savedPayload;
-    // 💡 差戻しなら退避データ（修正途中の内容）を、そうでなければマスタ本体のデータをソースとして採用
-    const dataSource = isRemanded ? (c as any).savedPayload : c;
+    // 差戻し状態（REMANDED）かつ、退避データが存在するかをチェック
+    const isRemanded = c.wfStatus === "REMANDED" && c.savedPayload;
+    // 差戻しなら退避データ（修正途中の内容）を、そうでなければマスタ本体のデータをソースとして採用
+    const dataSource: PartnerRecord =
+      isRemanded && c.savedPayload ? c.savedPayload : c;
 
     formProps.setFormData({
       id: c.id, // 取引先コードは一貫して c.id（本体）を使用
@@ -176,8 +186,8 @@ export default function PartnersPage() {
       attachments: dataSource.attachments || [],
       bankAccounts: dataSource.bankAccounts || [],
       // 💡 フック側でロックを判別できるように、ワークフローの状態をオブジェクトに付加して渡します
-      wfStatus: (c as any).wfStatus || null,
-    } as any);
+      wfStatus: c.wfStatus || null,
+    });
 
     setShowForm(true);
   };
@@ -219,7 +229,7 @@ export default function PartnersPage() {
         const currentRecord = partners.find((c) => c.id === id);
         if (!currentRecord) throw new Error("対象のデータが見つかりません");
 
-        // 💡【追加】マスタ本体を先行して "temporary"（審査中）に更新し、画面上で編集ロック & 申請中であることを明示する
+        // 【追加】マスタ本体を先行して "temporary"（審査中）に更新し、画面上で編集ロック & 申請中であることを明示する
         await apiFetch(`/api/partners/${id}`, {
           method: "PUT",
           json: {
@@ -238,6 +248,7 @@ export default function PartnersPage() {
             payload: {
               ...currentRecord,
               status: "suspended", // 最終的に承認されたら suspended (取引停止) にする
+              previousStatus: currentRecord.status, // 先行更新(temporary)の前の状態(差戻し・取消で戻すため)
               phone: (currentRecord as any).phone || null,
               fax: (currentRecord as any).fax || null,
               creditLimit: (currentRecord as any).creditLimit
@@ -330,7 +341,7 @@ export default function PartnersPage() {
 
       <MessageBanner message={message} error={error || formProps.error} />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <SearchPanel
         searchId={searchId}
         setSearchId={setSearchId}
@@ -358,7 +369,7 @@ export default function PartnersPage() {
           />
         </div>
         <div className="flex items-center space-x-4">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             📊 該当件数:{" "}
             <span className="text-sm font-black text-indigo-600">{total}</span>{" "}
             件
@@ -416,9 +427,9 @@ export default function PartnersPage() {
             editingId={editingId}
             isPartnerWfEnabled={isPartnerWfEnabled}
             onSuccess={() => {
-              setMessage("CSVインポートが完了しました");
               void syncPartners();
             }}
+            onMessage={(msg) => setMessage(msg)}
             onError={(msg) => setError(msg)}
           />
         </>

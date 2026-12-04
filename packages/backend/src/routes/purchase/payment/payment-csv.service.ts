@@ -1,11 +1,11 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { syncAdvanceFromPayment } from "../../../platform/documents/advance-settlement";
 import { paymentApprovalBlockReason } from "./payment-approval.service";
 import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { Context } from "hono";
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsv } from "../../../platform/csv/csv-parser";
+import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
 import { assertReconRowsAreNew, parseReconCells, reconKey, type ReconLimit, type ReconRow } from "../../../platform/csv/reconciliation-rows";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
@@ -13,24 +13,28 @@ import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10 Phase5: billing-csv.service.tsと同じ方針。payment_headers+payment_header_items
 // (1行1明細のフラット形式)、および payment_disbursements(手動消込結果の一括登録用)の
 // 別CSVを担当する
 export class PaymentCsvService {
   private repo: PaymentRepository;
+  private scope: RequestScope;
 
-  constructor(repo: PaymentRepository) {
+  constructor(repo: PaymentRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv() {
     const rawData = await this.repo.findExportHeadersWithItems();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PAYMENT_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rawData.length,
-      }),
+    this.scope.recordAudit(
+      "EXPORT_PAYMENT_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rawData.length,
+    },
     );
 
     const headers = [
@@ -56,7 +60,7 @@ export class PaymentCsvService {
       const h = row.payment_headers;
       const item = row.payment_header_items;
 
-      const fmtDate = (d: unknown) => (d ? new Date(d as string).toISOString().split("T")[0] : "");
+      const fmtDate = (d: unknown) => (d ? formatJstDate(new Date(d as string)) : "");
 
       return [
         csvField(`${h.id}`),
@@ -81,23 +85,16 @@ export class PaymentCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPaymentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("支払の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async bulkImportCsv(file: File) {
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
-    const allLines = parseCsv(text);
-    if (allLines.length <= 1) {
+    const allLines = parseCsvImportLines(text);
+    if (!allLines) {
       return { success: true, message: "同期する有効なデータがありませんでした" };
     }
 
-    const headers = allLines[0].map((h) => h.toLowerCase().trim());
-    const getIdx = (keys: string[]) =>
-      headers.findIndex((h) => keys.map((k) => k.toLowerCase()).includes(h));
+    const getIdx = createCsvColumnFinder(allLines[0]);
 
     const idxId = getIdx(["id"]);
     const idxTitle = getIdx(["title"]);
@@ -116,27 +113,27 @@ export class PaymentCsvService {
     const idxItemAmount = getIdx(["itemamount", "item_amount"]);
     const idxItemTaxAmount = getIdx(["itemtaxamount", "item_tax_amount"]);
 
-    // REQ-026: 支払の承認が ON の時は、承認申請中・承認済みの支払を CSV で書き換えない(1件も書き込む前に断る)
-    const paymentApprovalEnabled = await isPaymentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
-    const existingStatusById = new Map<string, string>();
-    if (paymentApprovalEnabled) {
-      const csvIds = [
-        ...new Set(
-          allLines
-            .slice(1)
-            .map((cols) => (cols.length > idxId && cols[idxId] ? cols[idxId].trim() : ""))
-            .filter((id) => id && id !== "id"),
-        ),
-      ];
+    // TSK-023: 承認機能が有効な間は、支払は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
+    // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
+    const approvalEnabled = await isPaymentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
+    if (approvalEnabled) {
+      const csvRows = allLines.slice(1).flatMap((cols, index) => {
+        const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
+        const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
+        return id && id !== "id" && partnerId ? [{ rowNo: index + 2, key: id }] : [];
+      });
+      const existingStatusByKey = new Map<string, string | null>();
+      const csvIds = csvRows.map((r) => r.key);
       for (const header of await fetchInChunks(csvIds, (chunk) => this.repo.findHeadersByIds(chunk))) {
-        existingStatusById.set(header.id, header.status);
+        existingStatusByKey.set(header.id, header.status);
       }
-      const locked = [...existingStatusById].filter(([, status]) => status !== "DRAFT").map(([id]) => id);
-      if (locked.length > 0) {
-        throw new BadRequestError(
-          `支払の承認機能が有効なため、承認申請中・承認済みの支払は CSV で変更できません(${locked.slice(0, 3).join(", ")}${locked.length > 3 ? " ほか" : ""})`,
-        );
-      }
+      const errors = collectCsvOverwriteErrors({
+        rows: csvRows,
+        existingStatusByKey,
+        overwritableStatuses: ["DRAFT"],
+        label: "支払",
+      });
+      if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
     }
 
     let count = 0;
@@ -144,7 +141,7 @@ export class PaymentCsvService {
     const headerSortOrders = new Map<string, number>();
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
@@ -152,11 +149,7 @@ export class PaymentCsvService {
         idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
       if (!id || id === "id" || !partnerId) continue;
 
-      const getCellVal = (idx: number) => {
-        if (idx === -1 || idx >= cols.length) return null;
-        const trimmed = cols[idx].trim();
-        return trimmed === "" ? null : trimmed;
-      };
+      const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
       if (!clearedHeaderIds.has(id)) {
         await tx.repo.deleteItemsByHeaderId(id);
@@ -174,12 +167,12 @@ export class PaymentCsvService {
           id,
           title: getCellVal(idxTitle),
           partnerId,
-          paymentDate: rawPaymentDate ? new Date(rawPaymentDate) : new Date(),
+          paymentDate: rawPaymentDate ? new Date(rawPaymentDate) : new Date(`${todayJst()}T00:00:00Z`),
           mode: rawMode || "PER_TRANSACTION",
           periodStart: getCellVal(idxPeriodStart) ? new Date(getCellVal(idxPeriodStart)!) : null,
           periodEnd: getCellVal(idxPeriodEnd) ? new Date(getCellVal(idxPeriodEnd)!) : null,
-          // REQ-026: 支払の承認が ON の時は、CSV で状態を変えない(新しい支払は下書き。承認は申請で行う)
-          status: paymentApprovalEnabled ? (existingStatusById.get(id) ?? "DRAFT") : rawStatus || "DRAFT",
+          // TSK-023 / REQ-026: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む(承認は申請で行う)
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
           reconciledAmount: rawReconciled ? Number(rawReconciled) : 0,
@@ -209,25 +202,28 @@ export class PaymentCsvService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PAYMENT_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-      }),
+    this.scope.recordAudit(
+      "BULK_IMPORT_PAYMENT_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+    },
     );
 
+    if (approvalEnabled) {
+      return { success: true, message: csvApprovalImportMessage(clearedHeaderIds.size, "draft") };
+    }
     return {
       success: true,
       message: `CSVから ${clearedHeaderIds.size} 件の支払データ(総明細行数: ${count}行)をインポート・完全同期しました`,
     };
   }
 
-  async exportDisbursementsCsv(c: Context) {
+  async exportDisbursementsCsv() {
     const rows = await this.repo.findExportDisbursements();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
-        recordCount: rows.length,
-      }),
+    this.scope.recordAudit(
+      "EXPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+      recordCount: rows.length,
+    },
     );
 
     const headers = [
@@ -245,34 +241,32 @@ export class PaymentCsvService {
       return [
         csvField(`${r.id}`),
         csvField(`${r.paymentHeaderId}`),
-        csvField(`${new Date(r.paidDate).toISOString().split("T")[0]}`),
+        csvField(`${formatJstDate(new Date(r.paidDate))}`),
         r.amount ?? 0,
         csvField(`${r.method}`),
         csvField(r.memo),
         csvField(`${r.reconciledById}`),
-        csvField(`${new Date(r.reconciledAt).toISOString().split("T")[0]}`),
+        csvField(`${formatJstDate(new Date(r.reconciledAt))}`),
       ].join(",");
     });
 
     return withBom(buildCsvContent(headers, csvRows));
   }
 
-  async bulkImportDisbursementsCsv(c: Context, file: File) {
+  async bulkImportDisbursementsCsv(file: File) {
     // REQ-018: 承認機能が ON の時は、CSV からは取り込まない(1行ごとに申請を作ると、DB の問い合わせ回数の上限に当たるため)
-    if (await isPaymentDisbursementWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
+    if (await isPaymentDisbursementWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
       throw new BadRequestError("支払消込の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ記録して承認を申請してください");
     }
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
-    const allLines = parseCsv(text);
-    if (allLines.length <= 1) {
+    const allLines = parseCsvImportLines(text);
+    if (!allLines) {
       return { success: true, message: "同期する有効なデータがありませんでした" };
     }
 
-    const headers = allLines[0].map((h) => h.toLowerCase().trim());
-    const getIdx = (keys: string[]) =>
-      headers.findIndex((h) => keys.map((k) => k.toLowerCase()).includes(h));
+    const getIdx = createCsvColumnFinder(allLines[0]);
 
     const idxPaymentHeaderId = getIdx(["paymentheaderid", "payment_header_id"]);
     const idxPaidDate = getIdx(["paiddate", "paid_date"]);
@@ -288,11 +282,7 @@ export class PaymentCsvService {
       const headerId = cols[idxPaymentHeaderId].trim();
       if (!headerId || headerId === "paymentheaderid") return;
 
-      const getCellVal = (idx: number) => {
-        if (idx === -1 || idx >= cols.length) return null;
-        const trimmed = cols[idx].trim();
-        return trimmed === "" ? null : trimmed;
-      };
+      const getCellVal = (idx: number) => readCsvCell(cols, idx);
       const row = parseReconCells(
         {
           line: index + 2,
@@ -325,7 +315,7 @@ export class PaymentCsvService {
       const header = headerById.get(id);
       if (!header) continue;
       // REQ-026: 支払の承認が ON の時は、承認済みの支払の消込だけ取り込む
-      const blocked = await paymentApprovalBlockReason(c, header, "支払消込を取り込");
+      const blocked = await paymentApprovalBlockReason(this.scope.env, header, "支払消込を取り込");
       if (blocked) parseErrors.push(blocked);
       existingHeaderIds.add(id);
       // REQ-018: 差し戻された行は数えない(消込額・重複の確認とも)
@@ -345,7 +335,7 @@ export class PaymentCsvService {
     let count = 0;
     const affectedHeaderIds = new Set<string>();
     // TSK-016: 書き込み(支払消込の登録と支払の消込額の更新)は記録だけして、最後に1回の batch で書き込む
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     const importedAmountByHeaderId = new Map<string, number>();
     for (const row of rows) {
       importedAmountByHeaderId.set(row.headerId, (importedAmountByHeaderId.get(row.headerId) ?? 0) + row.amount);
@@ -387,13 +377,13 @@ export class PaymentCsvService {
     await tx.commit();
     // REQ-030 手順7: 取り込んだ支払消込で前払の支払の消込が変わったら、元の発注の前払済を付け直す(前払の支払の分だけ)
     for (const paymentHeaderId of affectedHeaderIds) {
-      if (headerById.get(paymentHeaderId)?.paymentType === "ADVANCE") await syncAdvanceFromPayment(c.env.DB, paymentHeaderId);
+      if (headerById.get(paymentHeaderId)?.paymentType === "ADVANCE") await syncAdvanceFromPayment(this.scope.env.DB, paymentHeaderId);
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
-        processedCount: count,
-      }),
+    this.scope.recordAudit(
+      "BULK_IMPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      processedCount: count,
+    },
     );
 
     return {

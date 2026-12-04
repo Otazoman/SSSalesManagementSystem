@@ -5,7 +5,7 @@ import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useContactManagement } from "./_hooks/useContactManagement";
 import { SearchPanel } from "./_components/SearchPanel";
 import { ContactForm } from "./_components/ContactForm";
@@ -80,7 +80,7 @@ export default function AdminPartnerContactsPage() {
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (early returnより前に置く必要がある。Reactのフックはコンポーネントの早期returnの前で
   // 呼び出し順序が常に一定でなければならないため)
   const searchParams = useSearchParams();
@@ -98,12 +98,12 @@ export default function AdminPartnerContactsPage() {
     }
   }, [urlEditId, contacts]);
 
-  // 💡 1. ローディング中の表示制御
+  // 1. ローディング中の表示制御
   if (loading) {
     return <LoadingGate />;
   }
 
-  // 💡 2. 閲覧権限（Read）がない場合の画面ブロック
+  // 2. 閲覧権限（Read）がない場合の画面ブロック
   if (!canRead) {
     return (
       <AccessDeniedInline
@@ -165,7 +165,7 @@ export default function AdminPartnerContactsPage() {
             onChange={setFilterStatus}
           />
         </div>
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full shrink-0">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full shrink-0">
           📊 該当件数:{" "}
           <span className="text-sm font-black text-indigo-600">{total}</span> 件
         </span>

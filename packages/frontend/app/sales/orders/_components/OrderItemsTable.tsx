@@ -17,7 +17,11 @@ interface OrderItemsTableProps {
   taxCategories?: TaxCategoryLookup[];
   accounts?: AccountLookup[];
   onItemTypeChange: (index: number, type: "MASTER" | "DIRECT") => void;
-  onItemChange: (index: number, field: keyof OrderItem, value: any) => void;
+  onItemChange: (
+    index: number,
+    field: keyof OrderItem,
+    value: OrderItem[keyof OrderItem],
+  ) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;
   onMoveItemUp: (index: number) => void;
@@ -35,7 +39,7 @@ interface OrderItemsTableProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function OrderItemsTable({
   items,
@@ -90,7 +94,7 @@ export function OrderItemsTable({
               {items.map((item, idx) => (
                 <React.Fragment key={idx}>
                   <tr className="hover:bg-slate-50/50">
-                    <td className="p-2 font-mono text-center text-slate-600">
+                    <td className="p-2 font-mono text-center text-slate-700">
                       {idx + 1}
                     </td>
                     <td className="p-2">
@@ -99,7 +103,7 @@ export function OrderItemsTable({
                           type="button"
                           disabled={idx === 0}
                           onClick={() => onMoveItemUp(idx)}
-                          className="text-slate-700 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                          className="text-slate-800 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                           title="上へ移動"
                         >
                           ▲
@@ -108,7 +112,7 @@ export function OrderItemsTable({
                           type="button"
                           disabled={idx === items.length - 1}
                           onClick={() => onMoveItemDown(idx)}
-                          className="text-slate-700 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                          className="text-slate-800 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                           title="下へ移動"
                         >
                           ▼
@@ -117,7 +121,7 @@ export function OrderItemsTable({
                     </td>
                     <td className="p-2">
                       <select
-                        className="w-full border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-800 font-bold focus:outline-none"
+                        className="w-full border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-900 font-bold focus:outline-none"
                         value={item.inputType}
                         onChange={(e) =>
                           onItemTypeChange(

@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import useSWR from "swr";
 import { apiFetch, apiFetchShared } from "../../_shared/hooks/use-api-fetch";
+import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { APPROVAL_ONLY_REQUEST_TYPES } from "./approval-only-request-types";
 
 export interface WorkflowUserRelation {
@@ -24,18 +25,37 @@ export interface WorkflowScreenEntry {
  * targetType+targetIdから、対応する伝票・マスタの画面のパスを解決する(バックエンドの resolveEditPath)。
  * 「修正して再申請」と、プレビューの「伝票を開く」(REQ-016)で使う。
  */
+export function editPathUrl(targetType: string, targetId: string): string {
+  return `/api/workflow-tasks/edit-path/${encodeURIComponent(targetId)}?targetType=${encodeURIComponent(targetType)}`;
+}
+
+/** SWR 用の読み込み関数(editPathUrl の URL を読み、path を返す)。失敗は呼び出し側で null として扱う */
+export async function fetchEditPath(url: string): Promise<string | null> {
+  const result = await apiFetch<{ path: string | null }>(url);
+  return result.path;
+}
+
 export async function fetchTargetEditPath(
   targetType: string,
   targetId: string,
 ): Promise<string | null> {
   try {
-    const result = await apiFetch<{ path: string | null }>(
-      `/api/workflow-tasks/edit-path/${encodeURIComponent(targetId)}?targetType=${encodeURIComponent(targetType)}`,
-    );
-    return result.path;
+    return await fetchEditPath(editPathUrl(targetType, targetId));
   } catch {
     return null;
   }
+}
+
+const NO_SCREENS: WorkflowScreenEntry[] = [];
+const NO_USERS: WorkflowUserMasterEntry[] = [];
+
+// 画面マスタ・ユーザーマスタは、他の画面と同じ key(URL)で独立して読む(キャッシュを共有する)
+function fetchScreens(url: string): Promise<WorkflowScreenEntry[]> {
+  return apiFetchShared<WorkflowScreenEntry[]>(url);
+}
+
+function fetchUsers(url: string): Promise<WorkflowUserMasterEntry[]> {
+  return apiFetch<WorkflowUserMasterEntry[]>(url);
 }
 
 /**
@@ -45,25 +65,25 @@ export async function fetchTargetEditPath(
  * (WorkflowTimeline)を表示できるようにする際に共通化した。
  */
 export function useWorkflowScreensAndUsers(enabled: boolean) {
-  const [screens, setScreens] = useState<WorkflowScreenEntry[]>([]);
-  const [userMaster, setUserMaster] = useState<WorkflowUserMasterEntry[]>([]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    async function loadMasters() {
-      try {
-        const [resScreens, resUsers] = await Promise.all([
-          apiFetchShared<WorkflowScreenEntry[]>("/api/permissions/screens"),
-          apiFetch<WorkflowUserMasterEntry[]>("/api/users"),
-        ]);
-        setScreens(resScreens);
-        setUserMaster(resUsers);
-      } catch (err) {
-        console.error("マスタデータの同期に失敗しました", err);
-      }
-    }
-    void loadMasters();
-  }, [enabled]);
+  // 画面・ユーザーのマスタ(MASTER の preset・5分)。取得に失敗した時は console に出し、空のまま
+  const { data: screenData } = useSWR<WorkflowScreenEntry[]>(
+    enabled ? "/api/permissions/screens" : null,
+    fetchScreens,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err) => console.error("マスタデータの同期に失敗しました", err),
+    },
+  );
+  const { data: userData } = useSWR<WorkflowUserMasterEntry[]>(
+    enabled ? "/api/users" : null,
+    fetchUsers,
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err) => console.error("マスタデータの同期に失敗しました", err),
+    },
+  );
+  const screens = screenData ?? NO_SCREENS;
+  const userMaster = userData ?? NO_USERS;
 
   const getTargetTypeJapanese = (targetType: string) => {
     const matched = screens.find(
@@ -74,7 +94,7 @@ export function useWorkflowScreensAndUsers(enabled: boolean) {
     return APPROVAL_ONLY_REQUEST_TYPES.find((t) => t.resource === targetType)?.name ?? targetType;
   };
 
-  // 💡 targetType+targetIdから、対応する編集画面のパスを解決する(差戻し履歴からの
+  // targetType+targetIdから、対応する編集画面のパスを解決する(差戻し履歴からの
   // 「修正して再提出」ボタンで使う)。画面構成再編フェーズ5: 1つのtargetTypeが複数の画面に
   // 分散しているケース(入出庫/出荷指示・入荷指示)ではDB参照による動的解決が必要なため、
   // バックエンドの一元的な解決API(screens.tsの静的マッピングへのフォールバックも含む)を呼ぶ。
@@ -85,7 +105,7 @@ export function useWorkflowScreensAndUsers(enabled: boolean) {
     departmentId?: string | null,
     applicantDepartmentId?: string | null,
   ) => {
-    // 💡 引数に値があるかないかで、判定基準にする部署IDを明確に切り分ける。
+    // 引数に値があるかないかで、判定基準にする部署IDを明確に切り分ける。
     // departmentIdが明示的に送られてきている場合はそれを最優先し、無い場合は申請者の部署(自部署)を使う
     const targetDeptId = departmentId ? departmentId : applicantDepartmentId;
 

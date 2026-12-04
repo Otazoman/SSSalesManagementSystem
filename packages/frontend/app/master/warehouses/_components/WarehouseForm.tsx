@@ -17,8 +17,9 @@ interface WarehouseFormProps {
   onSubmitSuccess: () => void;
 }
 
+// CLAUDE.md §20: 入力欄は bg-white を明示する(共通クラスの bg-slate-50 を置き換える)
 const inputClass = formFieldInputClass;
-const selectClass = formFieldInputClass;
+const selectClass = inputClass;
 
 export function WarehouseForm({
   form,
@@ -200,7 +201,7 @@ export function WarehouseForm({
         </span>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               業務開始時間
             </label>
             <input
@@ -214,7 +215,7 @@ export function WarehouseForm({
             />
           </div>
           <div>
-            <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               業務終了時間
             </label>
             <input
@@ -229,7 +230,7 @@ export function WarehouseForm({
           </div>
         </div>
         <div>
-          <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
             保管・制限車両制限事項
           </label>
           <input
@@ -243,7 +244,7 @@ export function WarehouseForm({
           />
         </div>
         <div>
-          <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+          <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
             統制ステータス *
           </label>
           <select
@@ -257,7 +258,7 @@ export function WarehouseForm({
             <option value="suspended">無効</option>
           </select>
           {isWarehouseWfEnabled && (
-            <p className="text-[10px] text-slate-600 mt-1">
+            <p className="text-[10px] text-slate-700 mt-1">
               承認機能が有効なため、ステータスは一覧の「無効化」操作から申請してください。
             </p>
           )}
@@ -272,7 +273,7 @@ export function WarehouseForm({
         />
       )}
 
-      {/* 📅 受付可能曜日 */}
+      {/* 受付可能曜日 */}
       <div className="p-3 bg-indigo-50/50 rounded-lg border border-indigo-100 space-y-2">
         <span className="block text-[10px] font-black text-indigo-900">
           📅 トラック受付可能曜日・詳細指定
@@ -320,7 +321,7 @@ export function WarehouseForm({
         </div>
       </div>
 
-      {/* 📎 添付ファイル */}
+      {/* 添付ファイル */}
       <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
         <span className="block text-[10px] font-bold text-slate-700">
           📎 添付ファイル・各種図面・共有URL
@@ -330,7 +331,7 @@ export function WarehouseForm({
             type="file"
             disabled={!canSubmitForm || form.uploading}
             onChange={form.handleFileUpload}
-            className="text-xs block w-full text-slate-500 file:mr-4 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+            className="text-xs block w-full text-slate-700 file:mr-4 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
           />
         </div>
 
@@ -357,7 +358,7 @@ export function WarehouseForm({
             type="button"
             onClick={form.handleAddExternalLink}
             disabled={!canSubmitForm || !form.extUrlInput || !form.extNameInput}
-            className="w-full text-[10px] bg-slate-200 text-slate-700 py-1 font-bold rounded hover:bg-slate-300 cursor-pointer"
+            className="w-full text-[10px] border border-slate-300 bg-white text-slate-800 py-1 font-bold rounded hover:bg-slate-50 cursor-pointer"
           >
             URLリンクを追加
           </button>

@@ -198,3 +198,31 @@ describe("REQ-031: 全員にログイン時の OTP を必須にする", () => {
     expect((await put({ login_otp_required: true, smtp_user: "user@example.com", smtp_pass: "" })).status).toBe(200);
   });
 });
+
+describe("年度の開始月(fiscal_year_start_month)", () => {
+  const put = (body: unknown) =>
+    companySettingsRouter.request(
+      "/",
+      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      env,
+    );
+  const getSetting = async () => ((await (await companySettingsRouter.request("/", {}, env)).json()) as any).fiscal_year_start_month;
+
+  it("未設定の時は4月(\"4\")を返す", async () => {
+    expect(await getSetting()).toBe("4");
+  });
+
+  it("1〜12の数字で保存でき、以後のGETに文字列で返る", async () => {
+    expect((await put({ fiscal_year_start_month: 1 })).status).toBe(200);
+    expect(await getSetting()).toBe("1");
+    expect((await put({ fiscal_year_start_month: "12" })).status).toBe(200);
+    expect(await getSetting()).toBe("12");
+  });
+
+  it("1〜12以外、または数字以外は400で、保存しない", async () => {
+    expect((await put({ fiscal_year_start_month: "0" })).status).toBe(400);
+    expect((await put({ fiscal_year_start_month: "13" })).status).toBe(400);
+    expect((await put({ fiscal_year_start_month: "april" })).status).toBe(400);
+    expect(await env.COMPANY_SETTINGS.get("config")).toBeNull();
+  });
+});

@@ -19,12 +19,16 @@ import type {
   HistoryPreviewResult,
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
+import type { PurchaseOrderPayload } from "../../routes/purchase/orders/purchase-order.schema";
 import { assertAdvanceDocumentUnchanged, findAdvancePaymentOfOrder } from "../../platform/documents/advance-settlement";
 import { reflectAnsweredDeliveryDatesToSalesOrders } from "../../routes/purchase/orders/purchase-order-delivery-date.service";
 
+// 退避データ(承認申請の内容)の型。旧い退避データには無い項目があるため、header は optional(Partial)にする
+type PurchaseOrderUpdateItem = NonNullable<PurchaseOrderPayload["items"]>[number];
+
 interface PurchaseOrderUpdateSnapshot {
-  header?: Record<string, any>;
-  items?: Array<Record<string, any>>;
+  header?: Partial<PurchaseOrderPayload>;
+  items?: PurchaseOrderUpdateItem[];
 }
 
 async function resolveAmount({ db, targetId, payload }: ResolveAmountParams): Promise<number> {
@@ -43,17 +47,18 @@ async function resolveAmount({ db, targetId, payload }: ResolveAmountParams): Pr
 // 最終承認確定時: orders.status を "APPROVED" にする。UPDATE(承認済み発注の編集申請)の場合は
 // 退避スナップショット(header/items)を正式反映してからAPPROVEDにする。DELETE(削除申請)の場合は
 // 既存のPurchaseOrderService.performOrderDeletion()(R2添付削除込み)をそのまま呼び出す。
-async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedParams): Promise<void> {
+async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprovedParams): Promise<void> {
   const repo = PurchaseOrderRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
 
   if (reqParent.requestType === "DELETE") {
-    if (!c) {
-      console.error("発注の削除承認確定にはContext(R2バインディング)が必要ですが渡されていません");
+    if (!scope) {
+      console.error("発注の削除承認確定にはRequestScope(R2バインディング)が必要ですが渡されていません");
       return;
     }
-    const service = new PurchaseOrderService(new PurchaseOrderRepository(c.env.DB), c.env.DB);
-    await service.performOrderDeletion(c, reqParent.targetId);
+    const repo = new PurchaseOrderRepository(scope.env.DB);
+    const service = new PurchaseOrderService(repo, scope.env.DB, scope);
+    await service.performOrderDeletion(reqParent.targetId);
     return;
   }
 
@@ -94,20 +99,20 @@ async function applyApproved({ db, reqParent, userId, now, c }: ApplyApprovedPar
   }
   const header = snapshot.header || {};
 
-  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。Context が無い場合は申請時の値
-  const totals = c
+  // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。RequestScope が無い場合は申請時の値
+  const totals = scope
     ? await recalculateDocumentTotals(
-        c.env.COMPANY_SETTINGS,
-        { items: snapshot.items as any[] | undefined, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
+        scope.env.COMPANY_SETTINGS,
+        { items: snapshot.items, totalAmount: header.totalAmount, taxAmount: header.taxAmount },
         await repo.findTaxCategoryRates(),
       )
     : header;
   // REQ-030 手順6: 前払の支払を作った後は、変更の申請でも金額・明細・取引区分を変えられない(承認の時に確かめる)
-  if (c) {
+  if (scope) {
     const current = await repo.findOrderById(reqParent.targetId);
     if (current) {
       assertAdvanceDocumentUnchanged({
-        documentId: (await findAdvancePaymentOfOrder(c.env.DB, reqParent.targetId))?.id ?? null,
+        documentId: (await findAdvancePaymentOfOrder(scope.env.DB, reqParent.targetId))?.id ?? null,
         label: "前払の支払",
         old: current,
         next: {

@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { usersRouter } from "./index";
 import { signSessionToken } from "../../../platform/auth/session-token";
-import { hashPassword, verifyPassword } from "../../../utils/crypto";
+import { hashPassword, verifyPassword } from "../../../platform/auth/crypto";
 
 /**
  * 2-2(エラー処理統一)前の現状挙動を固定するキャラクタリゼーションテスト。
@@ -134,6 +134,49 @@ describe("POST /setup-admin", () => {
     const unitsRead = permissions.find((p) => p.id === "master_units:read");
     expect(unitsRead).toMatchObject({ resource: "master_units", action: "read" });
     expect(unitsRead?.name).toContain("[閲覧 (R)]");
+  });
+
+  it("8文字未満のパスワードは400で、管理者は作られない(スキーマの最小文字数)", async () => {
+    const res = await reqJson("/setup-admin", "POST", {
+      setupToken: "test-setup-token",
+      employeeNumber: "EMP-ADMIN",
+      name: "初期管理者",
+      email: "admin@example.com",
+      password: "short7x",
+    });
+    expect(res.status).toBe(400);
+    expect(await db.select().from(schema.users)).toHaveLength(0);
+  });
+
+  it("会社設定のルール(会社設定が有る時)も確かめる。満たさなければ400", async () => {
+    await env.COMPANY_SETTINGS.put(
+      "config",
+      JSON.stringify({ password_min_length: 12, password_require_digit: true }),
+    );
+    try {
+      const res = await reqJson("/setup-admin", "POST", {
+        setupToken: "test-setup-token",
+        employeeNumber: "EMP-ADMIN",
+        name: "初期管理者",
+        email: "admin@example.com",
+        password: "longenoughpw",
+      });
+      expect(res.status).toBe(400);
+      expect((await res.json()).message).toBe("パスワードは12文字以上で、数字を含めてください");
+    } finally {
+      await env.COMPANY_SETTINGS.delete("config");
+    }
+  });
+
+  it("8文字でルールを満たすパスワードなら、初期登録は200", async () => {
+    const res = await reqJson("/setup-admin", "POST", {
+      setupToken: "test-setup-token",
+      employeeNumber: "EMP-ADMIN",
+      name: "初期管理者",
+      email: "admin@example.com",
+      password: "abcdefgh",
+    });
+    expect(res.status).toBe(200);
   });
 
   it("誤ったsetupTokenの場合は403・固定メッセージを返す", async () => {
@@ -977,5 +1020,86 @@ describe("ログイン時の OTP の設定(REQ-004)", () => {
     const bad = await bulkRegister([header, "EMP-C3,CSV3,c3@example.com,,,,,email,maybe"].join("\n"));
     expect(bad.status).toBe(400);
     await env.COMPANY_SETTINGS.delete("config");
+  });
+});
+
+// 従業員番号・メールアドレスは DB で一意。重複は書き込む前に 400 で知らせる
+describe("従業員番号・メールアドレスの重複(400)", () => {
+  async function bulk(csv: string) {
+    const formData = new FormData();
+    formData.set("file", new File([csv], "users.csv", { type: "text/csv" }));
+    return usersRouter.request("/bulk-register", { method: "POST", body: formData }, env);
+  }
+  const HEADER = "employeeNumber,name,email,departmentId,roleId,passwordRaw";
+
+  it("登録で従業員番号が既に使われていれば400・固定メッセージを返し、ユーザーは増えない", async () => {
+    await seedUser("u-dup-emp", "EMP-DUP");
+    const res = await reqJson("/register", "POST", {
+      employeeNumber: "EMP-DUP",
+      name: "別人",
+      email: "other-emp@example.com",
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ success: false, message: "この従業員番号は既に使われています" });
+    expect(await db.select().from(schema.users).where(eq(schema.users.email, "other-emp@example.com"))).toHaveLength(0);
+  });
+
+  it("登録でメールアドレスが既に使われていれば400・固定メッセージを返す(無効なユーザーも含む)", async () => {
+    await seedUser("u-dup-mail", "EMP-M1", { email: "taken@example.com", isActive: false });
+    const res = await reqJson("/register", "POST", {
+      employeeNumber: "EMP-M2",
+      name: "別人",
+      email: "Taken@Example.com",
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ success: false, message: "このメールアドレスは既に使われています" });
+    expect(await db.select().from(schema.users).where(eq(schema.users.employeeNumber, "EMP-M2"))).toHaveLength(0);
+  });
+
+  it("更新で、ほかのユーザーのメールアドレスに変えようとすると400・固定メッセージを返し、変わらない", async () => {
+    await seedUser("u-upd-a", "EMP-UA", { email: "ua@example.com" });
+    await seedUser("u-upd-b", "EMP-UB", { email: "ub@example.com" });
+    const res = await reqJson("/u-upd-a", "PUT", { name: "改名", email: "ub@example.com" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ success: false, message: "このメールアドレスは既に使われています" });
+    const [row] = await db.select().from(schema.users).where(eq(schema.users.id, "u-upd-a"));
+    expect(row.email).toBe("ua@example.com");
+    expect(row.name).toBe("ユーザーu-upd-a");
+  });
+
+  it("更新で、本人が今のメールアドレスを残す場合は200(自分自身とは重複しない)", async () => {
+    await seedUser("u-keep", "EMP-KEEP", { email: "keep@example.com" });
+    const res = await reqJson("/u-keep", "PUT", { name: "改名", email: "keep@example.com" });
+    expect(res.status).toBe(200);
+  });
+
+  it("CSVで、既存のほかの社員のメールアドレスを使う行があれば、その行の番号付きで400。何も書き込まない", async () => {
+    await seedUser("u-csv-owner", "EMP-OWNER", { email: "owner@example.com" });
+    const res = await bulk(
+      [HEADER, "EMP-NEW-CSV,新規,fresh@example.com,,,", "EMP-NEW-CSV2,新規2,owner@example.com,,,"].join("\n"),
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "3行目: このメールアドレスは既に使われています",
+    );
+    expect(await db.select().from(schema.users).where(eq(schema.users.employeeNumber, "EMP-NEW-CSV"))).toHaveLength(0);
+  });
+
+  it("CSVで、同じメールアドレスを別の社員番号の2行に書いていれば、2行目を番号付きで400", async () => {
+    const res = await bulk(
+      [HEADER, "EMP-SAME-1,一人目,same@example.com,,,", "EMP-SAME-2,二人目,same@example.com,,,"].join("\n"),
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "3行目: このメールアドレスは既に使われています",
+    );
+  });
+
+  it("CSVで、既存の社員が自分のメールアドレスのまま同じ社員番号で取り込むのは200(同じ社員の兼務行も通る)", async () => {
+    await seedUser("u-csv-self", "EMP-SELF", { email: "self@example.com" });
+    const res = await bulk(
+      [HEADER, "EMP-SELF,本人,self@example.com,,,", "EMP-SELF,本人,self@example.com,,,"].join("\n"),
+    );
+    expect(res.status).toBe(200);
   });
 });

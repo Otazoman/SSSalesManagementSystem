@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { importCsvByDocument } from "../../../_shared/csv-documents";
+import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
@@ -25,7 +25,7 @@ const STATUS_OPTIONS = [
 ];
 
 const inputClass =
-  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900";
+  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900";
 
 interface AuditHistoryPanelProps {
   onEdit?: (auditId: string, audit: AuditRecord) => void;
@@ -65,16 +65,18 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
       }
       try {
         // TSK-016: 伝票ごとに分けて1件ずつ送る(1回の送信で D1 を使える回数の上限を超えないように)
-        const count = await importCsvByDocument(csvText, null, (documentCsv) =>
-          apiFetch(`${history.baseUrl}/bulk-register`, {
+        const serverMessages: string[] = [];
+        const count = await importCsvByDocument(csvText, null, async (documentCsv) => {
+          const res = await apiFetch<{ message?: string }>(`${history.baseUrl}/bulk-register`, {
             method: "POST",
             json: { csvData: documentCsv },
             defaultErrorMessage: "CSVインポートに失敗しました",
-          }),
-        );
-        setMessageState({
-          message: `CSVから ${count} 件の棚卸を登録しました`,
+          });
+          serverMessages.push(res.message ?? "");
+          return res;
         });
+        // サーバーの成功メッセージは伝票1件ごとの結果なので、まとめて1つの文にする
+        setMessageState({ message: summarizeInventoryImportMessages(count, serverMessages) });
         void history.refetch();
       } catch (err: unknown) {
         setMessageState({
@@ -96,7 +98,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               日付(From)
             </label>
             <input
@@ -107,7 +109,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               日付(To)
             </label>
             <input
@@ -118,7 +120,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">作成者</label>
+            <label className="text-sm text-slate-800 block mb-1">作成者</label>
             <select
               value={history.createdBy}
               onChange={(e) => history.setCreatedBy(e.target.value)}
@@ -133,7 +135,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">品目</label>
+            <label className="text-sm text-slate-800 block mb-1">品目</label>
             <select
               value={history.itemId}
               onChange={(e) => history.setItemId(e.target.value)}
@@ -148,7 +150,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-600 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               ロケーション
             </label>
             <select
@@ -169,7 +171,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
           <button
             type="button"
             onClick={history.clearFilters}
-            className="text-sm text-slate-600 hover:text-slate-800 font-bold cursor-pointer"
+            className="text-sm text-slate-800 hover:text-slate-900 font-bold cursor-pointer"
           >
             条件をクリア
           </button>
@@ -183,7 +185,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
           onChange={history.setStatus}
         />
         <div className="flex items-center space-x-3 shrink-0">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             該当件数:{" "}
             <span className="font-black text-indigo-600">{history.total}</span>{" "}
             件
@@ -191,37 +193,42 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            disabled={importing || isInventoryWfEnabled || !canCreate}
+            disabled={importing || !canCreate}
             title={
               isInventoryWfEnabled
-                ? "承認機能有効時はCSVインポートを利用できません"
+                ? "承認機能が有効なため、CSV の伝票は承認申請中で取り込みます。承認されると在庫に反映されます"
                 : !canCreate
                   ? "登録する権限が無いため、CSVインポートは利用できません"
                   : undefined
             }
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             {importing ? "インポート中..." : "📤 CSVインポート"}
           </button>
+          {isInventoryWfEnabled && (
+            <span className="text-xs text-slate-600">
+              承認機能が有効なため、CSV の伝票は承認申請中で取り込みます。承認されると在庫に反映されます
+            </span>
+          )}
           <input
             ref={csvInputRef}
             type="file"
             accept=".csv"
             className="hidden"
-            disabled={importing || isInventoryWfEnabled || !canCreate}
+            disabled={importing || !canCreate}
             onChange={handleCsvImportChange}
           />
           <button
             type="button"
             onClick={() => void downloadCsv(history.csvDownloadUrl)}
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
           >
             📥 CSVダウンロード
           </button>
           <button
             type="button"
             onClick={() => void history.refetch()}
-            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+            className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
           >
             {history.loading ? "更新中..." : "🔄 再読込"}
           </button>
@@ -285,7 +292,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
               {a.differenceQuantity}
             </td>
             <td
-              className="px-4 py-2 text-slate-600 max-w-xs truncate"
+              className="px-4 py-2 text-slate-700 max-w-xs truncate"
               title={a.memo || undefined}
             >
               {a.memo || "-"}
@@ -293,7 +300,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             <td className="px-4 py-2">
               <StatusBadge {...getApprovalResultStatus(a.status)} />
             </td>
-            <td className="px-4 py-2 text-slate-600">{a.createdBy}</td>
+            <td className="px-4 py-2 text-slate-700">{a.createdBy}</td>
             <td className="px-4 py-2 text-right">
               {a.status === "REMANDED" && onEdit && canUpdate && (
                 <Button

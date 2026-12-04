@@ -2,17 +2,19 @@
 "use client";
 
 import React, { useState } from "react";
-import { clearSharedApiCache } from "./_shared/hooks/use-api-fetch";
+import { apiFetch, clearSharedApiCache } from "./_shared/hooks/use-api-fetch";
 import { useRouter, usePathname } from "next/navigation";
 import "./globals.css";
-import { PermissionProvider } from "./context/permissioncontext";
-import { ScreenDescriptionProvider } from "./context/screen-descriptions";
-import { ThemeProvider, THEME_INIT_SCRIPT } from "./context/theme";
+import { PermissionProvider } from "./_shared/app/permission-context";
+import { ScreenDescriptionProvider } from "./_shared/app/screen-descriptions";
+import { ThemeProvider, THEME_INIT_SCRIPT } from "./_shared/app/theme";
 import { ConfirmProvider } from "./_shared/ui/ConfirmDialog";
 import { ReportPdfIssuingNotice } from "./_shared/report-pdf/ReportPdfIssuingNotice";
+import { SwrProvider } from "./_shared/data/swr-provider";
+import { isPublicPagePath } from "./_shared/app/public-paths";
 
 // 同一階層およびhooksから必要なパーツをインポート
-import { useAuthAndMenu } from "./hooks/use-auth-and-menu";
+import { useAuthAndMenu } from "./_shared/app/use-auth-and-menu";
 import { PermissionGuard } from "./PermissionGuard";
 import { SidebarNav } from "./_shared/ui/SidebarNav";
 import { MenuItem } from "./types";
@@ -35,42 +37,16 @@ export default function RootLayout({
   // 同じ URL への router.push では画面が作り直されず、画面ごとの表示の状態(一覧/フォーム)が残るため
   const [samePageReloadKey, setSamePageReloadKey] = useState(0);
 
-  const isAuthPage =
-    pathname === "/login" ||
-    pathname === "/setup-init-admin" ||
-    pathname === "/forgot-password" ||
-    pathname === "/force-password-change" ||
-    pathname === "/password-reset" ||
-    // Item4-c: 見積書OTPダウンロード公開ページ(quoteId/attachmentIdはクエリパラメータで受け取る)
-    pathname === "/quote-download" ||
-    // Item6 Phase6-4: 出荷指示書/入荷指示書OTPダウンロード公開ページ(外部倉庫向け)
-    pathname === "/shipment-instruction-download" ||
-    pathname === "/receipt-instruction-download" ||
-    // Item7: 注文請書OTPダウンロード公開ページ(取引先向け)
-    pathname === "/order-download" ||
-    // Item7残課題7: 納品書OTPダウンロード公開ページ(取引先向け)
-    pathname === "/delivery-note-download" ||
-    // Item9 Phase5: 発注書OTPダウンロード公開ページ(仕入先向け)。既存のisAuthPageリストから
-    // 漏れていた(proxy.ts側は対応済みだったため実害は無いが、本来ここにも必要)
-    pathname === "/purchase-order-download" ||
-    // 検収書発行フォローアップ: 検収書OTPダウンロード公開ページ(仕入先向け)
-    pathname === "/acceptance-inspection-download" ||
-    // K-4-1: 売上関連書類OTPダウンロード公開ページ(取引先向け)
-    pathname === "/sales-invoice-download" ||
-    // 追加要望: 請求書OTPダウンロード公開ページ(取引先向け)
-    pathname === "/billing-download";
+  const isAuthPage = isPublicPagePath(pathname);
 
-  // 💡 1. 状態管理とデータフェッチは hooks/use-auth-and-menu.ts に一任
+  // 1. 状態管理とデータフェッチは _shared/app/use-auth-and-menu.ts に一任
   const { user, loading, menuSections, flatScreens } =
     useAuthAndMenu(isAuthPage);
 
   const handleLogout = async () => {
     // セッションcookieはhttpOnlyのためJSからは削除できない。Backend側のSet-Cookieで失効させる。
     try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
+      await apiFetch("/api/auth/logout", { method: "POST" });
     } catch (err) {
       console.error("ログアウト処理に失敗しました", err);
     }
@@ -94,6 +70,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="bg-slate-50 h-dvh w-screen flex flex-col text-slate-900 overflow-hidden">
+        {/* SWR のキャッシュは利用者ごとに分ける(利用者が変わったら空から読み直す。認証画面は "auth") */}
+        <SwrProvider scope={isAuthPage ? "auth" : (user?.id ?? "unknown")}>
         <PermissionProvider value={{ user, flatScreens, loading }}>
           <ConfirmProvider>
           <ThemeProvider enabled={!isAuthPage && !!user}>
@@ -116,7 +94,7 @@ export default function RootLayout({
                             onClick={() =>
                               setIsMobileMenuOpen(!isMobileMenuOpen)
                             }
-                            className="h-11 w-11 flex items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 md:hidden cursor-pointer focus:outline-none"
+                            className="h-11 w-11 flex items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 md:hidden cursor-pointer focus:outline-none bg-white"
                           >
                             {isMobileMenuOpen ? "✕" : "☰"}
                           </button>
@@ -208,7 +186,7 @@ export default function RootLayout({
                     {/* --- メインコンテンツ領域 --- */}
                     <main className="flex-1 overflow-y-auto bg-slate-50 h-full min-w-0">
                       <div className="p-4 md:p-8 max-w-6xl w-full mx-auto">
-                        {/* 💡 2. 認可ガード用のコンポーネントでラップ */}
+                        {/* 2. 認可ガード用のコンポーネントでラップ */}
                         <PermissionGuard
                           user={user}
                           flatScreens={flatScreens}
@@ -240,6 +218,7 @@ export default function RootLayout({
           </ThemeProvider>
           </ConfirmProvider>
         </PermissionProvider>
+        </SwrProvider>
         {/* PERF-07 B-5: ブラウザで帳票 PDF を作っている間の表示 */}
         <ReportPdfIssuingNotice />
       </body>

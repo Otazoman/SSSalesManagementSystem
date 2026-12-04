@@ -1,7 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count, sql, getTableColumns } from "drizzle-orm";
+import { eq, and, count, sql, getTableColumns, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
 import { partnerContactReceivesDocument } from "../../../platform/repository/contact-document-conditions";
 import {
@@ -9,7 +8,6 @@ import {
   normalizeDocumentTypes,
   type PartnerContactDocumentType,
 } from "../../../constants/contact-document-types";
-import { Env } from "../../../types/env";
 import {
   CreateContactInput,
   UpdateContactInput,
@@ -20,6 +18,8 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PARTNER_CONTACTS_SORT_COLUMNS = {
@@ -63,7 +63,7 @@ export class PartnerContactsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -204,6 +204,18 @@ export class PartnerContactsRepository {
   }
 
   // 既存の担当者IDの一覧(CSVインポートで、新規行にだけ帳票の既定を入れるために1回だけ取得する)
+  /** 承認機能が有効な間の CSV 取込の事前読み込み: 既存の担当者の id → 状態(TSK-023。チャンクごとに読む) */
+  async findStatusByIds(ids: string[]): Promise<Map<string, string | null>> {
+    if (ids.length === 0) return new Map();
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.partnerContacts.id, status: schema.partnerContacts.status })
+        .from(schema.partnerContacts)
+        .where(inArray(schema.partnerContacts.id, chunk)),
+    );
+    return new Map(rows.map((r) => [r.id, r.status] as const));
+  }
+
   async findAllIds(): Promise<Set<string>> {
     const rows = await this.db.select({ id: schema.partnerContacts.id }).from(schema.partnerContacts);
     return new Set(rows.map((r) => r.id));

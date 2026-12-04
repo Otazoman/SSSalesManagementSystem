@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { useAccounts } from "./useAccounts";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { registerAccountFixture } from "../_test-support/account-api-fixtures";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const renderHook = <P, R>(callback: (props: P) => R, options?: RenderHookOptions<P>) =>
+  rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -90,7 +95,7 @@ describe("useAccounts", () => {
       calledUrls.push(url.toString());
       if (url.toString().includes("/api/accounts/register")) {
         expect(init?.method).toBe("POST");
-        return jsonResponse({});
+        return jsonResponse(registerAccountFixture());
       }
       return jsonResponse([]);
     });
@@ -114,7 +119,15 @@ describe("useAccounts", () => {
     mockInitialFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => useAccounts({ ...defaultProps(), canCreate: false }));
+    // 初期読み込み(会社設定 → 一覧)が終わるまで待つ。終わる前に mockClear すると、
+    // 後から届く一覧の読み込みを登録処理の fetch と取り違えるため
+    await waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([url]) => String(url).startsWith("/api/accounts?"))).toBe(
+        true,
+      ),
+    );
     await waitFor(() => expect(result.current.accounts).toEqual([]));
+    await act(async () => {});
 
     fetchSpy.mockClear();
     await act(async () => {
@@ -188,7 +201,7 @@ describe("useAccounts", () => {
     expect(result.current.applicantDepartmentSurrogateId).toBe("dept-a");
     act(() => result.current.setApplicantDepartmentSurrogateId("dept-b"));
 
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       calledUrls.push({
         url: url.toString(),
@@ -208,7 +221,85 @@ describe("useAccounts", () => {
     });
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.applicantDepartmentSurrogateId).toBe("dept-b");
+    expect(request!.body?.applicantDepartmentSurrogateId).toBe("dept-b");
+  });
+
+  it("承認ワークフロー有効の変更(active行): request-updateのpayloadにpreviousStatus(読込時の状態)を含める", async () => {
+    const fetchSpy = vi.fn();
+    mockInitialFetches(fetchSpy, [
+      { code: "1111", name: "現金", externalMappingCode: null, status: "active", memo: null },
+    ]);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() =>
+      useAccounts({ ...defaultProps(), isAccountWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.accounts.length).toBe(1));
+    act(() => {
+      result.current.setEditingAccount(result.current.accounts[0]);
+    });
+
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      calledUrls.push({ url: url.toString(), body: init?.body ? JSON.parse(init.body as string) : null });
+      return jsonResponse({});
+    });
+    await act(async () => {
+      await result.current.handleSubmit({
+        code: "1111",
+        name: "現金その他",
+        externalMappingCode: "",
+        status: "active",
+        memo: "",
+      });
+    });
+
+    const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
+    expect(request!.body?.requestType).toBe("UPDATE");
+    expect((request!.body?.payload as Record<string, unknown>).previousStatus).toBe("active");
+    expect((request!.body?.payload as Record<string, unknown>).status).toBe("active");
+  });
+
+  it("承認ワークフロー有効: 仮登録のまま未承認の既存行は REGISTER で申請し、編集値を仮登録で本体へ書き込む", async () => {
+    const fetchSpy = vi.fn();
+    mockInitialFetches(fetchSpy, [
+      { code: "1111", name: "現金", externalMappingCode: null, status: "temporary", memo: null },
+    ]);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() =>
+      useAccounts({ ...defaultProps(), isAccountWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.accounts.length).toBe(1));
+    act(() => {
+      result.current.setEditingAccount(result.current.accounts[0]);
+    });
+
+    const calledUrls: { url: string; method?: string; body: Record<string, unknown> | null }[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      if (u.includes("/api/workflow-tasks/request-status/")) return jsonResponse({ hasRequest: false, status: null });
+      calledUrls.push({
+        url: u,
+        method: init?.method,
+        body: init?.body ? JSON.parse(init.body as string) : null,
+      });
+      return jsonResponse({});
+    });
+    await act(async () => {
+      await result.current.handleSubmit({
+        code: "1111",
+        name: "現金その他",
+        externalMappingCode: "",
+        status: "active",
+        memo: "メモ",
+      });
+    });
+
+    const preSave = calledUrls.find((c) => c.url.includes("/api/accounts/1111") && c.method === "PUT");
+    expect(preSave!.body).toMatchObject({ name: "現金その他", memo: "メモ", status: "temporary" });
+    const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
+    expect(request!.body?.requestType).toBe("REGISTER");
+    expect((request!.body?.payload as Record<string, unknown>).status).toBe("active");
+    expect((request!.body?.payload as Record<string, unknown>).previousStatus).toBe("temporary");
   });
 
   it("削除確認でキャンセルした場合はDELETEを呼ばない", async () => {

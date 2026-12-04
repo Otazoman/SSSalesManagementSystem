@@ -1,6 +1,54 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHook, waitFor, act } from "@testing-library/react";
 import { useOrders } from "./useOrders";
+
+const { mockPermission } = vi.hoisted(() => ({
+  mockPermission: { user: { id: "LOGIN-USER-1" } as { id: string } | null },
+}));
+vi.mock("../../../_shared/app/permission-context", () => ({
+  usePermissionContext: () => ({ user: mockPermission.user }),
+}));
+vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
+  sendWithIssuedPdf: vi.fn(),
+  bulkSendWithIssuedPdf: async (_api: string, ids: string[], send: (ids: string[]) => Promise<unknown>) => send(ids),
+}));
+
+describe("useOrders: 一括メール送信の操作者", () => {
+  it("操作者にはログイン中のユーザーIDを送る(固定文字列 CURRENT_USER は送らない)", async () => {
+    mockPermission.user = { id: "LOGIN-USER-1" };
+    const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async () => jsonResponse({ message: "ok" }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useOrders({ canRead: false, permsLoading: false }));
+
+    await act(async () => {
+      await result.current.handleBulkMailSend(["ORDER-1"]);
+    });
+
+    const call = fetchSpy.mock.calls.find((c) => String(c[0]) === "/api/sales-orders/bulk-send-email");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ orderIds: ["ORDER-1"], fallbackOperatorId: "LOGIN-USER-1" });
+  });
+
+  it("ログイン情報がまだ読み込めていないときは fallbackOperatorId を送らない", async () => {
+    mockPermission.user = null;
+    const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async () => jsonResponse({ message: "ok" }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useOrders({ canRead: false, permsLoading: false }));
+
+    await act(async () => {
+      await result.current.handleBulkMailSend(["ORDER-1"]);
+    });
+
+    const call = fetchSpy.mock.calls.find((c) => String(c[0]) === "/api/sales-orders/bulk-send-email");
+    const body = JSON.parse(String(call?.[1]?.body));
+    expect(body).toEqual({ orderIds: ["ORDER-1"] });
+    expect(body).not.toHaveProperty("fallbackOperatorId");
+    mockPermission.user = { id: "LOGIN-USER-1" };
+  });
+});
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {

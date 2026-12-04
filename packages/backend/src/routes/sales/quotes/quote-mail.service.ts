@@ -1,58 +1,32 @@
-import { Context } from "hono";
 import { QuoteRepository } from "./quote.repository";
 import { BulkSendEmailInput } from "./quote.schema";
 import { RESOURCE_KEY } from "./quote-constants";
 import { QuotePdfService } from "./quote-pdf.service";
-import { writeMailDeliveryLog } from "../../../utils/mailLogger";
+import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
-
-// Item4-c: 見積書メールの本文へOTPダウンロードリンクを差し込む。
-// テンプレートに{download_link}が記載されていればそこへ置換し、無ければ本文末尾に追記する
-// (既存テンプレートを編集しなくても必ずリンクが届くようにするためのフォールバック)。
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  quoteId: string,
-  attachmentId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/quote-download?quoteId=${encodeURIComponent(quoteId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "見積書のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item4-f: quote.service.tsから分割。見積書メールの一括送信・単独送信を担当。
 // bulkSendEmailはPDF未生成の見積に対してその場でPDF自動生成を試みるため、QuotePdfServiceに依存する
 export class QuoteMailService {
   private repo: QuoteRepository;
+  private scope: RequestScope;
   private pdfService: QuotePdfService;
 
-  constructor(repo: QuoteRepository, pdfService: QuotePdfService) {
+  constructor(repo: QuoteRepository, pdfService: QuotePdfService, scope: RequestScope) {
     this.repo = repo;
     this.pdfService = pdfService;
+    this.scope = scope;
   }
 
   // 10. メール一括送信
-  async bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  async bulkSendEmail(payload: BulkSendEmailInput) {
     const { quoteIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("sales_quote");
@@ -74,7 +48,7 @@ export class QuoteMailService {
     const pdfAttachment = await this.repo.findLatestPdfAttachment(quote.id);
 
 
-      // 💡 自動生成を試みても取得できなかった場合のみエラーとする
+      // 自動生成を試みても取得できなかった場合のみエラーとする
       if (!pdfAttachment || !pdfAttachment.attachmentR2Path) {
         failCount++;
         executionResults.push({
@@ -104,7 +78,7 @@ export class QuoteMailService {
             "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "sales_quote",
           documentId: quote.id,
           smtpFrom: "",
@@ -139,15 +113,21 @@ export class QuoteMailService {
       replacedBody = appendOrInjectDownloadLink(
         replacedBody,
         systemConfig,
-        quote.id,
-        pdfAttachment.id,
+        {
+          path: "/quote-download",
+          query: [
+            ["quoteId", quote.id],
+            ["attachmentId", pdfAttachment.id],
+          ],
+          documentLabel: "見積書",
+        },
       );
 
       // Item4-c: PDFをメール添付(base64)する方式から、OTP付きダウンロードリンクを本文に
       // 記載する方式へ変更(attachedR2Pathを渡さないため、Cron側での添付ファイル読み込みは発生しない)
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "sales_quote",
           documentId: quote.id,
@@ -161,17 +141,17 @@ export class QuoteMailService {
 
         successCount++;
         executionResults.push({ id: quote.id, status: "PENDING" });
-      } catch (enqueueErr: any) {
+      } catch (enqueueErr: unknown) {
         failCount++;
         executionResults.push({
           id: quote.id,
           status: "FAILED",
-          error: enqueueErr.message,
+          error: (enqueueErr instanceof Error ? enqueueErr.message : undefined),
         });
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_QUOTES_EMAIL", RESOURCE_KEY, "BULK", null, {
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_QUOTES_EMAIL", RESOURCE_KEY, "BULK", null, {
       requestedCount: quoteIds.length,
       successCount,
       failCount,
@@ -187,13 +167,12 @@ export class QuoteMailService {
 
   // 11. 単独メール送信
   async singleSendEmail(
-    c: Context,
     quoteId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate("sales_quote");
@@ -215,7 +194,7 @@ export class QuoteMailService {
       throw new BadRequestError("先に PDF を発行してください");
     }
 
-    // 💡 修正のコア：マスタから引くのではなく、フロントから渡されたアドレスをそのまま使う
+    // 修正のコア：マスタから引くのではなく、フロントから渡されたアドレスをそのまま使う
     const targetToEmails = recipientEmail.trim();
     const samplePartnerName = `${quote.companyName || ""} 御中`;
 
@@ -231,14 +210,20 @@ export class QuoteMailService {
     replacedBody = appendOrInjectDownloadLink(
       replacedBody,
       systemConfig,
-      quote.id,
-      pdfAttachment.id,
+      {
+        path: "/quote-download",
+        query: [
+          ["quoteId", quote.id],
+          ["attachmentId", pdfAttachment.id],
+        ],
+        documentLabel: "見積書",
+      },
     );
 
     // Item4-c: PDFをメール添付(base64)する方式から、OTP付きダウンロードリンクを本文に
     // 記載する方式へ変更(attachedR2Pathを渡さないため、Cron側での添付ファイル読み込みは発生しない)
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "sales_quote",
       documentId: quote.id,
@@ -250,12 +235,10 @@ export class QuoteMailService {
       performedById: quote.updatedBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_QUOTE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_QUOTE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
       quoteId,
       recipientEmail,
-    }),
-    );
+    });
 
     return {
       success: true,

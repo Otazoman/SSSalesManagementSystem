@@ -40,6 +40,8 @@ CSV の1行目(見出し)は、次の形にします。
 "id","name","postalCode","address","phoneNumber","faxNumber","email","businessStartTime","businessEndTime","storageRestrictions","warehouseType","status","memo"
 ```
 
+- `status`(状態)に `active`・`temporary`・`suspended` 以外の値を書いた行があると、その行の誤りとして報告し、ファイル全体を取り込みません(大文字・前後の空白は無視します)。
+
 見本: [`sampledata/warehouses_import_sample.csv`](../../../sampledata/warehouses_import_sample.csv)
 
 ## 補足

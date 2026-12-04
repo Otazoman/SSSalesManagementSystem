@@ -1,33 +1,34 @@
-import { Context } from "hono";
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
 import { buildQuoteItemInsertRow } from "./quote-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsv } from "../../../platform/csv/csv-parser";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item4-f: quote.service.tsから分割。CSVエクスポート・インポートを担当
 export class QuoteCsvService {
   private repo: QuoteRepository;
+  private scope: RequestScope;
 
-  constructor(repo: QuoteRepository) {
+  constructor(repo: QuoteRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // 2. CSV エクスポート
-  async exportCsv(c: Context) {
+  async exportCsv() {
     const rawData = await this.repo.findExportQuotesWithDetails();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_QUOTES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_QUOTES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rawData.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -63,10 +64,10 @@ export class QuoteCsvService {
       const item = row.quote_items;
 
       const qDate = q.quoteDate
-        ? new Date(q.quoteDate).toISOString().split("T")[0]
+        ? formatJstDate(new Date(q.quoteDate))
         : "";
       const vUntil = q.validUntil
-        ? new Date(q.validUntil).toISOString().split("T")[0]
+        ? formatJstDate(new Date(q.validUntil))
         : "";
       const itemIdVal = item?.itemId || "";
       // Item4-d: 以前はitemIdの文字列プレフィックス("PROD"始まり)推測で判定しており、
@@ -110,26 +111,21 @@ export class QuoteCsvService {
   }
 
   // 3. CSV インポート
-  async bulkImportCsv(c: Context, file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isQuoteWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("見積の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async bulkImportCsv(file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV の状態によらず下書き(DRAFT)で取り込む。既存の見積は下書きの時だけ上書きできる
+    const approvalEnabled = await isQuoteWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
-    const allLines = parseCsv(text);
-    if (allLines.length <= 1) {
+    const allLines = parseCsvImportLines(text);
+    if (!allLines) {
       return {
         success: true,
         message: "同期する有効なデータがありませんでした",
       };
     }
 
-    const headers = allLines[0].map((h) => h.toLowerCase().trim());
-    const getIdx = (keys: string[]) =>
-      headers.findIndex((h) => keys.map((k) => k.toLowerCase()).includes(h));
+    const getIdx = createCsvColumnFinder(allLines[0]);
 
     const idxId = getIdx(["id"]);
     const idxTitle = getIdx(["title"]);
@@ -185,8 +181,23 @@ export class QuoteCsvService {
     const checkLineId = createLineIdChecker("見積", async (lineId) => documentIdOfLineId.get(lineId) ?? null);
     const quoteSortOrders = new Map<string, number>();
 
+    // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の見積が1行でもあれば1件も書かない)。
+    // 行の対象は下の取込の行と同じ条件で選ぶ
+    if (approvalEnabled) {
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: allLines.slice(1).flatMap((cols, i) => {
+          const key = csvCellOf(cols, idxId);
+          return key !== "" && key !== "id" && csvCellOf(cols, idxPartnerId) !== "" ? [{ rowNo: i + 2, key }] : [];
+        }),
+        existingStatusByKey: await this.repo.findQuoteStatusesByIds(csvDocumentIds),
+        overwritableStatuses: ["DRAFT"],
+        label: "見積",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
+
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
@@ -196,11 +207,7 @@ export class QuoteCsvService {
           : "";
       if (!id || id === "id" || !partnerId) continue;
 
-      const getCellVal = (idx: number) => {
-        if (idx === -1 || idx >= cols.length) return null;
-        const trimmed = cols[idx].trim();
-        return trimmed === "" ? null : trimmed;
-      };
+      const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
       if (!clearedQuoteIds.has(id)) {
         const existingItems = existingItemsByDocumentId.get(id) ?? [];
@@ -233,9 +240,9 @@ export class QuoteCsvService {
           title: getCellVal(idxTitle),
           partnerId, // customerId -> partnerId
           companyDepartment: getCellVal(idxCompanyDepartment),
-          quoteDate: rawQuoteDate ? new Date(rawQuoteDate) : new Date(),
+          quoteDate: rawQuoteDate ? new Date(rawQuoteDate) : new Date(`${todayJst()}T00:00:00Z`),
           validUntil: rawValidUntil ? new Date(rawValidUntil) : null,
-          status: rawStatus || "DRAFT",
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
           memo: getCellVal(idxMemo),
@@ -293,15 +300,15 @@ export class QuoteCsvService {
     }
     await tx.commit();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_QUOTES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_QUOTES_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: count,
-    }),
-    );
+    });
 
     return {
       success: true,
-      message: `CSVから ${clearedQuoteIds.size} 件の見積データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: approvalEnabled
+        ? csvApprovalImportMessage(clearedQuoteIds.size, "draft")
+        : `CSVから ${clearedQuoteIds.size} 件の見積データ(総明細行数: ${count}行)をインポート・完全同期しました`,
     };
   }
 }

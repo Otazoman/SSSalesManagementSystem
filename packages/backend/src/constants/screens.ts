@@ -1,13 +1,9 @@
+import type { MenuCategory } from "shared/admin/menu-categories";
+
 export interface ScreenDefinition {
   resource: string;
   name: string;
-  category:
-    | "apply_approve"
-    | "daily_work"
-    | "accounting"
-    | "log"
-    | "system_master"
-    | "business_master";
+  category: MenuCategory;
   icon?: string;
   path?: string;
   // REQ-011(2): 画面の中のタブなど、メニューに出さない画面(権限・承認フローの対象にだけ使う)
@@ -21,14 +17,14 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     name: "承認タスク管理(未処理・判定)",
     category: "apply_approve",
     icon: "✅",
-    path: "/workflow/tasks", // 💡一般は自分の承認、管理者は全承認をここで絞り込み
+    path: "/workflow/tasks", // 一般は自分の承認、管理者は全承認をここで絞り込み
   },
   {
     resource: "wf_histories",
     name: "申請履歴・進捗一覧",
     category: "apply_approve",
     icon: "📋",
-    path: "/workflow/histories", // 💡一般は自分の申請、管理者は全申請をここで参照
+    path: "/workflow/histories", // 一般は自分の申請、管理者は全申請をここで参照
   },
   // 2. 日常業務
   {
@@ -43,14 +39,14 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     name: "商談管理",
     category: "daily_work",
     icon: "🤝",
-    path: "/sales/deals", // 💡見込み客への営業活動(面談者・メモ・次回タスク・添付・見積紐づけ)を記録
+    path: "/sales/deals", // 見込み客への営業活動(面談者・メモ・次回タスク・添付・見積紐づけ)を記録
   },
   {
     resource: "sales_quotes",
     name: "見積管理",
     category: "daily_work",
     icon: "📄",
-    path: "/sales/quotes", // 💡画面内から「メール送信」「承認申請」ボタンを配置
+    path: "/sales/quotes", // 画面内から「メール送信」「承認申請」ボタンを配置
   },
   {
     resource: "sales_orders",
@@ -162,6 +158,85 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     category: "accounting",
     icon: "📝",
     path: "/accounting/journal-edit",
+  },
+  {
+    resource: "accounting_inventory_cost_closing",
+    name: "在庫の月次の締め",
+    category: "accounting",
+    icon: "🗓️",
+    path: "/accounting/inventory-cost-closing",
+  },
+
+  // 3-2. 分析(売上・粗利、伝票の抽出、売掛・買掛の残高、注残・在庫)
+  {
+    resource: "analytics_orders",
+    name: "受注の分析",
+    category: "analytics",
+    icon: "🧾",
+    path: "/analytics/orders",
+  },
+  {
+    resource: "analytics_purchase_orders",
+    name: "発注の分析",
+    category: "analytics",
+    icon: "🛒",
+    path: "/analytics/purchase-orders",
+  },
+  {
+    resource: "analytics_sales",
+    name: "売上・粗利の分析",
+    category: "analytics",
+    icon: "📊",
+    path: "/analytics/sales",
+  },
+  {
+    resource: "analytics_purchases",
+    name: "仕入の分析",
+    category: "analytics",
+    icon: "📦",
+    path: "/analytics/purchases",
+  },
+  {
+    resource: "analytics_receipts",
+    name: "入荷の分析",
+    category: "analytics",
+    icon: "📥",
+    path: "/analytics/receipts",
+  },
+  {
+    resource: "analytics_shipments",
+    name: "出荷の分析",
+    category: "analytics",
+    icon: "📤",
+    path: "/analytics/shipments",
+  },
+  {
+    resource: "analytics_extract",
+    name: "伝票データの抽出",
+    category: "analytics",
+    icon: "📑",
+    path: "/analytics/extract",
+  },
+  {
+    resource: "analytics_balances",
+    name: "売掛・買掛の残高",
+    category: "analytics",
+    icon: "⚖️",
+    path: "/analytics/balances",
+  },
+  {
+    resource: "analytics_inventory",
+    name: "注残・在庫の分析",
+    category: "analytics",
+    icon: "🏭",
+    path: "/analytics/inventory",
+  },
+  {
+    resource: "analytics_item_categories",
+    name: "品目の分類",
+    category: "analytics",
+    icon: "🏷️",
+    path: "/analytics/item-categories",
   },
   {
     resource: "audit_logs",
@@ -358,7 +433,7 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
 ];
 
 /**
- * 💡 監査ログなどの翻訳用に、リソースキーから日本語名を一発で引ける辞書型を自動生成
+ * 監査ログなどの翻訳用に、リソースキーから日本語名を一発で引ける辞書型を自動生成
  * 例: { "sales_invoices": "受注・売上管理", "admin_users": "ユーザー管理" }
  */
 export const SCREEN_TRANSLATION: Record<string, string> = SCREEN_MASTER.reduce(

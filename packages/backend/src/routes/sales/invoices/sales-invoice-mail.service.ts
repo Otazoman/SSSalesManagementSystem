@@ -1,58 +1,32 @@
-import { Context } from "hono";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { BulkSendEmailInput } from "./sales-invoice.schema";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import { SalesInvoicePdfService } from "./sales-invoice-pdf.service";
-import { writeMailDeliveryLog } from "../../../utils/mailLogger";
+import { writeMailDeliveryLog } from "../../../platform/mail/mail-logger";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import { appendOrInjectDownloadLink } from "../../../platform/mail/append-download-link";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // K-4-1: mail_template_settingsのid"sales_invoice"は既に納品書(delivery-note-mail.service.ts)が
 // 使用済みのため、本機能(売上計上の個別/一括メール送信)は新規id"sales_recognition"を使う
 const MAIL_TEMPLATE_ID = "sales_recognition";
-
-// K-4-1: quote-mail.service.tsと同じ方針(DL本文へのOTPダウンロードリンク差し込み)
-export function appendOrInjectDownloadLink(
-  body: string,
-  systemConfig: Record<string, unknown>,
-  invoiceId: string,
-  attachmentId: string,
-): string {
-  const siteUrl = requireSiteUrl(systemConfig);
-  const downloadLink = `${siteUrl}/sales-invoice-download?invoiceId=${encodeURIComponent(invoiceId)}&attachmentId=${encodeURIComponent(attachmentId)}`;
-
-  if (body.includes("{download_link}")) {
-    return body.replace(/{download_link}/g, downloadLink);
-  }
-
-  return [
-    body,
-    "",
-    "--------------------------------------------------",
-    "書類のダウンロードはこちらのリンクからお願いいたします。",
-    downloadLink,
-    "(リンクを開いた後、ご登録のメールアドレス宛に送信される確認コードの入力が必要です)",
-    "--------------------------------------------------",
-  ].join("\n");
-}
 
 // K-4-1: quote-mail.service.tsと同じ方針。売上計上メールの一括送信・単独送信を担当。
 export class SalesInvoiceMailService {
   private repo: SalesInvoiceRepository;
   private pdfService: SalesInvoicePdfService;
 
-  constructor(repo: SalesInvoiceRepository, pdfService: SalesInvoicePdfService) {
+  constructor(repo: SalesInvoiceRepository, pdfService: SalesInvoicePdfService, private scope: RequestScope) {
     this.repo = repo;
     this.pdfService = pdfService;
   }
 
-  async bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
+  async bulkSendEmail(payload: BulkSendEmailInput) {
     const { invoiceIds, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate(MAIL_TEMPLATE_ID);
@@ -96,7 +70,7 @@ export class SalesInvoiceMailService {
           error: "取引先担当者マスタに、この帳票を送る設定でメールアドレスが登録された担当者が1人もいません",
         });
         await writeMailDeliveryLog({
-          dbLogBinding: c.env.DB_LOG,
+          dbLogBinding: this.scope.env.DB_LOG,
           category: "sales_invoice",
           documentId: invoice.id,
           smtpFrom: "",
@@ -126,11 +100,22 @@ export class SalesInvoiceMailService {
         .replace(/{company_name}/g, samplePartnerName)
         .replace(/{doc_id}/g, invoice.id)
         .replace(/{total_amount}/g, `${invoice.totalAmount.toLocaleString()}円`);
-      replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, invoice.id, pdfAttachment.id);
+      replacedBody = appendOrInjectDownloadLink(
+        replacedBody,
+        systemConfig,
+        {
+          path: "/sales-invoice-download",
+          query: [
+            ["invoiceId", invoice.id],
+            ["attachmentId", pdfAttachment.id],
+          ],
+          documentLabel: "書類",
+        },
+      );
 
       try {
         await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           type: "email",
           category: "sales_invoice",
           documentId: invoice.id,
@@ -144,18 +129,18 @@ export class SalesInvoiceMailService {
 
         successCount++;
         executionResults.push({ id: invoice.id, status: "PENDING" });
-      } catch (enqueueErr: any) {
+      } catch (enqueueErr: unknown) {
         failCount++;
-        executionResults.push({ id: invoice.id, status: "FAILED", error: enqueueErr.message });
+        executionResults.push({ id: invoice.id, status: "FAILED", error: (enqueueErr instanceof Error ? enqueueErr.message : undefined) });
       }
     }
 
-    await logAuditEvent(c, "EXECUTE_BULK_SEND_SALES_INVOICES_EMAIL", RESOURCE_KEY, "BULK", null, {
-      requestedCount: invoiceIds.length,
-      successCount,
-      failCount,
-      details: executionResults,
-    });
+    await this.scope.recordAuditNow("EXECUTE_BULK_SEND_SALES_INVOICES_EMAIL", RESOURCE_KEY, "BULK", null, {
+    requestedCount: invoiceIds.length,
+    successCount,
+    failCount,
+    details: executionResults,
+  });
 
     return {
       success: true,
@@ -165,13 +150,12 @@ export class SalesInvoiceMailService {
   }
 
   async singleSendEmail(
-    c: Context,
     invoiceId: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
     const { recipientEmail, fallbackOperatorId } = payload;
 
-    const systemConfig = await getCompanySettings(c.env.COMPANY_SETTINGS);
+    const systemConfig = await getCompanySettings(this.scope.env.COMPANY_SETTINGS);
     if (!systemConfig) throw new BadRequestError("会社設定が登録されていません。管理画面の「会社設定」を保存してください。");
 
     const mailTemplate = await this.repo.findMailTemplate(MAIL_TEMPLATE_ID);
@@ -204,10 +188,21 @@ export class SalesInvoiceMailService {
       .replace(/{company_name}/g, samplePartnerName)
       .replace(/{doc_id}/g, invoice.id)
       .replace(/{total_amount}/g, `${invoice.totalAmount.toLocaleString()}円`);
-    replacedBody = appendOrInjectDownloadLink(replacedBody, systemConfig, invoice.id, pdfAttachment.id);
+    replacedBody = appendOrInjectDownloadLink(
+      replacedBody,
+      systemConfig,
+      {
+        path: "/sales-invoice-download",
+        query: [
+          ["invoiceId", invoice.id],
+          ["attachmentId", pdfAttachment.id],
+        ],
+        documentLabel: "書類",
+      },
+    );
 
     await enqueueNotification({
-      dbLog: c.env.DB_LOG,
+      dbLog: this.scope.env.DB_LOG,
       type: "email",
       category: "sales_invoice",
       documentId: invoice.id,
@@ -219,12 +214,10 @@ export class SalesInvoiceMailService {
       performedById: invoice.updatedBy || fallbackOperatorId || "UNKNOWN",
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXECUTE_SINGLE_SEND_SALES_INVOICE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
-        invoiceId,
-        recipientEmail,
-      }),
-    );
+    this.scope.recordAudit("EXECUTE_SINGLE_SEND_SALES_INVOICE_EMAIL", RESOURCE_KEY, "SINGLE", null, {
+      invoiceId,
+      recipientEmail,
+    });
 
     return {
       success: true,

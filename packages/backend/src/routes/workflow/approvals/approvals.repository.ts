@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
-import type { Context } from "hono";
-import { getSession } from "../../../platform/auth/get-session";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import type { AppDb } from "../../../platform/db/create-db";
 
 export type PartnerRecord = typeof schema.partners.$inferSelect;
 
@@ -11,10 +11,10 @@ export class ApprovalRepository {
    * 署名付きセッションcookie、または users テーブルの先頭ユーザーを取得
    */
   static async getAuthenticatedOperatorId(
-    c: Context,
-    db: any,
+    scope: RequestScope,
+    db: AppDb,
   ): Promise<string> {
-    const session = await getSession(c as any);
+    const session = await scope.session();
     if (session?.userId) {
       return session.userId;
     }
@@ -26,7 +26,7 @@ export class ApprovalRepository {
    * 取引先（partners）レコードを1件取得
    */
   static async findPartnerById(
-    db: any,
+    db: AppDb,
     id: string,
   ): Promise<PartnerRecord | null> {
     const result = await db

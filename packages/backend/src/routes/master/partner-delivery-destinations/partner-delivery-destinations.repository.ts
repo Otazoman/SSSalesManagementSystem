@@ -1,8 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import {
   CreatePartnerDeliveryDestinationInput,
   UpdatePartnerDeliveryDestinationInput,
@@ -10,6 +8,7 @@ import {
 } from "./partner-delivery-destinations.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // 新規要望(2026-09-23): 取引先ごとの複数納品先。warehouse-contacts.repository.tsと同型
 // (メールで送る帳票の副問い合わせが無い分、より単純)
@@ -30,7 +29,7 @@ export class PartnerDeliveryDestinationsRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

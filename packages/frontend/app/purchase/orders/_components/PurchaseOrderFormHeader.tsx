@@ -15,7 +15,7 @@ interface PurchaseOrderFormHeaderProps {
 }
 
 // J-2-b: sales/quotes/_components/QuoteFormHeader.tsx・sales/orders/_components/OrderFormHeader.tsxと
-// 同じ位置(フォーム見出しの右側)・同じ見た目(📧ボタン)にメール送信・PDF発行ボタンを揃えたヘッダー。
+// 同じ位置(フォーム見出しの右側)・同じ見た目(ボタン)にメール送信・PDF発行ボタンを揃えたヘッダー。
 // 以前はフォーム下部(明細・添付の後)にインライン配置されていた。
 export function PurchaseOrderFormHeader({
   editingId,

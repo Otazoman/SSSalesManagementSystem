@@ -24,6 +24,7 @@
 | [項目を追加するときの修正方法](development/adding-a-field.md) | DB の列の追加から、Backend・承認・CSV・帳票・画面・テストまでの手順とチェックリスト(実例付き) |
 | [テストの実施方法とルール](development/testing.md) | テストの種類と実行方法、書き方(置き場所・前提データ・名前)、変更時のルール、反映前のチェックリスト |
 | [変更を反映する流れ(コマンドライン)](development/release.md) | Staging → 本番への反映の手順(migration の確認・適用、Backend → Frontend の順)、追加で必要な作業、反映の記録 |
+| [バックアップと復元の手順](development/backup-restore.md) | D1・KV・R2 のバックアップの取り方と、復元の手順(Time Travel・バックアップから戻す) |
 
 ## 使用マニュアル
 

@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import {
   SearchBillingQuery,
@@ -14,6 +13,7 @@ import { BillingReconciliationService } from "./billing-reconciliation.service";
 import { BillingMailService } from "./billing-mail.service";
 import { BillingDownloadService } from "./billing-download.service";
 import { SortQuery } from "../../../platform/http/sort";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: quote.service.ts等と同じファサード構成。K-4-4でメール送信サブサービスを追加。
 // 追加要望: OTPダウンロードサブサービスを追加
@@ -25,66 +25,66 @@ export class BillingService {
   private mail: BillingMailService;
   private download: BillingDownloadService;
 
-  constructor(repo: BillingRepository) {
-    this.crud = new BillingCrudService(repo);
-    this.csv = new BillingCsvService(repo);
-    this.pdf = new BillingPdfService(repo);
-    this.reconciliation = new BillingReconciliationService(repo);
-    this.mail = new BillingMailService(repo, this.pdf);
-    this.download = new BillingDownloadService(repo);
+  constructor(repo: BillingRepository, scope: RequestScope) {
+    this.crud = new BillingCrudService(repo, scope);
+    this.csv = new BillingCsvService(repo, scope);
+    this.pdf = new BillingPdfService(repo, scope);
+    this.reconciliation = new BillingReconciliationService(repo, scope);
+    this.mail = new BillingMailService(repo, this.pdf, scope);
+    this.download = new BillingDownloadService(repo, scope);
   }
 
   // --- 検索/CRUD ---
-  searchHeaders(c: Context, query: SearchBillingQuery, sort?: SortQuery) {
-    return this.crud.searchHeaders(c, query, sort);
+  searchHeaders(query: SearchBillingQuery, sort?: SortQuery) {
+    return this.crud.searchHeaders(query, sort);
   }
 
-  searchHeadersPage(c: Context, query: SearchBillingQuery, params: PaginationParams, sort?: SortQuery) {
-    return this.crud.searchHeadersPage(c, query, params, sort);
+  searchHeadersPage(query: SearchBillingQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.crud.searchHeadersPage(query, params, sort);
   }
 
-  getBillingDetail(c: Context, id: string) {
-    return this.crud.getBillingDetail(c, id);
+  getBillingDetail(id: string) {
+    return this.crud.getBillingDetail(id);
   }
 
-  createBilling(c: Context, body: CreateBillingPayload) {
-    return this.crud.createBilling(c, body);
+  createBilling(body: CreateBillingPayload) {
+    return this.crud.createBilling(body);
   }
 
   // REQ-030 手順6
-  createAdvanceBilling(c: Context, salesOrderId: string) {
-    return this.crud.createAdvanceBilling(c, salesOrderId);
+  createAdvanceBilling(salesOrderId: string) {
+    return this.crud.createAdvanceBilling(salesOrderId);
   }
 
-  deleteBilling(c: Context, id: string) {
-    return this.crud.deleteBilling(c, id);
+  deleteBilling(id: string) {
+    return this.crud.deleteBilling(id);
   }
 
   // --- 消込 ---
-  recordPaymentReceipt(c: Context, billingHeaderId: string, body: PaymentReceiptPayload) {
-    return this.reconciliation.recordPaymentReceipt(c, billingHeaderId, body);
+  recordPaymentReceipt(billingHeaderId: string, body: PaymentReceiptPayload) {
+    return this.reconciliation.recordPaymentReceipt(billingHeaderId, body);
   }
 
   // REQ-030 手順2
-  cancelPaymentReceipt(c: Context, billingHeaderId: string, receiptId: string) {
-    return this.reconciliation.cancelPaymentReceipt(c, billingHeaderId, receiptId);
+  cancelPaymentReceipt(billingHeaderId: string, receiptId: string) {
+    return this.reconciliation.cancelPaymentReceipt(billingHeaderId, receiptId);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: Context) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: Context, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
-  exportPaymentReceiptsCsv(c: Context) {
-    return this.csv.exportPaymentReceiptsCsv(c);
+  exportPaymentReceiptsCsv() {
+    return this.csv.exportPaymentReceiptsCsv();
   }
 
-  bulkImportPaymentReceiptsCsv(c: Context, file: File) {
-    return this.csv.bulkImportPaymentReceiptsCsv(c, file);
+  bulkImportPaymentReceiptsCsv(file: File) {
+    return this.csv.bulkImportPaymentReceiptsCsv(file);
   }
 
   // --- PDF発行 ---
@@ -104,24 +104,23 @@ export class BillingService {
   }
 
   sendEmail(
-    c: Context,
     id: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
-    return this.mail.singleSendEmail(c, id, payload);
+    return this.mail.singleSendEmail(id, payload);
   }
 
   // --- 追加要望: 一覧からの一括メール送信 ---
-  sendBulkEmail(c: Context, payload: BulkSendEmailInput) {
-    return this.mail.bulkSendEmail(c, payload);
+  sendBulkEmail(payload: BulkSendEmailInput) {
+    return this.mail.bulkSendEmail(payload);
   }
 
   // --- 追加要望: OTPダウンロード(外部公開) ---
-  requestDownloadOtp(c: Context, id: string, email: string | undefined) {
-    return this.download.requestDownloadOtp(c, id, email);
+  requestDownloadOtp(id: string, email: string | undefined) {
+    return this.download.requestDownloadOtp(id, email);
   }
 
-  verifyDownloadOtp(c: Context, id: string, email: string | undefined, otp: string) {
-    return this.download.verifyDownloadOtp(c, id, email, otp);
+  verifyDownloadOtp(id: string, email: string | undefined, otp: string) {
+    return this.download.verifyDownloadOtp(id, email, otp);
   }
 }

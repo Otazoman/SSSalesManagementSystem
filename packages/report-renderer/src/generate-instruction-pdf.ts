@@ -1,5 +1,5 @@
 // Item6 Phase6-4: 外部倉庫向け指示書(出荷指示書/入荷指示書)のPDF生成。
-// 既存のutils/pdfGenerator.ts(generateDocumentPDF)は請求書系(単価・合計金額を持つ)向けの
+// 既存のutils/pdf-generator.ts(generateDocumentPDF)は請求書系(単価・合計金額を持つ)向けの
 // 専用レイアウトで、指示書(単価・金額を持たない、数量指示のみの文書)とは項目構成が異なるため
 // 共通化せず、同じ低レベルAPI(pdf-lib + fontkit、SYSTEM_BUCKETのフォント/ロゴ/社印)のみを踏襲した
 // 専用の軽量レンダラーとして新設する。

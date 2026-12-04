@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { Env } from "../../types/env";
-import type { CompiledLayout } from "./types";
+import type { CompiledLayout } from "report-renderer/types";
 import type { ReportPdfSource } from "report-renderer";
 
 /**

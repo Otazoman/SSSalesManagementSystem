@@ -4,7 +4,8 @@ import { Env } from "../../../types/env";
 import { ReturnsRepository } from "./returns.repository";
 import { ReturnsService } from "./returns.service";
 import { respondError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+import { returnRecordSchema, returnMutationResponseSchema, returnListResponseSchema } from "./returns.schema";
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -19,15 +20,24 @@ import {
   GetReturnsQuerySchema,
   bulkRegisterReturnSchema,
 } from "./returns.schema";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const stockReturnsRouter = new Hono<{ Bindings: Env }>();
 
-const getService = (c: any) => new ReturnsService(new ReturnsRepository(c.env.DB));
+const getService = (c: AppContext) =>
+  new ReturnsService(
+    new ReturnsRepository(c.env.DB),
+    createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))),
+  );
 
 // 返品履歴一覧 (GET /)
 stockReturnsRouter.get(
   "/",
   describeListRoute({
+    responseSchema: returnListResponseSchema,
     summary: "返品履歴一覧取得",
     tags: ["stock-returns"],
     query: GetReturnsQuerySchema,
@@ -70,6 +80,7 @@ stockReturnsRouter.get(
 stockReturnsRouter.post(
   "/bulk-register",
   describeCsvImportRoute({
+    successSchema: returnMutationResponseSchema,
     permission: auditPermission.create,
     summary: "返品CSVインポート",
     tags: ["stock-returns"],
@@ -82,7 +93,7 @@ stockReturnsRouter.post(
       const parsed = v.parse(bulkRegisterReturnSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.bulkImportCsv(c, parsed.csvData);
+      const result = await service.bulkImportCsv(parsed.csvData);
 
       return c.json(result);
     } catch (err) {
@@ -95,6 +106,7 @@ stockReturnsRouter.post(
 stockReturnsRouter.get(
   "/:id",
   describeApiRoute({
+    responseSchema: returnRecordSchema,
     summary: "返品詳細取得",
     tags: ["stock-returns"],
     responses: {
@@ -120,6 +132,7 @@ stockReturnsRouter.post(
   "/register",
   describeMutationRoute({
     permission: stockAdjustmentFromInquiryPermission,
+    successSchema: returnMutationResponseSchema,
     summary: "在庫の返品登録",
     tags: ["stock-returns"],
     json: createReturnSchema,
@@ -132,7 +145,7 @@ stockReturnsRouter.post(
       const parsed = v.parse(createReturnSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.createReturn(c, parsed);
+      const result = await service.createReturn(parsed);
 
       return c.json(result);
     } catch (err) {
@@ -146,6 +159,7 @@ stockReturnsRouter.put(
   "/:id",
   describeMutationRoute({
     permission: auditPermission.update,
+    successSchema: returnMutationResponseSchema,
     summary: "返品の修正・再申請",
     tags: ["stock-returns"],
     json: createReturnSchema,
@@ -162,7 +176,7 @@ stockReturnsRouter.put(
       const parsed = v.parse(createReturnSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.resubmitReturn(c, id, parsed);
+      const result = await service.resubmitReturn(id, parsed);
 
       return c.json(result);
     } catch (err) {

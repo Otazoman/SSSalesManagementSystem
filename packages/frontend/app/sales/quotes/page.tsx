@@ -4,8 +4,8 @@ import { useDiscardGuard } from "../../_shared/ui/DiscardGuard";
 import { useEffect, useState } from "react";
 import { SavedSummaryModal } from "../../_shared/ui/SavedSummaryModal";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
+import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
@@ -164,7 +164,7 @@ export default function QuotesPage() {
     applicantDepartmentSurrogateId,
   });
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   // (masterのeditId自動オープンと同じ意図だが、見積はviewMode(LIST/FORM)による
   // ローカル状態制御でURLパラメータを見ていなかったため、handleOpenEditFormを直接呼ぶ形で対応)
   const urlSearchParams = useSearchParams();
@@ -254,21 +254,26 @@ export default function QuotesPage() {
                   onClick={() =>
                     document.getElementById("csv-import-hidden-input")?.click()
                   }
-                  disabled={!canCreate || isSubmitting || isQuoteWfEnabled}
+                  disabled={!canCreate || isSubmitting}
                   title={
                     isQuoteWfEnabled
-                      ? "承認機能有効時はCSVインポートを利用できません"
+                      ? "承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください"
                       : undefined
                   }
                 >
                   📤 CSVインポート
                 </Button>
+                {isQuoteWfEnabled && (
+                  <span className="text-xs text-slate-600">
+                    承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください
+                  </span>
+                )}
                 <input
                   id="csv-import-hidden-input"
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={!canCreate || isSubmitting || isQuoteWfEnabled}
+                  disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
                 <Button
@@ -374,7 +379,7 @@ export default function QuotesPage() {
         </div>
       )}
 
-      {/* 💡 保存完了時のワンクッション確認モーダル */}
+      {/* 保存完了時のワンクッション確認モーダル */}
       {savedQuoteSummary && (
         <SavedSummaryModal
           title={

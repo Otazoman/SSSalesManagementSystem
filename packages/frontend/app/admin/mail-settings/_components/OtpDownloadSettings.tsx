@@ -25,7 +25,7 @@ export function OtpDownloadSettings({
   if (loading || !settings) {
     return (
       <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
-        <p className="text-xs text-slate-600 italic">読み込み中...</p>
+        <p className="text-xs text-slate-700 italic">読み込み中...</p>
       </div>
     );
   }
@@ -61,10 +61,10 @@ export function OtpDownloadSettings({
               帳票メールの宛先を、取引先(倉庫)の登録済み連絡先からの選択に限る
             </label>
             {/* BUG-130: REQ-007 で、確認コードはすべての帳票で登録済みの連絡先へ自動で送るようになった。この設定は、メール送信の画面の宛先の指定方法だけを決める */}
-            <p className="text-[11px] text-slate-600">
+            <p className="text-[11px] text-slate-700">
               ONの場合、帳票のメール送信の画面で、宛先を取引先担当者マスタ(倉庫は倉庫マスタ)の連絡先から選ぶだけにし、メールアドレスの手入力をできなくします。OFFの場合は手入力もできます。すべての帳票(見積書・注文請書・納品書・売上関連書類・請求書・発注書・検収書・出荷指示書・入荷指示書)のメール送信に共通です。
             </p>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-[11px] text-slate-700">
               ダウンロードの確認コード(OTP)は、この設定に関わらず、その帳票を受け取る設定の登録済み連絡先へ自動で送ります(リンクを開いた人がメールアドレスを入力する手順はありません)。そのため、登録の無いアドレスへ手入力で送った場合、受け取った人は確認コードを受け取れません。
             </p>
           </div>
@@ -76,7 +76,7 @@ export function OtpDownloadSettings({
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-slate-800 mb-1">
                 桁数(4〜8)
               </label>
               <input
@@ -90,7 +90,7 @@ export function OtpDownloadSettings({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-slate-800 mb-1">
                 有効期限(分)
               </label>
               <input
@@ -104,7 +104,7 @@ export function OtpDownloadSettings({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-slate-800 mb-1">
                 最大試行回数
               </label>
               <input
@@ -118,7 +118,7 @@ export function OtpDownloadSettings({
               />
             </div>
           </div>
-          <p className="text-[11px] text-slate-600">
+          <p className="text-[11px] text-slate-700">
             OTPダウンロードに対応するすべての帳票(見積書・注文請書・納品書・売上関連書類・請求書・発注書・検収書・出荷指示書・入荷指示書)で、確認コードの桁数・有効期限・入力ミスの許容回数を共通で設定します。ダウンロードの発行・確認履歴は「OTPダウンロードログ」画面で確認できます。
           </p>
         </div>

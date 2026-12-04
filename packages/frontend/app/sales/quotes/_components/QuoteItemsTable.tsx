@@ -15,7 +15,11 @@ interface QuoteItemsTableProps {
   units?: UnitLookup[];
   taxCategories?: TaxCategoryLookup[];
   onItemTypeChange: (index: number, type: "MASTER" | "DIRECT") => void;
-  onItemChange: (index: number, field: keyof QuoteItem, value: any) => void;
+  onItemChange: (
+    index: number,
+    field: keyof QuoteItem,
+    value: QuoteItem[keyof QuoteItem],
+  ) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;
   onMoveItemUp: (index: number) => void;
@@ -68,7 +72,7 @@ export function QuoteItemsTable({
         </div>
         <TableScroll minWidth={960}>
           <table className="w-full table-fixed text-xs text-left">
-            <thead className="bg-slate-50 border-b font-bold text-slate-500">
+            <thead className="bg-slate-50 border-b font-bold text-slate-800">
               <tr>
                 <th className="p-2 w-10 text-center">No</th>
                 <th className="p-2 w-10 text-center">並替</th>
@@ -86,7 +90,7 @@ export function QuoteItemsTable({
               {items.map((item, idx) => (
                 <React.Fragment key={idx}>
                   <tr className="hover:bg-slate-50/50">
-                    <td className="p-2 font-mono text-center text-slate-600">
+                    <td className="p-2 font-mono text-center text-slate-700">
                       {idx + 1}
                     </td>
                     <td className="p-2">
@@ -95,7 +99,7 @@ export function QuoteItemsTable({
                           type="button"
                           disabled={idx === 0}
                           onClick={() => onMoveItemUp(idx)}
-                          className="text-slate-500 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                          className="text-slate-800 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                           title="上へ移動"
                         >
                           ▲
@@ -104,7 +108,7 @@ export function QuoteItemsTable({
                           type="button"
                           disabled={idx === items.length - 1}
                           onClick={() => onMoveItemDown(idx)}
-                          className="text-slate-500 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
+                          className="text-slate-800 hover:text-indigo-600 disabled:opacity-20 disabled:pointer-events-none leading-none"
                           title="下へ移動"
                         >
                           ▼
@@ -113,7 +117,7 @@ export function QuoteItemsTable({
                     </td>
                     <td className="p-2">
                       <select
-                        className="w-full border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-800 font-bold focus:outline-none"
+                        className="w-full border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-900 font-bold focus:outline-none"
                         value={item.inputType}
                         onChange={(e) =>
                           onItemTypeChange(
@@ -280,7 +284,7 @@ export function QuoteItemsTable({
       {/* 集計 */}
       <div className="flex justify-end pt-2">
         <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 w-full sm:w-72 space-y-1.5 text-xs">
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>小計 (値引き前・税抜):</span>
             <span className="font-mono">
               ¥{calcGrossSubTotal().toLocaleString()}
@@ -294,7 +298,7 @@ export function QuoteItemsTable({
               </span>
             </div>
           )}
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>税抜金額小計:</span>
             <span className="font-mono">
               ¥{calcSubTotal().toLocaleString()}
@@ -303,7 +307,7 @@ export function QuoteItemsTable({
           {taxBreakdown ? (
             <>
               {taxBreakdown.rate10.excl !== 0 && (
-                <div className="flex justify-between text-slate-500">
+                <div className="flex justify-between text-slate-700">
                   <span>消費税 (10%対象):</span>
                   <span className="font-mono">
                     ¥{taxBreakdown.rate10.tax.toLocaleString()}
@@ -311,7 +315,7 @@ export function QuoteItemsTable({
                 </div>
               )}
               {taxBreakdown.rate8.excl !== 0 && (
-                <div className="flex justify-between text-slate-500">
+                <div className="flex justify-between text-slate-700">
                   <span>消費税 (8%対象):</span>
                   <span className="font-mono">
                     ¥{taxBreakdown.rate8.tax.toLocaleString()}
@@ -319,7 +323,7 @@ export function QuoteItemsTable({
                 </div>
               )}
               {taxBreakdown.rate0.excl !== 0 && (
-                <div className="flex justify-between text-slate-500">
+                <div className="flex justify-between text-slate-700">
                   <span>非課税分:</span>
                   <span className="font-mono">
                     ¥{taxBreakdown.rate0.excl.toLocaleString()}
@@ -328,7 +332,7 @@ export function QuoteItemsTable({
               )}
             </>
           ) : (
-            <div className="flex justify-between text-slate-500">
+            <div className="flex justify-between text-slate-700">
               <span>消費税 (10%):</span>
               <span className="font-mono">¥{calcTax().toLocaleString()}</span>
             </div>

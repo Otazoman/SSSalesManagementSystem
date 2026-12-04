@@ -28,15 +28,15 @@ export class PurchaseOrderReceiptService {
 
     // BUG-065: サービス品目(役務)は入荷しないため、入荷の残数量(入荷指示・入庫の作成用)に含めない
     const allItems = await this.repo.findOrderItems(orderId);
-    const serviceItemIds = await this.repo.findServiceItemIds(allItems.map((i: any) => i.itemId));
+    const serviceItemIds = await this.repo.findServiceItemIds(allItems.map((i) => i.itemId));
     // REQ-011(1): 品目マスタに無い明細(直接入力)も含めない
-    const items = allItems.filter((i: any) => !isOutsideInventoryLine(i, serviceItemIds));
-    const itemIds = items.map((i: any) => i.id);
+    const items = allItems.filter((i) => !isOutsideInventoryLine(i, serviceItemIds));
+    const itemIds = items.map((i) => i.id);
 
     const receivedRows = await this.receiptsRepo.getReceivedQuantitiesByOrderItemIds(itemIds);
     const receivedByItemId = new Map(receivedRows.map((r) => [r.orderItemId, r.receivedQuantity]));
 
-    return items.map((item: any) => {
+    return items.map((item) => {
       const receivedQuantity = receivedByItemId.get(item.id) || 0;
       return {
         orderItemId: item.id,

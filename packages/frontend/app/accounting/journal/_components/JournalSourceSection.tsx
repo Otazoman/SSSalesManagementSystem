@@ -1,5 +1,6 @@
 "use client";
 
+import { formatJstDate } from "shared/date/jst-date";
 import { Fragment } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { DataTable } from "../../../_shared/ui/DataTable";
@@ -21,7 +22,8 @@ const DOCUMENT_TYPE_LABEL: Record<string, string> = {
 };
 
 const yen = (amount: number) => `¥${amount.toLocaleString("ja-JP")}`;
-const formatDate = (iso: string) => iso.slice(0, 10);
+// 日時は日本時間の日付で出す(BUG-043)
+export const formatDate = (iso: string) => formatJstDate(new Date(iso));
 
 interface JournalSourceSectionProps {
   enabled: boolean;
@@ -51,7 +53,7 @@ export function JournalSourceSection({
         <h2 className="text-sm font-black text-slate-800">
           📝 伝票を選んで仕訳を作成
         </h2>
-        <p className="text-xs text-slate-600 mt-1">
+        <p className="text-xs text-slate-700 mt-1">
           種別を選び、まだ仕訳にしていない伝票を選んで作成します。「仕訳を確認」で、作成される仕訳を「借方〇〇/貸方〇〇」の組で事前に確認できます。作成した仕訳は、下のCSV出力・転記状況に反映されます。
           仕訳ルールマスタで、その種別のルールを有効にしておく必要があります。
         </p>
@@ -123,7 +125,7 @@ export function JournalSourceSection({
       <MessageBanner error={s.error} />
 
       {s.loading ? (
-        <p className="text-xs text-slate-600">読み込み中...</p>
+        <p className="text-xs text-slate-700">読み込み中...</p>
       ) : (
         <>
           <div className="flex items-center justify-between">

@@ -1,23 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import type { PartnerDeliveryDestinationRecord } from "shared/master/partner-delivery-destinations";
 
-interface PartnerDeliveryDestinationRecord {
-  id: string;
-  partnerId: string;
-  name: string;
-  postalCode: string | null;
-  address: string | null;
-  phone: string | null;
-  memo: string | null;
-  status: string;
-}
 
 interface PartnerDeliveryDestinationsModalProps {
   partnerId: string;
@@ -27,6 +21,8 @@ interface PartnerDeliveryDestinationsModalProps {
   canDelete: boolean;
   onClose: () => void;
 }
+
+const NO_DESTINATIONS: PartnerDeliveryDestinationRecord[] = [];
 
 // 新規要望(2026-09-23): 取引先マスタの複数納品先(受注の納品先選択で使う)管理モーダル。
 // BUG-112: 取引先の承認が有効な時は、追加・無効化はサーバーが承認の申請にする(承認待ちの間は「承認待ち」と出し、操作できない)
@@ -38,8 +34,6 @@ export function PartnerDeliveryDestinationsModal({
   onClose,
 }: PartnerDeliveryDestinationsModalProps) {
   const confirm = useConfirm();
-  const [destinations, setDestinations] = useState<PartnerDeliveryDestinationRecord[]>([]);
-  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -49,24 +43,25 @@ export function PartnerDeliveryDestinationsModal({
   const [phone, setPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const refetch = async () => {
-    setLoading(true);
-    try {
-      const data = await apiFetch<PartnerDeliveryDestinationRecord[]>(
-        `/api/partner-delivery-destinations?partnerId=${encodeURIComponent(partnerId)}&status=all`,
-      );
-      setDestinations(data);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "納品先の取得に失敗しました");
-    } finally {
-      setLoading(false);
-    }
-  };
+  // 納品先の一覧(伝票と同じ DOCUMENT の preset。追加・無効化・削除の後は refetch で読み直す)
+  const {
+    data: destinationsData,
+    isValidating: loading,
+    mutate,
+  } = useSWR<PartnerDeliveryDestinationRecord[]>(
+    `/api/partner-delivery-destinations?partnerId=${encodeURIComponent(partnerId)}&status=all`,
+    (key: string) => swrFetcher(key) as Promise<PartnerDeliveryDestinationRecord[]>,
+    {
+      ...DOCUMENT_SWR_OPTIONS,
+      onError: (err: unknown) =>
+        setError(err instanceof Error ? err.message : "納品先の取得に失敗しました"),
+    },
+  );
+  const destinations = destinationsData ?? NO_DESTINATIONS;
 
-  useEffect(() => {
-    void refetch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partnerId]);
+  const refetch = async () => {
+    await mutate();
+  };
 
   const handleAdd = async (e: React.SyntheticEvent) => {
     e.preventDefault();

@@ -8,6 +8,9 @@ import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { stockShipmentsRouter as stockShipmentsRouterBase } from "./index";
 import { asUserWithScreenPermissions, grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 // TSK-008: 書き込みの API は画面の権限を確かめるため、在庫の画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
 const stockShipmentsRouter = asUserWithScreenPermissions(stockShipmentsRouterBase, INVENTORY_SCREEN_RESOURCES);
@@ -813,7 +816,7 @@ describe("Item7残課題6: 承認機能ON時、最終承認確定(在庫が実�
         "../../workflow/workflow-tasks/workflow-tasks.service"
       );
       const body = await c.req.json();
-      const result = await WorkflowTasksService.approveTask(c, db, body);
+      const result = await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
       return c.json(result);
     });
     return app;

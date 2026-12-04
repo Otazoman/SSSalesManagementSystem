@@ -5,13 +5,14 @@ import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { LocationRecord, WarehouseSimple } from "./_types";
 import { useLocationForm } from "./_hooks/useLocationForm";
 import { SearchPanel } from "./_components/SearchPanel";
 import { LocationForm } from "./_components/LocationForm";
 import { LocationTable } from "./_components/LocationTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { useMasterList } from "../_shared/use-master-list";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
@@ -35,19 +36,23 @@ export default function AdminLocationsPage() {
     loading,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
-  const [warehouses, setWarehouses] = useState<WarehouseSimple[]>([]);
+  // 倉庫一覧(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
+  const warehouses = useMasterList<WarehouseSimple>(
+    !loading && canRead ? "/api/warehouses" : null,
+    "倉庫一覧の取得に失敗しました",
+  );
 
   // フォーム開閉表示制御State
   const [showForm, setShowForm] = useState(false);
 
-  // 🔎 検索パネル用State
+  // 検索パネル用State
   const [searchId, setSearchId] = useState("");
   const [searchWarehouseId, setSearchWarehouseId] = useState("");
   const [searchName, setSearchName] = useState("");
 
-  // 🔎 ステータス絞り込み（取引先マスタと同じパターン）
+  // ステータス絞り込み（取引先マスタと同じパターン）
   const [filterStatus, setFilterStatus] = useState<string>(
     isLocationWfEnabled ? "temporary" : "active",
   );
@@ -77,22 +82,7 @@ export default function AdminLocationsPage() {
     onError: (msg) => setError(msg),
   });
 
-  // 倉庫一覧を取得
-  useEffect(() => {
-    if (loading || !canRead) return;
-
-    async function fetchWarehouses() {
-      try {
-        const data = await apiFetch<WarehouseSimple[]>("/api/warehouses");
-        setWarehouses(data);
-      } catch (err) {
-        console.error("倉庫一覧の取得に失敗しました", err);
-      }
-    }
-    void fetchWarehouses();
-  }, [loading, canRead]);
-
-  // 🔄 リアルタイムデータ同期
+  // リアルタイムデータ同期
   const searchParams = new URLSearchParams({
     id: searchId,
     warehouseId: searchWarehouseId,
@@ -115,10 +105,14 @@ export default function AdminLocationsPage() {
     setSort,
   } = usePaginatedList<LocationRecord>(
     `/api/locations?${searchParams.toString()}`,
-    { paginationEnabled, enabled: canRead && !loading },
+    {
+      paginationEnabled,
+      enabled: canRead && !loading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
-  // 📥 CSVダウンロード
+  // CSVダウンロード
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "locations_export",
     onError: () => setError("CSVダウンロードエラー"),
@@ -131,7 +125,7 @@ export default function AdminLocationsPage() {
     await downloadCsv(`/api/locations/csv-download?${searchParams.toString()}`);
   };
 
-  // 📤 CSVインポート
+  // CSVインポート
   const { importCsv } = useCsvImport({
     onSuccess: syncLocations,
     onMessage: setMessage,
@@ -142,7 +136,7 @@ export default function AdminLocationsPage() {
     await importCsv("/api/locations/bulk-register", e);
   };
 
-  // 🗑️ データ削除
+  // データ削除
   const handleDeleteLocation = async (l: LocationRecord) => {
     if (!(await confirm(`ロケーション「${l.name}」を削除しますか？`))) return;
     setError("");
@@ -166,7 +160,7 @@ export default function AdminLocationsPage() {
     }
   };
 
-  // 🚫 無効化
+  // 無効化
   // 無効化。取引先マスタと同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspendLocation = async (l: LocationRecord) => {
     // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は本体の書き込みと削除の両方の権限、無効な時は削除の権限)
@@ -200,6 +194,7 @@ export default function AdminLocationsPage() {
               name: l.name,
               memo: l.memo || null,
               status: "suspended",
+              previousStatus: l.status,
             },
             applicantDepartmentSurrogateId: form.applicantDepartmentSurrogateId,
             comment: `ロケーションマスタ[${l.id}] 無効化申請`,
@@ -229,13 +224,13 @@ export default function AdminLocationsPage() {
     }
   };
 
-  // 📝 編集ターゲット選択
+  // 編集ターゲット選択
   const handleSelectLocation = (l: LocationRecord) => {
     form.selectLocationForEdit(l);
     setShowForm(true);
   };
 
-  // 💡 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
+  // 差戻し履歴画面の「修正して再提出」からの遷移(?editId=xxx)を受けて自動的に編集フォームを開く
   const urlSearchParams = useSearchParams();
   const urlEditId = urlSearchParams.get("editId");
 
@@ -291,7 +286,7 @@ export default function AdminLocationsPage() {
 
       <MessageBanner message={message} error={error} />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <SearchPanel
         searchId={searchId}
         setSearchId={setSearchId}
@@ -317,7 +312,7 @@ export default function AdminLocationsPage() {
             onChange={setFilterStatus}
           />
         </div>
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full shrink-0">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full shrink-0">
           📊 該当件数:{" "}
           <span className="text-sm font-black text-indigo-600">{total}</span> 件
         </span>

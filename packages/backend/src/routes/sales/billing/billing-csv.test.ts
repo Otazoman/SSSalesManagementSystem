@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
@@ -7,6 +7,8 @@ import * as schema from "../../../db/schema";
 import type { Env } from "../../../types/env";
 import { BillingRepository } from "./billing.repository";
 import { BillingCsvService } from "./billing-csv.service";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 const db = drizzle(env.DB, { schema });
 const now = new Date();
@@ -15,7 +17,7 @@ function buildTestApp() {
   return new Hono<{ Bindings: Env }>();
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   app.get("/run", async (c) => {
@@ -96,8 +98,8 @@ describe("BillingCsvService: 請求データのエクスポート・インポー
     });
 
     const csvText = await withContext((c) => {
-      const service = new BillingCsvService(new BillingRepository(c.env.DB));
-      return service.exportCsv(c);
+      const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.exportCsv();
     });
     expect(csvText).toContain("BL-CSV-1");
     expect(csvText).toContain("SI-1");
@@ -107,8 +109,8 @@ describe("BillingCsvService: 請求データのエクスポート・インポー
 
     const file = new File([csvText], "export.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
-      const service = new BillingCsvService(new BillingRepository(c.env.DB));
-      return service.bulkImportCsv(c, file);
+      const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.bulkImportCsv(file);
     });
     expect(importResult.success).toBe(true);
 
@@ -152,7 +154,7 @@ describe("BillingCsvService: 入金消込データのエクスポート・イン
     });
 
     const csvText = await withContext((c) => {
-      const service = new BillingCsvService(new BillingRepository(c.env.DB));
+      const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
       return service.exportPaymentReceiptsCsv(c);
     });
     expect(csvText).toContain("PR-1");
@@ -161,8 +163,8 @@ describe("BillingCsvService: 入金消込データのエクスポート・イン
 
     const file = new File([csvText], "receipts.csv", { type: "text/csv" });
     const importResult = await withContext((c) => {
-      const service = new BillingCsvService(new BillingRepository(c.env.DB));
-      return service.bulkImportPaymentReceiptsCsv(c, file);
+      const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.bulkImportPaymentReceiptsCsv(file);
     });
     expect(importResult.success).toBe(true);
 
@@ -183,6 +185,85 @@ describe("BillingCsvService: 入金消込データのエクスポート・イン
 });
 
 // 消込CSVは「記録を追加する」取込のため、二重取込・存在しない請求・不正な行は、1件も登録せずエラーにする
+// TSK-023: 承認機能が有効な間の請求の CSV 取込は、状態を下書きに固定し、下書き以外の既存の請求は上書きしない(入金消込の取込は対象外)
+describe("TSK-023: 承認機能が有効な間の請求のCSVインポート", () => {
+  const header = "id,title,partnerId,billingDate,mode,status,totalAmount,taxAmount,memo,salesInvoiceId,itemAmount,itemTaxAmount";
+  const importBillingCsv = (rows: string[]) =>
+    withContext((c) => {
+      const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.bulkImportCsv(new File([[header, ...rows].join("\n")], "billing.csv", { type: "text/csv" }));
+    });
+
+  async function seedHeader(id: string, status: string) {
+    await db.insert(schema.billingHeaders).values({
+      id,
+      partnerId: "P-1",
+      title: `請求${id}`,
+      billingDate: now,
+      mode: "PER_TRANSACTION",
+      status,
+      totalAmount: 11000,
+      taxAmount: 1000,
+      createdBy: "EMP001",
+      createdAt: now,
+      updatedBy: "EMP001",
+      updatedAt: now,
+    });
+  }
+
+  beforeEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_billing_approval_enabled: true }));
+  });
+
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+  });
+
+  it("新規の請求は CSV の状態(APPROVED)によらず下書きで取り込み、下書きで取り込んだ旨の案内を返す", async () => {
+    const result = await importBillingCsv(["BL-AP-NEW,請求A,P-1,2026-10-01,PER_TRANSACTION,APPROVED,11000,1000,,SI-1,11000,1000"]);
+    expect(result.message).toContain("1件を下書きで取り込みました");
+
+    const headers = await db.select().from(schema.billingHeaders).where(eq(schema.billingHeaders.id, "BL-AP-NEW"));
+    expect(headers).toHaveLength(1);
+    expect(headers[0].status).toBe("DRAFT");
+  });
+
+  it("既存の下書きの請求は CSV で上書きできる(状態は下書きのまま)", async () => {
+    await seedHeader("BL-AP-DRAFT", "DRAFT");
+
+    await importBillingCsv(["BL-AP-DRAFT,新しい請求名,P-1,2026-10-01,PER_TRANSACTION,APPROVED,11000,1000,,SI-1,11000,1000"]);
+
+    const headers = await db.select().from(schema.billingHeaders).where(eq(schema.billingHeaders.id, "BL-AP-DRAFT"));
+    expect(headers[0].title).toBe("新しい請求名");
+    expect(headers[0].status).toBe("DRAFT");
+  });
+
+  it("承認済みの既存の請求が1行でもあれば、行番号つきのエラーにし、他の行も書き込まない", async () => {
+    await seedHeader("BL-AP-DONE", "APPROVED");
+
+    // withContext は途中のエラーを外へ投げないため、エラーはコールバックの中で受け取る
+    const error = await withContext((c) => {
+      const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      const file = new File(
+        [[header,
+          "BL-AP-NEW2,請求B,P-1,2026-10-01,PER_TRANSACTION,DRAFT,11000,1000,,SI-1,11000,1000",
+          "BL-AP-DONE,変更後,P-1,2026-10-01,PER_TRANSACTION,DRAFT,11000,1000,,SI-1,11000,1000",
+        ].join("\n")], "billing.csv", { type: "text/csv" });
+      return service.bulkImportCsv(file).then(
+        () => null,
+        (e: unknown) => e,
+      );
+    });
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("3行目: 請求「BL-AP-DONE」は承認済みのため、承認機能が有効な間は CSV で上書きできません");
+
+    expect(await db.select().from(schema.billingHeaders).where(eq(schema.billingHeaders.id, "BL-AP-NEW2"))).toHaveLength(0);
+    const existing = await db.select().from(schema.billingHeaders).where(eq(schema.billingHeaders.id, "BL-AP-DONE"));
+    expect(existing[0].title).toBe("請求BL-AP-DONE");
+    expect(existing[0].status).toBe("APPROVED");
+  });
+});
+
 describe("入金消込CSVインポート: 二重インポート・不正な行の検証", () => {
   const NL = String.fromCharCode(10);
   const HEADER = "billingHeaderId,receivedDate,amount,method,memo";
@@ -213,8 +294,8 @@ describe("入金消込CSVインポート: 二重インポート・不正な行�
     let error: unknown = null;
     app.get("/run", async (c) => {
       try {
-        const service = new BillingCsvService(new BillingRepository(c.env.DB));
-        result = await service.bulkImportPaymentReceiptsCsv(c, new File([text], "recon.csv", { type: "text/csv" }));
+        const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+        result = await service.bulkImportPaymentReceiptsCsv(new File([text], "recon.csv", { type: "text/csv" }));
       } catch (e) {
         error = e;
       }

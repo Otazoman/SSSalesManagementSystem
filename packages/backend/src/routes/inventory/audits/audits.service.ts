@@ -1,9 +1,8 @@
-import { Context } from "hono";
 import * as v from "valibot";
-import { Env } from "../../../types/env";
 import { AuditsRepository, AuditRecord } from "./audits.repository";
 import { CreateAuditInput, GetAuditsQuery, createAuditSchema } from "./audits.schema";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { StockRepository, StockKey } from "../stocks/stocks.repository";
@@ -13,10 +12,6 @@ import { WarehousesRepository } from "../../master/warehouses/warehouses.reposit
 import { LocationsRepository } from "../../master/locations/locations.repository";
 import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -26,11 +21,15 @@ import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_AUDIT_FLOW_TARGET } from "../../../workflow-engine/target-adapters/inventory-audit.adapter";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "inventory_audit";
 
 export class AuditsService {
-  constructor(private repo: AuditsRepository) {}
+  constructor(
+    private repo: AuditsRepository,
+    private scope: RequestScope,
+  ) {}
 
   async listAudits(searchParams: GetAuditsQuery, params: PaginationParams, sort?: SortQuery) {
     const [data, total] = await Promise.all([
@@ -68,7 +67,7 @@ export class AuditsService {
       "theoreticalQuantity",
       "differenceQuantity",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.itemId),
         csvField(r.warehouseId),
@@ -92,14 +91,9 @@ export class AuditsService {
   // CSV一括登録: generateCsv()が出力した形式をそのまま再取込できる。1行=1棚卸として
   // createAudit()をループ呼び出しすることで、品目/倉庫/ロケーション検証・承認要否判定・
   // 在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
-    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
-    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
-    if (
-      await isInventoryAdjustmentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
-    ) {
-      throw new BadRequestError("棚卸調整の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+  async bulkImportCsv(csvData: string) {
+    // TSK-023 段階2: 承認機能が有効な間も取り込める。棚卸は createAudit() が UNAPPROVED で作り、承認の申請を同じ batch で作る(在庫は承認されるまで動かない)
+    const approvalOn = await isInventoryAdjustmentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -141,30 +135,28 @@ export class AuditsService {
         memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
       });
 
-      const result = await this.createAudit(c, input);
+      const result = await this.createAudit(input);
       importedCount += 1;
       lastAuditId = result.auditId;
     }
 
     return {
       success: true,
-      message: `CSVから ${importedCount} 件の棚卸を登録しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(importedCount, "pending")
+        : `CSVから ${importedCount} 件の棚卸を登録しました`,
       auditId: lastAuditId,
     };
   }
 
   // createAudit/resubmitAuditの両方から呼ぶ共通の対象解決ロジック。
   // 商品/倉庫/ロケーション/勘定科目を検証し、既存在庫があれば理論数量を、無ければ0を返す
-  private async resolveAuditTarget(
-    c: Context<{ Bindings: Env }>,
-    input: CreateAuditInput,
-  ): Promise<{ record: AuditRecord }> {
-    const productsRepo = new ProductsRepository(c.env.DB);
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const locationsRepo = new LocationsRepository(c.env.DB);
-    const accountsRepo = new AccountsRepository(c.env.DB);
-    const db = createDb(c.env.DB);
-    const stockRepo = StockRepository.fromDb(db);
+  private async resolveAuditTarget(input: CreateAuditInput): Promise<{ record: AuditRecord }> {
+    const productsRepo = new ProductsRepository(this.scope.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
+    const locationsRepo = new LocationsRepository(this.scope.env.DB);
+    const accountsRepo = new AccountsRepository(this.scope.env.DB);
+    const stockRepo = StockRepository.fromDb(this.scope.db);
 
     const product = await productsRepo.findProductById(input.itemId);
     if (!product) throw new NotFoundError(`品目が見つかりません: ${input.itemId}`);
@@ -216,13 +208,12 @@ export class AuditsService {
     };
   }
 
-  async createAudit(c: Context<{ Bindings: Env }>, input: CreateAuditInput) {
-    const db = createDb(c.env.DB);
-    const { record } = await this.resolveAuditTarget(c, input);
+  async createAudit(input: CreateAuditInput) {
+    const { record } = await this.resolveAuditTarget(input);
 
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const operatorId = await this.scope.operatorId();
     const auditId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "audit",
       (id) => this.repo.findById(id).then((r) => !!r),
       null,
@@ -230,15 +221,15 @@ export class AuditsService {
     const now = new Date();
     record.id = auditId;
 
-    const wfEnabled = await isInventoryAdjustmentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isInventoryAdjustmentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
-    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).createAudit(auditId, record, "UNAPPROVED", operatorId, now);
 
     if (!wfEnabled) {
       await this.repo.updateStatus(auditId, "APPROVED");
-      const stocksService = StocksService.fromDb(db);
+      const stocksService = StocksService.fromDb(this.scope.db);
       await stocksService.applyAdjustment(
         {
           itemId: record.itemId,
@@ -254,13 +245,11 @@ export class AuditsService {
         now,
       );
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_STOCK_AUDIT_DIRECT", RESOURCE_KEY, auditId, null, {
-          status: "APPROVED",
-          differenceQuantity: record.differenceQuantity,
-          memo: record.memo,
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_STOCK_AUDIT_DIRECT", RESOURCE_KEY, auditId, null, {
+        status: "APPROVED",
+        differenceQuantity: record.differenceQuantity,
+        memo: record.memo,
+      });
 
       return {
         success: true,
@@ -269,7 +258,7 @@ export class AuditsService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -284,26 +273,24 @@ export class AuditsService {
       comment: `棚卸[${auditId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
       flowTarget: INVENTORY_AUDIT_FLOW_TARGET,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `棚卸[${auditId}]の承認申請`,
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_STOCK_AUDIT_FOR_APPROVAL", RESOURCE_KEY, auditId, null, {
-        status: "UNAPPROVED",
-        differenceQuantity: record.differenceQuantity,
-        memo: record.memo,
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_STOCK_AUDIT_FOR_APPROVAL", RESOURCE_KEY, auditId, null, {
+      status: "UNAPPROVED",
+      differenceQuantity: record.differenceQuantity,
+      memo: record.memo,
+    });
 
     return {
       success: true,
@@ -315,24 +302,23 @@ export class AuditsService {
   // 修正して再提出: 差戻し(REMANDED)された棚卸を、新規レコードを作らず同じidのまま
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
-  async resubmitAudit(c: Context<{ Bindings: Env }>, auditId: string, input: CreateAuditInput) {
-    const db = createDb(c.env.DB);
+  async resubmitAudit(auditId: string, input: CreateAuditInput) {
     const existing = await this.repo.findById(auditId);
     if (!existing) throw new NotFoundError("対象の棚卸が見つかりません");
     if (existing.status !== "REMANDED") {
       throw new BadRequestError("差戻し状態の棚卸のみ修正して再申請できます");
     }
 
-    const { record } = await this.resolveAuditTarget(c, input);
+    const { record } = await this.resolveAuditTarget(input);
     record.id = auditId;
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const operatorId = await this.scope.operatorId();
     const now = new Date();
 
-    const wfEnabled = await isInventoryAdjustmentWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isInventoryAdjustmentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.updateAudit(auditId, record, "APPROVED");
-      const stocksService = StocksService.fromDb(db);
+      const stocksService = StocksService.fromDb(this.scope.db);
       await stocksService.applyAdjustment(
         {
           itemId: record.itemId,
@@ -348,13 +334,11 @@ export class AuditsService {
         now,
       );
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_STOCK_AUDIT_DIRECT", RESOURCE_KEY, auditId, null, {
-          status: "APPROVED",
-          differenceQuantity: record.differenceQuantity,
-          memo: record.memo,
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_STOCK_AUDIT_DIRECT", RESOURCE_KEY, auditId, null, {
+        status: "APPROVED",
+        differenceQuantity: record.differenceQuantity,
+        memo: record.memo,
+      });
 
       return {
         success: true,
@@ -364,10 +348,10 @@ export class AuditsService {
     }
 
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateAudit(auditId, record, "UNAPPROVED");
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -381,26 +365,24 @@ export class AuditsService {
       amount: 0,
       comment: `棚卸[${auditId}]の再申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `棚卸[${auditId}]の再申請`,
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "RESUBMIT_STOCK_AUDIT_FOR_APPROVAL", RESOURCE_KEY, auditId, null, {
-        status: "UNAPPROVED",
-        differenceQuantity: record.differenceQuantity,
-        memo: record.memo,
-      }),
-    );
+    this.scope.recordAudit("RESUBMIT_STOCK_AUDIT_FOR_APPROVAL", RESOURCE_KEY, auditId, null, {
+      status: "UNAPPROVED",
+      differenceQuantity: record.differenceQuantity,
+      memo: record.memo,
+    });
 
     return {
       success: true,

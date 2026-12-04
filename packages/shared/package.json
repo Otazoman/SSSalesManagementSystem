@@ -1,0 +1,13 @@
+{
+  "name": "shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "backend と frontend の両方で使う、同じ意味・同じ仕様の小さな処理(日本時間の日付・パスワードのルールの説明・マスタの種類の一覧)。DB・Hono・React に依存しない",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "valibot": "^1.4.2"
+  }
+}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useJournalExportFormat } from "./_hooks/useJournalExportFormat";
 import { ColumnFormatTable } from "./_components/ColumnFormatTable";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
@@ -87,7 +87,7 @@ export default function JournalExportFormatPage() {
       <MessageBanner message={message} error={error} />
 
       {loading || !format ? (
-        <p className="text-xs text-slate-600">読み込み中...</p>
+        <p className="text-xs text-slate-700">読み込み中...</p>
       ) : (
         <div className="space-y-4">
           <fieldset className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">

@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { PartnerMaster } from "../_types";
+import {
+  PartnerMaster,
+  SalesInvoiceFormPayload,
+  SalesInvoiceItem,
+  SalesInvoiceAttachment,
+} from "../_types";
 
 interface SavedInvoiceSummary {
   id: string;
@@ -42,13 +47,13 @@ export function useSalesInvoiceSaveActions({
 }: UseSalesInvoiceSaveActionsProps) {
   const [savedInvoiceSummary, setSavedInvoiceSummary] = useState<SavedInvoiceSummary | null>(null);
 
-  const handleFormSubmitAction = async (payload: any) => {
+  const handleFormSubmitAction = async (payload: SalesInvoiceFormPayload) => {
     setError("");
     setMessage("");
     setIsSubmitting(true);
 
     const hasInvalidItem = payload.items.some(
-      (item: any) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
+      (item: SalesInvoiceItem) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
     );
     if (hasInvalidItem) {
       setError("品目IDまたは品目名が未入力の明細行があります");
@@ -63,7 +68,7 @@ export function useSalesInvoiceSaveActions({
       return;
     }
 
-    const cleanedAttachments = payload.attachments.map((att: any) => {
+    const cleanedAttachments = payload.attachments.map((att: SalesInvoiceAttachment) => {
       const base = {
         fileName: att.fileName || "unnamed_file",
         storageType: att.storageType,
@@ -96,7 +101,7 @@ export function useSalesInvoiceSaveActions({
       company_department: targetDeptId,
       salesPersonEmployeeNumber: payload.salesPersonEmployeeNumber || null,
       inputPersonEmployeeNumber: payload.inputPersonEmployeeNumber || null,
-      items: payload.items.map((item: any) => ({
+      items: payload.items.map((item: SalesInvoiceItem) => ({
         itemId: item.itemId,
         itemName: item.itemName || null,
         inputType: item.inputType,
@@ -154,14 +159,14 @@ export function useSalesInvoiceSaveActions({
 
   // Item8: 承認済み売上の変更申請。quote側と同じくheader+itemsを退避データとして
   // /api/approvals/request-updateへ提出する(添付ファイルの変更はこの申請には反映されない)
-  const handleSubmitApprovedEditAction = async (payload: any) => {
+  const handleSubmitApprovedEditAction = async (payload: SalesInvoiceFormPayload) => {
     if (!editingId) return;
     setError("");
     setMessage("");
     setIsSubmitting(true);
 
     const hasInvalidItem = payload.items.some(
-      (item: any) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
+      (item: SalesInvoiceItem) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
     );
     if (hasInvalidItem) {
       setError("品目IDまたは品目名が未入力の明細行があります");
@@ -193,7 +198,7 @@ export function useSalesInvoiceSaveActions({
       projectId: payload.projectId || null,
     };
 
-    const items = payload.items.map((item: any) => ({
+    const items = payload.items.map((item: SalesInvoiceItem) => ({
       itemId: item.itemId,
       itemName: item.itemName || null,
       inputType: item.inputType || null,

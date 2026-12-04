@@ -178,7 +178,7 @@ describe("usePriceOperations", () => {
     expect(result.current.applicantDepartmentSurrogateId).toBe("dept-a");
     act(() => result.current.setApplicantDepartmentSurrogateId("dept-b"));
 
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(init.body as string) : null;
       calledUrls.push({ url: url.toString(), body });
@@ -193,7 +193,7 @@ describe("usePriceOperations", () => {
     });
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.applicantDepartmentSurrogateId).toBe("dept-b");
+    expect(request!.body?.applicantDepartmentSurrogateId).toBe("dept-b");
   });
 
   it("handleDeletePriceは確認キャンセル時はDELETEを呼ばない", async () => {

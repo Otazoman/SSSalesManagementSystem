@@ -1,4 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
+import type { BatchItem } from "drizzle-orm/batch";
 import { eq, and, count, desc, gte, lte, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { findMailTemplate } from "../../../platform/repository/common-queries";
@@ -59,7 +60,7 @@ export class ShipmentsRepository {
     // REQ-005: 直送完了の出庫の場合、対になる入庫
     directReceiptHeaderId: string | null = null,
   ) {
-    const batchQueries: [any, ...any[]] = [
+    const batchQueries: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       this.db.insert(schema.itemShipmentHeaders).values({
         id: headerId,
         shippedDate,
@@ -108,7 +109,7 @@ export class ShipmentsRepository {
     salesOrderId: string | null = null,
     destinationWarehouseId: string | null = null,
   ) {
-    const batchQueries: [any, ...any[]] = [
+    const batchQueries: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       this.db
         .update(schema.itemShipmentHeaders)
         .set({ shippedDate, memo, status, partnerId, salesOrderId, destinationWarehouseId })

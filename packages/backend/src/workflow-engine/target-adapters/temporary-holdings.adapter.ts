@@ -14,8 +14,9 @@ import type {
   HistoryPreviewParams,
   HistoryPreviewResult,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
-async function loadPreview(db: any, movementId: string) {
+async function loadPreview(db: AppDb, movementId: string) {
   const repo = TemporaryHoldingsRepository.fromDb(db);
   const movement = await repo.findMovementById(movementId);
   if (!movement) return null;

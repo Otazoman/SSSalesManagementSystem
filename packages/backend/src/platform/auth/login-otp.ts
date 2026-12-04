@@ -2,8 +2,8 @@
 // コードの生成は帳票ダウンロードの OTP と同じ generateOtpCode を使う。設定は帳票ダウンロード用(otp_*)とは別の login_otp_*
 import { drizzle } from "drizzle-orm/d1";
 import * as auditSchema from "../../db/audit-schema";
-import { sendEmail } from "../../utils/mailer";
-import { sendSlackDirectMessage } from "../../utils/slack";
+import { sendEmail } from "../mail/mailer";
+import { sendSlackDirectMessage } from "../notifications/slack";
 
 export interface LoginOtpSettings {
   digitCount: number;

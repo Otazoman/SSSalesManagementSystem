@@ -5,7 +5,8 @@ import { SourceDocumentLink } from "./SourceDocumentLink";
 import { Button } from "../../../_shared/ui/Button";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
-import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { DataTable, DataTableColumn } from "../../../_shared/ui/DataTable";
@@ -18,7 +19,7 @@ import {
   DeliveryNoteContactOption,
 } from "./DeliveryNoteMailModal";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 const STATUS_OPTIONS = [
@@ -30,7 +31,7 @@ const STATUS_OPTIONS = [
 ];
 
 const inputClass =
-  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900";
+  "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900";
 
 const COLUMNS: DataTableColumn[] = [
   { key: "select", label: "", align: "center" },
@@ -85,9 +86,10 @@ export function DeliveryNotePanel() {
     );
   };
 
+  const loadCompanySettings = useLoadCompanySettings();
   const handleOpenMailModal = async (header: ShipmentHeaderRecord) => {
-    apiFetchShared<{ is_otp_download_restricted_to_contacts?: boolean }>("/api/company-settings")
-      .then((data) => setRestrictToRegisteredContacts(data.is_otp_download_restricted_to_contacts === true))
+    loadCompanySettings()
+      .then((data) => setRestrictToRegisteredContacts(data?.is_otp_download_restricted_to_contacts === true))
       .catch(() => setRestrictToRegisteredContacts(false));
     setMailError("");
     setRecipientEmail("");
@@ -221,7 +223,7 @@ export function DeliveryNotePanel() {
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div>
-            <label className="text-sm text-slate-700 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               出荷日(From)
             </label>
             <input
@@ -232,7 +234,7 @@ export function DeliveryNotePanel() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-700 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               出荷日(To)
             </label>
             <input
@@ -243,7 +245,7 @@ export function DeliveryNotePanel() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-700 block mb-1">得意先</label>
+            <label className="text-sm text-slate-800 block mb-1">得意先</label>
             <select
               value={history.partnerId}
               onChange={(e) => history.setPartnerId(e.target.value)}
@@ -258,7 +260,7 @@ export function DeliveryNotePanel() {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-700 block mb-1">
+            <label className="text-sm text-slate-800 block mb-1">
               ステータス
             </label>
             <select
@@ -277,14 +279,14 @@ export function DeliveryNotePanel() {
             <button
               type="button"
               onClick={history.clearFilters}
-              className="text-sm border border-slate-300 px-3 py-2 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer w-full"
+              className="text-sm border border-slate-300 px-3 py-2 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer w-full"
             >
               条件クリア
             </button>
           </div>
         </div>
         <div className="flex justify-end items-center gap-3">
-          <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
             該当件数:{" "}
             <span className="font-black text-indigo-600">{history.total}</span>{" "}
             件

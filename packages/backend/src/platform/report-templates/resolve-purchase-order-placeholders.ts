@@ -1,9 +1,9 @@
 // Item9 Phase5: ordersのデータをlayout.json駆動レンダラー向けのプレースホルダー値へ変換する。
 // resolve-order-placeholders.ts(受注/注文請書)と同じ方針だが、発注固有の列
 // (requestId/purchasePersonEmployeeNumber等)に合わせて複製している。
-import { computeQuoteAmountBreakdown } from "./compute-quote-amount-breakdown";
-import { DEFAULT_TAX_RATE, formatDate, formatYen } from "./format-values";
-import type { TaxRoundingMode } from "../tax/compute-tax-amounts";
+import { computeQuoteAmountBreakdown } from "report-renderer/compute-quote-amount-breakdown";
+import { DEFAULT_TAX_RATE, formatDate, formatYen } from "report-renderer/format-values";
+import type { TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 
 export interface PurchaseOrderPlaceholderItem {
   [key: string]: string;

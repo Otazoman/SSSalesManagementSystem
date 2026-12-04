@@ -1,11 +1,38 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { ProgressResponse, ProgressRootKind, ProgressRow, ProgressStageKey } from "../_types";
 
 const DEFAULT_LIMIT = 30;
+
+const PROGRESS_LOOKUPS_KEY = "progress-lookups";
+const NO_ROWS: ProgressRow[] = [];
+const NO_PARTNERS: PartnerOption[] = [];
+const NO_EMPLOYEES: EmployeeOption[] = [];
+
+interface ProgressLookups {
+  partners: PartnerOption[];
+  employees: EmployeeOption[];
+}
+
+// 取引先マスタと社員マスタを同時に読む(どちらかが失敗したら両方とも取得できなかった扱いにする)
+async function fetchProgressLookups(): Promise<ProgressLookups> {
+  const [partnerList, userList] = await Promise.all([
+    swrFetcher("/api/partners?status=all") as Promise<PartnerOption[]>,
+    swrFetcher("/api/users") as Promise<(EmployeeOption & { isActive?: boolean })[]>,
+  ]);
+  return {
+    partners: partnerList,
+    employees: userList
+      .filter((u) => u.isActive !== false && !!u.employeeNumber)
+      .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
+  };
+}
 
 export interface ProgressFilters {
   keyword: string;
@@ -62,13 +89,10 @@ export interface EmployeeOption {
 // (会社設定の`is_pagination_enabled`には依存させない)
 export function useProgress(enabled: boolean, options: UseProgressOptions = {}) {
   const { fixedEmployeeNumber, defaultLimit = DEFAULT_LIMIT, withLookups = false } = options;
-  const [partners, setPartners] = useState<PartnerOption[]>([]);
-  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
-  const [rows, setRows] = useState<ProgressRow[]>([]);
-  const [total, setTotal] = useState<number | null>(0);
-  // 進行中のみ表示(既定)では「続きの走査開始位置」。nullなら続きなし
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
+  // 「続きを読む」で追加した分(進行中のみ表示)。先頭ページ(SWR)が読み直されたら空に戻す
+  const [extra, setExtra] = useState<{ rows: ProgressRow[]; nextOffset: number | null } | null>(
+    null,
+  );
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   // 追加要望M-2-b: 既定は進行中のみ。オンにすると完了した案件も表示(従来のページング)
@@ -80,6 +104,19 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
   const [draft, setDraft] = useState<ProgressFilters>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<ProgressFilters>(EMPTY_FILTERS);
 
+  // 先頭ページの URL(SWR のキーを兼ねる)。検索(handleSearch/handleClear)の時も同じ URL を読み直す
+  const makeFirstPageUrl = (filters: ProgressFilters, pageNo: number, pageSize: number) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params.set(key, value);
+    }
+    if (fixedEmployeeNumber) params.set("personEmployeeNumber", fixedEmployeeNumber);
+    params.set("state", showCompleted ? "all" : "in_progress");
+    params.set("pageSize", String(pageSize));
+    if (showCompleted) params.set("page", String(pageNo));
+    return `/api/progress?${params.toString()}`;
+  };
+
   const buildParams = useCallback(() => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(applied)) {
@@ -90,23 +127,33 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     return params;
   }, [applied, fixedEmployeeNumber, showCompleted]);
 
+  // 先頭ページの読み込み(SWR)。キーは検索条件・表示対象・件数・ページの URL。条件が変わると新しいキーを読む
+  const { mutate: mutateSwr } = useSWRConfig();
+  const firstPageKey = enabled ? makeFirstPageUrl(applied, page, limit) : null;
+  const { data: firstPage, isValidating: loading } = useSWR<ProgressResponse>(
+    firstPageKey,
+    (url: string) => apiFetch<ProgressResponse>(url),
+    {
+      ...DOCUMENT_SWR_OPTIONS,
+      // 条件が変わった時も、新しい結果が来るまで前の一覧を表示する(以前の useState 版と同じ)
+      keepPreviousData: true,
+      onSuccess: () => {
+        setExtra(null);
+        setError("");
+      },
+      onError: (err) => setError(err instanceof Error ? err.message : "進捗の取得に失敗しました"),
+    },
+  );
+  const rows = extra ? [...(firstPage?.items ?? []), ...extra.rows] : (firstPage?.items ?? NO_ROWS);
+  const total: number | null = firstPage ? firstPage.total : 0;
+  // 進行中のみ表示(既定)では「続きの走査開始位置」。nullなら続きなし
+  const nextOffset = extra ? extra.nextOffset : (firstPage?.nextOffset ?? null);
+
+  // 読み直し(今の条件の先頭ページのキーを読み直す)。担当者の設定の後などに使う
   const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const params = buildParams();
-      params.set("pageSize", String(limit));
-      if (showCompleted) params.set("page", String(page));
-      const data = await apiFetch<ProgressResponse>(`/api/progress?${params.toString()}`);
-      setRows(data.items);
-      setTotal(data.total);
-      setNextOffset(data.nextOffset);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "進捗の取得に失敗しました");
-    } finally {
-      setLoading(false);
-    }
-  }, [page, limit, buildParams, showCompleted]);
+    if (firstPageKey === null) return;
+    await mutateSwr(firstPageKey, undefined, { revalidate: true });
+  }, [firstPageKey, mutateSwr]);
 
   // 進行中のみ表示: 続き(走査の再開位置以降)を読み込んで一覧の末尾に追加する
   const loadMore = async () => {
@@ -118,8 +165,10 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
       params.set("pageSize", String(limit));
       params.set("offset", String(nextOffset));
       const data = await apiFetch<ProgressResponse>(`/api/progress?${params.toString()}`);
-      setRows((prev) => [...prev, ...data.items]);
-      setNextOffset(data.nextOffset);
+      setExtra((prev) => ({
+        rows: [...(prev?.rows ?? []), ...data.items],
+        nextOffset: data.nextOffset,
+      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "進捗の取得に失敗しました");
     } finally {
@@ -136,33 +185,17 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     await downloadCsv(`/api/progress/csv-download?${buildParams().toString()}`);
   };
 
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      await load();
-    })();
-  }, [enabled, load]);
 
   // 検索条件の選択肢: 取引先マスタ・社員マスタ(取得できなくても検索自体は継続する)
-  useEffect(() => {
-    if (!enabled || !withLookups) return;
-    void (async () => {
-      try {
-        const [partnerList, userList] = await Promise.all([
-          apiFetch<PartnerOption[]>("/api/partners?status=all"),
-          apiFetch<(EmployeeOption & { isActive?: boolean })[]>("/api/users"),
-        ]);
-        setPartners(partnerList);
-        setEmployees(
-          userList
-            .filter((u) => u.isActive !== false && !!u.employeeNumber)
-            .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
-        );
-      } catch {
-        // 選択肢が取れない場合も、取引先名の手入力(部分一致)で検索できる
-      }
-    })();
-  }, [enabled, withLookups]);
+  // 取引先・社員は1つの key で同時に読む(以前の Promise.all と同じく、どちらかが失敗したら両方とも空にする)
+  // 選択肢が取れない場合も、取引先名の手入力(部分一致)で検索できる
+  const { data: lookups } = useSWR<ProgressLookups>(
+    enabled && withLookups ? PROGRESS_LOOKUPS_KEY : null,
+    fetchProgressLookups,
+    MASTER_SWR_OPTIONS,
+  );
+  const partners = lookups?.partners ?? NO_PARTNERS;
+  const employees = lookups?.employees ?? NO_EMPLOYEES;
 
   // 案件×工程の担当者の個別割当(employeeNumber=nullで解除)。保存後に一覧を再取得する
   const assign = async (
@@ -193,9 +226,10 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
+  // 検索・クリアは、条件が同じでも一覧を読み直す(以前の useCallback 版と同じ)
   const handleSearch = () => {
     setPage(1);
-    setApplied({
+    const nextApplied = {
       ...draft,
       keyword: draft.keyword.trim(),
       partnerName: draft.partnerName.trim(),
@@ -203,13 +237,16 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
       projectName: draft.projectName.trim(),
       docNumber: draft.docNumber.trim(),
       q: draft.q.trim(),
-    });
+    };
+    setApplied(nextApplied);
+    if (enabled) void mutateSwr(makeFirstPageUrl(nextApplied, 1, limit), undefined, { revalidate: true });
   };
 
   const handleClear = () => {
     setDraft(EMPTY_FILTERS);
     setApplied(EMPTY_FILTERS);
     setPage(1);
+    if (enabled) void mutateSwr(makeFirstPageUrl(EMPTY_FILTERS, 1, limit), undefined, { revalidate: true });
   };
 
   const changeLimit = (value: number) => {

@@ -2,8 +2,8 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { Env } from "../../types/env";
-import { CompiledLayout } from "./types";
-import { renderLayoutToPdf } from "./render-layout-pdf";
+import { CompiledLayout } from "report-renderer/types";
+import { renderLayoutToPdf } from "report-renderer/render-layout-pdf";
 import type { ResolvedDocumentPlaceholders } from "./resolve-document-placeholders";
 
 // 請求書/売上計上書/仕入計上書共通: mailTemplateSettings(帳票Excelテンプレート)が

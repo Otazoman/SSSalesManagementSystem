@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import useSWR from "swr";
+import { swrFetcher } from "../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { RichHtml } from "../../_shared/ui/RichHtml";
 
 interface ActiveAnnouncement {
@@ -12,23 +13,23 @@ interface ActiveAnnouncement {
   isImportant: boolean;
 }
 
+const NO_ITEMS: ActiveAnnouncement[] = [];
+
+function fetchAnnouncements(url: string): Promise<ActiveAnnouncement[]> {
+  return swrFetcher(url) as Promise<ActiveAnnouncement[]>;
+}
+
 // ダッシュボード最上段の「システムからのお知らせ」。公開中・掲載期間内のものだけを、
 // 重要なものを先頭に表示する(登録は /admin/announcements)。誰でも参照できる
 export function AnnouncementsSection() {
-  const [items, setItems] = useState<ActiveAnnouncement[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        setItems(await apiFetch<ActiveAnnouncement[]>("/api/announcements/active"));
-      } catch {
-        // お知らせが取れなくてもダッシュボードの他の表示は継続する
-      } finally {
-        setLoaded(true);
-      }
-    })();
-  }, []);
+  // お知らせが取れなくてもダッシュボードの他の表示は継続する(失敗時は空の一覧として描画する)
+  const { data, isLoading } = useSWR<ActiveAnnouncement[]>(
+    "/api/announcements/active",
+    fetchAnnouncements,
+    DOCUMENT_SWR_OPTIONS,
+  );
+  const items = data ?? NO_ITEMS;
+  const loaded = !isLoading;
 
   if (!loaded) return null;
 

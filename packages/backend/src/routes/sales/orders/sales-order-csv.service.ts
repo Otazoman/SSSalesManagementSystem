@@ -1,34 +1,35 @@
-import { Context } from "hono";
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { parseCsvTransactionType } from "../../../platform/documents/transaction-type";
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { buildSalesOrderItemInsertRow } from "./sales-order-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsv } from "../../../platform/csv/csv-parser";
+import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity, roundQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item7: quote-csv.service.tsと同じ方針。sourceQuoteId/sourceQuoteItemId列を追加した以外は同型
 export class SalesOrderCsvService {
   private repo: SalesOrderRepository;
+  private scope: RequestScope;
 
-  constructor(repo: SalesOrderRepository) {
+  constructor(repo: SalesOrderRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
-  async exportCsv(c: Context) {
+  async exportCsv() {
     const rawData = await this.repo.findExportOrdersWithDetails();
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
         recordCount: rawData.length,
-      }),
-    );
+      });
 
     const headers = [
       "id",
@@ -65,7 +66,7 @@ export class SalesOrderCsvService {
       const o = row.sales_orders;
       const item = row.sales_order_items;
 
-      const oDate = o.orderDate ? new Date(o.orderDate).toISOString().split("T")[0] : "";
+      const oDate = o.orderDate ? formatJstDate(new Date(o.orderDate)) : "";
       const itemIdVal = item?.itemId || "";
       const inputTypeVal = item?.inputType || "";
       const employeeNoVal = o.salesPersonEmployeeNumber || "";
@@ -103,23 +104,18 @@ export class SalesOrderCsvService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkImportCsv(c: Context, file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isSalesOrderWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("受注の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async bulkImportCsv(file: File) {
+    // TSK-023: 承認機能が有効な間は、CSV の状態によらず下書き(DRAFT)で取り込む。既存の受注は下書きの時だけ上書きできる
+    const approvalEnabled = await isSalesOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
+    const opId = await this.scope.operatorId();
     const text = await file.text();
 
-    const allLines = parseCsv(text);
-    if (allLines.length <= 1) {
+    const allLines = parseCsvImportLines(text);
+    if (!allLines) {
       return { success: true, message: "同期する有効なデータがありませんでした" };
     }
 
-    const headers = allLines[0].map((h) => h.toLowerCase().trim());
-    const getIdx = (keys: string[]) =>
-      headers.findIndex((h) => keys.map((k) => k.toLowerCase()).includes(h));
+    const getIdx = createCsvColumnFinder(allLines[0]);
 
     const idxId = getIdx(["id"]);
     const idxTitle = getIdx(["title"]);
@@ -176,6 +172,20 @@ export class SalesOrderCsvService {
     // TSK-016: 承認済みで取り込む受注の明細のうち、在庫を引き当てる明細(サービス品目でない、品目マスタの明細)を見分けるため、サービス品目をまとめて読む
     const serviceItemIds = await this.repo.findServiceItemIds(allLines.slice(1).map((cols) => csvCellOf(cols, idxItemId)));
     const orderSortOrders = new Map<string, number>();
+    // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の受注が1行でもあれば1件も書かない)。
+    // 行の対象は下の取込の行と同じ条件で選ぶ
+    if (approvalEnabled) {
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: allLines.slice(1).flatMap((cols, i) => {
+          const key = csvCellOf(cols, idxId);
+          return key !== "" && key !== "id" && csvCellOf(cols, idxPartnerId) !== "" ? [{ rowNo: i + 2, key }] : [];
+        }),
+        existingStatusByKey: await this.repo.findOrderStatusesByIds(csvDocumentIds),
+        overwritableStatuses: ["DRAFT"],
+        label: "受注",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
     // Item7残課題2-5フォローアップ: CSVで直接status=APPROVEDを指定した受注は、通常の
     // 承認申請フロー(submitForApproval)を経由しないため、そのままでは在庫引当が一切行われず
     // 在庫不足でもバックオーダーとして検知されない不整合があった。インポート後にこの一覧を元に
@@ -189,18 +199,14 @@ export class SalesOrderCsvService {
 
     // BUG-049: 取込の書き込み(明細の削除に伴う引当の解放を含む)は記録だけして、1回の batch で書き込む
     // (途中で失敗した時に、一部の受注だけ取り込まれた状態にならないように)。在庫の引き当て直しは commit の後に行う
-    const tx = recordWritesForBatch(this.repo);
+    const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
       const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
       if (!id || id === "id" || !partnerId) continue;
 
-      const getCellVal = (idx: number) => {
-        if (idx === -1 || idx >= cols.length) return null;
-        const trimmed = cols[idx].trim();
-        return trimmed === "" ? null : trimmed;
-      };
+      const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
       if (!clearedOrderIds.has(id)) {
         const existingItems = existingItemsByDocumentId.get(id) ?? [];
@@ -224,7 +230,7 @@ export class SalesOrderCsvService {
         const rawTax = getCellVal(idxTaxAmount);
         const salesPersonEmployeeNumber = getCellVal(idxUpdatedBy);
         const inputPersonEmployeeNumber = getCellVal(idxInputPerson) || opId;
-        const resolvedStatus = rawStatus || "DRAFT";
+        const resolvedStatus = approvalEnabled ? "DRAFT" : rawStatus || "DRAFT";
         // 既存明細をロックした(=既に出荷/売上計上済みで在庫引当が別途成立済みの)受注は、
         // ここでの再引当処理の対象から除外する(二重引当を防ぐ)
         if (resolvedStatus === "APPROVED" && !isLocked) approvedOrderIds.add(id);
@@ -235,7 +241,7 @@ export class SalesOrderCsvService {
           partnerId,
           sourceQuoteId: getCellVal(idxSourceQuoteId),
           companyDepartment: getCellVal(idxCompanyDepartment),
-          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(),
+          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(`${todayJst()}T00:00:00Z`),
           status: resolvedStatus,
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
@@ -302,11 +308,9 @@ export class SalesOrderCsvService {
     await tx.commit();
 
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "BULK_IMPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+    this.scope.recordAudit("BULK_IMPORT_SALES_ORDERS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
         processedCount: count,
-      }),
-    );
+      });
 
     const lockedNote =
       itemsLockedOrderIds.size > 0
@@ -315,7 +319,9 @@ export class SalesOrderCsvService {
 
     return {
       success: true,
-      message: `CSVから ${clearedOrderIds.size} 件の受注データ(総明細行数: ${count}行)をインポート・完全同期しました${lockedNote}`,
+      message: approvalEnabled
+        ? `${csvApprovalImportMessage(clearedOrderIds.size, "draft")}${lockedNote}`
+        : `CSVから ${clearedOrderIds.size} 件の受注データ(総明細行数: ${count}行)をインポート・完全同期しました${lockedNote}`,
       // TSK-016: 承認済みで取り込んだ受注(明細を入れ替えたもの)。画面は続けて、受注ごとに再引当(/:id/retry-backorder)を呼ぶ
       reservationPendingOrderIds: [...approvedOrderIds],
     };

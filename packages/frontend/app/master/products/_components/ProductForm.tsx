@@ -103,7 +103,7 @@ export function ProductForm({
           <select
             className={`${inputClass} cursor-pointer`}
             value={formState.itemStatus}
-            onChange={(e) => formState.setItemStatus(e.target.value as any)}
+            onChange={(e) => formState.setItemStatus(e.target.value as "temporary" | "active" | "suspended")}
             disabled={
               (editingId ? !canUpdate : !canCreate) || isProductWfEnabled
             }
@@ -113,7 +113,7 @@ export function ProductForm({
             <option value="suspended">無効</option>
           </select>
           {isProductWfEnabled && (
-            <p className="text-[10px] text-slate-600 mt-1">
+            <p className="text-[10px] text-slate-700 mt-1">
               承認機能が有効なため、ステータスは一覧の「停止」操作から申請してください。
             </p>
           )}
@@ -158,7 +158,7 @@ export function ProductForm({
         </div>
 
         <div className="flex space-x-6 bg-slate-50 p-3 rounded border">
-          <label className="flex items-center space-x-1 text-xs font-bold text-slate-700 cursor-pointer">
+          <label className="flex items-center space-x-1 text-xs font-bold text-slate-800 cursor-pointer">
             <input
               type="checkbox"
               checked={formState.isPurchased}
@@ -167,7 +167,7 @@ export function ProductForm({
             />
             <span>🛒 購買仕入対象</span>
           </label>
-          <label className="flex items-center space-x-1 text-xs font-bold text-slate-700 cursor-pointer">
+          <label className="flex items-center space-x-1 text-xs font-bold text-slate-800 cursor-pointer">
             <input
               type="checkbox"
               checked={formState.isSales}
@@ -176,7 +176,7 @@ export function ProductForm({
             />
             <span>📈 自社販売対象</span>
           </label>
-          <label className="flex items-center space-x-1 text-xs font-bold text-slate-700 cursor-pointer">
+          <label className="flex items-center space-x-1 text-xs font-bold text-slate-800 cursor-pointer">
             <input
               type="checkbox"
               checked={formState.isService}
@@ -263,7 +263,7 @@ export function ProductForm({
 
         <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded border border-slate-200">
           <div>
-            <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               🏢 主たる仕入先取引先
             </label>
             <select
@@ -281,7 +281,7 @@ export function ProductForm({
             </select>
           </div>
           <div>
-            <label className="block text-[9px] font-bold text-slate-500 mb-0.5">
+            <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               🏷️ 相手先型番・カタログコード
             </label>
             <input
@@ -358,7 +358,7 @@ export function ProductForm({
                   title: e.target.value,
                 }))
               }
-              className="border border-slate-300 rounded px-2 py-1.5 text-base sm:text-xs w-[140px] shrink-0 bg-white text-slate-800 placeholder-slate-500 font-medium"
+              className="border border-slate-300 rounded px-2 py-1.5 text-base sm:text-xs w-[140px] shrink-0 bg-white text-slate-900 placeholder-slate-500 font-medium"
             />
             <input
               type="text"
@@ -370,7 +370,7 @@ export function ProductForm({
                   externalUrl: e.target.value,
                 }))
               }
-              className="border border-slate-300 rounded px-2 py-1.5 text-base sm:text-xs flex-grow min-w-0 bg-white text-slate-800"
+              className="border border-slate-300 rounded px-2 py-1.5 text-base sm:text-xs flex-grow min-w-0 bg-white text-slate-900"
             />
             <Button
               size="sm"
@@ -437,7 +437,7 @@ export function ProductForm({
                             ↗
                           </a>
                         </div>
-                        <span className="text-[9px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded shrink-0 font-bold">
+                        <span className="text-[9px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded shrink-0 font-bold">
                           {att.storageType}
                         </span>
                       </div>
@@ -516,7 +516,7 @@ export function ProductForm({
               resetForm();
               onClear();
             }}
-            className="w-1/3 bg-slate-200 text-slate-700 py-2 rounded text-xs font-bold shadow-sm hover:bg-slate-300"
+            className="w-1/3 bg-slate-200 text-slate-800 py-2 rounded text-xs font-bold shadow-sm hover:bg-slate-300"
           >
             取消
           </button>

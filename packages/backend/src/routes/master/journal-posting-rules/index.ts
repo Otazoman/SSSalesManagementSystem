@@ -5,6 +5,7 @@ import { JournalPostingRulesService } from "./journal-posting-rules.service";
 import {
   JournalEventTypeSchema,
   UpdateJournalPostingRuleSchema,
+  journalPostingRuleListResponseSchema,
 } from "./journal-posting-rules.schema";
 import { validationHook, respondError } from "../../../platform/http/error-handler";
 import * as v from "valibot";
@@ -13,16 +14,23 @@ import {
   describeMutationRoute,
 } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { JournalPostingRulesRepository } from "./journal-posting-rules.repository";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const journalPostingRulesRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(accounting_journal_rules)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(accounting_journal_rules)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("accounting_journal_rules");
 
 journalPostingRulesRouter.onError((err, c) => respondError(c, err));
 
-function getService(c: any): JournalPostingRulesService {
-  return new JournalPostingRulesService(c.env.DB);
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(段階D で units と同じ形に統一)
+function getService(c: AppContext): JournalPostingRulesService {
+  const repo = new JournalPostingRulesRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new JournalPostingRulesService(repo, scope);
 }
 
 // ==========================================
@@ -34,6 +42,7 @@ journalPostingRulesRouter.get(
     summary: "仕訳ルールマスタ一覧取得(固定4件)",
     tags: ["journal-posting-rules"],
     itemDescription: "仕訳ルール(会計事象ごとの勘定科目設定)",
+    responseSchema: journalPostingRuleListResponseSchema,
   }),
   async (c) => {
     const result = await getService(c).getAll();
@@ -52,6 +61,7 @@ journalPostingRulesRouter.put(
     tags: ["journal-posting-rules"],
     json: UpdateJournalPostingRuleSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   vValidator("json", UpdateJournalPostingRuleSchema, validationHook()),
   async (c) => {
@@ -63,7 +73,7 @@ journalPostingRulesRouter.put(
       );
     }
     const input = c.req.valid("json");
-    const result = await getService(c).update(c, parsedEventType.output, input);
+    const result = await getService(c).update(parsedEventType.output, input);
     return c.json(result);
   },
 );

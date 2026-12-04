@@ -7,9 +7,9 @@
 //
 // 他ファイルとの関係:
 //   - schema-workflow.ts: 承認フローエンジンの汎用定義(どの業務からも参照される再利用可能な仕組み)
-//   - schema-biz.ts: 業務トランザクション本体(quotes等)と、マスタ変更承認申請の履歴(masterApprovalRequests等)
+//   - schema-biz-*.ts(販売・購買・在庫・請求・支払など分野ごとのファイル): 業務トランザクション本体(quotes等)と、マスタ変更承認申請の履歴(masterApprovalRequests等)
 //
-// 配置の判断基準: 「マスタデータ」であればこのファイル、「日々発生する業務トランザクション」ならschema-biz.tsへ
+// 配置の判断基準: 「マスタデータ」であればこのファイル、「日々発生する業務トランザクション」ならschema-biz-*.tsへ
 // ==========================================================================
 
 import { sql } from "drizzle-orm/sql/sql";
@@ -35,15 +35,15 @@ export const users = sqliteTable("users", {
   name: text("name").notNull(),
   passwordHash: text("password_hash"),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
-  slackUserId: text("slack_user_id"), // Item0: SlackメンバーID。BotがこのIDへDM送信する(channel指定にuser IDをそのまま使える)。未設定ならemailのみ通知
-  notificationChannel: text("notification_channel").notNull().default("email"), // Item0: 通知方法('email'|'slack')。プロフィール画面で本人が選択。slack選択でもslack_user_id未設定ならemailにフォールバック
-  // REQ-004: ログイン時の OTP を使うか(管理者がユーザー管理・CSV取込で設定する)。OTP は通知方法(メール/Slack)に従って送る
+  slackUserId: text("slack_user_id"), // SlackメンバーID。BotがこのIDへDM送信する(channel指定にuser IDをそのまま使える)。未設定ならemailのみ通知
+  notificationChannel: text("notification_channel").notNull().default("email"), // 通知方法('email'|'slack')。プロフィール画面で本人が選択。slack選択でもslack_user_id未設定ならemailにフォールバック
+  // ログイン時の OTP を使うか(管理者がユーザー管理・CSV取込で設定する)。OTP は通知方法(メール/Slack)に従って送る
   loginOtpEnabled: integer("login_otp_enabled", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
-// BUG-022・BUG-024: ユーザーごとのログインの状態。行が無いユーザーは「失敗0回・ロックなし・取り消しなし」として扱う。
+// ユーザーごとのログインの状態。行が無いユーザーは「失敗0回・ロックなし・取り消しなし」として扱う。
 // ユーザーの物理削除(purgeUser)では、この行も一緒に消す(外部キーは付けない)
 export const userLoginStates = sqliteTable("user_login_states", {
   userId: text("user_id").primaryKey(),
@@ -340,7 +340,7 @@ export const journalPostingPatterns = sqliteTable(
     // true の場合は品目マスタ(明細)の科目を使い、無い場合に creditAccountCode を使う
     creditFromItem: integer("credit_from_item", { mode: "boolean" }).notNull().default(false),
     creditAccountCode: text("credit_account_code").references(() => accounts.code),
-    // REQ-030 手順4a: 消費税の区分(入金の差額など、税込の金額から消費税を分ける組だけで使う。それ以外は null)
+    // 消費税の区分(入金の差額など、税込の金額から消費税を分ける組だけで使う。それ以外は null)
     taxCategoryCode: text("tax_category_code").references((): AnySQLiteColumn => taxCategories.code),
     updatedBy: text("updated_by"),
     updatedAt: integer("updated_at", { mode: "timestamp" }),
@@ -394,26 +394,36 @@ export const itemAttachments = sqliteTable("item_attachments", {
   attachmentR2Path: text("attachment_r2_path"),
   externalUrl: text("external_url"),
   fileType: text("file_type").notNull().default("OTHER"),
-  uploadedById: text("uploaded_by_id").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  uploadedById: text("uploaded_by_id").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   uploadedAt: integer("uploaded_at", { mode: "timestamp" }).notNull(),
 });
 
-export const itemStructures = sqliteTable("item_structures", {
-  id: text("id").primaryKey(),
-  parentItemId: text("parent_item_id")
-    .notNull()
-    .references(() => items.id),
-  childItemId: text("child_item_id")
-    .notNull()
-    .references(() => items.id),
-  quantityRequired: real("quantity_required").notNull().default(1),
-  revision: text("revision").notNull().default("1.0"),
-  validFrom: integer("valid_from", { mode: "timestamp" }).notNull(),
-  validTo: integer("valid_to", { mode: "timestamp" }),
-  memo: text("memo"),
-  status: text("status").notNull().default("temporary"),
-  ...withAuditColumns(),
-});
+export const itemStructures = sqliteTable(
+  "item_structures",
+  {
+    id: text("id").primaryKey(),
+    parentItemId: text("parent_item_id")
+      .notNull()
+      .references(() => items.id),
+    childItemId: text("child_item_id")
+      .notNull()
+      .references(() => items.id),
+    quantityRequired: real("quantity_required").notNull().default(1),
+    revision: text("revision").notNull().default("1.0"),
+    validFrom: integer("valid_from", { mode: "timestamp" }).notNull(),
+    validTo: integer("valid_to", { mode: "timestamp" }),
+    memo: text("memo"),
+    status: text("status").notNull().default("temporary"),
+    ...withAuditColumns(),
+  },
+  (table) => [
+    uniqueIndex("item_structures_parent_child_revision_uk").on(
+      table.parentItemId,
+      table.childItemId,
+      table.revision,
+    ),
+  ],
+);
 
 export const itemPrices = sqliteTable("item_prices", {
   id: text("id").primaryKey(),
@@ -446,7 +456,7 @@ export const warehouses = sqliteTable("warehouses", {
   businessStartTime: text("business_start_time"),
   businessEndTime: text("business_end_time"),
   storageRestrictions: text("storage_restrictions"),
-  // Item6: 自社倉庫/外部倉庫の区分。"INTERNAL"(自社)| "EXTERNAL"(外部)。既存倉庫は全て自社倉庫扱いとしてデフォルトINTERNAL
+  // 自社倉庫/外部倉庫の区分。"INTERNAL"(自社)| "EXTERNAL"(外部)。既存倉庫は全て自社倉庫扱いとしてデフォルトINTERNAL
   warehouseType: text("warehouse_type").notNull().default("INTERNAL"),
   status: text("status").notNull().default("temporary"),
   memo: text("memo"),
@@ -461,7 +471,7 @@ export const businessLocations = sqliteTable("business_locations", {
   postalCode: text("postal_code"),
   address: text("address"),
   phoneNumber: text("phone_number"),
-  // REQ-003: 見積・受注・売上の帳票に印字する自社の FAX(営業拠点を選んだ時に展開する)
+  // 見積・受注・売上の帳票に印字する自社の FAX(営業拠点を選んだ時に展開する)
   faxNumber: text("fax_number"),
   status: text("status").notNull().default("temporary"),
   memo: text("memo"),
@@ -488,11 +498,11 @@ export const warehouseAttachments = sqliteTable("warehouse_attachments", {
   attachmentR2Path: text("attachment_r2_path"),
   externalUrl: text("external_url"),
   fileType: text("file_type").notNull().default("OTHER"),
-  uploadedById: text("uploaded_by_id").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  uploadedById: text("uploaded_by_id").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   uploadedAt: integer("uploaded_at", { mode: "timestamp" }).notNull(),
 });
 
-// Item6 Phase6-4: 出荷指示書/入荷指示書のOTPダウンロード宛先を複数登録できるようにする。
+// 出荷指示書/入荷指示書のOTPダウンロード宛先を複数登録できるようにする。
 // partner_contacts(取引先の登録済み連絡先)と同型の構造(1倉庫:N連絡先)
 export const warehouseContacts = sqliteTable("warehouse_contacts", {
   id: text("id").primaryKey(),
@@ -554,7 +564,7 @@ export const stocks = sqliteTable(
     accountCode: text("account_code")
       .notNull()
       .references(() => accounts.code),
-    // Item6: 品質区分。"NORMAL"(良品) | "DAMAGED"(破損品) | "QUARANTINE"(検品待ち)。
+    // 品質区分。"NORMAL"(良品) | "DAMAGED"(破損品) | "QUARANTINE"(検品待ち)。
     // 同一ロケーション内で品質区分別に残高を保持するため、業務キー(下記unique index)に含める
     qualityStatus: text("quality_status").notNull().default("NORMAL"),
     quantity: real("quantity").notNull().default(0),
@@ -574,7 +584,7 @@ export const stocks = sqliteTable(
   ],
 );
 
-// Item7: 受注確定(APPROVED)時の在庫引当(ハード引当)。品目単位の合計値のみ保持し、
+// 受注確定(APPROVED)時の在庫引当(ハード引当)。品目単位の合計値のみ保持し、
 // 倉庫・ロケーション・ロットは受注時点では未確定のため持たない(出荷時にstocks側で決まる)。
 // 利用可能数量 = SUM(stocks.quantity WHERE itemId=X AND qualityStatus='NORMAL') - reservedQuantity
 // itemIdはstockTransactions.itemId等と同様、あえてFK制約を付けない(DIRECT入力明細=itemsマスタに
@@ -585,12 +595,12 @@ export const itemStockReservations = sqliteTable("item_stock_reservations", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
-// Item7残課題2-5(2026-08-27): 倉庫単位の受注在庫引当。上記itemStockReservationsは
+// 倉庫単位の受注在庫引当。上記itemStockReservationsは
 // この機能のリリース前に承認済みだった受注(レガシー、品目単位・全倉庫合算)専用として温存し、
 // 新規の受注はこちらの倉庫単位カウンタを使う(データ移行は行わない)。
 // stocks(集計値)とstockTransactions(履歴)の既存の関係と同じ「カウンタ+ledger」パターンを踏襲し、
 // warehouseStockReservationsが原子的な排他制御用の高速カウンタ、salesOrderItemReservations
-// (schema-biz.ts)がどの受注明細がいくら引き当てたかのトレーサビリティ用ledgerを担う
+// (schema-biz-sales.ts)がどの受注明細がいくら引き当てたかのトレーサビリティ用ledgerを担う
 export const warehouseStockReservations = sqliteTable(
   "warehouse_stock_reservations",
   {
@@ -604,7 +614,7 @@ export const warehouseStockReservations = sqliteTable(
   ],
 );
 
-// Item9: 品目×倉庫単位の発注点/安全在庫しきい値(欠品自動提案②の基礎データ)。
+// 品目×倉庫単位の発注点/安全在庫しきい値(欠品自動提案②の基礎データ)。
 // 管理画面からCRUDする設定マスタのため、warehouseStockReservations(内部カウンタ、複合PK)とは異なり
 // id主キー+withAuditColumns()の通常のマスタと同じ形にする(編集履歴・無効化等の将来拡張がしやすいよう)。
 // 利用可能在庫の算出は既存パターンを踏襲: SUM(stocks.quantity WHERE itemId・warehouseId一致
@@ -622,7 +632,7 @@ export const itemReorderSettings = sqliteTable(
     reorderPoint: real("reorder_point").notNull().default(0),
     safetyStock: real("safety_stock").notNull().default(0),
     memo: text("memo"),
-    // BUG-098(2026-11-15 ユーザー承認済み): 承認の状態。承認 OFF の間・今ある行は active(今と同じ動き)。
+    // 承認の状態。承認 OFF の間・今ある行は active(今と同じ動き)。
     // 承認 ON の時の新規登録は temporary(仮登録)で保存し、承認で active にする。temporary の行は発注点の提案に使わない
     status: text("status").notNull().default("active"),
     ...withAuditColumns(),

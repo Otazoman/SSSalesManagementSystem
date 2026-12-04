@@ -1,10 +1,11 @@
 "use client";
 
+import { todayJst } from "shared/date/jst-date";
 import { useState } from "react";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
-import { usePagePermissions } from "../../hooks/use-page-permission";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
+import { usePermissionContext } from "../../_shared/app/permission-context";
 import { useDepartmentSync } from "./_hooks/useDepartmentSync";
 import {
   FilterStatus,
@@ -161,7 +162,7 @@ export default function AdminDepartmentsPage() {
         memo: formState.deptMemo.trim() || null,
         validFrom: formState.deptValidFrom
           ? new Date(formState.deptValidFrom).toISOString()
-          : new Date().toISOString(),
+          : new Date(`${todayJst()}T00:00:00Z`).toISOString(),
         validTo: formState.deptValidTo
           ? new Date(formState.deptValidTo).toISOString()
           : null,
@@ -269,7 +270,7 @@ export default function AdminDepartmentsPage() {
         description="会社の組織階層の定義、指定日時点の過去・未来の組織図の復元参照が行えます。"
         actions={
           <>
-            <span className="text-xs text-slate-600 bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
+            <span className="text-xs text-slate-700 bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
               ログイン中: {user?.name || "---"} ({user?.roleId || "---"})
             </span>
             <button
@@ -300,7 +301,7 @@ export default function AdminDepartmentsPage() {
 
       {/* サブバー */}
       <div className="flex justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200">
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
           📊 該当組織数:{" "}
           <span className="text-sm font-black text-indigo-600">
             {departments.length}

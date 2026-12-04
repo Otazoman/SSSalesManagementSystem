@@ -1,7 +1,14 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PartnerDeliveryDestinationsModal } from "./PartnerDeliveryDestinationsModal";
+import {
+  partnerDeliveryDestinationFixture,
+  partnerDeliveryDestinationListFixture,
+  registerPartnerDeliveryDestinationFixture,
+} from "../_test-support/partner-delivery-destination-api-fixtures";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -15,25 +22,31 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+function renderWithSwr(ui: ReactElement) {
+  return render(ui, { wrapper: SwrTestWrapper });
+}
+
 describe("PartnerDeliveryDestinationsModal", () => {
   it("マウント時に納品先一覧を取得して表示する", async () => {
     const fetchSpy = vi.fn(async () =>
-      jsonResponse([
-        {
-          id: "DD-1",
-          partnerId: "PARTNER-1",
-          name: "東京支店",
-          postalCode: "100-0001",
-          address: "東京都千代田区千代田1-1",
-          phone: "03-1234-5678",
-          memo: null,
-          status: "active",
-        },
-      ]),
+      jsonResponse(
+        partnerDeliveryDestinationListFixture([
+          partnerDeliveryDestinationFixture({
+            id: "DD-1",
+            partnerId: "PARTNER-1",
+            name: "東京支店",
+            postalCode: "100-0001",
+            address: "東京都千代田区千代田1-1",
+            phone: "03-1234-5678",
+            memo: null,
+            status: "active",
+          }),
+        ]),
+      ),
     );
     vi.stubGlobal("fetch", fetchSpy);
 
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
@@ -57,13 +70,13 @@ describe("PartnerDeliveryDestinationsModal", () => {
       const u = url.toString();
       if (u.includes("/api/partner-delivery-destinations") && init?.method === "POST") {
         registered = true;
-        return jsonResponse({ success: true, message: "納品先を登録しました" });
+        return jsonResponse(registerPartnerDeliveryDestinationFixture("DD-2"));
       }
       if (u.includes("/api/partner-delivery-destinations")) {
         return jsonResponse(
           registered
-            ? [
-                {
+            ? partnerDeliveryDestinationListFixture([
+                partnerDeliveryDestinationFixture({
                   id: "DD-1",
                   partnerId: "PARTNER-1",
                   name: "大阪支店",
@@ -72,16 +85,16 @@ describe("PartnerDeliveryDestinationsModal", () => {
                   phone: null,
                   memo: null,
                   status: "active",
-                },
-              ]
-            : [],
+                }),
+              ])
+            : partnerDeliveryDestinationListFixture([]),
         );
       }
       return jsonResponse({});
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
@@ -103,10 +116,10 @@ describe("PartnerDeliveryDestinationsModal", () => {
 
   it("✕ボタンでonCloseが呼ばれる", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([])));
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(partnerDeliveryDestinationListFixture([]))));
     const onClose = vi.fn();
 
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal
         partnerId="PARTNER-1"
         partnerName="取引先1"
@@ -127,21 +140,23 @@ describe("PartnerDeliveryDestinationsModal: 承認待ちの納品先", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
-        jsonResponse([
-          {
-            id: "DD-T",
-            partnerId: "PARTNER-1",
-            name: "申請中の支店",
-            postalCode: null,
-            address: null,
-            phone: null,
-            memo: null,
-            status: "temporary",
-          },
-        ]),
+        jsonResponse(
+          partnerDeliveryDestinationListFixture([
+            partnerDeliveryDestinationFixture({
+              id: "DD-T",
+              partnerId: "PARTNER-1",
+              name: "申請中の支店",
+              postalCode: null,
+              address: null,
+              phone: null,
+              memo: null,
+              status: "temporary",
+            }),
+          ]),
+        ),
       ),
     );
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal partnerId="PARTNER-1" partnerName="取引先1" canCreate canDelete onClose={vi.fn()} />,
     );
 
@@ -164,7 +179,7 @@ describe("PartnerDeliveryDestinationsModal: 画面の権限", () => {
         ),
       ),
     );
-    render(
+    renderWithSwr(
       <PartnerDeliveryDestinationsModal partnerId="PARTNER-1" partnerName="取引先1" canCreate={false} canDelete={false} onClose={vi.fn()} />,
     );
     expect(await screen.findByText("東京支店")).toBeInTheDocument();

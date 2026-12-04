@@ -12,7 +12,7 @@ import { ProductsRepository } from "../../routes/master/products/products.reposi
 import { UpdateProductInput } from "../../routes/master/products/products.schema";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
 import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallback-operator";
-import { resolveMasterPreview } from "./master-pending-change";
+import { resolveMasterPreview, restoreMasterStatusOnRemand } from "./master-pending-change";
 import type {
   TargetAdapter,
   ApplyApprovedParams,
@@ -27,7 +27,7 @@ async function applyApproved({
   reqParent,
   userId,
   now,
-  c,
+  scope,
 }: ApplyApprovedParams): Promise<void> {
   const repo = ProductsRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
@@ -45,7 +45,7 @@ async function applyApproved({
             ? snapshot.status
             : "active";
 
-        if (c?.env?.PRODUCTS_BUCKET) {
+        if (scope?.env?.PRODUCTS_BUCKET) {
           const updateInput: UpdateProductInput = {
             name: snapshot.name,
             isPurchased: !!snapshot.isPurchased,
@@ -68,7 +68,7 @@ async function applyApproved({
             updateInput,
             approverEmployeeNumber,
             now,
-            c.env.PRODUCTS_BUCKET,
+            scope.env.PRODUCTS_BUCKET,
           );
         } else {
           await repo.updateStatus(
@@ -117,10 +117,22 @@ async function getHistoryPreview({
   };
 }
 
+async function applyRemanded(params: ApplyApprovedParams): Promise<void> {
+  const repo = ProductsRepository.fromDb(params.db);
+  await restoreMasterStatusOnRemand(params, {
+    findStatus: async (id) => (await repo.findProductById(id))?.status,
+    setStatus: async (id, status) => {
+      const operator = await resolveEmployeeNumberByUserId(params.db, params.userId);
+      await repo.updateStatus(id, status, operator, params.now);
+    },
+  });
+}
+
 export const productsAdapter: TargetAdapter = {
   // BUG-049: 書き込みの結果を使う処理(書き込み直後の再集計など)や R2 の後始末を含むため、承認の書き込みとはまとめず、先に実行する
   requiresImmediateWrites: true,
   applyApproved,
+  applyRemanded,
   getTaskPreview,
   getHistoryPreview,
 };

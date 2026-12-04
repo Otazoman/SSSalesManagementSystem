@@ -6,7 +6,7 @@ import {
   ReceiptEditTarget,
   useStockReceiptForm,
 } from "../_hooks/useStockReceiptForm";
-import { usePagePermissions } from "../../../hooks/use-page-permission";
+import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { BarcodeScanner } from "./BarcodeScanner";
 import { ManualLocationPicker } from "./ManualLocationPicker";
 import { ManualProductPicker } from "./ManualProductPicker";
@@ -119,7 +119,7 @@ export function ReceiptScanPanel({
         </div>
         {form.receiptInstructionId && form.instructionItems.length > 0 && (
           <div className="space-y-1">
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-slate-700">
               指示の明細をクリックすると、品目・ロット・数量を入力欄へ反映します(ロケーションは別途選択してください)
             </p>
             <div className="flex flex-wrap gap-2">
@@ -158,7 +158,7 @@ export function ReceiptScanPanel({
         </div>
         {form.orderId && form.orderItems.length > 0 && (
           <div className="space-y-1">
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-slate-700">
               発注の明細(残数量のある品目のみ)をクリックすると、品目・数量を入力欄へ反映します(ロケーションは別途選択してください)
             </p>
             <div className="flex flex-wrap gap-2">
@@ -236,7 +236,7 @@ export function ReceiptScanPanel({
               className={`text-sm px-4 py-2 rounded font-bold cursor-pointer border ${
                 scanTarget === "location"
                   ? "bg-indigo-600 text-white border-indigo-600"
-                  : "bg-white text-slate-700 border-slate-300"
+                  : "bg-white text-slate-800 border-slate-300"
               }`}
             >
               ① ロケーションをスキャン
@@ -250,7 +250,7 @@ export function ReceiptScanPanel({
               className={`text-sm px-4 py-2 rounded font-bold cursor-pointer border ${
                 scanTarget === "product"
                   ? "bg-indigo-600 text-white border-indigo-600"
-                  : "bg-white text-slate-700 border-slate-300"
+                  : "bg-white text-slate-800 border-slate-300"
               }`}
             >
               ② 品目バーコードをスキャン
@@ -285,7 +285,7 @@ export function ReceiptScanPanel({
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">
         <div className="text-sm">
-          <p className="text-slate-600">選択中ロケーション</p>
+          <p className="text-slate-700">選択中ロケーション</p>
           <p className="font-bold text-slate-900 text-base">
             {form.selectedLocation
               ? `${form.selectedLocation.id} (${form.selectedLocation.name})`
@@ -293,7 +293,7 @@ export function ReceiptScanPanel({
           </p>
         </div>
         <div className="text-sm">
-          <p className="text-slate-600">選択中品目</p>
+          <p className="text-slate-700">選択中品目</p>
           <p className="font-bold text-slate-900 text-base">
             {form.selectedProduct
               ? `${form.selectedProduct.id} (${form.selectedProduct.name})`
@@ -308,7 +308,7 @@ export function ReceiptScanPanel({
             type="text"
             value={form.lotNumber}
             onChange={(e) => form.setLotNumber(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
           />
         </div>
         <div>
@@ -317,7 +317,7 @@ export function ReceiptScanPanel({
             type="number" step="any"
             value={form.quantity}
             onChange={(e) => form.setQuantity(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 font-bold"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
           />
         </div>
         <div>
@@ -325,7 +325,7 @@ export function ReceiptScanPanel({
           <select
             value={form.inspectionStatus}
             onChange={(e) => form.setInspectionStatus(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900 cursor-pointer"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 cursor-pointer"
           >
             <option value="PASSED">🟢 良品</option>
             <option value="DAMAGED">🔴 破損</option>
@@ -341,7 +341,7 @@ export function ReceiptScanPanel({
             value={form.inspectionMemo}
             onChange={(e) => form.setInspectionMemo(e.target.value)}
             placeholder="例: 外装に凹みあり"
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-slate-50 text-slate-900"
+            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900"
           />
         </div>
       </div>
@@ -382,7 +382,7 @@ export function ReceiptScanPanel({
                   onChange={(e) =>
                     form.updateLineQuantity(l.key, Number(e.target.value))
                   }
-                  className="w-24 text-right text-sm font-bold border border-slate-300 rounded px-2 py-1 bg-slate-50 text-slate-900"
+                  className="w-24 text-right text-sm font-bold border border-slate-300 rounded px-2 py-1 bg-white text-slate-900"
                 />
               </td>
               <td className="px-4 py-2 text-right">

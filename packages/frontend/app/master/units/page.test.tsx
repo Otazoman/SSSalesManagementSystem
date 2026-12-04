@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { unitListFixture } from "./_test-support/unit-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -55,7 +57,7 @@ describe("AdminUnitsPage(units)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([])));
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     expect(screen.getByText("権限を確認中...")).toBeInTheDocument();
   });
@@ -65,7 +67,7 @@ describe("AdminUnitsPage(units)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([])));
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
@@ -79,14 +81,14 @@ describe("AdminUnitsPage(units)", () => {
           return jsonResponse({ is_pagination_enabled: false });
         }
         if (url.toString().includes("/api/units")) {
-          return jsonResponse([{ code: "PCS", name: "個", status: "active" }]);
+          return jsonResponse(unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
         }
         return jsonResponse({});
       }),
     );
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await waitFor(() => expect(screen.getByText("PCS")).toBeInTheDocument());
     expect(screen.getByText("📐 単位マスタ")).toBeInTheDocument();
@@ -97,7 +99,7 @@ describe("AdminUnitsPage(units)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([])));
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.queryByText("読み込み中...")).not.toBeInTheDocument());
 
     expect(screen.queryByText("新規個別単位登録")).not.toBeInTheDocument();
@@ -117,7 +119,7 @@ describe("AdminUnitsPage(units)", () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.queryByText("読み込み中...")).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "➕ 新規個別登録・CSVインポート" }));
     await userEvent.type(screen.getByPlaceholderText("例: PCS, KG, M"), "BOX");
@@ -142,7 +144,7 @@ describe("AdminUnitsPage(units)", () => {
     );
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.queryByText("読み込み中...")).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "➕ 新規個別登録・CSVインポート" }));
     await userEvent.type(screen.getByPlaceholderText("例: PCS, KG, M"), "BOX");
@@ -162,7 +164,7 @@ describe("AdminUnitsPage(units)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([])));
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.queryByText("読み込み中...")).not.toBeInTheDocument());
 
     expect(
@@ -177,14 +179,14 @@ describe("AdminUnitsPage(units)", () => {
       "fetch",
       vi.fn(async (url: string) => {
         if (url.toString().includes("/api/units")) {
-          return jsonResponse([{ code: "PCS", name: "個", status: "active" }]);
+          return jsonResponse(unitListFixture([{ code: "PCS", name: "個", status: "active" }]));
         }
         return jsonResponse({});
       }),
     );
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await waitFor(() => expect(screen.getByText("単位情報の編集")).toBeInTheDocument());
   });

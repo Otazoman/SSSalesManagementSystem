@@ -1,11 +1,9 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
+import { formatJstDate } from "shared/date/jst-date";
 import { CashReceiptsRepository } from "./cash-receipts.repository";
 import { LinkCashReceiptPayload, RegisterCashReceiptPayload, SearchCashReceiptsQuery } from "./cash-receipts.schema";
 import { BillingRepository } from "../billing/billing.repository";
 import { BillingReconciliationService } from "../billing/billing-reconciliation.service";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
@@ -16,9 +14,10 @@ import { createDb } from "../../../platform/db/create-db";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { autoPostJournal } from "../../../platform/journal/auto-post-journal";
 import { isJournalSourcePosted } from "../../../platform/journal/journal-sources";
-import { RefundsRepository } from "../refunds/refunds.repository";
+import { RefundsRepository } from "../../../platform/refunds/refunds.repository";
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 export const RESOURCE_KEY = "sales_cash_receipts";
 
@@ -28,9 +27,11 @@ export const RESOURCE_KEY = "sales_cash_receipts";
 // 仕訳は既存の入金消込・支払と同じく自動起票しない
 export class CashReceiptsService {
   private repo: CashReceiptsRepository;
+  private scope: RequestScope;
 
-  constructor(repo: CashReceiptsRepository) {
+  constructor(repo: CashReceiptsRepository, scope: RequestScope) {
     this.repo = repo;
+    this.scope = scope;
   }
 
   // REQ-030 手順4a: 返金した額(承認済み・承認申請中)を添える(返していない残りだけ請求へ紐づけ・返金できる)
@@ -59,21 +60,21 @@ export class CashReceiptsService {
     return receipt;
   }
 
-  async register(c: Context<{ Bindings: Env }>, body: RegisterCashReceiptPayload) {
+  async register(body: RegisterCashReceiptPayload) {
     if (!(await this.repo.partnerExists(body.partnerId))) {
       throw new BadRequestError(`取引先[${body.partnerId}]が見つかりません`);
     }
-    await assertPartnerNotSuspended(c.env.DB, body.partnerId);
+    await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
     const receiptDate = new Date(body.receiptDate);
     if (Number.isNaN(receiptDate.getTime())) throw new BadRequestError("入金日が不正です");
 
-    const operator = await this.repo.getFallbackOperatorId(c);
-    const id = await resolveConfiguredDocumentId(c, "cash_receipt", (candidate) => this.repo.existsId(candidate), null);
+    const operator = await this.scope.operatorId();
+    const id = await resolveConfiguredDocumentId(this.scope.env, "cash_receipt", (candidate) => this.repo.existsId(candidate), null);
     const now = new Date();
     // REQ-018: 入金の承認が ON の時は「申請中」で登録し、承認の申請を作る(承認されるまで請求への紐づけ・仕訳はできない)
-    const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const approvalEnabled = await isCashReceiptWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、入金と申請の書き込みを1回の batch で行う
-    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = approvalEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).insert({
       id,
       approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
@@ -92,9 +93,7 @@ export class CashReceiptsService {
     });
 
     if (approvalEnabled) {
-      await startReconciliationApproval(
-        c,
-        {
+      await startReconciliationApproval(this.scope, {
           targetType: RECONCILIATION_TARGET_TYPES.cashReceipt,
           targetId: id,
           amount: body.amount,
@@ -104,20 +103,18 @@ export class CashReceiptsService {
       );
     }
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_CASH_RECEIPT", RESOURCE_KEY, id, null, {
-        ...body,
-        id,
-        approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
-      }),
-    );
+    this.scope.recordAudit("CREATE_CASH_RECEIPT", RESOURCE_KEY, id, null, {
+      ...body,
+      id,
+      approvalStatus: approvalEnabled ? "PENDING" : "APPROVED",
+    });
     if (approvalEnabled) {
       return { success: true, id, message: "入金を登録し、承認を申請しました(承認されると仕訳を作り、請求へ紐づけできます)" };
     }
     // REQ-030 手順3: 仮受金(現金預金 / 仮受金)の仕訳を自動で起こす
     const journal = await autoPostJournal({
-      db: c.env.DB,
-      dbJournal: c.env.DB_JOURNAL,
+      db: this.scope.env.DB,
+      dbJournal: this.scope.env.DB_JOURNAL,
       kind: "cash_receipt",
       sourceRefId: id,
       performedById: operator,
@@ -127,7 +124,7 @@ export class CashReceiptsService {
 
   // 請求へ紐づけて消込する。①未紐づけの場合のみ紐づけ済みにする(二重紐づけ防止)→②既存の入金消込を実行。
   // ②に失敗した場合は紐づけを元に戻す
-  async link(c: Context<{ Bindings: Env }>, id: string, body: LinkCashReceiptPayload) {
+  async link(id: string, body: LinkCashReceiptPayload) {
     const receipt = await this.getById(id);
     if (receipt.status === "LINKED") throw new BadRequestError("この入金は既に請求へ紐づけ済みです");
     // REQ-018: 承認されていない(申請中・差戻し)単体入金は紐づけない
@@ -135,7 +132,7 @@ export class CashReceiptsService {
       throw new BadRequestError("承認されていない入金は請求へ紐づけできません");
     }
 
-    const billingRepo = new BillingRepository(c.env.DB);
+    const billingRepo = new BillingRepository(this.scope.env.DB);
     const billing = await billingRepo.findHeaderById(body.billingHeaderId);
     if (!billing) throw new NotFoundError("紐づけ先の請求が見つかりません");
     if (billing.partnerId !== receipt.partnerId) {
@@ -143,28 +140,26 @@ export class CashReceiptsService {
     }
 
     // REQ-030 手順4a: 返金した分(承認申請中を含む)を引いた残りだけを紐づける
-    const refunded = await new RefundsRepository(c.env.DB).sumBySource("CASH_RECEIPT", id);
+    const refunded = await new RefundsRepository(this.scope.env.DB).sumBySource("CASH_RECEIPT", id);
     const linkAmount = receipt.amount - refunded;
-    if (linkAmount <= 0) throw new BadRequestError("全額を返金した入金は、請求へ紐づけできません");
+    if (linkAmount <= 0) throw new BadRequestError("全額の返金を行った単体入金は、請求へ紐づけできません");
 
-    const operator = await this.repo.getFallbackOperatorId(c);
+    const operator = await this.scope.operatorId();
     if (!(await this.repo.markLinked(id, body.billingHeaderId, operator))) {
       throw new BadRequestError("この入金は既に請求へ紐づけ済みです");
     }
 
     try {
-      const result = await new BillingReconciliationService(billingRepo).recordPaymentReceipt(c, body.billingHeaderId, {
+      const result = await new BillingReconciliationService(billingRepo, this.scope).recordPaymentReceipt(body.billingHeaderId, {
         receivedDate: receipt.receiptDate.toISOString(),
         amount: linkAmount,
         method: receipt.method as "BANK_TRANSFER" | "CASH" | "OTHER",
         memo: `単体入金[${id}]${receipt.memo ? ` ${receipt.memo}` : ""}`,
       }, id);
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "LINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, {
-          billingHeaderId: body.billingHeaderId,
-          reconciliationStatus: result.reconciliationStatus,
-        }),
-      );
+      this.scope.recordAudit("LINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, {
+        billingHeaderId: body.billingHeaderId,
+        reconciliationStatus: result.reconciliationStatus,
+      });
       if ("approvalPending" in result && result.approvalPending) {
         return { ...result, message: "入金を請求へ紐づけ、承認を申請しました(承認されると消込に反映し、仕訳を作ります)" };
       }
@@ -172,8 +167,8 @@ export class CashReceiptsService {
       const linked = await billingRepo.findPaymentReceiptByCashReceiptId(id);
       const journal = linked
         ? await autoPostJournal({
-            db: c.env.DB,
-            dbJournal: c.env.DB_JOURNAL,
+            db: this.scope.env.DB,
+            dbJournal: this.scope.env.DB_JOURNAL,
             kind: "cash_receipt_link",
             sourceRefId: linked.id,
             performedById: operator,
@@ -190,33 +185,30 @@ export class CashReceiptsService {
    * REQ-030 手順2: 単体入金の紐づけの解除。紐づけで作った請求への入金を取り消し(承認機能が有効なら取消の承認を申請し)、
    * 単体入金を未紐づけに戻す(請求の入金消込の取消と同じ処理を使う)。単体入金そのものの仕訳(前受金)はそのまま残る
    */
-  async unlink(c: Context<{ Bindings: Env }>, id: string) {
+  async unlink(id: string) {
     const receipt = await this.getById(id);
     if (receipt.status !== "LINKED" || !receipt.billingHeaderId) {
       throw new BadRequestError("この入金は請求へ紐づけられていません");
     }
-    const billingRepo = new BillingRepository(c.env.DB);
+    const billingRepo = new BillingRepository(this.scope.env.DB);
     const paymentReceipt = await billingRepo.findPaymentReceiptByCashReceiptId(id);
     if (!paymentReceipt) {
       // 紐づけの入金が無い(差戻しで既に戻っている等)時は、単体入金だけ未紐づけに戻す
-      const operator = await this.repo.getFallbackOperatorId(c);
+      const operator = await this.scope.operatorId();
       await this.repo.revertLinked(id, operator);
-      c.executionCtx.waitUntil(logAuditEvent(c, "UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, { billingHeaderId: receipt.billingHeaderId }));
+      this.scope.recordAudit("UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, { billingHeaderId: receipt.billingHeaderId });
       return { success: true, message: "入金の紐づけを解除しました" };
     }
-    const result = await new BillingReconciliationService(billingRepo).cancelPaymentReceipt(
-      c,
+    const result = await new BillingReconciliationService(billingRepo, this.scope).cancelPaymentReceipt(
       paymentReceipt.billingHeaderId,
       paymentReceipt.id,
       { viaCashReceipt: true },
     );
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, {
-        billingHeaderId: paymentReceipt.billingHeaderId,
-        paymentReceiptId: paymentReceipt.id,
-        approvalPending: "approvalPending" in result ? result.approvalPending : false,
-      }),
-    );
+    this.scope.recordAudit("UNLINK_CASH_RECEIPT", RESOURCE_KEY, id, receipt, {
+      billingHeaderId: paymentReceipt.billingHeaderId,
+      paymentReceiptId: paymentReceipt.id,
+      approvalPending: "approvalPending" in result ? result.approvalPending : false,
+    });
     return {
       ...result,
       message:
@@ -227,7 +219,7 @@ export class CashReceiptsService {
   }
 
   // 未紐づけの入金のみ削除できる(紐づけ済みは請求の消込に反映済みのため削除不可)
-  async remove(c: Context<{ Bindings: Env }>, id: string) {
+  async remove(id: string) {
     const receipt = await this.getById(id);
     if (receipt.status === "LINKED") {
       throw new BadRequestError("請求へ紐づけ済みの入金は削除できません");
@@ -237,32 +229,30 @@ export class CashReceiptsService {
       throw new BadRequestError("承認申請中の入金は削除できません(申請を取り下げてから削除してください)");
     }
     // REQ-030 手順4a: 返金がある入金は削除できない(返金を先に削除する)
-    if ((await new RefundsRepository(c.env.DB).sumBySource("CASH_RECEIPT", id, ["APPROVED", "PENDING", "REMANDED"])) > 0) {
+    if ((await new RefundsRepository(this.scope.env.DB).sumBySource("CASH_RECEIPT", id, ["APPROVED", "PENDING", "REMANDED"])) > 0) {
       throw new BadRequestError("返金を登録した入金は削除できません(返金を削除してから削除してください)");
     }
     // REQ-030 手順3: 仕訳を作った入金は削除できない(仕訳を反対仕訳で戻してから)
-    if (await isJournalSourcePosted(createDb(c.env.DB), "cash_receipt", id)) {
+    if (await isJournalSourcePosted(this.scope.db, "cash_receipt", id)) {
       throw new BadRequestError("この入金は既に仕訳になっているため削除できません。仕訳を反対仕訳で戻してから削除してください");
     }
     await this.repo.delete(id);
     if (receipt.approvalStatus === "REMANDED") {
-      await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(createDb(c.env.DB), RECONCILIATION_TARGET_TYPES.cashReceipt, id);
+      await WorkflowEngine.closeRemandedRequestsOfDeletedTarget(this.scope.db, RECONCILIATION_TARGET_TYPES.cashReceipt, id);
     }
-    c.executionCtx.waitUntil(logAuditEvent(c, "DELETE_CASH_RECEIPT", RESOURCE_KEY, id, receipt, null));
+    this.scope.recordAudit("DELETE_CASH_RECEIPT", RESOURCE_KEY, id, receipt, null);
     return { success: true, message: "入金を削除しました" };
   }
 
-  async exportCsv(c: Context<{ Bindings: Env }>, query: SearchCashReceiptsQuery) {
+  async exportCsv(query: SearchCashReceiptsQuery) {
     const rows = await this.repo.findMany(query);
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_CASH_RECEIPTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length }),
-    );
+    this.scope.recordAudit("EXPORT_CASH_RECEIPTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length });
     const headers = ["id", "partnerId", "receiptDate", "amount", "method", "status", "billingHeaderId", "memo"];
     const lines = rows.map((r) =>
       [
         csvField(r.id),
         csvField(r.partnerId),
-        csvField(r.receiptDate.toISOString().slice(0, 10)),
+        csvField(formatJstDate(r.receiptDate)),
         r.amount,
         csvField(r.method),
         csvField(r.status),

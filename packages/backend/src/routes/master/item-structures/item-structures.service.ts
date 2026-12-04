@@ -1,11 +1,9 @@
-import { Context } from "hono";
+import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { ItemStructuresRepository } from "./item-structures.repository";
 import {
   GetItemStructuresQuery,
   RegisterItemStructureInput,
 } from "./item-structures.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { Env } from "../../../types/env";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -15,15 +13,31 @@ import {
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { determineItemStructureInitialStatus } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
+import { CSV_STATUS_ERROR_CODE, csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { RequestScope } from "../../../platform/http/request-scope";
+
+// 品目構成の CSV の状態の列で受け付ける値(画面の選択肢・DB の status と同じ3つ)
+const ITEM_STRUCTURE_CSV_STATUSES = ["active", "temporary", "suspended"] as const;
 
 const RESOURCE_KEY = "master_structures";
 
+// TSK-023: 承認 ON の時、既存の構成を CSV で上書きできない行の誤り。try の中でも、この誤りはそのまま返す
+const CSV_OVERWRITE_ERROR_CODE = "CSV_OVERWRITE_REFUSED";
+
+// 構成の行の表示と照合に使うキー(親・子・版の組。承認 ON の上書き確認で使う)
+const structureDisplayKey = (parentItemId: string, childItemId: string, revision: string) =>
+  `親 ${parentItemId} / 子 ${childItemId} / 版 ${revision}`;
+
 export class ItemStructuresService {
-  constructor(private repo: ItemStructuresRepository) {}
+  constructor(
+    private repo: ItemStructuresRepository,
+    private scope: RequestScope,
+  ) {}
 
   async getItemStructures(query: GetItemStructuresQuery, sort?: SortQuery) {
     return await this.repo.findManyWithDetails(query, sort);
@@ -41,16 +55,13 @@ export class ItemStructuresService {
     return buildListResponse(data, buildPaginationMeta(params, total));
   }
 
-  async registerItemStructure(
-    c: Context<{ Bindings: Env }>,
-    input: RegisterItemStructureInput,
-  ) {
+  async registerItemStructure(input: RegisterItemStructureInput) {
     const parentItemId = input.parentItemId.trim();
     const childItemId = input.childItemId.trim();
     const revision = input.revision?.trim() || "1.0";
     const quantityRequired = Number(input.quantityRequired || 1);
     const now = new Date();
-    const validFrom = input.validFrom ? new Date(input.validFrom) : now;
+    const validFrom = input.validFrom ? new Date(input.validFrom) : new Date(`${todayJst()}T00:00:00Z`);
     const validTo = input.validTo ? new Date(input.validTo) : null;
     const memo = input.memo || null;
 
@@ -70,7 +81,7 @@ export class ItemStructuresService {
       );
     }
 
-    const opId = await this.repo.getFallbackOperatorId(c);
+    const opId = await this.scope.operatorId();
     const checkEx = await this.repo.findByParentChildRev(
       parentItemId,
       childItemId,
@@ -79,7 +90,7 @@ export class ItemStructuresService {
 
     if (checkEx) {
       const oldSnapshot = { ...checkEx };
-      // 💡 承認機能展開: statusが明示指定されていればそれを優先(承認フローの仮ロック/申請時の
+      // 承認機能展開: statusが明示指定されていればそれを優先(承認フローの仮ロック/申請時の
       // 最終ステータス指定に使う)。未指定の場合は既存レコードのstatusを維持する
       // (員数等のフィールド編集だけでstatusが意図せず変わらないようにする)
       const nextStatus = input.status || checkEx.status || "temporary";
@@ -94,15 +105,13 @@ export class ItemStructuresService {
         updatedAt: now,
       });
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "UPDATE_STRUCTURE", RESOURCE_KEY, checkEx.id, oldSnapshot, {
+      this.scope.recordAudit("UPDATE_STRUCTURE", RESOURCE_KEY, checkEx.id, oldSnapshot, {
         parentItemId,
         childItemId,
         revision,
         quantityRequired,
         status: nextStatus,
-      }),
-      );
+      });
 
       return {
         success: true,
@@ -111,10 +120,10 @@ export class ItemStructuresService {
       };
     }
 
-    // 💡 承認機能展開: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で
+    // 承認機能展開: クライアントの送信値は受け付けず、会社設定の承認フラグからサーバー側で
     // 強制する(フロント側が承認申請時に明示的にstatus="temporary"を送ってくる場合はそちらを優先する)
     const status =
-      input.status || (await determineItemStructureInitialStatus(c.env.COMPANY_SETTINGS));
+      input.status || (await determineItemStructureInitialStatus(this.scope.env.COMPANY_SETTINGS));
 
     const newId = `BOM-${parentItemId}-${childItemId}-${revision.replace(/\./g, "_")}-${Date.now()}`;
     await this.repo.insert({
@@ -133,15 +142,13 @@ export class ItemStructuresService {
       updatedAt: now,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "CREATE_STRUCTURE", RESOURCE_KEY, newId, null, {
+    this.scope.recordAudit("CREATE_STRUCTURE", RESOURCE_KEY, newId, null, {
       parentItemId,
       childItemId,
       revision,
       quantityRequired,
       status,
-    }),
-    );
+    });
 
     return {
       success: true,
@@ -150,8 +157,8 @@ export class ItemStructuresService {
     };
   }
 
-  async suspendItemStructure(c: Context<{ Bindings: Env }>, id: string) {
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async suspendItemStructure(id: string) {
+    const opId = await this.scope.operatorId();
     const now = new Date();
 
     const oldSnapshot = await this.repo.findById(id);
@@ -161,16 +168,14 @@ export class ItemStructuresService {
 
     await this.repo.updateStatus(id, "suspended", opId, now);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUSPEND_STRUCTURE", RESOURCE_KEY, id, oldSnapshot, {
+    this.scope.recordAudit("SUSPEND_STRUCTURE", RESOURCE_KEY, id, oldSnapshot, {
       status: "suspended",
-    }),
-    );
+    });
 
     return { success: true, message: "品目構成の定義を無効化しました" };
   }
 
-  async deleteItemStructure(c: Context<{ Bindings: Env }>, id: string) {
+  async deleteItemStructure(id: string) {
     const before = await this.repo.findById(id);
     if (!before) {
       throw new NotFoundError("該当構成レコードが見つかりません");
@@ -185,21 +190,17 @@ export class ItemStructuresService {
 
     await this.repo.delete(id);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "DELETE_STRUCTURE", RESOURCE_KEY, id, { ...before }, null),
-    );
+    this.scope.recordAudit("DELETE_STRUCTURE", RESOURCE_KEY, id, { ...before }, null);
 
     return { success: true, message: "品目構成の定義を削除しました" };
   }
 
-  async downloadCsv(c: Context<{ Bindings: Env }>, query: GetItemStructuresQuery) {
+  async downloadCsv(query: GetItemStructuresQuery) {
     const list = await this.repo.findAllForCsv(query);
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "EXPORT_BOM_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
+    this.scope.recordAudit("EXPORT_BOM_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       count: list.length,
-    }),
-    );
+    });
 
     const headers = [
       "id",
@@ -225,8 +226,8 @@ export class ItemStructuresService {
         csvField(`${x.revision}`),
         x.childUnitPrice,
         subTotalCost,
-        csvField(`${x.validFrom ? new Date(x.validFrom).toISOString().split("T")[0] : ""}`),
-        csvField(`${x.validTo ? new Date(x.validTo).toISOString().split("T")[0] : ""}`),
+        csvField(`${x.validFrom ? formatJstDate(new Date(x.validFrom)) : ""}`),
+        csvField(`${x.validTo ? formatJstDate(new Date(x.validTo)) : ""}`),
         csvField(`${x.memo || ""}`),
         csvField(`${x.status || "active"}`),
       ].join(",");
@@ -235,13 +236,10 @@ export class ItemStructuresService {
     return withBom(buildCsvContent(headers, rows));
   }
 
-  async bulkRegisterCsv(c: Context<{ Bindings: Env }>, fileText: string) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineItemStructureInitialStatus(c.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("品目構成の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
-    const opId = await this.repo.getFallbackOperatorId(c);
+  async bulkRegisterCsv(fileText: string) {
+    // TSK-023: 承認機能が有効な間は、取り込む行を仮登録(temporary)で書く。既存の構成は、仮登録のままで申請中でない行だけ上書きできる
+    const approvalOn = (await determineItemStructureInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
+    const opId = await this.scope.operatorId();
     const now = new Date();
     let lineIdx = 1;
     let currentId = "不明";
@@ -250,6 +248,16 @@ export class ItemStructuresService {
       const allRows = parseCsv(fileText);
       // TSK-015: 書き込みの前に数量の列(4列目)を全行確かめる
       assertCsvQuantityColumn(allRows, 3);
+      // 状態の列も、書き込みの前に全行確かめる(不正な値はその行の誤り。BUG-039)。空欄は今までどおり
+      // (新規は temporary、既存は今の状態のまま)
+      const statusErrors: string[] = [];
+      allRows.slice(1).forEach((cols, i) => {
+        if (!cols[1] || !cols[2]) return;
+        if (!readCsvStatus(cols[8], ITEM_STRUCTURE_CSV_STATUSES)) {
+          statusErrors.push(csvStatusErrorMessage(i + 2, ITEM_STRUCTURE_CSV_STATUSES));
+        }
+      });
+      if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"), CSV_STATUS_ERROR_CODE);
 
       // TSK-016: 品目と既存の構成は、行ごとではなく最初にまとめて読む。書き込みは記録だけして、最後に1回の batch で書き込む
       // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
@@ -261,7 +269,8 @@ export class ItemStructuresService {
       const structureKey = (parentItemId: string, childItemId: string, revision: string) =>
         JSON.stringify([parentItemId, childItemId, revision]);
       const structureByKey = new Map<string, { id: string; status: string }>();
-      for (const structure of await this.repo.findByParentItemIds(parentIds)) {
+      const existingStructures = await this.repo.findByParentItemIds(parentIds);
+      for (const structure of existingStructures) {
         const key = structureKey(structure.parentItemId, structure.childItemId, structure.revision);
         if (!structureByKey.has(key)) structureByKey.set(key, { id: structure.id, status: structure.status });
       }
@@ -270,7 +279,45 @@ export class ItemStructuresService {
       const usedStructureIds = new Set(
         (await this.repo.findByIds(dataRows.map((cols) => cols[0]).filter((id): id is string => !!id))).map((s) => s.id),
       );
-      const tx = recordWritesForBatch(this.repo);
+
+      // TSK-023(承認 ON): 書き込む行(下の書き込みと同じ条件で飛ばさない行)の既存の構成を確かめる。
+      // 仮登録のままで申請中でないものだけ上書きできる。1行でも外れたら何も書かない(書き込みは最後の batch まで無い)
+      if (approvalOn) {
+        const overwriteRows: { rowNo: number; key: string }[] = [];
+        dataRows.forEach((cols, i) => {
+          const [, parentItemId, childItemId, , revision] = cols;
+          if (!parentItemId || !childItemId || parentItemId === childItemId) return;
+          const pCheck = itemById.get(parentItemId);
+          const cCheck = itemById.get(childItemId);
+          if (!pCheck || !cCheck || cCheck.status === "suspended") return;
+          overwriteRows.push({ rowNo: i + 2, key: structureDisplayKey(parentItemId, childItemId, revision || "1.0") });
+        });
+        const existingStatusByKey = new Map<string, string | null>();
+        const existingIdByKey = new Map<string, string>();
+        for (const s of existingStructures) {
+          const key = structureDisplayKey(s.parentItemId, s.childItemId, s.revision);
+          if (existingStatusByKey.has(key)) continue;
+          existingStatusByKey.set(key, s.status);
+          existingIdByKey.set(key, s.id);
+        }
+        const pendingIds = await this.repo.findPendingApprovalIds([...existingIdByKey.values()]);
+        const pendingKeys = new Set([...existingIdByKey].filter(([, id]) => pendingIds.has(id)).map(([key]) => key));
+        const approvedIds = await this.repo.findApprovalHistoryIds([...existingIdByKey.values()]);
+        const approvedHistoryKeys = new Set(
+          [...existingIdByKey].filter(([, id]) => approvedIds.has(id)).map(([key]) => key),
+        );
+        const overwriteErrors = collectCsvOverwriteErrors({
+          rows: overwriteRows,
+          existingStatusByKey,
+          overwritableStatuses: ["temporary"],
+          pendingKeys,
+          approvedHistoryKeys,
+          label: "品目構成",
+        });
+        if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"), CSV_OVERWRITE_ERROR_CODE);
+      }
+
+      const tx = recordWritesForBatch(this.repo, this.scope.db);
 
       let count = 0;
       for (const cols of dataRows) {
@@ -292,11 +339,13 @@ export class ItemStructuresService {
 
         if (parentItemId === childItemId) continue;
 
-        const vFrom = validFrom ? new Date(validFrom) : now;
+        const vFrom = validFrom ? new Date(validFrom) : new Date(`${todayJst()}T00:00:00Z`);
         const vTo = validTo ? new Date(validTo) : null;
         const targetRev = revision || "1.0";
-        const targetStatus =
-          status === "active" || status === "suspended" ? status : "temporary";
+        // 状態は明示された時だけ使う(空欄は null。新規は temporary、既存は今の状態のまま)
+        // 承認 ON の間は、CSV の状態によらず仮登録(temporary)で書く
+        const explicitStatus = approvalOn ? "temporary" : (readCsvStatus(status, ITEM_STRUCTURE_CSV_STATUSES)?.status ?? null);
+        const targetStatus = explicitStatus ?? "temporary";
 
         const pCheck = itemById.get(parentItemId);
         const cCheck = itemById.get(childItemId);
@@ -307,14 +356,14 @@ export class ItemStructuresService {
         const checkEx = structureByKey.get(matchKey);
 
         if (checkEx) {
-          if (status) checkEx.status = targetStatus;
+          if (explicitStatus) checkEx.status = targetStatus;
           await tx.repo.update(checkEx.id, {
             quantityRequired: Number(quantityRequired || 1),
             validFrom: vFrom,
             validTo: vTo,
             memo: memo || null,
             // statusが明示指定されている行のみ上書きし、未指定なら既存値を維持する
-            status: status ? targetStatus : checkEx.status,
+            status: explicitStatus ? targetStatus : checkEx.status,
             updatedBy: opId,
             updatedAt: now,
           });
@@ -347,18 +396,21 @@ export class ItemStructuresService {
       currentId = "不明";
       await tx.commit();
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "BULK_IMPORT_BOM_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
+      this.scope.recordAudit("BULK_IMPORT_BOM_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
         processedCount: count,
-      }),
-      );
+      });
 
       return {
         success: true,
-        message: `CSVから ${count} 件の品目構成(BOM)データを正常に同期しました`,
+        message: approvalOn
+          ? csvApprovalImportMessage(count, "temporary")
+          : `CSVから ${count} 件の品目構成(BOM)データを正常に同期しました`,
       };
     } catch (e) {
-      if (e instanceof BadRequestError && e.code === QUANTITY_DECIMALS_ERROR_CODE) throw e;
+      if (
+        e instanceof BadRequestError &&
+        (e.code === QUANTITY_DECIMALS_ERROR_CODE || e.code === CSV_STATUS_ERROR_CODE || e.code === CSV_OVERWRITE_ERROR_CODE)
+      ) throw e;
       throw new BadRequestError(
         `CSV解析エラー(${lineIdx}行目付近 [${currentId}]): データ構造を確認してください`,
       );

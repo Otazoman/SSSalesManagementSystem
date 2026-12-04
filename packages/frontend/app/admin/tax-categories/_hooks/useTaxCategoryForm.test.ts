@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useTaxCategoryForm } from "./useTaxCategoryForm";
+import { taxCategoryMessageFixture } from "../_test-support/tax-category-api-fixtures";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -76,7 +77,7 @@ describe("useTaxCategoryForm", () => {
   });
 
   it("新規登録はPOSTし、onSuccessを呼ぶ", async () => {
-    const fetchSpy = vi.fn(async () => jsonResponse({}));
+    const fetchSpy = vi.fn(async () => jsonResponse(taxCategoryMessageFixture("消費税区分を保存しました")));
     vi.stubGlobal("fetch", fetchSpy);
     const onSuccess = vi.fn();
     const { result } = renderHook(() => useTaxCategoryForm(null, true, true, onSuccess, vi.fn()));
@@ -98,7 +99,7 @@ describe("useTaxCategoryForm", () => {
   });
 
   it("編集時はPUTする", async () => {
-    const fetchSpy = vi.fn(async () => jsonResponse({}));
+    const fetchSpy = vi.fn(async () => jsonResponse(taxCategoryMessageFixture("消費税区分を保存しました")));
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() =>
       useTaxCategoryForm(

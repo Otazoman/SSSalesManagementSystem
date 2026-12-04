@@ -14,6 +14,9 @@ import { WorkflowTasksService } from "../../routes/workflow/workflow-tasks/workf
 import { listUnpostedJournalSources } from "../../platform/journal/journal-sources";
 import { grantScreenPermissionsToRole, BUSINESS_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
 import { respondError } from "../../platform/http/error-handler";
+import { createRequestScope } from "../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
+import { createDb } from "../../platform/db/create-db";
 
 // REQ-030 手順3: 単体入金は仮受金で計上し、登録した時(承認機能が有効なら承認された時)に「現金預金 / 仮受金」を自動で起こす。
 // 請求へ紐づけた時(承認機能が有効なら承認された時)は「仮受金 / 売掛金」(仮受の振替)を自動で起こし、その後は紐づけを解除できない。
@@ -49,8 +52,8 @@ function workflowApp() {
   const app = new Hono<{ Bindings: Env }>();
   // 本番の承認の API(routes/workflow/workflow-tasks)と同じく、業務のエラーは 400 などで返す
   app.onError((err, c) => respondError(c, err));
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
-  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/remand", async (c) => c.json(await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   return app;
 }
 

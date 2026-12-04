@@ -21,6 +21,9 @@ export type Env = {
   // APIドキュメント(/api/docs・/api/openapi.json)を公開するか。"true" の時だけ公開する。
   // ローカルの .dev.vars にだけ書き、Staging・本番には登録しない(=404)
   ENABLE_API_DOCS?: string;
+  // API の応答を shared の定義(valibot)で検査するか。"true" の時だけ検査し、一致しなければ 500 を返す(開発・テスト専用)。
+  // ローカルの .dev.vars にだけ書き、Staging・本番には登録しない(未設定なら検査もしない)
+  ENABLE_RESPONSE_VALIDATION?: string;
   COMPANY_SETTINGS: KVNamespace; // ワークフロー等で使用
   // TSK-017: 監査ログの書き込みに失敗した時の、やり直しのキュー(src/queue/audit-log-retry.ts)。
   // 無い環境(テストなど)では、今までどおり失敗をログに出すだけ
@@ -43,6 +46,7 @@ export type Env = {
   ACCEPTANCE_INSPECTIONS_BUCKET: R2Bucket; // 検収書PDF(旧: SYSTEM_BUCKET)
   DELIVERY_NOTES_BUCKET: R2Bucket; // 納品書PDF(旧: SYSTEM_BUCKET)
   DEALS_BUCKET: R2Bucket; // 追加要望M-1: 商談の添付ファイル(専用バケット)
+  // フロントエンドの公開URL(メール等のリンクに使う)。環境ごとに設定する値で、未設定の場合もある
+  FRONTEND_BASE_URL?: string;
   // 今後新しい環境変数（KV_PERMISSIONS など）が増えたらここに1行足すだけ！
-  [key: string]: any; // 👈 予期せぬ個別の環境変数の差分でエラーにならないための保険
 };

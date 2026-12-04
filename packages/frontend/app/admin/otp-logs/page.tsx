@@ -1,6 +1,6 @@
 "use client";
 
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { useOtpLogSearch } from "./_hooks/useOtpLogSearch";
 import { OtpLogSearchForm } from "./_components/OtpLogSearchForm";
@@ -84,7 +84,7 @@ export default function OtpDownloadLogsSearchPage() {
         }
       />
 
-      {/* 🔍 検索パネル */}
+      {/* 検索パネル */}
       <OtpLogSearchForm
         startDate={startDate}
         setStartDate={setStartDate}
@@ -109,7 +109,7 @@ export default function OtpDownloadLogsSearchPage() {
 
       {/* サブバー (該当件数表示) */}
       <div className="flex justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200">
-        <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+        <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
           📊 該当件数:{" "}
           <span className="text-sm font-black text-indigo-600 font-mono">
             {total}
@@ -118,7 +118,7 @@ export default function OtpDownloadLogsSearchPage() {
         </span>
       </div>
 
-      {/* 📋 検索結果テーブル */}
+      {/* 検索結果テーブル */}
       <OtpLogTable
         logs={logs}
         sortBy={sortBy}

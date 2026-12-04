@@ -1,0 +1,81 @@
+import { useState, useEffect, useCallback } from "react";
+import type { PurchaseRequisitionRecord } from "../_types";
+import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
+import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import {
+  buildStatusListUrlBuilder,
+  usePurchaseDocumentList,
+} from "../../_shared/use-purchase-document-list";
+
+const buildPurchaseRequisitionListUrl = buildStatusListUrlBuilder("/api/purchase-requisitions");
+
+// 購買申請の一覧: 検索(フィルタ・状態)・ヘッダクリックソート・ページ分割・一覧の取得
+export function usePurchaseRequisitionList({
+  canRead,
+  permsLoading,
+}: {
+  canRead: boolean;
+  permsLoading: boolean;
+}) {
+  const [filterStatus, setFilterStatus] = useState("all");
+  // 追加要望: コード/件名/仕入先/含まれる商品/作成日(FROM・TO)/自社担当者での絞り込み検索
+  // (billing/paymentのfilters(Record<string,string>)と同じ方針)
+  const [searchFilters, setSearchFilters] = useState<Record<string, string>>({});
+  const handleClearSearchFilters = useCallback(() => setSearchFilters({}), []);
+
+  // BUG-032: 会社設定の「一覧のページ分割」に従う(仕入計上など他の一覧と同じ作り)
+  const { paginationEnabled } = usePaginationSetting();
+  // 一覧の読み込み(SWR)。ヘッダクリックソート(追加要望D・J-1-a)もこの中で持つ
+  const list = usePurchaseDocumentList<
+    { status: string; filters: Record<string, string> },
+    PurchaseRequisitionRecord
+  >({
+    enabled: !permsLoading && canRead,
+    paginationEnabled,
+    initialFilters: { status: "all", filters: {} },
+    buildUrl: buildPurchaseRequisitionListUrl,
+    sortResetsPage: true,
+    errorLabel: "購買申請一覧の取得に失敗しました",
+  });
+  const { requestList } = list;
+
+  const syncRequisitions = useCallback(
+    (
+      status: string,
+      filters: Record<string, string> = searchFilters,
+      overrides?: { page?: number; limit?: number },
+    ) => requestList({ status, filters }, overrides),
+    [requestList, searchFilters],
+  );
+
+  // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
+  const debouncedSearchFilters = useDebouncedValue(searchFilters);
+  useEffect(() => {
+    void syncRequisitions(filterStatus, debouncedSearchFilters, { page: 1 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterStatus, debouncedSearchFilters]);
+
+  const setPage = (nextPage: number) =>
+    void syncRequisitions(filterStatus, searchFilters, { page: nextPage });
+  const setLimit = (nextLimit: number) =>
+    void syncRequisitions(filterStatus, searchFilters, { limit: nextLimit, page: 1 });
+
+  return {
+    requisitions: list.records,
+    paginationEnabled,
+    page: list.page,
+    setPage,
+    limit: list.limit,
+    setLimit,
+    total: list.total,
+    totalPages: list.totalPages,
+    sortKeys: list.sortKeys,
+    setSort: list.setSort,
+    filterStatus,
+    setFilterStatus,
+    searchFilters,
+    setSearchFilters,
+    handleClearSearchFilters,
+    syncRequisitions,
+  };
+}

@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useCallback, useMemo, useState } from "react";
 import { TemporaryHolding } from "../_types/temporary-holdings";
+import {
+  WAREHOUSES_URL,
+  errorMessage,
+  useDocumentRead,
+  useMasterRead,
+} from "../../_data/inventory-swr";
 
 // REQ-011(2): 一時保管の一覧と、倉庫・取引先の名前(選択肢・表示用)
 export interface HoldingFilters {
@@ -26,57 +31,40 @@ export function holdingsQuery(filters: HoldingFilters): string {
   return params.toString();
 }
 
+const NO_HOLDINGS: TemporaryHolding[] = [];
+const NO_NAMED: NamedOption[] = [];
+
 export function useTemporaryHoldings(enabled: boolean) {
   const [filters, setFilters] = useState<HoldingFilters>(EMPTY_HOLDING_FILTERS);
-  const [holdings, setHoldings] = useState<TemporaryHolding[]>([]);
-  const [warehouses, setWarehouses] = useState<NamedOption[]>([]);
-  const [partners, setPartners] = useState<NamedOption[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    void Promise.all([
-      apiFetch<NamedOption[]>("/api/warehouses?status=active").catch(() => []),
-      apiFetch<NamedOption[] | { data: NamedOption[] }>("/api/partners").catch(() => []),
-    ]).then(([w, p]) => {
-      if (cancelled) return;
-      setWarehouses(Array.isArray(w) ? w : []);
-      setPartners(Array.isArray(p) ? p : p.data || []);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled]);
+  // 倉庫・取引先の名前(マスタ)。取れなくても一覧は表示する(エラーは表示しない)
+  const { data: warehouseData } = useMasterRead<NamedOption[]>(enabled ? WAREHOUSES_URL : null);
+  const { data: partnerData } = useMasterRead<NamedOption[] | { data: NamedOption[] }>(
+    enabled ? "/api/partners" : null,
+  );
+  const warehouses = warehouseData ?? NO_NAMED;
+  const partners = useMemo(() => {
+    if (!partnerData) return NO_NAMED;
+    return Array.isArray(partnerData) ? partnerData : partnerData.data || NO_NAMED;
+  }, [partnerData]);
 
   const query = holdingsQuery(filters);
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    void (async () => {
-      setLoading(true);
-      try {
-        const rows = await apiFetch<TemporaryHolding[]>(`/api/temporary-holdings${query ? `?${query}` : ""}`, {
-          defaultErrorMessage: "一時保管の一覧の取得に失敗しました",
-        });
-        if (!cancelled) {
-          setHoldings(rows);
-          setError("");
-        }
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "一時保管の一覧の取得に失敗しました");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, query, reloadKey]);
+  const listKey = enabled ? `/api/temporary-holdings${query ? `?${query}` : ""}` : null;
+  const {
+    data: rows,
+    error: listError,
+    isValidating,
+    mutate,
+  } = useDocumentRead<TemporaryHolding[]>(listKey, {
+    defaultErrorMessage: "一時保管の一覧の取得に失敗しました",
+    keepPreviousData: true,
+  });
+  const holdings = rows ?? NO_HOLDINGS;
+  const error = errorMessage(listError, "一時保管の一覧の取得に失敗しました");
 
-  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+  const reload = useCallback(() => {
+    void mutate();
+  }, [mutate]);
   const nameOf = (list: NamedOption[], id: string | null) => (id ? (list.find((o) => o.id === id)?.name ?? id) : "");
 
   return {
@@ -85,7 +73,7 @@ export function useTemporaryHoldings(enabled: boolean) {
     holdings,
     warehouses,
     partners,
-    loading,
+    loading: isValidating,
     error,
     reload,
     query,

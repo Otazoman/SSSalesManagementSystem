@@ -9,6 +9,9 @@ import type { Env } from "../../../types/env";
 import { temporaryHoldingsRouter } from "./index";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 // REQ-011(3): 一時保管の自社品を、品目マスタの品目として在庫へ移す(残りの数量で入庫を作り、入庫が確定したら「在庫へ移行済」)
 
@@ -41,8 +44,8 @@ async function post(path: string, body: unknown) {
 
 async function decideReceipt(action: "approve" | "cancel", receiptId: string) {
   const app = new Hono<{ Bindings: Env }>();
-  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(c, db, await c.req.json())));
-  app.post("/cancel", async (c) => c.json(await WorkflowTasksService.cancelTask(c, db, await c.req.json())));
+  app.post("/approve", async (c) => c.json(await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
+  app.post("/cancel", async (c) => c.json(await WorkflowTasksService.cancelTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, await c.req.json())));
   const [request] = await db.select().from(schema.masterApprovalRequests).where(eq(schema.masterApprovalRequests.targetId, receiptId));
   const [log] = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.targetId, receiptId));
   const userId = action === "approve" ? "approver-1" : "user-1";

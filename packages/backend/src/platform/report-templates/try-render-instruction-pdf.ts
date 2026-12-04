@@ -2,9 +2,9 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { Env } from "../../types/env";
-import { InstructionPdfData } from "./generate-instruction-pdf";
-import { CompiledLayout } from "./types";
-import { renderLayoutToPdf } from "./render-layout-pdf";
+import { InstructionPdfData } from "report-renderer/generate-instruction-pdf";
+import { CompiledLayout } from "report-renderer/types";
+import { renderLayoutToPdf } from "report-renderer/render-layout-pdf";
 import { resolveInstructionPlaceholders } from "./resolve-instruction-placeholders";
 
 // 出荷指示書/入荷指示書/納品書共通: mailTemplateSettings(帳票Excelテンプレート)が

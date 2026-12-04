@@ -124,7 +124,7 @@ export function PurchaseRecognitionTable({
         <span className="text-xs font-bold text-slate-700">
           📋 仕入データ一覧
         </span>
-        <span className="text-xs font-semibold text-slate-500 bg-slate-200/60 px-2 py-0.5 rounded-full">
+        <span className="text-xs font-semibold text-slate-700 bg-slate-200/60 px-2 py-0.5 rounded-full">
           該当 {recognitions.length} 件
         </span>
       </div>
@@ -265,7 +265,7 @@ export function PurchaseRecognitionTable({
                         : ""}
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
-                      <span className="text-[10px] font-bold text-slate-500">
+                      <span className="text-[10px] font-bold text-slate-800">
                         {rec.paymentStatus === "PAID" ? "支払済" : "未払"}
                       </span>
                     </td>

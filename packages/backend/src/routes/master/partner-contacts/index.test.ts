@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { partnerContactsRouter as partnerContactsRouterBase } from "./index";
@@ -135,6 +136,21 @@ describe("PUT /:id", () => {
   });
 });
 
+describe("PUT /:id の status(3つの値だけ受け付ける)", () => {
+  it("3つ以外の status は400・validation のメッセージを返し、担当者は変わらない", async () => {
+    await seedPartner("P-1");
+    await reqJson("/register", "POST", baseContact);
+    const res = await reqJson("/C-1", "PUT", { ...baseContact, name: "改名", status: "deleted" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "ステータスは active・temporary・suspended のいずれかを指定してください",
+    });
+    const rows = await db.select().from(schema.partnerContacts);
+    expect(rows[0]).toMatchObject({ name: "担当者1", status: "active" });
+  });
+});
+
 describe("DELETE /:id", () => {
   it("無効化前の担当者の削除は400・固定メッセージを返す", async () => {
     await seedPartner("P-1");
@@ -189,5 +205,138 @@ describe("GET /", () => {
     };
     expect(body.data).toHaveLength(1);
     expect(body.pagination).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2 });
+  });
+});
+
+// TSK-023: 承認機能が有効な間の CSV 取込は、状態を仮登録で書く。既存の担当者は、仮登録で承認申請中でない行だけ上書きできる
+describe("TSK-023: CSV 取込(承認機能が有効な間)", () => {
+  const HEADER = "id,partnerId,contactType,internalUserId,name,email,phone,fax,departmentName,isEmailTarget,memo";
+  const rowOf = (id: string, name: string) => `${id},P-1,SALES,,${name},,,,,1,`;
+
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    await db.delete(schema.masterApprovalRequests);
+  });
+
+  async function bulk(csv: string) {
+    const form = new FormData();
+    form.append("file", new File([csv], "contacts.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await partnerContactsRouter.request("/bulk-register", { method: "POST", body: form }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+  async function findContact(id: string) {
+    return (await db.select().from(schema.partnerContacts)).find((r) => r.id === id);
+  }
+
+  it("新規は仮登録で取り込み、仮登録の完了メッセージを返す", async () => {
+    await seedPartner("P-1");
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_contact_approval_enabled: true }));
+
+    const res = await bulk([HEADER, rowOf("C-1", "担当者1")].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      message: "承認機能が有効なため、1件を仮登録で取り込みました。画面から承認を申請してください。",
+    });
+    expect((await findContact("C-1"))?.status).toBe("temporary");
+  });
+
+  it("既存の仮登録の担当者は、承認申請中でなければ上書きできる(状態は仮登録のまま)", async () => {
+    await seedPartner("P-1");
+    await reqJson("/register", "POST", baseContact);
+    await db.update(schema.partnerContacts).set({ status: "temporary" }).where(eq(schema.partnerContacts.id, "C-1"));
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_contact_approval_enabled: true }));
+
+    const res = await bulk([HEADER, rowOf("C-1", "担当者改")].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect(await findContact("C-1")).toMatchObject({ name: "担当者改", status: "temporary" });
+  });
+
+  it("既存の有効な担当者があれば400で、同じCSVの他の行も書かない(行番号付きの文言)", async () => {
+    await seedPartner("P-1");
+    await reqJson("/register", "POST", baseContact); // 承認機能が無効の間に登録する(有効 = active)
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_contact_approval_enabled: true }));
+
+    const res = await bulk([HEADER, rowOf("C-2", "担当者2"), rowOf("C-1", "担当者改")].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("3行目: 担当者コード「C-1」は有効のため、承認機能が有効な間は CSV で上書きできません");
+    expect(await findContact("C-2")).toBeUndefined();
+    expect((await findContact("C-1"))?.name).toBe("担当者1");
+  });
+
+  it("仮登録の担当者でも承認申請中(PENDING)なら400で、書かない", async () => {
+    await seedPartner("P-1");
+    await reqJson("/register", "POST", baseContact);
+    await db.update(schema.partnerContacts).set({ status: "temporary" }).where(eq(schema.partnerContacts.id, "C-1"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-contacts-pending",
+      targetType: "master_contacts",
+      targetId: "C-1",
+      requestType: "REGISTER",
+      status: "PENDING",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_contact_approval_enabled: true }));
+
+    const res = await bulk([HEADER, rowOf("C-1", "担当者改")].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("2行目: 担当者コード「C-1」は承認申請中のため、CSV で上書きできません");
+    expect((await findContact("C-1"))?.name).toBe("担当者1");
+  });
+
+  it("承認済みの申請(承認された登録・変更・停止・削除)があれば、仮登録でも400で、書かない", async () => {
+    await seedPartner("P-1");
+    await reqJson("/register", "POST", baseContact);
+    await db.update(schema.partnerContacts).set({ status: "temporary" }).where(eq(schema.partnerContacts.id, "C-1"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-contacts-pending-approved",
+      targetType: "master_contacts",
+      targetId: "C-1",
+      requestType: "UPDATE",
+      status: "APPROVED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_contact_approval_enabled: true }));
+
+    const res = await bulk([HEADER, rowOf("C-1", "担当者改")].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("2行目: 担当者コード「C-1」は承認されたこと(または変更・停止の申請)があるため、CSV で上書きできません");
+    expect((await findContact("C-1"))?.name).toBe("担当者1");
+  });
+
+  it("差戻しの新規申請だけの仮登録は、承認申請中でなければ上書きできる", async () => {
+    await seedPartner("P-1");
+    await reqJson("/register", "POST", baseContact);
+    await db.update(schema.partnerContacts).set({ status: "temporary" }).where(eq(schema.partnerContacts.id, "C-1"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-contacts-pending-remanded",
+      targetType: "master_contacts",
+      targetId: "C-1",
+      requestType: "REGISTER",
+      status: "REMANDED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_contact_approval_enabled: true }));
+
+    const res = await bulk([HEADER, rowOf("C-1", "担当者改")].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect((await findContact("C-1"))?.name).toBe("担当者改");
   });
 });

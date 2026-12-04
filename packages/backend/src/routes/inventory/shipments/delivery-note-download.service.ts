@@ -1,5 +1,3 @@
-import { Context } from "hono";
-import { Env } from "../../../types/env";
 import { ShipmentsRepository } from "./shipments.repository";
 import { ShipmentsService } from "./shipments.service";
 import { PartnerContactsRepository } from "../../master/partner-contacts/partner-contacts.repository";
@@ -15,6 +13,7 @@ import {
 } from "../../../platform/otp/download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../../../platform/notifications/enqueue-notification";
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const DOCUMENT_TYPE = "delivery_note";
 
@@ -24,10 +23,13 @@ const DOCUMENT_TYPE = "delivery_note";
 // 概念が無く(1出庫=1納品書PDF、パスはitemShipmentHeaders.deliveryNoteR2Pathに直接保存)専用の
 // 添付テーブルが存在しないため、shipmentHeaderId自体をdocumentId/attachmentIdの両方に使い回す
 export class DeliveryNoteDownloadService {
-  constructor(private repo: ShipmentsRepository) {}
+  constructor(
+    private repo: ShipmentsRepository,
+    private scope: RequestScope,
+  ) {}
 
-  private async resolveRecipientEmails(c: Context<{ Bindings: Env }>, partnerId: string): Promise<string[]> {
-    const contactsRepo = new PartnerContactsRepository(c.env.DB);
+  private async resolveRecipientEmails(partnerId: string): Promise<string[]> {
+    const contactsRepo = new PartnerContactsRepository(this.scope.env.DB);
     const contacts = await contactsRepo.findActiveContactsForDocument(partnerId, "delivery_note");
     const emails = contacts
       .map((ct) => ct.email?.trim().toLowerCase())
@@ -40,14 +42,14 @@ export class DeliveryNoteDownloadService {
     return Array.from(new Set(emails));
   }
 
-  async requestDownloadOtp(c: Context<{ Bindings: Env }>, headerId: string, attachmentId: string) {
+  async requestDownloadOtp(headerId: string, attachmentId: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header || !header.partnerId) throw new NotFoundError("指定された出庫が見つかりません");
     if (!header.deliveryNoteR2Path) throw new NotFoundError("納品書PDFがまだ生成されていません");
 
-    const emails = await this.resolveRecipientEmails(c, header.partnerId);
-    const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const otpRepo = new OtpRepository(c.env.DB_OTP);
+    const emails = await this.resolveRecipientEmails(header.partnerId);
+    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const otpRepo = new OtpRepository(this.scope.env.DB_OTP);
     const now = new Date();
 
     const windowStart = new Date(now.getTime() - OTP_REQUEST_RATE_LIMIT_WINDOW_MINUTES * 60_000);
@@ -72,7 +74,7 @@ export class DeliveryNoteDownloadService {
         });
 
         const notificationId = await enqueueNotification({
-          dbLog: c.env.DB_LOG,
+          dbLog: this.scope.env.DB_LOG,
           category: "delivery_note_download_otp",
           documentId: headerId,
           recipientTo: email,
@@ -87,7 +89,7 @@ export class DeliveryNoteDownloadService {
           ].join("\n"),
         });
         // PERF-08: 確認コードのメールは、定期処理(1分ごと)を待たずにすぐ送る
-        sendNotificationNow(c, notificationId);
+        sendNotificationNow(this.scope, notificationId);
       }
     }
 
@@ -97,20 +99,20 @@ export class DeliveryNoteDownloadService {
     };
   }
 
-  async verifyDownloadOtp(c: Context<{ Bindings: Env }>, headerId: string, attachmentId: string, otp: string) {
+  async verifyDownloadOtp(headerId: string, attachmentId: string, otp: string) {
     const header = await this.repo.findHeaderById(headerId);
     if (!header || !header.deliveryNoteR2Path) throw new NotFoundError("指定された出庫が見つかりません");
 
     // BUG-122: 照合は共通の verifyDocumentOtp で行う(回数は DB の中で増やす・比較の時間は一定。以前はここに同じ処理を持っていた)
-    await verifyDocumentOtp(c, { documentType: DOCUMENT_TYPE, documentId: headerId, attachmentId, otp });
+    await verifyDocumentOtp(this.scope, { documentType: DOCUMENT_TYPE, documentId: headerId, attachmentId, otp });
 
     // Item7残課題7: PDFと一緒に納品予定データCSVもOTPダウンロードページから取得できるようにする
     // (CSVはR2に保存せず、出荷指示書と同じくverify時点のDB状態からその場で生成する)
-    const csv = await new ShipmentsService(this.repo).generateDeliveryScheduleCsv(c, headerId);
+    const csv = await new ShipmentsService(this.repo, this.scope).generateDeliveryScheduleCsv(headerId);
 
     return {
       r2Path: header.deliveryNoteR2Path as string,
-      fileName: await resolveDocumentFileName(c.env.DB, "sales_invoice", headerId),
+      fileName: await resolveDocumentFileName(this.scope.env.DB, "sales_invoice", headerId),
       csv,
     };
   }

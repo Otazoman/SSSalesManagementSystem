@@ -40,7 +40,7 @@ interface SalesInvoiceBasicFieldsProps {
 }
 
 const inputClass =
-  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
+  "w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none transition-colors placeholder:text-slate-500 font-medium disabled:bg-slate-100 disabled:text-slate-500";
 
 export function SalesInvoiceBasicFields({
   invoiceId,
@@ -74,7 +74,7 @@ export function SalesInvoiceBasicFields({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       <div>
-        <label className="block text-[10px] font-bold text-slate-600 mb-1">
+        <label className="block text-[10px] font-bold text-slate-700 mb-1">
           売上管理コード
         </label>
         <input
@@ -235,7 +235,7 @@ export function SalesInvoiceBasicFields({
       <div>
         <label className="block text-[10px] font-bold text-slate-700 mb-1">
           入力担当者{" "}
-          <span className="font-normal text-slate-600">
+          <span className="font-normal text-slate-700">
             (実際にこの伝票を入力した担当者)
           </span>
         </label>
@@ -255,7 +255,7 @@ export function SalesInvoiceBasicFields({
       <div>
         <label className="block text-[10px] font-bold text-slate-700 mb-1">
           プロジェクト{" "}
-          <span className="font-normal text-slate-600">
+          <span className="font-normal text-slate-700">
             (対象受注から選択すると自動設定されます)
           </span>
         </label>

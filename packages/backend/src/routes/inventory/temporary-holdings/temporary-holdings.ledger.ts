@@ -1,6 +1,7 @@
 import { TemporaryHoldingsRepository } from "./temporary-holdings.repository";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
+import type { AppDb } from "../../../platform/db/create-db";
 
 /**
  * REQ-011(2): 一時保管の動きを確定し、台帳の数量・状態を確定の動きの合計で計算し直す
@@ -50,13 +51,13 @@ export async function confirmHoldingMovement(
  * 入庫が承認されたら、在庫へ移す動きを確定し、台帳を「在庫へ移行済」にする。入庫が取り下げられたら、動きを差戻しにする
  * (台帳はまた払出・調整・在庫へ移すことができる)。差戻し(修正して再申請できる)の間は、承認待ちのまま残す。
  */
-export async function confirmMoveToStockOfReceipt(db: any, receiptId: string, operator: string, now: Date): Promise<void> {
+export async function confirmMoveToStockOfReceipt(db: AppDb, receiptId: string, operator: string, now: Date): Promise<void> {
   const repo = TemporaryHoldingsRepository.fromDb(db);
   const movement = await repo.findPendingMoveBySource(receiptId);
   if (movement) await confirmHoldingMovement(repo, movement.id, operator, now);
 }
 
-export async function cancelMoveToStockOfReceipt(db: any, receiptId: string, now: Date): Promise<void> {
+export async function cancelMoveToStockOfReceipt(db: AppDb, receiptId: string, now: Date): Promise<void> {
   const repo = TemporaryHoldingsRepository.fromDb(db);
   const movement = await repo.findPendingMoveBySource(receiptId);
   if (movement) await repo.updateMovement(movement.id, { approvalStatus: "REMANDED", updatedAt: now });

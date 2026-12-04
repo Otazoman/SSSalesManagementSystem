@@ -10,6 +10,8 @@
 | ページ | 内容 | 対象 |
 |---|---|---|
 | [ログイン・ログアウト・パスワード](basics/login.md) | ログイン、パスワードを忘れた場合、ログアウト、最初の管理者の作成 | 全員 |
+| [初回の管理者の登録](basics/setup-init-admin.md) | ユーザーが1人もいない時に、最初のシステム管理者を画面から登録する | 管理者(構築時) |
+| [初回のパスワード変更](basics/force-password-change.md) | 通知メールで登録されたユーザーが、最初のログインで新しいパスワードを設定する | 全員 |
 | [画面の見方](basics/screen-layout.md) | ダッシュボード、メニュー、スマートフォンでの使い方、プロフィール(通知・表示の設定) | 全員 |
 | [共通の操作](basics/common-operations.md) | 一覧の絞り込み・検索・並び替え、登録・変更・無効化、CSV の取込・出力、承認機能、添付ファイル | 全員 |
 
@@ -28,16 +30,31 @@
 | [進捗確認(見積〜支払)](sales/progress.md) | 案件ごとの、見積から支払までの進み具合 | 全員 |
 | [商談管理](sales/deals.md) | 見込み客・得意先との商談の記録、次のタスク | 全員 |
 | [見積管理](sales/quotes.md) | 見積の作成、見積書の PDF・メール送信 | 全員 |
-| [受注管理](sales/orders.md) | 受注の登録、在庫の引当、注文請書 | 全員 |
+| [受注管理](sales/orders.md) | 受注の登録、在庫の引当、注文請書、前受の受注と前受請求 | 全員 |
 | [出荷](inventory/shipping.md) | 出荷指示、出庫(スマートフォンでのスキャン)、納品書、倉庫間移動 | 全員 |
 | [売上管理](sales/invoices.md) | 売上の計上、赤伝(返品・値引) | 全員 |
-| [請求管理](sales/billing.md) | 請求書の作成、入金の消込 | 全員 |
+| [請求管理](sales/billing.md) | 請求書の作成、入金の消込、単体入金、返金 | 全員 |
 | [購買申請](purchase/requisitions.md) | 購買の申請 | 全員 |
-| [発注管理](purchase/orders.md) | 発注、発注書の PDF・メール送信 | 全員 |
+| [発注管理](purchase/orders.md) | 発注、発注書の PDF・メール送信、前払の発注と前払の支払 | 全員 |
 | [入荷](inventory/receiving.md) | 入荷指示、入庫(スマートフォンでのスキャン)、検収書、倉庫間移動の入庫 | 全員 |
 | [仕入管理](purchase/receipts.md) | 仕入の計上 | 全員 |
-| [支払管理](purchase/payment.md) | 支払の作成、支払の消込、振込ファイル | 全員 |
+| [支払管理](purchase/payment.md) | 支払の作成、支払の消込、単体支払、返金、振込ファイル | 全員 |
 | [在庫・棚卸管理](inventory/audit.md) | 在庫の照会、棚卸、品質区分の変更、廃棄、返品、一時保管 | 全員 |
+
+## 分析
+
+| 画面 | 内容 | 対象 |
+|---|---|---|
+| [受注の分析](analytics/orders.md) | 受注日の期間で、承認済みの受注を金額・数量・件数に集計 | 全員 |
+| [発注の分析](analytics/purchase-orders.md) | 発注日の期間で、承認済みの発注を金額・数量・件数に集計 | 全員 |
+| [売上・粗利の分析](analytics/sales.md) | 売上日の期間で、純売上・原価・粗利を集計 | 全員 |
+| [仕入の分析](analytics/purchases.md) | 仕入日の期間で、純仕入・純数量を集計 | 全員 |
+| [入荷の分析](analytics/receipts.md) | 入荷日の期間で、確定した入荷の数量を、倉庫・区分・担当者などで集計 | 全員 |
+| [出荷の分析](analytics/shipments.md) | 出荷日の期間で、確定した出荷の数量を、倉庫・区分・担当者などで集計 | 全員 |
+| [伝票データの抽出](analytics/extract.md) | 伝票の種類と条件で明細の行を抽出し、CSV で出力 | 全員 |
+| [売掛・買掛の残高](analytics/balances.md) | 基準日時点の得意先の売掛・仕入先の買掛を、期日または経過日数の区分で確認 | 全員 |
+| [注残・在庫の分析](analytics/inventory.md) | 受注残・発注残、品目ごとの在庫・評価単価・在庫金額、ABC 分析(売上・仕入) | 全員 |
+| [品目の分類](analytics/item-categories.md) | 分析の集計で使う品目の分類の登録と、品目の紐づけ | 全員 |
 
 ## 経理・統制
 
@@ -47,6 +64,7 @@
 | [仕訳ルールマスタ](accounting/journal-rules.md) | 取引ごとに使う勘定科目の設定 | 全員 |
 | [仕訳CSV出力フォーマット設定](accounting/journal-export-format.md) | 会計ソフトに合わせた出力の形式 | 全員 |
 | [仕訳編集](accounting/journal-edit.md) | 仕訳の訂正 | 全員 |
+| [在庫の月次の締め](accounting/inventory-cost-closing.md) | 月ごとに在庫の単価(月別総平均法)を締め、期首の単価を設定する | 全員 |
 
 ## 業務マスタ設定
 
@@ -102,6 +120,7 @@
 
 ```bash
 # リポジトリのルートで(撮影先は既定で Staging。ログイン情報はルートの .env の MANUAL_USER・MANUAL_PASSWORD)
+# Staging はログインに Turnstile の確認があるため、ブラウザでログインし、session_token の cookie の値を .env の MANUAL_SESSION_TOKEN に書く(24時間有効)
 node packages/frontend/scripts/manual-capture/capture.mjs            # すべて撮影
 node packages/frontend/scripts/manual-capture/capture.mjs master     # カテゴリを指定
 node packages/frontend/scripts/manual-capture/import-sample-data.mjs # 撮影先にサンプルデータを取り込む(最初の1回)

@@ -9,6 +9,9 @@ import type { Env } from "../../../types/env";
 import { seedFixtures } from "../../../../test/support/fixtures";
 import { stockReturnsRouter } from "./index";
 import { grantScreenPermissionsToRole, INVENTORY_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 /**
  * Item6 Phase6-3-3: 承認機能ON時の返品ライフサイクル(申請→承認/差戻し→取消)。
@@ -30,7 +33,7 @@ function buildWorkflowTestApp() {
       "../../workflow/workflow-tasks/workflow-tasks.service"
     );
     const body = await c.req.json();
-    const result = await WorkflowTasksService.approveTask(c, db, body);
+    const result = await WorkflowTasksService.approveTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   app.post("/remand", async (c) => {
@@ -38,7 +41,7 @@ function buildWorkflowTestApp() {
       "../../workflow/workflow-tasks/workflow-tasks.service"
     );
     const body = await c.req.json();
-    const result = await WorkflowTasksService.remandTask(c, db, body);
+    const result = await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
   return app;

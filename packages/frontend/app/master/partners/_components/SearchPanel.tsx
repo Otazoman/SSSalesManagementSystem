@@ -3,6 +3,8 @@
 import { SearchPanelShell } from "../../../_shared/ui/SearchPanelShell";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
 
+const inputClass = formFieldInputClass;
+
 interface SearchPanelProps {
   searchId: string;
   setSearchId: (val: string) => void;
@@ -29,12 +31,12 @@ export default function SearchPanel({
   return (
     <SearchPanelShell title="🔍 取引先を絞り込み検索" onClearSearch={onClear}>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           取引先コード
         </label>
         <input
           type="text"
-          className={formFieldInputClass}
+          className={inputClass}
           placeholder="コードを入力"
           value={searchId}
           onChange={(e) => setSearchId(e.target.value)}
@@ -42,7 +44,7 @@ export default function SearchPanel({
       </div>
       <div className="flex flex-col space-y-1">
         <div className="flex justify-between items-center">
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-800">
             取引先名
           </label>
           <div className="flex space-x-2 text-[9px] font-bold">
@@ -68,18 +70,18 @@ export default function SearchPanel({
         </div>
         <input
           type="text"
-          className={formFieldInputClass}
+          className={inputClass}
           placeholder="名前を入力"
           value={searchName}
           onChange={(e) => setSearchName(e.target.value)}
         />
       </div>
       <div className="flex flex-col space-y-1">
-        <label className="text-[10px] font-bold text-slate-500">
+        <label className="text-[10px] font-bold text-slate-800">
           取引区分
         </label>
         <select
-          className={`${formFieldInputClass} cursor-pointer`}
+          className={`${inputClass} cursor-pointer`}
           value={searchType}
           onChange={(e) => setSearchType(e.target.value)}
         >

@@ -1,25 +1,11 @@
-import { AttachmentRecord } from "../../../_shared/types/attachment";
+import type { ProductRecord, AttachmentFormValue } from "shared/master/products";
 
-export type ItemAttachment = AttachmentRecord<"IMAGE" | "SPEC_SHEET" | "OTHER">;
+// 品目マスタの型は packages/shared/src/master/products.ts(Backend の応答の定義から作る)を使う
+export type ItemRecord = ProductRecord;
 
-export interface ItemRecord {
-  id: string;
-  name: string;
-  isPurchased: boolean;
-  isSales: boolean;
-  isService: boolean;
-  baseUnitCode: string;
-  taxCategoryCode: string; // ▼ 追加: 消費税区分コード
-  productBarcode: string | null;
-  accountCode: string | null;
-  memo: string | null;
-  standardSalesPrice?: number;
-  standardPurchasePrice?: number;
-  status: "temporary" | "active" | "suspended";
-  supplierId: string | null;
-  supplierPartNumber: string | null;
-  attachments?: ItemAttachment[];
-}
+// 添付ファイル1件の画面用の形。応答の定義の入力と同じ(画面の新規追加は応答の列を持たないため)。
+// 画面で使っていた狭い union(IMAGE 等)は、実際の応答では string のため、定義に合わせた
+export type ItemAttachment = AttachmentFormValue;
 
 export interface AccountLookup {
   code: string;

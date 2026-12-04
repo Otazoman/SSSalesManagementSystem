@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePermissionContext } from "../../_shared/app/permission-context";
 import { useProgress } from "../../progress/_hooks/useProgress";
 import { ProgressTable } from "../../progress/_components/ProgressTable";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";

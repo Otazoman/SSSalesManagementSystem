@@ -1,4 +1,4 @@
-// PERF-07 B-1: 帳票 PDF の描画のコード(以前は backend の utils/pdfGenerator.ts・platform/report-templates/ にあった)。
+// PERF-07 B-1: 帳票 PDF の描画のコード(以前は backend の utils/pdf-generator.ts・platform/report-templates/ にあった)。
 // DB・R2・Hono に依存しない。フォント・ロゴ・社印は ArrayBuffer で受け取り、PDF は Uint8Array で返す。
 // backend と frontend(ブラウザで PDF を作る。B-5)の両方から使う。
 export * from "./pdf-generator";

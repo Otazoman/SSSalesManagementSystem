@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { Env } from "../../../types/env";
 import {
   D1_DATABASE_REGISTRY,
@@ -18,8 +17,8 @@ import {
   ListD1TablesQuery,
   UpdateD1RowPayload,
 } from "./d1-explorer.schema";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_d1_explorer";
 
@@ -36,6 +35,8 @@ const D1_USAGE_TARGETS: { key: string; label: string; binding: keyof Env }[] = [
 ];
 
 export class D1ExplorerService {
+  constructor(private readonly scope: RequestScope) {}
+
   // REQ-001: DB ごとの大きさ(バイト)と総容量。大きさは D1 がクエリの結果に返す size_after を使う。
   // Staging のように複数のバインディングが1つのデータベースを共有している場合は、大きさとテーブルの一覧が同じものを
   // 同じデータベースとみなし、総容量では1回だけ数える(sharedWith に同じデータベースのキーを返す)
@@ -81,8 +82,8 @@ export class D1ExplorerService {
     }));
   }
 
-  private getDb(c: Context<{ Bindings: Env }>, key: string): D1Database {
-    const db = resolveD1(c.env, key);
+  private getDb(key: string): D1Database {
+    const db = resolveD1(this.scope.env, key);
     if (!db) throw new BadRequestError(`対象DBが利用できません: ${key}`);
     return db;
   }
@@ -112,12 +113,12 @@ export class D1ExplorerService {
     return D1_DATABASE_REGISTRY.find((d) => d.key === key)?.writable === true;
   }
 
-  async listTables(c: Context<{ Bindings: Env }>, query: ListD1TablesQuery) {
-    return this.listTableNames(this.getDb(c, query.db));
+  async listTables(query: ListD1TablesQuery) {
+    return this.listTableNames(this.getDb(query.db));
   }
 
-  async getTableSchema(c: Context<{ Bindings: Env }>, query: D1TableQuery) {
-    const db = this.getDb(c, query.db);
+  async getTableSchema(query: D1TableQuery) {
+    const db = this.getDb(query.db);
     await this.findTable(db, query.table);
     return this.readColumns(db, query.table);
   }
@@ -135,7 +136,7 @@ export class D1ExplorerService {
     }));
   }
 
-  async listRows(c: Context<{ Bindings: Env }>, query: ListD1RowsQuery) {
+  async listRows(query: ListD1RowsQuery) {
     const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
     const pageSize = Math.min(
       MAX_PAGE_SIZE,
@@ -148,7 +149,7 @@ export class D1ExplorerService {
       );
     }
 
-    const db = this.getDb(c, query.db);
+    const db = this.getDb(query.db);
     const tableInfo = await this.findTable(db, query.table);
 
     // 件数(COUNT(*))は全行スキャンで読み取り行数を消費するため、ここでは取得せず
@@ -170,12 +171,10 @@ export class D1ExplorerService {
       primaryKeys.length > 0;
 
     if (page === 1) {
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "VIEW_D1_TABLE", RESOURCE_KEY, `${query.db}.${query.table}`, null, {
+      this.scope.recordAudit("VIEW_D1_TABLE", RESOURCE_KEY, `${query.db}.${query.table}`, null, {
           db: query.db,
           table: query.table,
-        }),
-      );
+        });
     }
 
     return {
@@ -190,8 +189,8 @@ export class D1ExplorerService {
   }
 
   // 件数取得(全行スキャンのため、画面上の明示操作でのみ呼ぶ)
-  async countRows(c: Context<{ Bindings: Env }>, query: D1TableQuery) {
-    const db = this.getDb(c, query.db);
+  async countRows(query: D1TableQuery) {
+    const db = this.getDb(query.db);
     await this.findTable(db, query.table);
     const row = await db
       .prepare(`SELECT COUNT(*) AS total FROM ${this.quoteIdentifier(query.table)}`)
@@ -200,14 +199,14 @@ export class D1ExplorerService {
   }
 
   // 更新・削除の共通前処理: 書込可否・主キー指定の検証と、対象1行の取得(変更前の値)
-  private async prepareRowWrite(c: Context<{ Bindings: Env }>, dbKey: string, table: string, key: RowKey) {
+  private async prepareRowWrite(dbKey: string, table: string, key: RowKey) {
     if (!this.isDbWritable(dbKey)) {
       throw new BadRequestError("このデータベースは閲覧専用です(変更できません)");
     }
     if (WRITE_PROTECTED_TABLES.has(table)) {
       throw new BadRequestError("このテーブルは変更できません(マイグレーション管理テーブル)");
     }
-    const db = this.getDb(c, dbKey);
+    const db = this.getDb(dbKey);
     const tableInfo = await this.findTable(db, table);
     if (tableInfo.type === "view") throw new BadRequestError("ビューは変更できません");
 
@@ -234,20 +233,19 @@ export class D1ExplorerService {
   }
 
   // 編集画面用: 対象1行を取得(機密列のみ伏せ字、長文の切り詰めはしない)
-  async getRow(c: Context<{ Bindings: Env }>, query: D1RowQuery) {
+  async getRow(query: D1RowQuery) {
     let key: RowKey;
     try {
       key = JSON.parse(query.key);
     } catch {
       throw new BadRequestError("keyがJSONとして不正です");
     }
-    const { before, columns } = await this.prepareRowWrite(c, query.db, query.table, key);
+    const { before, columns } = await this.prepareRowWrite(query.db, query.table, key);
     return { row: this.sanitizeRow(before, false), columns };
   }
 
-  async updateRow(c: Context<{ Bindings: Env }>, payload: UpdateD1RowPayload) {
+  async updateRow(payload: UpdateD1RowPayload) {
     const { db, columns, primaryKeys, where, binds, before } = await this.prepareRowWrite(
-      c,
       payload.db,
       payload.table,
       payload.key,
@@ -274,17 +272,17 @@ export class D1ExplorerService {
       throw new BadRequestError(`更新に失敗しました: ${err instanceof Error ? err.message : String(err)}`);
     }
 
-    this.auditWrite(c, "UPDATE_D1_ROW", payload, this.sanitizeRow(before), {
+    this.auditWrite("UPDATE_D1_ROW", payload, this.sanitizeRow(before), {
       values: this.sanitizeRow(payload.values as Record<string, unknown>),
     });
     return { success: true, changes: result.meta.changes ?? 0 };
   }
 
-  async deleteRow(c: Context<{ Bindings: Env }>, payload: DeleteD1RowPayload) {
+  async deleteRow(payload: DeleteD1RowPayload) {
     if (payload.confirmTable !== payload.table) {
       throw new BadRequestError("確認用のテーブル名が一致しません");
     }
-    const { db, where, binds, before } = await this.prepareRowWrite(c, payload.db, payload.table, payload.key);
+    const { db, where, binds, before } = await this.prepareRowWrite(payload.db, payload.table, payload.key);
 
     let result;
     try {
@@ -297,25 +295,22 @@ export class D1ExplorerService {
       throw new BadRequestError(`削除に失敗しました: ${err instanceof Error ? err.message : String(err)}`);
     }
 
-    this.auditWrite(c, "DELETE_D1_ROW", payload, this.sanitizeRow(before), {});
+    this.auditWrite("DELETE_D1_ROW", payload, this.sanitizeRow(before), {});
     return { success: true, changes: result.meta.changes ?? 0 };
   }
 
   private auditWrite(
-    c: Context<{ Bindings: Env }>,
     action: string,
     target: { db: string; table: string; key: RowKey },
     before: Record<string, unknown>,
     after: Record<string, unknown>,
   ) {
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, action, RESOURCE_KEY, `${target.db}.${target.table}`, before, {
+    this.scope.recordAudit(action, RESOURCE_KEY, `${target.db}.${target.table}`, before, {
         db: target.db,
         table: target.table,
         key: target.key,
         ...after,
-      }),
-    );
+      });
   }
 
   // 数値型の列は文字列入力を数値へ変換する(空文字はNULL)。それ以外はそのまま

@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { getCompanySettings } from "../kv/company-settings-cache";
 import { BadRequestError } from "../http/http-error";
 import { OtpRepository } from "./otp-repository";
@@ -10,6 +9,8 @@ import {
   readDownloadOtpSettings,
 } from "./download-otp-settings";
 import { enqueueNotification, sendNotificationNow } from "../notifications/enqueue-notification";
+import { buildDocumentOtpMailBody } from "../notifications/redact-sent-body";
+import type { RequestScope } from "../http/request-scope";
 
 /**
  * REQ-007: 帳票ダウンロードの確認コード(OTP)。受け取った人にメールアドレスを入力させるのをやめ、入荷指示書と同じく
@@ -37,11 +38,11 @@ export function toRecipientEmails(contacts: Array<{ email?: string | null }>): s
 }
 
 export async function sendDocumentOtpToRecipients(
-  c: Context,
+  scope: RequestScope,
   target: DocumentOtpTarget & { emails: string[]; category: string; label: string },
 ) {
-  const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-  const otpRepo = new OtpRepository(c.env.DB_OTP);
+  const systemConfig = (await getCompanySettings(scope.env.COMPANY_SETTINGS)) ?? {};
+  const otpRepo = new OtpRepository(scope.env.DB_OTP);
   const now = new Date();
   const windowStart = new Date(now.getTime() - OTP_REQUEST_RATE_LIMIT_WINDOW_MINUTES * 60_000);
   const recentCount = await otpRepo.countRecentChallengesAny(
@@ -68,22 +69,15 @@ export async function sendDocumentOtpToRecipients(
         createdAt: now,
       });
       const notificationId = await enqueueNotification({
-        dbLog: c.env.DB_LOG,
+        dbLog: scope.env.DB_LOG,
         category: target.category,
         documentId: target.documentId,
         recipientTo: email,
         subject: `【${target.label}ダウンロード】確認コードのご案内`,
-        body: [
-          `${target.label}ダウンロードの確認コードは以下の通りです。`,
-          "",
-          otpCode,
-          "",
-          `このコードは発行から${expiryMinutes}分間有効です。`,
-          "心当たりのない場合は、このメールを破棄してください。",
-        ].join("\n"),
+        body: buildDocumentOtpMailBody({ label: target.label, otpCode, expiryMinutes }),
       });
       // PERF-08: 確認コードのメールは、定期処理(1分ごと)を待たずにすぐ送る
-      sendNotificationNow(c, notificationId);
+      sendNotificationNow(scope, notificationId);
     }
   }
 
@@ -94,10 +88,10 @@ export async function sendDocumentOtpToRecipients(
 }
 
 // 確認コードを照合する。合わなければ BadRequestError(残りの回数つき)。合えば使用済みにする
-export async function verifyDocumentOtp(c: Context, target: DocumentOtpTarget & { otp: string }) {
-  const otpRepo = new OtpRepository(c.env.DB_OTP);
+export async function verifyDocumentOtp(scope: RequestScope, target: DocumentOtpTarget & { otp: string }) {
+  const otpRepo = new OtpRepository(scope.env.DB_OTP);
   const now = new Date();
-  const systemConfig = (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
+  const systemConfig = (await getCompanySettings(scope.env.COMPANY_SETTINGS)) ?? {};
   const maxAttempts = readDownloadOtpSettings(systemConfig).maxAttempts;
 
   const challenge = await otpRepo.findLatestActiveChallengeAny(

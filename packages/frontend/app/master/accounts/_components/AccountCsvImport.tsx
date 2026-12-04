@@ -17,8 +17,7 @@ export function AccountCsvImport({
   isSubmitting = false,
   onImportCsv,
 }: AccountCsvImportProps) {
-  const isImportDisabled =
-    !canCreate || !!editingAccount || isSubmitting || isAccountWfEnabled;
+  const isImportDisabled = !canCreate || !!editingAccount || isSubmitting;
 
   return (
     <div className="bg-white p-5 rounded-lg flex flex-col justify-between border border-slate-200 shadow-sm">
@@ -32,18 +31,18 @@ export function AccountCsvImport({
               ※編集中は利用できません
             </span>
           )}
-          {!editingAccount && isAccountWfEnabled && (
-            <span className="text-[9px] bg-amber-50 text-amber-700 px-1 rounded font-medium">
-              ※承認機能が有効な間は利用できません
-            </span>
-          )}
         </div>
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-slate-700 leading-relaxed">
           右記ヘッダーに準拠したCSVファイルを選択してください：
           <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[8px] overflow-x-auto whitespace-nowrap">
             code,name,externalMappingCode,status,memo
           </code>
         </p>
+        {!editingAccount && isAccountWfEnabled && (
+          <p className="text-[10px] text-slate-600 leading-relaxed mt-1">
+            承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください
+          </p>
+        )}
       </div>
 
       <label
@@ -60,7 +59,7 @@ export function AccountCsvImport({
         >
           {isSubmitting
             ? "処理中..."
-            : canCreate && !editingAccount
+            : !isImportDisabled
               ? "勘定科目CSVファイルを選択"
               : "インポート不可"}
         </span>

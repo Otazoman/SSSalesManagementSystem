@@ -45,7 +45,7 @@ export function MailLogSearchForm({
         <button
           type="button"
           onClick={onClear}
-          className="text-[10px] text-slate-600 font-bold hover:text-slate-600 cursor-pointer transition-colors"
+          className="text-[10px] text-slate-800 font-bold hover:text-slate-800 cursor-pointer transition-colors"
         >
           条件をクリア
         </button>
@@ -55,7 +55,7 @@ export function MailLogSearchForm({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {/* 1. 送信開始日時 */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               送信開始日時
             </label>
             <input
@@ -68,7 +68,7 @@ export function MailLogSearchForm({
 
           {/* 2. 送信終了日時 */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               送信終了日時
             </label>
             <input
@@ -81,7 +81,7 @@ export function MailLogSearchForm({
 
           {/* 3. 伝票番号 (ID) */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               伝票番号 (ID)
             </label>
             <input
@@ -95,7 +95,7 @@ export function MailLogSearchForm({
 
           {/* 4. 横断複合キーワード */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               横断複合キーワード
             </label>
             <input
@@ -109,7 +109,7 @@ export function MailLogSearchForm({
 
           {/* 5. 配信ステータス */}
           <div className="flex flex-col space-y-1">
-            <label className="text-[10px] font-bold text-slate-500">
+            <label className="text-[10px] font-bold text-slate-800">
               配信ステータス
             </label>
             <select

@@ -47,6 +47,8 @@ describe("useProductForm", () => {
       productBarcode: "1234567890",
       accountCode: "ACC-1",
       memo: "メモ",
+      standardSalesPrice: 0,
+      standardPurchasePrice: 0,
       status: "active",
       supplierId: "SUP-1",
       supplierPartNumber: "P-001",
@@ -141,7 +143,7 @@ describe("useProductForm", () => {
   });
 
   it("回帰: コード自動採番(itemId空欄)時、仮登録レスポンスのidをrequest-updateのtargetIdに使う", async () => {
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
       calledUrls.push({
         url: url.toString(),
@@ -169,7 +171,7 @@ describe("useProductForm", () => {
     });
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.targetId).toBe("ITEM-AUTO-1");
+    expect(request!.body?.targetId).toBe("ITEM-AUTO-1");
   });
 
   it("追加要望F: 複数部署所属時、選択中の申請部署をrequest-updateのペイロードに含める", async () => {
@@ -177,7 +179,7 @@ describe("useProductForm", () => {
       { surrogateId: "dept-a", id: "D001", name: "営業統括部" },
       { surrogateId: "dept-b", id: "D002", name: "人事総務部" },
     ];
-    const calledUrls: { url: string; body: any }[] = [];
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
       calledUrls.push({
         url: url.toString(),
@@ -204,7 +206,7 @@ describe("useProductForm", () => {
     });
 
     const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
-    expect(request!.body.applicantDepartmentSurrogateId).toBe("dept-b");
+    expect(request!.body?.applicantDepartmentSurrogateId).toBe("dept-b");
   });
 
   it("編集時(承認ワークフロー無効)はPUTし成功メッセージを設定する", async () => {
@@ -241,6 +243,8 @@ describe("useProductForm", () => {
       productBarcode: null,
       accountCode: null,
       memo: null,
+      standardSalesPrice: 0,
+      standardPurchasePrice: 0,
       status: "temporary",
       supplierId: null,
       supplierPartNumber: null,

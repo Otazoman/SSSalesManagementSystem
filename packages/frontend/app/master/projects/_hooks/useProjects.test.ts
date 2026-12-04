@@ -57,7 +57,7 @@ describe("useProjects(BUG-097)", () => {
     const calls = stubFetch((c) => (c.url.includes("request-status") ? { status: "APPROVED" } : []));
     const { result } = renderHook(() => useProjects({ ...base, isProjectWfEnabled: true, departments }));
     act(() => {
-      result.current.setEditingProject({ id: "PJ-1", name: "旧名", memo: null, startDate: null, endDate: null, status: "active" });
+      result.current.setEditingProject({ id: "PJ-1", name: "旧名", memo: null, startDate: null, endDate: null, status: "active", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" });
     });
 
     await act(async () => {
@@ -70,11 +70,43 @@ describe("useProjects(BUG-097)", () => {
     expect(request.body).toMatchObject({ requestType: "UPDATE", targetId: "PJ-1", payload: { name: "新名" } });
   });
 
+  it("承認 ON の変更(active行): 申請の payload に previousStatus(読込時の状態 active)を含める", async () => {
+    const calls = stubFetch((c) => (c.url.includes("request-status") ? { status: "APPROVED" } : []));
+    const { result } = renderHook(() => useProjects({ ...base, isProjectWfEnabled: true, departments }));
+    act(() => {
+      result.current.setEditingProject({ id: "PJ-1", name: "旧名", memo: null, startDate: null, endDate: null, status: "active", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" });
+    });
+    await act(async () => {
+      await result.current.handleSubmit({ ...form, id: "PJ-1", name: "新名" });
+    });
+    const request = calls.find((c) => c.url.includes("/api/approvals/request-update"))!;
+    expect(request.body).toMatchObject({ requestType: "UPDATE", payload: { previousStatus: "active" } });
+  });
+
+  it("承認 ON: 仮登録のまま未承認の既存行は REGISTER で申請し、編集値を仮登録で本体へ書き込む", async () => {
+    const calls = stubFetch((c) => (c.url.includes("request-status") ? { hasRequest: false, status: null } : []));
+    const { result } = renderHook(() => useProjects({ ...base, isProjectWfEnabled: true, departments }));
+    act(() => {
+      result.current.setEditingProject({ id: "PJ-3", name: "仮の名", memo: null, startDate: null, endDate: null, status: "temporary", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" });
+    });
+    await act(async () => {
+      await result.current.handleSubmit({ ...form, id: "PJ-3", name: "新名" });
+    });
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect(put.body).toMatchObject({ name: "新名", status: "temporary" });
+    const request = calls.find((c) => c.url.includes("/api/approvals/request-update"))!;
+    expect(request.body).toMatchObject({
+      requestType: "REGISTER",
+      targetId: "PJ-3",
+      payload: { name: "新名", status: "active", previousStatus: "temporary" },
+    });
+  });
+
   it("承認待ち(PENDING)の仮登録は編集できない", async () => {
     const calls = stubFetch((c) => (c.url.includes("request-status") ? { status: "PENDING" } : []));
     const { result } = renderHook(() => useProjects({ ...base, isProjectWfEnabled: true, departments }));
     act(() => {
-      result.current.setEditingProject({ id: "PJ-2", name: "申請中", memo: null, startDate: null, endDate: null, status: "temporary" });
+      result.current.setEditingProject({ id: "PJ-2", name: "申請中", memo: null, startDate: null, endDate: null, status: "temporary", createdBy: "EMP001", createdAt: "2026-01-01T00:00:00.000Z", updatedBy: "EMP001", updatedAt: "2026-01-01T00:00:00.000Z" });
     });
     await waitFor(() => expect(result.current.isProjectCurrentlyLocked).toBe(true));
 

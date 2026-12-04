@@ -3,8 +3,7 @@
 import { useUserForm } from "../_hooks/useUserForm";
 import { UserRecord, DepartmentRecord, RoleRecord } from "../_types";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
-import { useEffect, useState } from "react";
-import { apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 
 interface UserFormProps {
   editingUserId: string | null;
@@ -69,12 +68,8 @@ export function UserForm({
   const inputClass = formFieldInputClass;
 
   // REQ-031: 会社設定で全員にログイン時の OTP を必須にしているか(必須の間は、ユーザーごとの設定に関わらず確認コードが必要)
-  const [loginOtpRequired, setLoginOtpRequired] = useState(false);
-  useEffect(() => {
-    apiFetchShared<{ login_otp_required?: boolean }>("/api/company-settings")
-      .then((data) => setLoginOtpRequired(data?.login_otp_required === true))
-      .catch(() => setLoginOtpRequired(false));
-  }, []);
+  const { settings: companySettings } = useCompanySettingsData();
+  const loginOtpRequired = companySettings?.login_otp_required === true;
 
   return (
     <form
@@ -184,7 +179,7 @@ export function UserForm({
               🔐 ログイン時に確認コード(OTP)を使う
             </label>
           </div>
-          <p className="text-[11px] text-slate-600 leading-relaxed">
+          <p className="text-[11px] text-slate-700 leading-relaxed">
             パスワードの後に、通知方法(メール/Slack)に送った確認コードを入力してログインします。Slack に送れない場合はメールに送ります。
             有効にするには、メールアドレスと、会社設定のメール送信(SMTP)の設定が必要です。本人もプロフィールで有効にできます(無効にできるのは管理者だけです)。
           </p>
@@ -217,7 +212,7 @@ export function UserForm({
 
         <div className="border border-slate-200 p-3 rounded-lg bg-slate-50 space-y-2">
           <div className="flex justify-between items-center border-b pb-1 border-slate-200">
-            <label className="text-[10px] font-bold text-slate-700">
+            <label className="text-[10px] font-bold text-slate-800">
               🏢 配属部署 ✕ 権限(ロール)の一体型設定
             </label>
             {hasFormPermission && (
@@ -231,7 +226,7 @@ export function UserForm({
             )}
           </div>
           {formRelations.length === 0 ? (
-            <div className="text-center py-4 bg-white border rounded text-xs text-slate-600 italic">
+            <div className="text-center py-4 bg-white border rounded text-xs text-slate-700 italic">
               所属および権限が登録されていません。
             </div>
           ) : (
@@ -263,7 +258,7 @@ export function UserForm({
                       </option>
                     ))}
                   </select>
-                  <span className="text-slate-600 text-xs">➔</span>
+                  <span className="text-slate-700 text-xs">➔</span>
                   <select
                     disabled={isLockedAdminRow}
                     title={isLockedAdminRow ? "初期システム管理者のシステム管理者のロールは外せません" : undefined}

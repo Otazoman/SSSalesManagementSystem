@@ -1,4 +1,9 @@
+import type { SalesOrderListResponse } from "shared/sales/orders";
+import type { KnownFields } from "../../../_shared/api-record";
 // K-2-b: 明細単位の勘定科目選択肢(master/products/_types/index.tsのAccountLookupと同型)
+import type { TransactionType } from "../../../_shared/transaction-type";
+import type { AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
+
 export interface AccountLookup {
   code: string;
   name: string;
@@ -25,6 +30,8 @@ export interface OrderAttachment {
   attachmentR2Path?: string | null;
   externalUrl?: string | null;
   fileType?: string;
+  // 旧形式の添付データ(snake_case)の読み替え用。保存時の fileType 未指定の場合の代替として参照する
+  file_type?: string;
 }
 
 export interface OrderItem {
@@ -122,39 +129,21 @@ export interface BulkPlanOrderResult {
   error: string | null;
 }
 
-export interface OrderRecord {
-  id: string;
-  title: string | null;
-  partnerId: string;
-  // Item7: どの見積由来か(スナップショット方式、数量消込はしない)
-  sourceQuoteId?: string | null;
-  orderDate: string;
+// 応答の形は packages/shared/src/sales/orders.ts の一覧の定義(salesOrderRecordSchema)から作る。
+// 画面だけが使う項目(明細・添付・前受請求・郵便番号など)はこの型に手で足す。
+type SalesOrderListRow = Extract<SalesOrderListResponse, unknown[]>[number];
+
+export interface OrderRecord extends Omit<KnownFields<SalesOrderListRow>, "status" | "attachments"> {
+  // 受注の状態(承認フローの途中の値に絞る)
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
-  totalAmount: number;
-  taxAmount: number;
-  memo: string | null;
-  terms: string | null;
-  items?: OrderItem[];
+  // 添付は画面の添付欄で storageType を絞って使うため、フロント側の型を使う
   attachments?: OrderAttachment[];
-  companyName?: string;
-  companyAddress?: string;
-  companyDepartment?: string | null;
-  companyTel?: string;
-  companyFax?: string;
-  deliveryDate?: string;
-  deliveryPlace?: string;
-  // 新規要望(2026-09-23): 取引先ごとの複数納品先からの選択(手入力deliveryPlaceと併用可)
-  deliveryDestinationId?: string | null;
-  paymentTerms?: string;
-  updatedBy?: string;
-  salesPersonEmployeeNumber?: string | null;
-  // Item7残課題: 営業担当(見積から引き継ぐ)とは別に、実際にこの伝票を入力する担当者
-  inputPersonEmployeeNumber?: string | null;
-  // Item9: 前受の最小対応(発注のisPaid/paidAtと対称)
-  isPrepaid?: boolean;
-  prepaidAt?: string | null;
+  items?: OrderItem[];
+  companyZip?: string;
+  // REQ-030: この受注に紐づく前受請求(詳細取得時のみ設定)
+  advanceBilling?: AdvanceDocumentSummary | null;
   // REQ-030 手順5: 取引区分(通常/前受)。前受の印は前受の受注にだけ付けられる
-  transactionType?: "NORMAL" | "ADVANCE";
+  transactionType: "NORMAL" | "ADVANCE";
 }
 
 export interface PartnerMaster {
@@ -248,3 +237,50 @@ export interface OrderPrefillData {
   // 追加要望: プロジェクト。見積からそのまま引き継ぐ
   projectId?: string | null;
 }
+
+// 受注フォームの保存時に親へ渡すペイロード(useOrderForm.buildCurrentPayload の戻り値)
+export interface OrderFormPayload {
+  orderId: string;
+  orderTitle: string;
+  partnerId: string;
+  sourceQuoteId: string | null;
+  orderDate: string;
+  status: OrderRecord["status"];
+  companyDepartment: string;
+  salesPersonEmployeeNumber: string;
+  inputPersonEmployeeNumber: string;
+  memo: string;
+  terms: string;
+  companyName: string;
+  companyZip: string;
+  companyAddress: string;
+  companyTel: string;
+  companyFax: string;
+  deliveryDate: string;
+  deliveryPlace: string;
+  deliveryDestinationId: string | null;
+  paymentTerms: string;
+  projectId: string;
+  isPrepaid: boolean;
+  prepaidAt: string;
+  transactionType: TransactionType;
+  items: OrderItem[];
+  attachments: OrderAttachment[];
+  selectedFiles: { [key: string]: File };
+  totalAmount: number;
+  taxAmount: number;
+}
+
+// 受注一覧の絞り込み条件(useOrderListActions の filters)
+export type OrderSearchFilters = {
+  id: string;
+  title: string;
+  partnerId: string;
+  itemName: string;
+  startDate: string;
+  endDate: string;
+  salesPerson: string;
+  hasBackorder: string;
+  hasUnrecognizedSales: string;
+  advanceStatus: string;
+};

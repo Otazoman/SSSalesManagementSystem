@@ -43,7 +43,7 @@ export function SidebarNav({
                     className={`w-full flex items-center space-x-2.5 px-3 py-3 md:py-2 text-xs rounded-lg transition-all text-left font-medium cursor-pointer ${
                       isActive
                         ? "bg-indigo-50 text-indigo-700 font-bold border-l-4 border-indigo-500 rounded-l-none"
-                        : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                        : "text-slate-800 hover:bg-slate-50 hover:text-slate-900"
                     }`}
                   >
                     <span className="text-sm shrink-0">{item.icon}</span>

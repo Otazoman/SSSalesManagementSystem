@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { computeRenderInstructions } from "./compute-render-instructions";
-import { CompiledLayout } from "./types";
+import { computeRenderInstructions } from "report-renderer/compute-render-instructions";
+import { CompiledLayout } from "report-renderer/types";
 
 function buildLayout(overrides: Partial<CompiledLayout> = {}): CompiledLayout {
   return {

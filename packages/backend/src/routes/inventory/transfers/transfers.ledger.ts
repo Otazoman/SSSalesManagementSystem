@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
+import type { AppDb } from "../../../platform/db/create-db";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
 
@@ -8,7 +9,7 @@ import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantit
  *  - 出庫が承認済み → 輸送中(入庫があれば一部入庫・入庫済み)。出庫が承認待ち・差戻し → 出庫の承認待ち。出庫が取り下げ → 取消。
  *  - 入庫済み数 = 承認済みの入庫の明細(stock_transfer_item_id)の合計。差異で完了した伝票は、状態を変えない(入庫済み数だけ直す)。
  */
-type Db = any;
+type Db = AppDb;
 
 const SETTLED = 1e-9;
 

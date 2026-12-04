@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { PartnerMaster } from "../_types";
+import {
+  PartnerMaster,
+  PurchaseRecognitionFormPayload,
+  PurchaseRecognitionItem,
+  PurchaseRecognitionAttachment,
+} from "../_types";
 
 interface SavedRecognitionSummary {
   id: string;
@@ -43,13 +48,13 @@ export function usePurchaseRecognitionSaveActions({
   const [savedRecognitionSummary, setSavedRecognitionSummary] =
     useState<SavedRecognitionSummary | null>(null);
 
-  const handleFormSubmitAction = async (payload: any) => {
+  const handleFormSubmitAction = async (payload: PurchaseRecognitionFormPayload) => {
     setError("");
     setMessage("");
     setIsSubmitting(true);
 
     const hasInvalidItem = payload.items.some(
-      (item: any) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
+      (item: PurchaseRecognitionItem) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
     );
     if (hasInvalidItem) {
       setError("品目IDまたは品目名が未入力の明細行があります");
@@ -64,7 +69,7 @@ export function usePurchaseRecognitionSaveActions({
       return;
     }
 
-    const cleanedAttachments = payload.attachments.map((att: any) => {
+    const cleanedAttachments = payload.attachments.map((att: PurchaseRecognitionAttachment) => {
       const base = {
         fileName: att.fileName || "unnamed_file",
         storageType: att.storageType,
@@ -97,7 +102,7 @@ export function usePurchaseRecognitionSaveActions({
       company_department: targetDeptId,
       purchasePersonEmployeeNumber: payload.purchasePersonEmployeeNumber || null,
       inputPersonEmployeeNumber: payload.inputPersonEmployeeNumber || null,
-      items: payload.items.map((item: any) => ({
+      items: payload.items.map((item: PurchaseRecognitionItem) => ({
         itemId: item.itemId,
         itemName: item.itemName || null,
         inputType: item.inputType,
@@ -159,14 +164,14 @@ export function usePurchaseRecognitionSaveActions({
 
   // Item10: 承認済み仕入の変更申請。sales-invoice側と同じくheader+itemsを退避データとして
   // /api/approvals/request-updateへ提出する(添付ファイルの変更はこの申請には反映されない)
-  const handleSubmitApprovedEditAction = async (payload: any) => {
+  const handleSubmitApprovedEditAction = async (payload: PurchaseRecognitionFormPayload) => {
     if (!editingId) return;
     setError("");
     setMessage("");
     setIsSubmitting(true);
 
     const hasInvalidItem = payload.items.some(
-      (item: any) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
+      (item: PurchaseRecognitionItem) => !item.itemId || (item.inputType === "DIRECT" && !item.itemName),
     );
     if (hasInvalidItem) {
       setError("品目IDまたは品目名が未入力の明細行があります");
@@ -198,7 +203,7 @@ export function usePurchaseRecognitionSaveActions({
       projectId: payload.projectId || null,
     };
 
-    const items = payload.items.map((item: any) => ({
+    const items = payload.items.map((item: PurchaseRecognitionItem) => ({
       itemId: item.itemId,
       itemName: item.itemName || null,
       inputType: item.inputType || null,

@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { PartnerContactsService } from "./partner-contacts.service";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { PartnerContactsRepository } from "./partner-contacts.repository";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -16,17 +18,24 @@ import {
   querySchema,
   createContactSchema,
   updateContactSchema,
+  partnerContactListResponseSchema,
+  registerPartnerContactResponseSchema,
 } from "./partner-contacts.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const partnerContactsRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_contacts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_contacts)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_contacts");
 
 // DIヘルパー関数
-function getService(c: any) {
-  return new PartnerContactsService(c);
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(19-07 案B・19-08 案C)
+function getService(c: AppContext) {
+  const repo = new PartnerContactsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new PartnerContactsService(repo, scope);
 }
 
 // 1. 一覧取得
@@ -37,6 +46,7 @@ partnerContactsRouter.get(
     tags: ["partner-contacts"],
     query: querySchema,
     itemDescription: "取引先担当者",
+    responseSchema: partnerContactListResponseSchema,
   }),
   async (c) => {
   try {
@@ -73,6 +83,7 @@ partnerContactsRouter.post(
     tags: ["partner-contacts"],
     json: createContactSchema,
     successDescription: "登録成功",
+    successSchema: registerPartnerContactResponseSchema,
     errors: [{ status: 400, description: "取引先コードまたは自社ユーザーIDがマスタに存在しない" }],
   }),
   async (c) => {
@@ -107,6 +118,7 @@ partnerContactsRouter.put(
     tags: ["partner-contacts"],
     json: updateContactSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
   try {
@@ -131,6 +143,7 @@ partnerContactsRouter.post(
     tags: ["partner-contacts"],
     successDescription: "無効化成功",
     errors: [{ status: 404, description: "対象の担当者が見つからない" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     try {
@@ -152,6 +165,7 @@ partnerContactsRouter.delete(
     summary: "取引先担当者削除",
     tags: ["partner-contacts"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "他データから参照されているため削除不可" }],
   }),
   async (c) => {
@@ -207,6 +221,7 @@ partnerContactsRouter.post(
     summary: "取引先担当者CSV一括流し込み",
     tags: ["partner-contacts"],
     successDescription: "取り込み成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "ファイル未添付、または親マスタ未登録によるデータ整合性エラー" }],
   }),
   async (c) => {

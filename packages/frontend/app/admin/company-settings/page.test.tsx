@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import userEvent from "@testing-library/user-event";
 import Page from "./page";
 
@@ -34,13 +35,13 @@ afterEach(() => {
 describe("AdminCompanySettingsPage", () => {
   it("初期化中はローディング表示になる", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(screen.getByText("🔒 セキュリティ権限の検証中...")).toBeInTheDocument();
   });
 
   it("画面アクセス権限が無い場合は権限エラーを表示する", async () => {
     mockFetch("general_user", []);
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() =>
       expect(screen.getByText("⚠️ この画面を閲覧する権限がありません。")).toBeInTheDocument(),
     );
@@ -60,7 +61,7 @@ describe("AdminCompanySettingsPage", () => {
       }),
     );
 
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() =>
       expect(screen.getByText("🏢 会社・システム設定")).toBeInTheDocument(),
     );
@@ -77,7 +78,7 @@ describe("AdminCompanySettingsPage", () => {
 
   it("read権限のみの場合は閲覧専用バッジを表示し保存ボタンを無効化する", async () => {
     mockFetch("general_user", ["company_settings:menu", "company_settings:read"]);
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(screen.getByText("👁️ 閲覧専用モード")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "マスタ設定を保存する 💾" })).toBeDisabled();
   });

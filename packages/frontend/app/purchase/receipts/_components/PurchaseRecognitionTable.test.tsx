@@ -1,0 +1,150 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { PurchaseRecognitionTable } from "./PurchaseRecognitionTable";
+import { recognitionHeaderFixture } from "../../_test-support/recognition-api-fixtures";
+import type { PurchaseRecognitionRecord } from "../_types";
+
+// TSK-019: PurchaseRecognitionTable のテスト(仕入一覧の表。行の操作(編集・削除・確認・赤伝の起票)の権限、赤伝の表示、並べ替えの操作を確かめる)
+
+const rec = (overrides: Partial<PurchaseRecognitionRecord> = {}) =>
+  recognitionHeaderFixture({
+    id: "SR-1",
+    title: "定期仕入",
+    partnerId: "P-1",
+    documentType: "PURCHASE",
+    originalRecognitionId: null,
+    purchasePersonEmployeeNumber: "E-1",
+    recognitionDate: "2026-11-01T00:00:00.000Z",
+    paymentStatus: "UNPAID",
+    totalAmount: 1100,
+    status: "APPROVED",
+    ...overrides,
+  });
+
+const baseProps = {
+  recognitions: [rec()] as never,
+  partners: [{ id: "P-1", name: "仕入先A" }] as never,
+  userMaster: [{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never,
+  onOpenEditForm: vi.fn(),
+  onDeleteRecognition: vi.fn(),
+  onOpenPreview: vi.fn(),
+  canUpdate: true,
+  canDelete: true,
+};
+
+function renderTable(extra: Record<string, unknown> = {}) {
+  const props = {
+    ...baseProps,
+    onOpenEditForm: vi.fn(),
+    onDeleteRecognition: vi.fn(),
+    onOpenPreview: vi.fn(),
+    ...extra,
+  };
+  render(<PurchaseRecognitionTable {...(props as React.ComponentProps<typeof PurchaseRecognitionTable>)} />);
+  return props;
+}
+
+describe("PurchaseRecognitionTable: 行の内容", () => {
+  it("該当が無ければ、レコードが見つからないの文言を出す", () => {
+    renderTable({ recognitions: [] });
+    expect(screen.getByText("レコードが見つかりません。")).toBeInTheDocument();
+    expect(screen.getByText("該当 0 件")).toBeInTheDocument();
+  });
+
+  it("仕入先名・担当者名を引き、日付は時刻を除いて出し、未払の支払状況を表示する", () => {
+    renderTable();
+    expect(screen.getByText("仕入先A")).toBeInTheDocument();
+    expect(screen.getByText("山田")).toBeInTheDocument();
+    expect(screen.getByText("2026-11-01")).toBeInTheDocument();
+    expect(screen.getByText("未払")).toBeInTheDocument();
+    expect(screen.getByText("¥1,100")).toBeInTheDocument();
+  });
+
+  it("赤伝は金額に△を付け、元の仕入の番号を出す", () => {
+    renderTable({ recognitions: [rec({ id: "SR-2", documentType: "RETURN", originalRecognitionId: "SR-1", totalAmount: 300 })] });
+    expect(screen.getByText("赤伝(返品)")).toBeInTheDocument();
+    expect(screen.getByText("元: SR-1")).toBeInTheDocument();
+    expect(screen.getByText("△¥300")).toBeInTheDocument();
+  });
+
+  it("担当者が見つからなければ未設定、支払済なら支払済と出す", () => {
+    renderTable({ recognitions: [rec({ purchasePersonEmployeeNumber: "E-9", paymentStatus: "PAID" })] });
+    expect(screen.getByText("未設定")).toBeInTheDocument();
+    expect(screen.getByText("支払済")).toBeInTheDocument();
+  });
+});
+
+describe("PurchaseRecognitionTable: 行の操作と権限", () => {
+  it("確認を押すと、行の編集に移らず内容の確認だけを開く", () => {
+    const props = renderTable();
+    fireEvent.click(screen.getByRole("button", { name: "確認" }));
+    expect(props.onOpenPreview).toHaveBeenCalledWith("SR-1");
+    expect(props.onOpenEditForm).not.toHaveBeenCalled();
+  });
+
+  it("行の編集を押すと編集画面を開き、削除を押すと削除を呼ぶ", () => {
+    const props = renderTable();
+    fireEvent.click(screen.getByRole("button", { name: "編集" }));
+    expect(props.onOpenEditForm).toHaveBeenCalledWith("SR-1");
+    fireEvent.click(screen.getByRole("button", { name: "削除" }));
+    expect(props.onDeleteRecognition).toHaveBeenCalledWith("SR-1");
+  });
+
+  it("更新の権限が無いと編集を、削除の権限が無いと削除を押せない", () => {
+    renderTable({ canUpdate: false, canDelete: false });
+    expect(screen.getByRole("button", { name: "編集" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "削除" })).toBeDisabled();
+  });
+});
+
+describe("PurchaseRecognitionTable: 赤伝の起票", () => {
+  it("承認済みの通常仕入だけに「赤伝を起票」を出す", () => {
+    const onIssueRedSlip = vi.fn();
+    renderTable({
+      onIssueRedSlip,
+      canCreate: true,
+      recognitions: [
+        rec({ id: "SR-1", status: "APPROVED" }),
+        rec({ id: "SR-2", status: "DRAFT" }),
+        rec({ id: "SR-3", documentType: "RETURN", originalRecognitionId: "SR-1", status: "APPROVED" }),
+      ],
+    });
+    const buttons = screen.getAllByRole("button", { name: "赤伝を起票" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onIssueRedSlip).toHaveBeenCalledWith("SR-1");
+  });
+
+  it("作成の権限が無いと、赤伝の起票を押せない", () => {
+    renderTable({ onIssueRedSlip: vi.fn(), canCreate: false });
+    expect(screen.getByRole("button", { name: "赤伝を起票" })).toBeDisabled();
+  });
+
+  it("赤伝の起票を渡さない画面では、ボタンを出さない", () => {
+    renderTable();
+    expect(screen.queryByRole("button", { name: "赤伝を起票" })).not.toBeInTheDocument();
+  });
+});
+
+describe("PurchaseRecognitionTable: 並べ替え", () => {
+  it("列見出しのクリックで並べ替えを呼び、Shift を押していれば複合ソートとして渡す", () => {
+    const onSortChange = vi.fn();
+    renderTable({ onSortChange, sortBy: "totalAmount", sortDirection: "desc" });
+
+    const amount = screen.getByText("合計金額 (税込)").closest("th")!;
+    expect(amount).toHaveAttribute("aria-sort", "descending");
+
+    fireEvent.click(amount);
+    expect(onSortChange).toHaveBeenLastCalledWith("totalAmount", false);
+
+    fireEvent.click(screen.getByText("仕入日").closest("th")!, { shiftKey: true });
+    expect(onSortChange).toHaveBeenLastCalledWith("recognitionDate", true);
+  });
+
+  it("並べ替えを渡さない時は、見出しを押しても何も起きない", () => {
+    renderTable();
+    const th = screen.getByText("仕入コード").closest("th")!;
+    expect(th).not.toHaveAttribute("aria-sort");
+    fireEvent.click(th);
+  });
+});

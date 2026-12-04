@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import {
+  LOCATIONS_URL,
+  PARTNERS_URL,
+  USERS_URL,
+  useMasterRead,
+} from "../../_data/inventory-swr";
 import {
   LocationRecord,
   PartnerRecord,
@@ -14,6 +20,11 @@ import {
 } from "../_types";
 
 export type HistoryType = "receipt" | "shipment";
+
+const NO_USERS: UserOption[] = [];
+const NO_WAREHOUSES: WarehouseRecord[] = [];
+const NO_LOCATIONS: LocationRecord[] = [];
+const NO_PARTNERS: PartnerRecord[] = [];
 
 // 作成者検索をリストボックス選択にするためのユーザー一覧(created_byはemployeeNumberを保存する
 // 方式のため、選択肢のvalueもemployeeNumberに合わせる)
@@ -55,33 +66,18 @@ export function useInventoryHistory(
   >({});
   const [detailError, setDetailError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
-  const [users, setUsers] = useState<UserOption[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-  const [locations, setLocations] = useState<LocationRecord[]>([]);
-  const [partners, setPartners] = useState<PartnerRecord[]>([]);
-
-  const mastersLoadedRef = useRef(false);
-  useEffect(() => {
-    if (mastersLoadedRef.current) return;
-    mastersLoadedRef.current = true;
-    void (async () => {
-      try {
-        const [userResult, whs, locs, partnerList] = await Promise.all([
-          apiFetch<UserOption[]>("/api/users"),
-          // REQ-005: 直送完了の入庫・出庫も履歴に出るため、直送用の倉庫も含める
-          apiFetch<WarehouseRecord[]>("/api/warehouses?status=active&includeDirect=true"),
-          apiFetch<LocationRecord[]>("/api/locations?status=active"),
-          apiFetch<PartnerRecord[]>("/api/partners?status=active"),
-        ]);
-        setUsers(userResult);
-        setWarehouses(whs);
-        setLocations(locs);
-        setPartners(partnerList);
-      } catch {
-        // 検索条件の選択肢が取れないだけなので、履歴表示自体は継続する
-      }
-    })();
-  }, []);
+  // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
+  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
+  // REQ-005: 直送完了の入庫・出庫も履歴に出るため、直送用の倉庫も含める
+  const { data: warehouseData } = useMasterRead<WarehouseRecord[]>(
+    "/api/warehouses?status=active&includeDirect=true",
+  );
+  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const { data: partnerData } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
+  const users = userData ?? NO_USERS;
+  const warehouses = warehouseData ?? NO_WAREHOUSES;
+  const locations = locationData ?? NO_LOCATIONS;
+  const partners = partnerData ?? NO_PARTNERS;
 
   // 倉庫を選択している間は、その倉庫に属するロケーションのみへ選択肢を絞る
   const filteredLocations = warehouseId

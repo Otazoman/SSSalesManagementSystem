@@ -46,7 +46,7 @@ export function AccountLabel({
     <>
       <span className={className}>{name}</span>
       {name !== line.accountCode && (
-        <span className="ml-1 font-mono text-[10px] font-normal text-slate-600">{line.accountCode}</span>
+        <span className="ml-1 font-mono text-[10px] font-normal text-slate-700">{line.accountCode}</span>
       )}
     </>
   );

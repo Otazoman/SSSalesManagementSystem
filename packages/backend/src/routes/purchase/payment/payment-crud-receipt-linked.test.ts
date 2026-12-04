@@ -7,6 +7,8 @@ import * as schema from "../../../db/schema";
 import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 // #14-2⑥: 元々1121行あったpayment-crud.test.tsから、検収記録連携(K-5-1)・検収と仕入の
 // 紐づけによる二重支払の警告(L-1-b)の部分を分割したもの。ロジック変更なし。ヘルパー関数は
@@ -20,13 +22,13 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new PaymentRepository(c.env.DB);
-    c.set("service" as never, new PaymentService(repo) as never);
+    c.set("service" as never, new PaymentService(repo, createTestRequestScope(env)) as never);
     await next();
   });
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -45,7 +47,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): PaymentService {
+function getService(c: AppContext): PaymentService {
   return c.get("service" as never) as PaymentService;
 }
 
@@ -237,7 +239,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
     await seedOrderLinkedReceipt("SR-REC-1");
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -273,7 +275,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -292,7 +294,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
     await seedStandaloneReceipt("SR-REC-3");
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -319,7 +321,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -339,7 +341,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -359,7 +361,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -377,7 +379,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
   it("存在しない検収記録を対象にすると404", async () => {
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -395,7 +397,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
   it("既に他の支払で選択済みの検収記録を対象にすると400(二重防止)", async () => {
     await seedOrderLinkedReceipt("SR-REC-7");
     await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -410,7 +412,7 @@ describe("PaymentCrudService.createPayment: 検収記録連携(K-5-1)", () => {
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PERIODIC",
           paymentDate: now.toISOString(),
@@ -440,7 +442,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
     await seedRecognition("SR-L1", { paymentStatus: "PAID" });
     await link("SR-L1", "RCPT-L1");
 
-    const candidates = await withContext((c) => getService(c).listCandidateItemReceipts(c, "P-1"));
+    const candidates = await withContext((c) => getService(c).listCandidateItemReceipts("P-1"));
 
     const target = candidates.find((r: any) => r.id === "RCPT-L1");
     expect(target?.linkedRecognitionPaid).toBe(true);
@@ -453,7 +455,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
     await link("SR-L2", "RCPT-L2");
     await seedStandaloneReceipt("RCPT-L3");
 
-    const candidates = await withContext((c) => getService(c).listCandidateItemReceipts(c, "P-1"));
+    const candidates = await withContext((c) => getService(c).listCandidateItemReceipts("P-1"));
     const byId = new Map(candidates.map((r: any) => [r.id, r]));
 
     expect(byId.get("RCPT-L2").linkedRecognitionPaid).toBe(false);
@@ -468,7 +470,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
     await link("SR-L4", "RCPT-L4");
     // 検収から先に支払を起票する
     await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -481,7 +483,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
       } as any),
     );
 
-    const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, "P-1"));
+    const candidates = await withContext((c) => getService(c).listCandidateRecognitions("P-1"));
 
     const target = candidates.find((r: any) => r.id === "SR-L4");
     expect(target?.linkedReceiptPaid).toBe(true);
@@ -491,7 +493,7 @@ describe("L-1-b: 検収と仕入の紐づけによる二重支払の警告(候�
   it("紐づけのない仕入はlinkedReceiptPaid=false・linkedReceiptIds空", async () => {
     await seedRecognition("SR-L5");
 
-    const candidates = await withContext((c) => getService(c).listCandidateRecognitions(c, "P-1"));
+    const candidates = await withContext((c) => getService(c).listCandidateRecognitions("P-1"));
 
     const target = candidates.find((r: any) => r.id === "SR-L5");
     expect(target?.linkedReceiptPaid).toBe(false);

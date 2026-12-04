@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { StatusPillTabs } from "../../_shared/ui/StatusPillTabs";
 import { ListToolbar } from "../../_shared/ui/ListToolbar";
@@ -130,7 +130,7 @@ export default function PurchasePaymentPage() {
               type="button"
               onClick={handleExportCSV}
               disabled={!canCreate}
-              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
+              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
             >
               📥 CSVダウンロード
             </button>
@@ -214,7 +214,7 @@ export default function PurchasePaymentPage() {
           }
           actions={
             <>
-              <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
                 該当件数:{" "}
                 <span className="font-black text-indigo-600">{total}</span> 件
               </span>
@@ -225,18 +225,23 @@ export default function PurchasePaymentPage() {
                     .getElementById("payment-csv-import-hidden-input")
                     ?.click()
                 }
-                disabled={!canCreate || isSubmitting || !!isPaymentWfEnabled}
-                title={isPaymentWfEnabled ? "承認機能有効時はCSVインポートを利用できません" : undefined}
-                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                disabled={!canCreate || isSubmitting}
+                title={isPaymentWfEnabled ? "承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください" : undefined}
+                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
               >
                 📤 CSVインポート
               </button>
+              {isPaymentWfEnabled && (
+                <span className="text-xs text-slate-600">
+                  承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください
+                </span>
+              )}
               <input
                 id="payment-csv-import-hidden-input"
                 type="file"
                 accept=".csv"
                 className="hidden"
-                disabled={!canCreate || isSubmitting || !!isPaymentWfEnabled}
+                disabled={!canCreate || isSubmitting}
                 onChange={handleCSVImportChange}
               />
               {/* BUG-060: 支払消込(支払の記録)のCSV取込 */}
@@ -253,7 +258,7 @@ export default function PurchasePaymentPage() {
                     ? "支払消込の承認機能有効時はCSVインポートを利用できません"
                     : "列: paymentHeaderId,paidDate,amount,method,memo"
                 }
-                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
               >
                 📤 支払消込CSVインポート
               </button>
@@ -269,7 +274,7 @@ export default function PurchasePaymentPage() {
                 type="button"
                 onClick={handleOpenFirmBankingModal}
                 disabled={!canCreate || selectedPaymentIds.length === 0}
-                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 🏦 振込データ作成 ({selectedPaymentIds.length}件)
               </button>

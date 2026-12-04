@@ -40,13 +40,13 @@ import type {
   HistoryPreviewResult,
   ResolveEditPathParams,
 } from "./registry";
+import type { AppDb } from "../../platform/db/create-db";
 
 async function applyApproved({
   db,
   reqParent,
   userId,
   now,
-  c,
 }: ApplyApprovedParams): Promise<void> {
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
   const stocksService = StocksService.fromDb(db);
@@ -72,7 +72,7 @@ async function applyApproved({
   if (receiptHeader) {
     const items = await receiptsRepo.findItemsByHeaderId(reqParent.targetId);
     await stocksService.applyReceiptItems(
-      items.map((item: any) => ({
+      items.map((item) => ({
         itemId: item.itemId,
         warehouseId: item.warehouseId,
         locationId: item.locationId,
@@ -93,7 +93,7 @@ async function applyApproved({
       await receiptInstructionsRepo.recalculateFulfillment(receiptHeader.receiptInstructionId);
     }
     // REQ-005: 直送完了の入庫なら、対になる出庫(直送用の倉庫から得意先へ)も確定する
-    await confirmDirectShipmentOfReceipt(db, reqParent.targetId, approverEmployeeNumber, now, c as any);
+    await confirmDirectShipmentOfReceipt(db, reqParent.targetId, approverEmployeeNumber, now);
     // REQ-011(3): 一時保管から在庫へ移す入庫なら、台帳を「在庫へ移行済」にする
     await confirmMoveToStockOfReceipt(db, reqParent.targetId, approverEmployeeNumber, now);
     // REQ-006: 倉庫間移動の入庫なら、移動の入庫済み数・状態を計算し直す
@@ -106,7 +106,7 @@ async function applyApproved({
   if (shipmentHeader) {
     const items = await shipmentsRepo.findItemsByHeaderId(reqParent.targetId);
     await stocksService.applyShipmentItems(
-      items.map((item: any) => ({
+      items.map((item) => ({
         itemId: item.itemId,
         warehouseId: item.warehouseId,
         locationId: item.locationId,
@@ -130,7 +130,7 @@ async function applyApproved({
     }
     // Item7残課題6: 消込。受注明細に紐づく明細分だけ在庫引当を解放し、受注のshipment_statusを
     // 再計算する(承認機能OFF時の即時確定パスと同じロジック、ここは承認機能ON確定時)
-    const linkedItems = items.filter((item: any) => item.salesOrderItemId);
+    const linkedItems = items.filter((item) => item.salesOrderItemId);
     if (linkedItems.length > 0) {
       const warehouseReservationRepo = WarehouseStockReservationRepository.fromDb(db);
       const salesOrderRepo = SalesOrderRepository.fromDb(db);
@@ -441,7 +441,7 @@ export const INVENTORY_FLOW_TARGETS = {
   RETURN: { requestType: "inventory_audit", documentKind: "RETURN" },
 } as const;
 
-async function resolveFlowTarget({ db, targetType, targetId }: { db: any; targetType: string; targetId: string }) {
+async function resolveFlowTarget({ db, targetType, targetId }: { db: AppDb; targetType: string; targetId: string }) {
   if (targetType === "inventory_instructions") {
     if (await ShipmentInstructionsRepository.fromDb(db).findHeaderById(targetId)) return INVENTORY_FLOW_TARGETS.SHIPMENT_INSTRUCTION;
     if (await ReceiptInstructionsRepository.fromDb(db).findHeaderById(targetId)) return INVENTORY_FLOW_TARGETS.RECEIPT_INSTRUCTION;

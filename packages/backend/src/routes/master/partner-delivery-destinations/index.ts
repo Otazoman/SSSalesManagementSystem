@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { Env } from "../../../types/env";
 import { PartnerDeliveryDestinationsService } from "./partner-delivery-destinations.service";
+import { PartnerDeliveryDestinationsRepository } from "./partner-delivery-destinations.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import {
@@ -13,16 +15,23 @@ import {
   querySchema,
   createPartnerDeliveryDestinationSchema,
   updatePartnerDeliveryDestinationSchema,
+  partnerDeliveryDestinationListResponseSchema,
+  registerPartnerDeliveryDestinationResponseSchema,
 } from "./partner-delivery-destinations.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const partnerDeliveryDestinationsRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_partners)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_partners)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_partners");
 
-function getService(c: any) {
-  return new PartnerDeliveryDestinationsService(c);
+// 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(19-07 案B・19-08 案C)
+function getService(c: AppContext) {
+  const repo = new PartnerDeliveryDestinationsRepository(c.env.DB);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new PartnerDeliveryDestinationsService(repo, scope);
 }
 
 // 1. 一覧取得(partnerIdで絞り込み)
@@ -33,6 +42,7 @@ partnerDeliveryDestinationsRouter.get(
     tags: ["partner-delivery-destinations"],
     query: querySchema,
     itemDescription: "取引先納品先",
+    responseSchema: partnerDeliveryDestinationListResponseSchema,
   }),
   async (c) => {
     try {
@@ -54,6 +64,7 @@ partnerDeliveryDestinationsRouter.post(
     tags: ["partner-delivery-destinations"],
     json: createPartnerDeliveryDestinationSchema,
     successDescription: "登録成功",
+    successSchema: registerPartnerDeliveryDestinationResponseSchema,
     errors: [{ status: 400, description: "取引先コードがマスタに存在しない" }],
   }),
   async (c) => {
@@ -83,6 +94,7 @@ partnerDeliveryDestinationsRouter.put(
     tags: ["partner-delivery-destinations"],
     json: updatePartnerDeliveryDestinationSchema,
     successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     try {
@@ -106,6 +118,7 @@ partnerDeliveryDestinationsRouter.post(
     tags: ["partner-delivery-destinations"],
     successDescription: "無効化成功",
     errors: [{ status: 404, description: "対象の納品先が見つからない" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     try {
@@ -126,6 +139,7 @@ partnerDeliveryDestinationsRouter.delete(
     summary: "取引先納品先削除",
     tags: ["partner-delivery-destinations"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "無効化済み以外は削除不可" }],
   }),
   async (c) => {

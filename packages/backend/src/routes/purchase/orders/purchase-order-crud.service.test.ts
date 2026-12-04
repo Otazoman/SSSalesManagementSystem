@@ -281,11 +281,14 @@ beforeEach(async () => {
 
   await seedUser("buyer-1");
   await seedDepartment("dept-a", "D001", "資材部");
+  // 発注は取引先(partnerId)必須のため、登録・更新のフィクスチャで使う取引先
+  await seedPartner("SUP-DEFAULT");
 });
 
 describe("POST /register", () => {
   it("承認機能OFFかつrequestIdなしでも新規登録は自動採番されたIDでDRAFTとして作成される", async () => {
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "事務用品発注",
       orderDate: now.toISOString(),
       items: [],
@@ -300,6 +303,7 @@ describe("POST /register", () => {
   it("新規要望(2026-09-23): 納品場所の拠点/倉庫選択(deliveryLocationId/deliveryWarehouseId)を保存できる", async () => {
     await seedBusinessLocation("BL-1");
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "納品場所指定発注",
       orderDate: now.toISOString(),
       deliveryPlace: "東京営業所",
@@ -316,6 +320,7 @@ describe("POST /register", () => {
 
   it("REQ-009: 納品場所名と納品場所の所在地を分けて保存できる。所在地は省略できる", async () => {
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "所在地つき発注",
       orderDate: now.toISOString(),
       deliveryPlace: "本社倉庫",
@@ -326,13 +331,14 @@ describe("POST /register", () => {
     const order = await findOrder(((await res.json()) as { id: string }).id);
     expect(order).toMatchObject({ deliveryPlace: "本社倉庫", deliveryPlaceAddress: "東京都千代田区1-1" });
 
-    const noAddress = await callCreateOrder("buyer-1", { title: "所在地なし", orderDate: now.toISOString(), deliveryPlace: "現場", items: [] });
+    const noAddress = await callCreateOrder("buyer-1", { partnerId: "SUP-DEFAULT", title: "所在地なし", orderDate: now.toISOString(), deliveryPlace: "現場", items: [] });
     expect((await findOrder(((await noAddress.json()) as { id: string }).id))?.deliveryPlaceAddress).toBeNull();
   });
 
   it("承認機能ON時、requestId未指定では作成できない(400)", async () => {
     await enablePurchaseOrderApprovalWorkflow();
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "requestIdなし発注",
       orderDate: now.toISOString(),
       items: [],
@@ -344,6 +350,7 @@ describe("POST /register", () => {
     await enablePurchaseOrderApprovalWorkflow();
     await seedRequisition("PR-1", { status: "DRAFT" });
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "未承認requestId",
       requestId: "PR-1",
       orderDate: now.toISOString(),
@@ -356,6 +363,7 @@ describe("POST /register", () => {
     await enablePurchaseOrderApprovalWorkflow();
     await seedRequisition("PR-1", { status: "APPROVED" });
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "承認済みrequestId",
       requestId: "PR-1",
       orderDate: now.toISOString(),
@@ -375,6 +383,7 @@ describe("POST /register", () => {
     });
 
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       id: "PO-COPY-1",
       title: "購買申請からのコピー",
       requestId: "PR-COPY-1",
@@ -403,6 +412,7 @@ describe("POST /register", () => {
     });
 
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       id: "PO-COPY-2",
       title: "購買申請からのコピー(勘定科目引き継ぎ)",
       requestId: "PR-COPY-2",
@@ -423,6 +433,7 @@ describe("PUT /:id のステータスガード", () => {
   it("DRAFTの発注は通常通り直接更新できる", async () => {
     await seedOrder("PO-1", { status: "DRAFT" });
     const res = await callUpdateOrder("PO-1", "buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "更新後タイトル",
       orderDate: now.toISOString(),
       items: [],
@@ -435,6 +446,7 @@ describe("PUT /:id のステータスガード", () => {
     await seedWarehouse("WH-1");
     await seedOrder("PO-1", { status: "DRAFT" });
     const res = await callUpdateOrder("PO-1", "buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "更新後タイトル",
       orderDate: now.toISOString(),
       deliveryPlace: "本社倉庫",
@@ -451,6 +463,7 @@ describe("PUT /:id のステータスガード", () => {
     await enablePurchaseOrderApprovalWorkflow();
     await seedOrder("PO-1", { status: "PENDING_APPROVAL" });
     const res = await callUpdateOrder("PO-1", "buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "更新後タイトル",
       orderDate: now.toISOString(),
       items: [],
@@ -462,6 +475,7 @@ describe("PUT /:id のステータスガード", () => {
     await enablePurchaseOrderApprovalWorkflow();
     await seedOrder("PO-1", { status: "APPROVED" });
     const res = await callUpdateOrder("PO-1", "buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "更新後タイトル",
       orderDate: now.toISOString(),
       items: [],
@@ -474,6 +488,7 @@ describe("PUT /:id のステータスガード", () => {
   it("承認機能OFFの場合、APPROVED済みも直接更新できる", async () => {
     await seedOrder("PO-1", { status: "APPROVED" });
     const res = await callUpdateOrder("PO-1", "buyer-1", {
+      partnerId: "SUP-DEFAULT",
       title: "OFF時は直接更新可",
       orderDate: now.toISOString(),
       items: [],
@@ -505,6 +520,7 @@ describe("明細行(order_items)の登録・合計金額の自動計算", () => 
     await seedProject("PJ-1");
 
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       id: "PO-ITEM-1",
       title: "備品発注",
       orderDate: now.toISOString(),
@@ -529,6 +545,7 @@ describe("明細行(order_items)の登録・合計金額の自動計算", () => 
 
   it("手入力(DIRECT)の品目は、itemsマスタに存在しないitemId+itemNameでも登録できる", async () => {
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       id: "PO-DIRECT-1",
       title: "マスタ外品の発注",
       orderDate: now.toISOString(),
@@ -562,6 +579,7 @@ describe("消費税計算(見積のcalcTaxBreakdownと同じ税率別内訳)", (
     await seedTaxCategory("TAX_0", "EXEMPT", 0);
 
     const res = await callCreateOrder("buyer-1", {
+      partnerId: "SUP-DEFAULT",
       id: "PO-TAX-1",
       title: "税率混在確認",
       orderDate: now.toISOString(),

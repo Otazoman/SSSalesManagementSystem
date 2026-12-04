@@ -221,7 +221,7 @@ erDiagram
 | `reconciliation_status` | 文字列 | ○ | `UNRECONCILED` |  | 消込の状態 |
 | `invoice_pdf_r2_path` | 文字列 |  |  |  | 請求書 PDF の保存先(R2) |
 | `memo` | 文字列 |  |  |  | 備考 |
-| `billing_type` | 文字列 | ○ | `NORMAL` |  | REQ-030 手順6: 請求の種別(NORMAL=通常 / ADVANCE=前受請求)と、前受請求の元の受注 |
+| `billing_type` | 文字列 | ○ | `NORMAL` |  | 請求の種別(NORMAL=通常 / ADVANCE=前受請求)と、前受請求の元の受注 |
 | `sales_order_id` | 文字列 |  |  | [sales_orders](#sales_orders).id | 受注 |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
@@ -285,7 +285,7 @@ erDiagram
 | `status` | 文字列 | ○ | `UNLINKED` |  | 状態 |
 | `billing_header_id` | 文字列 |  |  | [billing_headers](#billing_headers).id | 請求 |
 | `linked_at` | 日時 |  |  |  | 紐づけた日時 |
-| `approval_status` | 文字列 | ○ | `APPROVED` |  | REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
+| `approval_status` | 文字列 | ○ | `APPROVED` |  | 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
 | `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
@@ -308,11 +308,11 @@ erDiagram
 | `method` | 文字列 | ○ | `BANK_TRANSFER` |  | BANK_TRANSFER=銀行振込、CASH=現金、OTHER=その他 |
 | `memo` | 文字列 |  |  |  | 備考 |
 | `cash_receipt_id` | 文字列 |  |  | [cash_receipts](#cash_receipts).id | 単体入金 |
-| `adjustment_amount` | 整数 | ○ | `0` |  | REQ-030 手順4a: 入金の不足を消込に含めた差額(税込)と理由(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。 消込額には amount + adjustment_amount を数える(差額が無い入金は 0 / null)。 |
+| `adjustment_amount` | 整数 | ○ | `0` |  | 入金の不足を消込に含めた差額(税込)と理由(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。 消込額には amount + adjustment_amount を数える(差額が無い入金は 0 / null)。 |
 | `adjustment_reason` | 文字列 |  |  |  |  |
 | `reconciled_by_id` | 文字列 | ○ |  |  | 消込をした人 |
 | `reconciled_at` | 日時 | ○ |  |  | 消込日時 |
-| `approval_status` | 文字列 | ○ | `APPROVED` |  | REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
+| `approval_status` | 文字列 | ○ | `APPROVED` |  | 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
 
 <a id="quote_attachments"></a>
 
@@ -538,7 +538,7 @@ erDiagram
 | `payment_terms` | 文字列 |  |  |  | 支払条件 |
 | `sales_person_employee_number` | 文字列 |  |  |  | 営業担当者(従業員番号) |
 | `input_person_employee_number` | 文字列 |  |  |  | 入力担当者(従業員番号) |
-| `billing_status` | 文字列 | ○ | `UNBILLED` |  | 請求管理(Phase4)からの消込状況。売上計上と請求発行は別工程のため独立して持つ |
+| `billing_status` | 文字列 | ○ | `UNBILLED` |  | 請求管理からの消込状況。売上計上と請求発行は別工程のため独立して持つ |
 | `project_id` | 文字列 |  |  | [projects](master.md#projects).id | プロジェクト |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
@@ -667,7 +667,7 @@ erDiagram
 | `shipment_status` | 文字列 | ○ | `NOT_SHIPPED` |  | 出荷指示/出庫との消込により算出される出荷進捗。承認ワークフローの statusとは別概念(NOT_SHIPPED/PARTIALLY_SHIPPED/SHIPPED)。 |
 | `prepaid_at` | 日時 |  |  |  | 入金済みにした日時(前受) |
 | `is_prepaid` | 真偽値 | ○ | `false` |  | 前受・前払かどうか |
-| `transaction_type` | 文字列 | ○ | `NORMAL` |  | REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前受)。前受の受注は、手順6で前受請求書を出し、手順7で入金消込の完了で前受済みにする |
+| `transaction_type` | 文字列 | ○ | `NORMAL` |  | 取引区分(NORMAL=通常、ADVANCE=前受)。前受の受注は、前受請求書を出し、入金消込の完了で前受済みにする |
 | `project_id` | 文字列 |  |  | [projects](master.md#projects).id | プロジェクト |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |

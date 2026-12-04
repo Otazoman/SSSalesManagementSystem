@@ -1,0 +1,105 @@
+import { useState } from "react";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { PartnerContactOption } from "../_types";
+import { sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
+import type { PurchaseOrderForm } from "./usePurchaseOrderForm";
+import type { PurchaseOrderList } from "./usePurchaseOrderList";
+
+export function usePurchaseOrderMail({ form, list }: { form: PurchaseOrderForm; list: PurchaseOrderList }) {
+  const { partnerId, setMessage, setError } = form;
+  const { selectedOrderIds, setSelectedOrderIds } = list;
+
+  const [isMailSending, setIsMailSending] = useState(false);
+  const [mailModalOrderId, setMailModalOrderId] = useState<string | null>(null);
+  const [recipientEmail, setRecipientEmail] = useState("");
+  // J-2-a: 見積(useQuoteForm.ts)と同じ「連絡先マスタから選択」機能を発注にも揃える
+  const [supplierContacts, setSupplierContacts] = useState<PartnerContactOption[]>([]);
+  const [selectedContactId, setSelectedContactId] = useState("");
+
+  const handleOpenMailModal = (orderId: string) => {
+    setMailModalOrderId(orderId);
+    setRecipientEmail("");
+    setSelectedContactId("");
+    setSupplierContacts([]);
+    // フォームの現在の仕入先(partnerId state)に紐づく連絡先マスタを取得する
+    // (このモーダルはPurchaseOrderForm.tsx編集中のみ開けるため、partnerIdは常に対象発注の仕入先)
+    if (partnerId) {
+      apiFetch<PartnerContactOption[] | { data: PartnerContactOption[] }>(
+        `/api/partner-contacts?partnerId=${partnerId}`,
+      )
+        .then((data) => {
+          const contactsList = Array.isArray(data) ? data : data.data || [];
+          setSupplierContacts(contactsList);
+        })
+        .catch((err) => {
+          console.error("取引先担当者マスタの取得に失敗しました", err);
+          setSupplierContacts([]);
+        });
+    }
+  };
+
+  const handleContactSelect = (contactId: string) => {
+    setSelectedContactId(contactId);
+    if (!contactId) return;
+    const contact = supplierContacts.find((c) => c.id === contactId);
+    if (contact && contact.email) {
+      setRecipientEmail(contact.email);
+    }
+  };
+
+  const handleSendSingleMail = async () => {
+    if (!mailModalOrderId || !recipientEmail) return;
+    setIsMailSending(true);
+    setError("");
+    try {
+      const data = await sendWithIssuedPdf("/api/purchase-orders", mailModalOrderId, () =>
+        apiFetch<{ message?: string }>(`/api/purchase-orders/${mailModalOrderId}/send-email`, {
+        method: "POST",
+        json: { recipientEmail },
+        defaultErrorMessage: "メール送信に失敗しました",
+      }),
+      );
+      setMessage(data.message || "📧 メールの送信を予約しました");
+      setMailModalOrderId(null);
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+    } finally {
+      setIsMailSending(false);
+    }
+  };
+
+  const handleBulkMailSend = async () => {
+    if (selectedOrderIds.length === 0) return;
+    setIsMailSending(true);
+    setError("");
+    try {
+      const data = await bulkSendWithIssuedPdf("/api/purchase-orders", selectedOrderIds, (targetIds) =>
+        apiFetch<{ message?: string }>("/api/purchase-orders/bulk-send-email", {
+        method: "POST",
+        json: { orderIds: targetIds },
+        defaultErrorMessage: "一括送信リレーに失敗しました",
+      }),
+      );
+      setMessage(data.message || "一括送信を予約しました");
+      setSelectedOrderIds([]);
+    } catch (err) {
+      if (err instanceof Error) setError(err.message);
+    } finally {
+      setIsMailSending(false);
+    }
+  };
+
+  return {
+    isMailSending,
+    mailModalOrderId,
+    setMailModalOrderId,
+    recipientEmail,
+    setRecipientEmail,
+    supplierContacts,
+    selectedContactId,
+    handleContactSelect,
+    handleOpenMailModal,
+    handleSendSingleMail,
+    handleBulkMailSend,
+  };
+}

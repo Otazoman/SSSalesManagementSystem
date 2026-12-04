@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { DocumentNumberSettings } from "./DocumentNumberSettings";
 import { DOCUMENT_TYPES } from "../_types";
 import type { SystemSettings } from "../_types";
+import { DOCUMENT_TYPES as SHARED_DOCUMENT_TYPES } from "shared/id/document-types";
 
 const settings = { document_number_formats: {} } as unknown as SystemSettings;
 
@@ -30,5 +31,11 @@ describe("DocumentNumberSettings: 伝票番号フォーマット", () => {
     render(<DocumentNumberSettings settings={settings} setSettings={vi.fn()} canWrite={false} />);
     const row = screen.getByText("商談").closest("tr")!;
     expect(within(row).getByDisplayValue("DL")).toBeDisabled();
+  });
+
+  it("画面の一覧は shared の23種類のうち画面で設定する19種類(単体支払・返金・一時保管・倉庫間移動を除く)と同じ", () => {
+    expect(DOCUMENT_TYPES).toHaveLength(19);
+    expect(DOCUMENT_TYPES).toEqual(SHARED_DOCUMENT_TYPES.filter((d) => d.configurableOnScreen));
+    expect(DOCUMENT_TYPES.some((d) => ["cash_disbursement", "refund", "temporary_holding", "stock_transfer"].includes(d.key))).toBe(false);
   });
 });

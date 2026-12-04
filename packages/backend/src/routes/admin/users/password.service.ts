@@ -1,17 +1,18 @@
 // src/routes/admin/users/password.service.ts
 import { UserRepository } from "./user.repository";
-import { hashPassword, verifyPassword } from "../../../utils/crypto";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import { hashPassword, verifyPassword } from "../../../platform/auth/crypto";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
-import { Context } from "hono";
 import { Env } from "../../../types/env";
 import { ChangePasswordInput, ResetPasswordViaTokenInput } from "./user.schema";
 import { BadRequestError, HttpError, NotFoundError } from "../../../platform/http/http-error";
 import { getSession, refreshSessionCookie } from "../../../platform/auth/get-session";
+import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { LoginStateRepository } from "../../../platform/auth/login-state.repository";
 import { findPasswordPolicyViolation, getPasswordPolicy } from "../../../platform/auth/password-policy";
 import { requireSiteUrl } from "../../../platform/notifications/require-site-url";
+import type { AppContext } from "../../../platform/http/app-context";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "admin_users";
 
@@ -19,6 +20,7 @@ export class PasswordService {
   constructor(
     private repo: UserRepository,
     private env: Env,
+    private readonly scope: RequestScope,
   ) {}
 
   // BUG-046: 本人が設定するパスワードは、会社設定のルールを満たす必要がある
@@ -28,7 +30,7 @@ export class PasswordService {
   }
 
   async changePassword(
-    c: Context<{ Bindings: Env }>,
+    c: AppContext,
     input: ChangePasswordInput,
   ) {
     const { currentPassword, newPassword } = input;
@@ -49,7 +51,8 @@ export class PasswordService {
     await this.env.COMPANY_SETTINGS.delete(`require_change:${userId}`);
     // BUG-024: 他の端末でのログインを無効にし、この端末のログインだけ発行し直して続けて使えるようにする
     await new LoginStateRepository(this.env.DB).revokeSessions(userId);
-    await refreshSessionCookie(c, {});
+    // 初回のパスワードの変更が済んだので、発行し直す cookie から変更が必要の印を外す
+    await refreshSessionCookie(c, { mustChangePassword: false });
 
     await logAuditEvent(
       c,
@@ -66,7 +69,7 @@ export class PasswordService {
     );
   }
 
-  async forgotPassword(c: Context<{ Bindings: Env }>, email: string) {
+  async forgotPassword(email: string) {
     // BUG-126: サイトURLが未設定なら送らずに 400。アカウントの有無を漏らさないよう、ユーザーを探す前に確かめる
     const systemConfig = (await getCompanySettings(this.env.COMPANY_SETTINGS)) || {};
     const siteUrl = requireSiteUrl(systemConfig, "パスワード再設定のリンク");
@@ -113,20 +116,17 @@ export class PasswordService {
       performedById: user.id,
     });
 
-    await logAuditEvent(c, "PASSWORD_RESET_REQUESTED", RESOURCE_KEY, user.id, null, {
+    await this.scope.recordAuditNow("PASSWORD_RESET_REQUESTED", RESOURCE_KEY, user.id, null, {
       email: user.email,
       channel: useSlack ? "slack" : "email",
-      ip: c.req.header("CF-Connecting-IP") || "UNKNOWN",
+      ip: this.scope.requestHeader("CF-Connecting-IP") || "UNKNOWN",
       operatorId: user.id,
       operatorEmployeeNumber: user.employeeNumber,
       operatorName: user.name,
     });
   }
 
-  async resetPasswordViaToken(
-    c: Context<{ Bindings: Env }>,
-    input: ResetPasswordViaTokenInput,
-  ) {
+  async resetPasswordViaToken(input: ResetPasswordViaTokenInput) {
     const { token, newPassword } = input;
     if (!token) throw new BadRequestError("トークンが指定されていません");
 
@@ -143,8 +143,7 @@ export class PasswordService {
     // BUG-024: パスワードを忘れた時の再設定でも、それまでのログインを全て無効にする
     await new LoginStateRepository(this.env.DB).revokeSessions(userId);
 
-    await logAuditEvent(
-      c,
+    await this.scope.recordAuditNow(
       "RESET_PASSWORD_BY_TOKEN_SUCCESS",
       RESOURCE_KEY,
       userId,

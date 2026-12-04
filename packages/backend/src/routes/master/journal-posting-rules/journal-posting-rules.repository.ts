@@ -1,11 +1,10 @@
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
-import { Env } from "../../../types/env";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { JournalEventType, UpdateJournalPostingRuleInput } from "./journal-posting-rules.schema";
 import type { PostingPattern } from "../../../platform/journal/posting-patterns";
+import type { AppContext } from "../../../platform/http/app-context";
 
 export class JournalPostingRulesRepository {
   private db;
@@ -14,7 +13,7 @@ export class JournalPostingRulesRepository {
     this.db = drizzle(d1, { schema });
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 

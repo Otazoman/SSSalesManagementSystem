@@ -51,7 +51,7 @@ export function TaxCategoryForm({
         </h3>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[10px] font-bold text-slate-600 mb-1">
+            <label className="block text-[10px] font-bold text-slate-800 mb-1">
               区分コード *
             </label>
             <input
@@ -65,7 +65,7 @@ export function TaxCategoryForm({
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-600 mb-1">
+            <label className="block text-[10px] font-bold text-slate-800 mb-1">
               区分名称 *
             </label>
             <input
@@ -80,13 +80,13 @@ export function TaxCategoryForm({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[10px] font-bold text-slate-600 mb-1">
+            <label className="block text-[10px] font-bold text-slate-800 mb-1">
               税別タイプ *
             </label>
             <select
               className={`${inputClass} cursor-pointer font-bold`}
               value={taxType}
-              onChange={(e) => setTaxType(e.target.value as any)}
+              onChange={(e) => setTaxType(e.target.value as TaxCategoryRecord["taxType"])}
             >
               <option value="STANDARD">標準/指定税率 (STANDARD)</option>
               <option value="EXEMPT">非課税 (EXEMPT)</option>
@@ -94,7 +94,7 @@ export function TaxCategoryForm({
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-600 mb-1">
+            <label className="block text-[10px] font-bold text-slate-800 mb-1">
               税率 (小数表記) *
             </label>
             <input
@@ -126,7 +126,7 @@ export function TaxCategoryForm({
           <button
             type="button"
             onClick={onClear}
-            className="w-1/3 bg-slate-200 text-slate-700 py-2 rounded text-xs font-bold hover:bg-slate-300 transition-colors cursor-pointer"
+            className="w-1/3 bg-slate-200 text-slate-800 py-2 rounded text-xs font-bold hover:bg-slate-300 transition-colors cursor-pointer"
           >
             取消
           </button>

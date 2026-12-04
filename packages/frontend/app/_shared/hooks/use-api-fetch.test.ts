@@ -149,3 +149,51 @@ describe("apiFetchShared", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(4);
   });
 });
+
+// 初回のパスワードの変更が済んでいない時の403(PASSWORD_CHANGE_REQUIRED)で、変更の画面へ移す
+describe("初回のパスワードの変更が必要な時の移動", () => {
+  const PASSWORD_CHANGE_BODY = {
+    success: false,
+    code: "PASSWORD_CHANGE_REQUIRED",
+    message: "初回のパスワードの変更が必要です。パスワードを変更してください",
+  };
+
+  function stubLocation(pathname: string) {
+    const location = { pathname, origin: "http://localhost:8788", href: `http://localhost:8788${pathname}` };
+    vi.stubGlobal("location", location);
+    return location;
+  }
+
+  it("apiFetch は、この403で変更の画面へ移し、呼び出し元にはエラーを投げる", async () => {
+    const location = stubLocation("/sales/orders");
+    mockFetchOnce(jsonResponse(PASSWORD_CHANGE_BODY, { status: 403 }));
+
+    await expect(apiFetch("/api/units")).rejects.toThrow(PASSWORD_CHANGE_BODY.message);
+    expect(location.href).toBe("http://localhost:8788/force-password-change");
+  });
+
+  it("codeが無い403(他の理由の拒否)では移さず、従来どおりエラーを投げる", async () => {
+    const location = stubLocation("/sales/orders");
+    mockFetchOnce(jsonResponse({ success: false, message: "権限がありません" }, { status: 403 }));
+
+    await expect(apiFetch("/api/units")).rejects.toThrow("権限がありません");
+    expect(location.href).toBe("http://localhost:8788/sales/orders");
+  });
+
+  it("すでに変更の画面にいる時は、移し直さない", async () => {
+    const location = stubLocation("/force-password-change");
+    mockFetchOnce(jsonResponse(PASSWORD_CHANGE_BODY, { status: 403 }));
+
+    await expect(apiFetch("/api/units")).rejects.toThrow(PASSWORD_CHANGE_BODY.message);
+    expect(location.href).toBe("http://localhost:8788/force-password-change");
+  });
+
+  it("apiFetchShared は、応答の code を ApiFetchError に持たせる", async () => {
+    stubLocation("/dashboard");
+    mockFetchOnce(jsonResponse(PASSWORD_CHANGE_BODY, { status: 403 }));
+
+    const error = await apiFetchShared("/api/permissions/screens").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiFetchError);
+    expect(error).toMatchObject({ status: 403, code: "PASSWORD_CHANGE_REQUIRED" });
+  });
+});

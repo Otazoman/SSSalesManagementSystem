@@ -1,4 +1,6 @@
 import { describeRoute } from "hono-openapi";
+import type { Context, MiddlewareHandler, Next } from "hono";
+import type { Env } from "../../types/env";
 import {
   requireScreenPermission,
   screenPermissionList,
@@ -34,6 +36,12 @@ interface ResponseDoc {
 interface DescribeApiRouteOptions {
   summary: string;
   tags: string[];
+  /**
+   * 成功時(2xx・JSON)の応答の形(既存のvalibotスキーマ)。ドキュメントには載せず、
+   * ENABLE_RESPONSE_VALIDATION="true"(開発・テスト)の時だけ、実行の後に応答を検査する(responseValidation)。
+   * 無い時は検査しない。
+   */
+  responseSchema?: AnySchema;
   /** 既存の`vValidator("json", schema)`と同じスキーマをそのまま渡す(バリデーションロジック自体は変更しない) */
   json?: AnySchema;
   /** 既存の`vValidator("form", schema)`と同じスキーマをそのまま渡す(multipart/form-data) */
@@ -49,6 +57,52 @@ interface DescribeApiRouteOptions {
    * { resolve, description } を渡すと、リクエストの中身で必要な権限を決める(段階9。本文・パスで画面が変わる API)
    */
   permission?: ScreenPermissionSpec;
+}
+
+/**
+ * TSK-019 段階C: 応答の形を shared の定義(valibot)で検査する。開発・テスト専用。
+ * ENABLE_RESPONSE_VALIDATION が "true" の時だけ、ハンドラーの後で成功(2xx)の JSON 応答を検査し、
+ * 一致しなければ 500 を返す(問題の内容は応答の issues と console.error に出す)。
+ * "true" 以外(Staging・本番を含む)では next() を呼ぶだけで、応答の本文には一切触れない。
+ */
+function responseValidation(schema: AnySchema): MiddlewareHandler<{ Bindings: Env }> {
+  return async (c, next) => {
+    if (c.env.ENABLE_RESPONSE_VALIDATION !== "true") return next();
+    await next();
+    if (!c.res.ok) return;
+    const issues = await responseIssues(c, schema);
+    if (!issues) return;
+    console.error(`[応答の検査] ${c.req.method} ${c.req.path} の応答が仕様と一致しません`, issues);
+    c.res = c.json({ success: false, message: "応答の形が仕様と一致しません(開発環境の検査)", issues }, 500);
+  };
+}
+
+/** 応答の本文を検査する。一致すれば undefined、一致しなければ問題の一覧を返す */
+async function responseIssues(c: Context, schema: AnySchema): Promise<{ path: string; message: string }[] | undefined> {
+  if (!c.res.headers.get("Content-Type")?.includes("application/json")) {
+    return [{ path: "", message: "応答が JSON ではありません" }];
+  }
+  let body: unknown;
+  try {
+    body = await c.res.clone().json();
+  } catch {
+    return [{ path: "", message: "応答の JSON が読めません" }];
+  }
+  const parsed = v.safeParse(schema, body);
+  if (parsed.success) return undefined;
+  return parsed.issues.map((issue) => ({
+    path: issue.path?.map((p) => String(p.key)).join(".") ?? "",
+    message: issue.message,
+  }));
+}
+
+/** 複数のミドルウェアを、順に実行する1つのミドルウェアにまとめる(権限の確認 → 応答の検査 → ハンドラー) */
+function chainMiddleware(list: MiddlewareHandler<{ Bindings: Env }>[]): MiddlewareHandler<{ Bindings: Env }> {
+  return (c, next: Next) => {
+    const run = (i: number): Promise<Response | void> =>
+      i === list.length ? next() : Promise.resolve(list[i](c, () => run(i + 1).then(() => undefined)));
+    return run(0);
+  };
 }
 
 const ACTION_LABEL = { create: "登録", read: "参照", update: "更新", delete: "削除" } as const;
@@ -132,10 +186,14 @@ export function describeApiRoute(opts: DescribeApiRouteOptions) {
   }
 
   const documentation = describeRoute(spec);
-  if (!opts.permission) return documentation;
+  const middlewares: MiddlewareHandler<{ Bindings: Env }>[] = [];
+  if (opts.permission) middlewares.push(requireScreenPermission(opts.permission));
+  if (opts.responseSchema) middlewares.push(responseValidation(opts.responseSchema));
+  if (middlewares.length === 0) return documentation;
   // TSK-008: 権限を確かめるミドルウェアに、ドキュメントの印(hono-openapi が処理を見分けるシンボル)を写す。
   // こうすると、1つの宣言でドキュメントと権限の確認の両方になる(describeRoute 自体は実行の時に何もしない)
-  return Object.assign(requireScreenPermission(opts.permission), documentation);
+  const middleware = middlewares.length === 1 ? middlewares[0] : chainMiddleware(middlewares);
+  return Object.assign(middleware, documentation);
 }
 
 export interface ErrorResponseDoc {
@@ -153,15 +211,19 @@ export function describeListRoute(opts: {
   query?: AnySchema;
   /** 一覧の中身の説明(例: "単位マスタ")。省略可 */
   itemDescription?: string;
+  /** 応答の形(既存のvalibotスキーマ)。省略時は応答の形を載せない(従来どおり) */
+  responseSchema?: AnySchema;
 }) {
   const prefix = opts.itemDescription ? `${opts.itemDescription}の一覧。` : "";
   return describeApiRoute({
     summary: opts.summary,
     tags: opts.tags,
     query: opts.query,
+    responseSchema: opts.responseSchema,
     responses: {
       200: {
         description: `${prefix}page/limitクエリパラメータ未指定時は配列をそのまま返す。指定時のみ{data,pagination}形式で返す(後方互換)。`,
+        schema: opts.responseSchema,
       },
     },
   });
@@ -176,12 +238,14 @@ export function describeMutationRoute(opts: {
   tags: string[];
   json?: AnySchema;
   successDescription?: string;
+  /** 成功時の応答の形。省略時は {success, message}(successMessageSchema)。明示した時だけ開発・テストで検査する */
+  successSchema?: AnySchema;
   errors?: ErrorResponseDoc[];
   /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
   permission?: ScreenPermissionRequirement;
 }) {
   const responses: Record<number, ResponseDoc> = {
-    200: { description: opts.successDescription ?? "処理成功", schema: successMessageSchema },
+    200: { description: opts.successDescription ?? "処理成功", schema: opts.successSchema ?? successMessageSchema },
   };
   for (const err of opts.errors ?? []) {
     responses[err.status] = { description: err.description, schema: successMessageSchema };
@@ -192,6 +256,7 @@ export function describeMutationRoute(opts: {
     json: opts.json,
     responses,
     permission: opts.permission,
+    responseSchema: opts.successSchema,
   });
 }
 
@@ -200,6 +265,8 @@ export function describeDeleteRoute(opts: {
   summary: string;
   tags: string[];
   successDescription?: string;
+  /** 成功時の応答の形。省略時は {success, message}。明示した時だけ開発・テストで検査する */
+  successSchema?: AnySchema;
   errors?: ErrorResponseDoc[];
   /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
   permission?: ScreenPermissionRequirement;
@@ -226,12 +293,17 @@ export function describeCsvImportRoute(opts: {
   summary: string;
   tags: string[];
   successDescription?: string;
+  /** 成功時の応答の形。省略時は {success, message}。明示した時だけ開発・テストで検査する */
+  successSchema?: AnySchema;
   errors?: ErrorResponseDoc[];
   /** TSK-008: describeApiRoute の permission と同じ(必要な画面の権限) */
   permission?: ScreenPermissionRequirement;
 }) {
   const responses: Record<number, ResponseDoc> = {
-    200: { description: opts.successDescription ?? "インポート成功", schema: successMessageSchema },
+    200: {
+      description: opts.successDescription ?? "インポート成功",
+      schema: opts.successSchema ?? successMessageSchema,
+    },
   };
   for (const err of opts.errors ?? []) {
     responses[err.status] = { description: err.description, schema: successMessageSchema };
@@ -241,5 +313,6 @@ export function describeCsvImportRoute(opts: {
     tags: opts.tags,
     responses,
     permission: opts.permission,
+    responseSchema: opts.successSchema,
   });
 }

@@ -1,19 +1,14 @@
-import { Context } from "hono";
 import * as v from "valibot";
-import { Env } from "../../../types/env";
 import { ReturnsRepository, ReturnRecord } from "./returns.repository";
 import { CreateReturnInput, GetReturnsQuery, createReturnSchema } from "./returns.schema";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { StocksService } from "../stocks/stocks.service";
 import { ProductsRepository } from "../../master/products/products.repository";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
 import { LocationsRepository } from "../../master/locations/locations.repository";
 import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
-import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
-import { getSession } from "../../../platform/auth/get-session";
-import { createDb } from "../../../platform/db/create-db";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -24,6 +19,7 @@ import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-wr
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.tsのprobe対象に
 // returnsを追加済み)。新しい承認フロー設定を管理者に追加させないための設計判断。
@@ -31,7 +27,10 @@ const TARGET_TYPE = "inventory_stock";
 const RESOURCE_KEY = "inventory_stock";
 
 export class ReturnsService {
-  constructor(private repo: ReturnsRepository) {}
+  constructor(
+    private repo: ReturnsRepository,
+    private scope: RequestScope,
+  ) {}
 
   async listReturns(searchParams: GetReturnsQuery, params: PaginationParams, sort?: SortQuery) {
     const [data, total] = await Promise.all([
@@ -68,7 +67,7 @@ export class ReturnsService {
       "createdBy",
       "createdAt",
     ];
-    const csvRows = rows.map((r: any) =>
+    const csvRows = rows.map((r) =>
       [
         csvField(r.itemId),
         csvField(r.warehouseId),
@@ -93,14 +92,9 @@ export class ReturnsService {
   // CSV一括登録: generateCsv()が出力した形式をそのまま再取込できる。1行=1返品として
   // createReturn()をループ呼び出しすることで、品目/倉庫/ロケーション検証・承認要否判定・
   // 在庫反映等のロジックを再利用する
-  async bulkImportCsv(c: Context<{ Bindings: Env }>, csvData: string) {
-    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
-    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
-    if (
-      await isReturnWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS)
-    ) {
-      throw new BadRequestError("返品の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+  async bulkImportCsv(csvData: string) {
+    // TSK-023 段階2: 承認機能が有効な間も取り込める。返品は createReturn() が UNAPPROVED で作り、承認の申請を同じ batch で作る(在庫は承認されるまで動かない)
+    const approvalOn = await isReturnWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -150,27 +144,28 @@ export class ReturnsService {
         memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
       });
 
-      const result = await this.createReturn(c, input);
+      const result = await this.createReturn(input);
       importedCount += 1;
       lastReturnId = result.returnId;
     }
 
     return {
       success: true,
-      message: `CSVから ${importedCount} 件の返品を登録しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(importedCount, "pending")
+        : `CSVから ${importedCount} 件の返品を登録しました`,
       returnId: lastReturnId,
     };
   }
 
   // createReturn/resubmitReturnの両方から呼ぶ共通の対象解決ロジック
   private async resolveReturnRecord(
-    c: Context<{ Bindings: Env }>,
     input: CreateReturnInput,
   ): Promise<ReturnRecord> {
-    const productsRepo = new ProductsRepository(c.env.DB);
-    const warehousesRepo = new WarehousesRepository(c.env.DB);
-    const locationsRepo = new LocationsRepository(c.env.DB);
-    const accountsRepo = new AccountsRepository(c.env.DB);
+    const productsRepo = new ProductsRepository(this.scope.env.DB);
+    const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
+    const locationsRepo = new LocationsRepository(this.scope.env.DB);
+    const accountsRepo = new AccountsRepository(this.scope.env.DB);
 
     const product = await productsRepo.findProductById(input.itemId);
     if (!product) throw new NotFoundError(`品目が見つかりません: ${input.itemId}`);
@@ -216,38 +211,35 @@ export class ReturnsService {
     };
   }
 
-  async createReturn(c: Context<{ Bindings: Env }>, input: CreateReturnInput) {
-    const db = createDb(c.env.DB);
-    const record = await this.resolveReturnRecord(c, input);
+  async createReturn(input: CreateReturnInput) {
+    const record = await this.resolveReturnRecord(input);
 
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const operatorId = await this.scope.operatorId();
     const returnId = await resolveConfiguredDocumentId(
-      c,
+      this.scope.env,
       "return",
       (id) => this.repo.findById(id).then((r) => !!r),
       null,
     );
     const now = new Date();
 
-    const wfEnabled = await isReturnWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isReturnWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     // TSK-017: 承認の申請を作る時は、伝票の書き込みと申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、
     // 申請の無い伝票が残らないように。以前は伝票を書いてから申請を作り、作れなければ伝票を消していた)
-    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo) : null;
+    const workflowTx = wfEnabled ? recordWritesForBatch(this.repo, this.scope.db) : null;
     await (workflowTx?.repo ?? this.repo).createReturn(returnId, record, "UNAPPROVED", operatorId, now);
 
     if (!wfEnabled) {
       await this.repo.updateStatus(returnId, "APPROVED");
-      const stocksService = StocksService.fromDb(db);
+      const stocksService = StocksService.fromDb(this.scope.db);
       await stocksService.applyReturn(record, returnId, operatorId, now);
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_STOCK_RETURN_DIRECT", RESOURCE_KEY, returnId, null, {
-          status: "APPROVED",
-          direction: record.direction,
-          quantity: record.quantity,
-          memo: record.memo,
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_STOCK_RETURN_DIRECT", RESOURCE_KEY, returnId, null, {
+        status: "APPROVED",
+        direction: record.direction,
+        quantity: record.quantity,
+        memo: record.memo,
+      });
 
       return {
         success: true,
@@ -256,7 +248,7 @@ export class ReturnsService {
       };
     }
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -271,27 +263,25 @@ export class ReturnsService {
       comment: `返品[${returnId}]の承認申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
       flowTarget: INVENTORY_FLOW_TARGETS.RETURN,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `返品[${returnId}]の承認申請`,
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "SUBMIT_STOCK_RETURN_FOR_APPROVAL", RESOURCE_KEY, returnId, null, {
-        status: "UNAPPROVED",
-        direction: record.direction,
-        quantity: record.quantity,
-        memo: record.memo,
-      }),
-    );
+    this.scope.recordAudit("SUBMIT_STOCK_RETURN_FOR_APPROVAL", RESOURCE_KEY, returnId, null, {
+      status: "UNAPPROVED",
+      direction: record.direction,
+      quantity: record.quantity,
+      memo: record.memo,
+    });
 
     return {
       success: true,
@@ -303,33 +293,30 @@ export class ReturnsService {
   // 修正して再提出: 差戻し(REMANDED)された返品を、新規レコードを作らず同じidのまま
   // 内容を書き換えて再申請する。WorkflowEngine.startWorkflow()は同一targetIdの既存
   // PENDING/REMANDED申請を自動でSUPERSEDEDにする仕組みを持つため、それをそのまま利用する
-  async resubmitReturn(c: Context<{ Bindings: Env }>, returnId: string, input: CreateReturnInput) {
-    const db = createDb(c.env.DB);
+  async resubmitReturn(returnId: string, input: CreateReturnInput) {
     const existing = await this.repo.findById(returnId);
     if (!existing) throw new NotFoundError("対象の返品が見つかりません");
     if (existing.status !== "REMANDED") {
       throw new BadRequestError("差戻し状態の返品のみ修正して再申請できます");
     }
 
-    const record = await this.resolveReturnRecord(c, input);
-    const operatorId = await resolveOperatorEmployeeNumber(c, db);
+    const record = await this.resolveReturnRecord(input);
+    const operatorId = await this.scope.operatorId();
     const now = new Date();
 
-    const wfEnabled = await isReturnWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS);
+    const wfEnabled = await isReturnWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
       await this.repo.updateReturn(returnId, record, "APPROVED");
-      const stocksService = StocksService.fromDb(db);
+      const stocksService = StocksService.fromDb(this.scope.db);
       await stocksService.applyReturn(record, returnId, operatorId, now);
 
-      c.executionCtx.waitUntil(
-        logAuditEvent(c, "CONFIRM_STOCK_RETURN_DIRECT", RESOURCE_KEY, returnId, null, {
-          status: "APPROVED",
-          direction: record.direction,
-          quantity: record.quantity,
-          memo: record.memo,
-        }),
-      );
+      this.scope.recordAudit("CONFIRM_STOCK_RETURN_DIRECT", RESOURCE_KEY, returnId, null, {
+        status: "APPROVED",
+        direction: record.direction,
+        quantity: record.quantity,
+        memo: record.memo,
+      });
 
       return {
         success: true,
@@ -339,10 +326,10 @@ export class ReturnsService {
     }
 
     // TSK-017: 伝票の書き込みと承認の申請の書き込みを1回の batch で行う(申請を作れない・途中で失敗した時に、伝票だけが申請中の状態で残らないように。以前は書いてから申請を作り、作れなければ元に戻していた)
-    const workflowTx = recordWritesForBatch(this.repo);
+    const workflowTx = recordWritesForBatch(this.repo, this.scope.db);
     await workflowTx.repo.updateReturn(returnId, record, "UNAPPROVED");
 
-    const session = await getSession(c);
+    const session = await this.scope.session();
     const applicantUserId = session?.userId;
     if (!applicantUserId) {
       throw new BadRequestError("認証情報が確認できません");
@@ -356,27 +343,25 @@ export class ReturnsService {
       amount: 0,
       comment: `返品[${returnId}]の再申請`,
       applicantDepartmentSurrogateId: input.applicantDepartmentSurrogateId,
-    }, c);
+    }, this.scope);
 
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
     await notifyApprovalRequestSubmitted({
-      c,
+      scope: this.scope,
       requestId: wfResult.requestId!,
       approverEmails: wfResult.approverEmails || [],
       comment: `返品[${returnId}]の再申請`,
       performedById: applicantUserId,
     });
 
-    c.executionCtx.waitUntil(
-      logAuditEvent(c, "RESUBMIT_STOCK_RETURN_FOR_APPROVAL", RESOURCE_KEY, returnId, null, {
-        status: "UNAPPROVED",
-        direction: record.direction,
-        quantity: record.quantity,
-        memo: record.memo,
-      }),
-    );
+    this.scope.recordAudit("RESUBMIT_STOCK_RETURN_FOR_APPROVAL", RESOURCE_KEY, returnId, null, {
+      status: "UNAPPROVED",
+      direction: record.direction,
+      quantity: record.quantity,
+      memo: record.memo,
+    });
 
     return {
       success: true,

@@ -4,9 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { PurchaseOrderTable } from "./PurchaseOrderTable";
 import { PurchaseOrderPreview } from "./PurchaseOrderPreview";
 import { PurchaseOrderRecord } from "../_types";
+import { purchaseOrderHeaderFixture } from "../../_test-support/order-api-fixtures";
 
 function order(overrides: Partial<PurchaseOrderRecord> = {}): PurchaseOrderRecord {
-  return {
+  return purchaseOrderHeaderFixture({
     id: "PO-1",
     title: "テスト発注",
     partnerId: "PARTNER-1",
@@ -15,7 +16,7 @@ function order(overrides: Partial<PurchaseOrderRecord> = {}): PurchaseOrderRecor
     totalAmount: 1000,
     memo: null,
     ...overrides,
-  };
+  });
 }
 
 function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderTable>[0]> = {}) {

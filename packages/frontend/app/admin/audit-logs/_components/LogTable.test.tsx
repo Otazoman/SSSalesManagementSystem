@@ -46,6 +46,31 @@ describe("LogTable", () => {
     expect(screen.getByText(/"status":"suspended"/)).toBeInTheDocument();
   });
 
+  it("リクエストの情報(IP・ブラウザ・メソッド・パス)を表示する", () => {
+    render(
+      <LogTable
+        logs={[
+          makeLog({
+            ipAddress: "203.0.113.7",
+            userAgent: "TestBrowser/1.0",
+            requestMethod: "PATCH",
+            requestPath: "/api/units/BOX",
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("203.0.113.7")).toBeInTheDocument();
+    expect(screen.getByText("TestBrowser/1.0")).toBeInTheDocument();
+    expect(screen.getByText("PATCH /api/units/BOX")).toBeInTheDocument();
+  });
+
+  it("リクエストの情報が無い(古い行)時は「-」を表示する", () => {
+    render(<LogTable logs={[makeLog({ ipAddress: null, userAgent: null, requestMethod: null, requestPath: null })]} />);
+    const dashes = screen.getAllByText("-");
+    expect(dashes).toHaveLength(3);
+    for (const d of dashes) expect(d.className).toContain("text-slate-500");
+  });
+
   it("UPDATE系アクションと異常系アクションで異なるバッジ色クラスを適用する", () => {
     render(
       <LogTable

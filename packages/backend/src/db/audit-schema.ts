@@ -1,6 +1,6 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
 
-// 💡 監査ログ（別DB：DB_LOG 側へデプロイする隔離スキーマ）
+// 監査ログ（別DB：DB_LOG 側へデプロイする隔離スキーマ）
 export const auditLogs = sqliteTable("audit_logs", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
@@ -10,9 +10,16 @@ export const auditLogs = sqliteTable("audit_logs", {
   oldValues: text("old_values"), // JSON文字列を格納
   newValues: text("new_values"), // JSON文字列を格納
   performedAt: integer("performed_at", { mode: "timestamp" }).notNull(),
-});
+  // 操作したリクエストの情報。古い行・リクエストが無い処理(キューやCron)では null
+  ipAddress: text("ip_address"), // 接続元 IP(CF-Connecting-IP → X-Forwarded-For)
+  userAgent: text("user_agent"), // User-Agent ヘッダ(長さは書き込み時に切り詰める)
+  requestMethod: text("request_method"), // HTTP メソッド(GET・POST など)
+  requestPath: text("request_path"), // パスのみ(クエリ文字列は含めない)
+},
+  (table) => [index("idx_audit_logs_performed_at").on(table.performedAt)], // 保存期間による削除(Cron)で使う
+);
 
-// 💡 Item0: 通知送信キュー兼配信ログ。email送信は従来通りここに結果を記録するのに加え、
+// 通知送信キュー兼配信ログ。email送信は従来通りここに結果を記録するのに加え、
 //    非同期化により「送信待ち(PENDING/PROCESSING)」の行もこのテーブルに一時的に存在する(outboxを兼ねる)。
 export const mailDeliveryLogs = sqliteTable("mail_delivery_logs", {
   id: text("id").primaryKey(), // ログ一意ID (UUID)
@@ -31,4 +38,6 @@ export const mailDeliveryLogs = sqliteTable("mail_delivery_logs", {
   nextAttemptAt: integer("next_attempt_at", { mode: "timestamp" }), // 次回再試行予定時刻(nullなら即時対象)
   performedById: text("performed_by_id"), // 実行ユーザーID
   performedAt: integer("performed_at", { mode: "timestamp" }).notNull(),
-});
+},
+  (table) => [index("idx_mail_delivery_logs_performed_at").on(table.performedAt)], // 保存期間による削除(Cron)で使う
+);

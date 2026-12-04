@@ -1,11 +1,14 @@
 // src/routes/admin/users/user.repository.ts
 import { D1Database } from "@cloudflare/workers-types";
 import { drizzle } from "drizzle-orm/d1";
-import { eq, count, and, lte, or, isNull, gte, like, sql, inArray } from "drizzle-orm";
+import { eq, count, and, lte, or, isNull, gte, like, sql, inArray, type SQL } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+
+// 所属・権限(ロールと部門)の1件。入力は shared の userRelationSchema と同じ形
+type UserRelationInput = { roleId: string; departmentId?: string | null };
 
 export class UserRepository {
   private db;
@@ -63,6 +66,23 @@ export class UserRepository {
     return result[0] || null;
   }
 
+  // 指定したメールアドレスのユーザー(無効なユーザーも含む。DB の UNIQUE 制約と同じ範囲で見る)
+  async findByEmail(email: string) {
+    const result = await this.db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, email))
+      .limit(1);
+    return result[0] || null;
+  }
+
+  // CSV の取込で、メールアドレスのユーザーをまとめて読む(IN 句は80件ずつ)
+  async findByEmails(emails: string[]) {
+    return fetchInChunks(emails, (chunk) =>
+      this.db.select().from(schema.users).where(inArray(schema.users.email, chunk)),
+    );
+  }
+
   async findByActiveEmail(email: string) {
     const result = await this.db
       .select()
@@ -75,13 +95,13 @@ export class UserRepository {
   }
 
   async setupInitialAdmin(
-    adminData: any,
-    roleDataAdmin: any,
-    roleDataWorkflowAdmin: any, // 💡 追加
-    userRoleData: any,
+    adminData: typeof schema.users.$inferInsert,
+    roleDataAdmin: typeof schema.roles.$inferInsert,
+    roleDataWorkflowAdmin: typeof schema.roles.$inferInsert, // 💡 追加
+    userRoleData: typeof schema.userRoles.$inferInsert,
   ) {
     return await this.db.batch([
-      // 💡 admin ロールと workflow_admin ロールの両方をマスタに登録
+      // admin ロールと workflow_admin ロールの両方をマスタに登録
       this.db.insert(schema.roles).values(roleDataAdmin).onConflictDoNothing(),
       this.db
         .insert(schema.roles)
@@ -92,7 +112,7 @@ export class UserRepository {
     ]);
   }
 
-  async fetchFilteredUsers(conditions: any[]) {
+  async fetchFilteredUsers(conditions: Array<SQL | undefined>) {
     return await this.db
       .select()
       .from(schema.users)
@@ -173,7 +193,7 @@ export class UserRepository {
     return activeDept[0]?.surrogateId || null;
   }
 
-  async createUser(userData: any, relations: any[], now: Date) {
+  async createUser(userData: typeof schema.users.$inferInsert, relations: UserRelationInput[], now: Date) {
     await this.db.insert(schema.users).values(userData);
     if (relations && relations.length > 0) {
       await this.insertUserRelations(userData.id, relations, now);
@@ -181,7 +201,7 @@ export class UserRepository {
   }
 
   // TSK-016: activeDeptSurrogateIds(findActiveDepartmentSurrogateIds の結果)を渡すと、部門を DB から読まない
-  async insertUserRelations(userId: string, relations: any[], now: Date, activeDeptSurrogateIds?: Map<string, string>) {
+  async insertUserRelations(userId: string, relations: UserRelationInput[], now: Date, activeDeptSurrogateIds?: Map<string, string>) {
     if (!relations || !Array.isArray(relations) || relations.length === 0)
       return;
 
@@ -210,18 +230,18 @@ export class UserRepository {
 
   async updateUserProfile(
     userId: string,
-    updateData: any,
-    relations: any[],
+    updateData: Partial<typeof schema.users.$inferInsert>,
+    relations: UserRelationInput[],
     now: Date,
   ) {
     // BUG-049: ユーザーの更新と、役割(権限)の入れ替え(全削除→登録し直し)は1回の batch で書き込む。
     // 以前は1つずつ書き込んでいたため、役割を消した後に失敗すると、そのユーザーの権限が無くなっていた
-    const tx = recordWritesForBatch(this);
-    await tx.repo.db
+    const tx = recordWritesForBatch(this, this.db);
+    await tx.db
       .update(schema.users)
       .set(updateData)
       .where(eq(schema.users.id, userId));
-    await tx.repo.db
+    await tx.db
       .delete(schema.userRoles)
       .where(eq(schema.userRoles.userId, userId));
     await tx.repo.insertUserRelations(userId, relations, now);
@@ -299,7 +319,7 @@ export class UserRepository {
       }
     } else {
       uid = crypto.randomUUID();
-      const hash = await import("../../../utils/crypto").then((m) =>
+      const hash = await import("../../../platform/auth/crypto").then((m) =>
         m.hashPassword(passwordRaw || "Initial1234"),
       );
       await this.db.insert(schema.users).values({

@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import type { JournalPair } from "../../_components/JournalPairTable";
 import {
   JournalSourceCandidate,
@@ -41,6 +44,12 @@ export interface JournalSourceFilters {
 }
 
 const EMPTY_FILTERS: JournalSourceFilters = { from: "", to: "", partnerId: "" };
+const NO_ROWS: JournalSourceCandidate[] = [];
+const NO_PARTNERS: { id: string; name: string }[] = [];
+
+function fetchPartners(url: string): Promise<{ id: string; name: string }[]> {
+  return swrFetcher(url) as Promise<{ id: string; name: string }[]>;
+}
 
 // 仕訳の確認(作成前のプレビュー)の状態
 export interface JournalPreviewState {
@@ -56,70 +65,61 @@ export interface JournalPreviewState {
 export function useJournalSources(enabled: boolean, onPosted?: () => void) {
   const [kind, setKind] = useState<JournalSourceKind>("sales_invoice");
   const [filters, setFilters] = useState<JournalSourceFilters>(EMPTY_FILTERS);
-  const [rows, setRows] = useState<JournalSourceCandidate[]>([]);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [posting, setPosting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<JournalSourcePostResult[]>([]);
-  const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   // 伝票ID→仕訳の確認(開いている行だけ持つ)
   const [previews, setPreviews] = useState<Record<string, JournalPreviewState>>({});
 
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      try {
-        setPartners(
-          await apiFetch<{ id: string; name: string }[]>(
-            "/api/partners?status=active",
-          ),
-        );
-      } catch {
-        setPartners([]);
-      }
-    })();
-  }, [enabled]);
+  // 取引先マスタ(MASTER の preset・5分)。取得に失敗した時は空の一覧にする
+  const { data: partnerData } = useSWR<{ id: string; name: string }[]>(
+    enabled ? "/api/partners?status=active" : null,
+    fetchPartners,
+    MASTER_SWR_OPTIONS,
+  );
+  const partners = partnerData ?? NO_PARTNERS;
 
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const debouncedFilters = useDebouncedValue(filters);
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const params = new URLSearchParams({ kind });
-      if (debouncedFilters.from) params.set("startDate", debouncedFilters.from);
-      if (debouncedFilters.to) params.set("endDate", debouncedFilters.to);
-      if (debouncedFilters.partnerId) params.set("partnerId", debouncedFilters.partnerId);
-      const data = await apiFetch<JournalSourceCandidate[]>(
-        `/api/journal-sources?${params.toString()}`,
-        {
-          defaultErrorMessage: "仕訳にしていない伝票の取得に失敗しました",
-        },
-      );
-      setRows(data);
-      setSelected(new Set());
-      setPreviews({});
-    } catch (err) {
-      setRows([]);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "仕訳にしていない伝票の取得に失敗しました",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [kind, debouncedFilters]);
+  // 仕訳にしていない伝票の一覧(SWR)。キーは種別・検索条件の URL。種別・条件を変えると新しいキーを読む
+  const listParams = new URLSearchParams({ kind });
+  if (debouncedFilters.from) listParams.set("startDate", debouncedFilters.from);
+  if (debouncedFilters.to) listParams.set("endDate", debouncedFilters.to);
+  if (debouncedFilters.partnerId) listParams.set("partnerId", debouncedFilters.partnerId);
+  const listKey = enabled ? `/api/journal-sources?${listParams.toString()}` : null;
+  const { mutate: mutateList } = useSWRConfig();
+  const { data: listData, error: listError, isValidating: loading } = useSWR<JournalSourceCandidate[]>(
+    listKey,
+    (url: string) =>
+      apiFetch<JournalSourceCandidate[]>(url, {
+        defaultErrorMessage: "仕訳にしていない伝票の取得に失敗しました",
+      }),
+    {
+      ...DOCUMENT_SWR_OPTIONS,
+      // 条件が変わった時も、新しい結果が来るまで前の一覧を表示する(以前の useState 版と同じ)
+      keepPreviousData: true,
+      // 一覧が届いたら、選択と仕訳の確認(開いている行)を空にする(以前の load と同じ)
+      onSuccess: () => {
+        setSelected(new Set());
+        setPreviews({});
+        setError("");
+      },
+      onError: (err) =>
+        setError(
+          err instanceof Error ? err.message : "仕訳にしていない伝票の取得に失敗しました",
+        ),
+    },
+  );
+  // 取得に失敗した時は一覧を空にする(以前の load と同じ)
+  const rows = listError ? NO_ROWS : (listData ?? NO_ROWS);
 
-  // 種別・条件を変えたら、一覧を読み直す
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      await load();
-    })();
-  }, [enabled, load]);
+  // 一覧の読み直し(今の条件のキーを読み直す)
+  const load = useCallback(async () => {
+    if (listKey === null) return;
+    await mutateList(listKey, undefined, { revalidate: true });
+  }, [listKey, mutateList]);
 
   const changeKind = useCallback((next: JournalSourceKind) => {
     setKind(next);

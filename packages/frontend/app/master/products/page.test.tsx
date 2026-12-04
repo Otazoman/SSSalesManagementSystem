@@ -1,9 +1,15 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor, type RenderOptions } from "@testing-library/react";
+import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
+import { productRecordFixture } from "./_test-support/product-api-fixtures";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -75,21 +81,12 @@ describe("AdminProductsPage", () => {
     const fetchSpy = vi.fn();
     mockAllFetches(fetchSpy, {
       items: [
-        {
+        productRecordFixture({
           id: "ITEM-1",
           name: "品目A",
-          isPurchased: false,
           isSales: true,
-          isService: false,
-          baseUnitCode: "PCS",
-          taxCategoryCode: "TAX_10",
-          productBarcode: null,
-          accountCode: null,
-          memo: null,
           status: "active",
-          supplierId: null,
-          supplierPartNumber: null,
-        },
+        }),
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);
@@ -120,21 +117,12 @@ describe("AdminProductsPage", () => {
     const fetchSpy = vi.fn();
     mockAllFetches(fetchSpy, {
       items: [
-        {
+        productRecordFixture({
           id: "ITEM-1",
           name: "品目A",
-          isPurchased: false,
           isSales: true,
-          isService: false,
-          baseUnitCode: "PCS",
-          taxCategoryCode: "TAX_10",
-          productBarcode: null,
-          accountCode: null,
-          memo: null,
           status: "active",
-          supplierId: null,
-          supplierPartNumber: null,
-        },
+        }),
       ],
     });
     vi.stubGlobal("fetch", fetchSpy);

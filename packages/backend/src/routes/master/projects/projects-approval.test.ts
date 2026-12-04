@@ -80,15 +80,98 @@ describe("プロジェクトマスタの承認(BUG-097)", () => {
     expect(await findProject("PJ-1")).toMatchObject({ name: "別の名前", status: "temporary" });
   });
 
-  it("承認 ON の間は CSV で取り込めない(承認を通さずに登録できてしまうため)", async () => {
-    await setApproval(true);
+  async function bulkCsv(csv: string) {
     const formData = new FormData();
-    formData.append("file", new Blob(["id,name\nPJ-CSV,CSV\n"], { type: "text/csv" }), "projects.csv");
+    formData.append("file", new Blob([csv], { type: "text/csv" }), "projects.csv");
     const ctx = createExecutionContext();
     const res = await projectsRouter.request("/bulk-register", { method: "POST", body: formData }, env, ctx);
     await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  it("TSK-023: 承認 ON の CSV取込は、新規の行を仮登録で取り込む(CSV の status は無視する)", async () => {
+    await setApproval(true);
+    const res = await bulkCsv("id,name,status\nPJ-CSV,CSV,active\n");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "承認機能が有効なため、1件を仮登録で取り込みました。画面から承認を申請してください。",
+    );
+    expect((await findProject("PJ-CSV")).status).toBe("temporary");
+  });
+
+  it("TSK-023: 承認 ON でも、仮登録のままで申請中でない既存の行は CSV で上書きできる", async () => {
+    await db.insert(schema.projects).values({ id: "PJ-TMP", name: "変更前", status: "temporary", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await setApproval(true);
+    const res = await bulkCsv("id,name\nPJ-TMP,変更後\n");
+    expect(res.status).toBe(200);
+    expect(await findProject("PJ-TMP")).toMatchObject({ name: "変更後", status: "temporary" });
+  });
+
+  it("TSK-023: 承認 ON で有効(active)の既存行があると400。1件も書き込まない(同じ CSV の新規行も含む)", async () => {
+    await db.insert(schema.projects).values({ id: "PJ-ACT", name: "有効", status: "active", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await setApproval(true);
+    const res = await bulkCsv("id,name\nPJ-NEW-X,新規\nPJ-ACT,上書き\n");
     expect(res.status).toBe(400);
-    expect(await findProject("PJ-CSV")).toBeUndefined();
+    const body = (await res.json()) as { message: string };
+    expect(body.message).toContain("3行目: プロジェクト「PJ-ACT」は有効のため、承認機能が有効な間は CSV で上書きできません");
+    expect(await findProject("PJ-ACT")).toMatchObject({ name: "有効", status: "active" });
+    expect(await findProject("PJ-NEW-X")).toBeUndefined();
+  });
+
+  it("TSK-023: 承認 ON で、仮登録の行でも承認申請中(PENDING)なら400。1件も書き込まない", async () => {
+    await db.insert(schema.projects).values({ id: "PJ-PEND", name: "申請中", status: "temporary", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "REQ-CSV-P",
+      targetType: "master_projects",
+      targetId: "PJ-PEND",
+      requestType: "UPDATE",
+      status: "PENDING",
+      applicantId: "user-001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setApproval(true);
+    const res = await bulkCsv("id,name\nPJ-PEND,上書き\n");
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toContain("2行目: プロジェクト「PJ-PEND」は承認申請中のため、CSV で上書きできません");
+    expect(await findProject("PJ-PEND")).toMatchObject({ name: "申請中" });
+  });
+
+  it("承認済みの申請(承認された登録・変更・停止・削除)があれば、仮登録でも400で、書かない", async () => {
+    await db.insert(schema.projects).values({ id: "PJ-PEND", name: "申請中", status: "temporary", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "REQ-CSV-P-approved",
+      targetType: "master_projects",
+      targetId: "PJ-PEND",
+      requestType: "UPDATE",
+      status: "APPROVED",
+      applicantId: "user-001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setApproval(true);
+    const res = await bulkCsv("id,name\nPJ-PEND,上書き\n");
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toContain("2行目: プロジェクト「PJ-PEND」は承認されたこと(または変更・停止の申請)があるため、CSV で上書きできません");
+    expect(await findProject("PJ-PEND")).toMatchObject({ name: "申請中" });
+  });
+
+  it("差戻しの新規申請だけの仮登録は、承認申請中でなければ上書きできる", async () => {
+    await db.insert(schema.projects).values({ id: "PJ-PEND", name: "申請中", status: "temporary", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "REQ-CSV-P-remanded",
+      targetType: "master_projects",
+      targetId: "PJ-PEND",
+      requestType: "REGISTER",
+      status: "REMANDED",
+      applicantId: "user-001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setApproval(true);
+    const res = await bulkCsv("id,name\nPJ-PEND,上書き\n");
+    expect(res.status).toBe(200);
+    expect(await findProject("PJ-PEND")).toMatchObject({ name: "上書き" });
   });
 
   it("承認: 新規登録は仮登録の行を有効にし、変更申請は退避した内容(名前・期間・メモ)を反映する", async () => {

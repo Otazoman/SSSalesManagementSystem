@@ -2,11 +2,10 @@ import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
 import { sql, eq, and, asc, desc, inArray, sum, not, isNotNull } from "drizzle-orm";
 import { count } from "drizzle-orm";
-import { Context } from "hono";
 import * as schema from "../../../db/schema";
+import type { BatchItem } from "drizzle-orm/batch";
 import { findActiveContactsByPartnerId, findItemAccountCodes, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
 import { salesInvoiceContactDocumentType } from "../../../constants/contact-document-types";
-import { Env } from "../../../types/env";
 import { SearchSalesInvoicesQuery } from "./sales-invoice.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
@@ -15,6 +14,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
 const SALES_INVOICES_SORT_COLUMNS = {
@@ -52,7 +52,7 @@ export class SalesInvoiceRepository {
     return repo;
   }
 
-  async getFallbackOperatorId(c: Context<{ Bindings: Env }>): Promise<string> {
+  async getFallbackOperatorId(c: AppContext): Promise<string> {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
@@ -174,7 +174,7 @@ export class SalesInvoiceRepository {
     return findUserByEmployeeNumber(this.db, empNo);
   }
 
-  async upsertInvoiceFromCsv(data: any) {
+  async upsertInvoiceFromCsv(data: typeof schema.salesInvoices.$inferInsert) {
     await this.db
       .insert(schema.salesInvoices)
       .values(data)
@@ -203,6 +203,17 @@ export class SalesInvoiceRepository {
 
   // 明細クリア(quote.repository.tsのdeleteQuoteItemsと異なり、salesInvoiceItemsを直接参照する
   // FKはまだ存在しないため退避処理は不要)
+  // TSK-023: 承認機能が有効な間の CSV 取込で、既存の売上の状態を ID ごとにまとめて読む(存在しない ID は Map に入らない)
+  async findInvoiceStatusesByIds(salesInvoiceIds: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(salesInvoiceIds, (chunk) =>
+      this.db
+        .select({ id: schema.salesInvoices.id, status: schema.salesInvoices.status })
+        .from(schema.salesInvoices)
+        .where(inArray(schema.salesInvoices.id, chunk)),
+    );
+    return new Map(rows.map((row) => [row.id, row.status]));
+  }
+
   async deleteInvoiceItems(salesInvoiceId: string) {
     await this.db
       .delete(schema.salesInvoiceItems)
@@ -217,7 +228,7 @@ export class SalesInvoiceRepository {
     itemRows: (typeof schema.salesInvoiceItems.$inferInsert)[] | null,
     history: typeof schema.salesInvoiceHistoryLogs.$inferInsert,
   ) {
-    const statements: any[] = [
+    const statements: BatchItem<"sqlite">[] = [
       this.db.update(schema.salesInvoices).set(header).where(eq(schema.salesInvoices.id, salesInvoiceId)),
     ];
     if (itemRows) {
@@ -225,10 +236,10 @@ export class SalesInvoiceRepository {
       for (const row of itemRows) statements.push(this.db.insert(schema.salesInvoiceItems).values(row));
     }
     statements.push(this.db.insert(schema.salesInvoiceHistoryLogs).values(history));
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
-  async insertInvoiceItem(itemData: any) {
+  async insertInvoiceItem(itemData: typeof schema.salesInvoiceItems.$inferInsert) {
     await this.db.insert(schema.salesInvoiceItems).values(itemData);
   }
 
@@ -265,15 +276,15 @@ export class SalesInvoiceRepository {
     return res.length > 0;
   }
 
-  async insertInvoice(data: any) {
+  async insertInvoice(data: typeof schema.salesInvoices.$inferInsert) {
     await this.db.insert(schema.salesInvoices).values(data);
   }
 
-  async insertInvoiceAttachment(data: any) {
+  async insertInvoiceAttachment(data: typeof schema.salesInvoiceAttachments.$inferInsert) {
     await this.db.insert(schema.salesInvoiceAttachments).values(data);
   }
 
-  async updateInvoice(id: string, data: any) {
+  async updateInvoice(id: string, data: Partial<typeof schema.salesInvoices.$inferInsert>) {
     await this.db
       .update(schema.salesInvoices)
       .set(data)
@@ -296,7 +307,7 @@ export class SalesInvoiceRepository {
       .where(eq(schema.salesInvoiceAttachments.salesInvoiceId, salesInvoiceId));
   }
 
-  async insertHistoryLog(data: any) {
+  async insertHistoryLog(data: typeof schema.salesInvoiceHistoryLogs.$inferInsert) {
     await this.db.insert(schema.salesInvoiceHistoryLogs).values(data);
   }
 

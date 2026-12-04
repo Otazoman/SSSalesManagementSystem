@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, waitFor, act } from "@testing-library/react";
+import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { usePurchaseRequisitionOperations } from "./usePurchaseRequisitionOperations";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { requisitionHeaderFixture } from "../../_test-support/requisition-api-fixtures";
+// 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+function renderHook<R, P>(callback: (props: P) => R, options: RenderHookOptions<P> = {}) {
+  return rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -281,16 +287,18 @@ describe("usePurchaseRequisitionOperations", () => {
     });
 
     await act(async () => {
-      await result.current.handleDeleteLink({
-        id: "PR-1",
-        title: "x",
-        status: "DRAFT",
-        requestType: "ONE_TIME",
-        totalAmount: 0,
-        departmentSurrogateId: "D001",
-        applicantId: "a",
-        memo: null,
-      });
+      await result.current.handleDeleteLink(
+        requisitionHeaderFixture({
+          id: "PR-1",
+          title: "x",
+          status: "DRAFT",
+          requestType: "ONE_TIME",
+          totalAmount: 0,
+          departmentSurrogateId: "D001",
+          applicantId: "a",
+          memo: null,
+        }),
+      );
     });
 
     expect(calledUrls.some((u) => u.includes("/api/purchase-requisitions/PR-1/request-deletion"))).toBe(true);
@@ -461,6 +469,39 @@ describe("usePurchaseRequisitionOperations", () => {
     expect(result.current.items[0].unitCode).toBe("PCS");
     expect(result.current.items[0].taxCategoryCode).toBe("TAX_10");
     expect(result.current.items[0].estimatedUnitPrice).toBe(850);
+  });
+
+  it("仕入先・品目の番号に記号があっても、登録単価の取得URLでは encodeURIComponent で1回だけ変換する", async () => {
+    const fetchSpy = vi.fn();
+    mockInitialFetches(fetchSpy, {
+      items: [{ id: "ITEM/1", name: "品目B", baseUnitCode: "PCS", taxCategoryCode: "TAX_10" }],
+      suppliers: [{ id: "PARTNER&1 #", name: "仕入先B" }],
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
+    await waitFor(() => expect(result.current.allItems).toHaveLength(1));
+
+    act(() => {
+      result.current.setPartnerId("PARTNER&1 #");
+      result.current.addItemRow();
+    });
+
+    fetchSpy.mockImplementation(async (url: string) => {
+      const u = url.toString();
+      if (u.includes("/api/product-prices")) {
+        return jsonResponse([{ unitPrice: 300 }]);
+      }
+      return jsonResponse([]);
+    });
+
+    await act(async () => {
+      await result.current.onItemMasterSelect(0, "ITEM/1");
+    });
+
+    const priceCall = fetchSpy.mock.calls.map((c) => String(c[0])).find((u) => u.includes("/api/product-prices"));
+    expect(priceCall).toContain("partnerId=PARTNER%261%20%23&itemId=ITEM%2F1&quantity=");
+    expect(result.current.items[0].estimatedUnitPrice).toBe(300);
   });
 
   it("Phase3フォローアップ: 数量帯によって単価が変わる場合、数量変更時に仕入単価を再取得する", async () => {

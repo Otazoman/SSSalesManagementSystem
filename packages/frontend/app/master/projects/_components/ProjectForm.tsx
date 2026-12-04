@@ -173,7 +173,7 @@ export function ProjectForm({
           <button
             type="button"
             onClick={onCancelEdit}
-            className="w-1/3 border border-slate-300 bg-white text-slate-600 py-2 rounded text-xs font-bold cursor-pointer hover:bg-slate-50 text-center shadow-sm"
+            className="w-1/3 border border-slate-300 bg-white text-slate-800 py-2 rounded text-xs font-bold cursor-pointer hover:bg-slate-50 text-center shadow-sm"
           >
             キャンセル
           </button>

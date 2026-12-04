@@ -1,9 +1,11 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ScreenDescriptionsManager } from "./ScreenDescriptionsManager";
-import { PermissionProvider } from "../../../context/permissioncontext";
-import { ScreenDescriptionProvider } from "../../../context/screen-descriptions";
+import { PermissionProvider } from "../../../_shared/app/permission-context";
+import { ScreenDescriptionProvider } from "../../../_shared/app/screen-descriptions";
 import { PageHeader } from "../../../_shared/ui/PageHeader";
 
 const fetchMock = vi.fn();
@@ -50,13 +52,17 @@ const screens = [
 ];
 
 function renderManager(canUpdate = true, canDelete = true) {
-  return render(
+  return renderWithSwr(
     <PermissionProvider value={{ user: null, flatScreens: screens, loading: false }}>
       <ScreenDescriptionProvider pathname="/admin/announcements" enabled>
         <ScreenDescriptionsManager canUpdate={canUpdate} canDelete={canDelete} />
       </ScreenDescriptionProvider>
     </PermissionProvider>,
   );
+}
+
+function renderWithSwr(ui: ReactElement) {
+  return render(ui, { wrapper: SwrTestWrapper });
 }
 
 describe("ScreenDescriptionsManager", () => {
@@ -119,28 +125,28 @@ describe("PageHeader と画面の説明", () => {
   );
 
   it("説明が設定された画面では、既定の説明の代わりにそのHTMLを表示する", async () => {
-    render(header("/master/units"));
+    renderWithSwr(header("/master/units"));
     expect(await screen.findByText("単位の説明(設定済み)")).toBeInTheDocument();
     expect(screen.queryByText("既定の説明")).not.toBeInTheDocument();
   });
 
   it("末尾のスラッシュがあっても同じ画面として扱う", async () => {
-    render(header("/master/units/"));
+    renderWithSwr(header("/master/units/"));
     expect(await screen.findByText("単位の説明(設定済み)")).toBeInTheDocument();
   });
 
   it("未設定の画面では、コードに書かれた既定の説明を表示する", async () => {
-    render(header("/master/products"));
+    renderWithSwr(header("/master/products"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(screen.getByText("既定の説明")).toBeInTheDocument();
   });
 
   it("プロバイダー無し(公開ページ・テスト)でも既定の説明を表示する。取得に失敗しても同様", async () => {
-    const { unmount } = render(<PageHeader title="t" description="既定の説明" />);
+    const { unmount } = renderWithSwr(<PageHeader title="t" description="既定の説明" />);
     expect(screen.getByText("既定の説明")).toBeInTheDocument();
     unmount();
     fetchMock.mockResolvedValueOnce(json({ message: "x" }, 500));
-    render(header("/master/units"));
+    renderWithSwr(header("/master/units"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(screen.getByText("既定の説明")).toBeInTheDocument();
   });

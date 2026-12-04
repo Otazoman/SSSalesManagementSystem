@@ -6,6 +6,7 @@ import { BadRequestError } from "../http/http-error";
 import { assertPartnerNotSuspended } from "./suspended-partner";
 import { QuoteCrudService } from "../../routes/sales/quotes/quote-crud.service";
 import { QuoteRepository } from "../../routes/sales/quotes/quote.repository";
+import { createTestRequestScope } from "../http/request-scope.test-helper";
 import { SalesOrderCrudService } from "../../routes/sales/orders/sales-order-crud.service";
 import { SalesOrderRepository } from "../../routes/sales/orders/sales-order.repository";
 import { SalesInvoiceCrudService } from "../../routes/sales/invoices/sales-invoice-crud.service";
@@ -48,18 +49,17 @@ describe("BUG-066: 取引停止の取引先", () => {
   });
 
   // 各伝票の新規登録は、他の処理より前に取引停止を確認する(DBへ何も書かない)
-  const c = { env } as any;
   const fd = new FormData();
   const cases: Array<[string, () => Promise<unknown>]> = [
-    ["見積", () => new QuoteCrudService(new QuoteRepository(env.DB)).createQuote(c, fd, { customerId: "P-STOP" } as any)],
-    ["受注", () => new SalesOrderCrudService(new SalesOrderRepository(env.DB)).createOrder(c, fd, { partnerId: "P-STOP" } as any)],
-    ["売上", () => new SalesInvoiceCrudService(new SalesInvoiceRepository(env.DB)).createInvoice(c, fd, { partnerId: "P-STOP" } as any)],
-    ["請求", () => new BillingCrudService(new BillingRepository(env.DB)).createBilling(c, { partnerId: "P-STOP" } as any)],
-    ["単体入金", () => new CashReceiptsService(new CashReceiptsRepository(env.DB)).register(c, { partnerId: "P-STOP" } as any)],
-    ["購買申請", () => new PurchaseRequisitionCrudService(new PurchaseRequisitionRepository(env.DB)).createRequisition(c, fd, { partnerId: "P-STOP" } as any)],
-    ["発注", () => new PurchaseOrderCrudService(new PurchaseOrderRepository(env.DB)).createOrder(c, fd, { partnerId: "P-STOP" } as any)],
-    ["仕入", () => new PurchaseRecognitionCrudService(new PurchaseRecognitionRepository(env.DB)).createRecognition(c, fd, { supplierId: "P-STOP" } as any)],
-    ["支払", () => new PaymentCrudService(new PaymentRepository(env.DB)).createPayment(c, { partnerId: "P-STOP" } as any)],
+    ["見積", () => new QuoteCrudService(new QuoteRepository(env.DB), createTestRequestScope(env)).createQuote(fd, { customerId: "P-STOP" } as any)],
+    ["受注", () => new SalesOrderCrudService(new SalesOrderRepository(env.DB), createTestRequestScope(env)).createOrder(fd, { partnerId: "P-STOP" } as any)],
+    ["売上", () => new SalesInvoiceCrudService(new SalesInvoiceRepository(env.DB), createTestRequestScope(env)).createInvoice(fd, { partnerId: "P-STOP" } as any)],
+    ["請求", () => new BillingCrudService(new BillingRepository(env.DB), createTestRequestScope(env)).createBilling({ partnerId: "P-STOP" } as any)],
+    ["単体入金", () => new CashReceiptsService(new CashReceiptsRepository(env.DB), createTestRequestScope(env)).register({ partnerId: "P-STOP" } as any)],
+    ["購買申請", () => new PurchaseRequisitionCrudService(new PurchaseRequisitionRepository(env.DB), createTestRequestScope(env)).createRequisition(fd, { partnerId: "P-STOP" } as any)],
+    ["発注", () => new PurchaseOrderCrudService(new PurchaseOrderRepository(env.DB), createTestRequestScope(env)).createOrder(fd, { partnerId: "P-STOP" } as any)],
+    ["仕入", () => new PurchaseRecognitionCrudService(new PurchaseRecognitionRepository(env.DB), createTestRequestScope(env)).createRecognition(fd, { supplierId: "P-STOP" } as any)],
+    ["支払", () => new PaymentCrudService(new PaymentRepository(env.DB), createTestRequestScope(env)).createPayment({ partnerId: "P-STOP" } as any)],
   ];
   for (const [label, create] of cases) {
     it(`${label}の新規登録は、取引停止の取引先を指定すると拒否する`, async () => {

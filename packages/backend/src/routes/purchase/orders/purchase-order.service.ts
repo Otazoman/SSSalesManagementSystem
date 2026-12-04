@@ -1,4 +1,3 @@
-import { Context } from "hono";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import {
   SearchOrdersQuery,
@@ -15,6 +14,7 @@ import { PurchaseOrderMailService } from "./purchase-order-mail.service";
 import { PurchaseOrderReceiptService } from "./purchase-order-receipt.service";
 import { ReceiptsRepository } from "../../inventory/receipts/receipts.repository";
 import { SortQuery } from "../../../platform/http/sort";
+import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote.service.ts/purchase-requisition.service.tsと同じ方針。薄いファサードとして残し、
 // index.ts・workflow-engine/target-adapters/purchase-orders.adapter.tsからの呼び出し方を
@@ -28,70 +28,65 @@ export class PurchaseOrderService {
   private receipt: PurchaseOrderReceiptService;
   private repo: PurchaseOrderRepository;
 
-  constructor(repo: PurchaseOrderRepository, d1: D1Database) {
+  constructor(repo: PurchaseOrderRepository, d1: D1Database, scope: RequestScope) {
     this.repo = repo;
-    this.crud = new PurchaseOrderCrudService(repo);
-    this.csv = new PurchaseOrderCsvService(repo);
-    this.pdf = new PurchaseOrderPdfService(repo);
-    this.download = new PurchaseOrderDownloadService(repo);
-    this.mail = new PurchaseOrderMailService(repo, this.pdf);
+    this.crud = new PurchaseOrderCrudService(repo, scope);
+    this.csv = new PurchaseOrderCsvService(repo, scope);
+    this.pdf = new PurchaseOrderPdfService(repo, scope);
+    this.download = new PurchaseOrderDownloadService(repo, scope);
+    this.mail = new PurchaseOrderMailService(repo, this.pdf, scope);
     // Item9: 発注→入荷の消込連携(receipts側のReceiptsRepositoryと合成)
     this.receipt = new PurchaseOrderReceiptService(repo, new ReceiptsRepository(d1));
   }
 
   // --- 検索/CRUD ---
-  searchOrders(c: Context, query: SearchOrdersQuery, sort?: SortQuery) {
-    return this.crud.searchOrders(c, query, sort);
+  searchOrders(query: SearchOrdersQuery, sort?: SortQuery) {
+    return this.crud.searchOrders(query, sort);
   }
 
-  searchOrdersPage(
-    c: Context,
-    query: SearchOrdersQuery,
-    params: PaginationParams,
-    sort?: SortQuery,
-  ) {
-    return this.crud.searchOrdersPage(c, query, params, sort);
+  searchOrdersPage(query: SearchOrdersQuery, params: PaginationParams, sort?: SortQuery) {
+    return this.crud.searchOrdersPage(query, params, sort);
   }
 
-  getOrderDetail(c: Context, id: string) {
-    return this.crud.getOrderDetail(c, id);
+  getOrderDetail(id: string) {
+    return this.crud.getOrderDetail(id);
   }
 
-  createOrder(c: Context, formData: FormData, body: PurchaseOrderPayload) {
-    return this.crud.createOrder(c, formData, body);
+  createOrder(formData: FormData, body: PurchaseOrderPayload) {
+    return this.crud.createOrder(formData, body);
   }
 
-  updateOrder(c: Context, id: string, formData: FormData, body: PurchaseOrderPayload) {
-    return this.crud.updateOrder(c, id, formData, body);
+  updateOrder(id: string, formData: FormData, body: PurchaseOrderPayload) {
+    return this.crud.updateOrder(id, formData, body);
   }
 
-  updateDeliveryDates(c: Context, id: string, body: UpdateDeliveryDatesInput) {
-    return this.crud.updateDeliveryDates(c, id, body);
+  updateDeliveryDates(id: string, body: UpdateDeliveryDatesInput) {
+    return this.crud.updateDeliveryDates(id, body);
   }
 
-  deleteOrder(c: Context, id: string) {
-    return this.crud.deleteOrder(c, id);
+  deleteOrder(id: string) {
+    return this.crud.deleteOrder(id);
   }
 
-  performOrderDeletion(c: Context, id: string, knownSnapshot?: any) {
-    return this.crud.performOrderDeletion(c, id, knownSnapshot);
+  performOrderDeletion(id: string, knownSnapshot?: Awaited<ReturnType<PurchaseOrderRepository["findOrderById"]>>) {
+    return this.crud.performOrderDeletion(id, knownSnapshot);
   }
 
-  submitForApproval(c: Context, id: string, applicantDepartmentSurrogateId?: string | null) {
-    return this.crud.submitForApproval(c, id, applicantDepartmentSurrogateId);
+  submitForApproval(id: string, applicantDepartmentSurrogateId?: string | null) {
+    return this.crud.submitForApproval(id, applicantDepartmentSurrogateId);
   }
 
-  requestOrderDeletion(c: Context, id: string) {
-    return this.crud.requestOrderDeletion(c, id);
+  requestOrderDeletion(id: string) {
+    return this.crud.requestOrderDeletion(id);
   }
 
   // --- CSV入出力 ---
-  exportCsv(c: Context) {
-    return this.csv.exportCsv(c);
+  exportCsv() {
+    return this.csv.exportCsv();
   }
 
-  bulkImportCsv(c: Context, file: File) {
-    return this.csv.bulkImportCsv(c, file);
+  bulkImportCsv(file: File) {
+    return this.csv.bulkImportCsv(file);
   }
 
   // --- PDF生成 ---
@@ -110,25 +105,24 @@ export class PurchaseOrderService {
     return this.download.getDownloadStream(id, attachmentId);
   }
 
-  requestDownloadOtp(c: Context, orderId: string, attachmentId: string, email: string | undefined) {
-    return this.download.requestDownloadOtp(c, orderId, attachmentId, email);
+  requestDownloadOtp(orderId: string, attachmentId: string, email: string | undefined) {
+    return this.download.requestDownloadOtp(orderId, attachmentId, email);
   }
 
-  verifyDownloadOtp(c: Context, orderId: string, attachmentId: string, email: string | undefined, otp: string) {
-    return this.download.verifyDownloadOtp(c, orderId, attachmentId, email, otp);
+  verifyDownloadOtp(orderId: string, attachmentId: string, email: string | undefined, otp: string) {
+    return this.download.verifyDownloadOtp(orderId, attachmentId, email, otp);
   }
 
   // --- メール送信 ---
-  bulkSendEmail(c: Context, payload: BulkSendEmailInput) {
-    return this.mail.bulkSendEmail(c, payload);
+  bulkSendEmail(payload: BulkSendEmailInput) {
+    return this.mail.bulkSendEmail(payload);
   }
 
   singleSendEmail(
-    c: Context,
     id: string,
     payload: { recipientEmail: string; fallbackOperatorId?: string },
   ) {
-    return this.mail.singleSendEmail(c, id, payload);
+    return this.mail.singleSendEmail(id, payload);
   }
 
   // --- 発注→入荷の消込連携 ---

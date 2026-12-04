@@ -13,6 +13,9 @@ interface BasicSettingsProps {
   canWrite: boolean;
 }
 
+const DEFAULT_FISCAL_YEAR_START_MONTH = "4";
+const FISCAL_YEAR_START_MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => i + 1);
+
 const inputClass =
   "w-full border border-slate-300 p-2 text-base sm:text-xs bg-white text-slate-900 rounded-lg focus:border-indigo-500 focus:outline-none font-medium transition-colors placeholder:text-slate-500 disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed";
 
@@ -61,7 +64,7 @@ export function BasicSettings({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-        {/* 👈 郵便番号の追加 */}
+        {/* 郵便番号の追加 */}
         <div className="space-y-1">
           <label className="block text-xs font-semibold text-slate-700">
             郵便番号
@@ -107,7 +110,7 @@ export function BasicSettings({
             }
           />
         </div>
-        {/* 👈 FAX番号の追加 */}
+        {/* FAX番号の追加 */}
         <div className="space-y-1">
           <label className="block text-xs font-semibold text-slate-700">
             FAX番号
@@ -165,6 +168,30 @@ export function BasicSettings({
           <p className="text-[11px] text-slate-600">
             見積・受注・売上・仕入・発注・購買申請・請求書の消費税は、伝票ごとに税率ごとの合計へ1回だけ、この方法で端数処理します。
             変更後に保存した伝票から適用されます(保存済みの伝票の消費税は変わりません)。
+          </p>
+        </div>
+        {/* 分析: 今年度・前年度の期間の初期値に使う */}
+        <div className="space-y-1">
+          <label htmlFor="fiscal-year-start-month" className="block text-xs font-semibold text-slate-700">
+            年度の開始月
+          </label>
+          <select
+            id="fiscal-year-start-month"
+            disabled={!canWrite}
+            className={inputClass}
+            value={settings.fiscal_year_start_month || DEFAULT_FISCAL_YEAR_START_MONTH}
+            onChange={(e) =>
+              setSettings({ ...settings, fiscal_year_start_month: e.target.value })
+            }
+          >
+            {FISCAL_YEAR_START_MONTH_OPTIONS.map((month) => (
+              <option key={month} value={String(month)}>
+                {month}月
+              </option>
+            ))}
+          </select>
+          <p className="text-[11px] text-slate-600">
+            分析画面の「今年度」「前年度」の期間の初期値に使います。
           </p>
         </div>
       </div>

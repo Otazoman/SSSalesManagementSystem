@@ -5,7 +5,7 @@ import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { BusinessLocationRecord } from "./_types";
 import { useBusinessLocationForm } from "./_hooks/useBusinessLocationForm";
 import { SearchPanel } from "./_components/SearchPanel";
@@ -38,7 +38,7 @@ export default function AdminBusinessLocationsPage() {
     loading: permsLoading,
   } = usePagePermissions();
 
-  const { paginationEnabled } = usePaginationSetting();
+  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isBusinessLocationWfEnabled ? "temporary" : "active",
@@ -53,7 +53,7 @@ export default function AdminBusinessLocationsPage() {
     }
   }, [isBusinessLocationWfEnabled]);
 
-  // 🔍 検索条件State
+  // 検索条件State
   const [searchId, setSearchId] = useState("");
   const [searchName, setSearchName] = useState("");
 
@@ -103,10 +103,14 @@ export default function AdminBusinessLocationsPage() {
     setSort,
   } = usePaginatedList<BusinessLocationRecord>(
     `/api/business-locations?${searchParams.toString()}`,
-    { paginationEnabled, enabled: canRead && !permsLoading },
+    {
+      paginationEnabled,
+      enabled: canRead && !permsLoading && !paginationSettingLoading,
+      cachePreset: "master",
+    },
   );
 
-  // 📥 CSVダウンロード
+  // CSVダウンロード
   const { download: downloadCsv } = useCsvDownload({
     fileNamePrefix: "business_locations_export",
     onError: setError,
@@ -119,9 +123,8 @@ export default function AdminBusinessLocationsPage() {
     );
   };
 
-  // 📤 CSVインポート
+  // CSVインポート
   const handleImportCsvFile = async (file: File) => {
-    if (isBusinessLocationWfEnabled) return;
     setError("");
     setMessage("");
 
@@ -142,15 +145,15 @@ export default function AdminBusinessLocationsPage() {
 
         setMessage(data.message || "CSVインポートが成功しました");
         void syncBusinessLocations();
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : String(err));
       }
     };
 
     reader.readAsText(file, "UTF-8");
   };
 
-  // 🗑️ データ削除
+  // データ削除
   const handleDeleteBusinessLocation = async (id: string, name: string) => {
     if (!(await confirm(`「${name}」を削除しますか？`))) return;
     setError("");
@@ -166,8 +169,8 @@ export default function AdminBusinessLocationsPage() {
         form.handleCloseForm();
       }
       void syncBusinessLocations();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 

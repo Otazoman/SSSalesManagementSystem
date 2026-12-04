@@ -159,7 +159,7 @@ export function CreatePaymentModal({
             支払方式*
           </label>
           <select
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
             value={createForm.mode}
             onChange={(e) =>
               setCreateForm((prev) => ({
@@ -181,7 +181,7 @@ export function CreatePaymentModal({
           </label>
           <input
             type="date"
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
             value={createForm.paymentDate}
             onChange={(e) =>
               setCreateForm((prev) => ({
@@ -195,7 +195,7 @@ export function CreatePaymentModal({
           <label className="text-[10px] font-bold text-slate-800">件名</label>
           <input
             type="text"
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
             value={createForm.title}
             onChange={(e) =>
               setCreateForm((prev) => ({ ...prev, title: e.target.value }))
@@ -210,7 +210,7 @@ export function CreatePaymentModal({
               </label>
               <input
                 type="date"
-                className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
                 value={createForm.periodStart}
                 onChange={(e) =>
                   setCreateForm((prev) => ({
@@ -226,7 +226,7 @@ export function CreatePaymentModal({
               </label>
               <input
                 type="date"
-                className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
                 value={createForm.periodEnd}
                 onChange={(e) =>
                   setCreateForm((prev) => ({
@@ -255,7 +255,7 @@ export function CreatePaymentModal({
                 className={`px-3 py-1.5 text-xs font-bold rounded-t cursor-pointer transition-colors ${
                   inputTab === t.key
                     ? "bg-indigo-50 text-indigo-700 border-b-2 border-indigo-600"
-                    : "text-slate-700 hover:bg-slate-50"
+                    : "text-slate-800 hover:bg-slate-50"
                 }`}
               >
                 {t.label}
@@ -282,13 +282,13 @@ export function CreatePaymentModal({
 
           {inputTab === "RECOGNITIONS" && (
             <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-600 border-b border-slate-200">
+              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-700 border-b border-slate-200">
                 対象の未払仕入(承認済み)
                 {createForm.mode === "PER_TRANSACTION" && "・合計1件のみ選択可"}
               </div>
               <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
                 {candidateRecognitions.length === 0 ? (
-                  <div className="text-center py-4 text-slate-500 text-xs italic">
+                  <div className="text-center py-4 text-slate-700 text-xs italic">
                     対象の未払仕入がありません
                   </div>
                 ) : (
@@ -312,7 +312,7 @@ export function CreatePaymentModal({
                         <span className="font-mono font-bold text-indigo-600">
                           {rec.id}
                         </span>
-                        <span className="text-slate-600">
+                        <span className="text-slate-700">
                           {rec.recognitionDate?.split("T")[0]}
                         </span>
                         {rec.isAdvancePrepaid && (
@@ -350,13 +350,13 @@ export function CreatePaymentModal({
 
           {inputTab === "RECEIPTS" && (
             <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-600 border-b border-slate-200">
+              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-700 border-b border-slate-200">
                 対象の検収記録(承認済み・未使用、仕入計上を介さず直接支払対象にする)
                 {createForm.mode === "PER_TRANSACTION" && "・合計1件のみ選択可"}
               </div>
               <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
                 {candidateItemReceipts.length === 0 ? (
-                  <div className="text-center py-4 text-slate-500 text-xs italic">
+                  <div className="text-center py-4 text-slate-700 text-xs italic">
                     対象の検収記録がありません
                   </div>
                 ) : (
@@ -381,7 +381,7 @@ export function CreatePaymentModal({
                             <span className="font-mono font-bold text-indigo-600">
                               {c.id}
                             </span>
-                            <span className="text-slate-600">
+                            <span className="text-slate-700">
                               {c.receivedDate?.split("T")[0]}
                             </span>
                             {c.linkedRecognitionPaid && (
@@ -408,7 +408,7 @@ export function CreatePaymentModal({
                             <input
                               type="number"
                               placeholder="金額(税込)*"
-                              className="flex-1 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                              className="flex-1 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                               value={selection.amount}
                               onChange={(e) =>
                                 onItemReceiptAmountChange(
@@ -421,7 +421,7 @@ export function CreatePaymentModal({
                             <input
                               type="number"
                               placeholder="内消費税"
-                              className="flex-1 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                              className="flex-1 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                               value={selection.taxAmount}
                               onChange={(e) =>
                                 onItemReceiptAmountChange(
@@ -443,7 +443,7 @@ export function CreatePaymentModal({
 
           {inputTab === "MANUAL" && (
             <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-600 border-b border-slate-200 flex justify-between items-center">
+              <div className="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-700 border-b border-slate-200 flex justify-between items-center">
                 <span>
                   明細を直接入力(購買申請・発注・検収・仕入計上いずれにも紐づかない支払)
                   {createForm.mode === "PER_TRANSACTION" &&
@@ -462,7 +462,7 @@ export function CreatePaymentModal({
               </div>
               <div className="divide-y divide-slate-100">
                 {createForm.manualItems.length === 0 ? (
-                  <div className="text-center py-4 text-slate-500 text-xs italic">
+                  <div className="text-center py-4 text-slate-700 text-xs italic">
                     「＋行を追加」で明細を入力してください
                   </div>
                 ) : (
@@ -474,7 +474,7 @@ export function CreatePaymentModal({
                       <input
                         type="text"
                         placeholder="品目名・摘要*"
-                        className="col-span-5 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                        className="col-span-5 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                         value={item.itemName}
                         onChange={(e) =>
                           onManualItemChange(index, "itemName", e.target.value)
@@ -483,7 +483,7 @@ export function CreatePaymentModal({
                       <input
                         type="number"
                         placeholder="金額(税込)"
-                        className="col-span-3 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                        className="col-span-3 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                         value={item.amount}
                         onChange={(e) =>
                           onManualItemChange(index, "amount", e.target.value)
@@ -492,7 +492,7 @@ export function CreatePaymentModal({
                       <input
                         type="number"
                         placeholder="内消費税"
-                        className="col-span-3 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-slate-50 text-slate-900"
+                        className="col-span-3 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900"
                         value={item.taxAmount}
                         onChange={(e) =>
                           onManualItemChange(index, "taxAmount", e.target.value)
@@ -501,7 +501,7 @@ export function CreatePaymentModal({
                       <button
                         type="button"
                         onClick={() => onRemoveManualItem(index)}
-                        className="col-span-1 text-red-400 hover:text-red-600 text-xs cursor-pointer"
+                        className="col-span-1 text-red-700 hover:text-red-800 text-xs cursor-pointer"
                       >
                         ✕
                       </button>
@@ -515,7 +515,7 @@ export function CreatePaymentModal({
       )}
 
       <div className="flex justify-between items-center pt-2 border-t border-slate-100">
-        <span className="text-xs font-bold text-slate-600">
+        <span className="text-xs font-bold text-slate-700">
           選択合計:{" "}
           <span className="text-indigo-600 font-mono">
             ¥{selectedTotal.toLocaleString()}

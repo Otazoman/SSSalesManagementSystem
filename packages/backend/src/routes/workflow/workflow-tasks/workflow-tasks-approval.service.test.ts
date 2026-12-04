@@ -18,6 +18,10 @@ vi.mock("../../../workflow-engine/notifier", () => ({
 import { WorkflowTasksApprovalService } from "./workflow-tasks-approval.service";
 import { sendWorkflowMail } from "../../../workflow-engine/notifier";
 import { WorkflowTasksRepository } from "./workflow-tasks.repository";
+import type { AppDb } from "../../../platform/db/create-db";
+import { createRequestScope } from "../../../platform/http/request-scope";
+import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { createDb } from "../../../platform/db/create-db";
 
 const mockedSendWorkflowMail = vi.mocked(sendWorkflowMail);
 
@@ -36,19 +40,19 @@ function buildTestApp() {
 
   app.post("/cancel", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksApprovalService.cancelTask(c, db, body);
+    const result = await new WorkflowTasksApprovalService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).cancelTask(db, body);
     return c.json(result);
   });
 
   app.post("/approve", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksApprovalService.approveTask(c, db, body);
+    const result = await new WorkflowTasksApprovalService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).approveTask(db, body);
     return c.json(result);
   });
 
   app.post("/remand", async (c) => {
     const body = await c.req.json();
-    const result = await WorkflowTasksApprovalService.remandTask(c, db, body);
+    const result = await new WorkflowTasksApprovalService(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)))).remandTask(db, body);
     return c.json(result);
   });
 
@@ -957,6 +961,64 @@ describe("WorkflowTasksApprovalService.remandTask", () => {
     expect(logs[0].action).toBe("REMAND_TASK");
     expect(logs[0].userId).toBe("approver-1");
   });
+
+  // TSK-023 案C: 承認を有効にした変更申請は、申請前に行を temporary にしている。差戻しで申請前の状態(退避データの active)へ戻す
+  it("マスタ(単位)の変更申請を差戻すと、temporary にした行を申請前の状態(active)へ戻す", async () => {
+    await seedUser("applicant-1");
+    await seedUser("approver-1");
+    await seedRole("role1");
+    await seedUserRole("approver-1", "role1", null);
+    await db.delete(schema.units);
+    await db.insert(schema.units).values({
+      code: "PCS",
+      name: "個",
+      status: "temporary",
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-1",
+      targetType: "master_units",
+      targetId: "PCS",
+      requestType: "UPDATE",
+      status: "PENDING",
+      applicantId: "applicant-1",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(schema.masterApprovalContexts).values({
+      id: "ctx-1",
+      requestId: "req-1",
+      generalMemo: JSON.stringify({ name: "ピース", status: "active" }),
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+    await db.insert(schema.workflowLogs).values({
+      id: "log-1",
+      targetType: "master_units",
+      targetId: "PCS",
+      approverRoleId: "role1",
+      layer: 1,
+      status: "PENDING",
+    });
+
+    const res = await callRemandTask({
+      logId: "log-1",
+      requestId: "req-1",
+      userId: "approver-1",
+      comment: "差戻し",
+    });
+    expect(res.status).toBe(200);
+
+    const unit = await db.select().from(schema.units).where(eq(schema.units.code, "PCS"));
+    expect(unit[0].status).toBe("active");
+    expect(unit[0].name).toBe("個");
+  });
 });
 
 // PERF-09: 1回の承認・差戻しの中で、同じ履歴(getLogById)・同じ申請(getParentRequestById)を取得するのは1回ずつ
@@ -1018,13 +1080,13 @@ describe("承認・差戻しの問い合わせ(PERF-09)", () => {
 
 describe("resolveEditPath: 承認のtargetTypeと画面resourceが異なる伝票", () => {
   it("仕入(purchase_recognitions)は仕入管理画面(/purchase/receipts)へ解決される", async () => {
-    expect(await WorkflowTasksApprovalService.resolveEditPath({}, "purchase_recognitions", "PC-1")).toBe("/purchase/receipts");
+    expect(await WorkflowTasksApprovalService.resolveEditPath({} as unknown as AppDb, "purchase_recognitions", "PC-1")).toBe("/purchase/receipts");
   });
 
   it("購買申請・発注・売上は従来どおり解決される", async () => {
-    expect(await WorkflowTasksApprovalService.resolveEditPath({}, "purchase_requisitions", "X")).toBe("/purchase/requisitions");
-    expect(await WorkflowTasksApprovalService.resolveEditPath({}, "purchase_orders", "X")).toBe("/purchase/orders");
-    expect(await WorkflowTasksApprovalService.resolveEditPath({}, "sales_invoices", "X")).toBe("/sales/invoices");
+    expect(await WorkflowTasksApprovalService.resolveEditPath({} as unknown as AppDb, "purchase_requisitions", "X")).toBe("/purchase/requisitions");
+    expect(await WorkflowTasksApprovalService.resolveEditPath({} as unknown as AppDb, "purchase_orders", "X")).toBe("/purchase/orders");
+    expect(await WorkflowTasksApprovalService.resolveEditPath({} as unknown as AppDb, "sales_invoices", "X")).toBe("/sales/invoices");
   });
 });
 

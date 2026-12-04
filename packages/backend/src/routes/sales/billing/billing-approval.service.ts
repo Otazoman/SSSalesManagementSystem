@@ -1,12 +1,10 @@
-import { Context } from "hono";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { isBillingWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
-import { getSession } from "../../../platform/auth/get-session";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import type { RequestScope } from "../../../platform/http/request-scope";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 
 /**
@@ -18,11 +16,11 @@ export const BILLING_TARGET_TYPE = "sales_billing";
 
 // 承認が ON の時、承認済み(または発行済み)でない請求の操作を断る
 export async function assertBillingApprovedIfRequired(
-  c: Context,
+  companySettings: KVNamespace,
   header: { status: string },
   action: string,
 ): Promise<void> {
-  if (!(await isBillingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))) return;
+  if (!(await isBillingWorkflowGloballyEnabled(companySettings))) return;
   if (header.status !== "APPROVED" && header.status !== "ISSUED") {
     throw new BadRequestError(`承認機能が有効なため、承認された請求だけが${action}できます(先に承認を申請してください)`);
   }
@@ -36,26 +34,26 @@ export function assertBillingNotPendingApproval(header: { status: string }, acti
 }
 
 export async function submitBillingForApproval(
-  c: Context,
+  scope: RequestScope,
   repo: BillingRepository,
   id: string,
   applicantDepartmentSurrogateId?: string | null,
 ) {
   const header = await repo.findHeaderById(id);
   if (!header) throw new NotFoundError("対象の請求が見つかりません");
-  if (!(await isBillingWorkflowGloballyEnabled(c.env.COMPANY_SETTINGS))) {
+  if (!(await isBillingWorkflowGloballyEnabled(scope.env.COMPANY_SETTINGS))) {
     throw new BadRequestError("請求の承認機能が無効です(会社設定で有効にすると申請できます)");
   }
   if (header.status !== "DRAFT") {
     throw new BadRequestError("下書き状態の請求のみ承認申請できます");
   }
-  const session = await getSession(c);
+  const session = await scope.session();
   const applicantUserId = session?.userId;
   if (!applicantUserId) throw new BadRequestError("認証情報が確認できません");
 
-  const employeeNumber = await repo.getFallbackOperatorId(c);
+  const employeeNumber = await scope.operatorId();
   // TSK-017: 申請中への変更と承認の申請の書き込みは1回の batch で行う(申請を作れない・途中で失敗した時に、申請中のまま残らないように)
-  const workflowTx = recordWritesForBatch(repo);
+  const workflowTx = recordWritesForBatch(repo, scope.db);
   await workflowTx.repo.updateHeader(id, { status: "PENDING_APPROVAL", updatedBy: employeeNumber, updatedAt: new Date() });
 
   const wfResult = await WorkflowEngine.startWorkflow(
@@ -69,20 +67,18 @@ export async function submitBillingForApproval(
       comment: `請求[${id}]の承認申請`,
       applicantDepartmentSurrogateId: applicantDepartmentSurrogateId ?? null,
     },
-    c,
+    scope,
   );
   if (!wfResult.success) throw new BadRequestError(wfResult.message);
   await workflowTx.commit();
 
   await notifyApprovalRequestSubmitted({
-    c,
+    scope,
     requestId: wfResult.requestId!,
     approverEmails: wfResult.approverEmails || [],
     comment: `請求[${id}]の承認申請`,
     performedById: applicantUserId,
   });
-  c.executionCtx.waitUntil(
-    logAuditEvent(c, "SUBMIT_BILLING_FOR_APPROVAL", RESOURCE_KEY, id, header, { status: "PENDING_APPROVAL" }),
-  );
+  scope.recordAudit("SUBMIT_BILLING_FOR_APPROVAL", RESOURCE_KEY, id, header, { status: "PENDING_APPROVAL" });
   return { success: true, message: "請求の承認を申請しました" };
 }

@@ -3,7 +3,9 @@ import * as v from "valibot";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { BusinessLocationsRepository } from "./business-locations.repository";
+import { createRequestScope } from "../../../platform/http/request-scope";
 import { BusinessLocationsService } from "./business-locations.service";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -17,18 +19,23 @@ import {
 import {
   businessLocationUpsertSchema,
   bulkRegisterSchema,
-  GetBusinessLocationsQuerySchema,
+  businessLocationListQuerySchema,
+  businessLocationListResponseSchema,
+  registerBusinessLocationResponseSchema,
 } from "./business-locations.schema";
+import type { AppContext } from "../../../platform/http/app-context";
+import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const businessLocationsRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_business_locations)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_business_locations)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_business_locations");
 
 // DI(リポジトリ・サービスの初期化ヘルパー)
-const getService = (c: any) => {
+const getService = (c: AppContext) => {
   const repo = new BusinessLocationsRepository(c.env.DB);
-  return new BusinessLocationsService(repo);
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  return new BusinessLocationsService(repo, scope);
 };
 
 // 1. 一覧取得 (GET /)
@@ -38,10 +45,11 @@ businessLocationsRouter.get(
   describeListRoute({
     summary: "営業拠点マスタ一覧取得",
     tags: ["business-locations"],
-    query: GetBusinessLocationsQuerySchema,
+    query: businessLocationListQuerySchema,
     itemDescription: "営業拠点マスタ",
+    responseSchema: businessLocationListResponseSchema,
   }),
-  vValidator("query", GetBusinessLocationsQuerySchema, validationHook()),
+  vValidator("query", businessLocationListQuerySchema, validationHook()),
   async (c) => {
     try {
       const searchParams = c.req.valid("query");
@@ -70,6 +78,7 @@ businessLocationsRouter.post(
     tags: ["business-locations"],
     json: businessLocationUpsertSchema,
     successDescription: "登録成功",
+    successSchema: registerBusinessLocationResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -78,7 +87,7 @@ businessLocationsRouter.post(
       const parsed = v.parse(businessLocationUpsertSchema, rawBody);
 
       const service = getService(c);
-      const result = await service.registerBusinessLocation(c, parsed);
+      const result = await service.registerBusinessLocation(parsed);
 
       return c.json({ success: true, message: "営業拠点情報を登録しました", id: result?.id });
     } catch (err) {
@@ -97,6 +106,7 @@ businessLocationsRouter.put(
     json: businessLocationUpsertSchema,
     successDescription: "更新成功",
     errors: [{ status: 400, description: "入力データ検証エラー" }],
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     const id = c.req.param("id");
@@ -105,7 +115,7 @@ businessLocationsRouter.put(
       const parsed = v.parse(businessLocationUpsertSchema, { ...rawBody, id });
 
       const service = getService(c);
-      await service.updateBusinessLocation(c, id, parsed);
+      await service.updateBusinessLocation(id, parsed);
 
       return c.json({ success: true, message: "営業拠点情報を更新しました" });
     } catch (err) {
@@ -122,12 +132,13 @@ businessLocationsRouter.post(
     summary: "営業拠点マスタ無効化",
     tags: ["business-locations"],
     successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
   }),
   async (c) => {
     const id = c.req.param("id");
     try {
       const service = getService(c);
-      await service.suspendBusinessLocation(c, id);
+      await service.suspendBusinessLocation(id);
 
       return c.json({ success: true, message: "該当営業拠点を無効化しました" });
     } catch (err) {
@@ -144,13 +155,14 @@ businessLocationsRouter.delete(
     summary: "営業拠点マスタ削除",
     tags: ["business-locations"],
     successDescription: "削除成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "suspended状態でない営業拠点は削除不可" }],
   }),
   async (c) => {
     const id = c.req.param("id");
     try {
       const service = getService(c);
-      await service.deleteBusinessLocation(c, id);
+      await service.deleteBusinessLocation(id);
 
       return c.json({ success: true, message: "営業拠点を削除しました" });
     } catch (err) {
@@ -163,7 +175,7 @@ businessLocationsRouter.delete(
 businessLocationsRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "営業拠点マスタCSVダウンロード", tags: ["business-locations"] }),
-  vValidator("query", GetBusinessLocationsQuerySchema, validationHook()),
+  vValidator("query", businessLocationListQuerySchema, validationHook()),
   async (c) => {
     try {
       const searchParams = c.req.valid("query");
@@ -188,6 +200,7 @@ businessLocationsRouter.post(
     summary: "営業拠点マスタCSVインポート",
     tags: ["business-locations"],
     successDescription: "同期成功",
+    successSchema: successMessageResponseSchema,
     errors: [{ status: 400, description: "入力データ検証エラー" }],
   }),
   async (c) => {
@@ -196,11 +209,13 @@ businessLocationsRouter.post(
       const parsed = v.parse(bulkRegisterSchema, rawBody);
 
       const service = getService(c);
-      const count = await service.bulkRegisterCsv(c, parsed.csvData);
+      const { count, approvalOn } = await service.bulkRegisterCsv(parsed.csvData);
 
       return c.json({
         success: true,
-        message: `CSVから ${count} 件の営業拠点データを同期(登録・更新)しました`,
+        message: approvalOn
+          ? csvApprovalImportMessage(count, "temporary")
+          : `CSVから ${count} 件の営業拠点データを同期(登録・更新)しました`,
       });
     } catch (err) {
       return respondError(c, err, "インポートに失敗しました");

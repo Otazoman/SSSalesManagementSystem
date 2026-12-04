@@ -12,7 +12,7 @@ interface OrderItemWarehouseAllocationProps {
 }
 
 const inputClass =
-  "border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-800 focus:outline-none focus:border-indigo-600";
+  "border border-slate-300 p-1 text-[11px] rounded bg-white text-slate-900 focus:outline-none focus:border-indigo-600";
 
 // Item7残課題2-5: 受注明細1行あたりの「倉庫を指定して引き当てる(任意)」UI。
 // 未指定(倉庫を指定しない)の場合はサーバー側が引当実行時に自動でFIFO割当する。
@@ -107,7 +107,7 @@ export function OrderItemWarehouseAllocation({
   return (
     <div className="flex flex-col gap-1.5 bg-slate-50/70 border border-slate-200 rounded p-2">
       <div className="flex items-center justify-between">
-        <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 cursor-pointer">
+        <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-800 cursor-pointer">
           <input
             type="checkbox"
             checked={enabled}
@@ -124,7 +124,7 @@ export function OrderItemWarehouseAllocation({
 
       {enabled && (
         <div className="flex flex-col gap-1">
-          {loading && <p className="text-[10px] text-slate-600">在庫を確認中...</p>}
+          {loading && <p className="text-[10px] text-slate-700">在庫を確認中...</p>}
           {lines.map((line, idx) => (
             <div key={idx} className="flex items-center gap-1">
               <select
@@ -166,7 +166,7 @@ export function OrderItemWarehouseAllocation({
             </button>
             <span
               className={`text-[10px] font-mono ${
-                lineTotal !== quantity ? "text-amber-600 font-bold" : "text-slate-600"
+                lineTotal !== quantity ? "text-amber-600 font-bold" : "text-slate-700"
               }`}
             >
               内訳合計 {lineTotal} / 数量 {quantity}

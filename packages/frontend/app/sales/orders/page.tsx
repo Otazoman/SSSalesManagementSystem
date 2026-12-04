@@ -8,8 +8,8 @@ import { ListToolbar } from "../../_shared/ui/ListToolbar";
 import { Button } from "../../_shared/ui/Button";
 import { SavedSummaryModal } from "../../_shared/ui/SavedSummaryModal";
 import { useSearchParams } from "next/navigation";
-import { usePagePermissions } from "../../hooks/use-page-permission";
-import { usePermissionContext } from "../../context/permissioncontext";
+import { usePagePermissions } from "../../_shared/app/use-page-permission";
+import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
@@ -200,7 +200,7 @@ export default function SalesOrdersPage() {
               type="button"
               onClick={handleExportCSV}
               disabled={!canCreate}
-              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
+              className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-60"
             >
               📥 CSVダウンロード
             </button>
@@ -210,7 +210,7 @@ export default function SalesOrdersPage() {
                 onClick={async () => {
                   if ((await guard.confirmDiscard())) setViewMode("LIST");
                 }}
-                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm"
+                className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm"
               >
                 ↩ 一覧画面へ戻る
               </button>
@@ -248,7 +248,7 @@ export default function SalesOrdersPage() {
             }
             actions={
               <>
-                <span className="text-xs font-bold text-slate-600 bg-slate-200/60 px-2.5 py-1 rounded-full">
+                <span className="text-xs font-bold text-slate-700 bg-slate-200/60 px-2.5 py-1 rounded-full">
                   該当件数:{" "}
                   <span className="font-black text-indigo-600">{total}</span> 件
                 </span>
@@ -257,22 +257,27 @@ export default function SalesOrdersPage() {
                   onClick={() =>
                     document.getElementById("csv-import-hidden-input")?.click()
                   }
-                  disabled={!canCreate || isSubmitting || isSalesOrderWfEnabled}
+                  disabled={!canCreate || isSubmitting}
                   title={
                     isSalesOrderWfEnabled
-                      ? "承認機能有効時はCSVインポートを利用できません"
+                      ? "承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください"
                       : undefined
                   }
-                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                  className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 CSVインポート
                 </button>
+                {isSalesOrderWfEnabled && (
+                  <span className="text-xs text-slate-600">
+                    承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください
+                  </span>
+                )}
                 <input
                   id="csv-import-hidden-input"
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={!canCreate || isSubmitting || isSalesOrderWfEnabled}
+                  disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
                 <Button

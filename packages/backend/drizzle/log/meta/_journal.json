@@ -22,6 +22,20 @@
       "when": 1786669919401,
       "tag": "0002_wealthy_smasher",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796259765974,
+      "tag": "0003_odd_tarot",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796262950848,
+      "tag": "0004_fancy_red_hulk",
+      "breakpoints": true
     }
   ]
 }

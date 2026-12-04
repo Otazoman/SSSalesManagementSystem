@@ -7,6 +7,8 @@ import * as schema from "../../../db/schema";
 import { PaymentRepository } from "./payment.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createTestRequestScope } from "../../../platform/http/request-scope.test-helper";
 
 // #14-2⑥: 元々1121行あったpayment-crud.test.tsから、基本的な検証(モード別バリデーション・
 // 正常系・getPaymentDetail)・赤伝(追加要望L-2-a)の部分を分割したもの。ロジック変更なし。
@@ -20,13 +22,13 @@ function buildTestApp() {
   const app = new Hono<{ Bindings: Env }>();
   app.use("*", async (c, next) => {
     const repo = new PaymentRepository(c.env.DB);
-    c.set("service" as never, new PaymentService(repo) as never);
+    c.set("service" as never, new PaymentService(repo, createTestRequestScope(env)) as never);
     await next();
   });
   return app;
 }
 
-async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
+async function withContext<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
   const app = buildTestApp();
   let result!: T;
   let caughtError: unknown;
@@ -45,7 +47,7 @@ async function withContext<T>(fn: (c: any) => Promise<T>): Promise<T> {
   return result;
 }
 
-function getService(c: any): PaymentService {
+function getService(c: AppContext): PaymentService {
   return c.get("service" as never) as PaymentService;
 }
 
@@ -164,7 +166,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -183,7 +185,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PERIODIC",
           paymentDate: now.toISOString(),
@@ -202,7 +204,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -221,7 +223,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -240,7 +242,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
 
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -257,7 +259,7 @@ describe("PaymentCrudService.createPayment: モード別バリデーション", 
   it("存在しない仕入を対象にすると404", async () => {
     await expect(
       withContext((c) =>
-        getService(c).createPayment(c, {
+        getService(c).createPayment({
           partnerId: "P-1",
           mode: "PER_TRANSACTION",
           paymentDate: now.toISOString(),
@@ -277,7 +279,7 @@ describe("PaymentCrudService.createPayment: 正常系", () => {
     await seedRecognition("SR-1");
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -318,7 +320,7 @@ describe("PaymentCrudService.createPayment: 正常系", () => {
     await seedRecognition("SR-2", { totalAmount: 22000, taxAmount: 2000 });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PERIODIC",
         paymentDate: now.toISOString(),
@@ -348,14 +350,14 @@ describe("PaymentCrudService.createPayment: 正常系", () => {
 
 describe("PaymentCrudService.getPaymentDetail", () => {
   it("存在しないIDはnullを返す", async () => {
-    const detail = await withContext((c) => getService(c).getPaymentDetail(c, "NOPE"));
+    const detail = await withContext((c) => getService(c).getPaymentDetail("NOPE"));
     expect(detail).toBeNull();
   });
 
   it("作成した支払の詳細を明細・消込履歴込みで取得できる", async () => {
     await seedRecognition("SR-1");
     const created = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PER_TRANSACTION",
         paymentDate: now.toISOString(),
@@ -367,7 +369,7 @@ describe("PaymentCrudService.getPaymentDetail", () => {
       }),
     );
 
-    const detail = await withContext((c) => getService(c).getPaymentDetail(c, created.id));
+    const detail = await withContext((c) => getService(c).getPaymentDetail(created.id));
     expect(detail?.items).toHaveLength(1);
     expect(detail?.items[0].purchaseRecognition.id).toBe("SR-1");
     expect(detail?.disbursements).toEqual([]);
@@ -380,7 +382,7 @@ describe("追加要望L-2-a: 赤伝(返品/値引/赤伝(訂正))は支払額か
     await seedRecognition("SR-RET", { totalAmount: 11000, taxAmount: 1000, documentType: "RETURN", originalRecognitionId: "SR-1" });
 
     const result = await withContext((c) =>
-      getService(c).createPayment(c, {
+      getService(c).createPayment({
         partnerId: "P-1",
         mode: "PERIODIC",
         paymentDate: now.toISOString(),

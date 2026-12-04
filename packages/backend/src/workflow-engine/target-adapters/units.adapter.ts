@@ -9,7 +9,7 @@
 import { UnitsRepository } from "../../routes/master/units/units.repository";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
 import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallback-operator";
-import { resolveMasterPreview } from "./master-pending-change";
+import { resolveMasterPreview, restoreMasterStatusOnRemand } from "./master-pending-change";
 import type {
   TargetAdapter,
   ApplyApprovedParams,
@@ -39,7 +39,7 @@ async function applyApproved({
     if (contextRecord && contextRecord.generalMemo) {
       try {
         const snapshot = JSON.parse(contextRecord.generalMemo);
-        // 💡 partners.adapter.tsと同じロジック: スナップショットの最終ステータス(例: 無効化申請
+        // partners.adapter.tsと同じロジック: スナップショットの最終ステータス(例: 無効化申請
         // ならsuspended)をそのまま反映する。以前は無条件でstatus:"active"に固定していたため、
         // 無効化(suspend)申請を承認してもactiveに戻ってしまうバグ(無効化申請が効いていない)
         // になっていた。temporary/未指定の場合のみactiveへフォールバックする。
@@ -97,8 +97,20 @@ async function getHistoryPreview({
   };
 }
 
+async function applyRemanded(params: ApplyApprovedParams): Promise<void> {
+  const repo = UnitsRepository.fromDb(params.db);
+  await restoreMasterStatusOnRemand(params, {
+    findStatus: async (id) => (await repo.findUnitByCode(id))?.status,
+    setStatus: async (id, status) => {
+      const operator = await resolveEmployeeNumberByUserId(params.db, params.userId);
+      await repo.updateStatus(id, status, operator, params.now);
+    },
+  });
+}
+
 export const unitsAdapter: TargetAdapter = {
   applyApproved,
+  applyRemanded,
   getTaskPreview,
   getHistoryPreview,
 };

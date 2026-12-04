@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { MailSendModal, type MailContactOption } from "../../../_shared/ui/MailSendModal";
-import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
 import { filterContactsByDocumentType } from "../../../_shared/contact-document-types";
 
 // REQ-012: 入荷指示書・出荷指示書の「メール送信」。以前は PDF の発行と同時に倉庫の連絡先へ自動で送っていた。
@@ -35,14 +36,16 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
   const [restrictToRegisteredContacts, setRestrictToRegisteredContacts] = useState(false);
   const [sendError, setSendError] = useState("");
 
+  const loadCompanySettings = useLoadCompanySettings();
+
   const handleOpen = async () => {
     setSendError("");
     setRecipientEmail("");
     setSelectedContactId("");
     setContacts([]);
     setOpen(true);
-    apiFetchShared<{ is_otp_download_restricted_to_contacts?: boolean }>("/api/company-settings")
-      .then((data) => setRestrictToRegisteredContacts(data.is_otp_download_restricted_to_contacts === true))
+    loadCompanySettings()
+      .then((data) => setRestrictToRegisteredContacts(data?.is_otp_download_restricted_to_contacts === true))
       .catch(() => setRestrictToRegisteredContacts(false));
     try {
       const data = await apiFetch<

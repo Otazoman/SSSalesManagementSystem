@@ -67,7 +67,7 @@ export function buildSalesOrderItemsFromQuote(
     unitCode: string | null;
     taxCategoryCode: string | null;
   }>,
-  selections?: Array<{ quoteItemId: string; quantity?: number }> | null,
+  selections?: Array<{ quoteItemId: string; quantity?: number | null }> | null,
 ): SalesOrderItemInput[] {
   if (!selections) {
     return quoteItems.map((qi) => ({

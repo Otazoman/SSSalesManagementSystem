@@ -14,27 +14,32 @@ import {
 import {
   SearchPurchaseRequisitionsQuerySchema,
   PurchaseRequisitionPayloadSchema,
+  purchaseRequisitionListResponseSchema,
+  purchaseRequisitionDetailSchema,
+  registerPurchaseRequisitionResponseSchema,
 } from "./purchase-requisition.schema";
-import { todayJst } from "../../../platform/date/format-jst-date";
+import { todayJst } from "shared/date/jst-date";
+import type { AppContext } from "../../../platform/http/app-context";
+import { createRequestScope } from "../../../platform/http/request-scope";
 
-type Variables = {
-  purchaseRequisitionService: PurchaseRequisitionService;
-};
 
-const purchaseRequisitionsRouter = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-// TSK-008: 書き込みの API は画面(purchase_requisitions)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+import { successMessageResponseSchema } from "shared/validation/success-message";
+const purchaseRequisitionsRouter = new Hono<{ Bindings: Env }>();
+
+// TSK-008: 書き込みの API は画面(purchase_requisitions)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("purchase_requisitions");
 
 purchaseRequisitionsRouter.use("*", async (c, next) => {
   const repo = new PurchaseRequisitionRepository(c.env.DB);
-  c.set("purchaseRequisitionService", new PurchaseRequisitionService(repo));
+  const scope = createRequestScope(c, () => repo.getFallbackOperatorId(c));
+  c.set("purchaseRequisitionService", new PurchaseRequisitionService(repo, scope));
   await next();
 });
 
 purchaseRequisitionsRouter.onError((err, c) => respondError(c, err));
 
-const getService = (c: any): PurchaseRequisitionService =>
+const getService = (c: AppContext): PurchaseRequisitionService =>
   c.get("purchaseRequisitionService");
 
 // ==========================================
@@ -47,6 +52,7 @@ purchaseRequisitionsRouter.get(
     tags: ["purchase-requisitions"],
     query: SearchPurchaseRequisitionsQuerySchema,
     itemDescription: "購買申請(添付ファイル込み)",
+    responseSchema: purchaseRequisitionListResponseSchema,
   }),
   async (c) => {
     const queryParams = c.req.query();
@@ -58,12 +64,11 @@ purchaseRequisitionsRouter.get(
     const rawQuery = c.req.query();
     const sort = { sortBy: parsed.output.sortBy, sortOrder: parsed.output.sortOrder };
     if (rawQuery.page === undefined && rawQuery.limit === undefined) {
-      const result = await getService(c).searchRequisitions(c, parsed.output, sort);
+      const result = await getService(c).searchRequisitions(parsed.output, sort);
       return c.json(result);
     }
     const paginationParams = parsePaginationParams(rawQuery);
     const result = await getService(c).searchRequisitionsPage(
-      c,
       parsed.output,
       paginationParams,
       sort,
@@ -79,7 +84,7 @@ purchaseRequisitionsRouter.get(
   "/csv-download",
   describeCsvDownloadRoute({ summary: "購買申請CSVダウンロード", tags: ["purchase-requisitions"] }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv(c);
+    const csvContent = await getService(c).exportCsv();
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="purchase_requisitions_export_${todayJst()}.csv"`,
@@ -93,6 +98,7 @@ purchaseRequisitionsRouter.get(
 purchaseRequisitionsRouter.post(
   "/bulk-register",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.create,
     summary: "購買申請CSVインポート",
     tags: ["purchase-requisitions"],
@@ -111,7 +117,7 @@ purchaseRequisitionsRouter.post(
       );
     }
 
-    const result = await getService(c).bulkImportCsv(c, file);
+    const result = await getService(c).bulkImportCsv(file);
     return c.json(result);
   },
 );
@@ -128,10 +134,11 @@ purchaseRequisitionsRouter.get(
       200: { description: "購買申請詳細" },
       404: { description: "対象の購買申請が見つからない" },
     },
+    responseSchema: purchaseRequisitionDetailSchema,
   }),
   async (c) => {
     const id = c.req.param("id");
-    const detail = await getService(c).getRequisitionDetail(c, id);
+    const detail = await getService(c).getRequisitionDetail(id);
     if (!detail) {
       return c.json(
         { success: false, message: "対象の購買申請が見つかりません" },
@@ -155,6 +162,7 @@ purchaseRequisitionsRouter.post(
       200: { description: "登録成功" },
       400: { description: "requisitionData未送信、JSON不正、またはバリデーションエラー" },
     },
+    responseSchema: registerPurchaseRequisitionResponseSchema,
   }),
   async (c) => {
     const formData = await c.req.formData();
@@ -166,7 +174,7 @@ purchaseRequisitionsRouter.post(
       );
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(dataStr);
     } catch (e) {
@@ -178,7 +186,7 @@ purchaseRequisitionsRouter.post(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).createRequisition(c, formData, parsed.output);
+    const result = await getService(c).createRequisition(formData, parsed.output);
     return c.json(result);
   },
 );
@@ -189,6 +197,7 @@ purchaseRequisitionsRouter.post(
 purchaseRequisitionsRouter.put(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "購買申請修正",
     tags: ["purchase-requisitions"],
@@ -205,7 +214,7 @@ purchaseRequisitionsRouter.put(
       return c.json({ success: false, message: "修正データが見つかりません" }, 400);
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(dataStr);
     } catch {
@@ -217,7 +226,7 @@ purchaseRequisitionsRouter.put(
       return respondValidationError(c, parsed.issues);
     }
 
-    const result = await getService(c).updateRequisition(c, id, formData, parsed.output);
+    const result = await getService(c).updateRequisition(id, formData, parsed.output);
     return c.json(result);
   },
 );
@@ -228,6 +237,7 @@ purchaseRequisitionsRouter.put(
 purchaseRequisitionsRouter.delete(
   "/:id",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "購買申請削除",
     tags: ["purchase-requisitions"],
@@ -235,7 +245,7 @@ purchaseRequisitionsRouter.delete(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).deleteRequisition(c, id);
+    const result = await getService(c).deleteRequisition(id);
     return c.json(result);
   },
 );
@@ -246,6 +256,7 @@ purchaseRequisitionsRouter.delete(
 purchaseRequisitionsRouter.post(
   "/:id/submit-for-approval",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.update,
     summary: "購買申請の承認申請",
     tags: ["purchase-requisitions"],
@@ -259,7 +270,6 @@ purchaseRequisitionsRouter.post(
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
     const result = await getService(c).submitForApproval(
-      c,
       id,
       body?.applicantDepartmentSurrogateId || null,
     );
@@ -273,6 +283,7 @@ purchaseRequisitionsRouter.post(
 purchaseRequisitionsRouter.post(
   "/:id/request-deletion",
   describeApiRoute({
+    responseSchema: successMessageResponseSchema,
     permission: permission.delete,
     summary: "購買申請の削除申請(または未申請DRAFTの直接削除)",
     tags: ["purchase-requisitions"],
@@ -284,7 +295,7 @@ purchaseRequisitionsRouter.post(
   }),
   async (c) => {
     const id = c.req.param("id");
-    const result = await getService(c).requestRequisitionDeletion(c, id);
+    const result = await getService(c).requestRequisitionDeletion(id);
     return c.json(result);
   },
 );

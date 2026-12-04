@@ -7,6 +7,9 @@ import {
   TaxCategoryLookup,
   AccountLookup,
   ProjectLookup,
+  DepartmentMaster,
+  OrderFormPayload,
+  OrderRecord,
 } from "../_types";
 import { useOrderForm } from "../_hooks/useOrderForm";
 import { OrderFormHeader } from "./OrderFormHeader";
@@ -20,7 +23,7 @@ import { OrderShipmentProgress } from "./OrderShipmentProgress";
 import { OrderMailModal } from "./OrderMailModal";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
-import { useHasPermission } from "../../../hooks/use-page-permission";
+import { useHasPermission } from "../../../_shared/app/use-page-permission";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 
 interface OrderFormProps {
@@ -29,7 +32,7 @@ interface OrderFormProps {
   partners: PartnerMaster[];
   products: ProductMaster[];
   userMaster: UserOption[];
-  departments?: { id: string; name: string }[];
+  departments?: DepartmentMaster[];
   // 追加要望F: 申請部門選択用。上のdepartments(自社部門マスタ、貴社担当部門欄向け)とは別物。
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
@@ -39,19 +42,19 @@ interface OrderFormProps {
   accounts?: AccountLookup[];
   projects?: ProjectLookup[];
   onBackToList: () => void;
-  onSubmit: (formData: any) => void;
+  onSubmit: (formData: OrderFormPayload) => void;
   isSubmitting: boolean;
   isSalesOrderWfEnabled: boolean;
   onSubmitForApproval: (id: string) => void;
   onRetryBackorder: (id: string) => void;
-  onSubmitApprovedEdit: (formData: any) => void;
+  onSubmitApprovedEdit: (formData: OrderFormPayload) => void;
   onGeneratePDF: (id: string) => void;
   fetchSpecialPrice: (
     partnerId: string,
     prodID: string,
     quantity: number,
   ) => Promise<number | null>;
-  initialData?: any;
+  initialData?: Partial<OrderRecord> | null;
   // メール送信に失敗した理由(画面の error)。送信のモーダルの中に表示する
   mailError?: string;
   handleSingleMailSend?: (params: {

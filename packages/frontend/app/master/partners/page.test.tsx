@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { partnerFixture, partnerListFixture } from "./_test-support/partner-api-fixtures";
 
 const mockUsePagePermissions = vi.fn();
-vi.mock("../../hooks/use-page-permission", () => ({
+vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
@@ -74,21 +75,23 @@ describe("PartnersPage(partners)", () => {
           return jsonResponse({ is_pagination_enabled: false });
         }
         if (url.toString().includes("/api/partners")) {
-          return jsonResponse([
-            {
-              id: "CUST-001",
-              name: "株式会社テスト",
-              type: "CUSTOMER",
-              postalCode: "100-0001",
-              address: "東京都",
-              creditLimit: 0,
-              status: "active",
-              memo: null,
-              closingDay: null,
-              paymentMonthOffset: null,
-              paymentDay: null,
-            },
-          ]);
+          return jsonResponse(
+            partnerListFixture([
+              partnerFixture({
+                id: "CUST-001",
+                name: "株式会社テスト",
+                type: "CUSTOMER",
+                postalCode: "100-0001",
+                address: "東京都",
+                creditLimit: 0,
+                status: "active",
+                memo: null,
+                closingDay: null,
+                paymentMonthOffset: null,
+                paymentDay: null,
+              }),
+            ]),
+          );
         }
         return jsonResponse({});
       }),

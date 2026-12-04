@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatDate, formatYen, DEFAULT_TAX_RATE } from "./format-values";
+import { formatDate, formatYen, DEFAULT_TAX_RATE } from "report-renderer/format-values";
 
 describe("formatDate", () => {
   it("Date/文字列/数値のいずれもYYYY-MM-DD形式にする", () => {

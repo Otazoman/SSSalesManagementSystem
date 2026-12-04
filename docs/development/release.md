@@ -53,11 +53,10 @@ node packages/backend/scripts/db-docs/generate-db-docs.mjs --check   # スキー
 ```bash
 git pull
 node infra/scripts/sync-wrangler.mjs --write     # wrangler.jsonc.example の変更を反映(実ID・ストアIDは引き継がれる)
-cd packages/report-renderer && npm install   # 帳票の描画の共有パッケージ(PERF-07)。backend・frontend より先に
-cd ../backend        && npm install
-cd ../frontend       && npm install
-cd ../..
+npm ci                                           # リポジトリのルートで1回(npm workspaces。backend・frontend・report-renderer の依存をまとめて入れる)
 ```
+
+`npm ci` はリポジトリのルートで1回実行すれば足ります(各パッケージで個別に `npm ci` する必要はありません)。`sync-wrangler.mjs` の出力には D1・KV・Secrets Store の実際の ID が含まれるため、画面に表示・貼り付けをしないでください。
 
 ### 3-2. migration を確認・適用する
 
@@ -96,12 +95,14 @@ npx wrangler deploy --env staging
 
 ```bash
 cd ../frontend
+export NEXT_PUBLIC_TURNSTILE_SITE_KEY="$(grep '^NEXT_PUBLIC_TURNSTILE_SITE_KEY=' .env.staging.local | cut -d= -f2-)"
 npm run build
 npx wrangler deploy --env staging
 ```
 
+- ビルドの前に、Turnstile のサイトキーを環境変数に読み込みます(`.env.staging.local` は Git 管理外)。読み込まずに作ると確認欄が表示されず、ログインは 403(ボット対策の確認に失敗)になります(Worker が token を必須にしているため)。
 - `npm run build` は、`next build` の後に `scripts/csp/generate-csp-headers.mjs` を実行し、ページごとのスクリプトの実行元の制限
-  (Content-Security-Policy)を `out/_headers` に追記します(BUG-083)。`next build` だけで済ませると、この制限が付かないため、必ず `npm run build` を使ってください。
+  (Content-Security-Policy)を `out/_headers` に追記します。`next build` だけで済ませると、この制限が付かないため、必ず `npm run build` を使ってください。
 
 表示の中に `env.BACKEND (my-erp-backend-staging)` があれば、Staging の Backend につながっています。
 
@@ -121,12 +122,33 @@ npx wrangler tail --env staging
 
 見つかった不具合は、その場で直さず、バグ票の一覧に記録してから、直す内容を相談して決めます。
 
+### 3-6. Turnstile(ボット対策)の設定(Staging)
+
+ログイン・パスワード再設定・初期管理者の登録に使う Turnstile は、Terraform では作りません(秘密の値が tfstate に平文で残るため)。次の手順で作り、値は Git 管理外の場所と Secrets Store に置きます。
+
+- ウィジェットの作成(Staging の Frontend の workers.dev のホスト名を指定)
+
+  ```bash
+  npx wrangler turnstile widget create my-erp-login-staging --domain my-erp-frontend-staging.tohonokai.workers.dev --mode managed --json
+  ```
+
+- サイトキーと秘密の値は `packages/frontend/.env.staging.local` に書きます(サイトキーは `NEXT_PUBLIC_TURNSTILE_SITE_KEY`)。このファイルは Git 管理外で、ファイルの権限は 600 にします。
+- 秘密の値は Secrets Store に登録します。値は画面に出さず、標準入力で渡します。`<store-id>` は `wrangler.jsonc` の Secrets Store の store_id です。
+
+  ```bash
+  npx wrangler secrets-store secret create <store-id> --name TURNSTILE_SECRET_KEY_STAGING --scopes workers --remote
+  ```
+
+- 秘密の値を見直すとき: ダッシュボードの Turnstile → 該当のウィジェットを開く、または `npx wrangler turnstile widget get <サイトキー>`(秘密の値が表示されるため、画面共有やログに残る場所では実行しない)。
+- 秘密の値を作り直す(ローテーション)とき: ダッシュボードでシークレットを回転させ、新しい値で Secrets Store を更新します(`npx wrangler secrets-store secret update <store-id> ...`。引数は `npx wrangler secrets-store secret update --help` で確認)。あわせて `.env.staging.local` の値も更新し、Frontend を作り直して反映します。
+- サイトキーと秘密の値は必ず両方そろえて設定します。秘密の値だけだと、確認欄が出ないのにログインできなくなります。サイトキーだけだと、確認欄は出ても確認は行われません。
+
 ## 4. 本番に反映する
 
 Staging と同じ手順を、`--env staging` を**付けずに**行います。
 
 ```bash
-# 3-1 と同じ(git pull・sync-wrangler・npm install)は済んでいる前提
+# 3-1 と同じ(git pull・sync-wrangler・npm ci)は済んでいる前提
 
 cd packages/backend
 for db in DB DB_LOG DB_OTP DB_JOURNAL DB_DEALS DB_UI; do
@@ -154,6 +176,8 @@ npx wrangler deploy                              # Frontend(表示に env.BACKEN
 | Worker の Secret(`FRONTEND_URL` など)を変えた | `wrangler secret put <名前>`(Staging は `--env staging`) | README の5-7 / 6-7 |
 | 帳票のフォント・ロゴ・印影を変えた | R2 にアップロードし直す(または管理画面から) | README の5-8 / 6-8 |
 | 画面の定義(`screens.ts`)に画面を追加した | 反映後、管理画面の「画面・権限マスタ」で、必要なロールに権限を付ける | ― |
+| 回数の制限・Turnstile を本番で使う | 本番用の Turnstile のウィジェットと秘密の値を作る(3-6 と同じ手順)。本番の Frontend のビルドに `NEXT_PUBLIC_TURNSTILE_SITE_KEY` を付ける。サイトキーと秘密の値は必ず両方そろえる | 3-4・3-6 |
+| 監査ログの再試行用の Queues を作った(本番を作る時も) | `my-erp-audit-log-retry`・`my-erp-audit-log-failed` が本番の環境に無ければ、`infra/terraform` で作ってから Backend を反映する | [infra/README.md](../../infra/README.md) |
 
 ## 6. 反映した記録
 
@@ -171,7 +195,7 @@ npx wrangler d1 migrations list DB --env staging --remote   # 適用済みの mi
 ### エラーの詳細を調べる(問い合わせ番号)
 
 サーバーで予期しないエラーが起きると、画面には「〇〇に失敗しました(問い合わせ番号: xxxxxxxx)」とだけ表示されます
-(エラーの内部情報は画面に出さない。BUG-025)。詳細(エラーの内容・スタックトレース)は、Backend のログに
+(エラーの内部情報は画面に出さない)。詳細(エラーの内容・スタックトレース)は、Backend のログに
 `[500] errorId=xxxxxxxx GET /api/...` の形で残ります。
 
 - **過去のエラーを探す(Workers Logs)**: Cloudflare のダッシュボード → Workers & Pages → `my-erp-backend-staging`(本番は `my-erp-backend`)
@@ -183,3 +207,4 @@ npx wrangler d1 migrations list DB --env staging --remote   # 適用済みの mi
 
 Worker を1つ前のバージョンに戻す方法と、D1 を過去の時点に戻す方法は、[README の8章](../../README.md#8-問題が起きたときロールバック) を参照してください。
 Worker を戻しても、適用済みの migration と DB のデータは戻りません。
+D1 の書き出し(バックアップ)と、復元の手順は [バックアップと復元の手順](backup-restore.md) を参照してください。

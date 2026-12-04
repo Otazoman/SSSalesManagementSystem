@@ -300,7 +300,7 @@ erDiagram
 | `memo` | 文字列 |  |  |  | 備考 |
 | `paid_at` | 日時 |  |  |  | 支払済みにした日時(前払) |
 | `is_paid` | 真偽値 | ○ | `false` |  | 支払済み(前払)かどうか |
-| `transaction_type` | 文字列 | ○ | `NORMAL` |  | REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前払)。購買申請の購買区分が前払なら、発注は前払を引き継ぐ |
+| `transaction_type` | 文字列 | ○ | `NORMAL` |  | 取引区分(NORMAL=通常、ADVANCE=前払)。購買申請の購買区分が前払なら、発注は前払を引き継ぐ |
 | `title` | 文字列 |  |  |  | 件名・タイトル |
 | `total_amount` | 整数 | ○ | `0` |  | 合計金額 |
 | `tax_amount` | 整数 | ○ | `0` |  | 消費税額 |
@@ -317,7 +317,7 @@ erDiagram
 | `delivery_place_address` | 文字列 |  |  |  | 納品場所の所在地。deliveryPlace は「納品場所名」として使う。 |
 | `delivery_location_id` | 文字列 |  |  | [business_locations](master.md#business_locations).id | 発注の納品場所を「拠点用」「倉庫用」の2つの独立した選択欄から選べる ようにする(あわせて上のdeliveryPlace自由入力も引き続き使える)。選択時はdeliveryPlaceへ 名称をコピーする方式(表示上の実体は従来どおりdeliveryPlace1本のまま、FK列は選択状態の 保持・再表示用)。 |
 | `delivery_warehouse_id` | 文字列 |  |  | [warehouses](master.md#warehouses).id | 納品先の倉庫 |
-| `is_direct_shipment` | 真偽値 | ○ | `false` |  | REQ-005: 直送(仕入先から得意先へ直接納品)の発注か、と直送元の受注(1つの受注から作る時だけ直送にできる)。 直送先は deliveryPlace に「直送: 得意先名 受注の納品先」として入れる |
+| `is_direct_shipment` | 真偽値 | ○ | `false` |  | 直送(仕入先から得意先へ直接納品)の発注か、と直送元の受注(1つの受注から作る時だけ直送にできる)。 直送先は deliveryPlace に「直送: 得意先名 受注の納品先」として入れる |
 | `direct_sales_order_id` | 文字列 |  |  | [sales_orders](sales.md#sales_orders).id |  |
 | `payment_terms` | 文字列 |  |  |  | 支払条件 |
 | `order_document_r2_path` | 文字列 |  |  |  | 発行済み発注書PDFのR2キー(sales_orders.orderAcknowledgmentR2Pathと同型) |
@@ -344,7 +344,7 @@ erDiagram
 | `memo` | 文字列 |  |  |  | 備考 |
 | `reconciled_by_id` | 文字列 | ○ |  |  | 消込をした人 |
 | `reconciled_at` | 日時 | ○ |  |  | 消込日時 |
-| `adjustment_amount` | 整数 | ○ | `0` |  | REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
+| `adjustment_amount` | 整数 | ○ | `0` |  | 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。 |
 | `adjustment_reason` | 文字列 |  |  |  |  |
 | `cash_disbursement_id` | 文字列 |  |  | [cash_disbursements](#cash_disbursements).id |  |
 | `approval_status` | 文字列 | ○ | `APPROVED` |  |  |
@@ -391,7 +391,7 @@ erDiagram
 | `reconciled_amount` | 整数 | ○ | `0` |  | 手動消込(payment_disbursements)の合計額。都度再計算してここへ非正規化保存する |
 | `reconciliation_status` | 文字列 | ○ | `UNRECONCILED` |  | 消込の状態 |
 | `memo` | 文字列 |  |  |  | 備考 |
-| `payment_type` | 文字列 | ○ | `NORMAL` |  | REQ-030 手順6: 支払の種別(NORMAL=通常 / ADVANCE=前払の支払)と、前払の支払の元の発注 |
+| `payment_type` | 文字列 | ○ | `NORMAL` |  | 支払の種別(NORMAL=通常 / ADVANCE=前払の支払)と、前払の支払の元の発注 |
 | `order_id` | 文字列 |  |  | [orders](#orders).id | 発注 |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
@@ -509,7 +509,7 @@ erDiagram
 | `payment_terms` | 文字列 |  |  |  | 支払条件 |
 | `purchase_person_employee_number` | 文字列 |  |  |  | 購買担当者(従業員番号) |
 | `input_person_employee_number` | 文字列 |  |  |  | 入力担当者(従業員番号) |
-| `payment_status` | 文字列 | ○ | `UNPAID` |  | 支払管理(Phase5)からの消込状況。仕入計上と支払実行は別工程のため独立して持つ |
+| `payment_status` | 文字列 | ○ | `UNPAID` |  | 支払管理からの消込状況。仕入計上と支払実行は別工程のため独立して持つ |
 | `project_id` | 文字列 |  |  | [projects](master.md#projects).id | プロジェクト |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
@@ -586,7 +586,7 @@ erDiagram
 | `project_id` | 文字列 |  |  | [projects](master.md#projects).id | プロジェクト |
 | `input_person_employee_number` | 文字列 |  |  |  | 入力担当者(従業員番号) |
 | `tax_amount` | 整数 |  |  |  | 消費税額 |
-| `is_direct_shipment` | 真偽値 | ○ | `false` |  | REQ-005: 直送(仕入先から得意先へ直接納品)の購買申請か、と直送元の受注。発注を作る時に引き継ぐ |
+| `is_direct_shipment` | 真偽値 | ○ | `false` |  | 直送(仕入先から得意先へ直接納品)の購買申請か、と直送元の受注。発注を作る時に引き継ぐ |
 | `direct_sales_order_id` | 文字列 |  |  | [sales_orders](sales.md#sales_orders).id |  |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |

@@ -2,23 +2,25 @@ import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { sendWorkflowMail } from "../../../workflow-engine/notifier";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
-import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import {
   WorkflowTasksRepository,
   type ApprovalFlowStep,
 } from "./workflow-tasks.repository";
-import type { Context } from "hono";
 import { RESOURCE_KEY_TASKS, resolveTargetAmountForFlow } from "./workflow-tasks-shared";
 import { assertCanDecideTask } from "./workflow-tasks-authorization";
+import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import type { RequestScope } from "../../../platform/http/request-scope";
+import type { AppDb } from "../../../platform/db/create-db";
 
 // #14-2⑥: 元々1851行あったworkflow-tasks.service.tsから、一括承認・一括差戻し(bulkApprove/
 // bulkRemand)の部分を分割したもの。ロジック変更なし。workflow-tasks.service.ts自体は
 // 薄いファサードとして残す(sales-order.service.tsと同じ方針)。
 
 export class WorkflowTasksBulkService {
-  static async bulkApprove(
-    c: Context, // ★ 第1引数に c を追加
-    db: any,
+  constructor(private readonly scope: RequestScope) {}
+
+  async bulkApprove(
+    db: AppDb,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
     const { logIds, userId, comment } = params;
@@ -27,13 +29,10 @@ export class WorkflowTasksBulkService {
     // REQ-023: 次の段の承認待ちになった件を、その段のロールごとに数える(最後の段まで承認した件は数えない)
     const nextStepCountByRole = new Map<string, number>();
 
-    const finalComment =
-      comment && comment.trim() !== "" ? comment : "一括承認";
-
     // ★ KVよりsite_urlを取得してベースURLを準備
     const systemConfig =
-      (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const rawBaseUrl = systemConfig.site_url || c.env.FRONTEND_BASE_URL || "";
+      (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const rawBaseUrl = systemConfig.site_url || this.scope.env.FRONTEND_BASE_URL || "";
     const baseUrl = rawBaseUrl.replace(/\/+$/, "");
 
     for (const logId of logIds) {
@@ -46,31 +45,29 @@ export class WorkflowTasksBulkService {
           results.failedCount++;
           continue;
         }
-        await assertCanDecideTask(
-          db,
-          userId,
-          oldSnapshot,
-          await WorkflowTasksRepository.getPendingParentRequest(
-            db,
-            oldSnapshot.targetId,
-            oldSnapshot.targetType,
-          ),
-        );
-
-        await WorkflowTasksRepository.updateWorkflowLogStatus(
-          db,
-          logId,
-          "APPROVED",
-          userId,
-          finalComment,
-          now,
-        );
-
         const reqParent = await WorkflowTasksRepository.getPendingParentRequest(
           db,
           oldSnapshot.targetId,
           oldSnapshot.targetType,
         );
+        await assertCanDecideTask(db, userId, oldSnapshot, reqParent);
+
+        // BUG-049 / 単一の承認(approveTask)と同じく、手番・申請の書き込みと対象への反映を1件ごとに1回の batch で書き込む。
+        // 途中で失敗した件は「承認済みなのに反映されていない」状態を残さない。メールは書き込みが成功した後に送る
+        const tx = recordWritesForBatch({ db }, db);
+        const wdb = tx.db;
+        const afterCommit: Array<() => Promise<unknown>> = [];
+
+        // 単体の承認(approveTask)と同じく、空のコメントは null のまま保存する(既定の文言は付けない)
+        await WorkflowTasksRepository.updateWorkflowLogStatus(
+          wdb,
+          logId,
+          "APPROVED",
+          userId,
+          comment || null,
+          now,
+        );
+
         if (reqParent) {
           const bulkApproveAmount = await resolveTargetAmountForFlow(
             db,
@@ -99,7 +96,8 @@ export class WorkflowTasksBulkService {
 
             if (nextStep) {
               movedToRoleId = nextStep.approverRoleId;
-              await WorkflowTasksRepository.insertWorkflowLog(db, {
+              // 1. 次のステップログ(PENDING)を作成
+              await WorkflowTasksRepository.insertWorkflowLog(wdb, {
                 id: crypto.randomUUID(),
                 targetType: reqParent.targetType,
                 targetId: reqParent.targetId,
@@ -112,7 +110,7 @@ export class WorkflowTasksBulkService {
                 requestId: reqParent.id,
               });
 
-              // ★【追加】上位承認者へ回送メール送信
+              // ★【追加】上位承認者へ回送メール送信(書き込みが成功した後に送る)
               const nextApproverUserIds = await WorkflowEngine.resolveApprovers(
                 db,
                 reqParent.applicantId,
@@ -136,26 +134,29 @@ export class WorkflowTasksBulkService {
                     `承認担当者 各位\n\n` +
                     `前ステップの承認が完了し、あなたに申請が回送されました。\n` +
                     `内容を確認の上、以下のリンクより承認対応を行ってください。\n\n` +
-                    `■ 前承認者コメント:\n${finalComment}\n\n` +
+                    `■ 前承認者コメント:\n${comment || "なし"}\n\n` +
                     `----------------------------------------\n` +
                     `▼ 承認画面リンク:\n` +
                     `${approvalLink}\n` +
                     `----------------------------------------\n`;
 
-                  await sendWorkflowMail({
-                    c,
-                    category: "workflow_request",
-                    documentId: reqParent.id,
-                    to: nextEmails.join(", "),
-                    subject: mailSubject,
-                    text: mailBody,
-                    performedById: userId,
-                  });
+                  afterCommit.push(() =>
+                    sendWorkflowMail({
+                      scope: this.scope,
+                      category: "workflow_request",
+                      documentId: reqParent.id,
+                      to: nextEmails.join(", "),
+                      subject: mailSubject,
+                      text: mailBody,
+                      performedById: userId,
+                    }),
+                  );
                 }
               }
             } else {
+              // 最終承認処理
               await WorkflowTasksRepository.updateMasterApprovalRequest(
-                db,
+                wdb,
                 reqParent.id,
                 { status: "APPROVED", approverId: userId, updatedAt: now },
               );
@@ -163,17 +164,27 @@ export class WorkflowTasksBulkService {
               const bulkApprovalAdapter = getTargetAdapter(
                 reqParent.targetType,
               );
-              if (bulkApprovalAdapter) {
+              if (bulkApprovalAdapter?.requiresImmediateWrites) {
+                // 書き込みの結果を使うアダプター(在庫など)は、まとめられないため先に実行する。失敗した場合は
+                // 手番・申請も書き込まない(承認待ちのまま残る)。成功したら、下の commit で手番・申請を書き込む
                 await bulkApprovalAdapter.applyApproved({
                   db,
                   reqParent,
                   userId,
                   now,
-                  c,
+                  scope: this.scope,
+                });
+              } else if (bulkApprovalAdapter) {
+                await bulkApprovalAdapter.applyApproved({
+                  db: wdb,
+                  reqParent,
+                  userId,
+                  now,
+                  scope: this.scope,
                 });
               }
 
-              // ★【追加】申請者へ【承認完了】通知メール送信
+              // ★【追加】申請者へ【承認完了】通知メール送信(書き込みが成功した後に送る)
               const applicantEmail = await WorkflowTasksRepository.getUserEmail(
                 db,
                 reqParent.applicantId,
@@ -187,43 +198,39 @@ export class WorkflowTasksBulkService {
                   `申請された案件の処理が完了し、[承認] されました。\n` +
                   `詳細は以下のリンクよりご確認ください。\n\n` +
                   `■ 判定結果: 承認\n` +
-                  `■ 処理コメント:\n${finalComment}\n\n` +
+                  `■ 処理コメント:\n${comment || "なし"}\n\n` +
                   `----------------------------------------\n` +
                   `▼ 申請履歴画面リンク:\n` +
                   `${historyLink}\n` +
                   `----------------------------------------\n`;
 
-                await sendWorkflowMail({
-                  c,
-                  category: "workflow_result",
-                  documentId: reqParent.id,
-                  to: applicantEmail,
-                  subject: mailSubject,
-                  text: mailBody,
-                  performedById: userId,
-                });
+                afterCommit.push(() =>
+                  sendWorkflowMail({
+                    scope: this.scope,
+                    category: "workflow_result",
+                    documentId: reqParent.id,
+                    to: applicantEmail,
+                    subject: mailSubject,
+                    text: mailBody,
+                    performedById: userId,
+                  }),
+                );
               }
             }
           }
         }
 
-        c.executionCtx.waitUntil(
-          logAuditEvent(
-            c,
-            "APPROVE_TASK",
-            RESOURCE_KEY_TASKS,
-            logId,
-            oldSnapshot,
-            {
+        await tx.commit();
+        for (const send of afterCommit) await send();
+
+        this.scope.recordAudit("APPROVE_TASK", RESOURCE_KEY_TASKS, logId, oldSnapshot, {
               logId,
               requestId: reqParent?.id ?? null,
               approverId: userId,
-              comment: finalComment,
+              comment: comment || null,
               layer: oldSnapshot.layer,
               bulk: true,
-            },
-          ),
-        );
+            });
 
         results.successCount++;
         if (movedToRoleId) {
@@ -256,22 +263,21 @@ export class WorkflowTasksBulkService {
     };
   }
 
-  static async bulkRemand(
-    c: Context, // ★ 第1引数に c を追加
-    db: any,
+  async bulkRemand(
+    db: AppDb,
     params: { logIds: string[]; userId: string; comment?: string | null },
   ) {
     const { logIds, userId, comment } = params;
     const now = new Date();
     const results = { successCount: 0, failedCount: 0 };
 
-    const finalComment =
-      comment && comment.trim() !== "" ? comment : "一括差戻し";
+    // 単体の差戻し(remandTask)と同じ式(空のコメントは「差戻し」)
+    const finalComment = comment || "差戻し";
 
     // ★ KVよりsite_urlを取得してベースURLを準備
     const systemConfig =
-      (await getCompanySettings(c.env.COMPANY_SETTINGS)) ?? {};
-    const rawBaseUrl = systemConfig.site_url || c.env.FRONTEND_BASE_URL || "";
+      (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const rawBaseUrl = systemConfig.site_url || this.scope.env.FRONTEND_BASE_URL || "";
     const baseUrl = rawBaseUrl.replace(/\/+$/, "");
 
     for (const logId of logIds) {
@@ -282,19 +288,21 @@ export class WorkflowTasksBulkService {
           results.failedCount++;
           continue;
         }
-        await assertCanDecideTask(
+        const reqParent = await WorkflowTasksRepository.getPendingParentRequest(
           db,
-          userId,
-          oldSnapshot,
-          await WorkflowTasksRepository.getPendingParentRequest(
-            db,
-            oldSnapshot.targetId,
-            oldSnapshot.targetType,
-          ),
+          oldSnapshot.targetId,
+          oldSnapshot.targetType,
         );
+        await assertCanDecideTask(db, userId, oldSnapshot, reqParent);
+
+        // BUG-049 / 単一の差戻し(remandTask)と同じく、手番・申請の書き込みと対象への反映を1件ごとに1回の batch で書き込む。
+        // 途中で失敗した件は「差戻し済みなのに反映されていない」状態を残さない。メールは書き込みが成功した後に送る
+        const tx = recordWritesForBatch({ db }, db);
+        const wdb = tx.db;
+        const afterCommit: Array<() => Promise<unknown>> = [];
 
         await WorkflowTasksRepository.updateWorkflowLogStatus(
-          db,
+          wdb,
           logId,
           "REMANDED",
           userId,
@@ -302,31 +310,37 @@ export class WorkflowTasksBulkService {
           now,
         );
 
-        const reqParent = await WorkflowTasksRepository.getPendingParentRequest(
-          db,
-          oldSnapshot.targetId,
-          oldSnapshot.targetType,
-        );
         if (reqParent) {
           await WorkflowTasksRepository.updateMasterApprovalRequest(
-            db,
+            wdb,
             reqParent.id,
             { status: "REMANDED", approverId: userId, updatedAt: now },
           );
 
           const bulkRemandAdapter = getTargetAdapter(reqParent.targetType);
-          if (bulkRemandAdapter?.applyRemanded) {
-            await bulkRemandAdapter.applyRemanded({
+          if (bulkRemandAdapter?.requiresImmediateWrites) {
+            // 書き込みの結果を使うアダプター(在庫など)は、まとめられないため先に実行する。失敗した場合は
+            // 手番・申請も書き込まない(承認待ちのまま残る)。成功したら、下の commit で手番・申請を書き込む
+            await bulkRemandAdapter.applyRemanded?.({
               db,
               reqParent,
               userId,
               now,
-              c,
+              scope: this.scope,
+              action: "REMAND",
+            });
+          } else if (bulkRemandAdapter?.applyRemanded) {
+            await bulkRemandAdapter.applyRemanded({
+              db: wdb,
+              reqParent,
+              userId,
+              now,
+              scope: this.scope,
               action: "REMAND",
             });
           }
 
-          // ★【追加】申請者へ【差戻し】通知メール送信
+          // ★【追加】申請者へ【差戻し】通知メール送信(書き込みが成功した後に送る)
           const applicantEmail = await WorkflowTasksRepository.getUserEmail(
             db,
             reqParent.applicantId,
@@ -340,41 +354,37 @@ export class WorkflowTasksBulkService {
               `申請された案件が差戻されました。\n` +
               `内容およびコメントを確認の上、再申請等の対応を行ってください。\n\n` +
               `■ 判定結果: 差戻し\n` +
-              `■ 差戻しコメント:\n${finalComment}\n\n` +
+              `■ 差戻しコメント:\n${comment || "なし"}\n\n` +
               `----------------------------------------\n` +
               `▼ 申請履歴画面リンク:\n` +
               `${historyLink}\n` +
               `----------------------------------------\n`;
 
-            await sendWorkflowMail({
-              c,
-              category: "workflow_result",
-              documentId: reqParent.id,
-              to: applicantEmail,
-              subject: mailSubject,
-              text: mailBody,
-              performedById: userId,
-            });
+            afterCommit.push(() =>
+              sendWorkflowMail({
+                scope: this.scope,
+                category: "workflow_result",
+                documentId: reqParent.id,
+                to: applicantEmail,
+                subject: mailSubject,
+                text: mailBody,
+                performedById: userId,
+              }),
+            );
           }
         }
 
-        c.executionCtx.waitUntil(
-          logAuditEvent(
-            c,
-            "REMAND_TASK",
-            RESOURCE_KEY_TASKS,
-            logId,
-            oldSnapshot,
-            {
+        await tx.commit();
+        for (const send of afterCommit) await send();
+
+        this.scope.recordAudit("REMAND_TASK", RESOURCE_KEY_TASKS, logId, oldSnapshot, {
               logId,
               requestId: reqParent?.id ?? null,
               remandById: userId,
               comment: finalComment,
               layer: oldSnapshot.layer,
               bulk: true,
-            },
-          ),
-        );
+            });
 
         results.successCount++;
       } catch {
