@@ -293,4 +293,46 @@ describe("useBusinessLocationForm", () => {
       "営業拠点の無効化をワークフローへ申請しました(承認待ちロック)",
     );
   });
+
+  it("承認ONの編集: 申請の payload に previousStatus(読込時の状態)を含める", async () => {
+    const { calls } = stubFetch((url) => {
+      if (url.startsWith("/api/workflow-tasks/request-status/")) return jsonResponse({ status: "NONE" });
+      return jsonResponse({});
+    });
+    const props = baseProps({ isBusinessLocationWfEnabled: true });
+    const { result } = renderHook(() => useBusinessLocationForm(props));
+    act(() => result.current.selectBusinessLocationForEdit(location));
+
+    await act(async () => {
+      await result.current.handleSubmit(submitEvent);
+    });
+
+    const request = calls.find((c) => c.url === "/api/approvals/request-update");
+    expect(request?.body).toMatchObject({ payload: { previousStatus: location.status } });
+  });
+
+  it("承認ON: 仮登録のまま未承認の既存行は REGISTER で申請し、編集値を仮登録で本体へ書き込む", async () => {
+    const { calls } = stubFetch((url) => {
+      if (url.startsWith("/api/workflow-tasks/request-status/")) return jsonResponse({ hasRequest: false });
+      return jsonResponse({});
+    });
+    const props = baseProps({ isBusinessLocationWfEnabled: true });
+    const { result } = renderHook(() => useBusinessLocationForm(props));
+    act(() => result.current.selectBusinessLocationForEdit({ ...location, status: "temporary" }));
+    act(() => result.current.handleInputChange("memo", "編集メモ"));
+
+    await act(async () => {
+      await result.current.handleSubmit(submitEvent);
+    });
+
+    const put = calls.find((c) => c.method === "PUT");
+    expect(put?.url).toBe("/api/business-locations/LOC-001");
+    expect(put?.body).toMatchObject({ name: "本社", memo: "編集メモ", status: "temporary" });
+    const request = calls.find((c) => c.url === "/api/approvals/request-update");
+    expect(request?.body).toMatchObject({
+      requestType: "REGISTER",
+      targetId: "LOC-001",
+      payload: { status: "active", previousStatus: "temporary" },
+    });
+  });
 });

@@ -17,8 +17,7 @@ export function AccountCsvImport({
   isSubmitting = false,
   onImportCsv,
 }: AccountCsvImportProps) {
-  const isImportDisabled =
-    !canCreate || !!editingAccount || isSubmitting || isAccountWfEnabled;
+  const isImportDisabled = !canCreate || !!editingAccount || isSubmitting;
 
   return (
     <div className="bg-white p-5 rounded-lg flex flex-col justify-between border border-slate-200 shadow-sm">
@@ -32,11 +31,6 @@ export function AccountCsvImport({
               ※編集中は利用できません
             </span>
           )}
-          {!editingAccount && isAccountWfEnabled && (
-            <span className="text-[9px] bg-amber-50 text-amber-700 px-1 rounded font-medium">
-              ※承認機能が有効な間は利用できません
-            </span>
-          )}
         </div>
         <p className="text-[10px] text-slate-700 leading-relaxed">
           右記ヘッダーに準拠したCSVファイルを選択してください：
@@ -44,6 +38,11 @@ export function AccountCsvImport({
             code,name,externalMappingCode,status,memo
           </code>
         </p>
+        {!editingAccount && isAccountWfEnabled && (
+          <p className="text-[10px] text-slate-600 leading-relaxed mt-1">
+            承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください
+          </p>
+        )}
       </div>
 
       <label

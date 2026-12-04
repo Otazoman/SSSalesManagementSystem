@@ -190,6 +190,45 @@ describe("useUnitApi", () => {
     );
   });
 
+  it("承認ワークフロー有効の仮登録のまま未承認の既存行: REGISTERで申請し、pre-saveは編集値・snapshotにpreviousStatusを含める", async () => {
+    const calls: { url: string; method?: string; body: Record<string, unknown> | null }[] = [];
+    const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      calls.push({
+        url: u,
+        method: init?.method,
+        body: init?.body ? JSON.parse(init.body as string) : null,
+      });
+      if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+      if (u.includes("request-status")) return jsonResponse({ hasRequest: false, status: null });
+      if (u.startsWith("/api/units?") && !init?.method) return jsonResponse([]);
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderUnitHook(() => useUnitApi({ ...defaultProps(), isUnitWfEnabled: true }));
+
+    act(() =>
+      result.current.handleStartEdit(
+        unitRecordFixture({ code: "PCS", name: "個", status: "temporary" }),
+      ),
+    );
+    await waitFor(() => expect(calls.some((c) => c.url.includes("request-status"))).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    act(() => result.current.setName("個(変更後)"));
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const preSave = calls.find((c) => c.url === "/api/units/PCS" && c.method === "PUT");
+    expect(preSave!.body).toMatchObject({ code: "PCS", name: "個(変更後)", status: "temporary" });
+    const request = calls.find((c) => c.url === "/api/approvals/request-update");
+    expect(request!.body).toMatchObject({ requestType: "REGISTER", targetId: "PCS" });
+    expect(request!.body!.payload).toMatchObject({ status: "active", previousStatus: "temporary" });
+  });
+
   it("削除確認でキャンセルした場合はDELETEを呼ばない", async () => {
     vi.stubGlobal("confirm", vi.fn(() => false));
     const fetchSpy = vi.fn();

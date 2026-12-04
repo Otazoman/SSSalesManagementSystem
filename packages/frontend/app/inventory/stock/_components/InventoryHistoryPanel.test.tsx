@@ -163,13 +163,13 @@ describe("InventoryHistoryPanel", () => {
     expect(meta).toEqual({ orderId: "PO-1", warehouseType: "NORMAL" });
   });
 
-  it("承認機能が有効な間はCSVインポートを押せない", async () => {
+  it("承認機能が有効な間もCSVインポートは押せ、承認申請中で取り込む旨を表示する", async () => {
     h.perms.isReceivingWfEnabled = true;
     render(<InventoryHistoryPanel />);
     await screen.findByText("R1");
     const importButton = screen.getByRole("button", { name: "📤 CSVインポート" }) as HTMLButtonElement;
-    expect(importButton.disabled).toBe(true);
-    expect(importButton.title).toBe("承認機能有効時はCSVインポートを利用できません");
+    expect(importButton.disabled).toBe(false);
+    expect(screen.getByText("承認機能が有効なため、CSV の伝票は承認申請中で取り込みます。承認されると在庫に反映されます")).toBeInTheDocument();
   });
 
   it("CSVダウンロードは種類ごとの一覧URLの条件を渡す", async () => {

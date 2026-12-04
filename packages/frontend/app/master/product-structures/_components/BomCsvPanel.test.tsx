@@ -29,10 +29,12 @@ describe("BomCsvPanel", () => {
     expect(screen.getByText("インポート不可")).toBeInTheDocument();
   });
 
-  it("承認ワークフロー有効時は利用不可と表示する", () => {
+  it("承認ワークフロー有効時も選択可能で、仮登録で取り込む旨の注記を表示する", () => {
     setup({ isItemStructureWfEnabled: true });
-    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
-    expect(screen.getByText("承認機能が有効な間は利用できません")).toBeInTheDocument();
+    expect(screen.getByText("BOM構成CSVファイルを選択")).toBeInTheDocument();
+    expect(
+      screen.getByText(/承認機能が有効なため、CSV は仮登録で取り込みます/),
+    ).toBeInTheDocument();
   });
 
   it("canCsvAction:falseの場合は権限がない旨を表示する", () => {

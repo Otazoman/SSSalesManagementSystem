@@ -129,7 +129,6 @@ export default function AdminWarehousesPage() {
 
   // CSVインポート
   const handleImportCsvFile = async (file: File) => {
-    if (isWarehouseWfEnabled) return;
     setError("");
     setMessage("");
 

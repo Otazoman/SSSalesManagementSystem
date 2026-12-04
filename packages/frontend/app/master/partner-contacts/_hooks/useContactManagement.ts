@@ -183,6 +183,7 @@ export function useContactManagement({
               isEmailTarget: current.isEmailTarget,
               memo: current.memo || null,
               status: "suspended",
+              previousStatus: current.status,
             },
             applicantDepartmentSurrogateId,
             comment: `取引先担当者マスタ[${id}] 無効化申請`,

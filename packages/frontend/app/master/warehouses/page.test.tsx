@@ -144,7 +144,7 @@ describe("AdminWarehousesPage", () => {
     expect((bulkRegister!.body as { csvData: string }).csvData).toBe(csvContent);
   });
 
-  it("承認ワークフロー有効時はCSVインポートを行わない(handleImportCsvFileの早期return)", async () => {
+  it("承認ワークフロー有効時もCSVインポートを行い、仮登録で取り込む旨の注記を表示する", async () => {
     mockUsePagePermissions.mockReturnValue({ ...basePermissions(), isWarehouseWfEnabled: true });
     const fetchSpy = vi.fn();
     mockRoutes(fetchSpy);
@@ -158,7 +158,10 @@ describe("AdminWarehousesPage", () => {
       screen.getByRole("button", { name: "➕ 新規個別登録・CSVインポート" }),
     );
 
-    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
+    expect(
+      screen.getByText(/承認機能が有効なため、CSV は仮登録で取り込みます/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("CSVファイルを選択").closest("label")).not.toHaveClass("cursor-not-allowed");
   });
 
   it("CSVダウンロードは検索条件をクエリに含めてリクエストする", async () => {

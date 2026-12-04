@@ -113,13 +113,13 @@ describe("AuditHistoryPanel", () => {
     expect(screen.queryByRole("button", { name: "✏️ 修正して再申請" })).toBeNull();
   });
 
-  it("承認機能が有効な間はCSVインポートのボタンを押せない", async () => {
+  it("承認機能が有効な間もCSVインポートは押せ、承認申請中で取り込む旨を表示する", async () => {
     h.perms.isInventoryWfEnabled = true;
     render(<AuditHistoryPanel />);
     await screen.findByText("ITEM-1");
     const importButton = screen.getByRole("button", { name: "📤 CSVインポート" }) as HTMLButtonElement;
-    expect(importButton.disabled).toBe(true);
-    expect(importButton.title).toBe("承認機能有効時はCSVインポートを利用できません");
+    expect(importButton.disabled).toBe(false);
+    expect(screen.getByText("承認機能が有効なため、CSV の伝票は承認申請中で取り込みます。承認されると在庫に反映されます")).toBeInTheDocument();
   });
 
   it("状態タブを選ぶと、その状態で一覧を取り直す", async () => {

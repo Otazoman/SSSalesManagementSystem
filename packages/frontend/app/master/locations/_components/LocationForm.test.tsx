@@ -88,11 +88,16 @@ describe("LocationForm", () => {
     expect(screen.getByRole("button", { name: "🔀 変更を申請する" })).toBeDisabled();
   });
 
-  it("承認機能が有効な新規登録では申請ボタンを表示しCSVインポートは取り込み不可になる", () => {
+  it("承認機能が有効な新規登録では申請ボタンを表示しCSVは仮登録で取込可能な旨を表示する", () => {
     const { container } = setup({}, { isLocationWfEnabled: true });
     expect(screen.getByRole("button", { name: "✨ 承認を申請する" })).toBeEnabled();
-    expect(screen.getByText("❌ 取り込み不可")).toBeInTheDocument();
-    expect(container.querySelector("input[type=file]")).toBeDisabled();
+    expect(screen.getByText("ロケーションCSVファイルを選択")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください",
+      ),
+    ).toBeInTheDocument();
+    expect(container.querySelector("input[type=file]")).toBeEnabled();
     expect(screen.getByText(/承認機能有効化のため、ステータス変更はワークフロー審査で行います/)).toBeInTheDocument();
   });
 

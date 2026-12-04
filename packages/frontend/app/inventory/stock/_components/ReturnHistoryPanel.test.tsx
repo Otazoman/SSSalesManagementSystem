@@ -154,12 +154,12 @@ describe("ReturnHistoryPanel", () => {
     expect(button.title).toBe("登録する権限が無いため、CSVインポートは利用できません");
   });
 
-  it("承認機能が有効な時はCSVインポートを無効にする", () => {
+  it("承認機能が有効な時もCSVインポートは押せ、承認申請中で取り込む旨を表示する", () => {
     h.perms = { ...h.perms, isReturnWfEnabled: true };
     render(<ReturnHistoryPanel />);
     const button = screen.getByRole("button", { name: "📤 CSVインポート" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(button.title).toBe("承認機能有効時はCSVインポートを利用できません");
+    expect(button.disabled).toBe(false);
+    expect(screen.getByText("承認機能が有効なため、CSV の伝票は承認申請中で取り込みます。承認されると在庫に反映されます")).toBeInTheDocument();
   });
 
   it("CSVダウンロードは現在の条件つきのURL(csvDownloadUrl)で実行する", () => {

@@ -363,6 +363,75 @@ describe("useBomOperations", () => {
     expect(result.current.message).toBe("品目構成を無効化しました");
   });
 
+  it("承認ワークフロー有効の無効化: 申請の payload に previousStatus(読込時の状態)を含める", async () => {
+    const fetchSpy = vi.fn();
+    mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHookWithSwr(() =>
+      useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.structures).toHaveLength(1));
+
+    const target = result.current.structures[0];
+    const bodies: Record<string, unknown>[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      if (u.includes("/api/approvals/request-update")) bodies.push(JSON.parse(init?.body as string));
+      if (u.includes("/api/item-structures?")) return jsonResponse([]);
+      if (u.includes("/api/item-structures/active-parents")) return jsonResponse([]);
+      if (u.includes("/api/products")) return jsonResponse([]);
+      return jsonResponse({});
+    });
+    await act(async () => {
+      await result.current.handleSuspend(target);
+    });
+
+    expect(bodies[0]).toMatchObject({
+      requestType: "UPDATE",
+      payload: { status: "suspended", previousStatus: target.status },
+    });
+  });
+
+  it("承認ワークフロー有効: 仮登録のまま未承認の既存構成は REGISTER で申請し、編集値を仮登録で本体へ書き込む", async () => {
+    const fetchSpy = vi.fn();
+    mockLookupsAndStructures(fetchSpy, { structures: [] });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHookWithSwr(() =>
+      useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.allItems.length).toBe(1));
+
+    const bodies: { url: string; body: Record<string, unknown> }[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      if (u.includes("/api/workflow-tasks/request-status/")) return jsonResponse({ hasRequest: false });
+      if (u.includes("/api/item-structures/register") || u.includes("/api/approvals/request-update")) {
+        bodies.push({ url: u, body: JSON.parse(init?.body as string) });
+        return jsonResponse({ id: "STR-1" });
+      }
+      if (u.includes("/api/item-structures?")) return jsonResponse([]);
+      if (u.includes("/api/item-structures/active-parents")) return jsonResponse([]);
+      if (u.includes("/api/products")) return jsonResponse([]);
+      return jsonResponse({});
+    });
+
+    act(() => {
+      result.current.handleSelectEdit(makeStructure({ status: "temporary" }));
+    });
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const pre = bodies.find((b) => b.url.includes("/api/item-structures/register"));
+    expect(pre!.body).toMatchObject({ parentItemId: "ITEM-PARENT", status: "temporary" });
+    const request = bodies.find((b) => b.url.includes("/api/approvals/request-update"));
+    expect(request!.body).toMatchObject({
+      requestType: "REGISTER",
+      targetId: "STR-1",
+      payload: { status: "active", previousStatus: "temporary" },
+    });
+  });
+
   it("handleClearSearch/handleClearFormは検索条件・フォーム状態をリセットする", async () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy);

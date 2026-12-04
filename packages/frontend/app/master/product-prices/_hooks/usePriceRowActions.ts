@@ -95,6 +95,7 @@ export function usePriceRowActions({
               unitPrice: p.unitPrice,
               unitCode: p.unitCode,
               status: "suspended",
+              previousStatus: p.status,
             },
             applicantDepartmentSurrogateId,
             comment: `単価設定[${p.id}] 無効化申請`,

@@ -71,15 +71,22 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
       }
       try {
         // TSK-016: 伝票ごとに分けて1件ずつ送る(1回の送信で D1 を使える回数の上限を超えないように)
-        const count = await importCsvByDocument(csvText, null, (documentCsv) =>
-          apiFetch(`${history.baseUrl}/bulk-register`, {
+        let serverMessage = "";
+        const count = await importCsvByDocument(csvText, null, async (documentCsv) => {
+          const res = await apiFetch<{ message?: string }>(`${history.baseUrl}/bulk-register`, {
             method: "POST",
             json: { csvData: documentCsv },
             defaultErrorMessage: "CSVインポートに失敗しました",
-          }),
-        );
+          });
+          serverMessage = res.message ?? "";
+          return res;
+        });
+        // サーバーの成功メッセージは伝票1件ごとの結果なので、複数伝票の時は件数を前に付ける
         setMessageState({
-          message: `CSVから ${count} 件の返品を登録しました`,
+          message:
+            count === 1 && serverMessage
+              ? serverMessage
+              : `${count} 件の伝票を処理しました。${serverMessage}`,
         });
         void history.refetch();
       } catch (err: unknown) {
@@ -224,10 +231,10 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            disabled={importing || isReturnWfEnabled || !canCreate}
+            disabled={importing || !canCreate}
             title={
               isReturnWfEnabled
-                ? "承認機能有効時はCSVインポートを利用できません"
+                ? "承認機能が有効なため、CSV の伝票は承認申請中で取り込みます。承認されると在庫に反映されます"
                 : !canCreate
                   ? "登録する権限が無いため、CSVインポートは利用できません"
                   : undefined
@@ -236,12 +243,17 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
           >
             {importing ? "インポート中..." : "📤 CSVインポート"}
           </button>
+          {isReturnWfEnabled && (
+            <span className="text-xs text-slate-600">
+              承認機能が有効なため、CSV の伝票は承認申請中で取り込みます。承認されると在庫に反映されます
+            </span>
+          )}
           <input
             ref={csvInputRef}
             type="file"
             accept=".csv"
             className="hidden"
-            disabled={importing || isReturnWfEnabled || !canCreate}
+            disabled={importing || !canCreate}
             onChange={handleCsvImportChange}
           />
           <button

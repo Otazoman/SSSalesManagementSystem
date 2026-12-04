@@ -25,9 +25,12 @@ describe("CsvImportPanel", () => {
     expect(screen.getByText("インポート不可")).toBeInTheDocument();
   });
 
-  it("承認ワークフロー有効時は「承認機能が有効な間は利用できません」を表示する", () => {
+  it("承認ワークフロー有効時も取込は可能で、仮登録で取り込む旨の注記を表示する", () => {
     render(<CsvImportPanel {...baseProps()} isWarehouseWfEnabled />);
-    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
+    expect(
+      screen.getByText(/承認機能が有効なため、CSV は仮登録で取り込みます/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("CSVファイルを選択")).toBeInTheDocument();
   });
 
   it("ファイル選択でonImportをFileで呼ぶ", async () => {

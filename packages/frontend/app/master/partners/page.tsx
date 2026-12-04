@@ -248,6 +248,7 @@ export default function PartnersPage() {
             payload: {
               ...currentRecord,
               status: "suspended", // 最終的に承認されたら suspended (取引停止) にする
+              previousStatus: currentRecord.status, // 先行更新(temporary)の前の状態(差戻し・取消で戻すため)
               phone: (currentRecord as any).phone || null,
               fax: (currentRecord as any).fax || null,
               creditLimit: (currentRecord as any).creditLimit
@@ -426,9 +427,9 @@ export default function PartnersPage() {
             editingId={editingId}
             isPartnerWfEnabled={isPartnerWfEnabled}
             onSuccess={() => {
-              setMessage("CSVインポートが完了しました");
               void syncPartners();
             }}
+            onMessage={(msg) => setMessage(msg)}
             onError={(msg) => setError(msg)}
           />
         </>

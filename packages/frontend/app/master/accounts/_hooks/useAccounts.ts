@@ -1,4 +1,4 @@
-import { useRequestStatus } from "../../_shared/use-request-status";
+import { pickEditRequestType, useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { AccountRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -137,7 +137,14 @@ export function useAccounts({
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコードの値を
         // そのまま使い、statusだけをtemporary(ロック)にして送信する。
-        if (editingAccount) {
+        // 仮登録のまま一度も承認されていない既存行は REGISTER として申請し直す(編集値を本体へ書き込む)
+        const requestType: "UPDATE" | "REGISTER" = editingAccount
+          ? await pickEditRequestType(
+            editingAccount.status,
+            `/api/workflow-tasks/request-status/${encodeURIComponent(editingAccount.code)}?targetType=master_accounts`,
+          )
+          : "REGISTER";
+        if (editingAccount && requestType === "UPDATE") {
           await apiFetch(`/api/accounts/${editingAccount.code}`, {
             method: "PUT",
             json: {
@@ -145,6 +152,18 @@ export function useAccounts({
               externalMappingCode: editingAccount.externalMappingCode,
               status: "temporary",
               memo: editingAccount.memo,
+            },
+            defaultErrorMessage:
+              "マスタ本体への一時保存(仮登録)に失敗しました",
+          });
+        } else if (editingAccount) {
+          await apiFetch(`/api/accounts/${editingAccount.code}`, {
+            method: "PUT",
+            json: {
+              name: formData.name.trim(),
+              externalMappingCode: formData.externalMappingCode.trim() || null,
+              status: "temporary",
+              memo: formData.memo || null,
             },
             defaultErrorMessage:
               "マスタ本体への一時保存(仮登録)に失敗しました",
@@ -169,15 +188,17 @@ export function useAccounts({
           json: {
             targetType: "master_accounts",
             targetId,
-            requestType: editingAccount ? "UPDATE" : "REGISTER",
+            requestType,
             payload: {
               name: formData.name.trim(),
               externalMappingCode: formData.externalMappingCode.trim() || null,
               memo: formData.memo || null,
-              status: editingAccount ? formData.status : "active",
+              status: requestType === "UPDATE" ? formData.status : "active",
+              // 既存行の申請: 承認・差戻し時に元の状態へ戻すため、申請前(読込時)の状態を残す
+              ...(editingAccount ? { previousStatus: editingAccount.status } : {}),
             },
             applicantDepartmentSurrogateId,
-            comment: editingAccount
+            comment: requestType === "UPDATE"
               ? `勘定科目[${targetId}] 情報変更申請`
               : `勘定科目 新規登録申請`,
           },
@@ -185,7 +206,7 @@ export function useAccounts({
         });
 
         setMessage(
-          editingAccount
+          requestType === "UPDATE"
             ? "勘定科目の変更承認をワークフローへ申請しました(承認待ちロック)"
             : "勘定科目を仮登録し、承認を申請しました(承認待ち)",
         );
@@ -256,6 +277,7 @@ export function useAccounts({
               externalMappingCode: account.externalMappingCode,
               memo: account.memo,
               status: "suspended",
+              previousStatus: account.status,
             },
             applicantDepartmentSurrogateId,
             comment: `勘定科目[${account.code}] 無効化申請`,
@@ -299,7 +321,7 @@ export function useAccounts({
     onError: setError,
   });
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!canCreate || isSubmitting || isAccountWfEnabled) return;
+    if (!canCreate || isSubmitting) return;
     setError("");
     setMessage("");
     await importCsv("/api/accounts/bulk-register", e);

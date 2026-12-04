@@ -41,7 +41,6 @@ export function useBomOperations({
   const canCsvAction = canCreate || canUpdate;
   const csv = useBomCsv({
     canCsvAction,
-    isItemStructureWfEnabled,
     page,
     loadLookups: list.loadLookups,
     syncStructures: list.syncStructures,

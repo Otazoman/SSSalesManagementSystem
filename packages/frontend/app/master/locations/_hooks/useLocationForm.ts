@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
 import { LocationRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { useRequestStatus } from "../../_shared/use-request-status";
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import type { ApplicantDepartmentOption } from "../../../types";
 
 interface UseLocationFormProps {
@@ -42,12 +45,13 @@ export function useLocationForm({
     isLocationWfEnabled ? "temporary" : "active",
   );
   // 編集中のロケーションの承認申請の状態(フォームの状態が変わると読み直す)
-  const wfStatus = useRequestStatus(
+  const latestRequest = useLatestRequest(
     editingId && isLocationWfEnabled
       ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_locations`
       : null,
     locStatus,
   );
+  const wfStatus = latestRequest?.status ?? null;
 
   // 取引先マスタと同じロック機構: 編集中のロケーションが承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
@@ -106,16 +110,24 @@ export function useLocationForm({
           : "/api/locations/register";
         const preSaveMethod = editingId ? "PUT" : "POST";
 
-        const preSavePayload = editingId
-          ? {
-              // 変更申請時は、変更後の値を本体に書き込んではいけない。
-              // 変更前の状態を維持するため、ステータスだけを"temporary"(ロック)にして送信する。
-              warehouseId: locWarehouseId,
-              name: locName,
-              memo: locMemo || null,
-              status: "temporary",
-            }
-          : { ...payload, status: "temporary" };
+        // 承認申請の前に上書きされる前の行の状態(ステータスの選択は承認機能有効時は変更不可なので読み込んだ値)
+        const previousStatus = locStatus;
+        // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+        // ロケーションの承認ではsnapshotは適用されないため、REGISTER の時は編集値を先行書き込みする
+        const isRegistration =
+          !editingId || shouldUseRegisterRequest(previousStatus, latestRequest);
+
+        const preSavePayload =
+          editingId && !isRegistration
+            ? {
+                // 変更申請時は、変更後の値を本体に書き込んではいけない。
+                // 変更前の状態を維持するため、ステータスだけを"temporary"(ロック)にして送信する。
+                warehouseId: locWarehouseId,
+                name: locName,
+                memo: locMemo || null,
+                status: "temporary",
+              }
+            : { ...payload, status: "temporary" };
 
         await apiFetch(preSaveUrl, {
           method: preSaveMethod,
@@ -125,7 +137,9 @@ export function useLocationForm({
 
         const workflowPayload = {
           ...payload,
-          status: editingId ? locStatus : "active",
+          status: isRegistration ? "active" : locStatus,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingId ? { previousStatus } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -133,12 +147,12 @@ export function useLocationForm({
           json: {
             targetType: "master_locations",
             targetId: locId,
-            requestType: editingId ? "UPDATE" : "REGISTER",
+            requestType: isRegistration ? "REGISTER" : "UPDATE",
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingId
-              ? `ロケーションマスタ[${locId}] 情報変更申請`
-              : `ロケーションマスタ[${locId}] 新規登録申請`,
+            comment: isRegistration
+              ? `ロケーションマスタ[${locId}] 新規登録申請`
+              : `ロケーションマスタ[${locId}] 情報変更申請`,
           },
           defaultErrorMessage: "承認の申請に失敗しました",
         });

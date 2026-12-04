@@ -236,18 +236,23 @@ export default function SalesBillingPage() {
                       .getElementById("billing-csv-import-hidden-input")
                       ?.click()
                   }
-                  disabled={!canCreate || isSubmitting || !!isBillingWfEnabled}
-                  title={isBillingWfEnabled ? "承認機能有効時はCSVインポートを利用できません" : undefined}
+                  disabled={!canCreate || isSubmitting}
+                  title={isBillingWfEnabled ? "承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください" : undefined}
                   className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 CSVインポート
                 </button>
+                {isBillingWfEnabled && (
+                  <span className="text-xs text-slate-600">
+                    承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください
+                  </span>
+                )}
                 <input
                   id="billing-csv-import-hidden-input"
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={!canCreate || isSubmitting || !!isBillingWfEnabled}
+                  disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
                 {/* BUG-060: 入金消込(入金の記録)のCSV取込 */}

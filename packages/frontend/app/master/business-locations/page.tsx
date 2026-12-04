@@ -125,7 +125,6 @@ export default function AdminBusinessLocationsPage() {
 
   // CSVインポート
   const handleImportCsvFile = async (file: File) => {
-    if (isBusinessLocationWfEnabled) return;
     setError("");
     setMessage("");
 

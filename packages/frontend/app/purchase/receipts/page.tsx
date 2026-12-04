@@ -229,26 +229,27 @@ export default function PurchaseRecognitionsPage() {
                   onClick={() =>
                     document.getElementById("csv-import-hidden-input")?.click()
                   }
-                  disabled={
-                    !canCreate || isSubmitting || isPurchaseRecognitionWfEnabled
-                  }
+                  disabled={!canCreate || isSubmitting}
                   title={
                     isPurchaseRecognitionWfEnabled
-                      ? "承認機能有効時はCSVインポートを利用できません"
+                      ? "承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください"
                       : undefined
                   }
                   className="text-xs border border-slate-300 px-3 py-1.5 rounded font-bold text-slate-800 bg-white hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
                 >
                   📤 CSVインポート
                 </button>
+                {isPurchaseRecognitionWfEnabled && (
+                  <span className="text-xs text-slate-600">
+                    承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください
+                  </span>
+                )}
                 <input
                   id="csv-import-hidden-input"
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={
-                    !canCreate || isSubmitting || isPurchaseRecognitionWfEnabled
-                  }
+                  disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
                 <button

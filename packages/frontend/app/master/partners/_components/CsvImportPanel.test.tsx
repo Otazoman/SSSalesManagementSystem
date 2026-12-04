@@ -39,9 +39,23 @@ describe("CsvImportPanel(partners)", () => {
     expect(container.querySelector("input[type=file]")).toBeDisabled();
   });
 
-  it("承認ワークフロー有効時は「承認機能が有効な間は利用できません」と表示する", () => {
-    setup({ isPartnerWfEnabled: true });
-    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
+  it("承認ワークフロー有効時も取込可能で、仮登録で取り込む旨の注意を表示する", () => {
+    const { container } = render(
+      <CsvImportPanel
+        canCreate
+        editingId={null}
+        isPartnerWfEnabled
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("取引先CSVファイルを選択")).toBeInTheDocument();
+    expect(container.querySelector("input[type=file]")).not.toBeDisabled();
   });
 
   it("canCreate:falseの場合はインポート不可と表示する", () => {

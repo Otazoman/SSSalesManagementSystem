@@ -1,4 +1,4 @@
-import { useRequestStatus } from "../../_shared/use-request-status";
+import { pickEditRequestType, useRequestStatus } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { WarehouseRecord, AttachmentRecord, WeekdayKey } from "../_types";
 import { useAttachmentUpload } from "../../../_shared/hooks/use-attachment-upload";
@@ -263,8 +263,22 @@ export function useWarehouseForm({
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコードの値を
         // そのまま使い、statusだけをtemporary(ロック)にして送信する。
+        // 仮登録のまま一度も承認されていない既存行は REGISTER として申請し直す(編集値を本体へ書き込む)
+        const requestType: "UPDATE" | "REGISTER" = editingId
+          ? await pickEditRequestType(
+            editingRecord?.status ?? "",
+            `/api/workflow-tasks/request-status/${encodeURIComponent(editingId)}?targetType=master_warehouses`,
+          )
+          : "REGISTER";
         let registerResult: { id?: string } | undefined;
-        if (editingId) {
+        if (editingId && requestType === "REGISTER") {
+          await apiFetch(`/api/warehouses/${editingId}`, {
+            method: "PUT",
+            json: { ...payload, status: "temporary" },
+            defaultErrorMessage:
+              "マスタ本体への一時保存(仮登録)に失敗しました",
+          });
+        } else if (editingId) {
           const preSavePayload = {
             id: editingId,
             name: editingRecord?.name ?? payload.name,
@@ -307,7 +321,9 @@ export function useWarehouseForm({
         const workflowPayload = {
           ...payload,
           id: targetId,
-          status: editingId ? formData.status : "active",
+          status: requestType === "UPDATE" ? formData.status : "active",
+          // 既存行の申請: 承認・差戻し時に元の状態へ戻すため、申請前(読込時)の状態を残す
+          ...(editingId ? { previousStatus: editingRecord?.status ?? null } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -315,10 +331,10 @@ export function useWarehouseForm({
           json: {
             targetType: "master_warehouses",
             targetId,
-            requestType: editingId ? "UPDATE" : "REGISTER",
+            requestType,
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingId
+            comment: requestType === "UPDATE"
               ? `倉庫[${targetId}] 情報変更申請`
               : `倉庫 新規登録申請`,
           },
@@ -326,7 +342,7 @@ export function useWarehouseForm({
         });
 
         onSuccess(
-          editingId
+          requestType === "UPDATE"
             ? "倉庫の変更承認をワークフローへ申請しました(承認待ちロック)"
             : "倉庫を仮登録し、承認を申請しました(承認待ち)",
         );
@@ -417,6 +433,7 @@ export function useWarehouseForm({
               availableDays: availableDaysPayload,
               attachments: w.attachments || [],
               status: "suspended",
+              previousStatus: w.status,
             },
             applicantDepartmentSurrogateId,
             comment: `倉庫[${w.id}] 無効化申請`,

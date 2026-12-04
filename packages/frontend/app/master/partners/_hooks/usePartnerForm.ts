@@ -1,4 +1,7 @@
-import { useRequestStatus } from "../../_shared/use-request-status";
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import { useEffect, useState } from "react";
 import { AttachmentItem, BankAccountItem, PartnerType } from "../_types";
 import { useAttachmentUpload } from "../../../_shared/hooks/use-attachment-upload";
@@ -65,12 +68,13 @@ export function usePartnerForm(
   const [extTitleInput, setExtTitleInput] = useState("");
   const [error, setError] = useState("");
   // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
-  const wfStatus = useRequestStatus(
+  const latestRequest = useLatestRequest(
     editingId && isPartnerWfEnabled
       ? `/api/workflow-tasks/request-status/${editingId}`
       : null,
     formData.status,
   );
+  const wfStatus = latestRequest?.status ?? null;
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
   // 空配列のことがある。useState初期値だけでは反映されないため、ロード完了後にuseEffectで
@@ -151,6 +155,11 @@ export function usePartnerForm(
       let url = "";
       let method: "POST" | "PUT" = "POST";
       let finalPayload: unknown = payload;
+      // 承認申請の前に上書きされる前の行の状態(フォームの状態は承認機能有効時は変更不可なので読み込んだ値)
+      const previousStatus = formData.status;
+      // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+      const isRegisterRequest =
+        !!editingId && shouldUseRegisterRequest(previousStatus, latestRequest);
 
       if (isPartnerWfEnabled) {
         // 【追加】承認機能有効時であっても、まずはマスタ本体へ「仮登録 (temporary)」状態として先行して直接書き込み・更新を行う
@@ -217,10 +226,13 @@ export function usePartnerForm(
           "CURRENT_OPERATOR_ID";
 
         // 最終承認時に反映させたいステータスを設定（新規登録の場合は本取引中: "active" になるようにする）
+        const isRegistration = !editingId || isRegisterRequest;
         const workflowPayload = {
           ...payload,
           id: resolvedTargetId,
-          status: editingId ? payload.status : "active",
+          status: isRegistration ? "active" : payload.status,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingId ? { previousStatus } : {}),
         };
 
         url = "/api/approvals/request-update";
@@ -228,13 +240,13 @@ export function usePartnerForm(
         finalPayload = {
           targetType: "master_partners",
           targetId: resolvedTargetId,
-          requestType: editingId ? "UPDATE" : "REGISTER",
+          requestType: isRegistration ? "REGISTER" : "UPDATE",
           applicantId: currentLoginUserId,
           payload: workflowPayload, // 💡 "active" に補正したペイロードを退避データとしてワークフローに送る
           applicantDepartmentSurrogateId,
-          comment: editingId
-            ? `取引先マスタ[${editingId}] 情報変更申請`
-            : `取引先マスタ[${resolvedTargetId}] 新規登録申請`,
+          comment: isRegistration
+            ? `取引先マスタ[${resolvedTargetId}] 新規登録申請`
+            : `取引先マスタ[${editingId}] 情報変更申請`,
         };
       } else {
         url = editingId

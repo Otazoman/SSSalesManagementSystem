@@ -1,4 +1,7 @@
-import { useRequestStatus } from "../../_shared/use-request-status";
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { ContactRecord, PartnerLookup, UserLookup } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -43,7 +46,7 @@ export function ContactForm({
   onImportCsv,
   onCloseForm,
 }: ContactFormProps) {
-  const isCsvImportDisabled = !canCreate || isPartnerContactWfEnabled;
+  const isCsvImportDisabled = !canCreate;
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、useState初期値だけでは
   // 反映されない場合がある。ロード完了後にuseEffectで未選択(null)の場合のみ先頭部門を
@@ -74,12 +77,13 @@ export function ContactForm({
     isPartnerContactWfEnabled ? "temporary" : "active",
   );
   // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
-  const wfStatus = useRequestStatus(
+  const latestRequest = useLatestRequest(
     editingId && isPartnerContactWfEnabled
       ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_contacts`
       : null,
     ctStatus,
   );
+  const wfStatus = latestRequest?.status ?? null;
 
   // 取引先マスタと同じロック機構: 編集中の担当者が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
@@ -162,7 +166,15 @@ export function ContactForm({
           : "/api/partner-contacts/register";
         const preSaveMethod = editingId ? "PUT" : "POST";
 
-        const preSavePayload = editingId
+        // 承認申請の前に上書きされる前の行の状態(ステータスの選択は承認機能有効時は変更不可なので読み込んだ値)
+        const previousStatus = initialValues?.status ?? ctStatus;
+        // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+        // 担当者の承認ではsnapshotは適用されないため、REGISTER の時は編集値を先行書き込みする
+        const isRegistration =
+          !editingId || shouldUseRegisterRequest(previousStatus, latestRequest);
+
+        const preSavePayload =
+          editingId && !isRegistration
           ? {
               // 変更申請時は、変更後の値を本体に書き込んではいけない。
               // 変更前の状態を維持するため、ステータスだけを"temporary"(ロック)にして送信する。
@@ -195,7 +207,9 @@ export function ContactForm({
         const workflowPayload = {
           ...payload,
           id: resolvedTargetId,
-          status: editingId ? ctStatus : "active",
+          status: isRegistration ? "active" : ctStatus,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingId ? { previousStatus } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -203,12 +217,12 @@ export function ContactForm({
           json: {
             targetType: "master_contacts",
             targetId: resolvedTargetId,
-            requestType: editingId ? "UPDATE" : "REGISTER",
+            requestType: isRegistration ? "REGISTER" : "UPDATE",
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingId
-              ? `取引先担当者マスタ[${resolvedTargetId}] 情報変更申請`
-              : `取引先担当者マスタ[${resolvedTargetId}] 新規登録申請`,
+            comment: isRegistration
+              ? `取引先担当者マスタ[${resolvedTargetId}] 新規登録申請`
+              : `取引先担当者マスタ[${resolvedTargetId}] 情報変更申請`,
           },
           defaultErrorMessage: "承認の申請に失敗しました",
         });
@@ -520,12 +534,12 @@ export function ContactForm({
               <h3 className="text-xs font-bold text-slate-900">
                 担当者CSV一括インポート
               </h3>
-              {isPartnerContactWfEnabled && (
-                <span className="text-[9px] bg-amber-50 text-amber-700 px-1 rounded font-medium">
-                  ※承認機能が有効な間は利用できません
-                </span>
-              )}
             </div>
+            {isPartnerContactWfEnabled && (
+              <p className="text-[10px] text-slate-600 font-bold leading-relaxed mb-2">
+                承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください
+              </p>
+            )}
             <p className="text-[10px] text-slate-700 leading-relaxed">
               右記ヘッダーに準拠したCSVファイルを選択してください：
               <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[9px] overflow-x-auto whitespace-nowrap">

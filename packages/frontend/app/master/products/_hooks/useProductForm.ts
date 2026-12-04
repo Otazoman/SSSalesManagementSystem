@@ -1,4 +1,7 @@
-import { useRequestStatus } from "../../_shared/use-request-status";
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
 import { ItemRecord, ItemAttachment } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -59,12 +62,13 @@ export function useProductForm({
   const [stdPurchasePrice, setStdPurchasePrice] = useState<number>(0);
   const [newLink, setNewLink] = useState({ title: "", externalUrl: "" });
   // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
-  const wfStatus = useRequestStatus(
+  const latestRequest = useLatestRequest(
     editingId && isProductWfEnabled
       ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_products`
       : null,
     itemStatus,
   );
+  const wfStatus = latestRequest?.status ?? null;
 
   // 取引先マスタ等と同じロック機構: 編集中の商品が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
@@ -146,8 +150,15 @@ export function useProductForm({
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコードの値を
         // そのまま使い、statusだけをtemporary(ロック)にして送信する。
+        // 承認申請の前に上書きされる前の行の状態(ステータスの選択は承認機能有効時は変更不可なので読み込んだ値)
+        const previousStatus = itemStatus;
+        // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+        // 品目の承認ではsnapshotは適用されないため、REGISTER の時は編集値を先行書き込みする
+        const isRegistration =
+          !editingId || shouldUseRegisterRequest(previousStatus, latestRequest);
+
         let registerResult: { id?: string } | undefined;
-        if (editingId) {
+        if (editingId && !isRegistration) {
           const preSavePayload = {
             name: initialData?.name ?? payload.name,
             isPurchased: initialData?.isPurchased ?? payload.isPurchased,
@@ -175,6 +186,14 @@ export function useProductForm({
             defaultErrorMessage:
               "マスタ本体への一時保存(仮登録)に失敗しました",
           });
+        } else if (editingId) {
+          // REGISTER(既存の仮登録行): 編集値を仮登録として先行書き込みする
+          await apiFetch(`/api/products/${editingId}`, {
+            method: "PUT",
+            json: { ...payload, status: "temporary" as const },
+            defaultErrorMessage:
+              "マスタ本体への一時保存(仮登録)に失敗しました",
+          });
         } else {
           registerResult = await apiFetch<{ id?: string }>("/api/products/register", {
             method: "POST",
@@ -189,7 +208,9 @@ export function useProductForm({
         const targetId = editingId || registerResult?.id || itemId;
         const workflowPayload = {
           ...payload,
-          status: editingId ? itemStatus : "active",
+          status: isRegistration ? "active" : itemStatus,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingId ? { previousStatus } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -197,12 +218,12 @@ export function useProductForm({
           json: {
             targetType: "master_products",
             targetId,
-            requestType: editingId ? "UPDATE" : "REGISTER",
+            requestType: isRegistration ? "REGISTER" : "UPDATE",
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingId
-              ? `品目[${editingId}] 情報変更申請`
-              : `品目 新規登録申請`,
+            comment: isRegistration
+              ? `品目 新規登録申請`
+              : `品目[${editingId}] 情報変更申請`,
           },
           defaultErrorMessage: "承認の申請に失敗しました",
         });

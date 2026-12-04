@@ -22,7 +22,7 @@ export function CsvImportPanel({
     onError,
   });
 
-  const isAllowed = canCreate && !isProductWfEnabled;
+  const isAllowed = canCreate;
 
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!isAllowed) return;
@@ -42,8 +42,8 @@ export function CsvImportPanel({
           </code>
         </p>
         {isProductWfEnabled && (
-          <p className="text-[10px] text-amber-600 font-bold mt-2">
-            ※承認機能が有効な間は利用できません
+          <p className="text-[10px] text-slate-600 font-bold mt-2">
+            承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください
           </p>
         )}
       </div>
@@ -57,9 +57,7 @@ export function CsvImportPanel({
         <span className="text-[10px] text-slate-700 block mt-1">
           {isAllowed
             ? "※クリックしてパソコンからファイルを選択してください"
-            : !canCreate
-              ? "⚠️ CSVインポートする権限がありません"
-              : "⚠️ 承認機能が有効な間は利用できません"}
+            : "⚠️ CSVインポートする権限がありません"}
         </span>
         <input
           type="file"

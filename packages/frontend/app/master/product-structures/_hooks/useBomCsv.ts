@@ -5,7 +5,6 @@ import type { BomPageState } from "./useBomPageState";
 
 interface UseBomCsvProps {
   canCsvAction: boolean;
-  isItemStructureWfEnabled: boolean;
   page: BomPageState;
   loadLookups: () => Promise<void>;
   syncStructures: () => Promise<void>;
@@ -14,7 +13,6 @@ interface UseBomCsvProps {
 // 品目構成のCSVダウンロードと取込
 export function useBomCsv({
   canCsvAction,
-  isItemStructureWfEnabled,
   page,
   loadLookups,
   syncStructures,
@@ -57,13 +55,7 @@ export function useBomCsv({
     onError: setError,
   });
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (
-      !e.target.files?.[0] ||
-      !canCsvAction ||
-      isSubmitting ||
-      isItemStructureWfEnabled
-    )
-      return;
+    if (!e.target.files?.[0] || !canCsvAction || isSubmitting) return;
     setError("");
     setMessage("");
     setIsSubmitting(true);

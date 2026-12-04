@@ -43,21 +43,15 @@ describe("ProjectCsvImport", () => {
     expect(getFileInput(container)).toBeDisabled();
   });
 
-  it("承認機能が有効な間は注記を表示しinputを無効化する(BUG-097)", () => {
+  it("承認機能が有効な間も取込可能で、仮登録で取り込む旨の注記を表示する(BUG-097 → 仮登録取込)", () => {
     const { container } = render(
       <ProjectCsvImport canCreate isProjectWfEnabled onImportCsv={vi.fn()} />,
     );
-    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
-    expect(getFileInput(container)).toBeDisabled();
-  });
-
-  it("承認機能が有効な間はラベルも「インポート不可」を表示し、inputの無効化と一致させる", () => {
-    const { container } = render(
-      <ProjectCsvImport canCreate isProjectWfEnabled onImportCsv={vi.fn()} />,
-    );
-    expect(screen.getByText("インポート不可")).toBeInTheDocument();
-    expect(screen.queryByText("プロジェクトCSVファイルを選択")).not.toBeInTheDocument();
-    expect(getFileInput(container)).toBeDisabled();
+    expect(
+      screen.getByText(/承認機能が有効なため、CSV は仮登録で取り込みます/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("プロジェクトCSVファイルを選択")).toBeInTheDocument();
+    expect(getFileInput(container)).toBeEnabled();
   });
 
   it("isSubmitting:trueの場合は処理中を表示しinputを無効化する", () => {

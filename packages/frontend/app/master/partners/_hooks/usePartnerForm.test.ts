@@ -18,6 +18,13 @@ function renderHookWithSwr<R>(callback: () => R) {
   return renderHook(callback, { wrapper: SwrTestWrapper });
 }
 
+// SWR による request-status の読み込み完了を待つ(REGISTER/UPDATE の判定は読み込み後の状態で決まる)
+async function flushSwr() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
 describe("usePartnerForm", () => {
   it("初期状態はinitialFormStateと一致する", () => {
     const { result } = renderHookWithSwr(() =>
@@ -167,6 +174,79 @@ describe("usePartnerForm", () => {
     expect(onSuccess).toHaveBeenCalledWith(
       "マスタの変更承認をワークフローへ申請しました(承認待ちロック)",
     );
+  });
+
+  it("承認機能有効の既存行の変更申請: UPDATEで申請しsnapshotのpreviousStatusに申請前の状態を入れる", async () => {
+    const calls: { url: string; method?: string; body: Record<string, unknown> | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({
+          url: url.toString(),
+          method: init?.method,
+          body: init?.body ? JSON.parse(init.body as string) : null,
+        });
+        if (url.toString().includes("request-status")) {
+          return jsonResponse({ hasRequest: false, status: null });
+        }
+        return jsonResponse({});
+      }),
+    );
+    const { result } = renderHookWithSwr(() =>
+      usePartnerForm("CUST-001", true, true, true, vi.fn(), vi.fn()),
+    );
+    await flushSwr();
+
+    act(() => {
+      result.current.handleInputChange("name", "株式会社変更後");
+    });
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const request = calls.find((c) => c.url.includes("/api/approvals/request-update"));
+    expect(request!.body).toMatchObject({ requestType: "UPDATE", targetId: "CUST-001" });
+    expect((request!.body!.payload as Record<string, unknown>).previousStatus).toBe("active");
+    expect((request!.body!.payload as Record<string, unknown>).status).toBe("active");
+  });
+
+  it("承認機能有効の仮登録のまま未承認の既存行: REGISTERで申請し、pre-saveは編集値・snapshotのstatusはactive", async () => {
+    const calls: { url: string; method?: string; body: Record<string, unknown> | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({
+          url: url.toString(),
+          method: init?.method,
+          body: init?.body ? JSON.parse(init.body as string) : null,
+        });
+        if (url.toString().includes("request-status")) {
+          return jsonResponse({ hasRequest: false, status: null });
+        }
+        return jsonResponse({});
+      }),
+    );
+    const { result } = renderHookWithSwr(() =>
+      usePartnerForm("CUST-001", true, true, true, vi.fn(), vi.fn()),
+    );
+    act(() => {
+      result.current.setFormData((prev) => ({ ...prev, status: "temporary" }));
+    });
+    await flushSwr();
+
+    act(() => {
+      result.current.handleInputChange("name", "株式会社変更後");
+    });
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const preSave = calls.find((c) => c.url === "/api/partners/CUST-001" && c.method === "PUT");
+    expect(preSave!.body).toMatchObject({ name: "株式会社変更後", status: "temporary" });
+    const request = calls.find((c) => c.url.includes("/api/approvals/request-update"));
+    expect(request!.body).toMatchObject({ requestType: "REGISTER", targetId: "CUST-001" });
+    expect((request!.body!.payload as Record<string, unknown>).status).toBe("active");
+    expect((request!.body!.payload as Record<string, unknown>).previousStatus).toBe("temporary");
   });
 
   it("canCreate:falseの新規登録ではhandleSubmitが何もしない", async () => {

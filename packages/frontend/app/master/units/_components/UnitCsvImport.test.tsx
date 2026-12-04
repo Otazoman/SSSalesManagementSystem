@@ -32,12 +32,17 @@ describe("UnitCsvImport", () => {
     expect(getFileInput(container)).toBeDisabled();
   });
 
-  it("承認機能が有効な間は注記を表示しinputを無効化する", () => {
+  it("承認機能が有効な間も取込可能で、仮登録で取り込む旨の注記を表示する", () => {
     const { container } = render(
       <UnitCsvImport canCreate isUnitWfEnabled onImportCsv={vi.fn()} />,
     );
-    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
-    expect(getFileInput(container)).toBeDisabled();
+    expect(
+      screen.getByText(
+        "承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("単位CSVファイルを選択")).toBeInTheDocument();
+    expect(getFileInput(container)).toBeEnabled();
   });
 
   it("isSubmitting:trueの場合は処理中を表示する", () => {

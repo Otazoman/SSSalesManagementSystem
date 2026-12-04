@@ -1,4 +1,7 @@
-import { useRequestStatus } from "../../_shared/use-request-status";
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import { useState, useCallback, useEffect } from "react";
 import { UnitRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
@@ -86,12 +89,13 @@ export function useUnitApi({
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   // 編集中のマスタの承認申請の状態(フォームの状態が変わると読み直す)
-  const wfStatus = useRequestStatus(
+  const latestRequest = useLatestRequest(
     editingUnit && isUnitWfEnabled
       ? `/api/workflow-tasks/request-status/${editingUnit.code}?targetType=master_units`
       : null,
     status,
   );
+  const wfStatus = latestRequest?.status ?? null;
 
   // 取引先マスタと同じロック機構: 編集中の単位が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
@@ -118,7 +122,7 @@ export function useUnitApi({
   // CSVインポート
   // REQ-024: 取込に成功したら true を返す
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>): Promise<boolean> => {
-    if (!canCreate || isSubmitting || isUnitWfEnabled) return false;
+    if (!canCreate || isSubmitting) return false;
     setError("");
     setMessage("");
     return importCsv("/api/units/bulk-register", e);
@@ -173,14 +177,22 @@ export function useUnitApi({
           : "/api/units/register";
         const preSaveMethod = editingUnit ? "PUT" : "POST";
 
-        const preSavePayload = editingUnit
-          ? {
-              // 変更申請時は、変更後の値を本体に書き込んではいけない。
-              // 変更前の状態を維持するため、ステータスだけを"temporary"(ロック)にして送信する。
-              name: editingUnit.name,
-              status: "temporary",
-            }
-          : { ...payload, status: "temporary" };
+        // 承認申請の前に上書きされる前の行の状態(読み込んだ行の状態)
+        const previousStatus = editingUnit?.status ?? null;
+        // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+        // 単位の承認ではsnapshotは適用されないため、REGISTER の時は編集値を先行書き込みする
+        const isRegistration =
+          !editingUnit || shouldUseRegisterRequest(previousStatus, latestRequest);
+
+        const preSavePayload =
+          editingUnit && !isRegistration
+            ? {
+                // 変更申請時は、変更後の値を本体に書き込んではいけない。
+                // 変更前の状態を維持するため、ステータスだけを"temporary"(ロック)にして送信する。
+                name: editingUnit.name,
+                status: "temporary",
+              }
+            : { ...payload, status: "temporary" };
 
         await apiFetch(preSaveUrl, {
           method: preSaveMethod,
@@ -191,7 +203,9 @@ export function useUnitApi({
         // 最終承認時に反映させたいステータスを設定(新規登録の場合はactiveになるようにする)
         const workflowPayload = {
           ...payload,
-          status: editingUnit ? status : "active",
+          status: isRegistration ? "active" : status,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingUnit ? { previousStatus } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -199,12 +213,12 @@ export function useUnitApi({
           json: {
             targetType: "master_units",
             targetId: finalCode,
-            requestType: editingUnit ? "UPDATE" : "REGISTER",
+            requestType: isRegistration ? "REGISTER" : "UPDATE",
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingUnit
-              ? `単位マスタ[${finalCode}] 情報変更申請`
-              : `単位マスタ[${finalCode}] 新規登録申請`,
+            comment: isRegistration
+              ? `単位マスタ[${finalCode}] 新規登録申請`
+              : `単位マスタ[${finalCode}] 情報変更申請`,
           },
           defaultErrorMessage: "承認の申請に失敗しました",
         });
@@ -300,7 +314,12 @@ export function useUnitApi({
             targetType: "master_units",
             targetId: u.code,
             requestType: "UPDATE",
-            payload: { code: u.code, name: u.name, status: "suspended" },
+            payload: {
+              code: u.code,
+              name: u.name,
+              status: "suspended",
+              previousStatus: u.status,
+            },
             applicantDepartmentSurrogateId,
             comment: `単位マスタ[${u.code}] 無効化申請`,
           },

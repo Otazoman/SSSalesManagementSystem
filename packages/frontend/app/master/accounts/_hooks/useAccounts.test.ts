@@ -224,6 +224,84 @@ describe("useAccounts", () => {
     expect(request!.body?.applicantDepartmentSurrogateId).toBe("dept-b");
   });
 
+  it("承認ワークフロー有効の変更(active行): request-updateのpayloadにpreviousStatus(読込時の状態)を含める", async () => {
+    const fetchSpy = vi.fn();
+    mockInitialFetches(fetchSpy, [
+      { code: "1111", name: "現金", externalMappingCode: null, status: "active", memo: null },
+    ]);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() =>
+      useAccounts({ ...defaultProps(), isAccountWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.accounts.length).toBe(1));
+    act(() => {
+      result.current.setEditingAccount(result.current.accounts[0]);
+    });
+
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      calledUrls.push({ url: url.toString(), body: init?.body ? JSON.parse(init.body as string) : null });
+      return jsonResponse({});
+    });
+    await act(async () => {
+      await result.current.handleSubmit({
+        code: "1111",
+        name: "現金その他",
+        externalMappingCode: "",
+        status: "active",
+        memo: "",
+      });
+    });
+
+    const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
+    expect(request!.body?.requestType).toBe("UPDATE");
+    expect((request!.body?.payload as Record<string, unknown>).previousStatus).toBe("active");
+    expect((request!.body?.payload as Record<string, unknown>).status).toBe("active");
+  });
+
+  it("承認ワークフロー有効: 仮登録のまま未承認の既存行は REGISTER で申請し、編集値を仮登録で本体へ書き込む", async () => {
+    const fetchSpy = vi.fn();
+    mockInitialFetches(fetchSpy, [
+      { code: "1111", name: "現金", externalMappingCode: null, status: "temporary", memo: null },
+    ]);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() =>
+      useAccounts({ ...defaultProps(), isAccountWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.accounts.length).toBe(1));
+    act(() => {
+      result.current.setEditingAccount(result.current.accounts[0]);
+    });
+
+    const calledUrls: { url: string; method?: string; body: Record<string, unknown> | null }[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      if (u.includes("/api/workflow-tasks/request-status/")) return jsonResponse({ hasRequest: false, status: null });
+      calledUrls.push({
+        url: u,
+        method: init?.method,
+        body: init?.body ? JSON.parse(init.body as string) : null,
+      });
+      return jsonResponse({});
+    });
+    await act(async () => {
+      await result.current.handleSubmit({
+        code: "1111",
+        name: "現金その他",
+        externalMappingCode: "",
+        status: "active",
+        memo: "メモ",
+      });
+    });
+
+    const preSave = calledUrls.find((c) => c.url.includes("/api/accounts/1111") && c.method === "PUT");
+    expect(preSave!.body).toMatchObject({ name: "現金その他", memo: "メモ", status: "temporary" });
+    const request = calledUrls.find((c) => c.url.includes("/api/approvals/request-update"));
+    expect(request!.body?.requestType).toBe("REGISTER");
+    expect((request!.body?.payload as Record<string, unknown>).status).toBe("active");
+    expect((request!.body?.payload as Record<string, unknown>).previousStatus).toBe("temporary");
+  });
+
   it("削除確認でキャンセルした場合はDELETEを呼ばない", async () => {
     vi.stubGlobal("confirm", vi.fn(() => false));
     const fetchSpy = vi.fn();

@@ -4,30 +4,28 @@ interface Props {
   canCreate: boolean;
   isSubmitting?: boolean;
   onImportCsv: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  // BUG-098: 承認 ON の間は CSV で取り込めない(サーバーも拒否する)
+  // 承認 ON の間は CSV を仮登録で取り込む(注記で案内する)
   isWfEnabled?: boolean;
 }
 
 export function ItemReorderSettingCsvImport({ canCreate, isSubmitting = false, onImportCsv, isWfEnabled = false }: Props) {
-  const isImportDisabled = !canCreate || isSubmitting || isWfEnabled;
+  const isImportDisabled = !canCreate || isSubmitting;
 
   return (
     <div className="bg-white p-5 rounded-lg flex flex-col justify-between border border-slate-200 shadow-sm">
       <div>
-        <h3 className="text-xs font-bold text-slate-900 border-b pb-1 mb-2">
-          発注点/安全在庫CSV一括インポート
-          {isWfEnabled && (
-            <span className="ml-2 text-[9px] bg-amber-50 text-amber-700 px-1 rounded font-medium">
-              ※承認機能が有効な間は利用できません
-            </span>
-          )}
-        </h3>
+        <h3 className="text-xs font-bold text-slate-900 border-b pb-1 mb-2">発注点/安全在庫CSV一括インポート</h3>
         <p className="text-[10px] text-slate-700 leading-relaxed">
           右記ヘッダーに準拠したCSVファイルを選択してください(品目×倉庫が既存の場合は上書き更新されます)：
           <code className="bg-slate-100 border border-slate-200 text-slate-700 p-1 rounded block mt-1 font-mono text-[8px] overflow-x-auto whitespace-nowrap">
             itemId,warehouseId,reorderPoint,safetyStock,memo
           </code>
         </p>
+        {isWfEnabled && (
+          <p className="text-[10px] text-slate-600 leading-relaxed mt-1">
+            承認機能が有効なため、CSV は仮登録で取り込みます。取り込んだ後に各行の編集から承認を申請してください
+          </p>
+        )}
       </div>
 
       <label

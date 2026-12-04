@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ProjectRecord } from "../_types";
-import { useRequestStatus } from "../../_shared/use-request-status";
+import { pickEditRequestType, useRequestStatus } from "../../_shared/use-request-status";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
@@ -128,8 +128,22 @@ export function useProjects({
       if (isProjectWfEnabled) {
         // BUG-097: まず本体へ書き込む。新規は仮登録(状態はサーバーが決める)。変更は、変更後の値を本体に書かず、
         // 今の内容のまま状態だけ temporary にしてロックする(変更後の内容は申請の退避データに持ち、承認で反映する)
+        // 仮登録のまま一度も承認されていない既存行は REGISTER として申請し直す(編集値を本体へ書き込む)
+        const requestType: "UPDATE" | "REGISTER" = editingProject
+          ? await pickEditRequestType(
+            editingProject.status,
+            `/api/workflow-tasks/request-status/${encodeURIComponent(editingProject.id)}?targetType=master_projects`,
+          )
+          : "REGISTER";
         let targetId: string;
-        if (editingProject) {
+        if (editingProject && requestType === "REGISTER") {
+          await apiFetch(`/api/projects/${editingProject.id}`, {
+            method: "PUT",
+            json: { ...payload, status: "temporary" },
+            defaultErrorMessage: "マスタ本体への一時保存(仮登録)に失敗しました",
+          });
+          targetId = editingProject.id;
+        } else if (editingProject) {
           await apiFetch(`/api/projects/${editingProject.id}`, {
             method: "PUT",
             json: {
@@ -155,17 +169,23 @@ export function useProjects({
           json: {
             targetType: "master_projects",
             targetId,
-            requestType: editingProject ? "UPDATE" : "REGISTER",
-            payload: { id: targetId, ...payload, status: "active" },
+            requestType,
+            payload: {
+              id: targetId,
+              ...payload,
+              status: "active",
+              // 既存行の申請: 承認・差戻し時に元の状態へ戻すため、申請前(読込時)の状態を残す
+              ...(editingProject ? { previousStatus: editingProject.status } : {}),
+            },
             applicantDepartmentSurrogateId,
-            comment: editingProject
+            comment: requestType === "UPDATE"
               ? `プロジェクトマスタ[${targetId}] 情報変更申請`
               : `プロジェクトマスタ[${targetId}] 新規登録申請`,
           },
           defaultErrorMessage: "承認の申請に失敗しました",
         });
         setMessage(
-          editingProject
+          requestType === "UPDATE"
             ? "プロジェクトの変更をワークフローへ申請しました(承認待ちロック)"
             : "プロジェクトを仮登録し、承認を申請しました(承認待ち)",
         );
@@ -227,8 +247,8 @@ export function useProjects({
     onError: setError,
   });
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    // BUG-097: 承認 ON の間は CSV で取り込めない(サーバーも拒否する。単位マスタと同じ)
-    if (!canCreate || isSubmitting || isProjectWfEnabled) return;
+    // 承認 ON の間は CSV を仮登録で取り込む(サーバーが仮登録で登録し、各行の編集から承認を申請する)
+    if (!canCreate || isSubmitting) return;
     setError("");
     setMessage("");
     await importCsv("/api/projects/bulk-register", e);

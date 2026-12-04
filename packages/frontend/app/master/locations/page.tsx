@@ -194,6 +194,7 @@ export default function AdminLocationsPage() {
               name: l.name,
               memo: l.memo || null,
               status: "suspended",
+              previousStatus: l.status,
             },
             applicantDepartmentSurrogateId: form.applicantDepartmentSurrogateId,
             comment: `ロケーションマスタ[${l.id}] 無効化申請`,

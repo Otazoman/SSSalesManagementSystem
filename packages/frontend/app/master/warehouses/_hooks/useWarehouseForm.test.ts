@@ -185,6 +185,73 @@ describe("useWarehouseForm", () => {
     expect((request!.body as { targetType: string }).targetType).toBe("master_warehouses");
   });
 
+  it("承認ワークフロー有効の変更(active行): request-updateのpayloadにpreviousStatus(読込時の状態)を含める", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ status: "APPROVED" })));
+    const { result } = renderHook(() =>
+      useWarehouseForm({ ...defaultProps(), isWarehouseWfEnabled: true }),
+    );
+    act(() => {
+      result.current.selectWarehouseForEdit(existingWarehouse);
+    });
+
+    const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calledUrls.push({ url: url.toString(), body: init?.body ? JSON.parse(init.body as string) : null });
+        return jsonResponse({});
+      }),
+    );
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const request = calledUrls.find((c) => c.url === "/api/approvals/request-update");
+    expect(request!.body).toMatchObject({
+      requestType: "UPDATE",
+      payload: { previousStatus: "active" },
+    });
+  });
+
+  it("承認ワークフロー有効: 仮登録のまま未承認の既存行は REGISTER で申請し、編集値を仮登録で本体へ書き込む", async () => {
+    const calledUrls: { url: string; method?: string; body: Record<string, unknown> | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = url.toString();
+        if (u.includes("/api/workflow-tasks/request-status/")) return jsonResponse({ hasRequest: false });
+        calledUrls.push({
+          url: u,
+          method: init?.method,
+          body: init?.body ? JSON.parse(init.body as string) : null,
+        });
+        return jsonResponse({});
+      }),
+    );
+    const { result } = renderHook(() =>
+      useWarehouseForm({ ...defaultProps(), isWarehouseWfEnabled: true }),
+    );
+    act(() => {
+      result.current.selectWarehouseForEdit({ ...existingWarehouse, status: "temporary" });
+    });
+    act(() => {
+      result.current.setFormData((prev) => ({ ...prev, name: "新倉庫名" }));
+    });
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const put = calledUrls.find((c) => c.url === "/api/warehouses/WH-1" && c.method === "PUT");
+    expect(put!.body).toMatchObject({ name: "新倉庫名", status: "temporary" });
+    const request = calledUrls.find((c) => c.url === "/api/approvals/request-update");
+    expect(request!.body).toMatchObject({
+      requestType: "REGISTER",
+      targetId: "WH-1",
+      payload: { status: "active", previousStatus: "temporary" },
+    });
+  });
+
   it("回帰: コード自動採番(id空欄)時、仮登録レスポンスのidをrequest-updateのtargetIdに使う", async () => {
     const calledUrls: { url: string; body: Record<string, unknown> | null }[] = [];
     vi.stubGlobal(

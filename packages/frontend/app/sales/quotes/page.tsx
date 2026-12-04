@@ -254,21 +254,26 @@ export default function QuotesPage() {
                   onClick={() =>
                     document.getElementById("csv-import-hidden-input")?.click()
                   }
-                  disabled={!canCreate || isSubmitting || isQuoteWfEnabled}
+                  disabled={!canCreate || isSubmitting}
                   title={
                     isQuoteWfEnabled
-                      ? "承認機能有効時はCSVインポートを利用できません"
+                      ? "承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください"
                       : undefined
                   }
                 >
                   📤 CSVインポート
                 </Button>
+                {isQuoteWfEnabled && (
+                  <span className="text-xs text-slate-600">
+                    承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください
+                  </span>
+                )}
                 <input
                   id="csv-import-hidden-input"
                   type="file"
                   accept=".csv"
                   className="hidden"
-                  disabled={!canCreate || isSubmitting || isQuoteWfEnabled}
+                  disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
                 <Button

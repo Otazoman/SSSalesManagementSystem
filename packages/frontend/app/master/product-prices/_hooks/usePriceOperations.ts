@@ -4,7 +4,10 @@ import { PriceRecord, MasterItem, MasterPartner, UnitLookup } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
-import { useRequestStatus } from "../../_shared/use-request-status";
+import {
+  shouldUseRegisterRequest,
+  useLatestRequest,
+} from "../../_shared/use-request-status";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
@@ -104,12 +107,13 @@ export function usePriceOperations({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const wfStatus = useRequestStatus(
+  const latestRequest = useLatestRequest(
     editingId && isProductPriceWfEnabled
       ? `/api/workflow-tasks/request-status/${editingId}?targetType=master_prices`
       : null,
     formData.status,
   );
+  const wfStatus = latestRequest?.status ?? null;
 
   // 取引先マスタ等と同じロック機構: 編集中の単価設定が承認ワークフロー審査中(PENDING)なら、
   // フォームを完全ロックする(上書き・再編集防止)
@@ -251,18 +255,30 @@ export function usePriceOperations({
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコードの値を
         // そのまま使い、statusだけをtemporary(ロック)にして送信する。
-        const preSavePayload = editingId
-          ? {
-              id: editingId,
-              itemId: editingRecord?.itemId ?? payload.itemId,
-              priceType: editingRecord?.priceType ?? payload.priceType,
-              partnerId: editingRecord?.partnerId ?? null,
-              minQuantity: editingRecord?.minQuantity ?? payload.minQuantity,
-              unitPrice: editingRecord?.unitPrice ?? payload.unitPrice,
-              unitCode: editingRecord?.unitCode ?? payload.unitCode,
-              status: "temporary" as const,
-            }
-          : { ...payload, status: "temporary" as const };
+        // 承認申請の前に上書きされる前の行の状態(ステータスの選択は承認機能有効時は変更不可なので読み込んだ値)
+        const previousStatus = formData.status;
+        // 仮登録のまま一度も承認されていない既存行は REGISTER で申請する(それ以外は UPDATE)
+        // 単価設定の承認ではsnapshotは適用されないため、REGISTER の時は編集値を先行書き込みする
+        const isRegistration =
+          !editingId || shouldUseRegisterRequest(previousStatus, latestRequest);
+
+        const preSavePayload =
+          editingId && !isRegistration
+            ? {
+                id: editingId,
+                itemId: editingRecord?.itemId ?? payload.itemId,
+                priceType: editingRecord?.priceType ?? payload.priceType,
+                partnerId: editingRecord?.partnerId ?? null,
+                minQuantity: editingRecord?.minQuantity ?? payload.minQuantity,
+                unitPrice: editingRecord?.unitPrice ?? payload.unitPrice,
+                unitCode: editingRecord?.unitCode ?? payload.unitCode,
+                status: "temporary" as const,
+              }
+            : {
+                ...(editingId ? { id: editingId } : {}),
+                ...payload,
+                status: "temporary" as const,
+              };
 
         // 商品単価のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
         // codeを事前に確定できない)、仮登録レスポンスのidを承認申請のtargetIdとして使う。
@@ -279,7 +295,9 @@ export function usePriceOperations({
         const workflowPayload = {
           ...payload,
           id: targetId,
-          status: editingId ? formData.status : "active",
+          status: isRegistration ? "active" : formData.status,
+          // 既存行の申請では、差戻し・取消時に行を戻すため申請前の状態を持たせる(新規行は対象外)
+          ...(editingId ? { previousStatus } : {}),
         };
 
         await apiFetch("/api/approvals/request-update", {
@@ -287,12 +305,12 @@ export function usePriceOperations({
           json: {
             targetType: "master_prices",
             targetId,
-            requestType: editingId ? "UPDATE" : "REGISTER",
+            requestType: isRegistration ? "REGISTER" : "UPDATE",
             payload: workflowPayload,
             applicantDepartmentSurrogateId,
-            comment: editingId
-              ? `品目単価[${editingId}] 情報変更申請`
-              : `品目単価 新規登録申請`,
+            comment: isRegistration
+              ? `品目単価 新規登録申請`
+              : `品目単価[${editingId}] 情報変更申請`,
           },
           defaultErrorMessage: "承認の申請に失敗しました",
         });
@@ -345,7 +363,7 @@ export function usePriceOperations({
   };
 
   const handleImportCsvFile = async (file: File) => {
-    if (!canCreate || !canUpdate || isProductPriceWfEnabled) return;
+    if (!canCreate || !canUpdate) return;
     const formDataObj = new FormData();
     formDataObj.append("file", file);
     setError("");

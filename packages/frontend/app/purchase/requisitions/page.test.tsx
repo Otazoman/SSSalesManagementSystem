@@ -137,7 +137,7 @@ describe("PurchaseRequisitionsPage", () => {
     expect(screen.queryByText("➕ 新規購買申請の起票")).not.toBeInTheDocument();
   });
 
-  it("承認機能ON時はCSVインポートボタンが無効化される(緊急-2と同種の承認バイパス対策)", async () => {
+  it("承認機能ON時もCSVインポートボタンは押せ、下書きで取り込む旨の注意を表示する", async () => {
     mockUsePagePermissions.mockReturnValue({
       ...basePermissions(),
       isPurchaseRequisitionWfEnabled: true,
@@ -150,7 +150,10 @@ describe("PurchaseRequisitionsPage", () => {
     render(<Page />);
     await waitFor(() => expect(screen.queryByText("権限を確認中...")).not.toBeInTheDocument());
 
-    expect(screen.getByRole("button", { name: "📤 CSVインポート" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "📤 CSVインポート" })).toBeEnabled();
+    expect(
+      screen.getByText("承認機能が有効なため、CSV は下書きで取り込みます。取り込んだ後に画面から承認を申請してください"),
+    ).toBeInTheDocument();
   });
 
   it("Phase3フォローアップ: フォームに仕入先選択(マスタ/手入力)と添付ファイル(共有リンク)欄が表示される", async () => {

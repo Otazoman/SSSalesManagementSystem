@@ -24,12 +24,15 @@ describe("ItemReorderSettingCsvImport", () => {
     expect(getFileInput(container)).toBeDisabled();
   });
 
-  it("承認機能が有効な間は注記を表示しinputを無効化する(BUG-098)", () => {
+  it("承認機能が有効な間も取込可能で、仮登録で取り込む旨の注記を表示する(BUG-098 → 仮登録取込)", () => {
     const { container } = render(
       <ItemReorderSettingCsvImport canCreate isWfEnabled onImportCsv={vi.fn()} />,
     );
-    expect(screen.getByText("※承認機能が有効な間は利用できません")).toBeInTheDocument();
-    expect(getFileInput(container)).toBeDisabled();
+    expect(
+      screen.getByText(/承認機能が有効なため、CSV は仮登録で取り込みます/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("CSVファイルを選択")).toBeInTheDocument();
+    expect(getFileInput(container)).toBeEnabled();
   });
 
   it("isSubmitting:trueの場合は処理中を表示しinputを無効化する", () => {

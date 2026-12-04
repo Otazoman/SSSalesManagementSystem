@@ -4,6 +4,7 @@ import type { ConfirmFn } from "../../../_shared/hooks/use-confirm";
 import { formatToInputDate } from "./bom-date";
 import type { BomPageState } from "./useBomPageState";
 import type { BomForm } from "./useBomForm";
+import { pickEditRequestType } from "../../_shared/use-request-status";
 
 interface UseBomActionsProps {
   canCreate: boolean;
@@ -81,8 +82,15 @@ export function useBomActions({
         // 先行して直接書き込み・更新を行う(取引先・単位等と同じ二段階方式)。
         // 変更申請時は変更後の値を本体に書き込んではいけないため、既存レコード
         // (editingRecord)の値をそのまま使い、statusだけをtemporary(ロック)にして送信する。
+        // 仮登録のまま一度も承認されていない既存行は REGISTER として申請し直す(編集値を本体へ書き込む)
+        const requestType: "UPDATE" | "REGISTER" = editingId
+          ? await pickEditRequestType(
+            editingRecord?.status ?? "",
+            `/api/workflow-tasks/request-status/${encodeURIComponent(editingId)}?targetType=master_structures`,
+          )
+          : "REGISTER";
         const preSavePayload =
-          editingId && editingRecord
+          requestType === "UPDATE" && editingId && editingRecord
             ? {
                 parentItemId: editingRecord.parentItemId,
                 childItemId: editingRecord.childItemId,
@@ -114,10 +122,15 @@ export function useBomActions({
           json: {
             targetType: "master_structures",
             targetId,
-            requestType: editingId ? "UPDATE" : "REGISTER",
-            payload: { ...payload, status: editingId ? status : "active" },
+            requestType,
+            payload: {
+              ...payload,
+              status: requestType === "UPDATE" ? status : "active",
+              // 既存行の申請: 承認・差戻し時に元の状態へ戻すため、申請前(読込時)の状態を残す
+              ...(editingId ? { previousStatus: editingRecord?.status ?? null } : {}),
+            },
             applicantDepartmentSurrogateId,
-            comment: editingId
+            comment: requestType === "UPDATE"
               ? `品目構成[${targetId}] 情報変更申請`
               : `品目構成 新規登録申請`,
           },
@@ -125,7 +138,7 @@ export function useBomActions({
         });
 
         setMessage(
-          editingId
+          requestType === "UPDATE"
             ? "品目構成の変更承認をワークフローへ申請しました(承認待ちロック)"
             : "品目構成を仮登録し、承認を申請しました(承認待ち)",
         );
@@ -209,7 +222,7 @@ export function useBomActions({
             targetType: "master_structures",
             targetId: s.id,
             requestType: "UPDATE",
-            payload: { ...currentPayload, status: "suspended" },
+            payload: { ...currentPayload, status: "suspended", previousStatus: s.status },
             applicantDepartmentSurrogateId,
             comment: `品目構成[${s.id}] 無効化申請`,
           },

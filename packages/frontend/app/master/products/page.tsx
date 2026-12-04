@@ -263,6 +263,7 @@ export default function AdminProductsPage() {
               supplierPartNumber: item.supplierPartNumber,
               attachments: item.attachments || [],
               status: "suspended",
+              previousStatus: item.status,
             },
             comment: `品目[${item.id}] 無効化申請`,
           },
