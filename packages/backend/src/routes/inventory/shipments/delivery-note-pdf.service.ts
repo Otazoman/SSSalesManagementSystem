@@ -13,6 +13,12 @@ import { loadCustomLayoutSource } from "../../../platform/report-templates/load-
 import { resolveInstructionPlaceholders } from "../../../platform/report-templates/resolve-instruction-placeholders";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { todayJst } from "shared/date/jst-date";
+import type { UpdateCompanySettingsInput } from "shared/admin/company-settings";
+
+// KV の会社設定のうち、帳票の会社情報に使う項目(保存値は文字列。古い設定では欠けることがあるため Partial)
+type CompanyPdfSettings = Partial<
+  Pick<UpdateCompanySettingsInput, "company_name" | "company_zip" | "company_address" | "company_tel" | "company_fax">
+>;
 
 const REPORT_TEMPLATE_CATEGORY = "sales_invoice";
 
@@ -43,7 +49,7 @@ export class DeliveryNotePdfService {
     const productsRepo = new ProductsRepository(this.scope.env.DB);
 
     const [warehouse, partner] = await Promise.all([
-      warehousesRepo.findById((items[0] as any).warehouseId),
+      warehousesRepo.findById(items[0].warehouseId),
       partnersRepo.findById(header.partnerId),
     ]);
     if (!partner) throw new BadRequestError("出庫の得意先が取引先マスタに見つかりません");
@@ -77,7 +83,7 @@ export class DeliveryNotePdfService {
       }),
     );
 
-    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig: CompanyPdfSettings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
     // BUG-092: 納品書の担当は出庫の作成者の氏名(引けない時は担当の行を描かない)
     const staffName = await findUserName(this.scope.db, header.createdBy);
 
@@ -93,11 +99,11 @@ export class DeliveryNotePdfService {
       partnerName: warehouse?.name || "-",
       scheduledDateLabel: "出荷日",
       scheduledDate: formatJstDate(new Date(header.shippedDate)),
-      companyName: (systemConfig as any).company_name || "",
-      companyZip: (systemConfig as any).company_zip || "",
-      companyAddress: (systemConfig as any).company_address || "",
-      companyTel: (systemConfig as any).company_tel || "",
-      companyFax: (systemConfig as any).company_fax || "",
+      companyName: systemConfig.company_name || "",
+      companyZip: systemConfig.company_zip || "",
+      companyAddress: systemConfig.company_address || "",
+      companyTel: systemConfig.company_tel || "",
+      companyFax: systemConfig.company_fax || "",
       memo: header.memo,
       items: itemsWithNames,
       // Item7残課題7: 受注に紐づく出庫のみ設定(単独出庫はnullのまま、受注番号欄・単価列を出さない)
@@ -123,11 +129,11 @@ export class DeliveryNotePdfService {
         templateType: "DELIVERY",
         code: shipmentHeaderId,
         date: todayJst(),
-        customCompanyName: (systemConfig as any).company_name || "",
-        customCompanyZip: (systemConfig as any).company_zip || "",
-        customCompanyAddress: (systemConfig as any).company_address || "",
-        customCompanyTel: (systemConfig as any).company_tel || "",
-        customCompanyFax: (systemConfig as any).company_fax || "",
+        customCompanyName: systemConfig.company_name || "",
+        customCompanyZip: systemConfig.company_zip || "",
+        customCompanyAddress: systemConfig.company_address || "",
+        customCompanyTel: systemConfig.company_tel || "",
+        customCompanyFax: systemConfig.company_fax || "",
         customerName: partner.name,
         totalAmount: 0,
         taxAmount: 0,

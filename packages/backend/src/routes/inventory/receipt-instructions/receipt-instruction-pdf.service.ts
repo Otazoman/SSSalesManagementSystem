@@ -14,6 +14,12 @@ import { resolveInstructionPlaceholders } from "../../../platform/report-templat
 import { resolveDocumentFileName } from "../../../platform/documents/document-file-name";
 import { todayJst } from "shared/date/jst-date";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import type { UpdateCompanySettingsInput } from "shared/admin/company-settings";
+
+// KV の会社設定のうち、帳票の会社情報に使う項目(保存値は文字列。古い設定では欠けることがあるため Partial)
+type CompanyPdfSettings = Partial<
+  Pick<UpdateCompanySettingsInput, "company_name" | "company_zip" | "company_address" | "company_tel" | "company_fax">
+>;
 
 const RESOURCE_KEY = "inventory_instructions";
 const REPORT_TEMPLATE_CATEGORY = "receiving_instruction";
@@ -69,7 +75,7 @@ export class ReceiptInstructionPdfService {
       }),
     );
 
-    const systemConfig = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const systemConfig: CompanyPdfSettings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
 
     const instructionData: InstructionPdfData = {
       documentTitle: "入荷指示書",
@@ -84,11 +90,11 @@ export class ReceiptInstructionPdfService {
       partnerName: partner.name,
       scheduledDateLabel: "入荷予定日",
       scheduledDate: formatJstDate(new Date(header.instructedReceiveDate)),
-      companyName: (systemConfig as any).company_name || "",
-      companyZip: (systemConfig as any).company_zip || "",
-      companyAddress: (systemConfig as any).company_address || "",
-      companyTel: (systemConfig as any).company_tel || "",
-      companyFax: (systemConfig as any).company_fax || "",
+      companyName: systemConfig.company_name || "",
+      companyZip: systemConfig.company_zip || "",
+      companyAddress: systemConfig.company_address || "",
+      companyTel: systemConfig.company_tel || "",
+      companyFax: systemConfig.company_fax || "",
       memo: header.memo,
       staffName: staffUser?.name || header.createdBy,
       items: itemsWithNames,

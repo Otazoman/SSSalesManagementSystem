@@ -41,13 +41,13 @@ export class SalesOrderPdfService {
     const items = await this.repo.findOrderItems(id);
 
     let staffName = "営業部 担当者";
-    let staffDepartment = (hData as any).companyDepartment || (rows[0] as any)?.departmentName || "";
+    let staffDepartment = hData.companyDepartment || rows[0].departmentName || "";
 
     if (userMaster?.name) {
       staffName = userMaster.name;
-    } else if ((hData as any).salesPersonEmployeeNumber) {
+    } else if (hData.salesPersonEmployeeNumber) {
       const userRecord = await this.repo.findUserByEmployeeNumber(
-        (hData as any).salesPersonEmployeeNumber,
+        hData.salesPersonEmployeeNumber,
       );
       if (userRecord && userRecord.name) staffName = userRecord.name;
     }
@@ -115,7 +115,7 @@ export class SalesOrderPdfService {
   async storePdf(
     id: string,
     pdfBinary: Uint8Array,
-    built: { hData: { updatedBy: string | null; totalAmount: number } & Record<string, any>; resolvedPartnerName: string },
+    built: { hData: { updatedBy: string | null; totalAmount: number }; resolvedPartnerName: string },
     uploadedBy?: { userId: string; size: number },
   ) {
     const { hData, resolvedPartnerName } = built;
