@@ -1,6 +1,8 @@
 import { drizzle } from "drizzle-orm/d1";
 import { sql, eq, and, asc, inArray, count } from "drizzle-orm";
 import * as schema from "../../../db/schema";
+import type { BatchItem } from "drizzle-orm/batch";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { findTaxCategoryRates } from "../../../platform/repository/common-queries";
 import { SearchPurchaseRequisitionsQuery } from "./purchase-requisition.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -260,7 +262,10 @@ export class PurchaseRequisitionRepository {
   // 削除しようとしている購買申請明細を参照している伝票の種類(参照が無ければ空配列)
   async findItemReferencesForRemoval(itemIds: string[]): Promise<string[]> {
     if (itemIds.length === 0) return [];
-    const exists = async (table: any, column: any) =>
+    const exists = async (
+      table: typeof schema.orderItems | typeof schema.purchaseRequestAttachments,
+      column: SQLiteColumn,
+    ) =>
       (await this.db.select({ id: table.id }).from(table).where(inArray(column, itemIds)).limit(1)).length > 0;
     const checks: Array<[string, Promise<boolean>]> = [
       ["発注", exists(schema.orderItems, schema.orderItems.purchaseRequestItemId)],
@@ -273,7 +278,7 @@ export class PurchaseRequisitionRepository {
   // 2026-10-18(BUG-069): 明細IDを保ったまま、購買申請の明細を保存内容(rows)に合わせる書き込みを組み立てる(まだ実行しない)。
   // 以前は明細を全件削除して入れ直していたため、発注から参照されている購買申請を保存・変更申請の承認をすると
   // FK制約違反(500)になっていた。保存内容に無い明細は削除し、参照されている明細の削除は400で止める
-  async buildItemSyncWrites(requisitionId: string, rows: PurchaseRequisitionItemRow[]): Promise<any[]> {
+  async buildItemSyncWrites(requisitionId: string, rows: PurchaseRequisitionItemRow[]): Promise<BatchItem<"sqlite">[]> {
     const existingIds = (await this.findRequisitionItems(requisitionId)).map((row) => row.id);
     const keptIds = new Set(rows.map((row) => row.id).filter((id) => existingIds.includes(id)));
     const removedIds = existingIds.filter((id) => !keptIds.has(id));
@@ -285,7 +290,7 @@ export class PurchaseRequisitionRepository {
       );
     }
 
-    const writes: any[] = [];
+    const writes: BatchItem<"sqlite">[] = [];
     if (removedIds.length > 0) {
       writes.push(this.db.delete(schema.purchaseRequestItems).where(inArray(schema.purchaseRequestItems.id, removedIds)));
     }
@@ -305,14 +310,14 @@ export class PurchaseRequisitionRepository {
     header: Partial<typeof schema.purchaseRequests.$inferInsert>,
     itemRows: PurchaseRequisitionItemRow[] | null,
   ) {
-    const statements: any[] = [
+    const statements: BatchItem<"sqlite">[] = [
       this.db.update(schema.purchaseRequests).set(header).where(eq(schema.purchaseRequests.id, requisitionId)),
     ];
     if (itemRows) {
       // 2026-10-18(BUG-069): 明細IDを保ったまま更新する(発注とのつながりを保つ)
       statements.push(...(await this.buildItemSyncWrites(requisitionId, itemRows)));
     }
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
   async insertRequisitionAttachment(

@@ -424,7 +424,7 @@ export class PaymentRepository {
       .orderBy(asc(schema.paymentDisbursements.paymentHeaderId));
   }
 
-  async upsertHeaderFromCsv(data: any) {
+  async upsertHeaderFromCsv(data: typeof schema.paymentHeaders.$inferInsert) {
     await this.db
       .insert(schema.paymentHeaders)
       .values(data)

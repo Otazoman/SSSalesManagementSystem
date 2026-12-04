@@ -3,6 +3,7 @@ import { selectServiceItemIds } from "../../../platform/inventory/service-items"
 import { sql, eq, and, asc, desc, inArray, sum } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import * as schema from "../../../db/schema";
+import type { BatchItem } from "drizzle-orm/batch";
 import { findItemAccountCodes, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
 import { SearchPurchaseRecognitionsQuery } from "./purchase-recognition.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -169,7 +170,7 @@ export class PurchaseRecognitionRepository {
     );
   }
 
-  async upsertRecognitionFromCsv(data: any) {
+  async upsertRecognitionFromCsv(data: typeof schema.purchaseRecognitions.$inferInsert) {
     await this.db
       .insert(schema.purchaseRecognitions)
       .values(data)
@@ -210,7 +211,7 @@ export class PurchaseRecognitionRepository {
     itemRows: (typeof schema.purchaseRecognitionItems.$inferInsert)[] | null,
     history: typeof schema.purchaseRecognitionHistoryLogs.$inferInsert,
   ) {
-    const statements: any[] = [
+    const statements: BatchItem<"sqlite">[] = [
       this.db.update(schema.purchaseRecognitions).set(header).where(eq(schema.purchaseRecognitions.id, purchaseRecognitionId)),
     ];
     if (itemRows) {
@@ -220,10 +221,10 @@ export class PurchaseRecognitionRepository {
       for (const row of itemRows) statements.push(this.db.insert(schema.purchaseRecognitionItems).values(row));
     }
     statements.push(this.db.insert(schema.purchaseRecognitionHistoryLogs).values(history));
-    await this.db.batch(statements as [any, ...any[]]);
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
-  async insertRecognitionItem(itemData: any) {
+  async insertRecognitionItem(itemData: typeof schema.purchaseRecognitionItems.$inferInsert) {
     await this.db.insert(schema.purchaseRecognitionItems).values(itemData);
   }
 
@@ -297,15 +298,15 @@ export class PurchaseRecognitionRepository {
     return res.length > 0;
   }
 
-  async insertRecognition(data: any) {
+  async insertRecognition(data: typeof schema.purchaseRecognitions.$inferInsert) {
     await this.db.insert(schema.purchaseRecognitions).values(data);
   }
 
-  async insertRecognitionAttachment(data: any) {
+  async insertRecognitionAttachment(data: typeof schema.purchaseRecognitionAttachments.$inferInsert) {
     await this.db.insert(schema.purchaseRecognitionAttachments).values(data);
   }
 
-  async updateRecognition(id: string, data: any) {
+  async updateRecognition(id: string, data: Partial<typeof schema.purchaseRecognitions.$inferInsert>) {
     await this.db
       .update(schema.purchaseRecognitions)
       .set(data)
@@ -330,7 +331,7 @@ export class PurchaseRecognitionRepository {
       );
   }
 
-  async insertHistoryLog(data: any) {
+  async insertHistoryLog(data: typeof schema.purchaseRecognitionHistoryLogs.$inferInsert) {
     await this.db.insert(schema.purchaseRecognitionHistoryLogs).values(data);
   }
 
