@@ -33,7 +33,7 @@ export class QuoteDeleteService {
   // 見積の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteQuote(直接削除)・requestQuoteDeletion(承認不要時)・
   // quotes.adapter.ts(DELETE承認確定時)から呼ばれる
-  async performQuoteDeletion(id: string, knownSnapshot?: any) {
+  async performQuoteDeletion(id: string, knownSnapshot?: Awaited<ReturnType<QuoteRepository["findQuoteById"]>>) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
     await assertQuoteDeletable(this.scope.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findQuoteById(id));

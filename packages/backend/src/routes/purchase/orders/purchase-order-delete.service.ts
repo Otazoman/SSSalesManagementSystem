@@ -30,7 +30,7 @@ export class PurchaseOrderDeleteService {
   // 発注の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteOrder(直接削除)・requestOrderDeletion(承認不要時)・
   // purchase-orders.adapter.ts(DELETE承認確定時)から呼ばれる
-  async performOrderDeletion(id: string, knownSnapshot?: any) {
+  async performOrderDeletion(id: string, knownSnapshot?: Awaited<ReturnType<PurchaseOrderRepository["findOrderById"]>>) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
     await assertPurchaseOrderDeletable(this.scope.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findOrderById(id));

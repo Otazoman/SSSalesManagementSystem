@@ -27,7 +27,7 @@ export class SalesInvoiceDeleteService {
     return this.performInvoiceDeletion(id, oldSnapshot);
   }
 
-  async performInvoiceDeletion(id: string, knownSnapshot?: any) {
+  async performInvoiceDeletion(id: string, knownSnapshot?: Awaited<ReturnType<SalesInvoiceRepository["findInvoiceById"]>>) {
     // TSK-018: 後の伝票とつながっている・仕訳を作った伝票は、理由付きの 400 で止める(物理削除の前に必ず確かめる)
     await assertSalesInvoiceDeletable(this.scope.env, id);
     const oldSnapshot = knownSnapshot ?? (await this.repo.findInvoiceById(id));

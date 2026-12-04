@@ -35,7 +35,7 @@ export class SalesOrderDeleteService {
     return this.performOrderDeletion(id, oldSnapshot);
   }
 
-  async performOrderDeletion(id: string, knownSnapshot?: any) {
+  async performOrderDeletion(id: string, knownSnapshot?: Awaited<ReturnType<SalesOrderRepository["findOrderById"]>>) {
     const oldSnapshot = knownSnapshot ?? (await this.repo.findOrderById(id));
     const associatedAttachments = await this.repo.findOrderAttachments(id);
 

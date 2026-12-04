@@ -62,7 +62,7 @@ export class PurchaseRecognitionCrudService {
     return this.deletion.deleteRecognition(id);
   }
 
-  performRecognitionDeletion(id: string, knownSnapshot?: any) {
+  performRecognitionDeletion(id: string, knownSnapshot?: Awaited<ReturnType<PurchaseRecognitionRepository["findRecognitionById"]>>) {
     return this.deletion.performRecognitionDeletion(id, knownSnapshot);
   }
 

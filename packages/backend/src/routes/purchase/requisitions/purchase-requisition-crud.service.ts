@@ -59,7 +59,7 @@ export class PurchaseRequisitionCrudService {
   // 購買申請の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteRequisition(直接削除)・requestRequisitionDeletion(承認不要時)・
   // purchase-requisitions.adapter.ts(DELETE承認確定時)から呼ばれる
-  performRequisitionDeletion(id: string, knownSnapshot?: any) {
+  performRequisitionDeletion(id: string, knownSnapshot?: Awaited<ReturnType<PurchaseRequisitionRepository["findRequisitionById"]>>) {
     return this.deletion.performRequisitionDeletion(id, knownSnapshot);
   }
 

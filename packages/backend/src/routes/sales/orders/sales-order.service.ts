@@ -79,7 +79,7 @@ export class SalesOrderService {
     return this.deletion.deleteOrder(id);
   }
 
-  performOrderDeletion(id: string, knownSnapshot?: any) {
+  performOrderDeletion(id: string, knownSnapshot?: Awaited<ReturnType<SalesOrderRepository["findOrderById"]>>) {
     return this.deletion.performOrderDeletion(id, knownSnapshot);
   }
 

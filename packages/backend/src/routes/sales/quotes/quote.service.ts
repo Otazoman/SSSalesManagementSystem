@@ -72,7 +72,7 @@ export class QuoteService {
     return this.deletion.deleteQuote(id);
   }
 
-  performQuoteDeletion(id: string, knownSnapshot?: any) {
+  performQuoteDeletion(id: string, knownSnapshot?: Awaited<ReturnType<QuoteRepository["findQuoteById"]>>) {
     return this.deletion.performQuoteDeletion(id, knownSnapshot);
   }
 

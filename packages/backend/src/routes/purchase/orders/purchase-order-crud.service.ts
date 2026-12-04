@@ -61,7 +61,7 @@ export class PurchaseOrderCrudService {
   // 発注の物理削除本体(R2添付削除込み)。ステータスによるガードは行わない。
   // deleteOrder(直接削除)・requestOrderDeletion(承認不要時)・
   // purchase-orders.adapter.ts(DELETE承認確定時)から呼ばれる
-  performOrderDeletion(id: string, knownSnapshot?: any) {
+  performOrderDeletion(id: string, knownSnapshot?: Awaited<ReturnType<PurchaseOrderRepository["findOrderById"]>>) {
     return this.deletion.performOrderDeletion(id, knownSnapshot);
   }
 

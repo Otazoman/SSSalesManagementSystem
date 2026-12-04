@@ -68,7 +68,7 @@ export class PurchaseOrderService {
     return this.crud.deleteOrder(id);
   }
 
-  performOrderDeletion(id: string, knownSnapshot?: any) {
+  performOrderDeletion(id: string, knownSnapshot?: Awaited<ReturnType<PurchaseOrderRepository["findOrderById"]>>) {
     return this.crud.performOrderDeletion(id, knownSnapshot);
   }
 

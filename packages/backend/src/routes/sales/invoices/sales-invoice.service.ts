@@ -68,7 +68,7 @@ export class SalesInvoiceService {
     return this.deletion.deleteInvoice(id);
   }
 
-  performInvoiceDeletion(id: string, knownSnapshot?: any) {
+  performInvoiceDeletion(id: string, knownSnapshot?: Awaited<ReturnType<SalesInvoiceRepository["findInvoiceById"]>>) {
     return this.deletion.performInvoiceDeletion(id, knownSnapshot);
   }
 

@@ -55,7 +55,7 @@ export class PurchaseRequisitionService {
     return this.crud.deleteRequisition(id);
   }
 
-  performRequisitionDeletion(id: string, knownSnapshot?: any) {
+  performRequisitionDeletion(id: string, knownSnapshot?: Awaited<ReturnType<PurchaseRequisitionRepository["findRequisitionById"]>>) {
     return this.crud.performRequisitionDeletion(id, knownSnapshot);
   }
 
