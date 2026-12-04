@@ -28,7 +28,7 @@ export function dateRange(column: Parameters<typeof gte>[0], query: ListJournalS
 // この伝票の仕訳(起票イベント)がまだ無い、という条件
 export function notYetPosted(kind: JournalSourceKind, idColumn: Parameters<typeof eq>[0]): SQL {
   const def = JOURNAL_SOURCE_DEFINITIONS[kind];
-  // REQ-030 手順3: 単体入金は、以前の前受金(ADVANCE_RECEIPT)で仕訳済みのものも仕訳済みとして扱う(会計事象を問わない)
+  // 単体入金は、古いデータとして ADVANCE_RECEIPT(前受金)で仕訳済みのものも仕訳済みとして扱う(会計事象を問わない)
   if (kind === "cash_receipt") {
     return sql`NOT EXISTS (SELECT 1 FROM ${schema.journalPostingEvents} WHERE ${schema.journalPostingEvents.sourceType} = ${def.sourceType} AND ${schema.journalPostingEvents.sourceRefId} = ${idColumn})`;
   }

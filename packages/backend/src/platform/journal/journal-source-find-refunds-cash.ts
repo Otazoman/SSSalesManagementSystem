@@ -121,6 +121,7 @@ export async function findSourceRefundsCash(
       .limit(1);
     const r = rows[0];
     if (!r) return null;
+    // 古いデータの判定: ADVANCE_RECEIPT(前受金)で仕訳済みの単体入金か。今の作りでは前受金の仕訳を作らない
     const oldStyle =
       r.cashReceiptId &&
       (await mainDb

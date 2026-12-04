@@ -137,9 +137,8 @@ export const refunds = sqliteTable("refunds", {
   ...withAuditColumns(),
 });
 
-// V-4: 単体入金の前受金を、売上を仕訳にするときに充当した記録(売上ごと・単体入金ごとの充当額)。
-// 単体入金は入金時に前受金として仕訳し(借方=現金預金/貸方=前受金)、売上を仕訳にする時に
-// 振り替える(V-5以降は、売上を売掛金で計上したうえで 借方=前受金/貸方=売掛金)。単体入金ごとの未充当残=入金額-充当額の合計
+// 単体入金の前受金を売上に充当した記録(売上ごと・単体入金ごとの充当額)。旧方式で作ったデータを残しており、現在は書き込まない。
+// 単体入金ごとの未充当残 = 入金額 - 充当額の合計 として残高の分析で読む
 export const cashReceiptAdvanceApplications = sqliteTable("cash_receipt_advance_applications", {
   id: text("id").primaryKey(),
   cashReceiptId: text("cash_receipt_id")

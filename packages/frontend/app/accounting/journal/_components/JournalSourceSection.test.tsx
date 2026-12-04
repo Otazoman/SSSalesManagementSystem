@@ -54,7 +54,6 @@ const ADVANCE_CANDIDATES = [
 type PostBody = {
   kind: string;
   sourceRefId: string;
-  advanceApplications?: { cashReceiptId: string; amount: number }[];
 };
 type Call = { url: string; method: string; body: PostBody | null };
 

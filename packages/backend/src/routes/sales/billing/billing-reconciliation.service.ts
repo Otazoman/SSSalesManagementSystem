@@ -57,7 +57,7 @@ export class BillingReconciliationService {
     const pendingAmount = approvalEnabled ? await this.repo.sumPendingAmount(billingHeaderId) : 0;
     const remaining = remainingUnreconciledAmount(header.totalAmount, currentReconciled, pendingAmount);
     // BUG-051: 単体入金の紐づけは1件の入金をそのまま1つの請求へ消し込むため、未消込額を超える場合は紐づけない
-    // (紐づけなければ前受金のまま残り、売上の仕訳で充当できる)
+    // (紐づけなければ入金は未消込のまま残り、後で請求へ紐づけられる)
     if (cashReceiptId && amount > remaining) {
       throw new BadRequestError(
         `入金額(¥${amount.toLocaleString()})が請求の未消込額(¥${remaining.toLocaleString()})を超えているため紐づけできません`,

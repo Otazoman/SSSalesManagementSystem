@@ -99,7 +99,7 @@ export async function listUnpostedPaymentSources(
 
   if (kind === "cash_receipt_link") {
     // 単体入金の紐づけで作った入金消込(承認済み)のうち、振替の仕訳がまだのもの。
-    // 以前の前受金(ADVANCE_RECEIPT)で仕訳した単体入金は、売上の仕訳で充当する以前の作りのため対象にしない(二重に計上しない)
+    // 古いデータの除外: ADVANCE_RECEIPT(前受金)で仕訳済みの単体入金は、今の作りでは作らない以前の仕訳のため対象にしない(二重に計上しない)
     const rows = await mainDb
       .select({
         id: schema.paymentReceipts.id,
