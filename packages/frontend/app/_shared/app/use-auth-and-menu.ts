@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { UserState, MenuItem, MenuSection } from "../../types";
 import { apiFetchShared, ApiFetchError } from "../hooks/use-api-fetch";
+import { MENU_CATEGORIES } from "shared/admin/menu-categories";
 
 // 以前の res.json() と同じ型(応答の中身をそのまま扱う)
 type ResponseJson = Awaited<ReturnType<Response["json"]>>;
@@ -138,42 +139,12 @@ export function useAuthAndMenu(isAuthPage: boolean) {
         setFlatScreens(rawScreens);
 
         // セクション構築ロジック
-        setMenuSections([
-          {
-            sectionTitle: "申請・承認",
-            items: menuScreens.filter(
-              (s) => s.category === "apply_approve",
-            ),
-          },
-          {
-            sectionTitle: "日常業務",
-            items: menuScreens.filter((s) => s.category === "daily_work"),
-          },
-          {
-            sectionTitle: "分析",
-            items: menuScreens.filter((s) => s.category === "analytics"),
-          },
-          {
-            sectionTitle: "経理・統制",
-            items: menuScreens.filter((s) => s.category === "accounting"),
-          },
-          {
-            sectionTitle: "業務マスタ設定",
-            items: menuScreens.filter(
-              (s) => s.category === "business_master",
-            ),
-          },
-          {
-            sectionTitle: "基本マスタ設定",
-            items: menuScreens.filter(
-              (s) => s.category === "system_master",
-            ),
-          },
-          {
-            sectionTitle: "ログ",
-            items: menuScreens.filter((s) => s.category === "log"),
-          },
-        ]);
+        setMenuSections(
+          MENU_CATEGORIES.map((c) => ({
+            sectionTitle: c.label,
+            items: menuScreens.filter((s) => s.category === c.key),
+          })),
+        );
       } catch (err) {
         // 💡 ここに来るのは「fetch自体が失敗した(ネットワーク一時エラー等)」または
         // 「401以外のエラーレスポンス」の場合。どちらも未認証と断定できないため、

@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { MENU_CATEGORY_KEYS } from "./menu-categories";
 
 // 機能権限マスタ(permissions)・画面マスタ・ロール別の権限の応答の定義。
 // 入力(一括生成・ロール別の上書き)の定義は backend の permissions.schema.ts にある
@@ -7,7 +8,7 @@ import * as v from "valibot";
 const screenDefinitionSchema = v.object({
   resource: v.string(),
   name: v.string(),
-  category: v.picklist(["apply_approve", "daily_work", "accounting", "analytics", "log", "system_master", "business_master"]),
+  category: v.picklist(MENU_CATEGORY_KEYS),
   icon: v.optional(v.string()),
   path: v.optional(v.string()),
   hideFromMenu: v.optional(v.boolean()),
