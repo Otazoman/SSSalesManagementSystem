@@ -13,6 +13,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { createDb } from "../../../platform/db/create-db";
 import { WorkflowTasksRepository } from "../../workflow/workflow-tasks/workflow-tasks.repository";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
+import { isEmptyPartnerId } from "../../workflow/approvals/approvals.service";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { SalesOrderRepository } from "./sales-order.repository";
@@ -175,6 +176,10 @@ export class SalesOrderApprovalService {
     if (!order) throw new NotFoundError("対象の受注が見つかりません");
     if (order.status !== "APPROVED") {
       throw new BadRequestError("確定済みの受注のみ変更申請できます");
+    }
+    // 取引先が空の変更申請は、承認時の反映で NOT NULL 違反の 500 になるため、申請の段階で 400 にする(キーが無い時は変えない扱い)
+    if (isEmptyPartnerId(body.header)) {
+      throw new BadRequestError("取引先を選択してください");
     }
     // REQ-030 手順6: 前受請求を作った後は、変更の申請でも金額・明細・取引区分を変えられない
     const advanceBilling = await findAdvanceBillingOfOrder(this.scope.env.DB, id);

@@ -3,10 +3,22 @@ import { ApprovalRepository } from "./approvals.repository";
 import type { ApprovalInput } from "./approvals.schema";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
-import { isHttpError } from "../../../platform/http/http-error";
+import { BadRequestError, isHttpError } from "../../../platform/http/http-error";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "approval_requests";
+
+// 変更申請の header の取引先が「空の値」かどうか(null・空文字・空白のみ)。
+// header や partnerId のキーが無い場合は「取引先を変えない」扱いのため false を返す(承認時の反映で値を書かない)。
+// sales-order-approval.service.ts(受注の変更申請)からも使う。
+export function isEmptyPartnerId(header: unknown): boolean {
+  if (typeof header !== "object" || header === null || !("partnerId" in header)) return false;
+  const partnerId = header.partnerId;
+  return partnerId === null || (typeof partnerId === "string" && partnerId.trim() === "");
+}
+
+// 承認時の反映(quotes/sales-invoices の adapter)で取引先を空に書いてしまう変更申請を、申請の段階で 400 にする対象
+const PARTNER_REQUIRED_UPDATE_TARGETS = new Set(["sales_quotes", "sales_invoices", "sales_orders"]);
 
 export class ApprovalService {
   /**
@@ -26,6 +38,15 @@ export class ApprovalService {
       comment,
       applicantDepartmentSurrogateId,
     } = input;
+
+    // 見積・売上の変更申請(UPDATE)で取引先を空にする申請は、承認時の反映で NOT NULL 違反の 500 になるため、申請の段階で 400 にする
+    if (
+      PARTNER_REQUIRED_UPDATE_TARGETS.has(targetType) &&
+      (requestType || "UPDATE") === "UPDATE" &&
+      isEmptyPartnerId(payload.header)
+    ) {
+      throw new BadRequestError("取引先を選択してください");
+    }
 
     const operatorId =
       await ApprovalRepository.getAuthenticatedOperatorId(scope, db);
