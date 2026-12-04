@@ -31,4 +31,26 @@ describe("paretoPoints", () => {
   it("空の入力は空の配列を返す", () => {
     expect(paretoPoints([])).toEqual([]);
   });
+
+  it("preserveOrder を付けると並べ替えず、渡された順で累計を計算する(最後の行の累計は 100%)", () => {
+    const points = paretoPoints(
+      [
+        { label: "A", value: 600 },
+        { label: "B", value: 300 },
+        { label: "その他", value: 1000 },
+      ],
+      { preserveOrder: true },
+    );
+    expect(points.map((p) => p.label)).toEqual(["A", "B", "その他"]);
+    expect(points.map((p) => p.cumulativeRatio)[2]).toBe(1);
+    expect(points.map((p) => p.cumulativeRatio)).toEqual([600 / 1900, 900 / 1900, 1]);
+  });
+
+  it("preserveOrder を付けない既定の動作は変わらない(値の大きい順)", () => {
+    const points = paretoPoints([
+      { label: "A", value: 600 },
+      { label: "その他", value: 1000 },
+    ]);
+    expect(points.map((p) => p.label)).toEqual(["その他", "A"]);
+  });
 });

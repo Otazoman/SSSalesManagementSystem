@@ -8,16 +8,18 @@ import { createDb } from "../../../platform/db/create-db";
 import {
   analyticsAbcResponseSchema,
   analyticsBacklogResponseSchema,
+  analyticsPurchaseBacklogResponseSchema,
   analyticsStockResponseSchema,
 } from "shared/analytics/inventory";
 import {
   analyticsAbcQuerySchema,
   analyticsBacklogQuerySchema,
+  analyticsPurchaseBacklogQuerySchema,
   analyticsStockQuerySchema,
 } from "./inventory.schema";
-import { getAbc, getBacklog, getStock } from "./inventory.service";
+import { getAbc, getBacklog, getPurchaseBacklog, getStock } from "./inventory.service";
 
-// 受注残・在庫の分析(GET /api/analytics/inventory)。画面(analytics_inventory)の閲覧の権限で使う
+// 注残・在庫の分析(GET /api/analytics/inventory)。画面(analytics_inventory)の閲覧の権限で使う
 export const analyticsInventoryRouter = new Hono<{ Bindings: Env }>();
 
 analyticsInventoryRouter.onError((err, c) => respondError(c, err));
@@ -44,6 +46,26 @@ analyticsInventoryRouter.get(
   },
 );
 
+// 発注残: 承認済み発注の明細で、まだ入荷していないもの(納期超過の印を付ける)
+analyticsInventoryRouter.get(
+  "/purchase-backlog",
+  describeApiRoute({
+    summary: "発注残の一覧(承認済み発注の明細の、発注数量 − 入荷済数量 > 0)",
+    tags: ["analytics"],
+    permission,
+    query: analyticsPurchaseBacklogQuerySchema,
+    responseSchema: analyticsPurchaseBacklogResponseSchema,
+    responses: {
+      200: { description: "発注残の配列", schema: analyticsPurchaseBacklogResponseSchema },
+      400: { description: "入力不備(日付の形式・発注日の順序・納期超過のみの指定)" },
+    },
+  }),
+  async (c) => {
+    const query = v.parse(analyticsPurchaseBacklogQuerySchema, c.req.query());
+    return c.json(await getPurchaseBacklog(createDb(c.env.DB), query));
+  },
+);
+
 // 在庫: 品目ごとの在庫数量・引当・有効在庫・最後に動いた日(金額は出さない)
 analyticsInventoryRouter.get(
   "/stock",
@@ -64,18 +86,18 @@ analyticsInventoryRouter.get(
   },
 );
 
-// ABC分析: 期間の純売上を品目ごとに並べ、累積比率で A・B・C に分ける
+// ABC分析: 期間の純売上(basis=sales)または純仕入(basis=purchases)を品目ごとに並べ、累積比率で A・B・C に分ける
 analyticsInventoryRouter.get(
   "/abc",
   describeApiRoute({
-    summary: "品目ごとの純売上のABC分析(期間の純売上を多い順に、累積比率で A・B・C)",
+    summary: "品目ごとの純売上・純仕入のABC分析(期間の金額を多い順に、累積比率で A・B・C。basis で売上か仕入かを選ぶ)",
     tags: ["analytics"],
     permission,
     query: analyticsAbcQuerySchema,
     responseSchema: analyticsAbcResponseSchema,
     responses: {
       200: { description: "ABC分析の結果", schema: analyticsAbcResponseSchema },
-      400: { description: "入力不備(日付の形式・期間の順序)" },
+      400: { description: "入力不備(日付の形式・期間の順序・基準の指定)" },
     },
   }),
   async (c) => {

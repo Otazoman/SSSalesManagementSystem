@@ -16,6 +16,8 @@ interface ParetoChartProps<T extends ChartItem> {
   barColor?: (index: number, item: ParetoPoint<T>) => string;
   /** 凡例の代わりに出す棒の色の説明(例: A・B・C)。省略時は値の名前と既定の色 */
   barLegend?: { label: string; color: string }[];
+  /** true なら値で並べ替えず、渡された順のまま描く(呼び出し側が並べた順を保つ)。既定は false(値の大きい順) */
+  preserveOrder?: boolean;
 }
 
 const DEFAULT_REFERENCE_LINES = [0.7, 0.9];
@@ -30,8 +32,9 @@ export function ParetoChart<T extends ChartItem>({
   referenceLines = DEFAULT_REFERENCE_LINES,
   barColor,
   barLegend,
+  preserveOrder = false,
 }: ParetoChartProps<T>) {
-  const points = paretoPoints(items);
+  const points = paretoPoints(items, { preserveOrder });
   if (points.length === 0) return null;
   const plot = plotArea(56);
   const { domain, ticks } = axisFor(points.map((p) => p.value));

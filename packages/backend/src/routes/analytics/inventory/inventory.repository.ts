@@ -2,7 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../../../platform/db/create-db";
 import { signedAmountSql, signedQuantitySql } from "../sales/sales-aggregation";
 
-// 受注残・在庫・ABC分析の SQL(集計は全て SQL の GROUP BY・ウィンドウ関数で行い、Worker の JS で全件を回さない)
+// 受注残・在庫の SQL(集計は全て SQL の GROUP BY・ウィンドウ関数で行い、Worker の JS で全件を回さない)。ABC 分析の SQL は inventory-abc.repository.ts
 // 日時の列(mode: timestamp)は秒の整数で保存されている。範囲の境界も秒で渡す
 
 /** 受注残の生の行(SQL の列名のまま) */
@@ -270,92 +270,4 @@ export async function findStockRows(db: AppDb, filter: StockFilter): Promise<Sto
     ORDER BY valued.item_id
   `);
   return result;
-}
-
-/** ABC分析の生の行(品目ごとの純売上。net_amount の多い順。cumulative_amount はプラスの純売上の累積) */
-export interface AbcRawRow {
-  item_id: string;
-  item_name: string | null;
-  sale_amount: number;
-  return_amount: number;
-  discount_amount: number;
-  correction_amount: number;
-  net_amount: number;
-  cumulative_amount: number;
-  positive_total: number;
-}
-
-/**
- * ABC分析: 期間の純売上を品目ごとに合計する。
- * 売上の数え方は売上・粗利の分析と同じ(承認済み(APPROVED)の売上伝票を、売上日(invoice_date)で数える。
- * 金額は税抜の明細 sales_invoice_items.amount。純額の符号は売上と同じ(SALE は保存値のまま、RETURN・DISCOUNT・CORRECTION は −ABS)。
- * 内訳の返品・値引・訂正は正の大きさ(ABS)で出す。
- * 売上・粗利の分析の実装を共通化する時は、この SQL もそちらに寄せてよい。
- */
-export async function findAbcRows(db: AppDb, fromSec: number, toSec: number): Promise<AbcRawRow[]> {
-  const result = await db.all<AbcRawRow>(sql`
-    WITH agg AS (
-      SELECT
-        sii.item_id AS item_id,
-        SUM(CASE WHEN si.document_type = 'SALE' THEN sii.amount ELSE 0 END) AS sale_amount,
-        SUM(CASE WHEN si.document_type = 'RETURN' THEN ABS(sii.amount) ELSE 0 END) AS return_amount,
-        SUM(CASE WHEN si.document_type = 'DISCOUNT' THEN ABS(sii.amount) ELSE 0 END) AS discount_amount,
-        SUM(CASE WHEN si.document_type = 'CORRECTION' THEN ABS(sii.amount) ELSE 0 END) AS correction_amount,
-        SUM(${signedAmountSql(sql`si.document_type`, sql`sii.amount`, "SALE")}) AS net_amount
-      FROM sales_invoice_items sii
-      INNER JOIN sales_invoices si ON si.id = sii.sales_invoice_id
-      WHERE si.status = 'APPROVED'
-        AND si.invoice_date >= ${fromSec}
-        AND si.invoice_date < ${toSec}
-        AND sii.item_id IS NOT NULL
-      GROUP BY sii.item_id
-    ),
-    ranked AS (
-      SELECT
-        agg.item_id,
-        agg.sale_amount,
-        agg.return_amount,
-        agg.discount_amount,
-        agg.correction_amount,
-        agg.net_amount,
-        SUM(CASE WHEN agg.net_amount > 0 THEN agg.net_amount ELSE 0 END)
-          OVER (ORDER BY agg.net_amount DESC, agg.item_id ROWS UNBOUNDED PRECEDING) AS cumulative_amount,
-        SUM(CASE WHEN agg.net_amount > 0 THEN agg.net_amount ELSE 0 END) OVER () AS positive_total
-      FROM agg
-    )
-    SELECT
-      ranked.item_id AS item_id,
-      items.name AS item_name,
-      ranked.sale_amount AS sale_amount,
-      ranked.return_amount AS return_amount,
-      ranked.discount_amount AS discount_amount,
-      ranked.correction_amount AS correction_amount,
-      ranked.net_amount AS net_amount,
-      ranked.cumulative_amount AS cumulative_amount,
-      ranked.positive_total AS positive_total
-    FROM ranked
-    LEFT JOIN items ON items.id = ranked.item_id
-    ORDER BY ranked.net_amount DESC, ranked.item_id
-  `);
-  return result;
-}
-
-/** 品目が無い明細(item_id が無い)の純売上と件数(ABC分析の対象外として別に返す) */
-export async function findAbcUnassigned(
-  db: AppDb,
-  fromSec: number,
-  toSec: number,
-): Promise<{ amount: number; count: number }> {
-  const rows = await db.all<{ amount: number; count: number }>(sql`
-    SELECT
-      COALESCE(SUM(${signedAmountSql(sql`si.document_type`, sql`sii.amount`, "SALE")}), 0) AS amount,
-      COUNT(*) AS count
-    FROM sales_invoice_items sii
-    INNER JOIN sales_invoices si ON si.id = sii.sales_invoice_id
-    WHERE si.status = 'APPROVED'
-      AND si.invoice_date >= ${fromSec}
-      AND si.invoice_date < ${toSec}
-      AND sii.item_id IS NULL
-  `);
-  return rows[0] ?? { amount: 0, count: 0 };
 }

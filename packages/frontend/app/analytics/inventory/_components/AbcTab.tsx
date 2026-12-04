@@ -1,54 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import type { AnalyticsAbcResponse, AnalyticsAbcRow } from "shared/analytics/inventory";
+import type { AnalyticsAbcBasis, AnalyticsAbcResponse, AnalyticsAbcRow } from "shared/analytics/inventory";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { Button } from "../../../_shared/ui/Button";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { ParetoChart } from "../../_shared/charts/ParetoChart";
-import type { ChartItem } from "../../_shared/charts/pareto";
 import { useFiscalPeriod } from "../_hooks/useFiscalPeriod";
+import { ABC_LABELS, abcHeaders } from "../_lib/abc-labels";
 import { downloadCsv, toCsvText } from "../_lib/csv";
 import { formatPercent, formatYen } from "../_lib/format";
 import { INPUT_CLASS, LABEL_CLASS, NOTE_CLASS, TD_CLASS, TD_RIGHT_CLASS, TH_CLASS, TH_RIGHT_CLASS } from "../_lib/styles";
+import { ChartVisibilityToggle } from "../../_shared/ChartVisibilityToggle";
+import { useChartVisibility } from "../../_shared/use-chart-visibility";
+import { AbcParetoPanel } from "./AbcParetoPanel";
 
-const CSV_HEADERS = ["順位", "品目", "売上", "返品", "値引", "訂正", "純売上", "累積比率", "区分"];
-// パレート図に個別の棒で出す品目数。これより後ろの品目は「その他」の 1 本にまとめる
-const PARETO_MAX_BARS = 30;
-
-// パレート図の項目(純売上がプラスの品目を多い順に)。累計の比率は図の中で全体の合計から計算されるため、
-// 上位だけを渡すと比率がずれる。そのため残りは「その他」の 1 本にまとめて渡す(合計は純売上のプラスの合計と同じ)
-function buildParetoItems(rows: AnalyticsAbcRow[]): { items: ChartItem[]; otherCount: number } {
-  const positive = rows.filter((r) => r.netAmount > 0);
-  const head: ChartItem[] = positive.slice(0, PARETO_MAX_BARS).map((r) => ({ label: r.itemName ?? r.itemId, value: r.netAmount }));
-  const rest = positive.slice(PARETO_MAX_BARS);
-  if (rest.length === 0) return { items: head, otherCount: 0 };
-  const restValue = rest.reduce((sum, r) => sum + r.netAmount, 0);
-  return { items: [...head, { label: `その他(${rest.length} 品目)`, value: restValue }], otherCount: rest.length };
-}
-
-// パレート図(純売上の多い順の棒と累計の比率)。純売上がプラスの品目だけを描く
-function ParetoPanel({ rows }: { rows: AnalyticsAbcRow[] }) {
-  const { items, otherCount } = buildParetoItems(rows);
-  if (items.length === 0) return null;
-  return (
-    <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-2">
-      <p className="text-sm font-bold text-slate-800">純売上のパレート図</p>
-      <ParetoChart items={items} valueLabel="純売上" ariaLabel="品目別の純売上のパレート図" />
-      <p className={NOTE_CLASS}>
-        {otherCount > 0
-          ? `上位 ${PARETO_MAX_BARS} 品目を表示しています。残り ${otherCount} 品目は「その他」にまとめています(累計の比率は全体で計算)。`
-          : "純売上がプラスの品目を表示しています(0 以下の品目は表に残ります)。"}
-      </p>
-    </div>
-  );
-}
-
-// ABC分析: 期間の純売上を品目ごとに多い順に並べ、累積比率で A(70%まで)・B(90%まで)・C に分ける
+// ABC分析: 期間の純売上(または純仕入)を品目ごとに多い順に並べ、累積比率で A(70%まで)・B(90%まで)・C に分ける
 export function AbcTab() {
   // 既定の期間: 会社設定の年度の開始月から今日まで(今年度)
   const { period, setPeriod, resetPeriod } = useFiscalPeriod();
+  // グラフを表示するかどうか(分析の画面で共有する設定。条件をクリアしても変えない)
+  const { showChart } = useChartVisibility();
+  // 既定の基準は売上
+  const [basis, setBasis] = useState<AnalyticsAbcBasis>("sales");
   const [result, setResult] = useState<AnalyticsAbcResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -62,7 +36,7 @@ export function AbcTab() {
     setError("");
     try {
       const data = await apiFetch<AnalyticsAbcResponse>(
-        `/api/analytics/inventory/abc?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`,
+        `/api/analytics/inventory/abc?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}&basis=${basis}`,
         { defaultErrorMessage: "ABC分析の集計に失敗しました" },
       );
       setResult(data);
@@ -76,6 +50,7 @@ export function AbcTab() {
 
   const clearConditions = () => {
     resetPeriod();
+    setBasis("sales");
     setResult(null);
     setError("");
   };
@@ -83,7 +58,7 @@ export function AbcTab() {
   const downloadRows = () => {
     if (!result) return;
     const csv = toCsvText(
-      CSV_HEADERS,
+      abcHeaders(result.basis),
       result.rows.map((r: AnalyticsAbcRow) => [
         r.rank,
         r.itemName ?? r.itemId,
@@ -96,14 +71,22 @@ export function AbcTab() {
         r.classification,
       ]),
     );
-    downloadCsv(`ABC分析_${result.from}_${result.to}.csv`, csv);
+    downloadCsv(`ABC分析_${ABC_LABELS[result.basis].basisName}_${result.from}_${result.to}.csv`, csv);
   };
 
   const countOf = (cls: AnalyticsAbcRow["classification"]) => result?.rows.filter((r) => r.classification === cls).length ?? 0;
+  const labels = ABC_LABELS[result?.basis ?? basis];
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-white p-4 rounded-xl border border-slate-200">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-white p-4 rounded-xl border border-slate-200">
+        <div>
+          <label className={LABEL_CLASS} htmlFor="abc-basis">基準</label>
+          <select id="abc-basis" className={INPUT_CLASS} value={basis} onChange={(e) => setBasis(e.target.value as AnalyticsAbcBasis)}>
+            <option value="sales">売上</option>
+            <option value="purchases">仕入</option>
+          </select>
+        </div>
         <div>
           <label className={LABEL_CLASS} htmlFor="abc-from">期間(開始)</label>
           <input
@@ -124,6 +107,7 @@ export function AbcTab() {
             onChange={(e) => setPeriod({ ...period, to: e.target.value })}
           />
         </div>
+        <ChartVisibilityToggle />
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -141,12 +125,12 @@ export function AbcTab() {
       <MessageBanner error={error} />
 
       {result === null ? (
-        <p className="text-sm text-slate-700">期間を指定して「集計する」を押してください。</p>
+        <p className="text-sm text-slate-700">基準と期間を指定して「集計する」を押してください。</p>
       ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <div className="bg-white p-3 rounded-xl border border-slate-200">
-              <p className="text-xs font-bold text-slate-800">純売上の合計(税抜)</p>
+              <p className="text-xs font-bold text-slate-800">{labels.netTotalTitle}</p>
               <p className="text-lg font-bold text-slate-900 tabular-nums">{formatYen(result.netTotal)} 円</p>
             </div>
             <div className="bg-white p-3 rounded-xl border border-slate-200">
@@ -162,7 +146,7 @@ export function AbcTab() {
               <p className="text-lg font-bold text-slate-900">{countOf("C")} 品目</p>
             </div>
             <div className="bg-white p-3 rounded-xl border border-slate-200">
-              <p className="text-xs font-bold text-slate-800">品目が無い明細(対象外)</p>
+              <p className="text-xs font-bold text-slate-800">{labels.unassignedTitle}</p>
               <p className="text-lg font-bold text-slate-900 tabular-nums">
                 {formatYen(result.unassignedAmount)} 円({result.unassignedCount} 件)
               </p>
@@ -170,13 +154,13 @@ export function AbcTab() {
           </div>
 
           <p className={NOTE_CLASS}>
-            累積比率の基準はプラスの純売上の合計({formatYen(result.positiveNetTotal)} 円)。純売上が 0 以下の品目は C に入り、一覧の末尾に並びます。
+            {labels.cumulativeNote}({formatYen(result.positiveNetTotal)} 円)。{labels.net}が 0 以下の品目は C に入り、一覧の末尾に並びます。
           </p>
 
-          {result.rows.length > 0 && <ParetoPanel rows={result.rows} />}
+          {showChart && result.rows.length > 0 && <AbcParetoPanel rows={result.rows} basis={result.basis} />}
 
           {result.rows.length === 0 ? (
-            <p className="text-sm text-slate-700">この期間に承認済みの売上はありません。</p>
+            <p className="text-sm text-slate-700">{labels.noRowsText}</p>
           ) : (
             <TableScroll minWidth={960}>
               <table className="min-w-full divide-y divide-slate-200">
@@ -184,11 +168,11 @@ export function AbcTab() {
                   <tr>
                     <th className={TH_RIGHT_CLASS}>順位</th>
                     <th className={TH_CLASS}>品目</th>
-                    <th className={TH_RIGHT_CLASS}>売上</th>
+                    <th className={TH_RIGHT_CLASS}>{labels.sale}</th>
                     <th className={TH_RIGHT_CLASS}>返品</th>
                     <th className={TH_RIGHT_CLASS}>値引</th>
                     <th className={TH_RIGHT_CLASS}>訂正</th>
-                    <th className={TH_RIGHT_CLASS}>純売上</th>
+                    <th className={TH_RIGHT_CLASS}>{labels.net}</th>
                     <th className={TH_RIGHT_CLASS}>累積比率</th>
                     <th className={TH_CLASS}>区分</th>
                   </tr>

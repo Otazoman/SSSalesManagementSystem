@@ -63,6 +63,7 @@ const STOCK_RESULT = {
 };
 
 const ABC_RESULT = {
+  basis: "sales",
   from: "2026-01-01",
   to: "2026-12-04",
   rows: [
@@ -114,7 +115,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("受注残・在庫の分析の画面", () => {
+describe("注残・在庫の分析の画面", () => {
   it("閲覧の権限が無ければ、集計の API を呼ばずに権限の案内を出す", async () => {
     mockUsePagePermissions.mockReturnValue({ canRead: false, loading: false });
     mockFetch();

@@ -5,7 +5,7 @@ import * as schema from "../../../db/schema";
 import { analyticsInventoryRouter as analyticsInventoryRouterBase } from "./index";
 import { asUserWithScreenPermissions, sessionCookieOf } from "../../../../test/support/screen-permission";
 
-// 受注残・在庫・ABC分析(GET /api/analytics/inventory/*)の集計と権限
+// 注残・在庫・ABC分析(GET /api/analytics/inventory/*)の集計と権限
 
 const db = drizzle(env.DB, { schema });
 const now = new Date();
@@ -584,7 +584,7 @@ describe("権限(analytics_inventory の閲覧)", () => {
     expect(res.status).toBe(401);
   });
 
-  it("画面の閲覧の権限が無ければ 403(3つの API とも)", async () => {
+  it("画面の閲覧の権限が無ければ 403(4つの API とも)", async () => {
     // 権限の無いロール(general_user の権限を空にする)のユーザーとして呼ぶ
     await env.KV_PERMISSIONS.put("role_permissions:general_user", JSON.stringify([]));
     const noPermission = {
@@ -595,7 +595,7 @@ describe("権限(analytics_inventory の閲覧)", () => {
           return analyticsInventoryRouterBase.request(input, { ...init, headers }, e as Env, ctx);
         }),
     };
-    for (const path of ["/backlog", "/stock", "/abc?from=2026-11-01&to=2026-11-30"]) {
+    for (const path of ["/backlog", "/purchase-backlog", "/stock", "/abc?from=2026-11-01&to=2026-11-30"]) {
       const res = await request(path, undefined, noPermission);
       expect(res.status, path).toBe(403);
     }

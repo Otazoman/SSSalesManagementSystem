@@ -167,7 +167,7 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     path: "/accounting/inventory-cost-closing",
   },
 
-  // 3-2. 分析(売上・粗利、伝票の抽出、売掛・買掛の残高、受注残・在庫)
+  // 3-2. 分析(売上・粗利、伝票の抽出、売掛・買掛の残高、注残・在庫)
   {
     resource: "analytics_orders",
     name: "受注の分析",
@@ -226,7 +226,7 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
   },
   {
     resource: "analytics_inventory",
-    name: "受注残・在庫の分析",
+    name: "注残・在庫の分析",
     category: "analytics",
     icon: "🏭",
     path: "/analytics/inventory",

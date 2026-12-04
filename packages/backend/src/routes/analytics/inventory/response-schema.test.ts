@@ -8,10 +8,11 @@ import { asUserWithScreenPermissions } from "../../../../test/support/screen-per
 import {
   analyticsAbcResponseSchema,
   analyticsBacklogResponseSchema,
+  analyticsPurchaseBacklogResponseSchema,
   analyticsStockResponseSchema,
 } from "shared/analytics/inventory";
 
-// 受注残・在庫・ABC分析の応答が、shared の定義(valibot)に合うことを確かめる(検査フラグ on)
+// 注残・在庫・ABC分析の応答が、shared の定義(valibot)に合うことを確かめる(検査フラグ on)
 const validatingEnv = { ...env, ENABLE_RESPONSE_VALIDATION: "true" };
 const router = asUserWithScreenPermissions(analyticsInventoryRouterBase, ["analytics_inventory"]);
 
@@ -28,6 +29,10 @@ async function request(path: string) {
 }
 
 beforeEach(async () => {
+  await db.delete(schema.itemReceiptItems);
+  await db.delete(schema.itemReceiptHeaders);
+  await db.delete(schema.orderItems);
+  await db.delete(schema.orders);
   await db.delete(schema.purchaseRecognitionItems);
   await db.delete(schema.purchaseRecognitions);
   await db.delete(schema.itemShipmentItems);
@@ -152,7 +157,7 @@ beforeEach(async () => {
   ]);
 });
 
-describe("受注残・在庫・ABC分析の応答が shared の定義に合う(検査フラグ on)", () => {
+describe("注残・在庫・ABC分析の応答が shared の定義に合う(検査フラグ on)", () => {
   it("GET /backlog の応答は analyticsBacklogResponseSchema に合う", async () => {
     const res = await request("/backlog");
     expect(res.status).toBe(200);
@@ -184,6 +189,34 @@ describe("受注残・在庫・ABC分析の応答が shared の定義に合う(�
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.rows).toHaveLength(1);
+    expect(v.safeParse(analyticsAbcResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /purchase-backlog の応答は analyticsPurchaseBacklogResponseSchema に合う(納期超過の印を含む)", async () => {
+    await db.insert(schema.partners).values({ id: "S-1", name: "仕入先X", ...audit });
+    await db.insert(schema.orders).values({ id: "PO-1", partnerId: "S-1", orderDate: jst("2026-11-10"), status: "APPROVED", totalAmount: 0, taxAmount: 0, ...audit });
+    await db.insert(schema.orderItems).values({
+      id: "POI-1",
+      orderId: "PO-1",
+      itemId: "ITEM-A",
+      itemName: "品目A",
+      quantity: 10,
+      unitPrice: 100,
+      answeredDeliveryDate: "2000-01-01",
+    });
+    const res = await request("/purchase-backlog");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(body[0]).toMatchObject({ remainingQuantity: 10, overdue: true });
+    expect(v.safeParse(analyticsPurchaseBacklogResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /abc?basis=purchases の応答は analyticsAbcResponseSchema に合う(仕入を基準)", async () => {
+    const res = await request("/abc?from=2026-11-01&to=2026-11-30&basis=purchases");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.basis).toBe("purchases");
     expect(v.safeParse(analyticsAbcResponseSchema, body).success).toBe(true);
   });
 });

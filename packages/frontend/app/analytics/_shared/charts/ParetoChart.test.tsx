@@ -107,4 +107,23 @@ describe("ParetoChart", () => {
     );
     expect(swatches).toEqual(["rgb(37, 99, 235)", "rgb(56, 189, 248)"]);
   });
+
+  it("preserveOrder を付けると、渡された順のまま描き、累計の最後の点は 100%", () => {
+    const { container } = render(
+      <ParetoChart
+        items={[
+          { label: "A品", value: 600 },
+          { label: "B品", value: 300 },
+          { label: "その他", value: 1000 },
+        ]}
+        valueLabel="売上"
+        ariaLabel="パレート"
+        preserveOrder
+      />,
+    );
+    const titles = Array.from(container.querySelectorAll("rect > title")).map((t) => t.textContent);
+    expect(titles).toEqual(["A品 売上: 600円", "B品 売上: 300円", "その他 売上: 1,000円"]);
+    const dots = Array.from(container.querySelectorAll("circle > title")).map((t) => t.textContent);
+    expect(dots[dots.length - 1]).toBe("その他 累計: 100.0%");
+  });
 });

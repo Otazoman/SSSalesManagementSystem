@@ -2,21 +2,26 @@ import { formatJstDate, todayJst } from "shared/date/jst-date";
 import type {
   AnalyticsAbcResponse,
   AnalyticsBacklogRow,
+  AnalyticsPurchaseBacklogRow,
   AnalyticsStockResponse,
   AnalyticsAbcRow,
 } from "shared/analytics/inventory";
 import type { AppDb } from "../../../platform/db/create-db";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
-  findAbcRows,
-  findAbcUnassigned,
   findBacklogRows,
   findLatestClosedMonth,
   findStockRows,
-  type AbcRawRow,
   type StockCostFilter,
 } from "./inventory.repository";
-import type { AnalyticsAbcQuery, AnalyticsBacklogQuery, AnalyticsStockQuery } from "./inventory.schema";
+import { findAbcRows, findAbcUnassigned, type AbcRawRow } from "./inventory-abc.repository";
+import { findPurchaseBacklogRows } from "./inventory-purchase.repository";
+import type {
+  AnalyticsAbcQuery,
+  AnalyticsBacklogQuery,
+  AnalyticsPurchaseBacklogQuery,
+  AnalyticsStockQuery,
+} from "./inventory.schema";
 
 const DAY_SEC = 86400;
 
@@ -59,6 +64,40 @@ export async function getBacklog(db: AppDb, query: AnalyticsBacklogQuery): Promi
     remainingQuantity: r.remaining_quantity,
     reservedQuantity: r.reserved_quantity,
     deliveryDate: r.delivery_date,
+  }));
+}
+
+// 発注残(承認済み発注の明細のうち、まだ入荷していないもの)。納期超過は日本時間の今日より前の納期
+export async function getPurchaseBacklog(
+  db: AppDb,
+  query: AnalyticsPurchaseBacklogQuery,
+): Promise<AnalyticsPurchaseBacklogRow[]> {
+  if (query.orderDateFrom && query.orderDateTo && query.orderDateFrom > query.orderDateTo) {
+    throw new BadRequestError("発注日の終わりは始めより後にしてください");
+  }
+  const today = todayJst();
+  const rows = await findPurchaseBacklogRows(db, {
+    partnerId: query.partnerId || undefined,
+    itemId: query.itemId || undefined,
+    orderDateFromSec: query.orderDateFrom ? jstDayStartSec(query.orderDateFrom) : undefined,
+    // 終わりの日は含むので、翌日の0時より前までにする
+    orderDateToSec: query.orderDateTo ? jstDayStartSec(query.orderDateTo) + DAY_SEC : undefined,
+    overdueBefore: query.overdueOnly === "true" ? today : undefined,
+  });
+  return rows.map((r) => ({
+    purchaseOrderId: r.purchase_order_id,
+    orderDate: secToIso(r.order_date),
+    partnerId: r.partner_id,
+    partnerName: r.partner_name,
+    orderItemId: r.order_item_id,
+    itemId: r.item_id,
+    itemName: r.item_name,
+    quantity: r.quantity,
+    receivedQuantity: r.received_quantity,
+    remainingQuantity: r.remaining_quantity,
+    deliveryDate: r.delivery_date,
+    // 納期は YYYY-MM-DD の文字列のため、文字の比較で今日より前かを見る
+    overdue: r.delivery_date !== null && r.delivery_date < today,
   }));
 }
 
@@ -146,16 +185,17 @@ function classify(cumulative: number, total: number, net: number): AnalyticsAbcR
   return "C";
 }
 
-// ABC分析(期間の純売上を品目ごとに。売上の数え方は売上・粗利の分析と同じ。repository 側に明記)
+// ABC分析(期間の純売上・純仕入を品目ごとに。売上の数え方は売上・粗利の分析、仕入は仕入の分析と同じ。repository 側に明記)
 export async function getAbc(db: AppDb, query: AnalyticsAbcQuery): Promise<AnalyticsAbcResponse> {
   if (query.from > query.to) {
     throw new BadRequestError("終了日は開始日より後にしてください");
   }
+  const basis = query.basis ?? "sales";
   const fromSec = jstDayStartSec(query.from);
   const toSec = jstDayStartSec(query.to) + DAY_SEC;
   const [rawRows, unassigned] = await Promise.all([
-    findAbcRows(db, fromSec, toSec),
-    findAbcUnassigned(db, fromSec, toSec),
+    findAbcRows(db, basis, fromSec, toSec),
+    findAbcUnassigned(db, basis, fromSec, toSec),
   ]);
   const positiveNetTotal = rawRows.length > 0 ? rawRows[0].positive_total : 0;
   const rows: AnalyticsAbcRow[] = rawRows.map((r: AbcRawRow, index) => ({
@@ -171,6 +211,7 @@ export async function getAbc(db: AppDb, query: AnalyticsAbcQuery): Promise<Analy
     classification: classify(r.cumulative_amount, positiveNetTotal, r.net_amount),
   }));
   return {
+    basis,
     from: query.from,
     to: query.to,
     rows,
