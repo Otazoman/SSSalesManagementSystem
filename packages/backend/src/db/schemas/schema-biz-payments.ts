@@ -15,13 +15,13 @@ import { orders } from "./schema-biz-purchase-orders";
 import { itemReceiptHeaders } from "./schema-biz-receiving-shipping";
 
 // ==========================================
-// 1f. 支払管理テーブル (Item10 Phase5: payments)
+// 1f. 支払管理テーブル (payments)
 // ==========================================
-// Item10 Phase5: billing_headers/billing_items/payment_receipts(1e)と対称の設計。
+// billing_headers/billing_items/payment_receiptsと対称の設計。
 // 既にAPPROVED確定済みのpurchase_recognitionsを束ねて支払を確定する専用テーブル。
 // 承認ワークフローは持たない(束ねる対象自体が承認済みのため)。
 // 適格請求書PDF発行に相当する要件は仕入側には無いため、PDF関連列・機能は持たない
-// (検収書は既にPhase3のpurchase-recognitions側で発行済み)
+// (検収書は既にpurchase-recognitions側で発行済み)
 export const paymentHeaders = sqliteTable("payment_headers", {
   id: text("id").primaryKey(),
   partnerId: text("partner_id")
@@ -40,7 +40,7 @@ export const paymentHeaders = sqliteTable("payment_headers", {
   reconciledAmount: integer("reconciled_amount").notNull().default(0),
   reconciliationStatus: text("reconciliation_status").notNull().default("UNRECONCILED"),
   memo: text("memo"),
-  // REQ-030 手順6: 支払の種別(NORMAL=通常 / ADVANCE=前払の支払)と、前払の支払の元の発注
+  // 支払の種別(NORMAL=通常 / ADVANCE=前払の支払)と、前払の支払の元の発注
   paymentType: text("payment_type").notNull().default("NORMAL"),
   orderId: text("order_id").references(() => orders.id),
   ...withAuditColumns(),
@@ -66,7 +66,7 @@ export const paymentHeaderItems = sqliteTable("payment_header_items", {
   sortOrder: integer("sort_order").notNull().default(0),
 });
 
-// Item10 Phase5: 手動消込(支払実績記録)。銀行データCSV自動取込・全銀形式対応は別フェーズのため、
+// 手動消込(支払実績記録)。銀行データCSV自動取込・全銀形式対応は別フェーズのため、
 // 画面からの手入力のみを想定する
 export const paymentDisbursements = sqliteTable("payment_disbursements", {
   id: text("id").primaryKey(),
@@ -80,10 +80,10 @@ export const paymentDisbursements = sqliteTable("payment_disbursements", {
   memo: text("memo"),
   reconciledById: text("reconciled_by_id").notNull(),
   reconciledAt: integer("reconciled_at", { mode: "timestamp" }).notNull(),
-  // REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
+  // 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
   // 既定は承認済(承認機能が OFF の時・今あるデータはそのまま有効)
-  // REQ-030 手順3b: 単体支払の紐づけで作った支払消込なら、その単体支払(現金は単体支払の時点で仮払金として仕訳するため、「支払」の仕訳の対象にしない)
-  // REQ-030 手順4b: 支払の不足を消込に含めた差額(税込)と理由(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。
+  // 単体支払の紐づけで作った支払消込なら、その単体支払(現金は単体支払の時点で仮払金として仕訳するため、「支払」の仕訳の対象にしない)
+  // 支払の不足を消込に含めた差額(税込)と理由(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。
   // 消込額には amount + adjustment_amount を数える。差額の仕訳(買掛金 / 理由ごとの勘定)は別に起こす
   adjustmentAmount: integer("adjustment_amount").notNull().default(0),
   adjustmentReason: text("adjustment_reason"),
@@ -91,7 +91,7 @@ export const paymentDisbursements = sqliteTable("payment_disbursements", {
   approvalStatus: text("approval_status").notNull().default("APPROVED"),
 });
 
-// REQ-030 手順3b: 単体支払。何の支払か決まっていない支払の記録(単体入金と対)。登録すると「仮払金 / 現金預金」の仕訳を自動で起こし、
+// 単体支払。何の支払か決まっていない支払の記録(単体入金と対)。登録すると「仮払金 / 現金預金」の仕訳を自動で起こし、
 // 支払に紐づけると支払消込(payment_disbursements.cash_disbursement_id 有)を作り、「買掛金 / 仮払金」の振替の仕訳を自動で起こす。
 // status: UNLINKED(未紐づけ) / LINKED(支払に紐づけ済み)。承認は「支払消込の承認」に従う
 export const cashDisbursements = sqliteTable("cash_disbursements", {

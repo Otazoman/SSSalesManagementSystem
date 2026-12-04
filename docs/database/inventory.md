@@ -26,10 +26,10 @@
 | [stock_returns](#stock_returns) | 返品 | `DB` | 仕入先への返品・得意先からの返品。1行 = 1回の返品 |
 | [stock_transactions](#stock_transactions) | 在庫の増減履歴 | `DB` | 入庫・出庫・棚卸・品質区分の変更・廃棄・返品による在庫の増減の記録 |
 | [stock_transfer_items](#stock_transfer_items) | 倉庫間移動の明細 | `DB` | 移動する品目・数量と、入庫済み・差異の数量 |
-| [stock_transfers](#stock_transfers) | 倉庫間移動 | `DB` | 倉庫から倉庫への移動の伝票。実際の在庫の増減は出庫・入庫で行い、この伝票が束ねる(REQ-006) |
+| [stock_transfers](#stock_transfers) | 倉庫間移動 | `DB` | 倉庫から倉庫への移動の伝票。実際の在庫の増減は出庫・入庫で行い、この伝票が束ねる |
 | [stocks](#stocks) | 在庫 | `DB` | 商品 × 倉庫 × ロケーション × ロット × 品質区分ごとの在庫数 |
 | [temporary_holding_movements](#temporary_holding_movements) | 一時保管の動き | `DB` | 一時保管の受入・払出・調整の1件ずつ。確定した動きだけを台帳の数量に数える |
-| [temporary_holdings](#temporary_holdings) | 一時保管 | `DB` | 品目マスタに無い物(自社品・預り品)の台帳。在庫には含めない(REQ-011) |
+| [temporary_holdings](#temporary_holdings) | 一時保管 | `DB` | 品目マスタに無い物(自社品・預り品)の台帳。在庫には含めない |
 | [warehouse_stock_reservations](#warehouse_stock_reservations) | 在庫の引当(倉庫単位) | `DB` | 受注による商品 × 倉庫単位の在庫の引当数 |
 
 ## ER 図
@@ -379,7 +379,7 @@ erDiagram
 | `item_attachment_r2_path` | 文字列 |  |  |  | 添付ファイルの保存先(R2) |
 | `qr_code_key` | 文字列 |  |  |  | QRコード用のキー |
 | `memo` | 文字列 |  |  |  | 備考 |
-| `stock_transfer_item_id` | 文字列 |  |  |  | REQ-006: 倉庫間移動の入庫の場合、どの移動の明細に対する入庫か(分けて入庫した分の消し込みに使う)。FK は付けない(移動の表は後で定義するため) |
+| `stock_transfer_item_id` | 文字列 |  |  |  | 倉庫間移動の入庫の場合、どの移動の明細に対する入庫か(分けて入庫した分の消し込みに使う)。FK は付けない(移動の表は後で定義するため) |
 
 <a id="item_shipment_headers"></a>
 
@@ -402,7 +402,7 @@ erDiagram
 | `approval_flow_id` | 文字列 |  |  | [approval_flows](workflow.md#approval_flows).id | 使用中の承認フロー |
 | `memo` | 文字列 |  |  |  | 備考 |
 | `delivery_note_r2_path` | 文字列 |  |  |  | 自動生成された納品書PDFのR2キー(DELIVERY_NOTES_BUCKET、旧: SYSTEM_BUCKET)。partnerId設定済みの 出庫が確定(APPROVED)したタイミングで自動生成される。 |
-| `direct_receipt_header_id` | 文字列 |  |  | [item_receipt_headers](#item_receipt_headers).id | REQ-005: 直送完了で作った出庫の場合、対になる入庫(直送用の倉庫への入庫)。入庫の承認確定・差戻し・取下げに この出庫も合わせる(出庫だけで承認・再提出はしない)。 |
+| `direct_receipt_header_id` | 文字列 |  |  | [item_receipt_headers](#item_receipt_headers).id | 直送完了で作った出庫の場合、対になる入庫(直送用の倉庫への入庫)。入庫の承認確定・差戻し・取下げに この出庫も合わせる(出庫だけで承認・再提出はしない)。 |
 | `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
 
@@ -679,7 +679,7 @@ erDiagram
 
 ### stock_transfers(倉庫間移動)
 
-倉庫から倉庫への移動の伝票。実際の在庫の増減は出庫・入庫で行い、この伝票が束ねる(REQ-006)
+倉庫から倉庫への移動の伝票。実際の在庫の増減は出庫・入庫で行い、この伝票が束ねる
 
 - DB: `DB`
 
@@ -753,7 +753,7 @@ erDiagram
 
 ### temporary_holdings(一時保管)
 
-品目マスタに無い物(自社品・預り品)の台帳。在庫には含めない(REQ-011)
+品目マスタに無い物(自社品・預り品)の台帳。在庫には含めない
 
 - DB: `DB`
 

@@ -27,13 +27,13 @@ export const orders = sqliteTable("orders", {
   currentApprovalLayer: integer("current_approval_layer").notNull().default(1),
   approvalFlowId: text("approval_flow_id").references(() => approvalFlows.id),
   memo: text("memo"),
-  // Item9: 前払の最小対応。支払完了を先に記録してから納品を待つ運用のためのマーカーのみ
-  // (本格的な支払管理・仕訳連携はItem10/11のスコープ)
+  // 前払の最小対応。支払完了を先に記録してから納品を待つ運用のためのマーカーのみ
+  // (本格的な支払管理・仕訳連携は別途対応)
   paidAt: integer("paid_at", { mode: "timestamp" }),
   isPaid: integer("is_paid", { mode: "boolean" }).notNull().default(false),
-  // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前払)。購買申請の購買区分が前払なら、発注は前払を引き継ぐ
+  // 取引区分(NORMAL=通常、ADVANCE=前払)。購買申請の購買区分が前払なら、発注は前払を引き継ぐ
   transactionType: text("transaction_type").notNull().default("NORMAL"),
-  // Phase5: sales_orders/purchase_requestsと同じ項目整合
+  // sales_orders/purchase_requestsと同じ項目整合
   title: text("title"),
   totalAmount: integer("total_amount").notNull().default(0),
   taxAmount: integer("tax_amount").notNull().default(0),
@@ -51,7 +51,7 @@ export const orders = sqliteTable("orders", {
   companyFax: text("company_fax"),
   deliveryDate: text("delivery_date"),
   deliveryPlace: text("delivery_place"),
-  // REQ-009(2026-11-15 ユーザー承認済み): 納品場所の所在地。deliveryPlace は「納品場所名」として使う。今ある発注は空のまま
+  // 納品場所の所在地。deliveryPlace は「納品場所名」として使う。今ある発注は空のまま
   deliveryPlaceAddress: text("delivery_place_address"),
   // 新規要望(2026-09-23): 発注の納品場所を「拠点用」「倉庫用」の2つの独立した選択欄から選べる
   // ようにする(あわせて上のdeliveryPlace自由入力も引き続き使える)。選択時はdeliveryPlaceへ
@@ -63,7 +63,7 @@ export const orders = sqliteTable("orders", {
   deliveryWarehouseId: text("delivery_warehouse_id").references(
     () => warehouses.id,
   ),
-  // REQ-005: 直送(仕入先から得意先へ直接納品)の発注か、と直送元の受注(1つの受注から作る時だけ直送にできる)。
+  // 直送(仕入先から得意先へ直接納品)の発注か、と直送元の受注(1つの受注から作る時だけ直送にできる)。
   // 直送先は deliveryPlace に「直送: 得意先名 受注の納品先」として入れる
   isDirectShipment: integer("is_direct_shipment", { mode: "boolean" }).notNull().default(false),
   directSalesOrderId: text("direct_sales_order_id").references(() => salesOrders.id),
@@ -79,15 +79,15 @@ export const orderItems = sqliteTable("order_items", {
   purchaseRequestItemId: text("purchase_request_item_id").references(
     () => purchaseRequestItems.id,
   ),
-  // Phase5: purchase_request_itemsと同じ理由(手入力対応)でitemsマスタへのFK参照を撤廃
+  // purchase_request_itemsと同じ理由(手入力対応)でitemsマスタへのFK参照を撤廃
   itemId: text("item_id"),
   quantity: real("quantity").notNull(),
   unitPrice: integer("unit_price").notNull(),
   memo: text("memo"),
-  // Item9: purchaseRequestItemId経由では辿れないケース(承認OFF時、購買申請を経由せず
+  // purchaseRequestItemId経由では辿れないケース(承認OFF時、購買申請を経由せず
   // 発注が直接受注に紐付けて起票される場合)のために、発注明細側にも独立して持たせる
   salesOrderItemId: text("sales_order_item_id").references(() => salesOrderItems.id),
-  // Phase5: sales_order_itemsと同じマスタ選択/手入力両対応+単位/税区分/並べ替え
+  // sales_order_itemsと同じマスタ選択/手入力両対応+単位/税区分/並べ替え
   itemName: text("item_name"),
   inputType: text("input_type"),
   unitCode: text("unit_code"),
@@ -109,12 +109,12 @@ export const orderAttachments = sqliteTable("order_attachments", {
     .references(() => orders.id),
   orderItemId: text("order_item_id").references(() => orderItems.id),
   fileName: text("file_name").notNull(),
-  // Phase5: storageType="R2"以外(共有リンク)ではR2パスを持たないためnullable化
+  // storageType="R2"以外(共有リンク)ではR2パスを持たないためnullable化
   attachmentR2Path: text("attachment_r2_path"),
   fileType: text("file_type").notNull().default("OTHER"),
-  uploadedById: text("uploaded_by_id").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  uploadedById: text("uploaded_by_id").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   uploadedAt: integer("uploaded_at", { mode: "timestamp" }).notNull(),
-  // Phase5: quote_attachments/purchase_request_attachmentsと同じR2/共有リンク両対応
+  // quote_attachments/purchase_request_attachmentsと同じR2/共有リンク両対応
   storageType: text("storage_type").notNull().default("R2"),
   externalUrl: text("external_url"),
 });

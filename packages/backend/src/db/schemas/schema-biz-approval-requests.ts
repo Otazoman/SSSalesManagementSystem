@@ -20,7 +20,7 @@ export const masterApprovalRequests = sqliteTable("master_approval_requests", {
   targetId: text("target_id").notNull(),
   requestType: text("request_type").notNull(),
   status: text("status").notNull(),
-  // Item9 Phase2: startWorkflow()時点でマッチした承認フローを記録する(nullable、既存行は未設定のまま)。
+  // startWorkflow()時点でマッチした承認フローを記録する(nullable、既存行は未設定のまま)。
   // processApproval()が次ステップ取得時に対象種別一致だけで再検索し、金額レンジ/matchFieldを
   // 無視してしまう不具合を修正するために追加。flowIdがnullの場合(移行前に作成されたPENDING申請)は
   // 従来通りtargetType一致の最初の有効フローにフォールバックする。
@@ -32,8 +32,8 @@ export const masterApprovalRequests = sqliteTable("master_approval_requests", {
   applicantDepartmentSurrogateId: text(
     "applicant_department_surrogate_id",
   ).references(() => departments.surrogateId),
-  applicantId: text("applicant_id").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
-  approverId: text("approver_id"), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  applicantId: text("applicant_id").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
+  approverId: text("approver_id"), // employeeNumberを保存(FK制約は意図的に外している)
   comment: text("comment"),
   attachmentR2Path: text("attachment_r2_path"),
   memo: text("memo"),

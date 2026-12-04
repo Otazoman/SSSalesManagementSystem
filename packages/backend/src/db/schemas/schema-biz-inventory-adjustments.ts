@@ -12,7 +12,7 @@ import { partners, items, accounts, warehouses } from "./schema-core";
 import { approvalFlows } from "./schema-workflow";
 import { withAuditColumns } from "./schema-helpers";
 
-// Item6 Phase6-3: 棚卸(在庫調整)。入出庫と異なり複数行を束ねて1申請にする業務要件が無く、
+// 棚卸(在庫調整)。入出庫と異なり複数行を束ねて1申請にする業務要件が無く、
 // 「1ロケーション=1品目」という既存制約とも整合するため、ヘッダー+明細ではなく
 // 1行=1回の棚卸実施(1ロケーション×1品目)のフラットな構造にする。
 export const stockAudits = sqliteTable("stock_audits", {
@@ -38,11 +38,11 @@ export const stockAudits = sqliteTable("stock_audits", {
   approvalFlowId: text("approval_flow_id").references(() => approvalFlows.id),
   memo: text("memo"),
   qrCodeKey: text("qr_code_key"),
-  createdBy: text("created_by").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  createdBy: text("created_by").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
-// Item6 Phase6-3: 品質区分変更(破損・不良品管理)。stock_auditsと同様、1行=1回の
+// 品質区分変更(破損・不良品管理)。stock_auditsと同様、1行=1回の
 // 変更実施(1ロケーション×1品目×1移動)のフラットな構造。良品⇔破損品/検品待ちの
 // どちらの向きの変更も在庫価値評価に影響するため承認対象とする(is_damage_approval_enabled)。
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.ts参照)。
@@ -64,11 +64,11 @@ export const stockReclassifications = sqliteTable("stock_reclassifications", {
   currentApprovalLayer: integer("current_approval_layer").notNull().default(1),
   approvalFlowId: text("approval_flow_id").references(() => approvalFlows.id),
   memo: text("memo"),
-  createdBy: text("created_by").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  createdBy: text("created_by").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
-// Item6 Phase6-3-3: 廃棄決定。在庫を最終的に消滅させる操作のため承認対象とする
+// 廃棄決定。在庫を最終的に消滅させる操作のため承認対象とする
 // (is_disposal_approval_enabled)。stock_audits/stock_reclassificationsと同様、
 // 1行=1回の廃棄実施(1ロケーション×1品目)のフラットな構造。品質区分は問わない
 // (良品の期限切れ・過剰在庫の廃棄等も対象、破損品に限定しない)。
@@ -90,11 +90,11 @@ export const stockDisposals = sqliteTable("stock_disposals", {
   currentApprovalLayer: integer("current_approval_layer").notNull().default(1),
   approvalFlowId: text("approval_flow_id").references(() => approvalFlows.id),
   memo: text("memo"), // 廃棄理由
-  createdBy: text("created_by").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  createdBy: text("created_by").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
-// Item6 Phase6-3-3: 返品(仕入先へ返品/得意先から返品の両方向、品質区分は問わない)。
+// 返品(仕入先へ返品/得意先から返品の両方向、品質区分は問わない)。
 // 在庫を増減させる操作のため承認対象とする(is_return_approval_enabled)。
 // directionで方向を持つ以外はstock_disposalsと同型のフラット1行=1回の返品。
 // targetTypeは入出庫と同じ"inventory_stock"を共有する(inventory-stock.adapter.ts参照)。
@@ -119,11 +119,11 @@ export const stockReturns = sqliteTable("stock_returns", {
   currentApprovalLayer: integer("current_approval_layer").notNull().default(1),
   approvalFlowId: text("approval_flow_id").references(() => approvalFlows.id),
   memo: text("memo"),
-  createdBy: text("created_by").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  createdBy: text("created_by").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
-// REQ-006: 倉庫間移動の伝票。実際の在庫の増減は、今の出庫(移動元)・入庫(移動先)で行い、この伝票がそれを束ねる。
+// 倉庫間移動の伝票。実際の在庫の増減は、今の出庫(移動元)・入庫(移動先)で行い、この伝票がそれを束ねる。
 // 状態: SHIPPING_PENDING=出庫の承認待ち、IN_TRANSIT=輸送中、PARTIALLY_RECEIVED=一部入庫、RECEIVED=入庫済み、
 // CLOSED_WITH_DIFFERENCE=差異で完了、CANCELED=取消(出庫が取り下げられた)。輸送中の数量は、どちらの倉庫の在庫数にも含めない
 export const stockTransfers = sqliteTable("stock_transfers", {
@@ -147,7 +147,7 @@ export const stockTransfers = sqliteTable("stock_transfers", {
   ...withAuditColumns(),
 });
 
-// REQ-006: 倉庫間移動の明細。入庫済み数は、承認済みの入庫(item_receipt_items.stock_transfer_item_id)の合計で計算し直して保存する
+// 倉庫間移動の明細。入庫済み数は、承認済みの入庫(item_receipt_items.stock_transfer_item_id)の合計で計算し直して保存する
 export const stockTransferItems = sqliteTable("stock_transfer_items", {
   id: text("id").primaryKey(),
   transferId: text("transfer_id")
@@ -168,7 +168,7 @@ export const stockTransferItems = sqliteTable("stock_transfer_items", {
   sortOrder: integer("sort_order").notNull().default(0),
 });
 
-// REQ-011(2): 一時保管の台帳。品目マスタに無い物(発注・受注の直接入力の明細など)を、在庫(stocks)とは別に管理する。
+// 一時保管の台帳。品目マスタに無い物(発注・受注の直接入力の明細など)を、在庫(stocks)とは別に管理する。
 // 在庫数・引当・棚卸・在庫評価・仕訳には含めない。数量は「確定」の動き(temporary_holding_movements)の合計
 export const temporaryHoldings = sqliteTable("temporary_holdings", {
   id: text("id").primaryKey(),
@@ -191,12 +191,12 @@ export const temporaryHoldings = sqliteTable("temporary_holdings", {
   partnerId: text("partner_id").references(() => partners.id),
   receivedDate: integer("received_date", { mode: "timestamp" }).notNull(),
   plannedReleaseDate: integer("planned_release_date", { mode: "timestamp" }),
-  // HOLDING=保管中、RELEASED=払出済(数量が0になった)、MOVED_TO_STOCK=在庫へ移行済(REQ-011(3))
+  // HOLDING=保管中、RELEASED=払出済(数量が0になった)、MOVED_TO_STOCK=在庫へ移行済
   status: text("status").notNull().default("HOLDING"),
   ...withAuditColumns(),
 });
 
-// REQ-011(2): 一時保管の動き(受入・払出・調整の1件ずつ)。承認フローがあれば申請中から始まり、承認で確定する
+// 一時保管の動き(受入・払出・調整の1件ずつ)。承認フローがあれば申請中から始まり、承認で確定する
 export const temporaryHoldingMovements = sqliteTable("temporary_holding_movements", {
   id: text("id").primaryKey(),
   holdingId: text("holding_id")

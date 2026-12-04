@@ -28,7 +28,7 @@ export const quotes = sqliteTable("quotes", {
   quoteDate: integer("quote_date", { mode: "timestamp" }).notNull(),
   validUntil: integer("valid_until", { mode: "timestamp" }),
   status: text("status").notNull().default("DRAFT"),
-  // REQ-015(2026-11-15 ユーザー承認済み): 失注。status が LOST(失注)の時の失注日(YYYY-MM-DD)と失注理由。失注の取消で空に戻す
+  // 失注。status が LOST(失注)の時の失注日(YYYY-MM-DD)と失注理由。失注の取消で空に戻す
   lostDate: text("lost_date"),
   lostReason: text("lost_reason"),
   currentApprovalLayer: integer("current_approval_layer").notNull().default(1),
@@ -45,12 +45,12 @@ export const quotes = sqliteTable("quotes", {
   deliveryDate: text("delivery_date"),
   deliveryPlace: text("delivery_place"),
   paymentTerms: text("payment_terms"),
-  // Item4-d: 見積の自社担当者(営業担当)。監査用のupdatedBy(直近更新者のemployeeNumber、
-  // Item1の全社統一方針)とは別概念のため専用列を新設(以前はupdatedByを兼用しており、
+  // 見積の自社担当者(営業担当)。監査用のupdatedBy(直近更新者のemployeeNumber、
+  // 全社統一方針)とは別概念のため専用列を新設(以前はupdatedByを兼用しており、
   // 他ユーザーが編集するたびに担当者が意図せず書き換わる不具合があった)。FK制約は他の
   // employeeNumber列と同様に付けない。
   salesPersonEmployeeNumber: text("sales_person_employee_number"),
-  // Item7残課題(2026-08-27、見積へも展開): 営業担当(salesPersonEmployeeNumber)とは別概念の
+  // 営業担当(salesPersonEmployeeNumber)とは別概念の
   // 「実際にこの伝票を入力する担当者」。sales_ordersの同名列と同じ設計
   inputPersonEmployeeNumber: text("input_person_employee_number"),
   // 追加要望(2026-09-16ユーザー確認済み): 購買申請/発注と同じくプロジェクト単位の集計・
@@ -66,7 +66,7 @@ export const quoteItems = sqliteTable("quote_items", {
     .references(() => quotes.id, { onDelete: "cascade" }),
   itemId: text("item_id"),
   itemName: text("item_name"),
-  // Item4-d: 明細行がitemsマスタから選択されたもの(MASTER)か直接入力(DIRECT)かを保存する。
+  // 明細行がitemsマスタから選択されたもの(MASTER)か直接入力(DIRECT)かを保存する。
   // 以前は保存せずitemIdの文字列プレフィックス("PROD"始まり)で推測しており、実際の商品コード
   // 体系と合わないため常にDIRECT扱いになる不具合があった
   inputType: text("input_type"),
@@ -74,7 +74,7 @@ export const quoteItems = sqliteTable("quote_items", {
   unitPrice: integer("unit_price").notNull(),
   costPrice: integer("cost_price"),
   amount: integer("amount").notNull(),
-  // Item4-a/4-b: 単位はitemsマスタ(units)のコードをそのまま文字列で保持する(整合性チェックは行わない、参照目的のみ)
+  // 単位はitemsマスタ(units)のコードをそのまま文字列で保持する(整合性チェックは行わない、参照目的のみ)
   unitCode: text("unit_code"),
   taxCategoryCode: text("tax_category_code").references(() => taxCategories.code),
   sortOrder: integer("sort_order").notNull().default(0),
@@ -91,7 +91,7 @@ export const quoteAttachments = sqliteTable("quote_attachments", {
   attachmentR2Path: text("attachment_r2_path"),
   externalUrl: text("external_url"),
   fileType: text("file_type").notNull().default("OTHER"),
-  uploadedById: text("uploaded_by_id").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  uploadedById: text("uploaded_by_id").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   uploadedAt: integer("uploaded_at", { mode: "timestamp" }).notNull(),
 });
 
@@ -103,15 +103,15 @@ export const quoteHistoryLogs = sqliteTable("quote_history_logs", {
   version: integer("version").notNull().default(1),
   action: text("action").notNull(),
   snapshotData: text("snapshot_data").notNull(),
-  changedById: text("changed_by_id").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  changedById: text("changed_by_id").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   changedAt: integer("changed_at", { mode: "timestamp" }).notNull(),
   comment: text("comment"),
 });
 
 // ==========================================
-// 1b. 受注ヘッダーテーブル (Item7)
+// 1b. 受注ヘッダーテーブル
 // ==========================================
-// Item7: 見積を起点とするが、伝票分割はスナップショット方式(数量消込は行わない)。
+// 見積を起点とするが、伝票分割はスナップショット方式(数量消込は行わない)。
 // sourceQuoteIdは「どの見積由来か」の記録のみで、同じ見積から複数受注を起票することを妨げない
 export const salesOrders = sqliteTable("sales_orders", {
   id: text("id").primaryKey(),
@@ -142,13 +142,13 @@ export const salesOrders = sqliteTable("sales_orders", {
   ),
   paymentTerms: text("payment_terms"),
   salesPersonEmployeeNumber: text("sales_person_employee_number"),
-  // Item7残課題: 営業担当(salesPersonEmployeeNumber、見積から引き継ぐ)とは別概念の
+  // 営業担当(salesPersonEmployeeNumber、見積から引き継ぐ)とは別概念の
   // 「実際にこの伝票を入力する担当者」。手動選択可能な列で、新規作成時はログインユーザーを
   // 初期値とするが、見積からの受注作成時は営業担当と違いここへは引き継がない(要件により明確に区別)
   inputPersonEmployeeNumber: text("input_person_employee_number"),
-  // Item7: 発行済み注文請書PDFのR2キー(SALES_ORDERS_BUCKET。分離前の既存分はQUATES_BUCKET、orders/プレフィックス)
+  // 発行済み注文請書PDFのR2キー(SALES_ORDERS_BUCKET。分離前の既存分はQUATES_BUCKET、orders/プレフィックス)
   orderAcknowledgmentR2Path: text("order_acknowledgment_r2_path"),
-  // Item7残課題6: 出荷指示/出庫との消込により算出される出荷進捗。承認ワークフローの
+  // 出荷指示/出庫との消込により算出される出荷進捗。承認ワークフローの
   // statusとは別概念(NOT_SHIPPED/PARTIALLY_SHIPPED/SHIPPED)。明細ごとの出荷済数量は
   // 都度集計するため列を持たないが、一覧表示・検索用にヘッダー側はこの列で可視化する
   shipmentStatus: text("shipment_status").notNull().default("NOT_SHIPPED"),
@@ -156,7 +156,7 @@ export const salesOrders = sqliteTable("sales_orders", {
   // 出荷・売上計上を待つ運用のマーカー。仕訳転記(前受金/売上への充当)の起点になる
   prepaidAt: integer("prepaid_at", { mode: "timestamp" }),
   isPrepaid: integer("is_prepaid", { mode: "boolean" }).notNull().default(false),
-  // REQ-030 手順5: 取引区分(NORMAL=通常、ADVANCE=前受)。前受の受注は、手順6で前受請求書を出し、手順7で入金消込の完了で前受済みにする
+  // 取引区分(NORMAL=通常、ADVANCE=前受)。前受の受注は、前受請求書を出し、入金消込の完了で前受済みにする
   transactionType: text("transaction_type").notNull().default("NORMAL"),
   // 追加要望(2026-09-16ユーザー確認済み): 見積からそのまま引き継ぎ、売上計上まで伝播させる
   projectId: text("project_id").references(() => projects.id),
@@ -168,7 +168,7 @@ export const salesOrderItems = sqliteTable("sales_order_items", {
   salesOrderId: text("sales_order_id")
     .notNull()
     .references(() => salesOrders.id, { onDelete: "cascade" }),
-  // Item7: どの見積明細に由来するかの表示用トレーサビリティ。消込判定には使わない
+  // どの見積明細に由来するかの表示用トレーサビリティ。消込判定には使わない
   sourceQuoteItemId: text("source_quote_item_id").references(() => quoteItems.id),
   itemId: text("item_id"),
   itemName: text("item_name"),
@@ -183,10 +183,10 @@ export const salesOrderItems = sqliteTable("sales_order_items", {
   accountCode: text("account_code").references(() => accounts.code),
   sortOrder: integer("sort_order").notNull().default(0),
   memo: text("memo"),
-  // Item7残課題2-5: 受注フォームでユーザーが指定した倉庫×数量の内訳リクエスト(JSON配列、
+  // 受注フォームでユーザーが指定した倉庫×数量の内訳リクエスト(JSON配列、
   // 例: [{"warehouseId":"WH-1","quantity":6}])。未指定(null)なら引当実行時に自動でFIFO割当する
   warehouseAllocationRequest: text("warehouse_allocation_request"),
-  // Item7残課題2-5: 倉庫単位の引当で確保しきれなかった残数量(バックオーダー)。承認自体は
+  // 倉庫単位の引当で確保しきれなかった残数量(バックオーダー)。承認自体は
   // ブロックしない(与信警告と同じ非ブロッキング方針)。解消は在庫一覧/受注画面からの手動再引当のみ
   backorderedQuantity: real("backordered_quantity").notNull().default(0),
   // 新規要望(2026-10-18): 明細行ごとの納期(YYYY-MM-DD)。在庫が無く納期回答する場合の納期管理用。
@@ -194,7 +194,7 @@ export const salesOrderItems = sqliteTable("sales_order_items", {
   deliveryDate: text("delivery_date"),
 });
 
-// Item7残課題2-5: 受注明細×倉庫の引当実績ledger(トレーサビリティ用)。
+// 受注明細×倉庫の引当実績ledger(トレーサビリティ用)。
 // warehouseStockReservations(schema-core.ts)が原子的な排他制御用の高速カウンタを担い、
 // こちらは「どの受注のどの明細がどの倉庫からいくら引き当てたか」を保持する(stocks:stockTransactions
 // と同じ「カウンタ+ledger」の関係)
@@ -237,9 +237,9 @@ export const salesOrderHistoryLogs = sqliteTable("sales_order_history_logs", {
 });
 
 // ==========================================
-// 1c. 売上ヘッダーテーブル (Item8)
+// 1c. 売上ヘッダーテーブル
 // ==========================================
-// Item8: quotes/salesOrdersと同じ構造・承認フロー・仕訳連動パターンを踏襲する。
+// quotes/salesOrdersと同じ構造・承認フロー・仕訳連動パターンを踏襲する。
 // salesOrderIdはnullable(受注に依存しない単独売上を許可)。受注/受注明細に紐付く場合も
 // スナップショット方式(数量消込はsalesInvoiceItems.sourceOrderItemIdからの都度集計)。
 // documentType!=SALEの場合(返品/値引/赤伝)はoriginalInvoiceIdで対象売上を指す(FK制約は
@@ -271,7 +271,7 @@ export const salesInvoices = sqliteTable("sales_invoices", {
   paymentTerms: text("payment_terms"),
   salesPersonEmployeeNumber: text("sales_person_employee_number"),
   inputPersonEmployeeNumber: text("input_person_employee_number"),
-  // Item8: 請求管理(Phase4)からの消込状況。売上計上と請求発行は別工程のため独立して持つ
+  // 請求管理からの消込状況。売上計上と請求発行は別工程のため独立して持つ
   billingStatus: text("billing_status").notNull().default("UNBILLED"),
   // 追加要望(2026-09-16ユーザー確認済み): 受注からそのまま引き継ぐ。受注に依存しない単独売上の
   // 場合は手動選択できるようにする
@@ -284,7 +284,7 @@ export const salesInvoiceItems = sqliteTable("sales_invoice_items", {
   salesInvoiceId: text("sales_invoice_id")
     .notNull()
     .references(() => salesInvoices.id, { onDelete: "cascade" }),
-  // Item8: 受注単位/受注明細単位どちらでも売上を起こせるようにするための参照列。
+  // 受注単位/受注明細単位どちらでも売上を起こせるようにするための参照列。
   // 受注明細に紐付く場合、残数量チェック(is_sales_invoice_requires_shipment設定により
   // 受注数量 or 出荷済数量のどちらを基準にするか切替)に使う。単独売上の場合はnull
   sourceOrderItemId: text("source_order_item_id").references(() => salesOrderItems.id),

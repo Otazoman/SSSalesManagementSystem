@@ -10,7 +10,7 @@ export const auditLogs = sqliteTable("audit_logs", {
   oldValues: text("old_values"), // JSON文字列を格納
   newValues: text("new_values"), // JSON文字列を格納
   performedAt: integer("performed_at", { mode: "timestamp" }).notNull(),
-  // 操作したリクエストの情報(TSK-019 段階C)。古い行・リクエストが無い処理(キューやCron)では null
+  // 操作したリクエストの情報。古い行・リクエストが無い処理(キューやCron)では null
   ipAddress: text("ip_address"), // 接続元 IP(CF-Connecting-IP → X-Forwarded-For)
   userAgent: text("user_agent"), // User-Agent ヘッダ(長さは書き込み時に切り詰める)
   requestMethod: text("request_method"), // HTTP メソッド(GET・POST など)
@@ -19,7 +19,7 @@ export const auditLogs = sqliteTable("audit_logs", {
   (table) => [index("idx_audit_logs_performed_at").on(table.performedAt)], // 保存期間による削除(Cron)で使う
 );
 
-// Item0: 通知送信キュー兼配信ログ。email送信は従来通りここに結果を記録するのに加え、
+// 通知送信キュー兼配信ログ。email送信は従来通りここに結果を記録するのに加え、
 //    非同期化により「送信待ち(PENDING/PROCESSING)」の行もこのテーブルに一時的に存在する(outboxを兼ねる)。
 export const mailDeliveryLogs = sqliteTable("mail_delivery_logs", {
   id: text("id").primaryKey(), // ログ一意ID (UUID)

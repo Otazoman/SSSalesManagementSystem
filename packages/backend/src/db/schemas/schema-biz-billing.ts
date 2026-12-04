@@ -14,9 +14,9 @@ import { withAuditColumns } from "./schema-helpers";
 import { salesOrders, salesInvoices } from "./schema-biz-sales";
 
 // ==========================================
-// 1e. 請求管理テーブル (Item8 Phase4: billing)
+// 1e. 請求管理テーブル (billing)
 // ==========================================
-// Item8 Phase4: 既にAPPROVED確定済みのsales_invoicesを束ねて請求書を発行する専用テーブル。
+// 既にAPPROVED確定済みのsales_invoicesを束ねて請求書を発行する専用テーブル。
 // 承認ワークフローは持たない(束ねる対象自体が承認済みのため)。
 // mode=PER_TRANSACTIONは対象sales_invoiceが常に1件(サービス層でバリデーション)、
 // PERIODICは複数件を集約する(periodStart/periodEndで対象期間を記録)
@@ -39,7 +39,7 @@ export const billingHeaders = sqliteTable("billing_headers", {
   reconciliationStatus: text("reconciliation_status").notNull().default("UNRECONCILED"),
   invoicePdfR2Path: text("invoice_pdf_r2_path"),
   memo: text("memo"),
-  // REQ-030 手順6: 請求の種別(NORMAL=通常 / ADVANCE=前受請求)と、前受請求の元の受注
+  // 請求の種別(NORMAL=通常 / ADVANCE=前受請求)と、前受請求の元の受注
   billingType: text("billing_type").notNull().default("NORMAL"),
   salesOrderId: text("sales_order_id").references(() => salesOrders.id),
   ...withAuditColumns(),
@@ -63,7 +63,7 @@ export const billingItems = sqliteTable("billing_items", {
   taxCategoryCode: text("tax_category_code").references(() => taxCategories.code),
 });
 
-// Item8 Phase4: 手動消込(入金記録)。銀行データCSV自動取込・全銀形式対応は別フェーズのため、
+// 手動消込(入金記録)。銀行データCSV自動取込・全銀形式対応は別フェーズのため、
 // 画面からの手入力のみを想定する
 export const paymentReceipts = sqliteTable("payment_receipts", {
   id: text("id").primaryKey(),
@@ -78,13 +78,13 @@ export const paymentReceipts = sqliteTable("payment_receipts", {
   // V-4: 単体入金(cash_receipts)を請求へ紐づけて作られた入金消込の場合、その単体入金のid。
   // 現金は単体入金の時点で前受金として仕訳済みのため、仕訳の対象(入金)からは除外する
   cashReceiptId: text("cash_receipt_id").references((): AnySQLiteColumn => cashReceipts.id),
-  // REQ-030 手順4a: 入金の不足を消込に含めた差額(税込)と理由(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。
+  // 入金の不足を消込に含めた差額(税込)と理由(FEE=振込手数料、DISCOUNT=値引、OTHER=その他)。
   // 消込額には amount + adjustment_amount を数える(差額が無い入金は 0 / null)。差額の仕訳は理由ごとの勘定で別に起こす
   adjustmentAmount: integer("adjustment_amount").notNull().default(0),
   adjustmentReason: text("adjustment_reason"),
   reconciledById: text("reconciled_by_id").notNull(),
   reconciledAt: integer("reconciled_at", { mode: "timestamp" }).notNull(),
-  // REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
+  // 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
   // 既定は承認済(承認機能が OFF の時・今あるデータはそのまま有効)
   approvalStatus: text("approval_status").notNull().default("APPROVED"),
 });
@@ -109,15 +109,15 @@ export const cashReceipts = sqliteTable("cash_receipts", {
   status: text("status").notNull().default("UNLINKED"),
   billingHeaderId: text("billing_header_id").references(() => billingHeaders.id),
   linkedAt: integer("linked_at", { mode: "timestamp" }),
-  // REQ-018: 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
+  // 承認の状態(PENDING=申請中、APPROVED=承認済、REMANDED=差戻し)。承認済みだけを消込額・仕訳に数える。
   // 既定は承認済(承認機能が OFF の時・今あるデータはそのまま有効)
   approvalStatus: text("approval_status").notNull().default("APPROVED"),
   ...withAuditColumns(),
 });
 
-// REQ-030 手順4: 返金。元の伝票(単体入金・合計がマイナスの請求、4b で単体支払・合計がマイナスの支払)とつなぐ。
+// 返金。元の伝票(単体入金・合計がマイナスの請求、単体支払・合計がマイナスの支払)とつなぐ。
 // direction: TO_CUSTOMER(得意先へ返す) / FROM_SUPPLIER(仕入先から受け取る)
-// sourceType: CASH_RECEIPT(仮受金の返金) / BILLING(売掛金の返金) / CASH_DISBURSEMENT / PAYMENT(4b)
+// sourceType: CASH_RECEIPT(仮受金の返金) / BILLING(売掛金の返金) / CASH_DISBURSEMENT / PAYMENT
 // 承認は、得意先へは「入金の承認」、仕入先からは「支払消込の承認」に従う。仕訳は登録(承認が有効なら承認)の時に自動で起こす
 export const refunds = sqliteTable("refunds", {
   id: text("id").primaryKey(),

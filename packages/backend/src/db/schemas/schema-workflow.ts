@@ -36,7 +36,7 @@ export const approvalFlows = sqliteTable("approval_flows", {
   minAmount: integer("min_amount").notNull().default(0),
   maxAmount: integer("max_amount").notNull(),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
-  // Item9: 金額レンジに加え、申請payload内の任意フィールドでも分岐できるようにする汎用マッチ軸。
+  // 金額レンジに加え、申請payload内の任意フィールドでも分岐できるようにする汎用マッチ軸。
   // 両方nullなら従来通りrequestType+金額レンジのみで判定(既存の全フローは無変更のまま動作する)。
   // 片方のみ設定されることは想定しない(engine.ts側でmatchField有無を判定に使う)。
   matchField: text("match_field"),
@@ -63,7 +63,7 @@ export const workflowLogs = sqliteTable("workflow_logs", {
   id: text("id").primaryKey(),
   targetType: text("target_type").notNull(),
   targetId: text("target_id").notNull(),
-  approverId: text("approver_id"), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  approverId: text("approver_id"), // employeeNumberを保存(FK制約は意図的に外している)
   approverRoleId: text("approver_role_id")
     .notNull()
     .references(() => roles.id),

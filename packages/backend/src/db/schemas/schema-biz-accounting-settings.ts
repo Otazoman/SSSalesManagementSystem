@@ -77,7 +77,7 @@ export const journalEntries = sqliteTable("journal_entries", {
   description: text("description").notNull(),
   sourceRefId: text("source_ref_id"),
   memo: text("memo"),
-  createdBy: text("created_by").notNull(), // Item1: employeeNumberを保存(FK制約は意図的に外している)
+  createdBy: text("created_by").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
@@ -90,7 +90,7 @@ export const mailTemplateSettings = sqliteTable("mail_template_settings", {
   subjectTemplate: text("subject_template").notNull(),
   bodyTemplate: text("body_template").notNull(),
   reportTemplatePath: text("report_template_path"),
-  // Item4-a: xlsx→layout.jsonコンパイル状態(Cron+outboxで非同期処理、CPU制限が理由でリクエスト内では実行しない)
+  // xlsx→layout.jsonコンパイル状態(Cron+outboxで非同期処理、CPU制限が理由でリクエスト内では実行しない)
   reportLayoutPath: text("report_layout_path"),
   reportLayoutStatus: text("report_layout_status", {
     enum: ["PENDING", "READY", "FAILED"],

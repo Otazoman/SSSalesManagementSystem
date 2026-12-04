@@ -16,9 +16,9 @@ import { orders, orderItems } from "./schema-biz-purchase-orders";
 import { itemReceiptHeaders } from "./schema-biz-receiving-shipping";
 
 // ==========================================
-// 1d. 仕入(購買計上)ヘッダーテーブル (Item10)
+// 1d. 仕入(購買計上)ヘッダーテーブル
 // ==========================================
-// Item10: sales_invoices(Item8)と完全に対称な構造。orderIdはnullable(発注に依存しない
+// sales_invoicesと完全に対称な構造。orderIdはnullable(発注に依存しない
 // 単独仕入を許可)。発注/発注明細に紐付く場合もスナップショット方式(数量消込は
 // purchaseRecognitionItems.sourceOrderItemIdからの都度集計)。
 // documentType!=PURCHASEの場合(返品/値引/赤伝)はoriginalRecognitionIdで対象仕入を指す
@@ -49,7 +49,7 @@ export const purchaseRecognitions = sqliteTable("purchase_recognitions", {
   paymentTerms: text("payment_terms"),
   purchasePersonEmployeeNumber: text("purchase_person_employee_number"),
   inputPersonEmployeeNumber: text("input_person_employee_number"),
-  // Item10: 支払管理(Phase5)からの消込状況。仕入計上と支払実行は別工程のため独立して持つ
+  // 支払管理からの消込状況。仕入計上と支払実行は別工程のため独立して持つ
   paymentStatus: text("payment_status").notNull().default("UNPAID"),
   // 追加要望(2026-09-16ユーザー確認済み): 発注からそのまま引き継ぐ。発注に依存しない単独仕入の
   // 場合は手動選択できるようにする
@@ -62,7 +62,7 @@ export const purchaseRecognitionItems = sqliteTable("purchase_recognition_items"
   purchaseRecognitionId: text("purchase_recognition_id")
     .notNull()
     .references(() => purchaseRecognitions.id, { onDelete: "cascade" }),
-  // Item10: 発注単位/発注明細単位どちらでも仕入を起こせるようにするための参照列。
+  // 発注単位/発注明細単位どちらでも仕入を起こせるようにするための参照列。
   // 発注明細に紐付く場合、残数量チェック(is_purchase_recognition_requires_receipt設定により
   // 発注数量 or 入荷済数量のどちらを基準にするか切替)に使う。単独仕入の場合はnull
   sourceOrderItemId: text("source_order_item_id").references(() => orderItems.id),
