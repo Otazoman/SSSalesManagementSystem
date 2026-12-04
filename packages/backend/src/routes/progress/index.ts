@@ -19,7 +19,12 @@ import { todayJst } from "shared/date/jst-date";
 import { screenPermissions } from "../../platform/auth/screen-permission";
 import type { AppContext } from "../../platform/http/app-context";
 
-import { progressSuccessResponseSchema, stageOwnersCsvImportResponseSchema } from "shared/progress/progress";
+import {
+  progressListResponseSchema,
+  progressSuccessResponseSchema,
+  stageOwnersCsvImportResponseSchema,
+  stageOwnersListResponseSchema,
+} from "shared/progress/progress";
 import { createRequestScope } from "../../platform/http/request-scope";
 import { createDb } from "../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
@@ -40,8 +45,10 @@ progressRouter.get(
     summary: "進捗一覧(見積〜支払の一気通貫、承認進捗付き)",
     tags: ["progress"],
     query: ProgressQuerySchema,
+    responseSchema: progressListResponseSchema,
     responses: {
       200: {
+        schema: progressListResponseSchema,
         description:
           "{items, total, page, pageSize, nextOffset}。1件=1案件(起点伝票)で、工程ごとの伝票・担当者・承認進捗・完了/進行中の状態を含む。stateの既定は進行中のみ(この場合totalはnull、続きはnextOffsetをoffsetに指定して取得)",
       },
@@ -82,7 +89,10 @@ progressRouter.get(
   describeApiRoute({
     summary: "進捗確認: 工程ごとの既定担当の取得",
     tags: ["progress"],
-    responses: { 200: { description: "設定済みの工程のみ。assigneeTypeはUSER(従業員番号)/ROLE(ロールID)" } },
+    responseSchema: stageOwnersListResponseSchema,
+    responses: {
+      200: { description: "設定済みの工程のみ。assigneeTypeはUSER(従業員番号)/ROLE(ロールID)", schema: stageOwnersListResponseSchema },
+    },
   }),
   async (c) => c.json(await getService(c).getStageOwners()),
 );

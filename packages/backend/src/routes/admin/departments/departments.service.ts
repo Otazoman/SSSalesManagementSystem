@@ -84,6 +84,10 @@ export class DepartmentsService {
   async createDepartment(
     body: CreateDepartmentInput,
   ) {
+    if (!body.id.trim()) {
+      throw new BadRequestError("部署コードを入力してください");
+    }
+
     const now = new Date();
     const db = this.repo.getDbInstance();
     const opId = await this.scope.operatorId();
@@ -131,6 +135,10 @@ export class DepartmentsService {
     idOrSurrogate: string,
     body: UpdateDepartmentInput,
   ) {
+    if (body.id !== undefined && !body.id.trim()) {
+      throw new BadRequestError("部署コードを入力してください");
+    }
+
     const now = new Date();
     const db = this.repo.getDbInstance();
     const opId = await this.scope.operatorId();
@@ -373,8 +381,13 @@ export class DepartmentsService {
     // TSK-016: 書き込みは記録だけして、段階ごとに1回の batch で書き込む(D1 を使う回数を行数によらず一定にする)。
     // 親の部門は、1段階目(部門の登録・更新)を書き込んだ後の内容で探すため、1段階目と2段階目(親の設定)は別々の batch にする
     const firstTx = recordWritesForBatch(this.repo, this.scope.db);
-    for (const columns of dataRows) {
+    for (const [rowIndex, columns] of dataRows.entries()) {
       const [id, name, parentDepartmentId, memo, validFrom, validTo] = columns;
+      // 空行(部署コードも部署名も空)は従来どおり読み飛ばす。部署コードが空白だけの行はエラーにする(空の部署コードを保存させない)
+      if (!id?.trim() && !name?.trim()) continue;
+      if (!id?.trim()) {
+        throw new BadRequestError(`データ${rowIndex + 1}行目: 部署コードを入力してください`);
+      }
       if (!id || !name) continue;
 
       const cleanId = id.trim();

@@ -75,6 +75,9 @@ export const querySchema = v.object({
   status: v.optional(nullableString), // "active" | "temporary" | "suspended" | "all"
   sortBy: v.optional(nullableString),
   sortOrder: v.optional(nullableString),
+  // page/limit は handler が c.req.query() で読む(OpenAPI の説明用。未指定なら配列、指定時は {data,pagination})
+  page: v.optional(v.string()),
+  limit: v.optional(v.string()),
 });
 
 // 追加要望L-4-a: 適格事業者番号(T+13桁の数字)・法人番号(13桁の数字)。空文字/null=未登録

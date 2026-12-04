@@ -18,6 +18,11 @@ import {
 } from "./permissions.schema";
 import type { AppContext } from "../../../platform/http/app-context";
 import { successMessageResponseSchema } from "shared/validation/success-message";
+import {
+  permissionListResponseSchema,
+  rolePermissionIdsResponseSchema,
+  screenMasterResponseSchema,
+} from "shared/admin/permissions";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -35,7 +40,8 @@ permissionsRouter.get(
   describeApiRoute({
     summary: "画面マスタ定義取得",
     tags: ["permissions"],
-    responses: { 200: { description: "画面マスタ定義一覧" } },
+    responseSchema: screenMasterResponseSchema,
+    responses: { 200: { description: "画面マスタ定義一覧", schema: screenMasterResponseSchema } },
   }),
   (c) => {
   const service = getService(c);
@@ -50,6 +56,7 @@ permissionsRouter.get(
     summary: "機能権限マスタ一覧取得",
     tags: ["permissions"],
     itemDescription: "機能権限マスタ",
+    responseSchema: permissionListResponseSchema,
   }),
   async (c) => {
   const service = getService(c);
@@ -93,8 +100,9 @@ permissionsRouter.get(
   describeApiRoute({
     summary: "ロール別機能権限ID一覧取得",
     tags: ["permissions"],
+    responseSchema: rolePermissionIdsResponseSchema,
     responses: {
-      200: { description: "権限ID文字列の配列" },
+      200: { description: "権限ID文字列の配列", schema: rolePermissionIdsResponseSchema },
       400: { description: "ロールIDが指定されていない" },
     },
   }),

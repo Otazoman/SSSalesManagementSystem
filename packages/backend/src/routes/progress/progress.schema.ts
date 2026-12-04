@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { PROGRESS_STAGE_KEYS } from "shared/progress/progress";
 
 // Item12-1: 進捗一覧の検索条件。D1読み取り行数節約のため必ずページングする(1ページ最大50案件)
 export const ProgressQuerySchema = v.object({
@@ -35,20 +36,8 @@ export const ProgressQuerySchema = v.object({
 export type ProgressQuery = v.InferOutput<typeof ProgressQuerySchema>;
 
 // 工程キー。表示順=見積→受注→購買申請→発注→入荷→入庫→仕入→出荷→出庫→売上→請求→支払
-export const PROGRESS_STAGE_KEYS = [
-  "quote",
-  "sales_order",
-  "purchase_request",
-  "purchase_order",
-  "receipt_instruction",
-  "item_receipt",
-  "purchase_recognition",
-  "shipment_instruction",
-  "item_shipment",
-  "sales_invoice",
-  "billing",
-  "payment",
-] as const;
+// 工程キーの一覧は shared が単一の定義(表示順は shared/progress/progress.ts)
+export { PROGRESS_STAGE_KEYS };
 
 export type ProgressStageKey = (typeof PROGRESS_STAGE_KEYS)[number];
 

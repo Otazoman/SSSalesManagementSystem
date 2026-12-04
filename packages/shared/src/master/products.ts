@@ -34,6 +34,9 @@ export const searchProductsQuerySchema = v.object({
   taxCategoryCode: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
+  // page/limit は handler が c.req.query() で読む(OpenAPI の説明用)。重複指定(配列)も従来どおり受け付ける
+  page: v.optional(v.union([v.string(), v.array(v.string())])),
+  limit: v.optional(v.union([v.string(), v.array(v.string())])),
 });
 
 // 新規登録用ボディ

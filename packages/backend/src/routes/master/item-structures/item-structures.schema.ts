@@ -10,6 +10,7 @@ export {
   itemStructureListResponseSchema,
   registerItemStructureResponseSchema,
   itemStructureMessageResponseSchema,
+  itemStructureActiveParentsResponseSchema,
 } from "shared/master/item-structures";
 export type {
   ItemStructureStatus,

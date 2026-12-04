@@ -179,3 +179,8 @@ export const userListResponseSchema = v.union([
 export type UserRecord = v.InferInput<typeof userRecordSchema>;
 /** 所属・権限の1件(frontend が使う型) */
 export type BelongRelation = v.InferInput<typeof userRelationRecordSchema>;
+
+// GET /api/admin/users/count: 登録ユーザー数(初期セットアップの判定用)
+export const userCountResponseSchema = v.object({
+  totalUsers: v.number(),
+});

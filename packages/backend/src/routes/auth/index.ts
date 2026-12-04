@@ -13,6 +13,7 @@ import {
 } from "./auth.schema";
 import { clearSessionCookie, getSession } from "../../platform/auth/get-session";
 import { describeApiRoute, successMessageSchema } from "../../platform/openapi/describe-route";
+import { authProfileResponseSchema } from "shared/auth/profile";
 import type { AppContext } from "../../platform/http/app-context";
 import { createRequestScope } from "../../platform/http/request-scope";
 import { createDb } from "../../platform/db/create-db";
@@ -115,8 +116,9 @@ authRouter.get(
   describeApiRoute({
     summary: "ログイン中のユーザーのプロフィール(画面の権限・所属部門・承認機能のスイッチ・通知設定)",
     tags: ["auth"],
+    responseSchema: authProfileResponseSchema,
     responses: {
-      200: { description: "プロフィール(permissions は付与された全ロールの画面の権限を合わせたもの)" },
+      200: { description: "プロフィール(permissions は付与された全ロールの画面の権限を合わせたもの)", schema: authProfileResponseSchema },
       401: { description: "未ログイン" },
     },
   }),

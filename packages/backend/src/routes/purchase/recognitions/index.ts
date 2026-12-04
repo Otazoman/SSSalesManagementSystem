@@ -23,6 +23,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 
 
 import { successMessageResponseSchema } from "shared/validation/success-message";
+import { orderRecognitionProgressResponseSchema } from "shared/purchase/recognitions";
 const purchaseRecognitionsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_receipts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -119,8 +120,9 @@ purchaseRecognitionsRouter.get(
   describeApiRoute({
     summary: "発注明細ごとの仕入残数量取得(発注から選択ピッカー用)",
     tags: ["purchase-recognitions"],
+    responseSchema: orderRecognitionProgressResponseSchema,
     responses: {
-      200: { description: "発注明細ごとの残数量一覧" },
+      200: { description: "発注明細ごとの残数量一覧", schema: orderRecognitionProgressResponseSchema },
       404: { description: "対象の発注が見つからない" },
     },
   }),

@@ -317,6 +317,18 @@ describe("GET / (マスタ管理モード)", () => {
     expect(body.data).toHaveLength(1);
     expect(body.pagination).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2 });
   });
+
+  it("page/limitを重複指定(配列)しても400にならず、従来どおり{data,pagination}形式で返す", async () => {
+    await seedItem("ITEM-A");
+    await postJson("/register", { itemId: "ITEM-A", priceType: "SALES", unitPrice: 100 });
+    const ctx = createExecutionContext();
+    const res = await productPricesRouter.request("/?page=1&page=2", {}, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: unknown[]; pagination: unknown };
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.pagination).toBeDefined();
+  });
 });
 
 // TSK-023: 承認機能が有効な間の CSV 取込は、すべての行を仮登録で書く(取引先なしの標準単価も)。既存の単価は、仮登録で承認申請中でない行だけ上書きできる

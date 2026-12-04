@@ -3,6 +3,7 @@ import { env } from "cloudflare:test";
 import * as v from "valibot";
 import { companySettingsRouter } from "./index";
 import { successMessageResponseSchema } from "shared/validation/success-message";
+import { companySettingsClientResponseSchema } from "shared/admin/company-settings";
 
 // テスト送信は実際のSMTPサーバーへ接続するため、テストでは送信関数だけを差し替える(応答の形を確かめるのが目的)
 vi.mock("../../../platform/mail/mailer", async (importOriginal) => ({
@@ -21,6 +22,31 @@ function jsonRequest(path: string, method: string, body: unknown) {
     validatingEnv,
   );
 }
+
+describe("会社設定の取得の応答が companySettingsClientResponseSchema に合う(検査フラグ on)", () => {
+  it("GET / の応答は companySettingsClientResponseSchema に合う(既定値・保存後の両方)", async () => {
+    const before = await companySettingsRouter.request("/", { method: "GET" }, validatingEnv);
+    expect(before.status).toBe(200);
+    expect(v.safeParse(companySettingsClientResponseSchema, await before.json()).success).toBe(true);
+
+    const saved = await jsonRequest("/", "PUT", {
+      audit_log_retention_days: 30,
+      smtp_pass: "secret-pass",
+      slack_bot_token: "xoxb-secret",
+      document_number_formats: { sales_order: { usePrefix: true, prefix: "SO", digitCount: 5 } },
+    });
+    expect(saved.status).toBe(200);
+
+    const after = await companySettingsRouter.request("/", { method: "GET" }, validatingEnv);
+    const body = (await after.json()) as Record<string, unknown>;
+    expect(v.safeParse(companySettingsClientResponseSchema, body).success).toBe(true);
+    // 秘密の値は返さず、設定済みかどうかだけを返す
+    expect(body.smtp_pass).toBe("");
+    expect(body.slack_bot_token).toBe("");
+    expect(body.smtp_pass_configured).toBe(true);
+    expect(body.slack_bot_token_configured).toBe(true);
+  });
+});
 
 describe("会社設定の書き込み系の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
   it("PUT / の応答は successMessageResponseSchema に合う", async () => {

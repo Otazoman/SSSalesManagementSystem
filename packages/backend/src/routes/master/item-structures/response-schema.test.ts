@@ -7,6 +7,7 @@ import {
   itemStructureListResponseSchema,
   registerItemStructureResponseSchema,
   itemStructureMessageResponseSchema,
+  itemStructureActiveParentsResponseSchema,
 } from "shared/master/item-structures";
 import * as v from "valibot";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
@@ -102,6 +103,17 @@ describe("品目構成(BOM)の応答が shared の定義に合う(検査フラ�
     const body = await res.json();
     expect(body).toHaveProperty("pagination");
     expect(v.safeParse(itemStructureListResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /active-parents の応答は itemStructureActiveParentsResponseSchema に合う(0件・1件)", async () => {
+    const empty = await call("/active-parents");
+    expect(empty.status).toBe(200);
+    expect(v.safeParse(itemStructureActiveParentsResponseSchema, await empty.json()).success).toBe(true);
+
+    await sendJson("/register", { parentItemId: "ITEM-A", childItemId: "ITEM-B", revision: "2.0" });
+    const res = await call("/active-parents");
+    expect(res.status).toBe(200);
+    expect(v.safeParse(itemStructureActiveParentsResponseSchema, await res.json()).success).toBe(true);
   });
 
   it("POST /:id/suspend の後の DELETE /:id の応答は successMessageResponseSchema に合う", async () => {

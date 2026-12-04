@@ -23,6 +23,9 @@ export const GetItemStructuresQuerySchema = v.object({
   status: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
+  // page/limit は handler が c.req.query() で読む(OpenAPI の説明用)。重複指定(配列)も従来どおり受け付ける
+  page: v.optional(v.union([v.string(), v.array(v.string())])),
+  limit: v.optional(v.union([v.string(), v.array(v.string())])),
 });
 
 // POST /register 登録ボディ
@@ -96,6 +99,15 @@ export const itemStructureMessageResponseSchema = v.object({
   success: v.boolean(),
   message: v.string(),
 });
+
+// アクティブな親品目1件(GET /api/item-structures/active-parents): 品目ID と品目名
+export const itemStructureActiveParentSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+});
+
+// アクティブな親品目一覧(配列のみ)
+export const itemStructureActiveParentsResponseSchema = v.array(itemStructureActiveParentSchema);
 
 export type GetItemStructuresQuery = v.InferOutput<typeof GetItemStructuresQuerySchema>;
 export type RegisterItemStructureInput = v.InferOutput<typeof RegisterItemStructureBodySchema>;

@@ -12,6 +12,12 @@ import {
   dealMessageResponseSchema,
   dealAttachmentUploadResponseSchema,
   dealsCsvImportResponseSchema,
+  dealListResponseSchema,
+  dealOpenTasksResponseSchema,
+  dealQuoteCandidatesResponseSchema,
+  dealAttendeeCandidatesResponseSchema,
+  prospectContactListResponseSchema,
+  dealDetailResponseSchema,
 } from "shared/sales/deals";
 
 // TSK-019 段階D(テスト時の検査): 商談・見込客担当者の書き込み(登録・更新・削除・タスク・添付・CSV取込)の応答が、
@@ -173,5 +179,82 @@ describe("商談の書き込みの応答が shared の定義に合う(検査フ�
     form.append("file", new File([buildCsv([])], "deals.csv", { type: "text/csv" }));
     const res = await call("/bulk-register", "POST", form);
     expect(res.status).toBe(400);
+  });
+});
+
+// 商談・見込客担当者の参照系 GET(段階D): 一覧・タスク・候補・詳細が、shared の定義に合うことを確かめる
+describe("商談の参照系 GET の応答が shared の定義に合う(検査フラグ on・段階D)", () => {
+  it("GET / (配列・ページ付き)は dealListResponseSchema に合う", async () => {
+    await register({ attendees: [{ kind: "FREE", name: "自由記入の相手" }], quoteIds: [] });
+    const res = await call("/");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(dealListResponseSchema, body).success).toBe(true);
+
+    const paged = await call("/?page=1&limit=10");
+    expect(paged.status).toBe(200);
+    const pagedBody = await paged.json();
+    expect(pagedBody).toHaveProperty("pagination");
+    expect(v.safeParse(dealListResponseSchema, pagedBody).success).toBe(true);
+  });
+
+  it("GET /tasks(未完了タスク)は dealOpenTasksResponseSchema に合う", async () => {
+    await register();
+    const res = await call("/tasks");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(dealOpenTasksResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /quote-candidates(同じ取引先の見積)は dealQuoteCandidatesResponseSchema に合う", async () => {
+    await db.insert(schema.quotes).values({
+      id: "Q-DEAL-1", partnerId: "PR-1", title: "見積A", quoteDate: now, status: "APPROVED", totalAmount: 1000, taxAmount: 100,
+      createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now,
+    });
+    const res = await call("/quote-candidates?partnerId=PR-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(dealQuoteCandidatesResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /attendee-candidates(取引先担当者+見込客担当者)は dealAttendeeCandidatesResponseSchema に合う", async () => {
+    await db.insert(schema.partnerContacts).values({
+      id: "PC-DEAL-1", partnerId: "PR-1", contactType: "PRIMARY", name: "取引先担当", status: "active",
+      isEmailTarget: false, createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now,
+    });
+    await createProspect();
+    const res = await call("/attendee-candidates?partnerId=PR-1");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { partnerContacts: unknown[]; prospectContacts: unknown[] };
+    expect(body.partnerContacts).toHaveLength(1);
+    expect(body.prospectContacts).toHaveLength(1);
+    expect(v.safeParse(dealAttendeeCandidatesResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /prospect-contacts(見込客担当者の一覧)は prospectContactListResponseSchema に合う", async () => {
+    await createProspect();
+    const res = await call("/prospect-contacts?partnerId=PR-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(prospectContactListResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /:id(商談の詳細・面談者・タスク・紐づけ見積つき)は dealDetailResponseSchema に合う", async () => {
+    await db.insert(schema.quotes).values({
+      id: "Q-DEAL-2", partnerId: "PR-1", title: "見積B", quoteDate: now, status: "DRAFT", totalAmount: 500, taxAmount: 50,
+      createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now,
+    });
+    const { id } = await register({ attendees: [{ kind: "FREE", name: "自由記入の相手" }], quoteIds: ["Q-DEAL-2"] });
+    const res = await call(`/${id}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { attendees: unknown[]; tasks: unknown[]; quotes: unknown[] };
+    expect(body.attendees).toHaveLength(1);
+    expect(body.tasks).toHaveLength(1);
+    expect(body.quotes).toHaveLength(1);
+    expect(v.safeParse(dealDetailResponseSchema, body).success).toBe(true);
   });
 });

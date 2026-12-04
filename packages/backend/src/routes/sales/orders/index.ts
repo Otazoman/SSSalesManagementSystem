@@ -34,7 +34,7 @@ import type { AppContext } from "../../../platform/http/app-context";
 
 import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
 import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
-import { salesOrderIdMessageWarningResponseSchema, salesOrderMessageWarningResponseSchema, salesOrderRetryBackorderResponseSchema, salesOrderBulkShipmentPlanResponseSchema, salesOrderBulkShipmentExecuteResponseSchema } from "shared/sales/orders";
+import { salesOrderIdMessageWarningResponseSchema, salesOrderMessageWarningResponseSchema, salesOrderRetryBackorderResponseSchema, salesOrderBulkShipmentPlanResponseSchema, salesOrderBulkShipmentExecuteResponseSchema, salesOrderBackorderedItemsResponseSchema, salesOrderQuoteProgressResponseSchema, salesOrderShipmentProgressResponseSchema, salesOrderWarehouseStockResponseSchema, salesOrderItemReservationsResponseSchema } from "shared/sales/orders";
 const salesOrdersRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -133,6 +133,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "承認済み受注の欠品(引当不足)明細一覧(受注横断)",
     tags: ["sales-orders"],
+    responseSchema: salesOrderBackorderedItemsResponseSchema,
     responses: {
       200: { description: "欠品明細一覧" },
     },
@@ -151,6 +152,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "受注個別詳細取得",
     tags: ["sales-orders"],
+    responseSchema: salesOrderDetailResponseSchema,
     responses: {
       200: { description: "受注詳細", schema: salesOrderDetailResponseSchema },
       404: { description: "対象の受注が見つからない" },
@@ -349,6 +351,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "見積明細ごとの受注済み数量・残数量を取得(見積から受注を作成する画面用。BUG-059)",
     tags: ["sales-orders"],
+    responseSchema: salesOrderQuoteProgressResponseSchema,
     responses: {
       200: { description: "取得成功" },
       404: { description: "対象の見積が見つからない" },
@@ -366,6 +369,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "受注明細ごとの出荷済/残数量・倉庫別引当内訳を取得(出荷指示/出庫の作成導線用)",
     tags: ["sales-orders"],
+    responseSchema: salesOrderShipmentProgressResponseSchema,
     responses: {
       200: { description: "取得成功" },
       404: { description: "対象の受注が見つからない" },
@@ -386,6 +390,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "品目の倉庫別の利用可能在庫数量を取得(在庫が多い順)",
     tags: ["sales-orders"],
+    responseSchema: salesOrderWarehouseStockResponseSchema,
     responses: {
       200: { description: "取得成功" },
     },
@@ -405,6 +410,7 @@ salesOrdersRouter.get(
   describeApiRoute({
     summary: "品目を引き当てている受注の一覧を取得",
     tags: ["sales-orders"],
+    responseSchema: salesOrderItemReservationsResponseSchema,
     responses: {
       200: { description: "取得成功" },
     },

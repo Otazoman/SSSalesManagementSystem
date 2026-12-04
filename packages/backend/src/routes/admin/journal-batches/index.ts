@@ -9,7 +9,11 @@ import { describeListRoute, describeApiRoute, describeMutationRoute } from "../.
 import { SearchJournalBatchQuerySchema, CorrectJournalBatchPayloadSchema } from "./journal-batches.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import type { AppContext } from "../../../platform/http/app-context";
-import { correctJournalBatchResponseSchema } from "shared/admin/journal-batches";
+import {
+  correctJournalBatchResponseSchema,
+  journalBatchDetailResponseSchema,
+  journalBatchListResponseSchema,
+} from "shared/admin/journal-batches";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -34,6 +38,7 @@ journalBatchesRouter.get(
     tags: ["journal-batches"],
     query: SearchJournalBatchQuerySchema,
     itemDescription: "仕訳バッチ(DB_JOURNAL)",
+    responseSchema: journalBatchListResponseSchema,
   }),
   async (c) => {
     const queryParams = c.req.query();
@@ -56,8 +61,12 @@ journalBatchesRouter.get(
   describeApiRoute({
     summary: "仕訳バッチ詳細取得(連鎖込み)",
     tags: ["journal-batches"],
+    responseSchema: journalBatchDetailResponseSchema,
     responses: {
-      200: { description: "バッチ詳細+同一系列(元バッチ→反対仕訳→訂正仕訳...)の一覧" },
+      200: {
+        description: "バッチ詳細+同一系列(元バッチ→反対仕訳→訂正仕訳...)の一覧",
+        schema: journalBatchDetailResponseSchema,
+      },
       404: { description: "対象のバッチが見つからない" },
     },
   }),

@@ -33,6 +33,7 @@ import {
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 import { successMessageResponseSchema } from "shared/validation/success-message";
+import { userCountResponseSchema } from "shared/admin/users";
 
 const usersRouter = new Hono<{ Bindings: Env }>();
 
@@ -55,7 +56,8 @@ usersRouter.get(
   describeApiRoute({
     summary: "登録ユーザー数取得(初期セットアップ判定用)",
     tags: ["users"],
-    responses: { 200: { description: "総ユーザー数" } },
+    responseSchema: userCountResponseSchema,
+    responses: { 200: { description: "総ユーザー数", schema: userCountResponseSchema } },
   }),
   async (c) => {
   const repo = getRepo(c);

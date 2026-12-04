@@ -17,7 +17,7 @@ import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 
-import { cashDisbursementLinkResponseSchema } from "shared/purchase/cash-disbursements";
+import { cashDisbursementLinkResponseSchema, cashDisbursementRecordSchema } from "shared/purchase/cash-disbursements";
 import { paymentDisbursementCancelResponseSchema } from "shared/purchase/payment-mutation";
 import { successMessageResponseSchema } from "shared/validation/success-message";
 const cashDisbursementsRouter = new Hono<{ Bindings: Env }>();
@@ -70,7 +70,8 @@ cashDisbursementsRouter.get(
   describeApiRoute({
     summary: "単体支払の詳細",
     tags: ["purchase-cash-disbursements"],
-    responses: { 200: { description: "支払" }, 404: { description: "存在しない" } },
+    responseSchema: cashDisbursementRecordSchema,
+    responses: { 200: { description: "支払", schema: cashDisbursementRecordSchema }, 404: { description: "存在しない" } },
   }),
   async (c) => c.json(await getService(c).getById(c.req.param("id"))),
 );

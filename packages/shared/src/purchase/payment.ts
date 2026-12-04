@@ -185,6 +185,39 @@ export const paymentDetailResponseSchema = v.object({
   refunds: v.array(purchaseRefundRecordSchema),
 });
 
+// 支払作成モーダル「検収から選択」の候補一覧(GET /api/purchase-payments/candidate-item-receipts)
+export const candidateItemReceiptsResponseSchema = v.array(
+  v.object({
+    id: v.string(),
+    partnerId: v.string(),
+    receivedDate: v.string(),
+    supplierInvoiceNumber: v.nullable(v.string()),
+    computedAmount: v.nullable(v.number()),
+    computedTaxAmount: v.nullable(v.number()),
+    requiresManualAmount: v.boolean(),
+    linkedRecognitionIds: v.array(v.string()),
+    linkedRecognitionPaid: v.boolean(),
+  }),
+);
+
+// 支払作成モーダル「仕入から選択」の候補一覧(GET /api/purchase-payments/candidate-recognitions)
+export const candidateRecognitionsResponseSchema = v.array(
+  v.object({
+    id: v.string(),
+    title: v.nullable(v.string()),
+    partnerId: v.string(),
+    recognitionDate: v.string(),
+    documentType: v.string(),
+    totalAmount: v.number(),
+    taxAmount: v.number(),
+    linkedReceiptIds: v.array(v.string()),
+    linkedReceiptPaid: v.boolean(),
+    isAdvancePrepaid: v.boolean(),
+    advanceOrderId: v.nullable(v.string()),
+    advancePaidAt: v.nullable(v.string()),
+  }),
+);
+
 export type PaymentRecord = v.InferInput<typeof paymentRecordSchema>;
 /** backend の service が返す支払1件(DB の行。日時は Date) */
 export type PaymentRecordRow = v.InferOutput<typeof paymentRecordSchema>;

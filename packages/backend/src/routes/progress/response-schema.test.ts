@@ -4,7 +4,12 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../db/schema";
 import * as v from "valibot";
 import { progressRouter as progressRouterBase } from "./index";
-import { progressSuccessResponseSchema, stageOwnersCsvImportResponseSchema } from "shared/progress/progress";
+import {
+  progressListResponseSchema,
+  progressSuccessResponseSchema,
+  stageOwnersCsvImportResponseSchema,
+  stageOwnersListResponseSchema,
+} from "shared/progress/progress";
 import { asUserWithScreenPermissions, OTHER_SCREEN_RESOURCES } from "../../../test/support/screen-permission";
 
 // TSK-019 段階D(テスト時の検査): 進捗確認の書き込み API の応答が、shared の定義(valibot)に合うことを確かめる。
@@ -79,5 +84,53 @@ describe("進捗確認の書き込みの応答が shared の定義に合う(検�
   it("POST /stage-owners/bulk-register: CSV が添付されていなければ 400 を返す(成功の形は検査しない)", async () => {
     const res = await progressRouter.request("/stage-owners/bulk-register", { method: "POST", body: new FormData() }, validatingEnv, createExecutionContext());
     expect(res.status).toBe(400);
+  });
+});
+
+describe("進捗確認の一覧・既定担当の応答が shared の定義に合う(検査フラグ on)", () => {
+  it("GET /stage-owners の応答は stageOwnersListResponseSchema に合う(設定済みの工程あり)", async () => {
+    await send("/stage-owners", "PUT", {
+      owners: [{ stageKey: "billing", assigneeType: "USER", assigneeRef: "EMP001" }],
+    });
+    const res = await progressRouter.request("/stage-owners", {}, validatingEnv, createExecutionContext());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(v.safeParse(stageOwnersListResponseSchema, body).success).toBe(true);
+    expect((body as unknown[]).length).toBe(1);
+  });
+
+  it("GET / の応答は progressListResponseSchema に合う(案件あり・state=all と既定の進行中)", async () => {
+    // 案件(受注1件)を1件入れて、行の形(工程・担当・次工程など)も検査する
+    await db.delete(schema.salesOrders);
+    await db.delete(schema.partners);
+    await db.insert(schema.partners).values({
+      id: "PARTNER-1",
+      name: "取引先A",
+      type: "CUSTOMER",
+      createdBy: "EMP001",
+      createdAt: now,
+      updatedBy: "EMP001",
+      updatedAt: now,
+    });
+    await db.insert(schema.salesOrders).values({
+      id: "SO-1",
+      partnerId: "PARTNER-1",
+      orderDate: now,
+      status: "DRAFT",
+      totalAmount: 0,
+      taxAmount: 0,
+      createdBy: "EMP001",
+      createdAt: now,
+      updatedBy: "EMP001",
+      updatedAt: now,
+    });
+
+    for (const path of ["/?state=all&pageSize=10", "/"]) {
+      const res = await progressRouter.request(path, {}, validatingEnv, createExecutionContext());
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(v.safeParse(progressListResponseSchema, body).success).toBe(true);
+      expect((body as { items: unknown[] }).items.length).toBe(1);
+    }
   });
 });

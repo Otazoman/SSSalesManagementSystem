@@ -324,6 +324,17 @@ describe("GET /", () => {
     expect(body.data).toHaveLength(1);
     expect(body.pagination).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2 });
   });
+
+  it("page/limitを重複指定(配列)しても400にならず、従来どおり{data,pagination}形式で返す", async () => {
+    await postJson("/register", { id: "ITEM-A", name: "品目A" });
+    const ctx = createExecutionContext();
+    const res = await productsRouter.request("/?page=1&page=2", {}, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: unknown[]; pagination: unknown };
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.pagination).toBeDefined();
+  });
 });
 
 describe("PUT /:id の status(3つの値だけ受け付ける)", () => {

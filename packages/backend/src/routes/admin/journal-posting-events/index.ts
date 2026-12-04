@@ -4,7 +4,7 @@ import { JournalPostingEventsService } from "./journal-posting-events.service";
 import { respondError } from "../../../platform/http/error-handler";
 import { describeListRoute, describeApiRoute } from "../../../platform/openapi/describe-route";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
-import { journalPostingRetryResponseSchema } from "shared/admin/journal-posting-events";
+import { journalPostingEventListResponseSchema, journalPostingRetryResponseSchema } from "shared/admin/journal-posting-events";
 import type { AppContext } from "../../../platform/http/app-context";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
@@ -30,6 +30,7 @@ journalPostingEventsRouter.get(
     summary: "仕訳起票イベント一覧取得(直近200件)",
     tags: ["journal-posting-events"],
     itemDescription: "仕訳起票イベント(outbox)",
+    responseSchema: journalPostingEventListResponseSchema,
   }),
   async (c) => {
     const query = c.req.query();

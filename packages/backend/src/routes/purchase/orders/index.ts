@@ -36,7 +36,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 
 import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
 import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
-import { purchaseOrderDirectShipmentResponseSchema } from "shared/purchase/orders";
+import { purchaseOrderDirectShipmentResponseSchema, purchaseOrderReceiptProgressResponseSchema } from "shared/purchase/orders";
 const purchaseOrdersRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -389,8 +389,9 @@ purchaseOrdersRouter.get(
   describeApiRoute({
     summary: "発注明細ごとの入荷進捗取得",
     tags: ["purchase-orders"],
+    responseSchema: purchaseOrderReceiptProgressResponseSchema,
     responses: {
-      200: { description: "進捗一覧" },
+      200: { description: "進捗一覧", schema: purchaseOrderReceiptProgressResponseSchema },
       404: { description: "対象の発注が見つからない" },
     },
   }),

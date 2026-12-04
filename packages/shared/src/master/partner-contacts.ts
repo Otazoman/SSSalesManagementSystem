@@ -5,13 +5,15 @@ import { paginationMetaSchema } from "./units";
 // 単体登録・更新の入力チェックは backend の partner-contacts.schema.ts に残す(documentTypes の選択肢が
 // report-renderer の帳票種別に依存し、shared から report-renderer を読めないため)。
 
-// 一覧の検索条件(GET /api/partner-contacts の query)。page/limit は別途 route で説明する
+// 一覧の検索条件(GET /api/partner-contacts の query)。page/limit は handler が c.req.query() で読む(OpenAPI の説明用)
 export const partnerContactsQuerySchema = v.object({
   partnerId: v.optional(v.string()),
   name: v.optional(v.string()),
   status: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
+  page: v.optional(v.string()),
+  limit: v.optional(v.string()),
 });
 
 // ---- 応答 ----

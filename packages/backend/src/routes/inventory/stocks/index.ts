@@ -6,7 +6,7 @@ import { StocksService } from "./stocks.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { parsePaginationParams } from "../../../platform/http/pagination";
-import { GetStocksQuerySchema } from "./stocks.schema";
+import { GetStocksQuerySchema, stockListResponseSchema } from "./stocks.schema";
 import { createDb } from "../../../platform/db/create-db";
 
 const stocksRouter = new Hono<{ Bindings: Env }>();
@@ -16,6 +16,7 @@ const stocksRouter = new Hono<{ Bindings: Env }>();
 stocksRouter.get(
   "/",
   describeListRoute({
+    responseSchema: stockListResponseSchema,
     summary: "在庫現在高一覧取得",
     tags: ["stocks"],
     query: GetStocksQuerySchema,

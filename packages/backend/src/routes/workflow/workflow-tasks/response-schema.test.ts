@@ -9,6 +9,11 @@ import {
   workflowTaskApproveResponseSchema,
   workflowTaskBulkApproveResponseSchema,
   workflowTaskBulkRemandResponseSchema,
+  myPendingResponseSchema,
+  workflowHistoryItemSchema,
+  workflowHistoryListResponseSchema,
+  workflowRequestStatusResponseSchema,
+  workflowEditPathResponseSchema,
 } from "shared/workflow/workflow-tasks";
 import { successMessageResponseSchema } from "shared/validation/success-message";
 
@@ -192,5 +197,63 @@ describe("ワークフロータスクの書き込みの応答が shared の定�
   it("POST /approve: ログインしていなければ 401 を返し、承認しない(成功の形は検査しない)", async () => {
     const res = await post("/approve", approveBody("log-1", "req-1"), null);
     expect(res.status).toBe(401);
+  });
+});
+
+async function get(path: string, actorUserId: string | null) {
+  const ctx = createExecutionContext();
+  const headers: Record<string, string> = {};
+  if (actorUserId) headers.Cookie = await sessionCookie(actorUserId);
+  const res = await workflowTasksRouter.request(path, { method: "GET", headers }, validatingEnv, ctx);
+  await waitOnExecutionContext(ctx);
+  return res;
+}
+
+describe("ワークフロータスクの読み取りの応答が shared の定義に合う(検査フラグ on)", () => {
+  it("GET /my-pending(page 未指定)は配列、(page 指定)は {data, pagination} で、どちらも合う", async () => {
+    const list = await get("/my-pending?userId=approver-1", "approver-1");
+    expect(list.status).toBe(200);
+    const listBody = await list.json();
+    expect(v.safeParse(myPendingResponseSchema, listBody).success).toBe(true);
+    expect(Array.isArray(listBody)).toBe(true);
+
+    const paged = await get("/my-pending?userId=approver-1&page=1&limit=2", "approver-1");
+    expect(paged.status).toBe(200);
+    const pagedBody = await paged.json();
+    expect(v.safeParse(myPendingResponseSchema, pagedBody).success).toBe(true);
+    expect((pagedBody as { data: unknown[] }).data.length).toBe(2);
+  });
+
+  it("GET /history は {data, pagination, isAdmin, counts} で、shared の定義に合う", async () => {
+    const res = await get("/history?userId=approver-1&page=1&limit=10", "approver-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(v.safeParse(workflowHistoryListResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /history/:logId/detail の応答は workflowHistoryItemSchema に合う", async () => {
+    const res = await get("/history/log-1/detail", "approver-1");
+    expect(res.status).toBe(200);
+    expect(v.safeParse(workflowHistoryItemSchema, await res.json()).success).toBe(true);
+  });
+
+  it("GET /request-status/:targetId は申請がある時・無い時のどちらも合う", async () => {
+    const found = await get("/request-status/PCS?targetType=master_units", "approver-1");
+    expect(found.status).toBe(200);
+    const foundBody = await found.json();
+    expect(v.safeParse(workflowRequestStatusResponseSchema, foundBody).success).toBe(true);
+    expect((foundBody as { hasRequest: boolean }).hasRequest).toBe(true);
+
+    const none = await get("/request-status/NOPE?targetType=master_units", "approver-1");
+    expect(none.status).toBe(200);
+    const noneBody = await none.json();
+    expect(v.safeParse(workflowRequestStatusResponseSchema, noneBody).success).toBe(true);
+    expect(noneBody).toEqual({ hasRequest: false, status: null });
+  });
+
+  it("GET /edit-path/:targetId の応答は workflowEditPathResponseSchema に合う", async () => {
+    const res = await get("/edit-path/PCS?targetType=master_units", "approver-1");
+    expect(res.status).toBe(200);
+    expect(v.safeParse(workflowEditPathResponseSchema, await res.json()).success).toBe(true);
   });
 });

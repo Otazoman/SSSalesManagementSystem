@@ -134,6 +134,7 @@ quotesRouter.get(
   describeApiRoute({
     summary: "見積個別詳細取得",
     tags: ["quotes"],
+    responseSchema: quoteDetailResponseSchema,
     responses: {
       200: { description: "見積詳細", schema: quoteDetailResponseSchema },
       404: { description: "対象の見積が見つからない" },

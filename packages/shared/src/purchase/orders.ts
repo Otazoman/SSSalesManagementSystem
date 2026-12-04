@@ -365,3 +365,16 @@ export const purchaseOrderDirectShipmentResponseSchema = v.object({
   receiptId: v.string(),
   shipmentId: v.string(),
 });
+
+// 発注→入荷の消込連携: 発注明細ごとの入荷進捗(GET /api/purchase-orders/:id/receipt-progress)
+export const purchaseOrderReceiptProgressResponseSchema = v.array(
+  v.object({
+    orderItemId: v.string(),
+    itemId: v.nullable(v.string()),
+    itemName: v.nullable(v.string()),
+    inputType: v.nullable(v.string()),
+    quantity: v.number(),
+    receivedQuantity: v.number(),
+    remainingQuantity: v.number(),
+  }),
+);

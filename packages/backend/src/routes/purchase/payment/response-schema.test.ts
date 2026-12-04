@@ -4,7 +4,12 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { paymentRouter as paymentRouterBase } from "./index";
-import { paymentListResponseSchema, paymentDetailResponseSchema } from "shared/purchase/payment";
+import {
+  paymentListResponseSchema,
+  paymentDetailResponseSchema,
+  candidateItemReceiptsResponseSchema,
+  candidateRecognitionsResponseSchema,
+} from "shared/purchase/payment";
 import * as v from "valibot";
 import { successMessageResponseSchema } from "shared/validation/success-message";
 import {
@@ -199,6 +204,43 @@ describe("支払の応答が shared の定義に合う(検査フラグ on)", () 
 });
 
 // 段階D: 支払の書き込み API の応答を、検査フラグ on で確かめる(CSV取込・登録・削除・承認申請・消込・消込の取消・ファームバンキングの確認)
+describe("支払の候補一覧の応答が shared の定義に合う(検査フラグ on)", () => {
+  it("GET /candidate-item-receipts(承認済みの検収1件あり)の応答は candidateItemReceiptsResponseSchema に合う", async () => {
+    await db.insert(schema.itemReceiptHeaders).values({
+      id: "IR-1",
+      partnerId: "P-1",
+      receivedDate: now,
+      status: "APPROVED",
+      createdBy: "EMP001",
+      createdAt: now,
+    });
+    const res = await call("/candidate-item-receipts?partnerId=P-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(candidateItemReceiptsResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /candidate-recognitions(未払・承認済みの仕入1件あり)の応答は candidateRecognitionsResponseSchema に合う", async () => {
+    await db.insert(schema.purchaseRecognitions).values({
+      id: "RC-1",
+      title: "仕入1",
+      partnerId: "P-1",
+      recognitionDate: now,
+      status: "APPROVED",
+      paymentStatus: "UNPAID",
+      totalAmount: 10000,
+      taxAmount: 0,
+      ...audit,
+    });
+    const res = await call("/candidate-recognitions?partnerId=P-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(candidateRecognitionsResponseSchema, body).success).toBe(true);
+  });
+});
+
 describe("支払の書き込みの応答が shared の定義に合う(検査フラグ on)", () => {
   const FB_SETTINGS = {
     fb_committer_code: "1234567890",

@@ -26,7 +26,18 @@ import { DealsCsvExportService } from "./deals-csv-export.service";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
 
-import { dealIdMessageResponseSchema, dealMessageResponseSchema, dealAttachmentUploadResponseSchema, dealsCsvImportResponseSchema } from "shared/sales/deals";
+import {
+  dealIdMessageResponseSchema,
+  dealMessageResponseSchema,
+  dealAttachmentUploadResponseSchema,
+  dealsCsvImportResponseSchema,
+  dealListResponseSchema,
+  dealOpenTasksResponseSchema,
+  dealQuoteCandidatesResponseSchema,
+  dealAttendeeCandidatesResponseSchema,
+  prospectContactListResponseSchema,
+  dealDetailResponseSchema,
+} from "shared/sales/deals";
 const dealsRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_deals)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -50,6 +61,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "商談の一覧(取引先・状態・期間・キーワード・未完了タスクで絞り込み。新しい順)",
     tags: TAGS,
+    responseSchema: dealListResponseSchema,
     query: SearchDealsQuerySchema,
     responses: { 200: { description: "商談の配列(面談者名・未完了タスク数・添付数・紐づけ見積番号を含む)" } },
   }),
@@ -88,6 +100,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "未完了タスクの一覧(期限の早い順。assigneeEmployeeNumberで担当者、partnerIdで取引先を絞り込み)",
     tags: TAGS,
+    responseSchema: dealOpenTasksResponseSchema,
     query: OpenTasksQuerySchema,
     responses: { 200: { description: "タスクの配列(商談番号・商談名・取引先名を含む)" } },
   }),
@@ -103,6 +116,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "商談に紐づけられる見積の候補(指定した取引先の見積)",
     tags: TAGS,
+    responseSchema: dealQuoteCandidatesResponseSchema,
     query: QuoteCandidatesQuerySchema,
     responses: { 200: { description: "見積の配列" } },
   }),
@@ -118,6 +132,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "面談者として選べる相手(取引先担当者マスタ+見込客担当者)",
     tags: TAGS,
+    responseSchema: dealAttendeeCandidatesResponseSchema,
     query: QuoteCandidatesQuerySchema,
     responses: { 200: { description: "{partnerContacts, prospectContacts}" } },
   }),
@@ -134,6 +149,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "見込客担当者の一覧(partnerIdで絞り込み)",
     tags: TAGS,
+    responseSchema: prospectContactListResponseSchema,
     query: SearchProspectContactsQuerySchema,
     responses: { 200: { description: "見込客担当者の配列" } },
   }),
@@ -233,6 +249,7 @@ dealsRouter.get(
   describeApiRoute({
     summary: "商談の詳細(面談者・タスク・添付・紐づけ見積を含む)",
     tags: TAGS,
+    responseSchema: dealDetailResponseSchema,
     responses: { 200: { description: "商談" }, 404: { description: "存在しない" } },
   }),
   async (c) => c.json(await getService(c).getById(c.req.param("id"))),

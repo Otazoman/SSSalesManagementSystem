@@ -10,6 +10,7 @@ import {
 } from "shared/inventory/shipments";
 import * as v from "valibot";
 import { shipmentBulkImportResponseSchema } from "shared/inventory/shipments";
+import { reportPdfSaveResponseSchema, reportPdfSourceSchema } from "shared/report/pdf";
 import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 import { successMessageResponseSchema } from "shared/validation/success-message";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
@@ -280,5 +281,49 @@ describe("納品書のダウンロード用OTP発行の応答が shared の定�
     const res = await call("/download-request/SH-DL/SH-DL", { method: "POST" });
     expect(res.status).toBe(200);
     expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+});
+
+// PERF-07 B-3・B-4: 納品書 PDF をブラウザで作る API(GET /:id/pdf-source・POST /:id/pdf)の応答が shared の定義に合う
+describe("納品書 PDF の応答が shared の定義に合う(検査フラグ on)", () => {
+  async function seedApprovedShipment() {
+    const at = new Date();
+    const audit = { createdBy: "EMP001", createdAt: at, updatedBy: "EMP001", updatedAt: at };
+    await db.insert(schema.partners).values({ id: "P-PDF", name: "納品書の得意先", address: "東京都千代田区1-1", ...audit });
+    await db.insert(schema.itemShipmentHeaders).values({
+      id: "SH-PDF",
+      partnerId: "P-PDF",
+      shippedDate: at,
+      status: "APPROVED",
+      createdBy: "EMP001",
+      createdAt: at,
+    });
+    await db.insert(schema.itemShipmentItems).values({
+      id: "SHI-PDF-1",
+      shipmentHeaderId: "SH-PDF",
+      itemId: "ITEM1",
+      warehouseId: "WH1",
+      locationId: "LOC1",
+      lotNumber: "NONE",
+      qualityStatus: "NORMAL",
+      shippedQuantity: 2,
+      accountCode: "ACC1",
+    });
+  }
+
+  it("GET /:id/pdf-source の応答は reportPdfSourceSchema に合う", async () => {
+    await seedApprovedShipment();
+    const res = await call("/SH-PDF/pdf-source");
+    expect(res.status).toBe(200);
+    expect(v.safeParse(reportPdfSourceSchema, await res.json()).success).toBe(true);
+  });
+
+  it("POST /:id/pdf(ブラウザで作った PDF の保存)の応答は reportPdfSaveResponseSchema に合う", async () => {
+    await seedApprovedShipment();
+    const form = new FormData();
+    form.append("file", new Blob(["%PDF-1.4 test"], { type: "application/pdf" }), "delivery_note.pdf");
+    const res = await call("/SH-PDF/pdf", { method: "POST", body: form });
+    expect(res.status).toBe(200);
+    expect(v.safeParse(reportPdfSaveResponseSchema, await res.json()).success).toBe(true);
   });
 });

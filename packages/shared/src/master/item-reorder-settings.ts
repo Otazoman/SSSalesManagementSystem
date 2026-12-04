@@ -39,6 +39,16 @@ export const itemReorderSettingRecordSchema = v.object({
 // 一覧(GET /api/item-reorder-settings): 配列のみ(ページングなし)
 export const itemReorderSettingListResponseSchema = v.array(itemReorderSettingRecordSchema);
 
+// 欠品自動提案②(発注点方式)の候補1件: 発注点/安全在庫1件に、現在の利用可能在庫と提案数量を加えた形
+export const itemReorderLowStockCandidateSchema = v.object({
+  ...itemReorderSettingRecordSchema.entries,
+  currentStock: v.number(),
+  suggestedQuantity: v.number(),
+});
+
+// 低在庫候補一覧(GET /api/item-reorder-settings/low-stock-candidates): 配列のみ(ページングなし)
+export const itemReorderLowStockCandidatesResponseSchema = v.array(itemReorderLowStockCandidateSchema);
+
 // 新規登録の応答(POST /api/item-reorder-settings/register)。status は承認機能の有無で決まる
 export const registerItemReorderSettingResponseSchema = v.object({
   success: v.boolean(),

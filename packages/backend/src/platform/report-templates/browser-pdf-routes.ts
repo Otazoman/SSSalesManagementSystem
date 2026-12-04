@@ -8,6 +8,7 @@ import { BadRequestError } from "../http/http-error";
 import { respondError } from "../http/error-handler";
 import { describeApiRoute } from "../openapi/describe-route";
 import { logAuditEvent } from "../audit/log-audit-event";
+import { reportPdfSaveResponseSchema, reportPdfSourceSchema } from "shared/report/pdf";
 
 // PERF-07 B-3・B-4: 帳票 PDF をブラウザで作るための API(帳票ごとに同じ形)。
 // - GET  /:id/pdf-source … PDF を作るためのデータ(ReportPdfSource)。ブラウザは report-renderer の renderReportPdf で描く
@@ -81,8 +82,12 @@ export function registerBrowserPdfRoutes<
     describeApiRoute({
       summary: `${config.label}PDF を作るためのデータ(ブラウザで描く)`,
       tags: [config.tag],
+      responseSchema: reportPdfSourceSchema,
       responses: {
-        200: { description: "ReportPdfSource(帳票の種類・既定レイアウト用のデータ・Excel テンプレートのレイアウトと差し込む値)" },
+        200: {
+          description: "ReportPdfSource(帳票の種類・既定レイアウト用のデータ・Excel テンプレートのレイアウトと差し込む値)",
+          schema: reportPdfSourceSchema,
+        },
         400: { description: "発行できない状態" },
         404: { description: "対象データがない" },
       },
@@ -106,8 +111,9 @@ export function registerBrowserPdfRoutes<
     describeApiRoute({
       summary: `ブラウザで作った${config.label}PDF を保存する`,
       tags: [config.tag],
+      responseSchema: reportPdfSaveResponseSchema,
       responses: {
-        200: { description: "保存した(後処理は generate-pdf と同じ)" },
+        200: { description: "保存した(後処理は generate-pdf と同じ)", schema: reportPdfSaveResponseSchema },
         400: { description: "PDF でない・大きすぎる・発行できない状態" },
         404: { description: "対象データがない" },
       },

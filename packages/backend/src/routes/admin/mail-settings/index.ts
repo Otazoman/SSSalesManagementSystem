@@ -17,7 +17,9 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import {
+  mailR2ExplorerResponseSchema,
   mailReportTemplateDeleteResponseSchema,
+  mailTemplateListResponseSchema,
   mailTemplateUpdateResponseSchema,
   mailTestEmailResponseSchema,
   mailUploadFileResponseSchema,
@@ -38,6 +40,7 @@ mailSettingsRouter.get(
     summary: "帳票メール設定一覧取得(無ければ初期登録)",
     tags: ["mail-settings"],
     itemDescription: "帳票メール設定",
+    responseSchema: mailTemplateListResponseSchema,
   }),
   async (c) => {
   try {
@@ -125,8 +128,9 @@ mailSettingsRouter.get(
     summary: "R2オブジェクト一覧取得",
     tags: ["mail-settings"],
     query: r2ExplorerQuerySchema,
+    responseSchema: mailR2ExplorerResponseSchema,
     responses: {
-      200: { description: "指定バケット・プレフィックス配下のオブジェクト一覧" },
+      200: { description: "指定バケット・プレフィックス配下のオブジェクト一覧", schema: mailR2ExplorerResponseSchema },
       400: { description: "クエリパラメータに不備がある" },
     },
   }),

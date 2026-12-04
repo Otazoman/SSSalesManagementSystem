@@ -216,6 +216,25 @@ export const purchaseRecognitionMutationResponseSchema = v.object({
   id: v.optional(v.string()),
 });
 
+// 発注から選択(ピッカー)用: 発注明細ごとの仕入残数量(GET /api/purchase-recognitions/order-progress/:orderId)
+export const orderRecognitionProgressResponseSchema = v.array(
+  v.object({
+    sourceOrderItemId: v.string(),
+    itemId: v.nullable(v.string()),
+    itemName: v.nullable(v.string()),
+    inputType: v.nullable(v.string()),
+    quantity: v.number(),
+    unitPrice: v.number(),
+    unitCode: v.nullable(v.string()),
+    taxCategoryCode: v.nullable(v.string()),
+    accountCode: v.nullable(v.string()),
+    basisQuantity: v.number(),
+    recognizedQuantity: v.number(),
+    remainingQuantity: v.number(),
+    basis: v.picklist(["RECEIVED", "ORDERED"]),
+  }),
+);
+
 export type PurchaseRecognitionRecord = v.InferInput<typeof purchaseRecognitionRecordSchema>;
 /** backend の service が返す仕入1件(DB の行。日時は Date) */
 export type PurchaseRecognitionRecordRow = v.InferOutput<typeof purchaseRecognitionRecordSchema>;

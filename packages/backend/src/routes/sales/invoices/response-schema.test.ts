@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import * as v from "valibot";
 import { salesInvoicesRouter as salesInvoicesRouterBase } from "./index";
-import { salesInvoiceListResponseSchema, salesInvoiceDetailSchema } from "shared/sales/invoices";
+import { salesInvoiceListResponseSchema, salesInvoiceDetailSchema, salesInvoiceOrderProgressResponseSchema } from "shared/sales/invoices";
 import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
 import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
@@ -30,6 +30,8 @@ beforeEach(async () => {
   await db.delete(schema.salesInvoiceAttachments);
   await db.delete(schema.salesInvoiceItems);
   await db.delete(schema.salesInvoices);
+  await db.delete(schema.salesOrderItems);
+  await db.delete(schema.salesOrders);
   await db.delete(schema.partners);
   await db.delete(schema.users);
   await db.insert(schema.users).values({
@@ -276,5 +278,25 @@ describe("売上の書き込みの応答が shared の定義に合う(検査フ�
     });
     expect(res.status).toBe(200);
     expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
+  });
+});
+
+// 受注から選ぶ売上の残数量(段階D): 受注明細ごとの売上残数量が、shared の定義に合うことを確かめる
+describe("売上の参照系 GET の応答が shared の定義に合う(検査フラグ on・段階D)", () => {
+  it("GET /order-progress/:salesOrderId(受注明細ごとの残数量)は salesInvoiceOrderProgressResponseSchema に合う", async () => {
+    await db.insert(schema.salesOrders).values({
+      id: "SO-I-1", partnerId: "P-1", orderDate: now, status: "APPROVED", totalAmount: 1000, taxAmount: 0,
+      createdBy: "user-001", createdAt: now, updatedBy: "user-001", updatedAt: now,
+    });
+    await db.insert(schema.salesOrderItems).values({
+      id: "SOI-1", salesOrderId: "SO-I-1", itemId: "ITEM-X", itemName: "受注品目", inputType: "MASTER",
+      quantity: 4, unitPrice: 250, amount: 1000, sortOrder: 0,
+    });
+    const res = await call("/order-progress/SO-I-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(body[0]).toMatchObject({ salesOrderItemId: "SOI-1", basis: "ORDERED", remainingQuantity: 4 });
+    expect(v.safeParse(salesInvoiceOrderProgressResponseSchema, body).success).toBe(true);
   });
 });

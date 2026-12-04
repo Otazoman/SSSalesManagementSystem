@@ -25,7 +25,16 @@ import {
 } from "../../../platform/openapi/describe-route";
 import type { AppContext } from "../../../platform/http/app-context";
 
-import { workflowTaskApproveResponseSchema, workflowTaskBulkApproveResponseSchema, workflowTaskBulkRemandResponseSchema } from "shared/workflow/workflow-tasks";
+import {
+  myPendingResponseSchema,
+  workflowEditPathResponseSchema,
+  workflowHistoryItemSchema,
+  workflowHistoryListResponseSchema,
+  workflowRequestStatusResponseSchema,
+  workflowTaskApproveResponseSchema,
+  workflowTaskBulkApproveResponseSchema,
+  workflowTaskBulkRemandResponseSchema,
+} from "shared/workflow/workflow-tasks";
 import { successMessageResponseSchema } from "shared/validation/success-message";
 const workflowTasksRouter = new Hono<{ Bindings: Env }>();
 
@@ -55,6 +64,7 @@ workflowTasksRouter.get(
     tags: ["workflow-tasks"],
     query: MyPendingQuerySchema,
     itemDescription: "承認待ちタスク",
+    responseSchema: myPendingResponseSchema,
   }),
   async (c) => {
   try {
@@ -161,6 +171,7 @@ workflowTasksRouter.get(
     tags: ["workflow-tasks"],
     query: HistoryQuerySchema,
     itemDescription: "承認・差戻し履歴(進捗ステップ込み)",
+    responseSchema: workflowHistoryListResponseSchema,
   }),
   async (c) => {
   try {
@@ -203,7 +214,8 @@ workflowTasksRouter.get(
   describeApiRoute({
     summary: "申請履歴の1行の中身(プレビュー・承認の進み具合)",
     tags: ["workflow-tasks"],
-    responses: { 200: { description: "申請履歴の行(中身つき)" }, 401: { description: "未ログイン" }, 404: { description: "見られる行に無い" } },
+    responseSchema: workflowHistoryItemSchema,
+    responses: { 200: { description: "申請履歴の行(中身つき)", schema: workflowHistoryItemSchema }, 401: { description: "未ログイン" }, 404: { description: "見られる行に無い" } },
   }),
   async (c) => {
     try {
@@ -293,7 +305,8 @@ workflowTasksRouter.get(
   describeApiRoute({
     summary: "最新申請ステータス確認",
     tags: ["workflow-tasks"],
-    responses: { 200: { description: "申請有無・ステータス・種別・申請者ID" } },
+    responseSchema: workflowRequestStatusResponseSchema,
+    responses: { 200: { description: "申請有無・ステータス・種別・申請者ID", schema: workflowRequestStatusResponseSchema } },
   }),
   async (c) => {
   try {
@@ -333,7 +346,8 @@ workflowTasksRouter.get(
   describeApiRoute({
     summary: "「修正して再申請」の遷移先パス解決",
     tags: ["workflow-tasks"],
-    responses: { 200: { description: "解決された編集画面パス(見つからない場合はnull)" } },
+    responseSchema: workflowEditPathResponseSchema,
+    responses: { 200: { description: "解決された編集画面パス(見つからない場合はnull)", schema: workflowEditPathResponseSchema } },
   }),
   async (c) => {
   try {

@@ -5,6 +5,7 @@ import * as schema from "../../../db/schema";
 import { itemReorderSettingsRouter as itemReorderSettingsRouterBase } from "./index";
 import {
   itemReorderSettingListResponseSchema,
+  itemReorderLowStockCandidatesResponseSchema,
   registerItemReorderSettingResponseSchema,
   itemReorderSettingMessageResponseSchema,
 } from "shared/master/item-reorder-settings";
@@ -79,6 +80,18 @@ describe("発注点/安全在庫マスタの応答が shared の定義に合う(
     const body = await res.json();
     expect(body).toHaveLength(1);
     expect(v.safeParse(itemReorderSettingListResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /low-stock-candidates の応答は itemReorderLowStockCandidatesResponseSchema に合う(0件・1件)", async () => {
+    const empty = await call("/low-stock-candidates");
+    expect(empty.status).toBe(200);
+    expect(v.safeParse(itemReorderLowStockCandidatesResponseSchema, await empty.json()).success).toBe(true);
+
+    // 在庫 0 で発注点 5 → 候補になる(承認 OFF の時は active で登録される)
+    await sendJson("/register", { itemId: "ITEM-A", warehouseId: "WH-1", reorderPoint: 5, safetyStock: 2 });
+    const res = await call("/low-stock-candidates");
+    expect(res.status).toBe(200);
+    expect(v.safeParse(itemReorderLowStockCandidatesResponseSchema, await res.json()).success).toBe(true);
   });
 
   it("DELETE /:id の応答は successMessageResponseSchema に合う", async () => {

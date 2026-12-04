@@ -21,7 +21,7 @@ import {
   IdParamSchema,
 } from "./item-structures.schema";
 import type { AppContext } from "../../../platform/http/app-context";
-import { itemStructureListResponseSchema, registerItemStructureResponseSchema, itemStructureMessageResponseSchema } from "./item-structures.schema";
+import { itemStructureListResponseSchema, registerItemStructureResponseSchema, itemStructureMessageResponseSchema, itemStructureActiveParentsResponseSchema } from "./item-structures.schema";
 import { successMessageResponseSchema } from "shared/validation/success-message";
 
 const itemStructuresRouter = new Hono<{ Bindings: Env }>();
@@ -200,7 +200,8 @@ itemStructuresRouter.get(
   describeApiRoute({
     summary: "アクティブな親品目一覧取得",
     tags: ["item-structures"],
-    responses: { 200: { description: "親品目として使用されている品目の一覧" } },
+    responseSchema: itemStructureActiveParentsResponseSchema,
+    responses: { 200: { description: "親品目として使用されている品目の一覧", schema: itemStructureActiveParentsResponseSchema } },
   }),
   async (c) => {
   try {

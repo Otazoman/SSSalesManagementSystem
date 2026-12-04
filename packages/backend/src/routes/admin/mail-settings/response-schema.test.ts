@@ -3,6 +3,8 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import * as v from "valibot";
 import { mailSettingsRouter } from "./index";
 import {
+  mailR2ExplorerResponseSchema,
+  mailTemplateListResponseSchema,
   mailReportTemplateDeleteResponseSchema,
   mailTemplateUpdateResponseSchema,
   mailUploadFileResponseSchema,
@@ -46,5 +48,28 @@ describe("帳票メール設定の応答が shared の定義に合う(検査フ�
     const deleted = await call("/report-template/sales_quote", { method: "DELETE" });
     expect(deleted.status).toBe(200);
     expect(v.safeParse(mailReportTemplateDeleteResponseSchema, await deleted.json()).success).toBe(true);
+  });
+});
+
+describe("帳票メール設定の一覧・R2一覧の応答が shared の定義に合う(検査フラグ on)", () => {
+  it("GET / は配列(page/limit 未指定)と {data, pagination}(指定時)のどちらも合う", async () => {
+    const list = await call("/");
+    expect(list.status).toBe(200);
+    expect(v.safeParse(mailTemplateListResponseSchema, await list.json()).success).toBe(true);
+
+    const paged = await call("/?page=1&limit=5");
+    expect(paged.status).toBe(200);
+    const body = await paged.json();
+    expect(v.safeParse(mailTemplateListResponseSchema, body).success).toBe(true);
+    expect(body).toHaveProperty("pagination");
+  });
+
+  it("GET /r2-explorer の応答は mailR2ExplorerResponseSchema に合う(フォルダ・ファイルを含む)", async () => {
+    await env.SYSTEM_BUCKET.put("response-test/mail-sample.txt", "sample");
+    const res = await call("/r2-explorer?bucket=system&prefix=response-test/");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(v.safeParse(mailR2ExplorerResponseSchema, body).success).toBe(true);
+    expect((body as { items: unknown[] }).items.length).toBeGreaterThan(0);
   });
 });

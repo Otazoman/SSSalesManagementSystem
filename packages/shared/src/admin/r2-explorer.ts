@@ -31,3 +31,26 @@ export const r2UploadResponseSchema = v.object({
   message: v.string(),
   key: v.string(),
 });
+
+/** GET /buckets の応答(ブラウズ可能なバケット一覧) */
+export const r2BucketListResponseSchema = v.array(
+  v.object({
+    key: v.string(),
+    label: v.string(),
+  }),
+);
+
+/** GET /usage の応答(バケットごとの使用容量と総容量。読めなかったバケットは error を持つ) */
+export const r2UsageResponseSchema = v.object({
+  buckets: v.array(
+    v.object({
+      key: v.string(),
+      label: v.string(),
+      objectCount: v.number(),
+      totalBytes: v.number(),
+      error: v.optional(v.string()),
+    }),
+  ),
+  objectCount: v.number(),
+  totalBytes: v.number(),
+});

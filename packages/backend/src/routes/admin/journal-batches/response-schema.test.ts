@@ -6,7 +6,11 @@ import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
 import { journalBatchesRouter as journalBatchesRouterBase } from "./index";
 import { asUserWithScreenPermissions, ACCOUNTING_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
-import { correctJournalBatchResponseSchema } from "shared/admin/journal-batches";
+import {
+  correctJournalBatchResponseSchema,
+  journalBatchDetailResponseSchema,
+  journalBatchListResponseSchema,
+} from "shared/admin/journal-batches";
 
 // TSK-019 段階D(テスト時の検査): 仕訳バッチの訂正の応答が、shared の定義(valibot)に合うことを確かめる。
 // ENABLE_RESPONSE_VALIDATION="true" で呼ぶので、応答の検査(describe-route.ts)も同時に働く。
@@ -82,5 +86,25 @@ describe("仕訳バッチの訂正の応答が correctJournalBatchResponseSchema
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(v.safeParse(correctJournalBatchResponseSchema, body).success).toBe(true);
+  });
+});
+
+describe("仕訳バッチの一覧・詳細の応答が shared の定義に合う(検査フラグ on)", () => {
+  it("GET / の応答は journalBatchListResponseSchema に合う", async () => {
+    await seedBatch("B-L1");
+    const ctx = createExecutionContext();
+    const res = await journalBatchesRouter.request("/", { method: "GET" }, validatingEnv, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    expect(v.safeParse(journalBatchListResponseSchema, await res.json()).success).toBe(true);
+  });
+
+  it("GET /:id の応答は journalBatchDetailResponseSchema に合う", async () => {
+    await seedBatch("B-D1");
+    const ctx = createExecutionContext();
+    const res = await journalBatchesRouter.request("/B-D1", { method: "GET" }, validatingEnv, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    expect(v.safeParse(journalBatchDetailResponseSchema, await res.json()).success).toBe(true);
   });
 });

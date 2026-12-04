@@ -15,6 +15,7 @@ import {
 import { describeApiRoute, describeMutationRoute } from "../../../platform/openapi/describe-route";
 import type { AppContext } from "../../../platform/http/app-context";
 import { successMessageResponseSchema } from "shared/validation/success-message";
+import { companySettingsClientResponseSchema } from "shared/admin/company-settings";
 
 export const companySettingsRouter = new Hono<{ Bindings: Env }>();
 
@@ -30,10 +31,12 @@ companySettingsRouter.get(
   describeApiRoute({
     summary: "会社設定情報取得",
     tags: ["company-settings"],
+    responseSchema: companySettingsClientResponseSchema,
     responses: {
       200: {
         description:
           "会社設定情報(KVから取得、無ければデフォルト値)。SMTPのパスワード・SlackのBotトークンは空文字で返し、設定済みかどうかを smtp_pass_configured・slack_bot_token_configured で返す",
+        schema: companySettingsClientResponseSchema,
       },
     },
   }),

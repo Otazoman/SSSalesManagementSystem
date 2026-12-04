@@ -27,6 +27,7 @@ import type { AppContext } from "../../../platform/http/app-context";
 
 import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
 import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
+import { salesInvoiceOrderProgressResponseSchema } from "shared/sales/invoices";
 const salesInvoicesRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(sales_invoices)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -123,6 +124,7 @@ salesInvoicesRouter.get(
   describeApiRoute({
     summary: "受注明細ごとの売上残数量取得(受注から選択ピッカー用)",
     tags: ["sales-invoices"],
+    responseSchema: salesInvoiceOrderProgressResponseSchema,
     responses: {
       200: { description: "受注明細ごとの残数量一覧" },
       404: { description: "対象の受注が見つからない" },

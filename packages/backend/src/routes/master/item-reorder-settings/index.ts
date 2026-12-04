@@ -8,6 +8,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import {
   ItemReorderSettingPayloadSchema,
   itemReorderSettingListResponseSchema,
+  itemReorderLowStockCandidatesResponseSchema,
   registerItemReorderSettingResponseSchema,
   itemReorderSettingMessageResponseSchema,
 } from "./item-reorder-settings.schema";
@@ -104,8 +105,9 @@ itemReorderSettingsRouter.get(
   describeApiRoute({
     summary: "発注点を下回った品目×倉庫の候補一覧(欠品自動提案②)",
     tags: ["item-reorder-settings"],
+    responseSchema: itemReorderLowStockCandidatesResponseSchema,
     responses: {
-      200: { description: "候補一覧" },
+      200: { description: "候補一覧", schema: itemReorderLowStockCandidatesResponseSchema },
     },
   }),
   async (c) => {

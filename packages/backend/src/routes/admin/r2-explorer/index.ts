@@ -11,7 +11,12 @@ import {
   DownloadR2ObjectQuerySchema,
 } from "./r2-explorer.schema";
 import { successMessageResponseSchema } from "shared/validation/success-message";
-import { r2ObjectListResponseSchema, r2UploadResponseSchema } from "shared/admin/r2-explorer";
+import {
+  r2BucketListResponseSchema,
+  r2ObjectListResponseSchema,
+  r2UploadResponseSchema,
+  r2UsageResponseSchema,
+} from "shared/admin/r2-explorer";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { createDb } from "../../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -31,7 +36,8 @@ r2ExplorerRouter.get(
   describeApiRoute({
     summary: "R2バケット一覧取得",
     tags: ["r2-explorer"],
-    responses: { 200: { description: "ブラウズ可能なバケット一覧" } },
+    responseSchema: r2BucketListResponseSchema,
+    responses: { 200: { description: "ブラウズ可能なバケット一覧", schema: r2BucketListResponseSchema } },
   }),
   async (c) => {
     return c.json(getService(c).listBuckets());
@@ -46,7 +52,10 @@ r2ExplorerRouter.get(
   describeApiRoute({
     summary: "R2: バケットごとの使用容量と総容量",
     tags: ["r2-explorer"],
-    responses: { 200: { description: "バケットごとのファイル数・合計の大きさ(バイト)と総容量" } },
+    responseSchema: r2UsageResponseSchema,
+    responses: {
+      200: { description: "バケットごとのファイル数・合計の大きさ(バイト)と総容量", schema: r2UsageResponseSchema },
+    },
   }),
   async (c) => c.json(await getService(c).getUsage(c.env)),
 );

@@ -4,6 +4,10 @@ import type { Env } from "../../types/env";
 import { DocumentCompletionRepository } from "./document-completion.repository";
 import { DocumentCompletionService } from "./document-completion.service";
 import { PROGRESS_STAGE_KEYS } from "../progress/progress.schema";
+import {
+  documentCompletionGetResponseSchema,
+  documentCompletionSetResponseSchema,
+} from "shared/progress/document-completion";
 import { respondError } from "../../platform/http/error-handler";
 import { describeApiRoute } from "../../platform/openapi/describe-route";
 import type { DynamicScreenPermission } from "../../platform/auth/screen-permission";
@@ -58,7 +62,11 @@ documentCompletionRouter.get(
   describeApiRoute({
     summary: "伝票の「完了/進行中」の手動設定を取得(forcedState=nullは自動判定)",
     tags: TAGS,
-    responses: { 200: { description: "{stageKey, documentId, forcedState}" }, 400: { description: "工程キー不正" } },
+    responseSchema: documentCompletionGetResponseSchema,
+    responses: {
+      200: { description: "{stageKey, documentId, forcedState}", schema: documentCompletionGetResponseSchema },
+      400: { description: "工程キー不正" },
+    },
   }),
   async (c) => {
     const stage = v.safeParse(StageSchema, c.req.param("stage"));
@@ -73,8 +81,9 @@ documentCompletionRouter.put(
     summary: "伝票の「完了/進行中」を手動設定(forcedState=nullで解除して自動判定に戻す)",
     tags: TAGS,
     json: SetPayloadSchema,
+    responseSchema: documentCompletionSetResponseSchema,
     responses: {
-      200: { description: "保存成功" },
+      200: { description: "保存成功", schema: documentCompletionSetResponseSchema },
       400: { description: "入力不正" },
       404: { description: "伝票が存在しない" },
     },

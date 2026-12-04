@@ -253,3 +253,22 @@ export const salesInvoiceDetailSchema = v.object({
 export type SalesInvoiceRecord = v.InferInput<typeof salesInvoiceRecordSchema>;
 /** backend の service が返す売上1件(DB の行。日時は Date) */
 export type SalesInvoiceRecordRow = v.InferOutput<typeof salesInvoiceRecordSchema>;
+
+// TSK-019 段階D(参照系 GET の応答): 受注明細ごとの売上残数量(GET /api/sales-invoices/order-progress/:salesOrderId)
+export const salesInvoiceOrderProgressResponseSchema = v.array(
+  v.object({
+    salesOrderItemId: v.string(),
+    itemId: v.nullable(v.string()),
+    itemName: v.nullable(v.string()),
+    inputType: v.nullable(v.string()),
+    quantity: v.number(),
+    unitPrice: v.number(),
+    unitCode: v.nullable(v.string()),
+    taxCategoryCode: v.nullable(v.string()),
+    accountCode: v.nullable(v.string()),
+    basisQuantity: v.number(),
+    invoicedQuantity: v.number(),
+    remainingQuantity: v.number(),
+    basis: v.picklist(["SHIPPED", "ORDERED"]),
+  }),
+);

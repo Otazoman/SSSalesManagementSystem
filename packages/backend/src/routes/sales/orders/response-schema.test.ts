@@ -18,6 +18,11 @@ import {
   salesOrderRetryBackorderResponseSchema,
   salesOrderBulkShipmentPlanResponseSchema,
   salesOrderBulkShipmentExecuteResponseSchema,
+  salesOrderBackorderedItemsResponseSchema,
+  salesOrderQuoteProgressResponseSchema,
+  salesOrderShipmentProgressResponseSchema,
+  salesOrderWarehouseStockResponseSchema,
+  salesOrderItemReservationsResponseSchema,
 } from "shared/sales/orders";
 
 // TSK-019 段階D(テスト時の検査): 受注の実際の応答(一覧・詳細・登録)が、shared の定義(valibot)に合うことを確かめる。
@@ -55,6 +60,8 @@ beforeEach(async () => {
   await db.delete(schema.partnerContactDocumentTypes);
   await db.delete(schema.partnerContacts);
   await db.delete(schema.mailTemplateSettings);
+  await db.delete(schema.quoteItems);
+  await db.delete(schema.quotes);
   await db.delete(schema.partners);
   await db.delete(schema.users);
   await db.insert(schema.users).values({
@@ -443,5 +450,81 @@ describe("一括出荷(計画・作成)の応答が shared の定義に合う(�
     expect(exec.status).toBe(200);
     const execBody = await exec.json();
     expect(v.safeParse(salesOrderBulkShipmentExecuteResponseSchema, execBody).success).toBe(true);
+  });
+});
+
+// 受注の参照系 GET(段階D): 欠品・見積の進捗・出荷の進捗・倉庫別在庫・引当の一覧が、shared の定義に合うことを確かめる
+describe("受注の参照系 GET の応答が shared の定義に合う(検査フラグ on・段階D)", () => {
+  beforeEach(async () => {
+    await db.insert(schema.units).values({ code: "PCS", name: "個", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await db.insert(schema.accounts).values({ code: "ACC1", name: "品目", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await db.insert(schema.items).values({ id: "ITEM1", name: "テスト品目", baseUnitCode: "PCS", accountCode: "ACC1", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await db.insert(schema.warehouses).values([
+      { id: "WH1", name: "本社倉庫", warehouseType: "INTERNAL", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now },
+    ]);
+    await db.insert(schema.locations).values({ id: "LOC1", warehouseId: "WH1", name: "A-1", createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now });
+    await db.insert(schema.stocks).values({
+      id: "STOCK-1", itemId: "ITEM1", warehouseId: "WH1", locationId: "LOC1", lotNumber: "NONE", accountCode: "ACC1",
+      qualityStatus: "NORMAL", quantity: 20, updatedAt: now,
+    });
+    await db.insert(schema.quotes).values({
+      id: "Q-1", partnerId: "P-1", quoteDate: now, status: "APPROVED", totalAmount: 500, taxAmount: 0,
+      createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now,
+    });
+    await db.insert(schema.quoteItems).values({
+      id: "QI-1", quoteId: "Q-1", itemId: "ITEM1", itemName: "テスト品目", inputType: "MASTER", quantity: 5, unitPrice: 100, amount: 500, sortOrder: 0,
+    });
+    await db.insert(schema.salesOrders).values({
+      id: "SO-A", partnerId: "P-1", orderDate: now, status: "APPROVED", totalAmount: 500, taxAmount: 0,
+      createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now,
+    });
+    await db.insert(schema.salesOrderItems).values({
+      id: "SO-A-I", salesOrderId: "SO-A", itemId: "ITEM1", itemName: "テスト品目", inputType: "MASTER",
+      quantity: 5, unitPrice: 100, amount: 500, sortOrder: 0, backorderedQuantity: 2,
+    });
+    await db.insert(schema.salesOrderItemReservations).values({
+      id: "RES-A", salesOrderItemId: "SO-A-I", warehouseId: "WH1", reservedQuantity: 3, createdAt: now, updatedAt: now,
+    });
+  });
+
+  it("GET /backordered-items(欠品明細)は salesOrderBackorderedItemsResponseSchema に合い、1件返る", async () => {
+    const res = await call("/backordered-items");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(salesOrderBackorderedItemsResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /quote-progress/:quoteId(見積明細の受注済み数量)は salesOrderQuoteProgressResponseSchema に合う", async () => {
+    const res = await call("/quote-progress/Q-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(salesOrderQuoteProgressResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /:id/shipment-progress(受注明細の出荷進捗・倉庫別引当)は salesOrderShipmentProgressResponseSchema に合う", async () => {
+    const res = await call("/SO-A/shipment-progress");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { reservations: unknown[] }[];
+    expect(body).toHaveLength(1);
+    expect(body[0].reservations).toHaveLength(1);
+    expect(v.safeParse(salesOrderShipmentProgressResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /warehouse-stock/:itemId(倉庫別の利用可能在庫)は salesOrderWarehouseStockResponseSchema に合う", async () => {
+    const res = await call("/warehouse-stock/ITEM1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(salesOrderWarehouseStockResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /reservations/:itemId(品目を引き当てている受注)は salesOrderItemReservationsResponseSchema に合う", async () => {
+    const res = await call("/reservations/ITEM1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(salesOrderItemReservationsResponseSchema, body).success).toBe(true);
   });
 });

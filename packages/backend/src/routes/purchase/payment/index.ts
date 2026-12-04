@@ -24,6 +24,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 
 import { successMessageResponseSchema } from "shared/validation/success-message";
 import { firmBankingPreviewResponseSchema, paymentCreateResponseSchema, paymentDisbursementRecordResponseSchema, paymentDisbursementCancelResponseSchema } from "shared/purchase/payment-mutation";
+import { candidateItemReceiptsResponseSchema, candidateRecognitionsResponseSchema } from "shared/purchase/payment";
 const paymentRouter = new Hono<{ Bindings: Env }>();
 
 // TSK-008: 書き込みの API は画面(purchase_payment)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
@@ -157,8 +158,9 @@ paymentRouter.get(
   describeApiRoute({
     summary: "支払対象候補の検収記録一覧取得",
     tags: ["purchase-payment"],
+    responseSchema: candidateItemReceiptsResponseSchema,
     responses: {
-      200: { description: "承認済み・対象取引先・未使用の検収記録一覧(発注紐付き分は金額自動計算込み)" },
+      200: { description: "承認済み・対象取引先・未使用の検収記録一覧(発注紐付き分は金額自動計算込み)", schema: candidateItemReceiptsResponseSchema },
     },
   }),
   async (c) => {
@@ -176,8 +178,9 @@ paymentRouter.get(
   describeApiRoute({
     summary: "支払対象候補の仕入計上一覧取得",
     tags: ["purchase-payment"],
+    responseSchema: candidateRecognitionsResponseSchema,
     responses: {
-      200: { description: "未払・承認済みの仕入計上一覧(前払済み発注に紐づく分はisAdvancePrepaid込み)" },
+      200: { description: "未払・承認済みの仕入計上一覧(前払済み発注に紐づく分はisAdvancePrepaid込み)", schema: candidateRecognitionsResponseSchema },
     },
   }),
   async (c) => {

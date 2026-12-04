@@ -414,3 +414,77 @@ export const salesOrderBulkShipmentExecuteResponseSchema = v.object({
     }),
   ),
 });
+
+// TSK-019 段階D(参照系 GET の応答): 受注の欠品・見積進捗・出荷進捗・在庫・引当の一覧の形
+// (backend の route が返す形。日時は含まない)
+
+// 欠品明細1件(承認済み受注の引当不足明細。GET /api/sales-orders/backordered-items)
+export const salesOrderBackorderedItemSchema = v.object({
+  salesOrderId: v.string(),
+  salesOrderTitle: v.nullable(v.string()),
+  id: v.string(),
+  itemId: v.nullable(v.string()),
+  itemName: v.nullable(v.string()),
+  inputType: v.nullable(v.string()),
+  quantity: v.number(),
+  backorderedQuantity: v.number(),
+  unitPrice: v.number(),
+  unitCode: v.nullable(v.string()),
+  taxCategoryCode: v.nullable(v.string()),
+  memo: v.nullable(v.string()),
+  deliveryDate: v.nullable(v.string()),
+});
+
+export const salesOrderBackorderedItemsResponseSchema = v.array(salesOrderBackorderedItemSchema);
+
+// 見積明細ごとの受注済み数量・残数量(GET /api/sales-orders/quote-progress/:quoteId)
+export const salesOrderQuoteProgressResponseSchema = v.array(
+  v.object({
+    quoteItemId: v.string(),
+    quantity: v.number(),
+    orderedQuantity: v.number(),
+    remainingQuantity: v.number(),
+  }),
+);
+
+// 受注明細ごとの出荷済/残数量・倉庫別引当内訳(GET /api/sales-orders/:id/shipment-progress)
+export const salesOrderShipmentProgressResponseSchema = v.array(
+  v.object({
+    salesOrderItemId: v.string(),
+    itemId: v.nullable(v.string()),
+    itemName: v.nullable(v.string()),
+    inputType: v.nullable(v.string()),
+    quantity: v.number(),
+    shippedQuantity: v.number(),
+    remainingQuantity: v.number(),
+    reservations: v.array(
+      v.object({
+        warehouseId: v.string(),
+        warehouseName: v.string(),
+        warehouseType: v.string(),
+        reservedQuantity: v.number(),
+      }),
+    ),
+    isDirectShipment: v.boolean(),
+  }),
+);
+
+// 品目の倉庫別の利用可能在庫数量(GET /api/sales-orders/warehouse-stock/:itemId)
+export const salesOrderWarehouseStockResponseSchema = v.array(
+  v.object({
+    warehouseId: v.string(),
+    warehouseName: v.string(),
+    available: v.number(),
+  }),
+);
+
+// 品目を引き当てている受注の一覧(GET /api/sales-orders/reservations/:itemId)
+export const salesOrderItemReservationsResponseSchema = v.array(
+  v.object({
+    salesOrderId: v.string(),
+    salesOrderTitle: v.nullable(v.string()),
+    partnerName: v.nullable(v.string()),
+    warehouseId: v.string(),
+    reservedQuantity: v.number(),
+  }),
+);

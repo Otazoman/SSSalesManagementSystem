@@ -12,7 +12,7 @@ import * as v from "valibot";
 import { eq } from "drizzle-orm";
 import { successMessageResponseSchema, successIdMessageResponseSchema } from "shared/validation/success-message";
 import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
-import { purchaseOrderDirectShipmentResponseSchema } from "shared/purchase/orders";
+import { purchaseOrderDirectShipmentResponseSchema, purchaseOrderReceiptProgressResponseSchema } from "shared/purchase/orders";
 import { grantAllDocumentTypesToEmailTargets } from "../../../../test/support/contact-document-types";
 import { asUserWithScreenPermissions, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
@@ -459,6 +459,17 @@ describe("発注の承認申請(承認 ON)の応答が shared の定義に合う
     const body = await res.json();
     expect(v.safeParse(successMessageResponseSchema, body).success).toBe(true);
     expect(body).toMatchObject({ message: "発注の承認を申請しました" });
+  });
+});
+
+describe("発注明細の入荷進捗の応答が shared の定義に合う(検査フラグ on)", () => {
+  it("GET /:id/receipt-progress の応答は purchaseOrderReceiptProgressResponseSchema に合う", async () => {
+    const { id } = await registerOne();
+    const res = await call(`/${id}/receipt-progress`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(purchaseOrderReceiptProgressResponseSchema, body).success).toBe(true);
   });
 });
 

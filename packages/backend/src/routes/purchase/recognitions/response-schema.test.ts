@@ -7,6 +7,7 @@ import {
   purchaseRecognitionListResponseSchema,
   purchaseRecognitionDetailResponseSchema,
   purchaseRecognitionMutationResponseSchema,
+  orderRecognitionProgressResponseSchema,
 } from "shared/purchase/recognitions";
 import * as v from "valibot";
 import { successMessageResponseSchema } from "shared/validation/success-message";
@@ -26,6 +27,8 @@ beforeEach(async () => {
   await db.delete(schema.purchaseRecognitionReceipts);
   await db.delete(schema.purchaseRecognitionItems);
   await db.delete(schema.purchaseRecognitions);
+  await db.delete(schema.orderItems);
+  await db.delete(schema.orders);
   await db.delete(schema.taxCategories);
   await db.delete(schema.workflowLogs);
   await db.delete(schema.masterApprovalRequests);
@@ -75,6 +78,36 @@ async function register(): Promise<Response> {
   );
   return call("/register", { method: "POST", body: fd });
 }
+
+describe("発注から選択(ピッカー)用の仕入残数量の応答が shared の定義に合う(検査フラグ on)", () => {
+  it("GET /order-progress/:orderId の応答は orderRecognitionProgressResponseSchema に合う", async () => {
+    await db.insert(schema.orders).values({
+      id: "PO-1",
+      partnerId: "P-1",
+      orderDate: now,
+      status: "APPROVED",
+      totalAmount: 10000,
+      taxAmount: 0,
+      ...audit,
+    });
+    await db.insert(schema.orderItems).values({
+      id: "POI-1",
+      orderId: "PO-1",
+      itemId: "ITEM-1",
+      itemName: "品目A",
+      quantity: 2,
+      unitPrice: 5000,
+      unitCode: "EA",
+      taxCategoryCode: "TAX_10",
+      sortOrder: 1,
+    });
+    const res = await call("/order-progress/PO-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(1);
+    expect(v.safeParse(orderRecognitionProgressResponseSchema, body).success).toBe(true);
+  });
+});
 
 describe("仕入の応答が shared の定義に合う(検査フラグ on)", () => {
   it("POST /register の応答は purchaseRecognitionMutationResponseSchema に合う", async () => {

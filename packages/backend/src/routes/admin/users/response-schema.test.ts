@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import * as v from "valibot";
 import * as schema from "../../../db/schema";
 import { usersRouter } from "./index";
-import { userListResponseSchema } from "shared/admin/users";
+import { userCountResponseSchema, userListResponseSchema } from "shared/admin/users";
 import { successMessageResponseSchema } from "shared/validation/success-message";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import { hashPassword } from "../../../platform/auth/crypto";
@@ -94,6 +94,16 @@ async function reqJson(path: string, method: string, body?: unknown, headers?: R
     validatingEnv,
   );
 }
+
+describe("ユーザー数の応答が shared の定義に合う(検査フラグ on)", () => {
+  it("GET /count の応答は userCountResponseSchema に合う", async () => {
+    const res = await reqGet("/count");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(v.safeParse(userCountResponseSchema, body).success).toBe(true);
+    expect(body).toEqual({ totalUsers: 1 });
+  });
+});
 
 describe("ユーザーの書き込み系の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
   beforeEach(async () => {
