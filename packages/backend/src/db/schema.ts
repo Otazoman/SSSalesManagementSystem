@@ -32,3 +32,4 @@ export * from "./schemas/schema-biz-payments";
 export * from "./schemas/schema-biz-approval-requests";
 export * from "./schemas/schema-biz-accounting-settings";
 export * from "./schemas/schema-biz-progress";
+export * from "./schemas/schema-biz-analysis";

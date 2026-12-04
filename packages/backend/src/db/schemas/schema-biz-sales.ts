@@ -7,6 +7,7 @@ import {
   text,
   integer,
   real,
+  index,
 } from "drizzle-orm/sqlite-core";
 import { partners, accounts, taxCategories, projects, partnerDeliveryDestinations } from "./schema-core";
 import { approvalFlows } from "./schema-workflow";
@@ -161,7 +162,11 @@ export const salesOrders = sqliteTable("sales_orders", {
   // 追加要望(2026-09-16ユーザー確認済み): 見積からそのまま引き継ぎ、売上計上まで伝播させる
   projectId: text("project_id").references(() => projects.id),
   ...withAuditColumns(),
-});
+},
+  (table) => [
+    index("sales_orders_status_date_idx").on(table.status, table.orderDate),
+  ],
+);
 
 export const salesOrderItems = sqliteTable("sales_order_items", {
   id: text("id").primaryKey(),
@@ -192,7 +197,11 @@ export const salesOrderItems = sqliteTable("sales_order_items", {
   // 新規要望(2026-10-18): 明細行ごとの納期(YYYY-MM-DD)。在庫が無く納期回答する場合の納期管理用。
   // ヘッダーのdeliveryDate(帳票印字用の自由文言)とは別概念。紐づく発注の回答納期から反映できる
   deliveryDate: text("delivery_date"),
-});
+},
+  (table) => [
+    index("sales_order_items_order_idx").on(table.salesOrderId),
+  ],
+);
 
 // 受注明細×倉庫の引当実績ledger(トレーサビリティ用)。
 // warehouseStockReservations(schema-core.ts)が原子的な排他制御用の高速カウンタを担い、
@@ -277,7 +286,11 @@ export const salesInvoices = sqliteTable("sales_invoices", {
   // 場合は手動選択できるようにする
   projectId: text("project_id").references(() => projects.id),
   ...withAuditColumns(),
-});
+},
+  (table) => [
+    index("sales_invoices_status_date_idx").on(table.status, table.invoiceDate),
+  ],
+);
 
 export const salesInvoiceItems = sqliteTable("sales_invoice_items", {
   id: text("id").primaryKey(),
@@ -301,7 +314,12 @@ export const salesInvoiceItems = sqliteTable("sales_invoice_items", {
   accountCode: text("account_code").references(() => accounts.code),
   sortOrder: integer("sort_order").notNull().default(0),
   memo: text("memo"),
-});
+},
+  (table) => [
+    index("sales_invoice_items_invoice_idx").on(table.salesInvoiceId),
+    index("sales_invoice_items_item_idx").on(table.itemId),
+  ],
+);
 
 export const salesInvoiceAttachments = sqliteTable("sales_invoice_attachments", {
   id: text("id").primaryKey(),

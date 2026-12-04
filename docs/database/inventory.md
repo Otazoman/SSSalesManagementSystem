@@ -8,6 +8,9 @@
 
 | テーブル | 名前 | DB | 説明 |
 |---|---|---|---|
+| [inventory_cost_closings](#inventory_cost_closings) | 在庫の月次の締め | `DB` | 在庫を締めた月(YYYY-MM)と、締めた人・日時 |
+| [item_monthly_costs](#item_monthly_costs) | 品目の月の評価単価 | `DB` | 品目ごとの月の数量・金額(月初・仕入・月末)と評価単価(月別総平均法)の計算結果 |
+| [item_opening_costs](#item_opening_costs) | 期首の在庫の単価 | `DB` | 最初に締める月の前月末の品目の単価(自動計算またはCSV取込) |
 | [item_receipt_attachments](#item_receipt_attachments) | 入庫の添付ファイル | `DB` | 検収書 PDF(実体は R2、版を管理) |
 | [item_receipt_headers](#item_receipt_headers) | 入庫 | `DB` | 入庫(検収)のヘッダー。仕入先・移動元倉庫・入庫日・承認状態・発注との紐づけなど |
 | [item_receipt_instruction_items](#item_receipt_instruction_items) | 入荷指示明細 | `DB` | 入荷指示の明細と、入庫による消込の状況 |
@@ -38,6 +41,17 @@
 
 ```mermaid
 erDiagram
+  inventory_cost_closings {
+    text month PK
+  }
+  item_monthly_costs {
+    text month PK
+    text item_id PK,FK
+    text method PK
+  }
+  item_opening_costs {
+    text item_id PK,FK
+  }
   item_receipt_attachments {
     text id PK
     text receipt_header_id FK
@@ -199,6 +213,8 @@ erDiagram
   warehouses {
     text _other_domain
   }
+  items ||--o{ item_monthly_costs : "item_id"
+  items ||--o{ item_opening_costs : "item_id"
   item_receipt_headers ||--o{ item_receipt_attachments : "receipt_header_id"
   item_receipt_items |o--o{ item_receipt_attachments : "receipt_item_id"
   orders |o--o{ item_receipt_headers : "order_id"
@@ -265,6 +281,63 @@ erDiagram
 ## テーブルの詳細
 
 🔑 = 主キー、必須の ○ = 空にできない項目です。
+
+<a id="inventory_cost_closings"></a>
+
+### inventory_cost_closings(在庫の月次の締め)
+
+在庫を締めた月(YYYY-MM)と、締めた人・日時
+
+- DB: `DB`
+
+| 項目 | 型 | 必須 | 既定値 | 参照先 | 説明 |
+|---|---|:---:|---|---|---|
+| 🔑 `month` | 文字列 | ○ |  |  | 締めた月(YYYY-MM形式。主キー) |
+| `closed_by` | 文字列 | ○ |  |  | 締めた人(従業員番号。FK制約は意図的に外している) |
+| `closed_at` | 日時 | ○ |  |  | 締めた日時 |
+| `memo` | 文字列 |  |  |  | 備考 |
+
+<a id="item_monthly_costs"></a>
+
+### item_monthly_costs(品目の月の評価単価)
+
+品目ごとの月の数量・金額(月初・仕入・月末)と評価単価(月別総平均法)の計算結果
+
+- DB: `DB`
+
+| 項目 | 型 | 必須 | 既定値 | 参照先 | 説明 |
+|---|---|:---:|---|---|---|
+| 🔑 `month` | 文字列 | ○ |  |  | 対象の月(YYYY-MM形式) |
+| 🔑 `item_id` | 文字列 | ○ |  | [items](master.md#items).id | 商品 |
+| 🔑 `method` | 文字列 | ○ | `MONTHLY_AVERAGE` |  | 計算の方法。今は MONTHLY_AVERAGE(月別総平均法)だけ。 |
+| `opening_quantity` | 数値 | ○ | `0` |  | 月初の数量 |
+| `opening_value` | 整数 | ○ | `0` |  | 月初の金額 |
+| `purchase_quantity` | 数値 | ○ | `0` |  | 月中の仕入の数量 |
+| `purchase_value` | 整数 | ○ | `0` |  | 月中の仕入の金額 |
+| `closing_quantity` | 数値 | ○ | `0` |  | 月末の数量 |
+| `closing_value` | 整数 | ○ | `0` |  | 月末の金額 |
+| `unit_cost` | 数値 |  |  |  | 評価単価(単価が決まらない時は null) |
+| `calculated_at` | 日時 | ○ |  |  | 計算した日時 |
+
+- 主キー(複合): `month` + `item_id` + `method`
+
+<a id="item_opening_costs"></a>
+
+### item_opening_costs(期首の在庫の単価)
+
+最初に締める月の前月末の品目の単価(自動計算またはCSV取込)
+
+- DB: `DB`
+
+| 項目 | 型 | 必須 | 既定値 | 参照先 | 説明 |
+|---|---|:---:|---|---|---|
+| 🔑 `item_id` | 文字列 | ○ |  | [items](master.md#items).id | 商品 |
+| `unit_cost` | 数値 | ○ |  |  | 期首の単価 |
+| `source` | 文字列 | ○ |  |  | 単価の出どころ('AUTO'=自動計算 ／ 'CSV'=CSV取込) |
+| `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
+| `created_at` | 日時 | ○ |  |  | 作成日時 |
+| `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
+| `updated_at` | 日時 | ○ |  |  | 更新日時 |
 
 <a id="item_receipt_attachments"></a>
 

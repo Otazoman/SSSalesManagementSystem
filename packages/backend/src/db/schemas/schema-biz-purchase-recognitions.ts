@@ -8,6 +8,7 @@ import {
   integer,
   real,
   uniqueIndex,
+  index,
 } from "drizzle-orm/sqlite-core";
 import { partners, accounts, taxCategories, projects } from "./schema-core";
 import { approvalFlows } from "./schema-workflow";
@@ -55,7 +56,11 @@ export const purchaseRecognitions = sqliteTable("purchase_recognitions", {
   // 場合は手動選択できるようにする
   projectId: text("project_id").references(() => projects.id),
   ...withAuditColumns(),
-});
+},
+  (table) => [
+    index("purchase_recognitions_status_date_idx").on(table.status, table.recognitionDate),
+  ],
+);
 
 export const purchaseRecognitionItems = sqliteTable("purchase_recognition_items", {
   id: text("id").primaryKey(),
@@ -78,7 +83,12 @@ export const purchaseRecognitionItems = sqliteTable("purchase_recognition_items"
   accountCode: text("account_code").references(() => accounts.code),
   sortOrder: integer("sort_order").notNull().default(0),
   memo: text("memo"),
-});
+},
+  (table) => [
+    index("purchase_recognition_items_recognition_idx").on(table.purchaseRecognitionId),
+    index("purchase_recognition_items_item_idx").on(table.itemId),
+  ],
+);
 
 export const purchaseRecognitionAttachments = sqliteTable("purchase_recognition_attachments", {
   id: text("id").primaryKey(),

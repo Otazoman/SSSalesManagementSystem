@@ -8,6 +8,7 @@ import {
   integer,
   real,
   AnySQLiteColumn,
+  index,
 } from "drizzle-orm/sqlite-core";
 import { partners, taxCategories } from "./schema-core";
 import { withAuditColumns } from "./schema-helpers";
@@ -43,7 +44,11 @@ export const billingHeaders = sqliteTable("billing_headers", {
   billingType: text("billing_type").notNull().default("NORMAL"),
   salesOrderId: text("sales_order_id").references(() => salesOrders.id),
   ...withAuditColumns(),
-});
+},
+  (table) => [
+    index("billing_headers_billing_date_idx").on(table.billingDate),
+  ],
+);
 
 export const billingItems = sqliteTable("billing_items", {
   id: text("id").primaryKey(),
@@ -61,7 +66,11 @@ export const billingItems = sqliteTable("billing_items", {
   quantity: real("quantity"),
   unitPrice: integer("unit_price"),
   taxCategoryCode: text("tax_category_code").references(() => taxCategories.code),
-});
+},
+  (table) => [
+    index("billing_items_header_idx").on(table.billingHeaderId),
+  ],
+);
 
 // 手動消込(入金記録)。銀行データCSV自動取込・全銀形式対応は別フェーズのため、
 // 画面からの手入力のみを想定する

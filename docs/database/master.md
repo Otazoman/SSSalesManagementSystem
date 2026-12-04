@@ -9,6 +9,8 @@
 | テーブル | 名前 | DB | 説明 |
 |---|---|---|---|
 | [accounts](#accounts) | 勘定科目 | `DB` | 仕訳・購買で使う勘定科目 |
+| [analysis_item_categories](#analysis_item_categories) | 分析用の品目の分類 | `DB` | 分析の集計の単位にする品目の分類(品目マスタの区分とは別) |
+| [analysis_item_category_items](#analysis_item_category_items) | 分析用の品目の分類の紐づけ | `DB` | 分析用の分類と品目の紐づけ。1つの品目を複数の分類に入れられる |
 | [business_locations](#business_locations) | 営業拠点 | `DB` | 自社の営業拠点(発注の納品場所などに使う) |
 | [item_attachments](#item_attachments) | 商品の添付ファイル | `DB` | 商品に添付した図面・写真などのファイル(実体は R2) |
 | [item_prices](#item_prices) | 商品単価 | `DB` | 商品の販売単価・仕入単価。取引先・数量・有効期間ごとに設定できる |
@@ -40,6 +42,13 @@
 erDiagram
   accounts {
     text code PK
+  }
+  analysis_item_categories {
+    text code PK
+  }
+  analysis_item_category_items {
+    text category_code PK,FK
+    text item_id PK,FK
   }
   business_locations {
     text id PK
@@ -134,6 +143,8 @@ erDiagram
   users {
     text _other_domain
   }
+  analysis_item_categories ||--o{ analysis_item_category_items : "category_code"
+  items ||--o{ analysis_item_category_items : "item_id"
   items ||--o{ item_attachments : "item_id"
   items ||--o{ item_prices : "item_id"
   partners |o--o{ item_prices : "partner_id"
@@ -183,6 +194,43 @@ erDiagram
 | `created_at` | 日時 | ○ |  |  | 作成日時 |
 | `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
 | `updated_at` | 日時 | ○ |  |  | 更新日時 |
+
+<a id="analysis_item_categories"></a>
+
+### analysis_item_categories(分析用の品目の分類)
+
+分析の集計の単位にする品目の分類(品目マスタの区分とは別)
+
+- DB: `DB`
+
+| 項目 | 型 | 必須 | 既定値 | 参照先 | 説明 |
+|---|---|:---:|---|---|---|
+| 🔑 `code` | 文字列 | ○ |  |  | コード |
+| `name` | 文字列 | ○ |  |  | 名称 |
+| `sort_order` | 整数 | ○ | `0` |  | 表示順 |
+| `is_active` | 真偽値 | ○ | `true` |  | 有効かどうか |
+| `memo` | 文字列 |  |  |  | 備考 |
+| `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
+| `created_at` | 日時 | ○ |  |  | 作成日時 |
+| `updated_by` | 文字列 | ○ |  |  | 更新者(従業員番号) |
+| `updated_at` | 日時 | ○ |  |  | 更新日時 |
+
+<a id="analysis_item_category_items"></a>
+
+### analysis_item_category_items(分析用の品目の分類の紐づけ)
+
+分析用の分類と品目の紐づけ。1つの品目を複数の分類に入れられる
+
+- DB: `DB`
+
+| 項目 | 型 | 必須 | 既定値 | 参照先 | 説明 |
+|---|---|:---:|---|---|---|
+| 🔑 `category_code` | 文字列 | ○ |  | [analysis_item_categories](#analysis_item_categories).code | 分類コード(分類が削除されたら紐づけも一緒に削除する) |
+| 🔑 `item_id` | 文字列 | ○ |  | [items](#items).id | 商品 |
+| `created_by` | 文字列 | ○ |  |  | 作成者(従業員番号) |
+| `created_at` | 日時 | ○ |  |  | 作成日時 |
+
+- 主キー(複合): `category_code` + `item_id`
 
 <a id="business_locations"></a>
 

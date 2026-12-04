@@ -8,6 +8,7 @@ import {
   integer,
   real,
   AnySQLiteColumn,
+  index,
 } from "drizzle-orm/sqlite-core";
 import { partners, items, accounts, warehouses } from "./schema-core";
 import { approvalFlows } from "./schema-workflow";
@@ -100,7 +101,11 @@ export const stockTransactions = sqliteTable("stock_transactions", {
   memo: text("memo"),
   createdBy: text("created_by").notNull(), // employeeNumberを保存(FK制約は意図的に外している)
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
-});
+},
+  (table) => [
+    index("stock_transactions_item_created_idx").on(table.itemId, table.createdAt),
+  ],
+);
 
 // 出庫(item_receipt_headers/Itemsと対になる出庫版)
 export const itemShipmentHeaders = sqliteTable("item_shipment_headers", {

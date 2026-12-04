@@ -7,6 +7,7 @@ import {
   text,
   integer,
   real,
+  index,
 } from "drizzle-orm/sqlite-core";
 import { partners, accounts, taxCategories, projects, warehouses, businessLocations } from "./schema-core";
 import { approvalFlows } from "./schema-workflow";
@@ -71,7 +72,11 @@ export const orders = sqliteTable("orders", {
   // 発行済み発注書PDFのR2キー(sales_orders.orderAcknowledgmentR2Pathと同型)
   orderDocumentR2Path: text("order_document_r2_path"),
   ...withAuditColumns(),
-});
+},
+  (table) => [
+    index("orders_status_date_idx").on(table.status, table.orderDate),
+  ],
+);
 
 export const orderItems = sqliteTable("order_items", {
   id: text("id").primaryKey(),
@@ -100,7 +105,11 @@ export const orderItems = sqliteTable("order_items", {
   // 受注に紐づく明細は、回答納期を受注明細の納期(sales_order_items.delivery_date)へ反映できる
   requestedDeliveryDate: text("requested_delivery_date"),
   answeredDeliveryDate: text("answered_delivery_date"),
-});
+},
+  (table) => [
+    index("order_items_order_idx").on(table.orderId),
+  ],
+);
 
 export const orderAttachments = sqliteTable("order_attachments", {
   id: text("id").primaryKey(),

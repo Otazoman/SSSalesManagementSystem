@@ -9,7 +9,7 @@
 
 | バインディング | 本番の DB 名 | 内容 | テーブル数 | 最新の migration |
 |---|---|---|---:|---|
-| `DB` | `my-erp-db` | 業務データ | 102 | `0114_next_onslaught` |
+| `DB` | `my-erp-db` | 業務データ | 107 | `0115_stale_clea` |
 | `DB_LOG` | `my-erp-log-db` | 監査ログ・メール送信ログ | 2 | `0004_fancy_red_hulk` |
 | `DB_OTP` | `my-erp-otp-db` | OTP | 2 | `0002_wonderful_jack_murdock` |
 | `DB_JOURNAL` | `my-erp-journal-db` | 仕訳データ | 2 | `0002_lame_piledriver` |
@@ -26,10 +26,10 @@
 |---|---|---:|
 | [システム管理](system.md) | ユーザー・部署・ロール・権限と、メール送信・帳票の設定 | 8 |
 | [承認ワークフロー](workflow.md) | 承認フロー・承認権限・承認申請と、その履歴 | 6 |
-| [業務マスタ](master.md) | 取引先・商品・単位・勘定科目・倉庫・ロケーションなどのマスタ | 23 |
+| [業務マスタ](master.md) | 取引先・商品・単位・勘定科目・倉庫・ロケーションなどのマスタ | 25 |
 | [販売](sales.md) | 見積・受注・売上・請求・入金 | 19 |
 | [購買](purchase.md) | 購買申請・発注・仕入・支払 | 15 |
-| [在庫](inventory.md) | 在庫・入出庫・入出荷指示・棚卸・品質区分の変更・廃棄・返品・引当 | 23 |
+| [在庫](inventory.md) | 在庫・入出庫・入出荷指示・棚卸・品質区分の変更・廃棄・返品・引当 | 26 |
 | [会計(仕訳)](accounting.md) | 仕訳ルール・仕訳の起票イベントと、仕訳データ(DB_JOURNAL) | 6 |
 | [進捗管理](progress.md) | 進捗確認の工程の担当と、完了/進行中の手動設定 | 4 |
 | [商談](deals.md) | 商談・面談者・タスク・見込み客の担当者(DB_DEALS) | 6 |
@@ -40,6 +40,8 @@
 | テーブル | 名前 | 領域 | DB |
 |---|---|---|---|
 | [accounts](master.md#accounts) | 勘定科目 | 業務マスタ | `DB` |
+| [analysis_item_categories](master.md#analysis_item_categories) | 分析用の品目の分類 | 業務マスタ | `DB` |
+| [analysis_item_category_items](master.md#analysis_item_category_items) | 分析用の品目の分類の紐づけ | 業務マスタ | `DB` |
 | [announcements](logs-otp-ui.md#announcements) | お知らせ | ログ・OTP・画面表示 | `DB_UI` |
 | [approval_authorities](workflow.md#approval_authorities) | 承認権限 | 承認ワークフロー | `DB` |
 | [approval_flow_steps](workflow.md#approval_flow_steps) | 承認フローの段 | 承認ワークフロー | `DB` |
@@ -58,7 +60,10 @@
 | [deals](deals.md#deals) | 商談 | 商談 | `DB_DEALS` |
 | [departments](system.md#departments) | 部署 | システム管理 | `DB` |
 | [document_completion_overrides](progress.md#document_completion_overrides) | 伝票の完了設定 | 進捗管理 | `DB` |
+| [inventory_cost_closings](inventory.md#inventory_cost_closings) | 在庫の月次の締め | 在庫 | `DB` |
 | [item_attachments](master.md#item_attachments) | 商品の添付ファイル | 業務マスタ | `DB` |
+| [item_monthly_costs](inventory.md#item_monthly_costs) | 品目の月の評価単価 | 在庫 | `DB` |
+| [item_opening_costs](inventory.md#item_opening_costs) | 期首の在庫の単価 | 在庫 | `DB` |
 | [item_prices](master.md#item_prices) | 商品単価 | 業務マスタ | `DB` |
 | [item_receipt_attachments](inventory.md#item_receipt_attachments) | 入庫の添付ファイル | 在庫 | `DB` |
 | [item_receipt_headers](inventory.md#item_receipt_headers) | 入庫 | 在庫 | `DB` |
