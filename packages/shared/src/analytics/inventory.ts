@@ -43,8 +43,8 @@ export const analyticsStockRowSchema = v.object({
   stockValue: v.nullable(v.number()),
 });
 
-/** 在庫の評価の方法: 最終仕入原価法(今日までの最新の承認済み仕入の単価)・総平均法(期間の純仕入金額 ÷ 純仕入数量) */
-export const analyticsStockValuationSchema = v.picklist(["lastPurchase", "totalAverage"]);
+/** 在庫の評価の方法: 最終仕入原価法(今日までの最新の承認済み仕入の単価)・総平均法(期間の純仕入金額 ÷ 純仕入数量)・月別総平均法(締めた最後の月の単価) */
+export const analyticsStockValuationSchema = v.picklist(["lastPurchase", "totalAverage", "monthlyAverage"]);
 
 /** GET /stock の応答(在庫の分析の行と、在庫金額の合計) */
 export const analyticsStockResponseSchema = v.object({
@@ -53,6 +53,10 @@ export const analyticsStockResponseSchema = v.object({
   from: v.nullable(v.string()),
   /** 総平均法の期間の終了日(最終仕入原価法では null) */
   to: v.nullable(v.string()),
+  /** 月別総平均法で使う締めた月(最後に締めた月。締めた月が無い時、または他の評価の方法では null) */
+  costMonth: v.nullable(v.string()),
+  /** 補足の説明(締めた月が無い時の案内など。無ければ null) */
+  message: v.nullable(v.string()),
   rows: v.array(analyticsStockRowSchema),
   /** 在庫金額の合計(単価が分かる品目だけの合計。単価不明の品目は含まない) */
   totalStockValue: v.number(),

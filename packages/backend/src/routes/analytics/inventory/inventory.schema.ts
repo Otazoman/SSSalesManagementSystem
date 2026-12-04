@@ -16,7 +16,7 @@ export const analyticsBacklogQuerySchema = v.object({
 // 総平均法の期間(from・to)は総平均法の時だけ使う(空の時は画面が今年度の期間を入れる)
 export const analyticsStockQuerySchema = v.object({
   warehouseId: optionalText,
-  valuation: v.optional(v.picklist(["lastPurchase", "totalAverage"], "評価の方法が不正です")),
+  valuation: v.optional(v.picklist(["lastPurchase", "totalAverage", "monthlyAverage"], "評価の方法が不正です")),
   from: optionalDate,
   to: optionalDate,
   staleDays: v.optional(

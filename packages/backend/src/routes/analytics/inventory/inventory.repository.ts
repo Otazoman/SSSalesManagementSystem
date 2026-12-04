@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../../../platform/db/create-db";
+import { signedAmountSql, signedQuantitySql } from "../sales/sales-aggregation";
 
 // 受注残・在庫・ABC分析の SQL(集計は全て SQL の GROUP BY・ウィンドウ関数で行い、Worker の JS で全件を回さない)
 // 日時の列(mode: timestamp)は秒の整数で保存されている。範囲の境界も秒で渡す
@@ -95,10 +96,26 @@ export interface StockRawRow {
   unknown_cost_count: number;
 }
 
-/** 評価単価の数え方。最終仕入原価法は今日(asOfEndSec の前)までの最新の仕入、総平均法は期間の純仕入の平均 */
+/** 評価単価の数え方。最終仕入原価法は今日(asOfEndSec の前)までの最新の仕入、総平均法は期間の純仕入の平均、月別総平均法は締めた月の単価 */
 export type StockCostFilter =
   | { method: "lastPurchase"; asOfEndSec: number }
-  | { method: "totalAverage"; fromSec: number; toSec: number };
+  | { method: "totalAverage"; fromSec: number; toSec: number }
+  | { method: "monthlyAverage"; month: string | null };
+
+/** 最後に締めた月(在庫の月次の締め。締めた月が無ければ null) */
+export async function findLatestClosedMonth(db: AppDb): Promise<string | null> {
+  const rows = await db.all<{ month: string | null }>(sql`SELECT MAX(month) AS month FROM inventory_cost_closings`);
+  return rows[0]?.month ?? null;
+}
+
+/**
+ * 月別総平均法の評価単価(品目ごと)。締めた月の item_monthly_costs.unit_cost。月が無い時は行が無い(全て単価不明)。
+ */
+const MONTHLY_AVERAGE_COST_SQL = (month: string | null) => sql`
+  SELECT item_id, unit_cost
+  FROM item_monthly_costs
+  WHERE month = ${month} AND method = 'MONTHLY_AVERAGE'
+`;
 
 export interface StockFilter {
   warehouseId?: string;
@@ -135,31 +152,38 @@ const LAST_PURCHASE_COST_SQL = (asOfEndSec: number) => sql`
 
 /**
  * 総平均法の評価単価(品目ごと)。期間(from 以上・to 未満)の承認済み仕入の純額 ÷ 純数量。
- * 純額・純数量は、仕入(PURCHASE)を +、返品(RETURN)・値引(DISCOUNT)・赤伝(CORRECTION)を − にして合計する
- * (売上の純売上と同じ符号の決め方)。純数量が 0 以下、または純額が負の品目は単価が分からないため null
+ * 純額・純数量の符号は売上・仕入の分析と同じ(sales-aggregation の signedAmountSql・signedQuantitySql):
+ * 通常伝票(PURCHASE)は保存値のまま(金額が負の明細は数量 0)、返品(RETURN)・赤伝(CORRECTION)は −ABS、
+ * 値引(DISCOUNT)は金額だけ −ABS(数量 0)。
+ * 純数量が 0 以下、または純額が負の品目は単価が分からないため null
  * (マイナスの単価にしない)。
  */
-const TOTAL_AVERAGE_COST_SQL = (fromSec: number, toSec: number) => sql`
-  SELECT
-    purchase_net.item_id AS item_id,
-    CASE WHEN purchase_net.net_quantity > 0 AND purchase_net.net_amount >= 0
-      THEN ROUND(purchase_net.net_amount * 1.0 / purchase_net.net_quantity, 2)
-    END AS unit_cost
-  FROM (
+const TOTAL_AVERAGE_COST_SQL = (fromSec: number, toSec: number) => {
+  const documentType = sql`pr.document_type`;
+  const amount = sql`pri.amount`;
+  const quantity = sql`pri.quantity`;
+  return sql`
     SELECT
-      pri.item_id AS item_id,
-      SUM(CASE WHEN pr.document_type = 'PURCHASE' THEN pri.amount ELSE -pri.amount END) AS net_amount,
-      ROUND(SUM(CASE WHEN pr.document_type = 'PURCHASE' THEN pri.quantity ELSE -pri.quantity END), 3) AS net_quantity
-    FROM purchase_recognition_items pri
-    INNER JOIN purchase_recognitions pr ON pr.id = pri.purchase_recognition_id
-    WHERE pr.status = 'APPROVED'
-      AND pr.document_type IN ('PURCHASE', 'RETURN', 'DISCOUNT', 'CORRECTION')
-      AND pr.recognition_date >= ${fromSec}
-      AND pr.recognition_date < ${toSec}
-      AND pri.item_id IS NOT NULL
-    GROUP BY pri.item_id
-  ) purchase_net
-`;
+      purchase_net.item_id AS item_id,
+      CASE WHEN purchase_net.net_quantity > 0 AND purchase_net.net_amount >= 0
+        THEN ROUND(purchase_net.net_amount * 1.0 / purchase_net.net_quantity, 2)
+      END AS unit_cost
+    FROM (
+      SELECT
+        pri.item_id AS item_id,
+        SUM(${signedAmountSql(documentType, amount, "PURCHASE")}) AS net_amount,
+        ROUND(SUM(${signedQuantitySql(documentType, amount, quantity, "PURCHASE")}), 3) AS net_quantity
+      FROM purchase_recognition_items pri
+      INNER JOIN purchase_recognitions pr ON pr.id = pri.purchase_recognition_id
+      WHERE pr.status = 'APPROVED'
+        AND pr.document_type IN ('PURCHASE', 'RETURN', 'DISCOUNT', 'CORRECTION')
+        AND pr.recognition_date >= ${fromSec}
+        AND pr.recognition_date < ${toSec}
+        AND pri.item_id IS NOT NULL
+      GROUP BY pri.item_id
+    ) purchase_net
+  `;
+};
 
 /**
  * 在庫の分析(品目ごと)。
@@ -185,7 +209,9 @@ export async function findStockRows(db: AppDb, filter: StockFilter): Promise<Sto
     : sql``;
   const costCte = filter.cost.method === "lastPurchase"
     ? LAST_PURCHASE_COST_SQL(filter.cost.asOfEndSec)
-    : TOTAL_AVERAGE_COST_SQL(filter.cost.fromSec, filter.cost.toSec);
+    : filter.cost.method === "totalAverage"
+      ? TOTAL_AVERAGE_COST_SQL(filter.cost.fromSec, filter.cost.toSec)
+      : MONTHLY_AVERAGE_COST_SQL(filter.cost.month);
 
   const result = await db.all<StockRawRow>(sql`
     WITH stock_agg AS (
@@ -262,7 +288,8 @@ export interface AbcRawRow {
 /**
  * ABC分析: 期間の純売上を品目ごとに合計する。
  * 売上の数え方は売上・粗利の分析と同じ(承認済み(APPROVED)の売上伝票を、売上日(invoice_date)で数える。
- * 金額は税抜の明細 sales_invoice_items.amount。SALE は +、RETURN・DISCOUNT・CORRECTION は −)。
+ * 金額は税抜の明細 sales_invoice_items.amount。純額の符号は売上と同じ(SALE は保存値のまま、RETURN・DISCOUNT・CORRECTION は −ABS)。
+ * 内訳の返品・値引・訂正は正の大きさ(ABS)で出す。
  * 売上・粗利の分析の実装を共通化する時は、この SQL もそちらに寄せてよい。
  */
 export async function findAbcRows(db: AppDb, fromSec: number, toSec: number): Promise<AbcRawRow[]> {
@@ -271,10 +298,10 @@ export async function findAbcRows(db: AppDb, fromSec: number, toSec: number): Pr
       SELECT
         sii.item_id AS item_id,
         SUM(CASE WHEN si.document_type = 'SALE' THEN sii.amount ELSE 0 END) AS sale_amount,
-        SUM(CASE WHEN si.document_type = 'RETURN' THEN sii.amount ELSE 0 END) AS return_amount,
-        SUM(CASE WHEN si.document_type = 'DISCOUNT' THEN sii.amount ELSE 0 END) AS discount_amount,
-        SUM(CASE WHEN si.document_type = 'CORRECTION' THEN sii.amount ELSE 0 END) AS correction_amount,
-        SUM(CASE WHEN si.document_type = 'SALE' THEN sii.amount ELSE -sii.amount END) AS net_amount
+        SUM(CASE WHEN si.document_type = 'RETURN' THEN ABS(sii.amount) ELSE 0 END) AS return_amount,
+        SUM(CASE WHEN si.document_type = 'DISCOUNT' THEN ABS(sii.amount) ELSE 0 END) AS discount_amount,
+        SUM(CASE WHEN si.document_type = 'CORRECTION' THEN ABS(sii.amount) ELSE 0 END) AS correction_amount,
+        SUM(${signedAmountSql(sql`si.document_type`, sql`sii.amount`, "SALE")}) AS net_amount
       FROM sales_invoice_items sii
       INNER JOIN sales_invoices si ON si.id = sii.sales_invoice_id
       WHERE si.status = 'APPROVED'
@@ -321,7 +348,7 @@ export async function findAbcUnassigned(
 ): Promise<{ amount: number; count: number }> {
   const rows = await db.all<{ amount: number; count: number }>(sql`
     SELECT
-      COALESCE(SUM(CASE WHEN si.document_type = 'SALE' THEN sii.amount ELSE -sii.amount END), 0) AS amount,
+      COALESCE(SUM(${signedAmountSql(sql`si.document_type`, sql`sii.amount`, "SALE")}), 0) AS amount,
       COUNT(*) AS count
     FROM sales_invoice_items sii
     INNER JOIN sales_invoices si ON si.id = sii.sales_invoice_id

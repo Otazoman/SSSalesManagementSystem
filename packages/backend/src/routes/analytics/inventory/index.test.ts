@@ -31,6 +31,9 @@ async function getJson(path: string) {
 
 beforeEach(async () => {
   // 依存の順に消す(子 → 親)
+  await db.delete(schema.itemMonthlyCosts);
+  await db.delete(schema.itemOpeningCosts);
+  await db.delete(schema.inventoryCostClosings);
   await db.delete(schema.purchaseRecognitionItems);
   await db.delete(schema.purchaseRecognitions);
   await db.delete(schema.itemShipmentItems);
@@ -412,6 +415,64 @@ describe("GET /stock(評価単価・在庫金額)", () => {
   });
 });
 
+// ---- 総平均法の値引・月別総平均法(在庫の評価) ----
+
+describe("在庫の評価: 値引の数量・月別総平均法", () => {
+  async function seedDiscountAndStock() {
+    await db.insert(schema.stocks).values({
+      id: "MV-A1",
+      itemId: "ITEM-A",
+      warehouseId: "WH1",
+      locationId: "LOC1",
+      accountCode: "ACC1",
+      qualityStatus: "NORMAL",
+      quantity: 10,
+      updatedAt: now,
+    });
+    await db.insert(schema.purchaseRecognitions).values([
+      { id: "MV-PR-1", partnerId: "P-1", recognitionDate: jst("2026-11-05"), status: "APPROVED", documentType: "PURCHASE", totalAmount: 0, taxAmount: 0, ...audit },
+      { id: "MV-PR-2", partnerId: "P-1", recognitionDate: jst("2026-11-10"), status: "APPROVED", documentType: "DISCOUNT", totalAmount: 0, taxAmount: 0, ...audit },
+    ]);
+    await db.insert(schema.purchaseRecognitionItems).values([
+      // 仕入 10 個 × 100 円 = 1000 円
+      { id: "MV-PRI-1", purchaseRecognitionId: "MV-PR-1", itemId: "ITEM-A", quantity: 10, unitPrice: 100, amount: 1000, sortOrder: 1 },
+      // 値引: 数量 4 は動かさない。金額 200 円だけ減らす(数量を引くと 6 になり単価がずれる)
+      { id: "MV-PRI-2", purchaseRecognitionId: "MV-PR-2", itemId: "ITEM-A", quantity: 4, unitPrice: 50, amount: 200, sortOrder: 1 },
+    ]);
+  }
+
+  it("総平均法: 値引(DISCOUNT)の数量は純数量に入らない(金額だけ減る)", async () => {
+    await seedDiscountAndStock();
+    const { body } = await getJson("/stock?valuation=totalAverage&from=2026-11-01&to=2026-11-30");
+    // (1000 − 200) ÷ 10 = 80 円(数量を引くと 800 ÷ 6 = 133.33 になってしまう)
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-A")).toMatchObject({ unitCost: 80, stockValue: 800 });
+  });
+
+  it("月別総平均法: 締めた月が無ければ単価は分からず、その案内を返す", async () => {
+    await seedDiscountAndStock();
+    const { res, body } = await getJson("/stock?valuation=monthlyAverage");
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ valuation: "monthlyAverage", from: null, to: null, costMonth: null, totalStockValue: 0, unknownCostCount: 1 });
+    expect(body.message).toContain("締め");
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-A")).toMatchObject({ unitCost: null, stockValue: null });
+  });
+
+  it("月別総平均法: 最後に締めた月の単価を使う(在庫金額 = 在庫数量 × その単価)", async () => {
+    await seedDiscountAndStock();
+    await db.insert(schema.inventoryCostClosings).values([
+      { month: "2026-09", closedBy: "EMP001", closedAt: now },
+      { month: "2026-10", closedBy: "EMP001", closedAt: now },
+    ]);
+    await db.insert(schema.itemMonthlyCosts).values([
+      { month: "2026-09", itemId: "ITEM-A", unitCost: 70, calculatedAt: now },
+      { month: "2026-10", itemId: "ITEM-A", unitCost: 85, calculatedAt: now },
+    ]);
+    const { body } = await getJson("/stock?valuation=monthlyAverage");
+    expect(body).toMatchObject({ valuation: "monthlyAverage", costMonth: "2026-10", message: null, totalStockValue: 850, unknownCostCount: 0 });
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-A")).toMatchObject({ unitCost: 85, stockValue: 850 });
+  });
+});
+
 // ---- ABC分析 ----
 
 async function seedAbc() {
@@ -543,5 +604,50 @@ describe("権限(analytics_inventory の閲覧)", () => {
   it("閲覧の権限があれば 200", async () => {
     const res = await request("/stock");
     expect(res.status).toBe(200);
+  });
+});
+
+describe("在庫の評価: 伝票の符号の決め方(総平均法)", () => {
+  it("通常仕入の負の金額の行は数量 0、返品・訂正は −ABS、値引は金額だけ −ABS(保存値の符号に左右されない)", async () => {
+    await db.insert(schema.stocks).values({
+      id: "SIGN-A1",
+      itemId: "ITEM-A",
+      warehouseId: "WH1",
+      locationId: "LOC1",
+      accountCode: "ACC1",
+      qualityStatus: "NORMAL",
+      quantity: 10,
+      updatedAt: now,
+    });
+    const docs = [
+      { id: "SIGN-PR-1", type: "PURCHASE", lines: [{ q: 10, a: 1000 }, { q: 1, a: -100 }] }, // 通常: 数量 10(負の金額の行は 0)・金額 900
+      { id: "SIGN-PR-2", type: "RETURN", lines: [{ q: 2, a: 200 }] }, // 返品(保存値 +): 数量 −2・金額 −200
+      { id: "SIGN-PR-3", type: "RETURN", lines: [{ q: -1, a: -50 }] }, // 返品(保存値 −): 数量 −1・金額 −50
+      { id: "SIGN-PR-4", type: "DISCOUNT", lines: [{ q: 3, a: 60 }] }, // 値引(保存値 +): 金額 −60・数量 0
+      { id: "SIGN-PR-5", type: "DISCOUNT", lines: [{ q: 2, a: -40 }] }, // 値引(保存値 −): 金額 −40・数量 0
+      { id: "SIGN-PR-6", type: "CORRECTION", lines: [{ q: -1, a: -30 }] }, // 訂正(保存値 −): 数量 −1・金額 −30
+      { id: "SIGN-PR-7", type: "CORRECTION", lines: [{ q: 1, a: 20 }] }, // 訂正(保存値 +): 数量 −1・金額 −20
+    ];
+    await db.insert(schema.purchaseRecognitions).values(
+      docs.map((d) => ({ id: d.id, partnerId: "P-1", recognitionDate: jst("2026-11-05"), status: "APPROVED", documentType: d.type, totalAmount: 0, taxAmount: 0, ...audit })),
+    );
+    await db.insert(schema.purchaseRecognitionItems).values(
+      docs.flatMap((d) =>
+        d.lines.map((l, i) => ({
+          id: `${d.id}-L${i + 1}`,
+          purchaseRecognitionId: d.id,
+          itemId: "ITEM-A",
+          itemName: "品目A",
+          quantity: l.q,
+          unitPrice: 100,
+          amount: l.a,
+          sortOrder: i + 1,
+        })),
+      ),
+    );
+    // 純額 = 1000 − 100 − 200 − 50 − 60 − 40 − 30 − 20 = 500。純数量 = 10 + 0 − 2 − 1 + 0 + 0 − 1 − 1 = 5。単価 = 100
+    // (負の金額の行を数量に入れると 4 → 単価 125 になるため、この値で確かめる)
+    const { body } = await getJson("/stock?valuation=totalAverage&from=2026-11-01&to=2026-11-30");
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-A")).toMatchObject({ unitCost: 100, stockValue: 1000 });
   });
 });

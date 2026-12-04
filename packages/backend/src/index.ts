@@ -160,6 +160,7 @@ app.route("/api/company-settings", routers.companySettings);
 app.route("/api/d1-explorer", routers.d1Explorer);
 app.route("/api/departments", routers.departments);
 app.route("/api/document-completion", routers.documentCompletion);
+app.route("/api/inventory-cost-closing", routers.inventoryCostClosing);
 app.route("/api/item-reorder-settings", routers.itemReorderSettings);
 app.route("/api/item-structures", routers.itemStructures);
 app.route("/api/journal-batches", routers.journalBatches);

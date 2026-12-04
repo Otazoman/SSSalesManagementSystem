@@ -276,6 +276,50 @@ describe("受注残・在庫の分析の画面", () => {
     expect(calledUrls().filter((u) => u.startsWith("/api/analytics/inventory/stock"))).toEqual([]);
   });
 
+  it("月別総平均法を選ぶと期間の入力は出ず、締めた月の単価を使う旨(◯年◯月の締めの単価)を表示する", async () => {
+    mockFetch((u) =>
+      u.startsWith("/api/analytics/inventory/stock")
+        ? jsonResponse({
+            ...STOCK_RESULT,
+            valuation: "monthlyAverage",
+            costMonth: "2026-10",
+            message: null,
+            rows: [{ ...STOCK_RESULT.rows[0], unitCost: 85, stockValue: 850 }],
+            totalStockValue: 850,
+            unknownCostCount: 0,
+          })
+        : undefined,
+    );
+    const Page = await importPage();
+    render(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "在庫" }));
+    fireEvent.change(screen.getByLabelText("評価の方法"), { target: { value: "monthlyAverage" } });
+    expect(screen.queryByLabelText("期間(開始)")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "集計する" }));
+    await waitFor(() => expect(screen.getByText("2026年10月の締めの単価を使っています")).toBeInTheDocument());
+    expect(calledUrls()).toContain("/api/analytics/inventory/stock?valuation=monthlyAverage");
+  });
+
+  it("月別総平均法で、まだ締めた月が無ければ、締めるように案内する", async () => {
+    mockFetch((u) =>
+      u.startsWith("/api/analytics/inventory/stock")
+        ? jsonResponse({
+            ...STOCK_RESULT,
+            valuation: "monthlyAverage",
+            costMonth: null,
+            message: "在庫の月次の締めがまだ無いため、評価単価は分かりません(在庫の月次の締めで月を締めてください)",
+          })
+        : undefined,
+    );
+    const Page = await importPage();
+    render(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "在庫" }));
+    fireEvent.change(screen.getByLabelText("評価の方法"), { target: { value: "monthlyAverage" } });
+    fireEvent.click(screen.getByRole("button", { name: "集計する" }));
+    await waitFor(() => expect(screen.getByText(/在庫の月次の締めがまだ無いため/)).toBeInTheDocument());
+  });
+
   it("在庫の条件をクリアすると、条件が既定に戻り、表示中の結果も消える(CSV は押せなくなる)", async () => {
     mockFetch();
     const Page = await importPage();

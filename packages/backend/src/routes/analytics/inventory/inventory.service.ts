@@ -11,6 +11,7 @@ import {
   findAbcRows,
   findAbcUnassigned,
   findBacklogRows,
+  findLatestClosedMonth,
   findStockRows,
   type AbcRawRow,
   type StockCostFilter,
@@ -73,9 +74,18 @@ export async function getStock(db: AppDb, query: AnalyticsStockQuery): Promise<A
 
   let cost: StockCostFilter;
   let period: { from: string; to: string } | null = null;
+  let costMonth: string | null = null;
+  let message: string | null = null;
   if (valuation === "lastPurchase") {
     // 今日(日本時間)までの仕入を使う
     cost = { method: "lastPurchase", asOfEndSec: jstDayStartSec(today) + DAY_SEC };
+  } else if (valuation === "monthlyAverage") {
+    // 締めた最後の月の単価を使う(締めた月が無ければ単価は全て不明)
+    costMonth = await findLatestClosedMonth(db);
+    cost = { method: "monthlyAverage", month: costMonth };
+    if (costMonth === null) {
+      message = "在庫の月次の締めがまだ無いため、評価単価は分かりません(在庫の月次の締めで月を締めてください)";
+    }
   } else {
     if (!query.from || !query.to) {
       throw new BadRequestError("総平均法は期間(開始日と終了日)を指定してください");
@@ -103,6 +113,8 @@ export async function getStock(db: AppDb, query: AnalyticsStockQuery): Promise<A
     valuation,
     from: period?.from ?? null,
     to: period?.to ?? null,
+    costMonth,
+    message,
     rows: rows.map((r) => {
       const stockQuantity = r.stock_quantity;
       const reservedQuantity = r.reserved_quantity;

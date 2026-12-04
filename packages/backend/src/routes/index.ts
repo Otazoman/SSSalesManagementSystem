@@ -11,6 +11,8 @@ export { departmentsRouter as departments } from "./admin/departments";
 export { itemStructuresRouter as itemStructures } from "./master/item-structures";
 export { itemReorderSettingsRouter as itemReorderSettings } from "./master/item-reorder-settings";
 export { journalPostingRulesRouter as journalPostingRules } from "./master/journal-posting-rules";
+// 在庫の月次の締め(月別総平均法)の単価
+export { inventoryCostClosingRouter as inventoryCostClosing } from "./admin/inventory-cost-closing";
 export { journalPostingEventsRouter as journalPostingEvents } from "./admin/journal-posting-events";
 export { journalSourcesRouter as journalSources } from "./admin/journal-sources";
 export { journalBatchesRouter as journalBatches } from "./admin/journal-batches";
