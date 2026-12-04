@@ -10,6 +10,7 @@ import type { AppContext } from "../../platform/http/app-context";
 import { AuthLoginFailureService, INITIAL_ADMIN_EMPLOYEE_NUMBER } from "./auth-login-failure.service";
 import { AuthSessionService } from "./auth-session.service";
 import { AuthLoginOtpService } from "./auth-login-otp.service";
+import type { AuthFailureData, AuthLoginOtpStartData, AuthLoginSuccessData, AuthResult } from "./auth-result";
 
 const RESOURCE_KEY = "auth";
 
@@ -23,7 +24,10 @@ export class AuthLoginService {
     private otp: AuthLoginOtpService,
   ) {}
 
-  async login(c: AppContext, input: LoginInput) {
+  async login(
+    c: AppContext,
+    input: LoginInput,
+  ): Promise<AuthResult<AuthFailureData | AuthLoginOtpStartData | AuthLoginSuccessData>> {
     const { email, employeeNumber, password } = input;
     const now = new Date();
     const clientIp =
@@ -38,7 +42,7 @@ export class AuthLoginService {
     const user =
       found && !email && found.employeeNumber === INITIAL_ADMIN_EMPLOYEE_NUMBER ? undefined : found;
 
-    const invalidCredentials = {
+    const invalidCredentials: AuthResult<AuthFailureData> = {
       status: 401,
       data: {
         success: false,

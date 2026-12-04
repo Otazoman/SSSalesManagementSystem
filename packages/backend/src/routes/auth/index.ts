@@ -53,7 +53,7 @@ authRouter.post(
       const service = getService(c);
 
       const result = await service.login(c, body);
-      return c.json(result.data, result.status as any);
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "サーバー内部でエラーが発生しました");
     }
@@ -78,7 +78,7 @@ authRouter.post(
   async (c) => {
     try {
       const result = await getService(c).verifyLoginOtp(c, c.req.valid("json"));
-      return c.json(result.data, result.status as any);
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "サーバー内部でエラーが発生しました");
     }
@@ -103,7 +103,7 @@ authRouter.post(
   async (c) => {
     try {
       const result = await getService(c).resendLoginOtp(c.req.valid("json"));
-      return c.json(result.data, result.status as any);
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "サーバー内部でエラーが発生しました");
     }
@@ -129,7 +129,7 @@ authRouter.get(
     const service = getService(c);
 
     const result = await service.getProfile(session);
-    return c.json(result.data, result.status as any);
+    return c.json(result.data, result.status);
   } catch (err) {
     return respondError(c, err, "プロフィールの取得に失敗しました");
   }
@@ -159,7 +159,7 @@ authRouter.put(
         session,
         body,
       );
-      return c.json(result.data, result.status as any);
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "通知設定の更新に失敗しました");
     }
@@ -183,7 +183,7 @@ authRouter.post(
   async (c) => {
   try {
     const result = await getService(c).startProfileLoginOtp(await getSession(c));
-    return c.json(result.data, result.status as any);
+    return c.json(result.data, result.status);
   } catch (err) {
     return respondError(c, err, "確認コードの送信に失敗しました");
   }
@@ -205,7 +205,7 @@ authRouter.post(
   async (c) => {
     try {
       const result = await getService(c).verifyProfileLoginOtp(await getSession(c), c.req.valid("json"));
-      return c.json(result.data, result.status as any);
+      return c.json(result.data, result.status);
     } catch (err) {
       return respondError(c, err, "確認コードの確認に失敗しました");
     }
@@ -227,7 +227,7 @@ authRouter.post(
     const result = await service.logout(session);
     // cookie の削除は応答の組み立て(ここ)で行う(従来どおり、セッションの失効の後)
     clearSessionCookie(c);
-    return c.json(result.data, result.status as any);
+    return c.json(result.data, result.status);
   } catch (err) {
     return respondError(c, err, "ログアウト処理に失敗しました");
   }

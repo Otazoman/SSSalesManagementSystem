@@ -4,6 +4,7 @@ import { Env } from "../../types/env";
 import { LoginStateRepository } from "../../platform/auth/login-state.repository";
 import { getCompanySettings } from "../../platform/kv/company-settings-cache";
 import type { AppContext } from "../../platform/http/app-context";
+import type { AuthFailureData, AuthResult } from "./auth-result";
 
 const RESOURCE_KEY = "auth";
 
@@ -39,7 +40,7 @@ export class AuthLoginFailureService {
     user: { id: string; email: string; employeeNumber: string },
     now: Date,
     clientIp: string,
-  ) {
+  ): Promise<AuthResult<AuthFailureData> | null> {
     const config = (await getCompanySettings(this.env.COMPANY_SETTINGS).catch(() => null)) ?? {};
     const maxAttempts = resolveMaxFailedAttempts(config.login_max_failed_attempts);
     const loginStates = new LoginStateRepository(this.env.DB);

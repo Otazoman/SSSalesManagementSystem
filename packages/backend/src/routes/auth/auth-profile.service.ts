@@ -7,6 +7,7 @@ import { getCompanySettings } from "../../platform/kv/company-settings-cache";
 import { fetchPermissionsForRole } from "../../platform/auth/screen-permission";
 import { isLoginOtpRequired } from "../../platform/auth/login-otp";
 import type { RequestScope } from "../../platform/http/request-scope";
+import type { AuthFailureData, AuthProfileData, AuthResult, AuthSuccessMessageData } from "./auth-result";
 
 const RESOURCE_KEY = "auth";
 
@@ -27,7 +28,7 @@ export class AuthProfileService {
 
   async getProfile(
     session: SessionPayload | null,
-  ) {
+  ): Promise<AuthResult<AuthFailureData | AuthProfileData>> {
     if (!session) {
       return {
         status: 401,
@@ -132,7 +133,7 @@ export class AuthProfileService {
   async updateNotificationSettings(
     session: SessionPayload | null,
     input: UpdateNotificationSettingsInput,
-  ) {
+  ): Promise<AuthResult<AuthFailureData | AuthSuccessMessageData>> {
     if (!session) {
       return {
         status: 401,

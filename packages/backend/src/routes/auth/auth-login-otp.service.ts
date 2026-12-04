@@ -18,6 +18,15 @@ import type { AppContext } from "../../platform/http/app-context";
 import { AuthLoginFailureService } from "./auth-login-failure.service";
 import { AuthSessionService } from "./auth-session.service";
 import type { RequestScope } from "../../platform/http/request-scope";
+import type {
+  AuthFailureData,
+  AuthLoginOtpResendData,
+  AuthLoginOtpStartData,
+  AuthLoginSuccessData,
+  AuthResult,
+  AuthRestartData,
+  AuthRetryData,
+} from "./auth-result";
 
 type LoginUser = NonNullable<Awaited<ReturnType<AuthRepository["findUserByEmail"]>>>;
 
@@ -39,7 +48,7 @@ export class AuthLoginOtpService {
     user: LoginUser,
     clientIp: string,
     now: Date,
-  ) {
+  ): Promise<AuthResult<AuthFailureData | AuthLoginOtpStartData>> {
     const config = (await getCompanySettings(this.env.COMPANY_SETTINGS).catch(() => null)) ?? {};
     const settings = readLoginOtpSettings(config);
     const challengeId = crypto.randomUUID();
@@ -91,7 +100,7 @@ export class AuthLoginOtpService {
   private async loadActiveChallenge(challengeId: string, now: Date) {
     const otpRepo = new LoginOtpRepository(this.env.DB_OTP);
     const challenge = await otpRepo.findById(challengeId);
-    const restart = (message: string) => ({
+    const restart = (message: string): { error: AuthResult<AuthRestartData> } => ({
       error: { status: 400, data: { success: false, restart: true, message } },
     });
     if (!challenge || challenge.verifiedAt || challenge.expiresAt <= now) {
@@ -115,14 +124,17 @@ export class AuthLoginOtpService {
             restart: true,
             message: "ログインの失敗が続いたため、一時的にログインを止めています。しばらくしてからお試しください",
           },
-        },
+        } satisfies AuthResult<AuthRestartData>,
       };
     }
     return { otpRepo, challenge, user, loginState };
   }
 
   // REQ-004: OTP を確かめて、合っていればセッションを発行する。間違いはパスワードの失敗と同じく数え、上限でロックする
-  async verifyLoginOtp(c: AppContext, input: VerifyLoginOtpInput) {
+  async verifyLoginOtp(
+    c: AppContext,
+    input: VerifyLoginOtpInput,
+  ): Promise<AuthResult<AuthRestartData | AuthFailureData | AuthLoginSuccessData>> {
     const now = new Date();
     const clientIp = c.req.header("CF-Connecting-IP") || c.req.header("X-Forwarded-For") || "UNKNOWN_IP";
     const loaded = await this.loadActiveChallenge(input.challengeId, now);
@@ -178,7 +190,9 @@ export class AuthLoginOtpService {
   }
 
   // REQ-004: OTP を送り直す。会社設定の間隔より早い場合は 429。送り直すと、コード・有効期限・入力の回数を振り直す
-  async resendLoginOtp(input: ResendLoginOtpInput) {
+  async resendLoginOtp(
+    input: ResendLoginOtpInput,
+  ): Promise<AuthResult<AuthRestartData | AuthFailureData | AuthRetryData | AuthLoginOtpResendData>> {
     const now = new Date();
     const clientIp = this.scope.requestHeader("CF-Connecting-IP") || this.scope.requestHeader("X-Forwarded-For") || "UNKNOWN_IP";
     const loaded = await this.loadActiveChallenge(input.challengeId, now);

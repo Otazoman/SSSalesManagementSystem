@@ -15,6 +15,14 @@ import {
   timingSafeEqualHex,
 } from "../../platform/auth/login-otp";
 import type { RequestScope } from "../../platform/http/request-scope";
+import type {
+  AuthFailureData,
+  AuthOtpChallengeData,
+  AuthResult,
+  AuthRestartData,
+  AuthRetryData,
+  AuthSuccessMessageData,
+} from "./auth-result";
 
 const RESOURCE_KEY = "auth";
 
@@ -27,7 +35,9 @@ export class AuthProfileOtpService {
   ) {}
 
   // REQ-031: プロフィールで本人がログイン時の OTP を有効にする(1)。確認コードを送る。もう一度呼ぶと送り直し(会社設定の再送の間隔に従う)
-  async startProfileLoginOtp(session: SessionPayload | null) {
+  async startProfileLoginOtp(
+    session: SessionPayload | null,
+  ): Promise<AuthResult<AuthFailureData | AuthRetryData | AuthOtpChallengeData>> {
     if (!session) return { status: 401, data: { success: false, message: "セッションがありません" } };
     const user = await this.repo.findUserById(session.userId);
     if (!user || !user.isActive) return { status: 401, data: { success: false, message: "もう一度ログインしてください" } };
@@ -101,12 +111,12 @@ export class AuthProfileOtpService {
   async verifyProfileLoginOtp(
     session: SessionPayload | null,
     input: VerifyProfileLoginOtpInput,
-  ) {
+  ): Promise<AuthResult<AuthFailureData | AuthRestartData | AuthSuccessMessageData>> {
     if (!session) return { status: 401, data: { success: false, message: "セッションがありません" } };
     const now = new Date();
     const otpRepo = new LoginOtpRepository(this.env.DB_OTP);
     const challenge = await otpRepo.findById(input.challengeId);
-    const restart = (message: string) => ({ status: 400, data: { success: false, restart: true, message } });
+    const restart = (message: string): AuthResult<AuthRestartData> => ({ status: 400, data: { success: false, restart: true, message } });
     if (!challenge || challenge.userId !== session.userId || challenge.verifiedAt || challenge.expiresAt <= now) {
       return restart("確認コードの有効期限が切れたか、無効です。もう一度「有効にする」からやり直してください");
     }

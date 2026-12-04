@@ -174,7 +174,7 @@ purchaseRequisitionsRouter.post(
       );
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(dataStr);
     } catch (e) {
@@ -214,7 +214,7 @@ purchaseRequisitionsRouter.put(
       return c.json({ success: false, message: "修正データが見つかりません" }, 400);
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(dataStr);
     } catch {

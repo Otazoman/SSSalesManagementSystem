@@ -178,7 +178,7 @@ quotesRouter.post(
     );
   }
 
-  let jsonBody: any;
+  let jsonBody: unknown;
   try {
     jsonBody = JSON.parse(quoteDataStr);
   } catch (e) {
@@ -229,7 +229,7 @@ quotesRouter.put(
     );
   }
 
-  let jsonBody: any;
+  let jsonBody: unknown;
   try {
     jsonBody = JSON.parse(quoteDataStr);
   } catch {

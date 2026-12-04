@@ -183,7 +183,7 @@ salesInvoicesRouter.post(
       return c.json({ success: false, message: "売上データ(invoiceData)が送信されていません" }, 400);
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(dataStr);
     } catch {
@@ -223,7 +223,7 @@ salesInvoicesRouter.put(
       return c.json({ success: false, message: "修正データが見つかりません" }, 400);
     }
 
-    let jsonBody: any;
+    let jsonBody: unknown;
     try {
       jsonBody = JSON.parse(dataStr);
     } catch {
