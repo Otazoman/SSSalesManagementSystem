@@ -2,16 +2,19 @@
 
 import { SALES_GROUP_BY_LABELS, type SalesAnalyticsResponse } from "shared/analytics/sales";
 import { BarChart, type BarChartDatum } from "../../_shared/charts/BarChart";
+import type { ChartTheme } from "../../_shared/charts/chart-palette";
 
 /** 月別以外で、この件数を超えたら純売上の大きい順に上位だけを描く */
 export const SALES_CHART_TOP_N = 20;
 
 interface SalesChartProps {
   result: SalesAnalyticsResponse;
+  /** 棒の色(画面ごと。省略時は既定の色) */
+  theme?: ChartTheme;
 }
 
 /** 集計結果の純売上の棒グラフ(比較する時は前年の純売上を第2系列にする) */
-export function SalesChart({ result }: SalesChartProps) {
+export function SalesChart({ result, theme }: SalesChartProps) {
   const isTopOnly = result.groupBy !== "month" && result.rows.length > SALES_CHART_TOP_N;
   const rows = isTopOnly
     ? [...result.rows].sort((a, b) => b.netSales - a.netSales).slice(0, SALES_CHART_TOP_N)
@@ -30,6 +33,7 @@ export function SalesChart({ result }: SalesChartProps) {
         valueLabel="純売上"
         compareLabel={result.compare ? "前年の純売上" : undefined}
         ariaLabel={`${groupLabel}の純売上の棒グラフ${result.compare ? "(前年と比較)" : ""}`}
+        theme={theme}
       />
       {isTopOnly && (
         <p className="text-xs text-slate-700">

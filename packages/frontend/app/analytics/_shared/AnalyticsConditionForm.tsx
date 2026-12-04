@@ -31,6 +31,18 @@ interface AnalyticsConditionFormProps {
   onCsv: () => void;
   /** 画面に出すメッセージ(入力のエラー・CSV のエラー) */
   message?: string;
+  /** 倉庫の条件(入荷・出荷の画面だけ渡す。省略時は出さない) */
+  warehouse?: {
+    value: string;
+    options: AnalyticsNamedOption[];
+    onChange: (id: string) => void;
+  };
+  /** 区分の条件(all・partner・transfer。入荷・出荷の画面だけ渡す。省略時は出さない) */
+  movementType?: {
+    value: string;
+    options: Array<{ value: string; label: string }>;
+    onChange: (value: string) => void;
+  };
 }
 
 /** 分析の条件の入力欄(期間・単位・取引先・品目・前年比較)と、集計・条件をクリア・CSV のボタン */
@@ -104,6 +116,39 @@ export function AnalyticsConditionForm(props: AnalyticsConditionFormProps) {
             ))}
           </select>
         </label>
+        {props.warehouse && (
+          <label>
+            <span className={LABEL}>倉庫(任意)</span>
+            <select
+              className={INPUT}
+              value={props.warehouse.value}
+              onChange={(e) => props.warehouse?.onChange(e.target.value)}
+            >
+              <option value="">すべての倉庫</option>
+              {props.warehouse.options.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {props.movementType && (
+          <label>
+            <span className={LABEL}>区分</span>
+            <select
+              className={INPUT}
+              value={props.movementType.value}
+              onChange={(e) => props.movementType?.onChange(e.target.value)}
+            >
+              {props.movementType.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex items-center gap-2 self-end pb-2 text-sm font-bold text-slate-800">
           <input
             type="checkbox"

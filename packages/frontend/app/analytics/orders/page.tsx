@@ -7,6 +7,7 @@ import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { AnalyticsConditionForm } from "../_shared/AnalyticsConditionForm";
 import { AnalyticsResultSection } from "../_shared/AnalyticsResultSection";
+import { CHART_THEMES } from "../_shared/charts/chart-palette";
 import type { AnalyticsColumn } from "../_shared/analytics-columns";
 import { useAnalyticsSearch } from "../_shared/use-analytics-search";
 
@@ -75,6 +76,7 @@ export default function AnalyticsOrdersPage() {
       {result && (
         <AnalyticsResultSection
           result={result}
+          theme={CHART_THEMES.orders}
           groupLabel={ORDERS_GROUP_BY_LABELS[result.groupBy as OrdersGroupBy]}
           columns={columnsFor(result.compare)}
           chart={{

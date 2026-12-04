@@ -4,7 +4,7 @@
 import * as v from "valibot";
 import { analyticsCompareSchema, analyticsYmdSchema } from "./query-common";
 
-export const PURCHASES_GROUP_BY_VALUES = ["month", "partner", "item", "person", "department"] as const;
+export const PURCHASES_GROUP_BY_VALUES = ["month", "partner", "item", "person", "department", "itemCategory"] as const;
 export type PurchasesGroupBy = (typeof PURCHASES_GROUP_BY_VALUES)[number];
 
 export const PURCHASES_GROUP_BY_LABELS: Record<PurchasesGroupBy, string> = {
@@ -13,6 +13,7 @@ export const PURCHASES_GROUP_BY_LABELS: Record<PurchasesGroupBy, string> = {
   item: "品目別",
   person: "担当者別",
   department: "部門別",
+  itemCategory: "品目の分類",
 };
 
 export const purchasesAnalyticsQuerySchema = v.pipe(
@@ -20,7 +21,7 @@ export const purchasesAnalyticsQuerySchema = v.pipe(
     from: analyticsYmdSchema,
     to: analyticsYmdSchema,
     groupBy: v.optional(
-      v.picklist(PURCHASES_GROUP_BY_VALUES, "groupBy は month・partner・item・person・department のいずれかです"),
+      v.picklist(PURCHASES_GROUP_BY_VALUES, "groupBy は month・partner・item・person・department・itemCategory のいずれかです"),
       "month",
     ),
     partnerId: v.optional(v.pipe(v.string(), v.minLength(1))),

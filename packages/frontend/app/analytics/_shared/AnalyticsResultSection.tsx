@@ -1,5 +1,7 @@
-import { BarChart, type BarChartDatum } from "../_shared/charts/BarChart";
+import { BarChart, type BarChartDatum } from "./charts/BarChart";
+import type { ChartTheme } from "./charts/chart-palette";
 import { AnalyticsResultTable } from "./AnalyticsResultTable";
+import { ItemCategoryGroupNote } from "./ItemCategoryGroupNote";
 import type { AnalyticsColumn } from "./analytics-columns";
 import type { AnalyticsResponseShape } from "./use-analytics-search";
 
@@ -21,6 +23,8 @@ export interface AnalyticsResultSectionProps<A> {
   /** 結果の下の補足(集計の基準の説明) */
   note: string;
   emptyMessage: string;
+  /** 棒の色(画面ごと)。省略時は既定の色 */
+  theme?: ChartTheme;
 }
 
 /** 分析の結果の表示(期間の見出し・棒グラフ・表・補足)。0 件の時は案内だけを出す */
@@ -31,6 +35,7 @@ export function AnalyticsResultSection<A>({
   chart,
   note,
   emptyMessage,
+  theme,
 }: AnalyticsResultSectionProps<A>) {
   const isTopOnly = result.groupBy !== "month" && result.rows.length > ANALYTICS_CHART_TOP_N;
   const rows = isTopOnly
@@ -62,6 +67,7 @@ export function AnalyticsResultSection<A>({
               valueLabel={chart.valueLabel}
               compareLabel={result.compare ? chart.compareLabel : undefined}
               ariaLabel={`${groupLabel}の${chart.valueLabel}の棒グラフ${result.compare ? "(前年と比較)" : ""}`}
+              theme={theme}
             />
             {isTopOnly && (
               <p className="text-xs text-slate-700">
@@ -72,6 +78,7 @@ export function AnalyticsResultSection<A>({
           <AnalyticsResultTable columns={columns} rows={result.rows} totals={result.totals} />
         </>
       )}
+      <ItemCategoryGroupNote groupBy={result.groupBy} />
       <p className="text-xs text-slate-700">{note}</p>
     </section>
   );

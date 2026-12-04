@@ -16,6 +16,8 @@ import { downloadCsvText } from "../_shared/analytics-csv";
 import { SALES_CSV_ROW_LIMIT, salesResultCsv } from "./_lib/sales-csv";
 import { SalesResultTable } from "./_components/SalesResultTable";
 import { SalesChart } from "./_components/SalesChart";
+import { CHART_THEMES } from "../_shared/charts/chart-palette";
+import { ItemCategoryGroupNote } from "../_shared/ItemCategoryGroupNote";
 
 const GROUP_BY_OPTIONS = SALES_GROUP_BY_VALUES.map((value) => ({ value, label: SALES_GROUP_BY_LABELS[value] }));
 
@@ -87,7 +89,8 @@ export default function AnalyticsSalesPage() {
             </p>
           ) : (
             <>
-              <SalesChart result={result} />
+              <SalesChart result={result} theme={CHART_THEMES.sales} />
+              <ItemCategoryGroupNote groupBy={result.groupBy} />
               <SalesResultTable result={result} />
             </>
           )}

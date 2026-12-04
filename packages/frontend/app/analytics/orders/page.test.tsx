@@ -195,3 +195,12 @@ describe("受注の分析の画面", () => {
     expect(analyticsCalls(spy)).toHaveLength(0);
   });
 });
+
+describe("受注の分析の画面: 集計の単位", () => {
+  it("集計の単位に「品目の分類」を選べる", async () => {
+    mockFetch();
+    const Page = await importPage();
+    render(<Page />);
+    expect(await screen.findByRole("option", { name: "品目の分類" })).toBeInTheDocument();
+  });
+});

@@ -1,4 +1,4 @@
-import { CHART_COLORS } from "./chart-palette";
+import { CHART_COLORS, CHART_THEMES, type ChartTheme } from "./chart-palette";
 import { axisFor, formatYen, linearScale } from "./chart-scale";
 import { CHART_HEIGHT, CHART_WIDTH, plotArea } from "./chart-layout";
 import { CategoryLabels, ValueAxis } from "./chart-axis";
@@ -18,12 +18,14 @@ interface BarChartProps {
   compareLabel?: string;
   /** 図全体の説明(スクリーンリーダー用) */
   ariaLabel: string;
+  /** 棒の色の組(画面ごと)。省略時は既定の青 */
+  theme?: ChartTheme;
 }
 
 const BAR_GROUP_RATIO = 0.7;
 
 /** 分類ごとの縦棒グラフ(負の値にも対応。基準線は 0)。SVG だけで描く */
-export function BarChart({ data, valueLabel, compareLabel, ariaLabel }: BarChartProps) {
+export function BarChart({ data, valueLabel, compareLabel, ariaLabel, theme = CHART_THEMES.default }: BarChartProps) {
   if (data.length === 0) return null;
   const compareName = compareLabel ?? null;
   const plot = plotArea();
@@ -36,14 +38,19 @@ export function BarChart({ data, valueLabel, compareLabel, ariaLabel }: BarChart
   const seriesCount = compareName !== null ? 2 : 1;
   const barWidth = (groupWidth * BAR_GROUP_RATIO) / seriesCount;
   const groupInset = (groupWidth - barWidth * seriesCount) / 2;
+  // 負の値の棒は、系列によらず負の色にする(符号が色で分かる)
+  const colorOf = (value: number, base: string) => (value < 0 ? CHART_COLORS.negative : base);
+  const hasNegative = data.some(
+    (d) => d.value < 0 || (compareName !== null && d.compareValue != null && d.compareValue < 0),
+  );
 
   const bars = data.flatMap((d, index) => {
     const groupX = plot.left + index * groupWidth + groupInset;
     const series: Array<{ value: number; fill: string; name: string }> = [
-      { value: d.value, fill: CHART_COLORS.current, name: valueLabel },
+      { value: d.value, fill: colorOf(d.value, theme.current), name: valueLabel },
     ];
     if (compareName !== null && d.compareValue != null) {
-      series.push({ value: d.compareValue, fill: CHART_COLORS.previous, name: compareName });
+      series.push({ value: d.compareValue, fill: colorOf(d.compareValue, theme.previous), name: compareName });
     }
     return series.map((s, slot) => {
       const top = y(s.value);
@@ -64,10 +71,11 @@ export function BarChart({ data, valueLabel, compareLabel, ariaLabel }: BarChart
 
   return (
     <div className="space-y-2">
-      {compareName !== null && (
+      {(compareName !== null || hasNegative) && (
         <ul className="flex flex-wrap gap-4 text-xs text-slate-800">
-          <LegendItem color={CHART_COLORS.current} label={valueLabel} />
-          <LegendItem color={CHART_COLORS.previous} label={compareName} />
+          <LegendItem color={theme.current} label={valueLabel} />
+          {compareName !== null && <LegendItem color={theme.previous} label={compareName} />}
+          {hasNegative && <LegendItem color={CHART_COLORS.negative} label="マイナスの値" />}
         </ul>
       )}
       <svg

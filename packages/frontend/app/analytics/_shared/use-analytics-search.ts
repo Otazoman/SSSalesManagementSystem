@@ -23,12 +23,26 @@ export interface AnalyticsResponseShape {
   totals: object;
 }
 
+/** 画面ごとに足す条件(入荷・出荷の倉庫と区分)。省略した条件は使わない(既存の画面は何も足さない) */
+export interface AnalyticsSearchOptions {
+  /** 倉庫の条件を使う(倉庫の選択肢を読み、warehouseId を送る) */
+  warehouse?: boolean;
+  /** 区分(movementType: all・partner・transfer)の条件を使う */
+  movementType?: boolean;
+}
+
 /**
- * 条件(期間・単位・取引先・品目・前年比較)と集計の状態。
+ * 条件(期間・単位・取引先・品目・前年比較・options で足す倉庫と区分)と集計の状態。
  * endpoint は集計の API、partnerTypes は取引先の選択肢に出す区分(受注は CUSTOMER・BOTH、発注・仕入は SUPPLIER・BOTH)。
  */
-export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(endpoint: string, partnerTypes: string[]) {
+export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
+  endpoint: string,
+  partnerTypes: string[],
+  options: AnalyticsSearchOptions = {},
+) {
   const partnerTypesKey = partnerTypes.join(",");
+  const warehouseEnabled = options.warehouse === true;
+  const movementTypeEnabled = options.movementType === true;
   const [fiscalStartMonth, setFiscalStartMonth] = useState(4);
   const [period, setPeriod] = useState<SalesPeriod>(() => presetPeriod("thisFiscalYear", 4));
   // 利用者が期間を触った後は、会社設定の読み込みで期間を上書きしない
@@ -37,8 +51,11 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(endpoint:
   const [partnerId, setPartnerId] = useState("");
   const [itemId, setItemId] = useState("");
   const [compare, setCompare] = useState(false);
+  const [warehouseId, setWarehouseId] = useState("");
+  const [movementType, setMovementType] = useState("all");
   const [partners, setPartners] = useState<AnalyticsNamedOption[]>([]);
   const [items, setItems] = useState<AnalyticsNamedOption[]>([]);
+  const [warehouses, setWarehouses] = useState<AnalyticsNamedOption[]>([]);
   const [result, setResult] = useState<Res | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -62,10 +79,16 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(endpoint:
     apiFetch<AnalyticsNamedOption[]>("/api/products")
       .then((list) => !cancelled && setItems(Array.isArray(list) ? list : []))
       .catch(() => !cancelled && setItems([]));
+    if (warehouseEnabled) {
+      // 過去の伝票も絞れるように、無効になった倉庫も選択肢に出す
+      apiFetch<AnalyticsNamedOption[]>("/api/warehouses?status=all")
+        .then((list) => !cancelled && setWarehouses(Array.isArray(list) ? list : []))
+        .catch(() => !cancelled && setWarehouses([]));
+    }
     return () => {
       cancelled = true;
     };
-  }, [partnerTypesKey]);
+  }, [partnerTypesKey, warehouseEnabled]);
 
   const applyPreset = (key: SalesPresetKey) => {
     setPeriod(presetPeriod(key, fiscalStartMonth));
@@ -92,6 +115,8 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(endpoint:
     const params = new URLSearchParams({ from: period.from, to: period.to, groupBy, compare: String(compare) });
     if (partnerId) params.set("partnerId", partnerId);
     if (itemId) params.set("itemId", itemId);
+    if (warehouseEnabled && warehouseId) params.set("warehouseId", warehouseId);
+    if (movementTypeEnabled) params.set("movementType", movementType);
     setLoading(true);
     try {
       const data = await apiFetch<Res>(`${endpoint}?${params.toString()}`, { defaultErrorMessage: "集計に失敗しました" });
@@ -112,6 +137,8 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(endpoint:
     setPartnerId("");
     setItemId("");
     setCompare(false);
+    setWarehouseId("");
+    setMovementType("all");
     setResult(null);
     setError(undefined);
     setCsvError(undefined);
@@ -149,6 +176,11 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(endpoint:
     setItemId,
     compare,
     setCompare,
+    warehouseId,
+    setWarehouseId,
+    warehouses,
+    movementType,
+    setMovementType,
     partners,
     items,
     result,

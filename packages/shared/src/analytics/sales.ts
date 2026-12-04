@@ -2,7 +2,7 @@
 // 金額は税抜・円(整数)。原価は仕入の期間平均単価から計算し、粗利率は「原価が分かる売上」に対する比率(0〜1)。
 import * as v from "valibot";
 
-export const SALES_GROUP_BY_VALUES = ["month", "partner", "item", "salesPerson", "department"] as const;
+export const SALES_GROUP_BY_VALUES = ["month", "partner", "item", "salesPerson", "department", "itemCategory"] as const;
 export type SalesGroupBy = (typeof SALES_GROUP_BY_VALUES)[number];
 
 export const SALES_GROUP_BY_LABELS: Record<SalesGroupBy, string> = {
@@ -11,6 +11,7 @@ export const SALES_GROUP_BY_LABELS: Record<SalesGroupBy, string> = {
   item: "品目別",
   salesPerson: "担当者別",
   department: "部門別",
+  itemCategory: "品目の分類",
 };
 
 /** YYYY-MM-DD の形で、実在する日付だけを通す */
@@ -31,7 +32,7 @@ export const salesAnalyticsQuerySchema = v.pipe(
   v.object({
     from: ymdSchema,
     to: ymdSchema,
-    groupBy: v.optional(v.picklist(SALES_GROUP_BY_VALUES, "groupBy は month・partner・item・salesPerson・department のいずれかです"), "month"),
+    groupBy: v.optional(v.picklist(SALES_GROUP_BY_VALUES, "groupBy は month・partner・item・salesPerson・department・itemCategory のいずれかです"), "month"),
     partnerId: v.optional(v.pipe(v.string(), v.minLength(1))),
     itemId: v.optional(v.pipe(v.string(), v.minLength(1))),
     compare: v.optional(v.picklist(["true", "false"], "compare は true か false です"), "false"),

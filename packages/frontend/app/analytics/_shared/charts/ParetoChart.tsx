@@ -2,16 +2,20 @@ import { CHART_COLORS } from "./chart-palette";
 import { axisFor, formatAxisPercent, formatYen, linearScale } from "./chart-scale";
 import { CHART_HEIGHT, CHART_WIDTH, plotArea } from "./chart-layout";
 import { CategoryLabels, ValueAxis } from "./chart-axis";
-import { paretoPoints, type ChartItem } from "./pareto";
+import { paretoPoints, type ChartItem, type ParetoPoint } from "./pareto";
 
-interface ParetoChartProps {
-  items: ChartItem[];
+interface ParetoChartProps<T extends ChartItem> {
+  items: T[];
   /** 棒の値の名前(凡例・棒の説明に使う) */
   valueLabel: string;
   /** 図全体の説明(スクリーンリーダー用) */
   ariaLabel: string;
   /** 右の軸(0〜1)に引く基準線。既定は 70% と 90%。空の配列で引かない */
   referenceLines?: number[];
+  /** 棒ごとの色(並べ替えた後の順番と、その行を渡す。例: ABC 分析の分類ごとの色)。省略時は既定の色 */
+  barColor?: (index: number, item: ParetoPoint<T>) => string;
+  /** 凡例の代わりに出す棒の色の説明(例: A・B・C)。省略時は値の名前と既定の色 */
+  barLegend?: { label: string; color: string }[];
 }
 
 const DEFAULT_REFERENCE_LINES = [0.7, 0.9];
@@ -19,12 +23,14 @@ const RIGHT_TICKS = [0, 0.2, 0.4, 0.6, 0.8, 1];
 const BAR_GROUP_RATIO = 0.7;
 
 /** パレート図(値の大きい順の棒 + 累計の比率の折れ線)。左の軸は値、右の軸は 0〜100% */
-export function ParetoChart({
+export function ParetoChart<T extends ChartItem>({
   items,
   valueLabel,
   ariaLabel,
   referenceLines = DEFAULT_REFERENCE_LINES,
-}: ParetoChartProps) {
+  barColor,
+  barLegend,
+}: ParetoChartProps<T>) {
   const points = paretoPoints(items);
   if (points.length === 0) return null;
   const plot = plotArea(56);
@@ -42,7 +48,11 @@ export function ParetoChart({
   return (
     <div className="space-y-2">
       <ul className="flex flex-wrap gap-4 text-xs text-slate-800">
-        <LegendBar label={valueLabel} />
+        {barLegend ? (
+          barLegend.map((entry) => <LegendBar key={entry.label} label={entry.label} color={entry.color} />)
+        ) : (
+          <LegendBar label={valueLabel} color={CHART_COLORS.current} />
+        )}
         <li className="flex items-center gap-1.5">
           <span aria-hidden="true" className="inline-block h-0.5 w-4" style={{ backgroundColor: CHART_COLORS.line }} />
           累計の比率(右の軸)
@@ -83,7 +93,7 @@ export function ParetoChart({
               y={Math.min(top, zeroY)}
               width={Math.max(1, barWidth)}
               height={Math.abs(top - zeroY)}
-              fill={CHART_COLORS.current}
+              fill={barColor ? barColor(index, p) : CHART_COLORS.current}
             >
               <title>{`${p.label} ${valueLabel}: ${formatYen(p.value)}円`}</title>
             </rect>
@@ -107,10 +117,10 @@ export function ParetoChart({
   );
 }
 
-function LegendBar({ label }: { label: string }) {
+function LegendBar({ label, color }: { label: string; color: string }) {
   return (
     <li className="flex items-center gap-1.5">
-      <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: CHART_COLORS.current }} />
+      <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: color }} />
       {label}
     </li>
   );
