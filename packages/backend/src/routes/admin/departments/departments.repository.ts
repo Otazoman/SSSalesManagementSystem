@@ -7,6 +7,7 @@ import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fall
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
+import { todayJst } from "shared/date/jst-date";
 
 // 1. テーブル直接取得用（findAll, findBySurrogateId）の型定義
 export interface DepartmentRecord {
@@ -79,7 +80,7 @@ export class DepartmentsRepository {
   ): SQL[] {
     const dateStr = targetDateParam
       ? targetDateParam.split("T")[0]
-      : new Date().toLocaleDateString("sv-SE");
+      : todayJst(); // 登録の有効開始日と同じく日本時間の今日で判定する(Worker は UTC で動く)
     const startOfTargetDate = new Date(`${dateStr}T00:00:00.000Z`);
     const endOfTargetDate = new Date(`${dateStr}T23:59:59.999Z`);
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
@@ -200,4 +200,27 @@ describe("空白だけの部署コードは400で拒否する", () => {
     const rows = await db.select().from(schema.departments);
     expect(rows).toHaveLength(0);
   });
+});
+
+// 「有効な部署」の今日は日本時間で判定する。日本時間の 0時〜9時(UTC では前日)に登録した部署も、その日の一覧に出る
+describe("GET / (日本時間の今日で判定)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  for (const [label, iso] of [
+    ["日本時間 0時30分(UTC は前日の 15時30分)", "2026-12-04T15:30:00Z"],
+    ["日本時間 8時59分(UTC は前日の 23時59分)", "2026-12-04T23:59:00Z"],
+    ["日本時間 12時(UTC も同じ日)", "2026-12-05T03:00:00Z"],
+  ] as const) {
+    it(`${label}に登録した部署は、有効な一覧に出る`, async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(iso));
+      await reqJson("/register", "POST", { id: "DEPT-JST", name: "日本時間の部署" });
+      const res = await departmentsRouter.request("/?status=active", {}, env);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Array<{ id: string }>;
+      expect(body.some((d) => d.id === "DEPT-JST")).toBe(true);
+    });
+  }
 });
