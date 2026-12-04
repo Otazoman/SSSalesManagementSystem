@@ -1,0 +1,18 @@
+import { Hono } from "hono";
+import type { Env } from "../../types/env";
+import { respondError } from "../../platform/http/error-handler";
+import { analyticsSalesRouter } from "./sales/index";
+import { analyticsExtractRouter } from "./extract/index";
+import { analyticsBalancesRouter } from "./balances/index";
+import { analyticsInventoryRouter } from "./inventory/index";
+
+// 分析(/api/analytics)。各画面の API は画面ごとのフォルダに置き、ここでつなぐ。
+// 画面の権限(read)は各 API の describeApiRoute の permission で確かめる
+export const analyticsRouter = new Hono<{ Bindings: Env }>();
+
+analyticsRouter.onError((err, c) => respondError(c, err));
+
+analyticsRouter.route("/sales", analyticsSalesRouter);
+analyticsRouter.route("/extract", analyticsExtractRouter);
+analyticsRouter.route("/balances", analyticsBalancesRouter);
+analyticsRouter.route("/inventory", analyticsInventoryRouter);

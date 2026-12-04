@@ -56,7 +56,7 @@ describe("BasicSettings", () => {
     render(<BasicSettings settings={makeSettings()} setSettings={vi.fn()} canWrite={false} />);
     expect(fieldAfter("公式会社名称 *")).toBeDisabled();
     expect(fieldAfter("代表電話番号")).toBeDisabled();
-    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(screen.getByLabelText("消費税の端数処理")).toBeDisabled();
   });
 
   it("消費税の端数処理の選択肢を表示し、変更内容をsetSettingsに反映する", () => {
@@ -67,15 +67,32 @@ describe("BasicSettings", () => {
     expect(screen.getByRole("option", { name: "四捨五入" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "切り上げ" })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "round" } });
+    fireEvent.change(screen.getByLabelText("消費税の端数処理"), { target: { value: "round" } });
     expect(setSettings).toHaveBeenCalledWith({ ...settings, tax_rounding_mode: "round" });
+  });
+
+  it("年度の開始月は1月〜12月の選択肢を表示し、未設定の時は4月を選ぶ", () => {
+    render(<BasicSettings settings={makeSettings()} setSettings={vi.fn()} canWrite />);
+    const select = screen.getByLabelText("年度の開始月") as HTMLSelectElement;
+    expect(select.options).toHaveLength(12);
+    expect(screen.getByRole("option", { name: "1月" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "12月" })).toBeInTheDocument();
+    expect(select).toHaveValue("4");
+  });
+
+  it("年度の開始月の変更を文字列の値としてsetSettingsに反映する", () => {
+    const setSettings = vi.fn();
+    const settings = makeSettings();
+    render(<BasicSettings settings={settings} setSettings={setSettings} canWrite />);
+    fireEvent.change(screen.getByLabelText("年度の開始月"), { target: { value: "1" } });
+    expect(setSettings).toHaveBeenCalledWith({ ...settings, fiscal_year_start_month: "1" });
   });
 
   it("不正な端数処理の値は既定(切り捨て)に丸めて保存する", () => {
     const setSettings = vi.fn();
     const settings = makeSettings();
     render(<BasicSettings settings={settings} setSettings={setSettings} canWrite />);
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "invalid" } });
+    fireEvent.change(screen.getByLabelText("消費税の端数処理"), { target: { value: "invalid" } });
     expect(setSettings).toHaveBeenCalledWith({ ...settings, tax_rounding_mode: "floor" });
   });
 });

@@ -5,6 +5,7 @@ export interface ScreenDefinition {
     | "apply_approve"
     | "daily_work"
     | "accounting"
+    | "analytics"
     | "log"
     | "system_master"
     | "business_master";
@@ -162,6 +163,36 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     category: "accounting",
     icon: "📝",
     path: "/accounting/journal-edit",
+  },
+
+  // 3-2. 分析(売上・粗利、伝票の抽出、売掛・買掛の残高、受注残・在庫)
+  {
+    resource: "analytics_sales",
+    name: "売上・粗利の分析",
+    category: "analytics",
+    icon: "📊",
+    path: "/analytics/sales",
+  },
+  {
+    resource: "analytics_extract",
+    name: "伝票データの抽出",
+    category: "analytics",
+    icon: "📑",
+    path: "/analytics/extract",
+  },
+  {
+    resource: "analytics_balances",
+    name: "売掛・買掛の残高",
+    category: "analytics",
+    icon: "⚖️",
+    path: "/analytics/balances",
+  },
+  {
+    resource: "analytics_inventory",
+    name: "受注残・在庫の分析",
+    category: "analytics",
+    icon: "🏭",
+    path: "/analytics/inventory",
   },
   {
     resource: "audit_logs",

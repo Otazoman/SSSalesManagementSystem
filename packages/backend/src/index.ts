@@ -149,6 +149,7 @@ app.use("/api/*", rejectMalformedJson);
 // 登録の順番と URL は、以前のループ(キー名の昇順)と同じ。URL は キャメルケース ➜ ケバブケース(例: companySettings ➜ company-settings)。
 // ルーターを追加したら、ここに1行足す。
 app.route("/api/accounts", routers.accounts);
+app.route("/api/analytics", routers.analytics);
 app.route("/api/announcements", routers.announcements);
 app.route("/api/approval-flows", routers.approvalFlows);
 app.route("/api/approvals", routers.approvals);

@@ -106,6 +106,12 @@ export const companySettingsFields = {
   is_pagination_enabled: v.optional(booleanTransform, false),
   // BUG-042: 消費税の端数処理(伝票ごと・税率ごとに1回)。floor=切り捨て / round=四捨五入 / ceil=切り上げ
   tax_rounding_mode: v.optional(v.picklist(["floor", "round", "ceil"]), "floor"),
+  // 分析: 年度の開始月(1〜12)。今年度・前年度の期間の初期値に使う(既定は4月)
+  fiscal_year_start_month: v.pipe(
+    v.optional(v.union([v.string(), v.number()]), "4"),
+    v.transform((val) => String(val).trim()),
+    v.check((val) => /^\d{1,2}$/.test(val) && Number(val) >= 1 && Number(val) <= 12, "年度の開始月は、1〜12の数字で入力してください"),
+  ),
   smtp_host: v.optional(v.string(), "smtp.gmail.com"),
   smtp_port: v.pipe(
     v.optional(v.union([v.string(), v.number()]), "587"),
@@ -297,6 +303,7 @@ export const companySettingsClientResponseSchema = v.object({
   is_return_approval_enabled: flag,
   is_pagination_enabled: flag,
   tax_rounding_mode: v.picklist(["floor", "round", "ceil"]),
+  fiscal_year_start_month: numericText,
   smtp_host: text,
   smtp_port: numericText,
   smtp_user: text,

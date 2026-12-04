@@ -154,6 +154,10 @@ export function useAuthAndMenu(isAuthPage: boolean) {
             items: menuScreens.filter((s) => s.category === "accounting"),
           },
           {
+            sectionTitle: "分析",
+            items: menuScreens.filter((s) => s.category === "analytics"),
+          },
+          {
             sectionTitle: "ログ",
             items: menuScreens.filter((s) => s.category === "log"),
           },

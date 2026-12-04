@@ -7,7 +7,7 @@ import * as v from "valibot";
 const screenDefinitionSchema = v.object({
   resource: v.string(),
   name: v.string(),
-  category: v.picklist(["apply_approve", "daily_work", "accounting", "log", "system_master", "business_master"]),
+  category: v.picklist(["apply_approve", "daily_work", "accounting", "analytics", "log", "system_master", "business_master"]),
   icon: v.optional(v.string()),
   path: v.optional(v.string()),
   hideFromMenu: v.optional(v.boolean()),

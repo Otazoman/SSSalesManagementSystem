@@ -54,6 +54,7 @@ export function useCompanySettings() {
     mail_log_retention_days: null,
     otp_log_retention_days: null,
     tax_rounding_mode: "floor",
+    fiscal_year_start_month: "4",
     is_otp_download_restricted_to_contacts: true,
     otp_digit_count: "4",
     otp_expiry_minutes: "10",

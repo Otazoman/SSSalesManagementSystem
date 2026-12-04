@@ -1,6 +1,7 @@
 // routes/index.ts
 
 export { accountsRouter as accounts } from "./master/accounts";
+export { analyticsRouter as analytics } from "./analytics";
 export { approvalFlowsRouter as approvalFlows } from "./admin/approval-flows";
 export { auditLogsRouter as auditLogs } from "./admin/audit-logs"; // audit-log.ts 内のルーター
 export { authRouter as auth } from "./auth";
