@@ -179,11 +179,11 @@ export default function AnalyticsBalancesPage() {
               期日は、売掛は請求日を締め日とみなして請求日の月から、買掛は仕入日と締め日から、取引先の支払月・支払日で求めます。支払月・支払日が未設定の残は「期日未設定」に入ります。
             </p>
           )}
-          <TableScroll minWidth={960}>
+          <TableScroll minWidth={1200}>
             <table className="w-full text-sm">
               <thead className="bg-slate-100 text-slate-800">
                 <tr>
-                  <th className="px-3 py-2 text-left font-semibold">{table.partnerHeader}</th>
+                  <th className="min-w-[12rem] px-3 py-2 text-left font-semibold whitespace-nowrap">{table.partnerHeader}</th>
                   {table.headers.map((h) => (
                     <th key={h} className="px-3 py-2 text-right font-semibold whitespace-nowrap">
                       {h}
@@ -201,9 +201,9 @@ export default function AnalyticsBalancesPage() {
                 )}
                 {table.rows.map((row) => (
                   <tr key={row.partnerId}>
-                    <td className="px-3 py-2 text-left">{row.partnerName || row.partnerId}</td>
+                    <td className="min-w-[12rem] px-3 py-2 text-left">{row.partnerName || row.partnerId}</td>
                     {row.values.map((value, i) => (
-                      <td key={i} className="px-3 py-2 text-right tabular-nums">
+                      <td key={i} className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                         {formatAmount(value)}
                       </td>
                     ))}
@@ -212,9 +212,9 @@ export default function AnalyticsBalancesPage() {
               </tbody>
               <tfoot className="bg-slate-50 font-semibold text-slate-900">
                 <tr>
-                  <td className="px-3 py-2 text-left">合計</td>
+                  <td className="px-3 py-2 text-left whitespace-nowrap">合計</td>
                   {table.totals.map((value, i) => (
-                    <td key={i} className="px-3 py-2 text-right tabular-nums">
+                    <td key={i} className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                       {formatAmount(value)}
                     </td>
                   ))}
