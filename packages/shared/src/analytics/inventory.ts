@@ -1,2 +1,84 @@
-// 分析(inventory)の応答の定義・共通の処理。項目は段階で追加する
-export {};
+import * as v from "valibot";
+
+// 受注残・在庫の分析(inventory)の応答の定義。backend の応答と frontend の型が同じ定義を使う
+// 日時は JSON では ISO 文字列になる(Date → string)
+
+/** 受注残の1行(承認済み受注の明細で、受注数量 − 出荷済み数量 > 0 のもの) */
+export const analyticsBacklogRowSchema = v.object({
+  salesOrderId: v.string(),
+  orderDate: v.string(),
+  partnerId: v.nullable(v.string()),
+  partnerName: v.nullable(v.string()),
+  salesOrderItemId: v.string(),
+  itemId: v.string(),
+  itemName: v.nullable(v.string()),
+  quantity: v.number(),
+  shippedQuantity: v.number(),
+  remainingQuantity: v.number(),
+  /** 引当数(受注明細の引当の記録の合計。引当の記録が無い明細は 0) */
+  reservedQuantity: v.number(),
+  deliveryDate: v.nullable(v.string()),
+});
+
+/** GET /backlog の応答(受注残の配列) */
+export const analyticsBacklogResponseSchema = v.array(analyticsBacklogRowSchema);
+
+/** 在庫の分析の1行(品目ごと。金額は出さない) */
+export const analyticsStockRowSchema = v.object({
+  itemId: v.string(),
+  itemName: v.nullable(v.string()),
+  /** 在庫数量(品質区分が良品 NORMAL の合計) */
+  stockQuantity: v.number(),
+  /** 引当済み数量 */
+  reservedQuantity: v.number(),
+  /** 有効在庫(在庫数量 − 引当済み数量) */
+  availableQuantity: v.number(),
+  /** 最後に動いた日時(在庫の履歴が無い品目は null) */
+  lastMovedAt: v.nullable(v.string()),
+  /** 最後に動いた日(日本時間の今日までの日数。在庫の履歴が無い品目は null) */
+  daysSinceLastMove: v.nullable(v.number()),
+});
+
+/** GET /stock の応答(在庫の分析の配列) */
+export const analyticsStockResponseSchema = v.array(analyticsStockRowSchema);
+
+/** ABC分析の1行(品目ごとの純売上。多い順) */
+export const analyticsAbcRowSchema = v.object({
+  rank: v.number(),
+  itemId: v.string(),
+  itemName: v.nullable(v.string()),
+  /** 売上(SALE)の合計(税抜) */
+  saleAmount: v.number(),
+  /** 返品(RETURN)の合計(税抜) */
+  returnAmount: v.number(),
+  /** 値引(DISCOUNT)の合計(税抜) */
+  discountAmount: v.number(),
+  /** 訂正(CORRECTION)の合計(税抜) */
+  correctionAmount: v.number(),
+  /** 純売上 = 売上 − 返品 − 値引 − 訂正(税抜) */
+  netAmount: v.number(),
+  /** 累積比率(0〜1。プラスの純売上の多い順に、この品目までの合計 ÷ プラスの純売上の合計) */
+  cumulativeShare: v.number(),
+  /** A(累積 70% 以内)・B(累積 90% 以内)・C(それ以外。純売上が 0 以下の品目を含む) */
+  classification: v.picklist(["A", "B", "C"]),
+});
+
+/** GET /abc の応答 */
+export const analyticsAbcResponseSchema = v.object({
+  from: v.string(),
+  to: v.string(),
+  rows: v.array(analyticsAbcRowSchema),
+  /** 純売上の合計(品目ごとの純売上の合計。マイナスの品目を含む) */
+  netTotal: v.number(),
+  /** 累積比率の基準(プラスの純売上の合計) */
+  positiveNetTotal: v.number(),
+  /** 品目が無い明細(item_id が無い)の純売上。ABC分析の対象外 */
+  unassignedAmount: v.number(),
+  /** 品目が無い明細の件数 */
+  unassignedCount: v.number(),
+});
+
+export type AnalyticsBacklogRow = v.InferOutput<typeof analyticsBacklogRowSchema>;
+export type AnalyticsStockRow = v.InferOutput<typeof analyticsStockRowSchema>;
+export type AnalyticsAbcRow = v.InferOutput<typeof analyticsAbcRowSchema>;
+export type AnalyticsAbcResponse = v.InferOutput<typeof analyticsAbcResponseSchema>;

@@ -1,0 +1,129 @@
+import { formatJstDate, todayJst } from "shared/date/jst-date";
+import type { AnalyticsAbcResponse, AnalyticsBacklogRow, AnalyticsStockRow, AnalyticsAbcRow } from "shared/analytics/inventory";
+import type { AppDb } from "../../../platform/db/create-db";
+import { BadRequestError } from "../../../platform/http/http-error";
+import {
+  findAbcRows,
+  findAbcUnassigned,
+  findBacklogRows,
+  findStockRows,
+  type AbcRawRow,
+} from "./inventory.repository";
+import type { AnalyticsAbcQuery, AnalyticsBacklogQuery, AnalyticsStockQuery } from "./inventory.schema";
+
+const DAY_SEC = 86400;
+
+// 日本時間の日付(YYYY-MM-DD)の0時の秒(日本は夏時間が無いため、+9時間の固定で足りる)
+function jstDayStartSec(ymd: string): number {
+  return Math.floor(Date.parse(`${ymd}T00:00:00+09:00`) / 1000);
+}
+
+// 2つの日付(YYYY-MM-DD)の日数の差(a − b)
+function diffDays(a: string, b: string): number {
+  return Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / (DAY_SEC * 1000));
+}
+
+function secToIso(sec: number): string {
+  return new Date(sec * 1000).toISOString();
+}
+
+// 受注残(承認済み受注の明細のうち、まだ出荷していないもの)
+export async function getBacklog(db: AppDb, query: AnalyticsBacklogQuery): Promise<AnalyticsBacklogRow[]> {
+  if (query.orderDateFrom && query.orderDateTo && query.orderDateFrom > query.orderDateTo) {
+    throw new BadRequestError("受注日の終わりは始めより後にしてください");
+  }
+  const rows = await findBacklogRows(db, {
+    partnerId: query.partnerId || undefined,
+    itemId: query.itemId || undefined,
+    orderDateFromSec: query.orderDateFrom ? jstDayStartSec(query.orderDateFrom) : undefined,
+    // 終わりの日は含むので、翌日の0時より前までにする
+    orderDateToSec: query.orderDateTo ? jstDayStartSec(query.orderDateTo) + DAY_SEC : undefined,
+  });
+  return rows.map((r) => ({
+    salesOrderId: r.sales_order_id,
+    orderDate: secToIso(r.order_date),
+    partnerId: r.partner_id,
+    partnerName: r.partner_name,
+    salesOrderItemId: r.sales_order_item_id,
+    itemId: r.item_id,
+    itemName: r.item_name,
+    quantity: r.quantity,
+    shippedQuantity: r.shipped_quantity,
+    remainingQuantity: r.remaining_quantity,
+    reservedQuantity: r.reserved_quantity,
+    deliveryDate: r.delivery_date,
+  }));
+}
+
+// 在庫の分析(品目ごと。金額は出さない)
+export async function getStock(db: AppDb, query: AnalyticsStockQuery): Promise<AnalyticsStockRow[]> {
+  const today = todayJst();
+  // N 日以上動いていない = 最後に動いた日 ≤ 今日 − N + 1 日の0時より前 (日数の差 ≥ N)
+  const lastMovedAtOrBeforeSec =
+    query.staleDays !== undefined
+      ? jstDayStartSec(today) + (1 - query.staleDays) * DAY_SEC - 1
+      : undefined;
+  const rows = await findStockRows(db, {
+    warehouseId: query.warehouseId || undefined,
+    lastMovedAtOrBeforeSec,
+  });
+  return rows.map((r) => {
+    const stockQuantity = r.stock_quantity;
+    const reservedQuantity = r.reserved_quantity;
+    const lastMovedAt = r.last_moved_sec === null ? null : secToIso(r.last_moved_sec);
+    return {
+      itemId: r.item_id,
+      itemName: r.item_name,
+      stockQuantity,
+      reservedQuantity,
+      availableQuantity: Math.round((stockQuantity - reservedQuantity) * 1000) / 1000,
+      lastMovedAt,
+      daysSinceLastMove:
+        r.last_moved_sec === null ? null : diffDays(today, formatJstDate(new Date(r.last_moved_sec * 1000))),
+    };
+  });
+}
+
+// ABC分析の区分。累積比率が 70% 以内を A、90% 以内を B、それ以外・純売上が 0 以下の品目を C。
+// 割り算を使わず整数の掛け算で比べる(金額は整数の円のため誤差が出ない)
+function classify(cumulative: number, total: number, net: number): AnalyticsAbcRow["classification"] {
+  if (net <= 0 || total <= 0) return "C";
+  if (cumulative * 10 <= total * 7) return "A";
+  if (cumulative * 10 <= total * 9) return "B";
+  return "C";
+}
+
+// ABC分析(期間の純売上を品目ごとに。売上の数え方は売上・粗利の分析と同じ。repository 側に明記)
+export async function getAbc(db: AppDb, query: AnalyticsAbcQuery): Promise<AnalyticsAbcResponse> {
+  if (query.from > query.to) {
+    throw new BadRequestError("終了日は開始日より後にしてください");
+  }
+  const fromSec = jstDayStartSec(query.from);
+  const toSec = jstDayStartSec(query.to) + DAY_SEC;
+  const [rawRows, unassigned] = await Promise.all([
+    findAbcRows(db, fromSec, toSec),
+    findAbcUnassigned(db, fromSec, toSec),
+  ]);
+  const positiveNetTotal = rawRows.length > 0 ? rawRows[0].positive_total : 0;
+  const rows: AnalyticsAbcRow[] = rawRows.map((r: AbcRawRow, index) => ({
+    rank: index + 1,
+    itemId: r.item_id,
+    itemName: r.item_name,
+    saleAmount: r.sale_amount,
+    returnAmount: r.return_amount,
+    discountAmount: r.discount_amount,
+    correctionAmount: r.correction_amount,
+    netAmount: r.net_amount,
+    cumulativeShare: positiveNetTotal > 0 ? r.cumulative_amount / positiveNetTotal : 0,
+    classification: classify(r.cumulative_amount, positiveNetTotal, r.net_amount),
+  }));
+  return {
+    from: query.from,
+    to: query.to,
+    rows,
+    netTotal: rows.reduce((sum, r) => sum + r.netAmount, 0),
+    positiveNetTotal,
+    unassignedAmount: unassigned.amount,
+    unassignedCount: unassigned.count,
+  };
+}
