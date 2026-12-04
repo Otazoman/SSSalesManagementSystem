@@ -81,7 +81,16 @@ export const SalesInvoiceAttachmentInputSchema = v.looseObject({
 export const SalesInvoicePayloadSchema = v.looseObject({
   id: optionalString,
   title: optionalString,
-  partnerId: v.optional(v.string()),
+  // 取引先は必須(sales_invoices.partner_id は NOT NULL)。未指定・空欄は 400 にする。
+  // キーが無い時も日本語の文言を返すよう、optional に既定値 "" を付けて下の必須チェックを通す
+  partnerId: v.optional(
+    v.pipe(
+      v.string("取引先を選択してください"),
+      v.trim(),
+      v.minLength(1, "取引先を選択してください"),
+    ),
+    "",
+  ),
   customerId: optionalString,
   salesOrderId: optionalString,
   invoiceDate: v.string(),

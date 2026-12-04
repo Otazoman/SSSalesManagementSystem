@@ -125,7 +125,16 @@ export const SalesOrderAttachmentInputSchema = v.looseObject({
 export const SalesOrderPayloadSchema = v.looseObject({
   id: optionalString,
   title: optionalString,
-  partnerId: v.optional(v.string()),
+  // 取引先は必須(sales_orders.partner_id は NOT NULL)。未指定・空欄は 400 にする。
+  // キーが無い時も日本語の文言を返すよう、optional に既定値 "" を付けて下の必須チェックを通す
+  partnerId: v.optional(
+    v.pipe(
+      v.string("取引先を選択してください"),
+      v.trim(),
+      v.minLength(1, "取引先を選択してください"),
+    ),
+    "",
+  ),
   // Item7: 見積起点の受注作成時、どの見積由来かを記録する(スナップショット方式、数量消込はしない)
   sourceQuoteId: optionalString,
   orderDate: v.string(),
