@@ -159,6 +159,13 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     icon: "📝",
     path: "/accounting/journal-edit",
   },
+  {
+    resource: "accounting_inventory_cost_closing",
+    name: "在庫の月次の締め",
+    category: "accounting",
+    icon: "🗓️",
+    path: "/accounting/inventory-cost-closing",
+  },
 
   // 3-2. 分析(売上・粗利、伝票の抽出、売掛・買掛の残高、受注残・在庫)
   {
@@ -190,6 +197,20 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     path: "/analytics/purchases",
   },
   {
+    resource: "analytics_receipts",
+    name: "入荷の分析",
+    category: "analytics",
+    icon: "📥",
+    path: "/analytics/receipts",
+  },
+  {
+    resource: "analytics_shipments",
+    name: "出荷の分析",
+    category: "analytics",
+    icon: "📤",
+    path: "/analytics/shipments",
+  },
+  {
     resource: "analytics_extract",
     name: "伝票データの抽出",
     category: "analytics",
@@ -209,6 +230,13 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
     category: "analytics",
     icon: "🏭",
     path: "/analytics/inventory",
+  },
+  {
+    resource: "analytics_item_categories",
+    name: "品目の分類",
+    category: "analytics",
+    icon: "🏷️",
+    path: "/analytics/item-categories",
   },
   {
     resource: "audit_logs",

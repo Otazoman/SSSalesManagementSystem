@@ -8,6 +8,9 @@ import { analyticsPurchasesRouter } from "./purchases/index";
 import { analyticsExtractRouter } from "./extract/index";
 import { analyticsBalancesRouter } from "./balances/index";
 import { analyticsInventoryRouter } from "./inventory/index";
+import { analyticsItemCategoriesRouter } from "./item-categories/index";
+import { analyticsReceiptsRouter } from "./receipts/index";
+import { analyticsShipmentsRouter } from "./shipments/index";
 
 // 分析(/api/analytics)。各画面の API は画面ごとのフォルダに置き、ここでつなぐ。
 // 画面の権限(read)は各 API の describeApiRoute の permission で確かめる
@@ -22,3 +25,6 @@ analyticsRouter.route("/purchases", analyticsPurchasesRouter);
 analyticsRouter.route("/extract", analyticsExtractRouter);
 analyticsRouter.route("/balances", analyticsBalancesRouter);
 analyticsRouter.route("/inventory", analyticsInventoryRouter);
+analyticsRouter.route("/item-categories", analyticsItemCategoriesRouter);
+analyticsRouter.route("/receipts", analyticsReceiptsRouter);
+analyticsRouter.route("/shipments", analyticsShipmentsRouter);
