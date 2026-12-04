@@ -52,4 +52,5 @@ export type AuthProfileData = {
   notificationChannel: string;
   loginOtpEnabled: boolean;
   loginOtpRequired: boolean;
+  mustChangePassword: boolean;
 } & WorkflowFlags;

@@ -3,7 +3,11 @@ import type * as schema from "../../../db/schema";
 import { PermissionsService } from "../permissions/permissions.service";
 import { hashPassword } from "../../../platform/auth/crypto";
 import { LoginStateRepository } from "../../../platform/auth/login-state.repository";
-import { generateInitialPassword, getPasswordPolicy } from "../../../platform/auth/password-policy";
+import {
+  findPasswordPolicyViolation,
+  generateInitialPassword,
+  getPasswordPolicy,
+} from "../../../platform/auth/password-policy";
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { canSendLoginOtpByEmail } from "../../../platform/auth/login-otp";
 import { enqueueNotification } from "../../../platform/notifications/enqueue-notification";
@@ -49,6 +53,14 @@ export class UserAccountService {
     if (!expectedSetupToken || input.setupToken !== expectedSetupToken) {
       throw new ForbiddenError("初期セットアップトークンが正しくありません");
     }
+
+    // 本人が設定するパスワードは、会社設定のルールを満たす必要がある(パスワードの変更と同じ)。
+    // 初期設定の前は会社設定が無いため、既定のルール(8文字以上)で確かめる
+    const passwordViolation = findPasswordPolicyViolation(
+      input.password,
+      await getPasswordPolicy(this.env.COMPANY_SETTINGS),
+    );
+    if (passwordViolation) throw new BadRequestError(passwordViolation);
 
     const now = new Date();
     const rootAdminId = crypto.randomUUID();

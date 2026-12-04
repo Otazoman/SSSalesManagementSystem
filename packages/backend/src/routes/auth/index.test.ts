@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { hashPassword, verifyPassword } from "../../platform/auth/crypto";
 import { legacyHash } from "../../../test/support/legacy-password-hash";
-import { signSessionToken } from "../../platform/auth/session-token";
+import { signSessionToken, verifySessionToken } from "../../platform/auth/session-token";
 import { authRouter } from "./index";
 
 const db = drizzle(env.DB, { schema });
@@ -631,5 +631,59 @@ describe("POST /logout", () => {
     const setCookie = getSetCookieHeader(res);
     expect(setCookie).toContain("session_token=");
     expect(setCookie).toMatch(/Max-Age=0/i);
+  });
+});
+
+describe("初回のパスワードの変更(mustChangePassword)", () => {
+  beforeEach(async () => {
+    await env.COMPANY_SETTINGS.delete("require_change:user-1");
+  });
+
+  function sessionTokenOf(res: Response): string {
+    return getSetCookieHeader(res).match(/session_token=([^;]+)/)?.[1] ?? "";
+  }
+
+  it("変更が必要(require_change)なユーザーのログインは、cookieに印が付き、応答も mustChangePassword: true になる", async () => {
+    await seedUser("user-1");
+    await env.COMPANY_SETTINGS.put("require_change:user-1", "true");
+
+    const res = await login("EMP-user-1", "correct-password");
+    expect(res.status).toBe(200);
+    expect((await res.json()).user.mustChangePassword).toBe(true);
+
+    const payload = await verifySessionToken(sessionTokenOf(res), await env.SESSION_SECRET.get());
+    expect(payload?.mustChangePassword).toBe(true);
+  });
+
+  it("変更が不要なユーザーのログインは、cookieに印が付かず、応答も mustChangePassword: false になる", async () => {
+    await seedUser("user-1");
+
+    const res = await login("EMP-user-1", "correct-password");
+    expect(res.status).toBe(200);
+    expect((await res.json()).user.mustChangePassword).toBe(false);
+
+    const payload = await verifySessionToken(sessionTokenOf(res), await env.SESSION_SECRET.get());
+    expect(payload?.mustChangePassword).not.toBe(true);
+  });
+
+  it("GET /profile は、cookieの印に合わせて mustChangePassword を返す(印が無い古い cookie は false)", async () => {
+    await seedUser("user-1");
+    const secret = await env.SESSION_SECRET.get();
+    const base = {
+      userId: "user-1",
+      employeeNumber: "EMP001",
+      name: "利用者",
+      role: "general_user",
+      deptName: "",
+      companyName: "",
+      isAuditEnabled: false,
+    };
+    const flagged = await signSessionToken({ ...base, mustChangePassword: true }, secret, 3600);
+    const legacy = await signSessionToken(base, secret, 3600);
+
+    const flaggedRes = await authRouter.request("/profile", { headers: { Cookie: `session_token=${flagged}` } }, env);
+    expect((await flaggedRes.json()).mustChangePassword).toBe(true);
+    const legacyRes = await authRouter.request("/profile", { headers: { Cookie: `session_token=${legacy}` } }, env);
+    expect((await legacyRes.json()).mustChangePassword).toBe(false);
   });
 });

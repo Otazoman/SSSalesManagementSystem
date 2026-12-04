@@ -2,6 +2,7 @@
 
 import { useSetupAdmin } from "../_hooks/useSetupAdmin";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { DEFAULT_PASSWORD_POLICY, describePasswordPolicy } from "shared/auth/password-policy";
 import {
   PublicCard,
   PublicField,
@@ -100,19 +101,24 @@ export function SetupAdminForm() {
           <input
             type="password"
             required
-            minLength={6}
+            minLength={DEFAULT_PASSWORD_POLICY.minLength}
             className={publicInputClass}
             placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          {/* 初期設定の前は会社設定を読めないため、既定のルールを表示する。
+              実際のルールと違う場合は、登録時のエラーメッセージで会社設定のルールが示される */}
+          <p className="mt-1 px-1 text-[11px] text-slate-600">
+            {describePasswordPolicy(DEFAULT_PASSWORD_POLICY)}
+          </p>
         </PublicField>
 
         <PublicField label="初期ログインパスワード(確認用) *">
           <input
             type="password"
             required
-            minLength={6}
+            minLength={DEFAULT_PASSWORD_POLICY.minLength}
             className={publicInputClass}
             placeholder="••••••••"
             value={confirmPassword}

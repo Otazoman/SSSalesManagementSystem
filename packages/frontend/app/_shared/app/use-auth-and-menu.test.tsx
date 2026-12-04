@@ -150,3 +150,47 @@ describe("useAuthAndMenu", () => {
     expect(result.current.loading).toBe(false);
   });
 });
+
+// 初回のパスワードの変更が済んでいない時は、メニューを組まず変更の画面へ移す
+describe("初回のパスワードの変更が必要な時", () => {
+  function stubLocation() {
+    const location = { pathname: "/dashboard", origin: "http://localhost:8788", href: "http://localhost:8788/dashboard" };
+    vi.stubGlobal("location", location);
+    return location;
+  }
+
+  it("プロフィールの印が立っていれば、メニューを組まず変更の画面へ移す", async () => {
+    const location = stubLocation();
+    currentProfile = Object.assign(profileBody("U-A", "前のユーザー"), { mustChangePassword: true });
+
+    const { result } = renderHook(() => useAuthAndMenu(false));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.user).toBeNull();
+    expect(result.current.flatScreens).toEqual([]);
+    expect(location.href).toBe("http://localhost:8788/force-password-change");
+  });
+
+  it("画面の一覧がサーバーに止められた(403・PASSWORD_CHANGE_REQUIRED)時も、エラーにせず変更の画面へ移す", async () => {
+    const location = stubLocation();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/api/auth/profile")) return jsonResponse(profileBody("U-A", "前のユーザー"));
+        return new Response(
+          JSON.stringify({ success: false, code: "PASSWORD_CHANGE_REQUIRED", message: "初回のパスワードの変更が必要です" }),
+          { status: 403, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { result } = renderHook(() => useAuthAndMenu(false));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(location.href).toBe("http://localhost:8788/force-password-change");
+    expect(result.current.user).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+});

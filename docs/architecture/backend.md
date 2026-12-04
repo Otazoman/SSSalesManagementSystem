@@ -132,6 +132,10 @@ workflow-engine/engine.ts(対象の種類を知らない)
 | `NotFoundError` | 404 | 対象が見つからない |
 | `ConflictError` | 409 | 重複・競合 |
 
+初回のパスワードの変更が必要なユーザーは、ログイン時にセッションの cookie に印(mustChangePassword)を入れ、`platform/auth/guard-password-change.ts` が、変更が済むまでほとんどの API を 403(code: `PASSWORD_CHANGE_REQUIRED`)で止めます。許可するのは、ログイン前に使う API・プロフィールの取得・パスワードの変更・ログアウト・会社設定の取得だけです。判定は署名付き cookie だけで行い、KV・DB は読みません。パスワードを変更すると cookie を発行し直して印を外します。
+
+初回の管理者の登録(`/api/users/setup-admin`)は、会社設定のパスワードのルールを確認します。設定がまだ無い時は既定のルールを使います。
+
 ### 4-1. エラー処理のルール
 
 エラーの応答は、全ての API で同じ形です(入力チェックのエラーだけ `errors` に項目ごとの内容が付きます)。

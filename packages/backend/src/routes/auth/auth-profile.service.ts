@@ -125,6 +125,8 @@ export class AuthProfileService {
         // REQ-031: プロフィール画面の「ログイン時の確認コード(OTP)」の表示に使う
         loginOtpEnabled: Boolean(notificationSettings?.loginOtpEnabled),
         loginOtpRequired: isLoginOtpRequired(companyConfig),
+        // 初回のパスワードの変更が必要か(cookie に無い時は false)。画面はこれを見て変更の画面へ移る
+        mustChangePassword: session.mustChangePassword === true,
       },
     };
   }

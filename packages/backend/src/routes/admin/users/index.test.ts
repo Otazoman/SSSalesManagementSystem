@@ -136,6 +136,49 @@ describe("POST /setup-admin", () => {
     expect(unitsRead?.name).toContain("[閲覧 (R)]");
   });
 
+  it("8文字未満のパスワードは400で、管理者は作られない(スキーマの最小文字数)", async () => {
+    const res = await reqJson("/setup-admin", "POST", {
+      setupToken: "test-setup-token",
+      employeeNumber: "EMP-ADMIN",
+      name: "初期管理者",
+      email: "admin@example.com",
+      password: "short7x",
+    });
+    expect(res.status).toBe(400);
+    expect(await db.select().from(schema.users)).toHaveLength(0);
+  });
+
+  it("会社設定のルール(会社設定が有る時)も確かめる。満たさなければ400", async () => {
+    await env.COMPANY_SETTINGS.put(
+      "config",
+      JSON.stringify({ password_min_length: 12, password_require_digit: true }),
+    );
+    try {
+      const res = await reqJson("/setup-admin", "POST", {
+        setupToken: "test-setup-token",
+        employeeNumber: "EMP-ADMIN",
+        name: "初期管理者",
+        email: "admin@example.com",
+        password: "longenoughpw",
+      });
+      expect(res.status).toBe(400);
+      expect((await res.json()).message).toBe("パスワードは12文字以上で、数字を含めてください");
+    } finally {
+      await env.COMPANY_SETTINGS.delete("config");
+    }
+  });
+
+  it("8文字でルールを満たすパスワードなら、初期登録は200", async () => {
+    const res = await reqJson("/setup-admin", "POST", {
+      setupToken: "test-setup-token",
+      employeeNumber: "EMP-ADMIN",
+      name: "初期管理者",
+      email: "admin@example.com",
+      password: "abcdefgh",
+    });
+    expect(res.status).toBe(200);
+  });
+
   it("誤ったsetupTokenの場合は403・固定メッセージを返す", async () => {
     const res = await reqJson("/setup-admin", "POST", {
       setupToken: "wrong-token",

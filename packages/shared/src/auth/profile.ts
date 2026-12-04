@@ -22,4 +22,5 @@ export const authProfileResponseSchema = v.object({
   notificationChannel: v.string(),
   loginOtpEnabled: v.boolean(),
   loginOtpRequired: v.boolean(),
+  mustChangePassword: v.boolean(),
 });

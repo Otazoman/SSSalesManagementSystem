@@ -22,7 +22,8 @@ const PUBLIC_PATHS = new Set([
 ]);
 const PUBLIC_PATH_PATTERN = /^\/api\/[a-z-]+\/download-(request|verify)\//;
 
-const isPublicPath = (path: string) => PUBLIC_PATHS.has(path) || PUBLIC_PATH_PATTERN.test(path);
+// ログイン前に使うAPIかどうか(初回のパスワードの変更の確認 guard-password-change.ts でも使う)
+export const isPublicPath = (path: string) => PUBLIC_PATHS.has(path) || PUBLIC_PATH_PATTERN.test(path);
 
 export async function sessionGuard(c: AppContext, next: Next) {
   const session = await getSession(c);

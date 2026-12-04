@@ -79,7 +79,7 @@ describe("SetupAdminForm", () => {
     expect(state.setEmail).toHaveBeenCalledWith("admin@example.com");
   });
 
-  it("パスワード欄は最小6文字(minLength=6)を要求する", async () => {
+  it("パスワード欄は既定のルールの最小文字数(8文字)を要求し、ルールの説明を表示する", async () => {
     mockUseSetupAdmin.mockReturnValue(baseState());
     const SetupAdminForm = await importForm();
 
@@ -88,8 +88,9 @@ describe("SetupAdminForm", () => {
     const passwordInputs = document.querySelectorAll('input[type="password"]');
     // [0]はセットアップトークン、[1]と[2]が初期ログインパスワード
     expect(passwordInputs).toHaveLength(3);
-    expect(passwordInputs[1]).toHaveAttribute("minlength", "6");
-    expect(passwordInputs[2]).toHaveAttribute("minlength", "6");
+    expect(passwordInputs[1]).toHaveAttribute("minlength", "8");
+    expect(passwordInputs[2]).toHaveAttribute("minlength", "8");
+    expect(screen.getByText("8文字以上にしてください")).toBeInTheDocument();
   });
 
   it("フォーム送信で handleSubmit を呼ぶ", async () => {

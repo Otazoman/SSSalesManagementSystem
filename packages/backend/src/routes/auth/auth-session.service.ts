@@ -88,6 +88,8 @@ export class AuthSessionService {
       deptName: departmentName,
       companyName: companyName,
       isAuditEnabled: isAuditLogEnabled,
+      // 初回のパスワードの変更が済むまで、他のAPIは使えない(platform/auth/guard-password-change.ts)
+      mustChangePassword: isFirstLogin,
     });
 
     // 監査ログ

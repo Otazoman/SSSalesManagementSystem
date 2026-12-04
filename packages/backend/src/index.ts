@@ -8,6 +8,7 @@ import * as routers from "./routes";
 import { rejectMalformedJson, respondError } from "./platform/http/error-handler";
 import { adminGuard } from "./platform/auth/guard-admin-apis";
 import { sessionGuard } from "./platform/auth/guard-revoked-sessions";
+import { guardPasswordChange } from "./platform/auth/guard-password-change";
 import { safeFileResponse } from "./platform/http/apply-safe-file-headers";
 import { openAPIRouteHandler } from "hono-openapi";
 import { swaggerUI } from "@hono/swagger-ui";
@@ -134,6 +135,9 @@ app.use("/api/*", async (c, next) => {
 // BUG-024: セッションのユーザーが今も有効か、取り消し(無効化・パスワード変更・ログアウト)の後に
 // 発行されたものかを確かめる。対象外(ログイン前に使うAPI)は platform/auth/guard-revoked-sessions.ts
 app.use("/api/*", sessionGuard);
+
+// 初回のパスワードの変更が必要なユーザーは、パスワードを変えるまで業務のAPIを使えない(対象の一覧は platform/auth/guard-password-change.ts)
+app.use("/api/*", guardPasswordChange);
 
 // BUG-020: 管理者だけのAPI(権限の変更・システムの設定・ログやD1/R2の参照など)は、
 // セッションのユーザーが現在も管理者かをDBで確かめる。対象の一覧は platform/auth/guard-admin-apis.ts

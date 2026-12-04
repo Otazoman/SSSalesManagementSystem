@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { UserState, MenuItem, MenuSection } from "../../types";
-import { apiFetchShared, ApiFetchError } from "../hooks/use-api-fetch";
+import { apiFetchShared, ApiFetchError, goToPasswordChangePage } from "../hooks/use-api-fetch";
 import { MENU_CATEGORIES } from "shared/admin/menu-categories";
 
 // 以前の res.json() と同じ型(応答の中身をそのまま扱う)
@@ -54,6 +54,22 @@ export function useAuthAndMenu(isAuthPage: boolean) {
         ]);
         const isUnauthorized = (r: PromiseSettledResult<unknown>) =>
           r.status === "rejected" && r.reason instanceof ApiFetchError && r.reason.status === 401;
+        const isPasswordChangeBlocked = (r: PromiseSettledResult<unknown>) =>
+          r.status === "rejected" &&
+          r.reason instanceof ApiFetchError &&
+          r.reason.code === "PASSWORD_CHANGE_REQUIRED";
+
+        // 初回のパスワードの変更が済んでいない時は、メニューを組まず変更の画面へ移す。
+        // プロフィールの印で判断し、画面の一覧がサーバーに止められた(403)時も同じように移す
+        if (
+          (profileResult.status === "fulfilled" && profileResult.value?.mustChangePassword === true) ||
+          isPasswordChangeBlocked(profileResult) ||
+          isPasswordChangeBlocked(screensResult)
+        ) {
+          setUser(null);
+          goToPasswordChangePage();
+          return;
+        }
 
         // 明確な未認証(401)の場合のみログイン画面へ強制遷移させる。
         // それ以外(5xx・wrangler devの一時的な接続断など)はcatch節で処理し、

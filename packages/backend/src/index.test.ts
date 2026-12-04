@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "./db/schema";
 import app from "./index";
-import { signSessionToken } from "./platform/auth/session-token";
+import { signSessionToken, verifySessionToken } from "./platform/auth/session-token";
 import { isAdminOnlyApi } from "./platform/auth/guard-admin-apis";
 import { hashPassword } from "./platform/auth/crypto";
 
@@ -405,5 +405,99 @@ describe("ログインの取り消し(sessionGuard)", () => {
     expect((await get("/api/units", otherDevice)).status).toBe(401);
     expect((await get("/api/units", thisDevice)).status).toBe(401);
     expect((await get("/api/units", `session_token=${renewed}`)).status).toBe(200);
+  });
+});
+
+describe("初回のパスワードの変更が必要なユーザー(guardPasswordChange)", () => {
+  const API_KEY = { "X-API-KEY": "test-api-key" };
+  const SESSION_MAX_AGE = 60 * 60 * 24;
+
+  // mustChangePassword を省くと、この項目を入れる前に発行された cookie と同じ
+  async function cookieOf(mustChangePassword?: boolean) {
+    const token = await signSessionToken(
+      { userId: "u-flag", employeeNumber: "E-FLAG", name: "初回", role: "manager", deptName: "", companyName: "", isAuditEnabled: false, mustChangePassword },
+      await env.SESSION_SECRET.get(),
+      SESSION_MAX_AGE - 10,
+    );
+    return `session_token=${token}`;
+  }
+  const get = (path: string, cookie: string) => app.request(path, { headers: { ...API_KEY, Cookie: cookie } }, env);
+
+  beforeEach(async () => {
+    await db.delete(schema.userLoginStates);
+    await env.COMPANY_SETTINGS.delete("require_change:u-flag");
+    const createdAt = new Date();
+    await db.insert(schema.users).values({
+      id: "u-flag",
+      employeeNumber: "E-FLAG",
+      email: "flag@example.com",
+      name: "初回",
+      passwordHash: await hashPassword("old-password"),
+      createdAt,
+      updatedAt: createdAt,
+    });
+  });
+
+  it("印が付いた cookie では、業務のAPIが403・PASSWORD_CHANGE_REQUIRED になる", async () => {
+    const res = await get("/api/units", await cookieOf(true));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      success: false,
+      code: "PASSWORD_CHANGE_REQUIRED",
+      message: "初回のパスワードの変更が必要です。パスワードを変更してください",
+    });
+  });
+
+  it("印が付いた cookie でも、画面の情報・会社設定の参照・ログイン前のAPIは使える", async () => {
+    const cookie = await cookieOf(true);
+    expect((await get("/api/auth/profile", cookie)).status).toBe(200);
+    expect((await get("/api/company-settings", cookie)).status).toBe(200);
+    expect((await get("/api/users/count", cookie)).status).toBe(200);
+  });
+
+  it("印が付いた cookie でも、パスワードの変更の API は403にならない(現在のパスワードが違えば400)", async () => {
+    const res = await app.request(
+      "/api/users/change-password",
+      {
+        method: "POST",
+        headers: { ...API_KEY, Cookie: await cookieOf(true), "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: "wrong-password", newPassword: "new-password-1" }),
+      },
+      env,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("印が付いた cookie でも、ログアウトは使え、以後の cookie は使えなくなる", async () => {
+    const cookie = await cookieOf(true);
+    const logout = await app.request("/api/auth/logout", { method: "POST", headers: { ...API_KEY, Cookie: cookie } }, env);
+    expect(logout.status).toBe(200);
+    expect((await get("/api/units", cookie)).status).toBe(401);
+  });
+
+  it("パスワードを変更すると、発行し直した cookie には印が無く、業務のAPIが使える", async () => {
+    const cookie = await cookieOf(true);
+    await env.COMPANY_SETTINGS.put("require_change:u-flag", "true");
+    const res = await app.request(
+      "/api/users/change-password",
+      {
+        method: "POST",
+        headers: { ...API_KEY, Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: "old-password", newPassword: "new-password-1" }),
+      },
+      env,
+    );
+    expect(res.status).toBe(200);
+    const renewed = (res.headers.get("set-cookie") ?? "").match(/session_token=([^;]+)/)?.[1];
+    expect(renewed).toBeTruthy();
+
+    expect((await get("/api/units", `session_token=${renewed}`)).status).toBe(200);
+    const payload = await verifySessionToken(renewed, await env.SESSION_SECRET.get());
+    expect(payload?.mustChangePassword).not.toBe(true);
+  });
+
+  it("印が無い cookie(この項目を入れる前に発行されたもの)は、業務のAPIが使える", async () => {
+    expect((await get("/api/units", await cookieOf())).status).toBe(200);
+    expect((await get("/api/units", await cookieOf(false))).status).toBe(200);
   });
 });

@@ -51,7 +51,8 @@ export class PasswordService {
     await this.env.COMPANY_SETTINGS.delete(`require_change:${userId}`);
     // BUG-024: 他の端末でのログインを無効にし、この端末のログインだけ発行し直して続けて使えるようにする
     await new LoginStateRepository(this.env.DB).revokeSessions(userId);
-    await refreshSessionCookie(c, {});
+    // 初回のパスワードの変更が済んだので、発行し直す cookie から変更が必要の印を外す
+    await refreshSessionCookie(c, { mustChangePassword: false });
 
     await logAuditEvent(
       c,
