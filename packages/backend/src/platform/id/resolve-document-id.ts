@@ -12,7 +12,8 @@ export async function getDocumentNumberFormatConfig(
   documentTypeKey: string,
 ): Promise<DocumentNumberFormatConfig> {
   const settings = (await getCompanySettings(env.COMPANY_SETTINGS)) ?? {};
-  const formats = (settings as Record<string, any>).document_number_formats || {};
+  const formats: Record<string, DocumentNumberFormatConfig | undefined> =
+    settings.document_number_formats || {};
   const def = DOCUMENT_TYPES.find((d) => d.key === documentTypeKey);
   return (
     formats[documentTypeKey] || {

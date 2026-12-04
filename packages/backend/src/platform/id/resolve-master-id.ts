@@ -10,7 +10,8 @@ export async function getMasterCodeFormatConfig(
   masterTypeKey: string,
 ): Promise<DocumentNumberFormatConfig> {
   const settings = (await getCompanySettings(env.COMPANY_SETTINGS)) ?? {};
-  const formats = (settings as Record<string, any>).master_code_formats || {};
+  const formats: Record<string, DocumentNumberFormatConfig | undefined> =
+    settings.master_code_formats || {};
   const def = MASTER_TYPES.find((m) => m.key === masterTypeKey);
   return (
     formats[masterTypeKey] || {

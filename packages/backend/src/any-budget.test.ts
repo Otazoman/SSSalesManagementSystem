@@ -11,9 +11,9 @@ const BASELINE: Record<string, number> = {
   "as any": 1,
   "any[]": 0,
   "<any>": 0,
-  ", any": 9,
+  ", any": 1,
   other: 0,
-  total: 16,
+  total: 8,
 };
 
 // 文字列・コメントを取り除き、コードだけを残す(コメントや文字列の中の any を数えないため)。

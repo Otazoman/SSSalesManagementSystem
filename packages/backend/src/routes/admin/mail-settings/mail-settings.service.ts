@@ -255,11 +255,11 @@ export class MailSettingsService {
       systemConfig.smtp_user;
 
     await sendEmail({
-      smtpHost: systemConfig.smtp_host,
-      smtpPort: systemConfig.smtp_port,
-      smtpUser: systemConfig.smtp_user,
-      smtpPass: systemConfig.smtp_pass,
-      smtpFrom: activeFrom,
+      smtpHost: systemConfig.smtp_host as string,
+      smtpPort: systemConfig.smtp_port as string,
+      smtpUser: systemConfig.smtp_user as string,
+      smtpPass: systemConfig.smtp_pass as string,
+      smtpFrom: activeFrom as string,
       to: testToEmail,
       cc: template.ccAddress || undefined,
       bcc: template.bccAddress || undefined,

@@ -1,7 +1,7 @@
 import { PaymentRepository } from "./payment.repository";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { PartnersRepository } from "../../master/partners/partners.repository";
-import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
+import { getCompanySettings, type StoredCompanySettings } from "../../../platform/kv/company-settings-cache";
 import {
   generateZenginTransferFile,
   ZenginTransferHeaderInput,
@@ -101,7 +101,7 @@ export class PaymentFirmBankingService {
     return { settings, lines };
   }
 
-  private buildHeaderInput(settings: Record<string, any>, transferDate: string): ZenginTransferHeaderInput {
+  private buildHeaderInput(settings: StoredCompanySettings, transferDate: string): ZenginTransferHeaderInput {
     return {
       committerCode: String(settings.fb_committer_code || ""),
       committerName: String(settings.fb_committer_name || ""),

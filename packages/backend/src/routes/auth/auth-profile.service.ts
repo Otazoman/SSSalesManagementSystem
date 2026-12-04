@@ -3,7 +3,7 @@ import { Env } from "../../types/env";
 import { UpdateNotificationSettingsInput } from "./auth.schema";
 import { SessionPayload } from "../../platform/auth/session-token";
 import { readWorkflowFlags } from "../../workflow-engine/settings";
-import { getCompanySettings } from "../../platform/kv/company-settings-cache";
+import { getCompanySettings, type StoredCompanySettings } from "../../platform/kv/company-settings-cache";
 import { fetchPermissionsForRole } from "../../platform/auth/screen-permission";
 import { isLoginOtpRequired } from "../../platform/auth/login-otp";
 import type { RequestScope } from "../../platform/http/request-scope";
@@ -76,7 +76,7 @@ export class AuthProfileService {
     // PERF-04: 承認ワークフローのスイッチ(26個)は、会社設定(KV の "config")を1回だけ読んでまとめて判定する
     // (以前はスイッチごとに同じキーを読み、26回 JSON として解釈していた)。
     // 読めない・壊れている時は、以前と同じく全て OFF にする
-    let companyConfig: Record<string, any> | null = null;
+    let companyConfig: StoredCompanySettings | null = null;
     try {
       if (this.env.COMPANY_SETTINGS) {
         companyConfig = await getCompanySettings(this.env.COMPANY_SETTINGS);

@@ -75,6 +75,8 @@ export function useCompanySettings() {
     smtp_pass: "",
     smtp_from: "",
     slack_bot_token: "",
+    smtp_pass_configured: false,
+    slack_bot_token_configured: false,
     mail_batch_size: "5",
     document_number_formats: {},
     master_code_formats: {},
