@@ -257,20 +257,8 @@ export class DepartmentsRepository {
   }
 
   // 新規挿入
-  async insertDepartment(data: {
-    surrogateId: string;
-    id: string;
-    name: string;
-    parentDepartmentSurrogateId: string | null;
-    memo: string | null;
-    validFrom: Date;
-    validTo: Date | null;
-    createdBy: string;
-    createdAt: Date;
-    updatedBy: string;
-    updatedAt: Date;
-  }) {
-    return await this.db.insert(schema.departments).values(data as any);
+  async insertDepartment(data: typeof schema.departments.$inferInsert) {
+    return await this.db.insert(schema.departments).values(data);
   }
 
   // 更新
@@ -289,7 +277,7 @@ export class DepartmentsRepository {
   ) {
     return await this.db
       .update(schema.departments)
-      .set(data as any)
+      .set(data)
       .where(eq(schema.departments.surrogateId, surrogateId));
   }
 

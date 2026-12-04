@@ -11,8 +11,8 @@ export async function writeAuditLog(
   action: string,
   tableName: string,
   recordId: string,
-  oldValues?: any,
-  newValues?: any,
+  oldValues?: unknown,
+  newValues?: unknown,
   forceAuditEnabled?: boolean,
 ) {
   // 署名付きセッションcookieから実行者の情報を取得(改ざん不可)
@@ -25,9 +25,12 @@ export async function writeAuditLog(
 
   // 2. マスタ設定の変更時だけは、newValues内の生のbooleanを見る
   if (tableName === "system_settings_kv" && newValues) {
+    // 値がオブジェクトでなければ項目は無い扱い(今までの newValues.is_audit_log_enabled の読み取りと同じ結果)
     isAuditEnabled =
-      newValues.is_audit_log_enabled === true ||
-      newValues.is_audit_log_enabled === "true";
+      typeof newValues === "object" &&
+      "is_audit_log_enabled" in newValues &&
+      (newValues.is_audit_log_enabled === true ||
+        newValues.is_audit_log_enabled === "true");
   }
 
   // 厳格シャットアウト
@@ -63,7 +66,13 @@ export async function writeAuditLog(
  */
 export async function writeAuditLogs(
   c: AppContext,
-  entries: ReadonlyArray<{ action: string; tableName: string; recordId: string; oldValues?: any; newValues?: any }>,
+  entries: ReadonlyArray<{
+    action: string;
+    tableName: string;
+    recordId: string;
+    oldValues?: unknown;
+    newValues?: unknown;
+  }>,
   forceAuditEnabled?: boolean,
 ) {
   if (entries.length === 0) return;

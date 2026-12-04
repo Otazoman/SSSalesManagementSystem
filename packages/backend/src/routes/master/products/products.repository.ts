@@ -84,7 +84,7 @@ export class ProductsRepository {
       conditions.push(containsText(schema.items.productBarcode, barcode));
     if (accountCode) conditions.push(eq(schema.items.accountCode, accountCode));
     if (statusParam && statusParam !== "all")
-      conditions.push(eq(schema.items.status, statusParam as any));
+      conditions.push(eq(schema.items.status, statusParam));
     if (taxCategoryCode)
       conditions.push(eq(schema.items.taxCategoryCode, taxCategoryCode));
 

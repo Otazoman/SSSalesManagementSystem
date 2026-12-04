@@ -134,7 +134,7 @@ export class BusinessLocationsService {
     const data = await this.repo.findAllForCsv(searchParams);
     const headers = ["id", "name", "postalCode", "address", "phoneNumber", "faxNumber", "status", "memo"];
 
-    const rows = data.map((w: any) => {
+    const rows = data.map((w: Record<string, unknown>) => {
       const getVal = (camel: string, snake: string) => {
         const val = w[camel] !== undefined ? w[camel] : w[snake];
         return val === null || val === undefined ? "" : String(val);

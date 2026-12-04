@@ -13,8 +13,8 @@ export async function logAuditEvent(
   action: string,
   tableName: string,
   recordId: string,
-  oldValues?: any,
-  newValues?: any,
+  oldValues?: unknown,
+  newValues?: unknown,
 ): Promise<void> {
   const isAuditEnabled = await checkAuditLogEnabled(c.env.COMPANY_SETTINGS);
   await writeAuditLog(

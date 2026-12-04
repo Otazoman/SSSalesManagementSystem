@@ -201,7 +201,10 @@ export class BusinessLocationsRepository {
   }
 
   // 一括Upsert(CSV)
-  async upsertBusinessLocationFromCsv(row: any, operatorId: string) {
+  async upsertBusinessLocationFromCsv(
+    row: Pick<typeof schema.businessLocations.$inferInsert, "id" | "name" | "postalCode" | "address" | "phoneNumber" | "faxNumber" | "status" | "memo">,
+    operatorId: string,
+  ) {
     const now = new Date();
     await this.db
       .insert(schema.businessLocations)

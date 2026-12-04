@@ -35,8 +35,8 @@ export function recordWritesForBatch<T extends object>(
   const targetOf = new WeakMap<object, unknown>();
 
   // 書き込みの組み立て(insert(...).values(...).where(...) など)を包み、await された時点で記録する
-  const wrap = (builder: any): any => {
-    const proxy: any = new Proxy(builder, {
+  const wrap = <T extends object>(builder: T): T => {
+    const proxy: T = new Proxy(builder, {
       get(target, prop) {
         if (prop === "then") {
           return (resolve: (v: unknown) => void) => {
