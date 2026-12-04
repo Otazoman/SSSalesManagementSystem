@@ -82,20 +82,84 @@ export async function findBacklogRows(db: AppDb, filter: BacklogFilter): Promise
   return result;
 }
 
-/** 在庫の分析の生の行(品目ごと) */
+/** 在庫の分析の生の行(品目ごと。評価単価・在庫金額と、在庫金額の合計・単価不明の件数は全行に同じ値が入る) */
 export interface StockRawRow {
   item_id: string;
   item_name: string | null;
   stock_quantity: number;
   reserved_quantity: number;
   last_moved_sec: number | null;
+  unit_cost: number | null;
+  stock_value: number | null;
+  total_stock_value: number | null;
+  unknown_cost_count: number;
 }
+
+/** 評価単価の数え方。最終仕入原価法は今日(asOfEndSec の前)までの最新の仕入、総平均法は期間の純仕入の平均 */
+export type StockCostFilter =
+  | { method: "lastPurchase"; asOfEndSec: number }
+  | { method: "totalAverage"; fromSec: number; toSec: number };
 
 export interface StockFilter {
   warehouseId?: string;
   /** この秒より前(以下)に動いた品目、または一度も動いていない品目だけを返す */
   lastMovedAtOrBeforeSec?: number;
+  cost: StockCostFilter;
 }
+
+/**
+ * 最終仕入原価法の評価単価(品目ごと)。
+ * 承認済み(APPROVED)の通常仕入(PURCHASE)の明細のうち、仕入日が asOfEndSec より前のもので、
+ * 仕入日 → 作成日時 → 伝票の id → 明細の並び順 → 明細の id の降順で最初の1行の単価。
+ * 返品・値引・訂正は単価の決め方に使わない。
+ */
+const LAST_PURCHASE_COST_SQL = (asOfEndSec: number) => sql`
+  SELECT item_id, unit_price AS unit_cost
+  FROM (
+    SELECT
+      pri.item_id AS item_id,
+      pri.unit_price AS unit_price,
+      ROW_NUMBER() OVER (
+        PARTITION BY pri.item_id
+        ORDER BY pr.recognition_date DESC, pr.created_at DESC, pr.id DESC, pri.sort_order DESC, pri.id DESC
+      ) AS rn
+    FROM purchase_recognition_items pri
+    INNER JOIN purchase_recognitions pr ON pr.id = pri.purchase_recognition_id
+    WHERE pr.document_type = 'PURCHASE'
+      AND pr.status = 'APPROVED'
+      AND pr.recognition_date < ${asOfEndSec}
+      AND pri.item_id IS NOT NULL
+  ) ranked
+  WHERE ranked.rn = 1
+`;
+
+/**
+ * 総平均法の評価単価(品目ごと)。期間(from 以上・to 未満)の承認済み仕入の純額 ÷ 純数量。
+ * 純額・純数量は、仕入(PURCHASE)を +、返品(RETURN)・値引(DISCOUNT)・赤伝(CORRECTION)を − にして合計する
+ * (売上の純売上と同じ符号の決め方)。純数量が 0 以下、または純額が負の品目は単価が分からないため null
+ * (マイナスの単価にしない)。
+ */
+const TOTAL_AVERAGE_COST_SQL = (fromSec: number, toSec: number) => sql`
+  SELECT
+    purchase_net.item_id AS item_id,
+    CASE WHEN purchase_net.net_quantity > 0 AND purchase_net.net_amount >= 0
+      THEN ROUND(purchase_net.net_amount * 1.0 / purchase_net.net_quantity, 2)
+    END AS unit_cost
+  FROM (
+    SELECT
+      pri.item_id AS item_id,
+      SUM(CASE WHEN pr.document_type = 'PURCHASE' THEN pri.amount ELSE -pri.amount END) AS net_amount,
+      ROUND(SUM(CASE WHEN pr.document_type = 'PURCHASE' THEN pri.quantity ELSE -pri.quantity END), 3) AS net_quantity
+    FROM purchase_recognition_items pri
+    INNER JOIN purchase_recognitions pr ON pr.id = pri.purchase_recognition_id
+    WHERE pr.status = 'APPROVED'
+      AND pr.document_type IN ('PURCHASE', 'RETURN', 'DISCOUNT', 'CORRECTION')
+      AND pr.recognition_date >= ${fromSec}
+      AND pr.recognition_date < ${toSec}
+      AND pri.item_id IS NOT NULL
+    GROUP BY pri.item_id
+  ) purchase_net
+`;
 
 /**
  * 在庫の分析(品目ごと)。
@@ -103,6 +167,11 @@ export interface StockFilter {
  * - 引当済み数量: 倉庫単位の受注在庫引当(warehouse_stock_reservations)。倉庫を絞らない時は、
  *   品目単位の旧方式の引当(item_stock_reservations。リリース前の受注だけが使う)も足す
  * - 最後に動いた日: stock_transactions.created_at の最大
+ * - 評価単価: filter.cost の方法で品目ごとに1つ(承認済み仕入の集計。仕入の無い品目は null)
+ * - 在庫金額: 在庫数量 × 評価単価を円の整数に四捨五入。評価単価が null なら null
+ * - 在庫金額の合計・単価不明の件数: 同じ SQL の窓関数で全行に付ける(合計は単価が分かる品目だけ。
+ *   単価不明の件数は在庫数量が 0 より多い品目だけを数える)
+ * 期首在庫の金額は含まない(期首の評価額を保存していないため)。
  * サービス品目は在庫を持たないため除く。在庫の行も履歴も無い品目は対象外。
  */
 export async function findStockRows(db: AppDb, filter: StockFilter): Promise<StockRawRow[]> {
@@ -114,6 +183,9 @@ export async function findStockRows(db: AppDb, filter: StockFilter): Promise<Sto
   const staleWhere = filter.lastMovedAtOrBeforeSec !== undefined
     ? sql`AND (tx.last_moved_sec IS NULL OR tx.last_moved_sec <= ${filter.lastMovedAtOrBeforeSec})`
     : sql``;
+  const costCte = filter.cost.method === "lastPurchase"
+    ? LAST_PURCHASE_COST_SQL(filter.cost.asOfEndSec)
+    : TOTAL_AVERAGE_COST_SQL(filter.cost.fromSec, filter.cost.toSec);
 
   const result = await db.all<StockRawRow>(sql`
     WITH stock_agg AS (
@@ -133,22 +205,43 @@ export async function findStockRows(db: AppDb, filter: StockFilter): Promise<Sto
       FROM warehouse_stock_reservations
       ${reservationWhere}
       GROUP BY item_id
+    ),
+    cost_agg AS (
+      ${costCte}
+    ),
+    valued AS (
+      SELECT
+        items.id AS item_id,
+        items.name AS item_name,
+        COALESCE(stock_agg.stock_quantity, 0) AS stock_quantity,
+        COALESCE(res_agg.reserved_quantity, 0) + ${legacyReserved} AS reserved_quantity,
+        tx.last_moved_sec AS last_moved_sec,
+        cost_agg.unit_cost AS unit_cost,
+        CASE WHEN cost_agg.unit_cost IS NULL THEN NULL
+          ELSE ROUND(COALESCE(stock_agg.stock_quantity, 0) * cost_agg.unit_cost)
+        END AS stock_value
+      FROM items
+      LEFT JOIN stock_agg ON stock_agg.item_id = items.id
+      LEFT JOIN tx_agg tx ON tx.item_id = items.id
+      LEFT JOIN res_agg ON res_agg.item_id = items.id
+      LEFT JOIN item_stock_reservations leg ON leg.item_id = items.id
+      LEFT JOIN cost_agg ON cost_agg.item_id = items.id
+      WHERE items.is_service = 0
+        AND (stock_agg.item_id IS NOT NULL OR tx.item_id IS NOT NULL)
+        ${staleWhere}
     )
     SELECT
-      items.id AS item_id,
-      items.name AS item_name,
-      COALESCE(stock_agg.stock_quantity, 0) AS stock_quantity,
-      COALESCE(res_agg.reserved_quantity, 0) + ${legacyReserved} AS reserved_quantity,
-      tx.last_moved_sec AS last_moved_sec
-    FROM items
-    LEFT JOIN stock_agg ON stock_agg.item_id = items.id
-    LEFT JOIN tx_agg tx ON tx.item_id = items.id
-    LEFT JOIN res_agg ON res_agg.item_id = items.id
-    LEFT JOIN item_stock_reservations leg ON leg.item_id = items.id
-    WHERE items.is_service = 0
-      AND (stock_agg.item_id IS NOT NULL OR tx.item_id IS NOT NULL)
-      ${staleWhere}
-    ORDER BY items.id
+      valued.item_id AS item_id,
+      valued.item_name AS item_name,
+      valued.stock_quantity AS stock_quantity,
+      valued.reserved_quantity AS reserved_quantity,
+      valued.last_moved_sec AS last_moved_sec,
+      valued.unit_cost AS unit_cost,
+      valued.stock_value AS stock_value,
+      SUM(valued.stock_value) OVER () AS total_stock_value,
+      SUM(CASE WHEN valued.unit_cost IS NULL AND valued.stock_quantity > 0 THEN 1 ELSE 0 END) OVER () AS unknown_cost_count
+    FROM valued
+    ORDER BY valued.item_id
   `);
   return result;
 }

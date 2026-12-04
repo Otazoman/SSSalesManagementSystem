@@ -48,14 +48,14 @@ analyticsInventoryRouter.get(
 analyticsInventoryRouter.get(
   "/stock",
   describeApiRoute({
-    summary: "品目ごとの在庫(在庫数量・引当済み・有効在庫・最後に動いた日)",
+    summary: "品目ごとの在庫(在庫数量・引当済み・有効在庫・最後に動いた日・評価単価・在庫金額)",
     tags: ["analytics"],
     permission,
     query: analyticsStockQuerySchema,
     responseSchema: analyticsStockResponseSchema,
     responses: {
       200: { description: "品目ごとの在庫の配列", schema: analyticsStockResponseSchema },
-      400: { description: "入力不備(日数の形式)" },
+      400: { description: "入力不備(日数の形式・評価の方法・総平均法の期間)" },
     },
   }),
   async (c) => {

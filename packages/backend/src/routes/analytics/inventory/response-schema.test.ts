@@ -28,6 +28,8 @@ async function request(path: string) {
 }
 
 beforeEach(async () => {
+  await db.delete(schema.purchaseRecognitionItems);
+  await db.delete(schema.purchaseRecognitions);
   await db.delete(schema.itemShipmentItems);
   await db.delete(schema.itemShipmentHeaders);
   await db.delete(schema.salesInvoiceItems);
@@ -120,6 +122,27 @@ beforeEach(async () => {
     updatedAt: now,
   });
 
+  // 仕入: 承認済みの仕入(品目A 4個・400円。単価 100円)
+  await db.insert(schema.purchaseRecognitions).values({
+    id: "PR-1",
+    partnerId: "P-1",
+    recognitionDate: jst("2026-11-01"),
+    status: "APPROVED",
+    documentType: "PURCHASE",
+    totalAmount: 400,
+    taxAmount: 0,
+    ...audit,
+  });
+  await db.insert(schema.purchaseRecognitionItems).values({
+    id: "PRI-1",
+    purchaseRecognitionId: "PR-1",
+    itemId: "ITEM-A",
+    itemName: "品目A",
+    quantity: 4,
+    unitPrice: 100,
+    amount: 400,
+  });
+
   // 売上: 承認済みの売上(品目A 1,000円)・品目Bは別の売上
   await db.insert(schema.salesInvoices).values([
     { id: "INV-1", partnerId: "P-1", invoiceDate: jst("2026-11-15"), status: "APPROVED", documentType: "SALE", totalAmount: 0, taxAmount: 0, ...audit },
@@ -138,11 +161,21 @@ describe("受注残・在庫・ABC分析の応答が shared の定義に合う(�
     expect(v.safeParse(analyticsBacklogResponseSchema, body).success).toBe(true);
   });
 
-  it("GET /stock の応答は analyticsStockResponseSchema に合う(動いた日の無い品目を含む)", async () => {
+  it("GET /stock の応答は analyticsStockResponseSchema に合う(動いた日の無い品目を含む・最終仕入原価法)", async () => {
     const res = await request("/stock");
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toHaveLength(2);
+    expect(body.rows).toHaveLength(2);
+    expect(body.valuation).toBe("lastPurchase");
+    expect(body.from).toBeNull();
+    expect(v.safeParse(analyticsStockResponseSchema, body).success).toBe(true);
+  });
+
+  it("GET /stock?valuation=totalAverage の応答は analyticsStockResponseSchema に合う(単価不明の品目を含む)", async () => {
+    const res = await request("/stock?valuation=totalAverage&from=2026-11-01&to=2026-11-30");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ valuation: "totalAverage", from: "2026-11-01", to: "2026-11-30", totalStockValue: 1000, unknownCostCount: 0 });
     expect(v.safeParse(analyticsStockResponseSchema, body).success).toBe(true);
   });
 

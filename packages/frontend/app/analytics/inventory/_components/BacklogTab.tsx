@@ -52,6 +52,15 @@ export function BacklogTab({ partners, items }: Props) {
     }
   };
 
+  const clearConditions = () => {
+    setPartnerId("");
+    setItemId("");
+    setOrderDateFrom("");
+    setOrderDateTo("");
+    setRows(null);
+    setError("");
+  };
+
   const downloadRows = () => {
     if (!rows) return;
     const csv = toCsvText(
@@ -105,6 +114,9 @@ export function BacklogTab({ partners, items }: Props) {
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="primary" onClick={search} disabled={loading}>
           {loading ? "集計中..." : "集計する"}
+        </Button>
+        <Button type="button" variant="secondary" onClick={clearConditions}>
+          条件をクリア
         </Button>
         <Button type="button" variant="secondary" onClick={downloadRows} disabled={!rows || rows.length === 0}>
           CSVをダウンロード

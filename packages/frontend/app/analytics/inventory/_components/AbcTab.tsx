@@ -1,55 +1,60 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { todayJst } from "shared/date/jst-date";
+import { useState } from "react";
 import type { AnalyticsAbcResponse, AnalyticsAbcRow } from "shared/analytics/inventory";
-import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { Button } from "../../../_shared/ui/Button";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { parseFiscalYearStartMonth, presetPeriod } from "../../sales/_lib/period-presets";
+import { ParetoChart } from "../../_shared/charts/ParetoChart";
+import type { ChartItem } from "../../_shared/charts/pareto";
+import { useFiscalPeriod } from "../_hooks/useFiscalPeriod";
 import { downloadCsv, toCsvText } from "../_lib/csv";
 import { formatPercent, formatYen } from "../_lib/format";
 import { INPUT_CLASS, LABEL_CLASS, NOTE_CLASS, TD_CLASS, TD_RIGHT_CLASS, TH_CLASS, TH_RIGHT_CLASS } from "../_lib/styles";
 
 const CSV_HEADERS = ["順位", "品目", "売上", "返品", "値引", "訂正", "純売上", "累積比率", "区分"];
+// パレート図に個別の棒で出す品目数。これより後ろの品目は「その他」の 1 本にまとめる
+const PARETO_MAX_BARS = 30;
 
-// 既定の期間: 年度の開始日(会社設定の開始月の 1 日)から今日まで。開始日は売上の分析の画面と同じ計算
-function defaultPeriod(startMonth: number): { from: string; to: string } {
-  return { from: presetPeriod("thisFiscalYear", startMonth).from, to: todayJst() };
+// パレート図の項目(純売上がプラスの品目を多い順に)。累計の比率は図の中で全体の合計から計算されるため、
+// 上位だけを渡すと比率がずれる。そのため残りは「その他」の 1 本にまとめて渡す(合計は純売上のプラスの合計と同じ)
+function buildParetoItems(rows: AnalyticsAbcRow[]): { items: ChartItem[]; otherCount: number } {
+  const positive = rows.filter((r) => r.netAmount > 0);
+  const head: ChartItem[] = positive.slice(0, PARETO_MAX_BARS).map((r) => ({ label: r.itemName ?? r.itemId, value: r.netAmount }));
+  const rest = positive.slice(PARETO_MAX_BARS);
+  if (rest.length === 0) return { items: head, otherCount: 0 };
+  const restValue = rest.reduce((sum, r) => sum + r.netAmount, 0);
+  return { items: [...head, { label: `その他(${rest.length} 品目)`, value: restValue }], otherCount: rest.length };
+}
+
+// パレート図(純売上の多い順の棒と累計の比率)。純売上がプラスの品目だけを描く
+function ParetoPanel({ rows }: { rows: AnalyticsAbcRow[] }) {
+  const { items, otherCount } = buildParetoItems(rows);
+  if (items.length === 0) return null;
+  return (
+    <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-2">
+      <p className="text-sm font-bold text-slate-800">純売上のパレート図</p>
+      <ParetoChart items={items} valueLabel="純売上" ariaLabel="品目別の純売上のパレート図" />
+      <p className={NOTE_CLASS}>
+        {otherCount > 0
+          ? `上位 ${PARETO_MAX_BARS} 品目を表示しています。残り ${otherCount} 品目は「その他」にまとめています(累計の比率は全体で計算)。`
+          : "純売上がプラスの品目を表示しています(0 以下の品目は表に残ります)。"}
+      </p>
+    </div>
+  );
 }
 
 // ABC分析: 期間の純売上を品目ごとに多い順に並べ、累積比率で A(70%まで)・B(90%まで)・C に分ける
 export function AbcTab() {
-  // 既定の期間: 会社設定の年度の開始月から今日まで(今年度)。設定が読めるまでは 4 月始まり
-  const [initial] = useState(() => defaultPeriod(4));
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  // 利用者が期間を触った後は、会社設定の読み込みで期間を上書きしない
-  const periodEditedRef = useRef(false);
+  // 既定の期間: 会社設定の年度の開始月から今日まで(今年度)
+  const { period, setPeriod, resetPeriod } = useFiscalPeriod();
   const [result, setResult] = useState<AnalyticsAbcResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    apiFetchShared<{ fiscal_year_start_month?: unknown }>("/api/company-settings")
-      .then((settings) => {
-        if (cancelled || periodEditedRef.current) return;
-        const period = defaultPeriod(parseFiscalYearStartMonth(settings?.fiscal_year_start_month));
-        setFrom(period.from);
-        setTo(period.to);
-      })
-      .catch(() => {
-        // 会社設定が読めない時は既定の 4 月のまま
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const search = async () => {
-    if (!from || !to) {
+    if (!period.from || !period.to) {
       setError("期間の開始日と終了日を指定してください");
       return;
     }
@@ -57,7 +62,7 @@ export function AbcTab() {
     setError("");
     try {
       const data = await apiFetch<AnalyticsAbcResponse>(
-        `/api/analytics/inventory/abc?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+        `/api/analytics/inventory/abc?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`,
         { defaultErrorMessage: "ABC分析の集計に失敗しました" },
       );
       setResult(data);
@@ -67,6 +72,12 @@ export function AbcTab() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const clearConditions = () => {
+    resetPeriod();
+    setResult(null);
+    setError("");
   };
 
   const downloadRows = () => {
@@ -99,11 +110,8 @@ export function AbcTab() {
             id="abc-from"
             type="date"
             className={INPUT_CLASS}
-            value={from}
-            onChange={(e) => {
-              periodEditedRef.current = true;
-              setFrom(e.target.value);
-            }}
+            value={period.from}
+            onChange={(e) => setPeriod({ ...period, from: e.target.value })}
           />
         </div>
         <div>
@@ -112,11 +120,8 @@ export function AbcTab() {
             id="abc-to"
             type="date"
             className={INPUT_CLASS}
-            value={to}
-            onChange={(e) => {
-              periodEditedRef.current = true;
-              setTo(e.target.value);
-            }}
+            value={period.to}
+            onChange={(e) => setPeriod({ ...period, to: e.target.value })}
           />
         </div>
       </div>
@@ -124,6 +129,9 @@ export function AbcTab() {
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="primary" onClick={search} disabled={loading}>
           {loading ? "集計中..." : "集計する"}
+        </Button>
+        <Button type="button" variant="secondary" onClick={clearConditions}>
+          条件をクリア
         </Button>
         <Button type="button" variant="secondary" onClick={downloadRows} disabled={!result || result.rows.length === 0}>
           CSVをダウンロード
@@ -164,6 +172,8 @@ export function AbcTab() {
           <p className={NOTE_CLASS}>
             累積比率の基準はプラスの純売上の合計({formatYen(result.positiveNetTotal)} 円)。純売上が 0 以下の品目は C に入り、一覧の末尾に並びます。
           </p>
+
+          {result.rows.length > 0 && <ParetoPanel rows={result.rows} />}
 
           {result.rows.length === 0 ? (
             <p className="text-sm text-slate-700">この期間に承認済みの売上はありません。</p>

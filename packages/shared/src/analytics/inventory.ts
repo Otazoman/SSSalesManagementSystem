@@ -37,10 +37,28 @@ export const analyticsStockRowSchema = v.object({
   lastMovedAt: v.nullable(v.string()),
   /** 最後に動いた日(日本時間の今日までの日数。在庫の履歴が無い品目は null) */
   daysSinceLastMove: v.nullable(v.number()),
+  /** 評価単価(円。単価が分からない品目は null。評価の方法は応答の valuation) */
+  unitCost: v.nullable(v.number()),
+  /** 在庫金額 = 在庫数量 × 評価単価(円の整数に四捨五入。単価が不明なら null) */
+  stockValue: v.nullable(v.number()),
 });
 
-/** GET /stock の応答(在庫の分析の配列) */
-export const analyticsStockResponseSchema = v.array(analyticsStockRowSchema);
+/** 在庫の評価の方法: 最終仕入原価法(今日までの最新の承認済み仕入の単価)・総平均法(期間の純仕入金額 ÷ 純仕入数量) */
+export const analyticsStockValuationSchema = v.picklist(["lastPurchase", "totalAverage"]);
+
+/** GET /stock の応答(在庫の分析の行と、在庫金額の合計) */
+export const analyticsStockResponseSchema = v.object({
+  valuation: analyticsStockValuationSchema,
+  /** 総平均法の期間の開始日(最終仕入原価法では null) */
+  from: v.nullable(v.string()),
+  /** 総平均法の期間の終了日(最終仕入原価法では null) */
+  to: v.nullable(v.string()),
+  rows: v.array(analyticsStockRowSchema),
+  /** 在庫金額の合計(単価が分かる品目だけの合計。単価不明の品目は含まない) */
+  totalStockValue: v.number(),
+  /** 単価不明の品目の件数(在庫数量が 0 より多く、unitCost が null の品目。在庫の無い品目は数えない) */
+  unknownCostCount: v.number(),
+});
 
 /** ABC分析の1行(品目ごとの純売上。多い順) */
 export const analyticsAbcRowSchema = v.object({
@@ -80,5 +98,7 @@ export const analyticsAbcResponseSchema = v.object({
 
 export type AnalyticsBacklogRow = v.InferOutput<typeof analyticsBacklogRowSchema>;
 export type AnalyticsStockRow = v.InferOutput<typeof analyticsStockRowSchema>;
+export type AnalyticsStockResponse = v.InferOutput<typeof analyticsStockResponseSchema>;
+export type AnalyticsStockValuation = v.InferOutput<typeof analyticsStockValuationSchema>;
 export type AnalyticsAbcRow = v.InferOutput<typeof analyticsAbcRowSchema>;
 export type AnalyticsAbcResponse = v.InferOutput<typeof analyticsAbcResponseSchema>;

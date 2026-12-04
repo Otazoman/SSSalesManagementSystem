@@ -1,5 +1,10 @@
 import { formatJstDate, todayJst } from "shared/date/jst-date";
-import type { AnalyticsAbcResponse, AnalyticsBacklogRow, AnalyticsStockRow, AnalyticsAbcRow } from "shared/analytics/inventory";
+import type {
+  AnalyticsAbcResponse,
+  AnalyticsBacklogRow,
+  AnalyticsStockResponse,
+  AnalyticsAbcRow,
+} from "shared/analytics/inventory";
 import type { AppDb } from "../../../platform/db/create-db";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
@@ -8,6 +13,7 @@ import {
   findBacklogRows,
   findStockRows,
   type AbcRawRow,
+  type StockCostFilter,
 } from "./inventory.repository";
 import type { AnalyticsAbcQuery, AnalyticsBacklogQuery, AnalyticsStockQuery } from "./inventory.schema";
 
@@ -55,33 +61,68 @@ export async function getBacklog(db: AppDb, query: AnalyticsBacklogQuery): Promi
   }));
 }
 
-// 在庫の分析(品目ごと。金額は出さない)
-export async function getStock(db: AppDb, query: AnalyticsStockQuery): Promise<AnalyticsStockRow[]> {
+// 在庫の分析(品目ごとの在庫・評価単価・在庫金額)。評価の方法の既定は最終仕入原価法
+export async function getStock(db: AppDb, query: AnalyticsStockQuery): Promise<AnalyticsStockResponse> {
   const today = todayJst();
+  const valuation = query.valuation ?? "lastPurchase";
   // N 日以上動いていない = 最後に動いた日 ≤ 今日 − N + 1 日の0時より前 (日数の差 ≥ N)
   const lastMovedAtOrBeforeSec =
     query.staleDays !== undefined
       ? jstDayStartSec(today) + (1 - query.staleDays) * DAY_SEC - 1
       : undefined;
+
+  let cost: StockCostFilter;
+  let period: { from: string; to: string } | null = null;
+  if (valuation === "lastPurchase") {
+    // 今日(日本時間)までの仕入を使う
+    cost = { method: "lastPurchase", asOfEndSec: jstDayStartSec(today) + DAY_SEC };
+  } else {
+    if (!query.from || !query.to) {
+      throw new BadRequestError("総平均法は期間(開始日と終了日)を指定してください");
+    }
+    if (query.from > query.to) {
+      throw new BadRequestError("終了日は開始日より後にしてください");
+    }
+    // 終わりの日は含むので、翌日の0時より前までにする
+    cost = {
+      method: "totalAverage",
+      fromSec: jstDayStartSec(query.from),
+      toSec: jstDayStartSec(query.to) + DAY_SEC,
+    };
+    period = { from: query.from, to: query.to };
+  }
+
   const rows = await findStockRows(db, {
     warehouseId: query.warehouseId || undefined,
     lastMovedAtOrBeforeSec,
+    cost,
   });
-  return rows.map((r) => {
-    const stockQuantity = r.stock_quantity;
-    const reservedQuantity = r.reserved_quantity;
-    const lastMovedAt = r.last_moved_sec === null ? null : secToIso(r.last_moved_sec);
-    return {
-      itemId: r.item_id,
-      itemName: r.item_name,
-      stockQuantity,
-      reservedQuantity,
-      availableQuantity: Math.round((stockQuantity - reservedQuantity) * 1000) / 1000,
-      lastMovedAt,
-      daysSinceLastMove:
-        r.last_moved_sec === null ? null : diffDays(today, formatJstDate(new Date(r.last_moved_sec * 1000))),
-    };
-  });
+  // 合計と単価不明の件数は全行に同じ値が入る(窓関数)。行が無い時は 0
+  const first = rows[0];
+  return {
+    valuation,
+    from: period?.from ?? null,
+    to: period?.to ?? null,
+    rows: rows.map((r) => {
+      const stockQuantity = r.stock_quantity;
+      const reservedQuantity = r.reserved_quantity;
+      const lastMovedAt = r.last_moved_sec === null ? null : secToIso(r.last_moved_sec);
+      return {
+        itemId: r.item_id,
+        itemName: r.item_name,
+        stockQuantity,
+        reservedQuantity,
+        availableQuantity: Math.round((stockQuantity - reservedQuantity) * 1000) / 1000,
+        lastMovedAt,
+        daysSinceLastMove:
+          r.last_moved_sec === null ? null : diffDays(today, formatJstDate(new Date(r.last_moved_sec * 1000))),
+        unitCost: r.unit_cost,
+        stockValue: r.stock_value,
+      };
+    }),
+    totalStockValue: first?.total_stock_value ?? 0,
+    unknownCostCount: first?.unknown_cost_count ?? 0,
+  };
 }
 
 // ABC分析の区分。累積比率が 70% 以内を A、90% 以内を B、それ以外・純売上が 0 以下の品目を C。

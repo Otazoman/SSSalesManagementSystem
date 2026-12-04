@@ -31,6 +31,8 @@ async function getJson(path: string) {
 
 beforeEach(async () => {
   // 依存の順に消す(子 → 親)
+  await db.delete(schema.purchaseRecognitionItems);
+  await db.delete(schema.purchaseRecognitions);
   await db.delete(schema.itemShipmentItems);
   await db.delete(schema.itemShipmentHeaders);
   await db.delete(schema.salesInvoiceItems);
@@ -193,8 +195,8 @@ describe("GET /stock(在庫)", () => {
     await seedStock();
     const { res, body } = await getJson("/stock");
     expect(res.status).toBe(200);
-    expect(body.map((r: any) => r.itemId)).toEqual(["ITEM-A", "ITEM-B", "ITEM-C"]);
-    const a = body.find((r: any) => r.itemId === "ITEM-A");
+    expect(body.rows.map((r: any) => r.itemId)).toEqual(["ITEM-A", "ITEM-B", "ITEM-C"]);
+    const a = body.rows.find((r: any) => r.itemId === "ITEM-A");
     expect(a).toMatchObject({ itemName: "品目A", stockQuantity: 10, reservedQuantity: 6, availableQuantity: 4, daysSinceLastMove: 100 });
     expect(a).not.toHaveProperty("amount");
     expect(a).not.toHaveProperty("unitPrice");
@@ -203,24 +205,210 @@ describe("GET /stock(在庫)", () => {
   it("倉庫を絞ると、その倉庫の在庫と引当だけを数える(旧方式の引当は倉庫が分からないため足さない)", async () => {
     await seedStock();
     const { body } = await getJson("/stock?warehouseId=WH1");
-    const a = body.find((r: any) => r.itemId === "ITEM-A");
+    const a = body.rows.find((r: any) => r.itemId === "ITEM-A");
     expect(a).toMatchObject({ stockQuantity: 10, reservedQuantity: 4, availableQuantity: 6 });
     // 品目Bは WH2 にだけ在庫があり、WH1 の絞り込みからは外れる
-    expect(body.map((r: any) => r.itemId)).not.toContain("ITEM-B");
+    expect(body.rows.map((r: any) => r.itemId)).not.toContain("ITEM-B");
   });
 
   it("staleDays: N 日以上動いていない品目だけ。一度も動いていない品目は含める", async () => {
     await seedStock();
     const { body } = await getJson("/stock?staleDays=30");
     // 品目A(100日前)と品目C(履歴なし)。品目B(今日動いた)は外れる
-    expect(body.map((r: any) => r.itemId)).toEqual(["ITEM-A", "ITEM-C"]);
-    const c = body.find((r: any) => r.itemId === "ITEM-C");
+    expect(body.rows.map((r: any) => r.itemId)).toEqual(["ITEM-A", "ITEM-C"]);
+    const c = body.rows.find((r: any) => r.itemId === "ITEM-C");
     expect(c).toMatchObject({ lastMovedAt: null, daysSinceLastMove: null });
   });
 
   it("staleDays の範囲外・整数でない値は 400", async () => {
     expect((await getJson("/stock?staleDays=-1")).res.status).toBe(400);
     expect((await getJson("/stock?staleDays=1.5")).res.status).toBe(400);
+  });
+});
+
+
+// ---- 在庫金額(評価単価) ----
+
+async function seedValuation() {
+  await db.insert(schema.stocks).values([
+    // 品目A: 良品 10(破損 3 は数えない)
+    { id: "VST-A1", itemId: "ITEM-A", warehouseId: "WH1", locationId: "LOC1", accountCode: "ACC1", qualityStatus: "NORMAL", quantity: 10, updatedAt: now },
+    { id: "VST-A2", itemId: "ITEM-A", warehouseId: "WH1", locationId: "LOC1", accountCode: "ACC1", qualityStatus: "DAMAGED", quantity: 3, updatedAt: now },
+    // 品目B: 仕入が一度も無い → 単価不明
+    { id: "VST-B1", itemId: "ITEM-B", warehouseId: "WH2", locationId: "LOC2", accountCode: "ACC1", qualityStatus: "NORMAL", quantity: 3, updatedAt: now },
+    // 品目C
+    { id: "VST-C1", itemId: "ITEM-C", warehouseId: "WH1", locationId: "LOC1", accountCode: "ACC1", qualityStatus: "NORMAL", quantity: 4, updatedAt: now },
+    // 品目P: 仕入と返品の数量が同じ → 総平均法は純数量 0 で単価不明
+    { id: "VST-P1", itemId: "ITEM-P", warehouseId: "WH1", locationId: "LOC1", accountCode: "ACC1", qualityStatus: "NORMAL", quantity: 5, updatedAt: now },
+    // 品目Q: 100 円 ÷ 3 個 = 33.33 円(四捨五入の確認)
+    { id: "VST-Q1", itemId: "ITEM-Q", warehouseId: "WH1", locationId: "LOC1", accountCode: "ACC1", qualityStatus: "NORMAL", quantity: 3, updatedAt: now },
+    // 品目R: 仕入の純額が負(仕入 100 − 返品 300)→ 総平均法は単価不明(マイナスの単価にしない)
+    { id: "VST-R1", itemId: "ITEM-R", warehouseId: "WH1", locationId: "LOC1", accountCode: "ACC1", qualityStatus: "NORMAL", quantity: 2, updatedAt: now },
+    // 品目N: 在庫は 0 で仕入も無い → 単価不明だが、在庫が無いので単価不明の件数には数えない
+    { id: "VST-N1", itemId: "ITEM-N", warehouseId: "WH1", locationId: "LOC1", accountCode: "ACC1", qualityStatus: "NORMAL", quantity: 0, updatedAt: now },
+  ]);
+
+  const pr = (id: string, documentType: string, recognitionDate: string, status = "APPROVED", createdAt = now) => ({
+    id,
+    partnerId: "P-1",
+    recognitionDate: jst(recognitionDate),
+    status,
+    documentType,
+    totalAmount: 0,
+    taxAmount: 0,
+    createdBy: "EMP001",
+    createdAt,
+    updatedBy: "EMP001",
+    updatedAt: now,
+  });
+  // 1件ずつ入れる(一度に入れると D1 の変数の上限を超えるため)
+  for (const row of [
+    pr("PR-A1", "PURCHASE", "2026-11-01"),
+    pr("PR-A2", "PURCHASE", "2026-11-20"),
+    // 同じ仕入日の2件目。作成日時が後の方が最新
+    pr("PR-A3", "PURCHASE", "2026-11-20", "APPROVED", new Date(now.getTime() + 60000)),
+    // 期間より前(総平均法の期間外)
+    pr("PR-A-OLD", "PURCHASE", "2026-10-31"),
+    // 今日より後(最終仕入原価法では使わない)・期間より後(総平均法では使わない)
+    pr("PR-A-FUTURE", "PURCHASE", "2999-01-01"),
+    // 下書き(承認されていない)
+    pr("PR-A-DRAFT", "PURCHASE", "2026-12-01", "DRAFT"),
+    // 返品(仕入ではない。最終仕入原価法の単価には使わず、総平均法では純額から差し引く)
+    pr("PR-A-RET", "RETURN", "2026-11-25"),
+    pr("PR-C1", "PURCHASE", "2026-11-05"),
+    pr("PR-C2", "PURCHASE", "2026-11-30"),
+    pr("PR-C3", "PURCHASE", "2999-01-01"),
+    pr("PR-P1", "PURCHASE", "2026-11-10"),
+    pr("PR-P2", "RETURN", "2026-11-11"),
+    pr("PR-Q1", "PURCHASE", "2026-11-02"),
+    pr("PR-R1", "PURCHASE", "2026-11-03"),
+    pr("PR-R2", "RETURN", "2026-11-04"),
+  ]) {
+    await db.insert(schema.purchaseRecognitions).values(row);
+  }
+  const line = (id: string, purchaseRecognitionId: string, itemId: string, quantity: number, unitPrice: number, amount: number) => ({
+    id,
+    purchaseRecognitionId,
+    itemId,
+    itemName: itemId,
+    quantity,
+    unitPrice,
+    amount,
+  });
+  for (const row of [
+    line("PRI-A1", "PR-A1", "ITEM-A", 6, 100, 600),
+    line("PRI-A2", "PR-A2", "ITEM-A", 4, 120, 480),
+    line("PRI-A3", "PR-A3", "ITEM-A", 2, 130, 260),
+    line("PRI-A-OLD", "PR-A-OLD", "ITEM-A", 100, 10, 1000),
+    line("PRI-A-FUTURE", "PR-A-FUTURE", "ITEM-A", 1, 777, 777),
+    line("PRI-A-DRAFT", "PR-A-DRAFT", "ITEM-A", 1, 999, 999),
+    line("PRI-A-RET", "PR-A-RET", "ITEM-A", 2, 100, 200),
+    line("PRI-C1", "PR-C1", "ITEM-C", 10, 50, 500),
+    line("PRI-C2", "PR-C2", "ITEM-C", 10, 70, 700),
+    line("PRI-C3", "PR-C3", "ITEM-C", 10, 999, 9999),
+    line("PRI-P1", "PR-P1", "ITEM-P", 2, 100, 200),
+    line("PRI-P2", "PR-P2", "ITEM-P", 2, 100, 200),
+    line("PRI-Q1", "PR-Q1", "ITEM-Q", 3, 33, 100),
+    line("PRI-R1", "PR-R1", "ITEM-R", 5, 20, 100),
+    line("PRI-R2", "PR-R2", "ITEM-R", 1, 300, 300),
+  ]) {
+    await db.insert(schema.purchaseRecognitionItems).values(row);
+  }
+}
+
+describe("GET /stock(評価単価・在庫金額)", () => {
+  it("既定は最終仕入原価法: 今日までの最新の承認済み仕入の単価で、在庫金額と合計を出す", async () => {
+    await seedValuation();
+    const { res, body } = await getJson("/stock");
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ valuation: "lastPurchase", from: null, to: null });
+    expect(body.rows.map((r: any) => r.itemId)).toEqual(["ITEM-A", "ITEM-B", "ITEM-C", "ITEM-N", "ITEM-P", "ITEM-Q", "ITEM-R"]);
+
+    // 品目A: 同日の仕入は作成日時が後の PR-A3(130円)。返品・下書き・今日より後の仕入は使わない
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-A")).toMatchObject({ unitCost: 130, stockValue: 1300, stockQuantity: 10 });
+    // 品目B: 仕入が無い → 単価・在庫金額とも null
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-B")).toMatchObject({ unitCost: null, stockValue: null });
+    // 品目C: 期末の仕入(11-30・70円)が最新。2999 年の仕入は使わない
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-C")).toMatchObject({ unitCost: 70, stockValue: 280 });
+    // 品目P: 返品は単価に使わず、仕入の 100 円
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-P")).toMatchObject({ unitCost: 100, stockValue: 500 });
+    // 品目Q: 単価 33 円 × 3 = 99 円
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-Q")).toMatchObject({ unitCost: 33, stockValue: 99 });
+    // 品目R: 単価 20 円 × 2 = 40 円(返品は単価に使わない)
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-R")).toMatchObject({ unitCost: 20, stockValue: 40 });
+    // 品目N: 在庫 0 で仕入も無い → 単価不明
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-N")).toMatchObject({ unitCost: null, stockValue: null });
+
+    // 合計は単価が分かる品目だけ(1300 + 280 + 500 + 99 + 40 = 2219)。単価不明は在庫のある B の 1 件(N は在庫 0 のため数えない)
+    expect(body.totalStockValue).toBe(2219);
+    expect(body.unknownCostCount).toBe(1);
+  });
+
+  it("valuation=lastPurchase の指定は既定と同じ結果", async () => {
+    await seedValuation();
+    const explicit = await getJson("/stock?valuation=lastPurchase");
+    const implicit = await getJson("/stock");
+    expect(explicit.body).toEqual(implicit.body);
+  });
+
+  it("総平均法: 期間の承認済み仕入の純額(仕入 − 返品)÷ 純数量。期間外・下書き・未来の仕入は含めない", async () => {
+    await seedValuation();
+    const { res, body } = await getJson("/stock?valuation=totalAverage&from=2026-11-01&to=2026-11-30");
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ valuation: "totalAverage", from: "2026-11-01", to: "2026-11-30" });
+
+    // 品目A: 仕入 600+480+260 = 1340、返品 200 → 純額 1140。純数量 12 − 2 = 10。単価 114 円
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-A")).toMatchObject({ unitCost: 114, stockValue: 1140 });
+    // 品目C: (500 + 700) ÷ 20 = 60 円。2999 年の仕入は期間外
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-C")).toMatchObject({ unitCost: 60, stockValue: 240 });
+    // 品目Q: 100 ÷ 3 = 33.33 円(単価は小数第2位まで)。在庫金額は 3 × 33.33 = 99.99 → 100 円に四捨五入
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-Q")).toMatchObject({ unitCost: 33.33, stockValue: 100 });
+
+    // 合計: 1140 + 240 + 100 = 1480。単価不明は在庫のある B・P・R の 3 件(N は在庫 0 なので数えない)
+    expect(body.totalStockValue).toBe(1480);
+    expect(body.unknownCostCount).toBe(3);
+  });
+
+  it("総平均法: 純数量が 0 以下、または純額が負の品目は単価不明(マイナスの単価にしない)", async () => {
+    await seedValuation();
+    const { body } = await getJson("/stock?valuation=totalAverage&from=2026-11-01&to=2026-11-30");
+    // 品目P: 純数量 0
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-P")).toMatchObject({ unitCost: null, stockValue: null });
+    // 品目R: 純額 100 − 300 = −200(純数量は 4 でプラス)→ 単価不明
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-R")).toMatchObject({ unitCost: null, stockValue: null });
+    // 最終仕入原価法では、同じ品目も単価が分かる
+    const lastPurchase = await getJson("/stock");
+    expect(lastPurchase.body.rows.find((r: any) => r.itemId === "ITEM-P")).toMatchObject({ unitCost: 100, stockValue: 500 });
+    expect(lastPurchase.body.rows.find((r: any) => r.itemId === "ITEM-R")).toMatchObject({ unitCost: 20, stockValue: 40 });
+  });
+
+  it("総平均法は期間の終わりの日の仕入を含む", async () => {
+    await seedValuation();
+    // 期間を 11-30 だけにすると、品目C は 11-30 の仕入(700 ÷ 10 = 70 円)だけになる
+    const { body } = await getJson("/stock?valuation=totalAverage&from=2026-11-30&to=2026-11-30");
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-C")).toMatchObject({ unitCost: 70, stockValue: 280 });
+    // 期間に仕入の無い品目A(11-01〜11-20 の仕入は外れる)は単価不明
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-A")).toMatchObject({ unitCost: null, stockValue: null });
+  });
+
+  it("倉庫で絞ると、在庫数量と在庫金額もその倉庫の分だけ(B は WH2 なので外れる)", async () => {
+    await seedValuation();
+    const { body } = await getJson("/stock?warehouseId=WH1");
+    expect(body.rows.map((r: any) => r.itemId)).toEqual(["ITEM-A", "ITEM-C", "ITEM-N", "ITEM-P", "ITEM-Q", "ITEM-R"]);
+    expect(body.totalStockValue).toBe(2219);
+    expect(body.unknownCostCount).toBe(0);
+  });
+
+  it("総平均法は期間が無い・期間の順序が逆・評価の方法が不正なら 400", async () => {
+    expect((await getJson("/stock?valuation=totalAverage")).res.status).toBe(400);
+    expect((await getJson("/stock?valuation=totalAverage&from=2026-11-01")).res.status).toBe(400);
+    expect((await getJson("/stock?valuation=totalAverage&from=2026-11-30&to=2026-11-01")).res.status).toBe(400);
+    expect((await getJson("/stock?valuation=fifo")).res.status).toBe(400);
+  });
+
+  it("仕入が無い時は、行が無くても合計は 0", async () => {
+    const { body } = await getJson("/stock?valuation=totalAverage&from=2026-11-01&to=2026-11-30");
+    expect(body).toMatchObject({ rows: [], totalStockValue: 0, unknownCostCount: 0 });
   });
 });
 

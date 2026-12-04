@@ -11,6 +11,11 @@ export function formatYen(value: number): string {
   return value.toLocaleString("ja-JP");
 }
 
+/** 評価単価(小数第2位まで) */
+export function formatUnitCost(value: number): string {
+  return value.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
+}
+
 export function formatPercent(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }

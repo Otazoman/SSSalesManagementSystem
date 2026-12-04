@@ -12,9 +12,13 @@ export const analyticsBacklogQuerySchema = v.object({
   orderDateTo: optionalDate,
 });
 
-// 在庫の分析(品目ごとの在庫・動きの停滞)
+// 在庫の分析(品目ごとの在庫・動きの停滞・在庫金額)。評価の方法の既定は最終仕入原価法
+// 総平均法の期間(from・to)は総平均法の時だけ使う(空の時は画面が今年度の期間を入れる)
 export const analyticsStockQuerySchema = v.object({
   warehouseId: optionalText,
+  valuation: v.optional(v.picklist(["lastPurchase", "totalAverage"], "評価の方法が不正です")),
+  from: optionalDate,
+  to: optionalDate,
   staleDays: v.optional(
     v.pipe(
       v.string(),
