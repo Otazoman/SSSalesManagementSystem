@@ -1,6 +1,6 @@
 import type { BalanceKind, BalancesResponse } from "shared/analytics/balances";
 import { PAYABLE_BALANCE_NOTE } from "shared/analytics/balances";
-import { dueDateSql } from "./due-date.sql";
+import { dueDateSql } from "./due-date-sql";
 
 // 売掛・買掛の残高の集計(SQL の GROUP BY。Worker の JS で全件を回さない)。
 // 基準日(asOf・日本時間の日付)は ?1 の1か所だけに束縛し、各部分の SQL で繰り返し使う。

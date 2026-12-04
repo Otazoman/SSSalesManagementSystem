@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { env } from "cloudflare:test";
-import { dueDateSql, type ClosingRule } from "./due-date.sql";
+import { dueDateSql, type ClosingRule } from "./due-date-sql";
 
 // 支払期日の計算(dueDateSql)を、実際の SQL(D1 = SQLite)で確かめる。入力は 1 行ずつ与え、結果を順に比べる
 interface Case {
