@@ -65,7 +65,7 @@ export class OrdersAnalyticsRepository {
    * 承認済みの受注の明細を、受注日(日本時間の日付)と条件で、グループごとに集計する(SQL の GROUP BY)。
    * 金額は明細の金額(税抜)、数量は明細の数量、件数は受注の数(同じ受注の明細は1件にまとめる)。
    */
-  async aggregate(period: OrdersPeriod, filters: OrdersFilters, groupBy: OrdersGroupBy): Promise<OrdersAggregateRow[]> {
+  async aggregate(period: OrdersPeriod, filters: OrdersFilters, groupBy: OrdersGroupBy | "total"): Promise<OrdersAggregateRow[]> {
     const grouping = analyticsGroupingSql(groupBy, ORDER_COLUMNS);
     const rows = await this.db.all<RawOrdersAggregateRow>(sql`
       SELECT

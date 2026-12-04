@@ -5,6 +5,7 @@ import { asUserWithScreenPermissions } from "../../../../test/support/screen-per
 import { seedPurchasesFixtures } from "./purchases.test-fixtures";
 import { createDb } from "../../../platform/db/create-db";
 import * as schema from "../../../db/schema";
+import { auditColumns, insertEach, jst } from "../common/analytics-test-fixtures";
 
 const router = asUserWithScreenPermissions(analyticsPurchasesRouterBase, ["analytics_purchases"]);
 const noPermissionRouter = asUserWithScreenPermissions(analyticsPurchasesRouterBase, []);
@@ -56,8 +57,8 @@ describe("GET /api/analytics/purchases: 状態・期間・符号(返品・値引
     expect(body.totals.discounts).toBe(-50);
     expect(body.totals.corrections).toBe(-30);
     expect(body.totals.netAmount).toBe(2630);
-    // 数量: 仕入 10 + 10 + 1 + 1、返品 −2、値引 −1、訂正 −1
-    expect(body.totals.netQuantity).toBe(18);
+    // 数量: 仕入 10 + 10 + 1 + 1、返品 −2、値引 0(品物が動かない)、訂正 −1
+    expect(body.totals.netQuantity).toBe(19);
     expect(body.totals.count).toBe(7);
     expect(body.totals.previousNetAmount).toBeNull();
     expect(body.totals.changeRate).toBeNull();
@@ -101,7 +102,8 @@ describe("GET /api/analytics/purchases: 集計の単位", () => {
     expect(p2.discounts).toBe(-50);
     expect(p2.corrections).toBe(-30);
     expect(p2.netAmount).toBe(320);
-    expect(p2.netQuantity).toBe(-1);
+    // P-2 の数量: 値引 0、訂正 −1、仕入 +1
+    expect(p2.netQuantity).toBe(0);
     expect(p2.count).toBe(3);
   });
 
@@ -120,7 +122,8 @@ describe("GET /api/analytics/purchases: 集計の単位", () => {
     expect(discountLine.name).toBe("値引");
     expect(discountLine.discounts).toBe(-50);
     expect(discountLine.netAmount).toBe(-50);
-    expect(discountLine.netQuantity).toBe(-1);
+    // 値引は数量を動かさない(0)
+    expect(discountLine.netQuantity).toBe(0);
   });
 
   it("月別: 仕入日(日本時間)の年月でまとめ、時系列に並べる", async () => {
@@ -210,5 +213,81 @@ describe("GET /api/analytics/purchases: 条件(取引先・品目)と前年と�
     expect(old.count).toBe(0);
     expect(old.previousNetAmount).toBe(800);
     expect(old.changeRate).toBe(-1);
+  });
+});
+
+// 伝票の符号の決め方(仕入)。各伝票を別の月に置き、月別で1行ずつ確かめる(品目A・取引先 P-1)
+describe("GET /api/analytics/purchases: 伝票の符号(通常・負の金額の値引行・返品・値引・訂正)", () => {
+  async function seedSignCases() {
+    const cases = [
+      // 8月: 通常の仕入(保存値 +400・数量 4)→ 仕入 400・純数量 4
+      { id: "PR-SIGN-1", month: "2026-08-10", type: "PURCHASE", lines: [{ qty: 4, amount: 400 }] },
+      // 9月: 通常の仕入の中の値引の行(金額 −100・数量 1)→ 仕入は 200 − 100 = 100・純数量 2(値引の行は 0)
+      { id: "PR-SIGN-2", month: "2026-09-10", type: "PURCHASE", lines: [{ qty: 2, amount: 200 }, { qty: 1, amount: -100 }] },
+      // 10月: 値引(保存値 +50・数量 2)→ 値引 −50・純数量 0
+      { id: "PR-SIGN-3", month: "2026-10-10", type: "DISCOUNT", lines: [{ qty: 2, amount: 50 }] },
+      // 11月: 値引(保存値 −30・数量 2)→ 値引 −30・純数量 0
+      { id: "PR-SIGN-4", month: "2026-11-10", type: "DISCOUNT", lines: [{ qty: 2, amount: -30 }] },
+      // 12月: 返品(保存値 +100・数量 1)→ 返品 −100・純数量 −1
+      { id: "PR-SIGN-5", month: "2026-12-10", type: "RETURN", lines: [{ qty: 1, amount: 100 }] },
+      // 1月: 返品(保存値 −300・数量 −2)→ 返品 −300・純数量 −2
+      { id: "PR-SIGN-6", month: "2027-01-10", type: "RETURN", lines: [{ qty: -2, amount: -300 }] },
+      // 2月: 訂正(保存値 +40・数量 1)→ 訂正 −40・純数量 −1
+      { id: "PR-SIGN-7", month: "2027-02-10", type: "CORRECTION", lines: [{ qty: 1, amount: 40 }] },
+      // 3月: 訂正(保存値 −60・数量 −1)→ 訂正 −60・純数量 −1
+      { id: "PR-SIGN-8", month: "2027-03-10", type: "CORRECTION", lines: [{ qty: -1, amount: -60 }] },
+    ];
+    await insertEach(
+      db,
+      schema.purchaseRecognitions,
+      cases.map((c) => ({
+        id: c.id,
+        partnerId: "P-1",
+        recognitionDate: jst(`${c.month}T00:00:00`),
+        status: "APPROVED",
+        documentType: c.type,
+        purchasePersonEmployeeNumber: "EMP001",
+        ...auditColumns,
+      })),
+    );
+    await insertEach(
+      db,
+      schema.purchaseRecognitionItems,
+      cases.flatMap((c) =>
+        c.lines.map((l, i) => ({
+          id: `${c.id}-L${i + 1}`,
+          purchaseRecognitionId: c.id,
+          itemId: "ITEM-A",
+          itemName: "品目A",
+          quantity: l.qty,
+          unitPrice: 100,
+          amount: l.amount,
+        })),
+      ),
+    );
+  }
+
+  // 月ごとの期待値(purchase・returns・discounts・corrections・netAmount・netQuantity)
+  const expected: Record<string, Record<string, number>> = {
+    "2026-08": { purchase: 400, returns: 0, discounts: 0, corrections: 0, netAmount: 400, netQuantity: 4 },
+    "2026-09": { purchase: 100, returns: 0, discounts: 0, corrections: 0, netAmount: 100, netQuantity: 2 },
+    "2026-10": { purchase: 0, returns: 0, discounts: -50, corrections: 0, netAmount: -50, netQuantity: 0 },
+    "2026-11": { purchase: 0, returns: 0, discounts: -30, corrections: 0, netAmount: -30, netQuantity: 0 },
+    "2026-12": { purchase: 0, returns: -100, discounts: 0, corrections: 0, netAmount: -100, netQuantity: -1 },
+    "2027-01": { purchase: 0, returns: -300, discounts: 0, corrections: 0, netAmount: -300, netQuantity: -2 },
+    "2027-02": { purchase: 0, returns: 0, discounts: 0, corrections: -40, netAmount: -40, netQuantity: -1 },
+    "2027-03": { purchase: 0, returns: 0, discounts: 0, corrections: -60, netAmount: -60, netQuantity: -1 },
+  };
+
+  it("通常・負の金額の値引行・値引・返品・訂正の行ごとに、金額と純数量が決まった値になる", async () => {
+    await seedSignCases();
+    const body = (await (await get("/?from=2026-08-01&to=2027-03-31&groupBy=month")).json()) as any;
+    for (const [month, want] of Object.entries(expected)) {
+      const row = body.rows.find((r: any) => r.key === month);
+      expect(row, month).toBeDefined();
+      for (const [field, value] of Object.entries(want)) {
+        expect(row[field], `${month} ${field}`).toBe(value);
+      }
+    }
   });
 });

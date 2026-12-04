@@ -5,6 +5,7 @@ import { asUserWithScreenPermissions } from "../../../../test/support/screen-per
 import { seedSalesFixtures } from "./sales.test-fixtures";
 import { createDb } from "../../../platform/db/create-db";
 import * as schema from "../../../db/schema";
+import { auditColumns, insertEach, jst } from "../common/analytics-test-fixtures";
 
 const router = asUserWithScreenPermissions(analyticsSalesRouterBase, ["analytics_sales"]);
 const noPermissionRouter = asUserWithScreenPermissions(analyticsSalesRouterBase, []);
@@ -192,5 +193,86 @@ describe("GET /api/analytics/sales: 前年との比較", () => {
     expect(old.netSales).toBe(0);
     expect(old.previousNetSales).toBe(800);
     expect(old.changeRate).toBe(-1);
+  });
+});
+
+// 伝票の符号の決め方(売上・粗利)。各伝票を別の月に置き、月別で1行ずつ確かめる。原価の単価は期間の仕入の平均(下の仕入は単価 90)
+describe("GET /api/analytics/sales: 伝票の符号(通常・負の金額の値引行・返品・値引・訂正)", () => {
+  async function seedSignCases() {
+    // 仕入(8月): 品目A 10個・1,000円 と、通常の仕入の中の値引の行(金額 −100・数量 1 → 数量は 0)。平均単価 = 900 ÷ 10 = 90
+    await insertEach(db, schema.purchaseRecognitions, [
+      { id: "PR-SIGN-1", partnerId: "P-1", recognitionDate: jst("2026-08-01T00:00:00"), status: "APPROVED", documentType: "PURCHASE", ...auditColumns },
+    ]);
+    await insertEach(db, schema.purchaseRecognitionItems, [
+      { id: "PRI-SIGN-1", purchaseRecognitionId: "PR-SIGN-1", itemId: "ITEM-A", itemName: "品目A", quantity: 10, unitPrice: 100, amount: 1000 },
+      { id: "PRI-SIGN-2", purchaseRecognitionId: "PR-SIGN-1", itemId: "ITEM-A", itemName: "品目A", quantity: 1, unitPrice: 100, amount: -100 },
+    ]);
+    // 売上: 月ごとに1伝票(P-2・品目A)
+    const sales = [
+      // 8月: 通常の売上(保存値の +)。売上 800・数量 4・原価 360
+      { id: "SI-SIGN-1", month: "2026-08-10", type: "SALE", lines: [{ qty: 4, amount: 800 }] },
+      // 9月: 通常の売上の中の値引の行(金額 −100)。売上は 200 − 100 = 100、数量は 2(値引の行は 0)・原価 180
+      { id: "SI-SIGN-2", month: "2026-09-10", type: "SALE", lines: [{ qty: 2, amount: 200 }, { qty: 1, amount: -100 }] },
+      // 10月: 値引(保存値は +50)。純売上 −50・数量 0・原価 0
+      { id: "SI-SIGN-3", month: "2026-10-10", type: "DISCOUNT", lines: [{ qty: 2, amount: 50 }] },
+      // 11月: 値引(保存値は −30)。純売上 −30(−ABS)・数量 0・原価 0
+      { id: "SI-SIGN-4", month: "2026-11-10", type: "DISCOUNT", lines: [{ qty: 2, amount: -30 }] },
+      // 12月: 返品(保存値は +100・数量 1)。純売上 −100・数量 −1・原価 −90
+      { id: "SI-SIGN-5", month: "2026-12-10", type: "RETURN", lines: [{ qty: 1, amount: 100 }] },
+      // 1月: 返品(保存値は −300・数量 −2)。純売上 −300・数量 −2・原価 −180
+      { id: "SI-SIGN-6", month: "2027-01-10", type: "RETURN", lines: [{ qty: -2, amount: -300 }] },
+      // 2月: 訂正(保存値は +40・数量 1)。純売上 −40・数量 −1・原価 −90
+      { id: "SI-SIGN-7", month: "2027-02-10", type: "CORRECTION", lines: [{ qty: 1, amount: 40 }] },
+      // 3月: 訂正(保存値は −60・数量 −1)。純売上 −60・数量 −1・原価 −90
+      { id: "SI-SIGN-8", month: "2027-03-10", type: "CORRECTION", lines: [{ qty: -1, amount: -60 }] },
+    ];
+    await insertEach(
+      db,
+      schema.salesInvoices,
+      sales.map((s) => ({
+        id: s.id,
+        partnerId: "P-2",
+        invoiceDate: jst(`${s.month}T00:00:00`),
+        status: "APPROVED",
+        documentType: s.type,
+        ...auditColumns,
+      })),
+    );
+    const items = sales.flatMap((s) =>
+      s.lines.map((l, i) => ({
+        id: `${s.id}-L${i + 1}`,
+        salesInvoiceId: s.id,
+        itemId: "ITEM-A",
+        itemName: "品目A",
+        quantity: l.qty,
+        unitPrice: 100,
+        amount: l.amount,
+      })),
+    );
+    await insertEach(db, schema.salesInvoiceItems, items);
+  }
+
+  // 月ごとの期待値(sales・returns・discounts・corrections・netSales・cost・grossProfit)
+  const expected: Record<string, Record<string, number>> = {
+    "2026-08": { sales: 800, returns: 0, discounts: 0, corrections: 0, netSales: 800, cost: 360, grossProfit: 440 },
+    "2026-09": { sales: 100, returns: 0, discounts: 0, corrections: 0, netSales: 100, cost: 180, grossProfit: -80 },
+    "2026-10": { sales: 0, returns: 0, discounts: -50, corrections: 0, netSales: -50, cost: 0, grossProfit: -50 },
+    "2026-11": { sales: 0, returns: 0, discounts: -30, corrections: 0, netSales: -30, cost: 0, grossProfit: -30 },
+    "2026-12": { sales: 0, returns: -100, discounts: 0, corrections: 0, netSales: -100, cost: -90, grossProfit: -10 },
+    "2027-01": { sales: 0, returns: -300, discounts: 0, corrections: 0, netSales: -300, cost: -180, grossProfit: -120 },
+    "2027-02": { sales: 0, returns: 0, discounts: 0, corrections: -40, netSales: -40, cost: -90, grossProfit: 50 },
+    "2027-03": { sales: 0, returns: 0, discounts: 0, corrections: -60, netSales: -60, cost: -90, grossProfit: 30 },
+  };
+
+  it("通常・負の金額の値引行・値引・返品・訂正の行ごとに、純売上・原価(数量)・粗利が決まった値になる", async () => {
+    await seedSignCases();
+    const body = (await (await get("/?from=2026-08-01&to=2027-03-31&groupBy=month")).json()) as any;
+    for (const [month, want] of Object.entries(expected)) {
+      const row = body.rows.find((r: any) => r.key === month);
+      expect(row, month).toBeDefined();
+      for (const [field, value] of Object.entries(want)) {
+        expect(row[field], `${month} ${field}`).toBe(value);
+      }
+    }
   });
 });

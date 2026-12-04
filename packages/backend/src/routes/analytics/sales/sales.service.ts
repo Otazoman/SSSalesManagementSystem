@@ -7,10 +7,12 @@ import type {
 } from "shared/analytics/sales";
 import { SalesAnalyticsRepository, type SalesAggregateRow, type SalesPeriod } from "./sales.repository";
 import { shiftYmdByYears } from "./sales-aggregation";
+import { totalSourceRows } from "../common/grouped-rows";
 
 const UNSET_DEPARTMENT_NAME = "(未設定)";
 const UNSET_SALES_PERSON_NAME = "(未設定)";
 const UNNAMED_ITEM_NAME = "(品目名なし)";
+const UNCATEGORIZED_NAME = "未分類";
 
 type AmountFields = Omit<SalesAnalyticsRow, "key" | "name">;
 
@@ -99,6 +101,9 @@ function resolveName(groupBy: SalesGroupBy, key: string | null, label: string | 
     case "department":
       if (key === null) return UNSET_DEPARTMENT_NAME;
       return label ?? "(不明)";
+    case "itemCategory":
+      if (key === null) return UNCATEGORIZED_NAME;
+      return label ?? key;
   }
 }
 
@@ -133,9 +138,15 @@ export async function getSalesAnalytics(db: AppDb, query: SalesAnalyticsQuery): 
     entries.set(id, entry);
   }
 
+  // 合計は、分類ごとの行の和ではなく全体の集計から取る(品目の分類では、明細が複数の分類に数えられるため)
+  const [totalCurrent, totalPrevious] = await Promise.all([
+    totalSourceRows(groupBy, current, () => repo.aggregate(period, filters, "total")),
+    totalSourceRows(groupBy, previous, async () => (previousPeriod ? repo.aggregate(previousPeriod, filters, "total") : [])),
+  ]);
+
   const totalsSums = emptySums();
-  for (const row of current) addSums(totalsSums, row);
-  const previousTotal = previousPeriod ? previous.reduce((sum, row) => sum + row.netSales, 0) : null;
+  for (const row of totalCurrent) addSums(totalsSums, row);
+  const previousTotal = previousPeriod ? totalPrevious.reduce((sum, row) => sum + row.netSales, 0) : null;
 
   const rows: SalesAnalyticsRow[] = [...entries.values()].map((entry) => {
     const sums = emptySums();

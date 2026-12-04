@@ -55,7 +55,7 @@ const RECEIVABLE_SOURCES = `
   FROM (
     SELECT partner_id, SUM(CASE
         WHEN document_type = 'SALE' THEN total_amount
-        WHEN document_type IN ('RETURN', 'DISCOUNT', 'CORRECTION') THEN -total_amount
+        WHEN document_type IN ('RETURN', 'DISCOUNT', 'CORRECTION') THEN -ABS(total_amount)
         ELSE 0 END) AS amt_unbilled
     FROM sales_invoices
     WHERE status = 'APPROVED' AND billing_status = 'UNBILLED'
@@ -86,7 +86,7 @@ const PAYABLE_PURCHASE_ROWS = `
     CAST(julianday(?1) - julianday(date(pr.recognition_date, 'unixepoch', '+9 hours')) AS INTEGER) AS days,
     CASE
       WHEN pr.document_type = 'PURCHASE' THEN pr.total_amount
-      WHEN pr.document_type IN ('RETURN', 'DISCOUNT', 'CORRECTION') THEN -pr.total_amount
+      WHEN pr.document_type IN ('RETURN', 'DISCOUNT', 'CORRECTION') THEN -ABS(pr.total_amount)
       ELSE 0 END AS amount,
     date(pr.recognition_date, 'unixepoch', '+9 hours') AS base_date,
     p.closing_day AS closing_day, p.payment_month_offset AS payment_month_offset, p.payment_day AS payment_day

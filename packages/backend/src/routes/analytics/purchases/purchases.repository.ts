@@ -5,7 +5,8 @@ import type { PurchasesGroupBy } from "shared/analytics/purchases";
 import {
   analyticsGroupingSql,
   jstPeriodUnixRange,
-  signedByDocumentTypeSql,
+  signedAmountSql,
+  signedQuantitySql,
   sumByDocumentTypeSql,
   type AnalyticsGroupingColumns,
 } from "../sales/sales-aggregation";
@@ -75,25 +76,28 @@ export class PurchasesAnalyticsRepository {
 
   /**
    * 承認済みの仕入の明細を、仕入日(日本時間の日付)と条件で、グループごとに集計する(SQL の GROUP BY)。
-   * 符号: PURCHASE は +、RETURN・DISCOUNT・CORRECTION は −(売上の純額と同じ決め方)。
+   * 符号: 売上と同じ決め方(sales-aggregation の signedAmountSql・signedQuantitySql)。
+   * 通常伝票(PURCHASE)は金額・数量とも保存値のまま(金額が負の明細は数量 0)。RETURN・CORRECTION は −ABS、DISCOUNT は金額だけ −ABS(数量 0)。
    * 件数は伝票の数(種類を問わず、同じ伝票の明細は1件にまとめる)。
    */
-  async aggregate(period: PurchasesPeriod, filters: PurchasesFilters, groupBy: PurchasesGroupBy): Promise<PurchasesAggregateRow[]> {
+  async aggregate(period: PurchasesPeriod, filters: PurchasesFilters, groupBy: PurchasesGroupBy | "total"): Promise<PurchasesAggregateRow[]> {
     const grouping = analyticsGroupingSql(groupBy, PURCHASE_GROUPING_COLUMNS);
     const documentType = schema.purchaseRecognitions.documentType;
     const amount = schema.purchaseRecognitionItems.amount;
     const quantity = schema.purchaseRecognitionItems.quantity;
+    const netAmount = signedAmountSql(documentType, amount, "PURCHASE");
+    const netQuantity = signedQuantitySql(documentType, amount, quantity, "PURCHASE");
 
     const rows = await this.db.all<RawPurchasesAggregateRow>(sql`
       SELECT
         ${grouping.key} AS key,
         ${grouping.label} AS label,
-        ${sumByDocumentTypeSql(documentType, amount, "PURCHASE")} AS purchase,
-        -${sumByDocumentTypeSql(documentType, amount, "RETURN")} AS returns,
-        -${sumByDocumentTypeSql(documentType, amount, "DISCOUNT")} AS discounts,
-        -${sumByDocumentTypeSql(documentType, amount, "CORRECTION")} AS corrections,
-        COALESCE(SUM(${signedByDocumentTypeSql(documentType, amount, "PURCHASE")}), 0) AS net_amount,
-        COALESCE(SUM(${signedByDocumentTypeSql(documentType, quantity, "PURCHASE")}), 0) AS net_quantity,
+        ${sumByDocumentTypeSql(documentType, netAmount, "PURCHASE")} AS purchase,
+        ${sumByDocumentTypeSql(documentType, netAmount, "RETURN")} AS returns,
+        ${sumByDocumentTypeSql(documentType, netAmount, "DISCOUNT")} AS discounts,
+        ${sumByDocumentTypeSql(documentType, netAmount, "CORRECTION")} AS corrections,
+        COALESCE(SUM(${netAmount}), 0) AS net_amount,
+        COALESCE(SUM(${netQuantity}), 0) AS net_quantity,
         COUNT(DISTINCT ${schema.purchaseRecognitions.id}) AS count
       FROM ${schema.purchaseRecognitionItems}
       INNER JOIN ${schema.purchaseRecognitions} ON ${schema.purchaseRecognitions.id} = ${schema.purchaseRecognitionItems.purchaseRecognitionId}

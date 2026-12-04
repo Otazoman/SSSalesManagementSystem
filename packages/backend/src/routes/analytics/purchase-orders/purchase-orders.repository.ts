@@ -68,7 +68,7 @@ export class PurchaseOrdersAnalyticsRepository {
   async aggregate(
     period: PurchaseOrdersPeriod,
     filters: PurchaseOrdersFilters,
-    groupBy: PurchaseOrdersGroupBy,
+    groupBy: PurchaseOrdersGroupBy | "total",
   ): Promise<PurchaseOrdersAggregateRow[]> {
     const grouping = analyticsGroupingSql(groupBy, PURCHASE_ORDER_COLUMNS);
     const rows = await this.db.all<RawPurchaseOrdersAggregateRow>(sql`

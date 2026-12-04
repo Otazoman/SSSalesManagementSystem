@@ -7,6 +7,7 @@ import {
   previousPeriodOf,
   resolveGroupName,
   sortGroupRows,
+  totalSourceRows,
 } from "../common/grouped-rows";
 
 /**
@@ -25,6 +26,12 @@ export async function getPurchasesAnalytics(db: AppDb, query: PurchasesAnalytics
     repo.aggregate(period, filters, groupBy),
     previousPeriod ? repo.aggregate(previousPeriod, filters, groupBy) : Promise.resolve<PurchasesAggregateRow[]>([]),
     repo.countDocuments(period, filters),
+  ]);
+
+  // 合計は、分類ごとの行の和ではなく全体の集計から取る(品目の分類では、明細が複数の分類に数えられるため)
+  const [totalCurrent, totalPrevious] = await Promise.all([
+    totalSourceRows(groupBy, current, () => repo.aggregate(period, filters, "total")),
+    totalSourceRows(groupBy, previous, async () => (previousPeriod ? repo.aggregate(previousPeriod, filters, "total") : [])),
   ]);
 
   const paired = pairWithPreviousRows(groupBy, current, previous, (row) => row.netAmount);
@@ -48,9 +55,9 @@ export async function getPurchasesAnalytics(db: AppDb, query: PurchasesAnalytics
   });
   sortGroupRows(groupBy, rows, (row) => row.netAmount);
 
-  const sum = (pick: (row: PurchasesAggregateRow) => number) => current.reduce((total, row) => total + pick(row), 0);
+  const sum = (pick: (row: PurchasesAggregateRow) => number) => totalCurrent.reduce((total, row) => total + pick(row), 0);
   const netAmountTotal = Math.round(sum((row) => row.netAmount));
-  const previousTotal = previousPeriod ? Math.round(previous.reduce((total, row) => total + row.netAmount, 0)) : null;
+  const previousTotal = previousPeriod ? Math.round(totalPrevious.reduce((total, row) => total + row.netAmount, 0)) : null;
 
   return {
     groupBy,

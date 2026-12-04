@@ -7,6 +7,7 @@ import {
   previousPeriodOf,
   resolveGroupName,
   sortGroupRows,
+  totalSourceRows,
 } from "../common/grouped-rows";
 
 /**
@@ -27,6 +28,12 @@ export async function getOrdersAnalytics(db: AppDb, query: OrdersAnalyticsQuery)
     repo.countDocuments(period, filters),
   ]);
 
+  // 合計は、分類ごとの行の和ではなく全体の集計から取る(品目の分類では、明細が複数の分類に数えられるため)
+  const [totalCurrent, totalPrevious] = await Promise.all([
+    totalSourceRows(groupBy, current, () => repo.aggregate(period, filters, "total")),
+    totalSourceRows(groupBy, previous, async () => (previousPeriod ? repo.aggregate(previousPeriod, filters, "total") : [])),
+  ]);
+
   const paired = pairWithPreviousRows(groupBy, current, previous, (row) => row.amount);
   const rows: OrdersAnalyticsRow[] = paired.map((p) => {
     const amount = Math.round(p.current?.amount ?? 0);
@@ -43,9 +50,9 @@ export async function getOrdersAnalytics(db: AppDb, query: OrdersAnalyticsQuery)
   });
   sortGroupRows(groupBy, rows, (row) => row.amount);
 
-  const amountTotal = current.reduce((sum, row) => sum + row.amount, 0);
-  const quantityTotal = current.reduce((sum, row) => sum + row.quantity, 0);
-  const previousTotal = previousPeriod ? Math.round(previous.reduce((sum, row) => sum + row.amount, 0)) : null;
+  const amountTotal = totalCurrent.reduce((sum, row) => sum + row.amount, 0);
+  const quantityTotal = totalCurrent.reduce((sum, row) => sum + row.quantity, 0);
+  const previousTotal = previousPeriod ? Math.round(totalPrevious.reduce((sum, row) => sum + row.amount, 0)) : null;
   const totalRoundedAmount = Math.round(amountTotal);
 
   return {

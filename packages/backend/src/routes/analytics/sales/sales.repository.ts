@@ -5,9 +5,8 @@ import type { SalesGroupBy } from "shared/analytics/sales";
 import {
   analyticsGroupingSql,
   jstPeriodUnixRange,
-  signedByDocumentTypeSql,
-  signedSalesAmountSql,
-  signedSalesQuantitySql,
+  signedAmountSql,
+  signedQuantitySql,
   sumByDocumentTypeSql,
   type AnalyticsGrouping,
   type AnalyticsGroupingColumns,
@@ -62,7 +61,7 @@ const SALES_GROUPING_COLUMNS: AnalyticsGroupingColumns = {
 };
 
 /** 売上の集計の単位(担当者は salesPerson の名前のまま、共通の person に読み替える) */
-function groupingSql(groupBy: SalesGroupBy): AnalyticsGrouping {
+function groupingSql(groupBy: SalesGroupBy | "total"): AnalyticsGrouping {
   return analyticsGroupingSql(groupBy === "salesPerson" ? "person" : groupBy, SALES_GROUPING_COLUMNS);
 }
 
@@ -74,29 +73,32 @@ export class SalesAnalyticsRepository {
    * 原価: 品目ごとの仕入の平均単価(同じ期間の承認済みの仕入。符号は売上と同じく赤伝を差し引く)× 売上の符号付き数量。
    * 原価が分からない明細(品目が無い・同じ期間に仕入が無い)は knownNet に入れず、unknown に分けて返す。
    */
-  async aggregate(period: SalesPeriod, filters: SalesFilters, groupBy: SalesGroupBy): Promise<SalesAggregateRow[]> {
+  async aggregate(period: SalesPeriod, filters: SalesFilters, groupBy: SalesGroupBy | "total"): Promise<SalesAggregateRow[]> {
     const { start, endExclusive } = jstPeriodUnixRange(period.from, period.to);
     const grouping = groupingSql(groupBy);
 
     const purchaseItems = schema.purchaseRecognitionItems;
     const purchases = schema.purchaseRecognitions;
-    // 仕入の符号: PURCHASE は +、RETURN・DISCOUNT・CORRECTION は −(売上と同じ考え方)
-    const purchaseSign = (column: typeof purchaseItems.amount | typeof purchaseItems.quantity) =>
-      signedByDocumentTypeSql(purchases.documentType, column, "PURCHASE");
+    // 仕入の符号は売上と同じ決め方(通常伝票 PURCHASE・返品・値引・訂正。analytics の共通の符号の決め方を使う)
+    const purchaseAmount = signedAmountSql(purchases.documentType, purchaseItems.amount, "PURCHASE");
+    const purchaseQuantity = signedQuantitySql(purchases.documentType, purchaseItems.amount, purchaseItems.quantity, "PURCHASE");
     const purchaseItemCondition = filters.itemId ? sql`AND ${purchaseItems.itemId} = ${filters.itemId}` : sql``;
     const salesItemCondition = filters.itemId ? sql`AND ${schema.salesInvoiceItems.itemId} = ${filters.itemId}` : sql``;
     const salesPartnerCondition = filters.partnerId ? sql`AND ${schema.salesInvoices.partnerId} = ${filters.partnerId}` : sql``;
 
-    const signedAmount = signedSalesAmountSql();
-    const signedQuantity = signedSalesQuantitySql();
-    const amountOf = (type: string) => sumByDocumentTypeSql(schema.salesInvoices.documentType, schema.salesInvoiceItems.amount, type);
+    const salesDocumentType = schema.salesInvoices.documentType;
+    const salesAmount = schema.salesInvoiceItems.amount;
+    const signedAmount = signedAmountSql(salesDocumentType, salesAmount, "SALE");
+    const signedQuantity = signedQuantitySql(salesDocumentType, salesAmount, schema.salesInvoiceItems.quantity, "SALE");
+    // 種類ごとの合計は符号付き(返品・値引・訂正は負の値)。表の列の意味は従来どおり
+    const amountOf = (type: string) => sumByDocumentTypeSql(salesDocumentType, signedAmount, type);
     const known = sql`(${schema.salesInvoiceItems.itemId} IS NOT NULL AND unit_costs.unit_cost IS NOT NULL)`;
 
     const rows = await this.db.all<RawAggregateRow>(sql`
       WITH unit_costs AS (
         SELECT ${purchaseItems.itemId} AS item_id,
-          CASE WHEN SUM(${purchaseSign(purchaseItems.quantity)}) > 0
-            THEN SUM(${purchaseSign(purchaseItems.amount)}) * 1.0 / SUM(${purchaseSign(purchaseItems.quantity)})
+          CASE WHEN SUM(${purchaseQuantity}) > 0
+            THEN SUM(${purchaseAmount}) * 1.0 / SUM(${purchaseQuantity})
           END AS unit_cost
         FROM ${purchaseItems}
         INNER JOIN ${purchases} ON ${purchases.id} = ${purchaseItems.purchaseRecognitionId}
@@ -111,9 +113,9 @@ export class SalesAnalyticsRepository {
         ${grouping.key} AS key,
         ${grouping.label} AS label,
         ${amountOf("SALE")} AS sales,
-        -${amountOf("RETURN")} AS returns,
-        -${amountOf("DISCOUNT")} AS discounts,
-        -${amountOf("CORRECTION")} AS corrections,
+        ${amountOf("RETURN")} AS returns,
+        ${amountOf("DISCOUNT")} AS discounts,
+        ${amountOf("CORRECTION")} AS corrections,
         COALESCE(SUM(${signedAmount}), 0) AS net_sales,
         COALESCE(SUM(CASE WHEN ${known} THEN ${signedAmount} ELSE 0 END), 0) AS known_net_sales,
         COALESCE(SUM(CASE WHEN ${known} THEN ${signedQuantity} * unit_costs.unit_cost ELSE 0 END), 0) AS cost,
