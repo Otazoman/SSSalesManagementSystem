@@ -220,6 +220,8 @@ npx wrangler d1 time-travel restore <NAME> --bookmark=<控えた BOOKMARK>
 - 保存先は、Cloudflare の外(社内の NAS、別のクラウドのストレージなど)にしてください。
 - Git には入れないでください(データに、ユーザーのパスワードのハッシュなどが入ります)。
 - 保存先のアクセス権は、必要な担当者だけに絞ってください。暗号化して保存することを推奨します(提案。決定事項ではありません)。
+- 保存先のフォルダは、制限した権限で作ってください。Linux・Mac・Git Bash では `mkdir -m 700 <保存先>` で作ります(自分だけが読み書きできる権限になります)。Windows での書き方は **要確認**。
+- 練習や作業のあとで不要になったファイルは、パスを1つずつ指定して削除してください(例: `rm <保存先>/db/<ファイル名>.sql`)。`*` などのワイルドカードは使わないでください。
 - ファイル名の形式は次のとおりです。
 
 ```text
@@ -382,7 +384,20 @@ node infra/scripts/d1-reorder-export.mjs <入力.sql> <出力.sql>
 - そのため、**取り込んだ後で `wrangler d1 migrations apply` を実行しないでください**。同じテーブルを二重に作ろうとして失敗します。
 - 取り込んだ後、`SELECT * FROM d1_migrations;` で、適用済みの migration の一覧が元と同じかを確認します。
 - 書き出し時点より後の migration が、リポジトリに増えている場合は、取り込んだ後に `wrangler d1 migrations list <NAME> --remote` で未適用を確認し、必要なら `apply` します(**要確認**: 書き出し時点のコードに戻して確認することを推奨)。
-- **Staging の `my-erp-shared-db-staging`**: 5つのバインディングが、それぞれ別の `migrations_dir` を持ちます。`d1_migrations` のテーブルは1つの物理データベースで共有されます。5つの migration の記録が、取り込み後も正しく残っているかを確認してください(**要確認**: 5つのバインディングの記録の扱いは、実機で確かめてください)。
+- **Staging の `my-erp-shared-db-staging`(確認済み。2026-12-04 の練習)**:
+  - 5つのバインディング(`DB_LOG`・`DB_OTP`・`DB_JOURNAL`・`DB_DEALS`・`DB_UI`)は、それぞれ別の `migrations_dir` を持ちます。ただし `d1_migrations` は、1つの物理データベースに1テーブルだけあり、5つで共有されています。
+  - 記録の内訳は、`DB_LOG` 5行・`DB_OTP` 3行・`DB_JOURNAL` 3行・`DB_DEALS` 1行・`DB_UI` 1行で、合計 13 行です。
+  - 取り込みでは、行はそのまま戻ります(並べ替えや追加はしていません)。元と同じ 13 行で、名前の順も一致しました。最後の行は `0002_wonderful_jack_murdock.sql` です。
+  - 各名前は、5つの `packages/backend/drizzle/<log・otp・journal・deals・ui>/` のどれか1つのファイル名と一致しました。
+  - 確認の方法: リポジトリのルートで、各フォルダのファイル名を一覧し、データベースの記録と比べます。
+
+    ```bash
+    ls packages/backend/drizzle/log/*.sql packages/backend/drizzle/otp/*.sql packages/backend/drizzle/journal/*.sql packages/backend/drizzle/deals/*.sql packages/backend/drizzle/ui/*.sql
+    cd packages/backend
+    npx wrangler d1 execute <NAME> --remote --json --command "SELECT name FROM d1_migrations ORDER BY id;"
+    ```
+
+  - 取り込んだ後に `wrangler d1 migrations apply` を実行しないでください(共有 DB でも同じです)。
 
 ### 4-4. バインディングを切り替える
 
@@ -473,14 +488,21 @@ npx wrangler d1 execute <NAME> --remote --command "PRAGMA foreign_key_check;"
 
 練習の前に、wrangler が Terraform 用のトークンを使わないように、`CLOUDFLARE_API_TOKEN` を外します([release.md](release.md) の手順と同じ)。練習では `env -u CLOUDFLARE_API_TOKEN npx wrangler ...` の形で実行しました。
 
-1. Staging の `my-erp-db-staging` を書き出す(`--remote --compatibility=d1`。[3-2](#3-2-d1-の書き出し))。
-2. 書き出した SQL を並べ直す(`node infra/scripts/d1-reorder-export.mjs <入力> <出力>`。[4-2a](#4-2a-取り込む前の-sql-の並べ直しスクリプト))。
-3. 一時的な空のデータベースを作る(例: `my-erp-rehearsal-<YYYYMMDD>`。`npx wrangler d1 create <一時的な NAME> --update-config=false </dev/null`。[4-1](#4-1-新しい空のデータベースを作る))。無料プランのデータベース数の上限(1アカウント10個)に注意してください。練習の前は2個でした。
-4. 並べ直したファイルを、一時的なデータベースへ取り込む(`npx wrangler d1 execute <一時的な NAME> --remote --file=<並べ直したファイル> -y`)。
-5. [5-1](#5-1-件数と整合性の確認) で、件数(5テーブルずつのクエリ)・`PRAGMA quick_check;`・`PRAGMA foreign_key_check;`・`d1_migrations` を確認する。
-6. 時間と問題点を記録する(次回の本番の作業の見積もりに使う)。
-7. 一時的なデータベースを削除する(`npx wrangler d1 delete <一時的な NAME> -y`)。**削除は取り消せません。承認の後に実行してください。**
-8. 練習の結果を、バグ票や作業の記録に残す(`docs/manual/bug-list.md` の対応の記録)。
+1. 作成の前に、データベースの数を、名前だけで確認する。Free プランの上限は10個です。出力には ID も含まれるため、`jq` で名前だけを出します。生の出力は貼らないでください。
+
+    ```bash
+    npx wrangler d1 list --json | jq -r '.[].name'
+    ```
+
+2. Staging の `my-erp-db-staging` を書き出す(`--remote --compatibility=d1`。[3-2](#3-2-d1-の書き出し))。
+3. 書き出した SQL を並べ直す(`node infra/scripts/d1-reorder-export.mjs <入力> <出力>`。[4-2a](#4-2a-取り込む前の-sql-の並べ直しスクリプト))。
+4. 一時的な空のデータベースを作る(例: `my-erp-rehearsal-<YYYYMMDD>`。`npx wrangler d1 create <一時的な NAME> --update-config=false </dev/null`。[4-1](#4-1-新しい空のデータベースを作る))。無料プランのデータベース数の上限(1アカウント10個)に注意してください。練習の前は2個でした。
+5. 並べ直したファイルを、一時的なデータベースへ取り込む(`npx wrangler d1 execute <一時的な NAME> --remote --file=<並べ直したファイル> -y`)。
+6. [5-1](#5-1-件数と整合性の確認) で、件数(5テーブルずつのクエリ)・`PRAGMA quick_check;`・`PRAGMA foreign_key_check;`・`d1_migrations` を確認する。
+7. 時間と問題点を記録する(次回の本番の作業の見積もりに使う)。
+8. 一時的なデータベースを削除する(`npx wrangler d1 delete <一時的な NAME> -y`)。**削除は取り消せません。承認の後に実行してください。**
+9. 削除の後、手順 1 と同じ方法で、データベースの名前を確認する。一時的なデータベースが残っていないことを確かめます。
+10. 練習の結果を、バグ票や作業の記録に残す(`docs/manual/bug-list.md` の対応の記録)。
 
 ### 6-1. 2026-12-04 の練習の結果(Staging)
 
@@ -509,7 +531,23 @@ npx wrangler d1 execute <NAME> --remote --command "PRAGMA foreign_key_check;"
 5. **`integrity_check` が使えない**: D1 のリモートでは拒否されます。→ `quick_check` を使います(5-1)。
 6. **`--compatibility` の既定の値が分からない**: `--help` に出ません。→ 毎回明示します(3-2)。
 
-- 残り: Staging の共有 DB(`my-erp-shared-db-staging`)の練習は未実施です。5つのバインディングの記録(4-3)を含めて、次の作業で確かめてください。
+**共有 DB(`my-erp-shared-db-staging`)の練習(2026-12-04 実施)**
+
+- 対象: `my-erp-shared-db-staging`(5つのバインディング: `DB_LOG`・`DB_OTP`・`DB_JOURNAL`・`DB_DEALS`・`DB_UI`)。
+- 結果: 書き出しから取り込み・確認まで、1回目で成功しました。修正は不要でした。一時的なデータベースと、書き出したファイルを削除しました。削除の後、データベースの名前を確認し、残ったのは `my-erp-db-staging` と `my-erp-shared-db-staging` の2つでした。
+
+| 手順 | 結果 | 時間 |
+|---|---|---|
+| 書き出し(`--remote --compatibility=d1`) | 成功。約 4.5 MB | 約6秒 |
+| 並べ直し(`d1-reorder-export.mjs`) | 成功。8,045 文(`PRAGMA` 1・`CREATE TABLE` 16・`INSERT` 8,009・`sqlite_sequence` 2・`CREATE INDEX`・`TRIGGER`・`VIEW` 17・そのほか 0) | - |
+| 一時的な DB を作り、取り込む(`--update-config=false`) | 成功(1回目。修正なし) | 約6秒 |
+| 件数の比較(16 テーブル) | 名前は両側で一致。件数は両側で一致し、合計 8,009 行 | 約15秒(両方の DB) |
+| `PRAGMA quick_check;` | `ok` | - |
+| `PRAGMA foreign_key_check;` | 0 行 | - |
+| `d1_migrations` | 両側 13 行。名前の順も一致。最後は `0002_wonderful_jack_murdock.sql` | - |
+
+- 件数の比較は、5テーブルずつのクエリです。`_cf_KV` は両側にありますが、件数のクエリは `_cf_%` で除外しているため、比較の対象外です(意図どおり)。
+- `d1_migrations` は、5つのバインディングで共有する1テーブルです。内訳と確認の方法は [4-3](#4-3-migration-の記録d1_migrationsの扱い) を参照してください。
 
 ---
 
@@ -522,8 +560,8 @@ npx wrangler d1 execute <NAME> --remote --command "PRAGMA foreign_key_check;"
 | 書き出しの既定の形式(`--compatibility`) | 要確認 |
 | KV の `bulk get` / `bulk put` の入出力の形式 | 要確認 |
 | rclone の R2 向け設定 | 公式の設定項目を確かめていない |
-| Staging の共有 DB(`my-erp-shared-db-staging`)の練習 | 未実施(2026-12-04 の練習は `my-erp-db-staging` だけ) |
-| Staging の `d1_migrations` の扱い(5つのバインディング) | `my-erp-db-staging` では 115 行で一致を確認。共有 DB は未確認 |
+| Staging の共有 DB(`my-erp-shared-db-staging`)の練習 | 2026-12-04 実施(6-1。書き出し・並べ直し・取り込み・確認まで成功) |
+| Staging の `d1_migrations` の扱い(5つのバインディング) | 確認済み(2026-12-04。共有 DB は1テーブルを5つのバインディングで共有。13 行で一致。4-3) |
 | `wrangler d1 create` の `</dev/null` の PowerShell での書き方 | 未確認(Git Bash / Linux / Mac では練習で使用) |
 | JSON 型の列の有無 | `mode: "json"` は見つからなかった。テキストの JSON 列は未確認 |
 | 停止時間の見積もり | Staging は計測済み(書き出し 約 0.9 MB・約6秒)。本番は未計測 |

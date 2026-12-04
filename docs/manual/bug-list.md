@@ -808,6 +808,7 @@ Staging の反映では `sync-wrangler` を実行していない(生成される
 - 2026-12-04: 手順書を「まずこれ」中心に整理(R2 の rclone・他のクラウドは付録)。
 - 2026-12-04: Free プランを確認(Time Travel 7日。書き出しは週1回以上を提案)。
 - 2026-12-04: Staging で練習: `my-erp-db-staging` を書き出す → 一時的な DB に取り込む → 件数・`quick_check`・`foreign_key_check`・`d1_migrations` の一致を確認 → 一時的な DB とファイルを削除。結果は docs/development/backup-restore.md の 6-1。
+- 2026-12-04: Staging の共有 DB(`my-erp-shared-db-staging`)で同じ練習。1回目で取り込み成功。件数(16テーブル・合計 8,009 行)・`quick_check`・`foreign_key_check`・`d1_migrations`(13 行)は両側で一致。`d1_migrations` は5つのバインディングで共有する1テーブル(手順書の 4-3)。
 - 2026-12-04: 見つかった問題と対応:
   - 書き出しはテーブルの名前の順のため、取り込みが「no such table」で失敗する → `infra/scripts/d1-reorder-export.mjs` で並べ直す(テストは `infra/scripts/d1-reorder-export.test.mjs`)。
   - 並べ直しても `defer_foreign_keys` だけでは失敗する → 先頭に `PRAGMA foreign_keys = OFF;` を書く(スクリプトが付ける)。
@@ -815,7 +816,7 @@ Staging の反映では `sync-wrangler` を実行していない(生成される
   - 件数の `UNION ALL` が多すぎると失敗する(code 7500) → 5テーブルずつに分ける。
   - `PRAGMA integrity_check` は D1 のリモートで拒否される(SQLITE_AUTH) → `PRAGMA quick_check` を使う。
 - 残り:
-  - Staging の共有 DB(`my-erp-shared-db-staging`)の練習は未実施。
+  - Staging の共有 DB(`my-erp-shared-db-staging`)の練習 → 2026-12-04 実施(上記)。
   - 本番は未構築のため、本番の練習はできない。
 
 ### TSK-020 画面の権限の出し分け(販売・購買・在庫・マスタ)
