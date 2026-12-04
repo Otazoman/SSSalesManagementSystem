@@ -138,7 +138,7 @@ export class SalesOrderCrudService {
     const items = await this.resolveItemsForCreate(body);
     for (const [index, item] of items.entries()) {
       await tx.repo.insertOrderItem(
-        buildSalesOrderItemInsertRow(item as any, orderId, index),
+        buildSalesOrderItemInsertRow(item, orderId, index),
       );
     }
 
@@ -355,7 +355,7 @@ export class SalesOrderCrudService {
       }
       stockWarning = this.warning.buildBackorderWarning(reservationResults);
     } else {
-      stockWarning = await this.warning.buildStockPreviewWarning((body.items as any[]) || []);
+      stockWarning = await this.warning.buildStockPreviewWarning(body.items || []);
     }
 
     return {

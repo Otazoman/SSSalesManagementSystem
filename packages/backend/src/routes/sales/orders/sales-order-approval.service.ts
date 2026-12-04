@@ -222,9 +222,7 @@ export class SalesOrderApprovalService {
     const oldItems = await this.repo.findOrderItems(id);
     const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
     const now = new Date();
-    // 型の食い違い(見つかった分): WarehouseAwareOrderItem.id は必須だが、新しく追加した明細には id が無い。
-    // adjustReservationForUpdateSubmission は id を読まないため、ここでは any のままにする(振る舞いは変えない)
-    const newItems: any[] = Array.isArray(body.items) ? body.items : [];
+    const newItems: SalesOrderUpdateItem[] = Array.isArray(body.items) ? body.items : [];
     const reservationOutcome: PendingUpdateReservationOutcome = await adjustReservationForUpdateSubmission(
       warehouseReservationRepo,
       oldItems,

@@ -262,12 +262,17 @@ export interface WarehouseAwareOrderItem {
   warehouseAllocationRequest?: string | null;
 }
 
+// id を読まない処理(引当の調整・不足のプレビュー)が受け取る明細の型。新しく追加した明細はまだ id が無いため
+export type WarehouseAwareOrderItemWithoutId = Omit<WarehouseAwareOrderItem, "id">;
+
 export interface WarehouseAwareReservationResult {
   reservations: WarehouseAllocationRequestLine[];
   backorderedQuantity: number;
 }
 
-function isReservableLine(item: WarehouseAwareOrderItem): item is WarehouseAwareOrderItem & { itemId: string } {
+function isReservableLine(
+  item: WarehouseAwareOrderItemWithoutId,
+): item is WarehouseAwareOrderItemWithoutId & { itemId: string } {
   return !!item.itemId && item.inputType === "MASTER";
 }
 
@@ -475,7 +480,7 @@ export interface PendingUpdateReservationOutcome {
 export async function adjustReservationForUpdateSubmission(
   repo: WarehouseStockReservationRepository,
   oldItems: Array<{ id: string; itemId: string | null }>,
-  newItems: WarehouseAwareOrderItem[],
+  newItems: WarehouseAwareOrderItemWithoutId[],
   now: Date,
 ): Promise<PendingUpdateReservationOutcome> {
   // 1. 旧明細の引当をカウンタから解放する(ledger行自体はここでは消さない。差戻し時の
@@ -557,7 +562,7 @@ export interface StockShortagePreviewItem {
 // 足りるか」→「倉庫内訳を指定している場合はその倉庫単体でも足りるか」の2段階でチェックする
 export async function previewStockShortage(
   repo: WarehouseStockReservationRepository,
-  items: WarehouseAwareOrderItem[],
+  items: WarehouseAwareOrderItemWithoutId[],
 ): Promise<StockShortagePreviewItem[]> {
   // 同一受注内に同じ商品が複数明細ある場合に対応するため、品目単位で数量・倉庫内訳を合算する
   const byItem = new Map<
