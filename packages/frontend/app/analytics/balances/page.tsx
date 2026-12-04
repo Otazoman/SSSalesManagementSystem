@@ -10,11 +10,16 @@ import { Button } from "../../_shared/ui/Button";
 import { TableScroll } from "../../_shared/ui/TableScroll";
 import { todayJst } from "shared/date/jst-date";
 import type { BalanceKind, BalancesResponse } from "shared/analytics/balances";
-import { balanceCsv, buildBalanceTable } from "./_lib/balances-table";
+import { balanceCsv, buildBalanceTable, type BalanceBasis } from "./_lib/balances-table";
 
 const KIND_LABELS: Record<BalanceKind, string> = {
   receivable: "売掛(得意先)",
   payable: "買掛(仕入先)",
+};
+
+const BASIS_LABELS: Record<BalanceBasis, string> = {
+  due: "期日",
+  sales: "売上日・仕入日",
 };
 
 function formatAmount(value: number): string {
@@ -25,14 +30,18 @@ function formatAmount(value: number): string {
 export default function AnalyticsBalancesPage() {
   const { canRead, loading: permsLoading } = usePagePermissions();
   const [kind, setKind] = useState<BalanceKind>("receivable");
+  // 経過の基準(期日 / 売上日・仕入日)。表の区分の列だけを切り替え、再取得はしない(応答に両方の区分が入る)
+  const [basis, setBasis] = useState<BalanceBasis>("due");
   const [draftAsOf, setDraftAsOf] = useState(() => todayJst());
   const [asOf, setAsOf] = useState(() => todayJst());
+  // 条件をクリアすると false になり、表示を止める。「表示」か種類の切替で再び true にして読む
+  const [shown, setShown] = useState(true);
   // 取得の結果には、取得した条件(種類・基準日)を付ける。条件が今の選択と違う結果は使わず、読み込み中として扱う
   const requestKey = `${kind}|${asOf}`;
   const [result, setResult] = useState<{ key: string; data: BalancesResponse | null; error: string } | null>(null);
 
   useEffect(() => {
-    if (!canRead) return;
+    if (!canRead || !shown) return;
     let cancelled = false;
     apiFetch<BalancesResponse>(`/api/analytics/balances?asOf=${encodeURIComponent(asOf)}&kind=${kind}`, {
       defaultErrorMessage: "残高の取得に失敗しました",
@@ -51,14 +60,14 @@ export default function AnalyticsBalancesPage() {
     return () => {
       cancelled = true;
     };
-  }, [canRead, asOf, kind, requestKey]);
+  }, [canRead, shown, asOf, kind, requestKey]);
 
-  const current = result?.key === requestKey ? result : null;
+  const current = shown && result?.key === requestKey ? result : null;
   const data = current?.data ?? null;
   const error = current?.error ?? "";
-  const loading = canRead && current === null;
+  const loading = canRead && shown && current === null;
 
-  const table = useMemo(() => (data ? buildBalanceTable(data) : null), [data]);
+  const table = useMemo(() => (data ? buildBalanceTable(data, basis) : null), [data, basis]);
 
   if (permsLoading) return <LoadingGate />;
   if (!canRead) {
@@ -72,15 +81,32 @@ export default function AnalyticsBalancesPage() {
 
   const applyAsOf = () => {
     if (draftAsOf) setAsOf(draftAsOf);
+    setShown(true);
+  };
+
+  const selectKind = (k: BalanceKind) => {
+    setKind(k);
+    setShown(true);
+  };
+
+  // すべての条件を初期値に戻し、表示中の結果を消す(再取得はしない)
+  const clearConditions = () => {
+    const today = todayJst();
+    setKind("receivable");
+    setBasis("due");
+    setDraftAsOf(today);
+    setAsOf(today);
+    setResult(null);
+    setShown(false);
   };
 
   const downloadCsv = () => {
-    if (!table) return;
+    if (!table || table.rows.length === 0) return;
     const blob = new Blob([balanceCsv(table)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `balances_${kind}_${asOf}.csv`);
+    link.setAttribute("download", `balances_${kind}_${basis}_${asOf}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -91,7 +117,7 @@ export default function AnalyticsBalancesPage() {
     <div className="w-full space-y-6">
       <PageHeader
         title="⚖️ 売掛・買掛の残高"
-        description="基準日時点の得意先ごとの売掛残高と、仕入先ごとの買掛残高を経過日数の区分で確認します。"
+        description="基準日時点の得意先ごとの売掛残高と、仕入先ごとの買掛残高を、支払期日または売上日・仕入日からの経過日数の区分で確認します。"
       />
 
       <div className="flex flex-wrap items-end gap-4 rounded-lg bg-white p-4 shadow-sm">
@@ -109,12 +135,28 @@ export default function AnalyticsBalancesPage() {
         </Button>
         <div role="group" aria-label="種類" className="flex gap-2">
           {(Object.keys(KIND_LABELS) as BalanceKind[]).map((k) => (
-            <Button key={k} variant={kind === k ? "primary" : "secondary"} aria-pressed={kind === k} onClick={() => setKind(k)}>
+            <Button key={k} variant={kind === k ? "primary" : "secondary"} aria-pressed={kind === k} onClick={() => selectKind(k)}>
               {KIND_LABELS[k]}
             </Button>
           ))}
         </div>
-        <Button variant="success" onClick={downloadCsv} disabled={!table}>
+        <div role="group" aria-label="経過の基準" className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-slate-800">経過の基準:</span>
+          {(Object.keys(BASIS_LABELS) as BalanceBasis[]).map((b) => (
+            <Button
+              key={b}
+              variant={basis === b ? "primary" : "secondary"}
+              aria-pressed={basis === b}
+              onClick={() => setBasis(b)}
+            >
+              {BASIS_LABELS[b]}
+            </Button>
+          ))}
+        </div>
+        <Button variant="secondary" onClick={clearConditions}>
+          条件をクリア
+        </Button>
+        <Button variant="success" onClick={downloadCsv} disabled={!table || table.rows.length === 0}>
           CSVダウンロード
         </Button>
       </div>
@@ -125,12 +167,19 @@ export default function AnalyticsBalancesPage() {
         </p>
       )}
 
+      {!shown && <p className="text-sm text-slate-700">条件を指定して「表示」を押すか、種類を選んでください。</p>}
+
       {loading && <p className="text-sm text-slate-700">読み込み中...</p>}
 
       {table && !loading && (
         <div className="space-y-2">
           <p className="text-sm text-slate-800">基準日: {data?.asOf}</p>
-          <TableScroll minWidth={720}>
+          {basis === "due" && (
+            <p className="text-sm text-slate-600">
+              期日は、売掛は請求日を締め日とみなして請求日の月から、買掛は仕入日と締め日から、取引先の支払月・支払日で求めます。支払月・支払日が未設定の残は「期日未設定」に入ります。
+            </p>
+          )}
+          <TableScroll minWidth={960}>
             <table className="w-full text-sm">
               <thead className="bg-slate-100 text-slate-800">
                 <tr>

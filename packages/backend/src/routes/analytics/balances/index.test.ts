@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as v from "valibot";
 import { analyticsBalancesRouter as analyticsBalancesRouterBase } from "./index";
@@ -366,6 +367,91 @@ describe("GET /api/analytics/balances: 買掛(payable)", () => {
     expect(body.totals.unappliedDisbursements).toBe(3000);
     if (body.kind !== "payable") throw new Error("payable expected");
     expect(body.notes.join("")).toContain("一部だけ支払った");
+  });
+});
+
+describe("GET /api/analytics/balances: 支払期日からの区分", () => {
+  // 取引先の締め日・支払月・支払日を設定する(締め 20 日・翌月 10 日払い など)
+  async function setTerms(id: string, closingDay: number | null, paymentMonthOffset: number | null, paymentDay: number | null) {
+    await db
+      .update(schema.partners)
+      .set({ closingDay, paymentMonthOffset, paymentDay })
+      .where(eq(schema.partners.id, id));
+  }
+
+  it("売掛: 請求日の月から支払期日を求め、期日前・超過の区分に入れる。期日未設定の取引先は期日未設定へ", async () => {
+    await setTerms("P-1", 20, 1, 10);
+    await seedBilling("BL-D1", { billingDate: "2026-11-10", total: 1000 }); // 請求日 11/10 → 期日 12/10(未到来)
+    await seedBilling("BL-D2", { billingDate: "2026-10-05", total: 2000 }); // 請求日 10/5 → 期日 11/10(24日超過)
+    await seedBilling("BL-D3", { billingDate: "2026-09-15", total: 16000 }); // 請求日 9/15 → 期日 10/10(55日超過)
+    await seedBilling("BL-D4", { billingDate: "2026-08-01", total: 4000 }); // 請求日 8/1 → 期日 9/10(85日超過)
+    await seedBilling("BL-D5", { billingDate: "2026-05-01", total: 8000 }); // 請求日 5/1 → 期日 6/10(177日超過)
+    await seedBilling("BL-NOTERMS", { partnerId: "P-2", billingDate: "2026-11-01", total: 500 });
+
+    const body = await getJson(`?asOf=${AS_OF}&kind=receivable`);
+    const row = receivableRow(body, "P-1");
+    expect(row.dueNotYet).toBe(1000);
+    expect(row.dueOverdue1To30).toBe(2000);
+    expect(row.dueOverdue31To60).toBe(16000);
+    expect(row.dueOverdue61To90).toBe(4000);
+    expect(row.dueOverdue91Plus).toBe(8000);
+    expect(row.dueUnset).toBe(0);
+    // 期日の区分の合計は請求残と一致する。売上日(請求日)の区分は従来どおり
+    expect(row.dueNotYet + row.dueOverdue1To30 + row.dueOverdue31To60 + row.dueOverdue61To90 + row.dueOverdue91Plus).toBe(
+      row.billingBalance,
+    );
+    // 売上日(請求日)からの区分: 24日・60日・80日・125日・217日
+    expect(row.aging0To30).toBe(1000);
+    expect(row.aging31To60).toBe(2000);
+    expect(row.aging61To90).toBe(16000);
+    expect(row.aging91Plus).toBe(4000 + 8000);
+
+    const noTerms = receivableRow(body, "P-2");
+    expect(noTerms.dueUnset).toBe(500);
+    expect(noTerms.dueNotYet + noTerms.dueOverdue1To30).toBe(0);
+    expect(body.totals.dueUnset).toBe(500);
+    expect(body.totals.dueOverdue31To60).toBe(16000);
+  });
+
+  it("売掛: 請求日が締め日(20 日)を過ぎても 1 か月ずれない(締め日は使わず、請求日の月から支払月・支払日で求める)", async () => {
+    await setTerms("P-1", 20, 1, 10); // 締め 20 日・翌月 10 日払い
+    await seedBilling("BL-21", { billingDate: "2026-10-21", total: 3000 }); // 期日 11/10(締め判定なら 12/10 で未到来になる)
+    await setTerms("P-2", null, 1, 10); // 締め日が未設定でも、支払月・支払日があれば期日を求める
+    await seedBilling("BL-NULLCLOSE", { partnerId: "P-2", billingDate: "2026-10-21", total: 700 }); // 期日 11/10(24日超過)
+    const body = await getJson(`?asOf=${AS_OF}&kind=receivable`);
+    expect(receivableRow(body, "P-1").dueOverdue1To30).toBe(3000);
+    expect(receivableRow(body, "P-1").dueNotYet).toBe(0);
+    expect(receivableRow(body, "P-2").dueOverdue1To30).toBe(700);
+    expect(receivableRow(body, "P-2").dueUnset).toBe(0);
+  });
+
+  it("買掛: 仕入日から締め・支払期日を求める。月末締め・月末払いの期日超過、期日未設定", async () => {
+    await setTerms("S-1", 31, 1, 0); // 月末締め・翌月末払い
+    await db.insert(schema.partners).values({ id: "S-2", name: "仕入先B", ...audit });
+    await seedPurchase("PR-OVER", { recognitionDate: "2026-10-15", total: 5000 }); // 締め 10/31 → 期日 11/30(4日超過)
+    await seedPurchase("PR-FUT", { recognitionDate: "2026-12-02", total: 300 }); // 締め 12/31 → 期日 1/31(未到来)
+    await seedPurchase("PR-UNSET", { partnerId: "S-2", recognitionDate: "2026-11-01", total: 1000 });
+
+    const body = await getJson(`?asOf=${AS_OF}&kind=payable`);
+    const row = payableRow(body, "S-1");
+    expect(row.dueOverdue1To30).toBe(5000);
+    expect(row.dueNotYet).toBe(300);
+    expect(row.dueUnset).toBe(0);
+    expect(row.dueNotYet + row.dueOverdue1To30 + row.dueOverdue31To60 + row.dueOverdue61To90 + row.dueOverdue91Plus).toBe(
+      row.payableBalance,
+    );
+    expect(payableRow(body, "S-2").dueUnset).toBe(1000);
+    expect(body.totals.dueUnset).toBe(1000);
+    expect(body.totals.dueOverdue1To30).toBe(5000);
+  });
+
+  it("基準日の当日が期日の残は、期日前に入る(期日超過 0 日は作らない)", async () => {
+    await setTerms("P-1", 20, 0, 4); // 請求日の月の 4 日払い
+    await seedBilling("BL-TODAY", { billingDate: "2026-12-04", total: 700 }); // 期日 12/4(当日)
+    await seedBilling("BL-DUE", { billingDate: "2026-11-10", total: 900 }); // 期日 11/4(超過 30 日)
+    const row = receivableRow(await getJson(`?asOf=${AS_OF}`), "P-1");
+    expect(row.dueNotYet).toBe(700);
+    expect(row.dueOverdue1To30).toBe(900);
   });
 });
 

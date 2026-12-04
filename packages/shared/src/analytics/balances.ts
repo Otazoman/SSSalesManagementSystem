@@ -21,7 +21,7 @@ export const BalancesQuerySchema = v.object({
 });
 export type BalancesQuery = v.InferOutput<typeof BalancesQuerySchema>;
 
-// 経過日数の区分(0-30 / 31-60 / 61-90 / 91日以上)の金額
+// 経過日数の区分(0-30 / 31-60 / 61-90 / 91日以上)の金額。売上日(売掛は請求日)・仕入日からの日数
 const agingFields = {
   aging0To30: v.number(),
   aging31To60: v.number(),
@@ -29,10 +29,22 @@ const agingFields = {
   aging91Plus: v.number(),
 };
 
+// 支払期日からの区分の金額。期日前 / 期日超過 1〜30日 / 31〜60日 / 61〜90日 / 91日以上 / 期日未設定
+// (期日: 売掛は請求日の月から、買掛は仕入日と締め日から、支払月・支払日で求める。期日が基準日当日の残は期日前に入る)
+const dueFields = {
+  dueNotYet: v.number(),
+  dueOverdue1To30: v.number(),
+  dueOverdue31To60: v.number(),
+  dueOverdue61To90: v.number(),
+  dueOverdue91Plus: v.number(),
+  dueUnset: v.number(),
+};
+
 export const receivableBalanceRowSchema = v.object({
   partnerId: v.string(),
   partnerName: v.nullable(v.string()),
   ...agingFields,
+  ...dueFields,
   // 請求残 = 区分の合計(請求の 合計 − 消込済み − 承認申請中の入金)
   billingBalance: v.number(),
   // うち前受請求(billing_type が ADVANCE の請求の残)
@@ -45,6 +57,7 @@ export const receivableBalanceRowSchema = v.object({
 
 export const receivableBalanceTotalsSchema = v.object({
   ...agingFields,
+  ...dueFields,
   billingBalance: v.number(),
   advanceBillingBalance: v.number(),
   unbilledSales: v.number(),
@@ -55,6 +68,7 @@ export const payableBalanceRowSchema = v.object({
   partnerId: v.string(),
   partnerName: v.nullable(v.string()),
   ...agingFields,
+  ...dueFields,
   // 買掛残 = 区分の合計(承認済み・未払い(payment_status が UNPAID)の仕入の税込額。返品等は差し引く)
   payableBalance: v.number(),
   // 仮払(未紐づけの支払。単体支払で未紐づけ・未返金の残)
@@ -63,6 +77,7 @@ export const payableBalanceRowSchema = v.object({
 
 export const payableBalanceTotalsSchema = v.object({
   ...agingFields,
+  ...dueFields,
   payableBalance: v.number(),
   unappliedDisbursements: v.number(),
 });

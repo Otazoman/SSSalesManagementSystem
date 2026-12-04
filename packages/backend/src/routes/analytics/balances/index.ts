@@ -18,7 +18,7 @@ analyticsBalancesRouter.onError((err, c) => respondError(c, err));
 analyticsBalancesRouter.get(
   "/",
   describeApiRoute({
-    summary: "売掛・買掛の残高(基準日時点・取引先ごと・経過日数の区分、未請求の売上・仮受/仮払を含む)",
+    summary: "売掛・買掛の残高(基準日時点・取引先ごと・経過日数の区分(売上日・仕入日からと支払期日からの両方)、未請求の売上・仮受/仮払を含む。売掛の期日は請求日を締め日とみなして求める)",
     tags: ["analytics-balances"],
     query: BalancesQuerySchema,
     responseSchema: balancesResponseSchema,
