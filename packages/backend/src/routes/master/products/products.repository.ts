@@ -42,6 +42,25 @@ const PRODUCT_SELECT_COLUMNS = {
   standardPurchasePrice: sql<number>`COALESCE((SELECT unit_price FROM item_prices WHERE item_id = items.id AND price_type = 'PURCHASE' AND partner_id IS NULL LIMIT 1), 0)`,
 };
 
+// CSV 取込 1行(products.service の行の組み立て結果)
+export type ProductCsvImportRow = {
+  rowNo: number;
+  id: string;
+  name: string;
+  isPurchased: boolean;
+  isSales: boolean;
+  isService: boolean;
+  baseUnitCode: string;
+  taxCategoryCode: string;
+  productBarcode: string | null;
+  accountCode: string | null;
+  supplierId: string | null;
+  supplierPartNumber: string | null;
+  memo: string | null;
+  salesPriceVal: number;
+  purchasePriceVal: number;
+};
+
 export class ProductsRepository {
   private db;
 
@@ -403,7 +422,7 @@ export class ProductsRepository {
 
   // TSK-016: existingPartnerIds(findExistingPartnerIds の結果)を渡すと、仕入先の確認で DB を読まない
   // TSK-023: 新規の品目の状態(承認機能が有効な間は "temporary"。既存の品目の状態は変えない)
-  async importProductRow(row: any, opId: string, now: Date, existingPartnerIds?: Set<string>, status: string = "active") {
+  async importProductRow(row: ProductCsvImportRow, opId: string, now: Date, existingPartnerIds?: Set<string>, status: string = "active") {
     let resolvedSupplierId: string | null = null;
 
     if (row.supplierId) {

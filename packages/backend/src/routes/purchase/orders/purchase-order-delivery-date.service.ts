@@ -6,6 +6,7 @@
 // - 受注のステータス(承認済みを含む)に関わらず、受注明細の納期列のみを直接更新し履歴ログへ記録する
 //   (受注の変更申請・在庫の再引当は発生させない。ユーザー確認済み)
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
 import type { DeliveryDateReflection } from "./purchase-order.schema";
@@ -154,7 +155,7 @@ export async function reflectAnsweredDeliveryDatesToSalesOrders(
   if (changesBySalesOrderId.size === 0) return empty;
 
   const now = new Date();
-  const statements: any[] = [];
+  const statements: BatchItem<"sqlite">[] = [];
   let updatedItemCount = 0;
   for (const [salesOrderId, changes] of changesBySalesOrderId) {
     for (const ch of changes) {
@@ -179,7 +180,7 @@ export async function reflectAnsweredDeliveryDatesToSalesOrders(
       }),
     );
   }
-  await db.batch(statements as [any, ...any[]]);
+  await db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 
   return { updatedItemCount, salesOrderIds: [...changesBySalesOrderId.keys()] };
 }

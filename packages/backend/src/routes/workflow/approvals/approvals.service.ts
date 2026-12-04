@@ -4,6 +4,7 @@ import type { ApprovalInput } from "./approvals.schema";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
 import { BadRequestError, isHttpError } from "../../../platform/http/http-error";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "approval_requests";
@@ -66,7 +67,7 @@ export class ApprovalService {
       } catch (err) {
         if (isHttpError(err)) {
           return {
-            status: err.status as any,
+            status: err.status as ContentfulStatusCode,
             data: { success: false, message: err.message },
           };
         }

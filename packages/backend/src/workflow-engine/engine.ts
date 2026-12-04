@@ -1,4 +1,4 @@
-import { and, eq, or, gte, isNull, lte, inArray } from "drizzle-orm";
+import { and, eq, or, gte, isNull, lte, inArray, type SQL } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { resolveEmployeeNumberByUserId } from "../platform/repository/fallback-operator";
 import { resolveConfiguredDocumentId } from "../platform/id/resolve-document-id";
@@ -147,7 +147,7 @@ export const WorkflowEngine = {
     const validatedApplicantDepartmentSurrogateId =
       params.applicantDepartmentSurrogateId &&
       applicantRoles.some(
-        (r: any) =>
+        (r) =>
           r.departmentSurrogateId === params.applicantDepartmentSurrogateId,
       )
         ? params.applicantDepartmentSurrogateId
@@ -169,7 +169,7 @@ export const WorkflowEngine = {
       const currentStep = steps[currentStepIndex];
 
       const hasRole = applicantRoles.some(
-        (r: any) => r.roleId === currentStep.approverRoleId,
+        (r) => r.roleId === currentStep.approverRoleId,
       );
 
       if (hasRole && currentStepIndex === 0) {
@@ -218,7 +218,7 @@ export const WorkflowEngine = {
             comment: `[システム自動クローズ] 新しい再申請が起票されたため終了。`,
             updatedAt: now,
           })
-          .where(inArray(schema.masterApprovalRequests.id, oldRequests.map((r: any) => r.id))),
+          .where(inArray(schema.masterApprovalRequests.id, oldRequests.map((r) => r.id))),
       );
       writes.push(
         db
@@ -309,7 +309,7 @@ export const WorkflowEngine = {
           );
 
         approverEmails = users
-          .map((u: any) => u.email)
+          .map((u) => u.email)
           .filter((email: string | null) => email && email.trim() !== "");
       }
     }
@@ -332,9 +332,9 @@ export const WorkflowEngine = {
    *   (既存の「金額レンジの重複は管理画面側の運用でカバーする」という暗黙ルールを踏襲)。
    */
   pickBestMatchingFlow(
-    candidates: any[],
+    candidates: (typeof schema.approvalFlows.$inferSelect)[],
     matchPayload: Record<string, unknown> | undefined,
-  ): any | undefined {
+  ): (typeof schema.approvalFlows.$inferSelect) | undefined {
     const eligible = candidates.filter((f) => {
       if (!f.matchField) return true;
       const payloadValue = matchPayload?.[f.matchField];
@@ -362,7 +362,7 @@ export const WorkflowEngine = {
       deptSurrogateId = applicantRoles[0]?.departmentSurrogateId || null;
     }
 
-    const conditions = [
+    const conditions: (SQL | undefined)[] = [
       eq(schema.userRoles.roleId, targetRoleId),
       eq(schema.users.isActive, true),
     ];
@@ -372,7 +372,7 @@ export const WorkflowEngine = {
         or(
           eq(schema.userRoles.departmentSurrogateId, deptSurrogateId),
           isNull(schema.userRoles.departmentSurrogateId),
-        ) as any,
+        ),
       );
     }
 
@@ -382,7 +382,7 @@ export const WorkflowEngine = {
       .innerJoin(schema.users, eq(schema.userRoles.userId, schema.users.id))
       .where(and(...conditions));
 
-    return matchingUsers.map((u: any) => String(u.userId));
+    return matchingUsers.map((u) => String(u.userId));
   },
 
   /**

@@ -72,7 +72,7 @@ async function applyApproved({
   if (receiptHeader) {
     const items = await receiptsRepo.findItemsByHeaderId(reqParent.targetId);
     await stocksService.applyReceiptItems(
-      items.map((item: any) => ({
+      items.map((item) => ({
         itemId: item.itemId,
         warehouseId: item.warehouseId,
         locationId: item.locationId,
@@ -106,7 +106,7 @@ async function applyApproved({
   if (shipmentHeader) {
     const items = await shipmentsRepo.findItemsByHeaderId(reqParent.targetId);
     await stocksService.applyShipmentItems(
-      items.map((item: any) => ({
+      items.map((item) => ({
         itemId: item.itemId,
         warehouseId: item.warehouseId,
         locationId: item.locationId,
@@ -130,7 +130,7 @@ async function applyApproved({
     }
     // Item7残課題6: 消込。受注明細に紐づく明細分だけ在庫引当を解放し、受注のshipment_statusを
     // 再計算する(承認機能OFF時の即時確定パスと同じロジック、ここは承認機能ON確定時)
-    const linkedItems = items.filter((item: any) => item.salesOrderItemId);
+    const linkedItems = items.filter((item) => item.salesOrderItemId);
     if (linkedItems.length > 0) {
       const warehouseReservationRepo = WarehouseStockReservationRepository.fromDb(db);
       const salesOrderRepo = SalesOrderRepository.fromDb(db);

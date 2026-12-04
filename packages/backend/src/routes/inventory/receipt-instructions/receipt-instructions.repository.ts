@@ -1,4 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
+import type { BatchItem } from "drizzle-orm/batch";
 import { eq, and, count, desc, gte, lte, sum } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { GetReceiptInstructionsQuery } from "./receipt-instructions.schema";
@@ -58,7 +59,7 @@ export class ReceiptInstructionsRepository {
     operatorId: string,
     now: Date,
   ) {
-    const batchQueries: [any, ...any[]] = [
+    const batchQueries: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       this.db.insert(schema.itemReceiptInstructions).values({
         id: headerId,
         partnerId,
@@ -100,7 +101,7 @@ export class ReceiptInstructionsRepository {
     resolvedItems: ResolvedReceiptInstructionItem[],
     status: "UNAPPROVED" | "APPROVED",
   ) {
-    const batchQueries: [any, ...any[]] = [
+    const batchQueries: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       this.db
         .update(schema.itemReceiptInstructions)
         .set({ partnerId, orderId, warehouseId, instructedReceiveDate, memo, status })

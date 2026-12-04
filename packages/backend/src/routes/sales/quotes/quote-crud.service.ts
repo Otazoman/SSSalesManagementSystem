@@ -74,10 +74,10 @@ export class QuoteCrudService {
       body.companyDepartment || body.company_department || null;
     // Item4-d: 自社担当者(employeeNumber)は監査用のcreatedBy/updatedByとは別の専用列へ保存する
     const targetSalesPersonEmployeeNumber =
-      (body as any).salesPersonEmployeeNumber || null;
+      body.salesPersonEmployeeNumber || null;
     // Item7残課題(見積へも展開): 未指定時はログイン操作者(fallbackId)を入力担当者の既定値とする
     const targetInputPersonEmployeeNumber =
-      (body as any).inputPersonEmployeeNumber || fallbackId;
+      body.inputPersonEmployeeNumber || fallbackId;
 
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
@@ -207,10 +207,10 @@ export class QuoteCrudService {
       body.companyDepartment || body.company_department || null;
     // Item4-d: 自社担当者(employeeNumber)は監査用のupdatedByとは別の専用列へ保存する
     const targetSalesPersonEmployeeNumber =
-      (body as any).salesPersonEmployeeNumber || null;
+      body.salesPersonEmployeeNumber || null;
     // Item7残課題(見積へも展開): 未指定時は既存値を維持し、それも無ければログイン操作者を既定値とする
     const targetInputPersonEmployeeNumber =
-      (body as any).inputPersonEmployeeNumber ||
+      body.inputPersonEmployeeNumber ||
       oldSnapshot?.inputPersonEmployeeNumber ||
       fallbackId;
 

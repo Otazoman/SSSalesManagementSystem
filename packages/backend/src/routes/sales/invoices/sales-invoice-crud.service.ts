@@ -43,7 +43,7 @@ export class SalesInvoiceCrudService {
   private validateDocumentType(body: SalesInvoicePayload) {
     const documentType = body.documentType || "SALE";
     // 追加要望L-2-a: 元伝票が必須なのは返品/値引のみ。赤伝(訂正)は元伝票なしの自由入力も可
-    if (ORIGINAL_REQUIRED_DOCUMENT_TYPES.includes(documentType as any) && !body.originalInvoiceId) {
+    if ((ORIGINAL_REQUIRED_DOCUMENT_TYPES as readonly string[]).includes(documentType) && !body.originalInvoiceId) {
       throw new BadRequestError(
         `伝票種別「${documentType}」を起票するには対象となる元の売上(originalInvoiceId)の指定が必要です`,
       );

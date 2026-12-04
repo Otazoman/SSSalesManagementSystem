@@ -255,7 +255,7 @@ export class WorkflowTasksRepository {
   /** 次のステップ用ワークフローログの挿入 */
   static async insertWorkflowLog(
     db: AppDb,
-    values: Omit<WorkflowLog, "createdAt" | "updatedAt"> | any,
+    values: Omit<WorkflowLog, "createdAt" | "updatedAt">,
   ): Promise<void> {
     await db.insert(schema.workflowLogs).values(values);
   }
@@ -285,12 +285,18 @@ export class WorkflowTasksRepository {
   }
 
   /** 取引先添付ファイルの挿入 */
-  static async insertPartnerAttachment(db: AppDb, values: any): Promise<void> {
+  static async insertPartnerAttachment(
+    db: AppDb,
+    values: typeof schema.partnerAttachments.$inferInsert,
+  ): Promise<void> {
     await db.insert(schema.partnerAttachments).values(values);
   }
 
   /** ファームバンキング: 取引先の振込先口座の挿入 */
-  static async insertPartnerBankAccount(db: AppDb, values: any): Promise<void> {
+  static async insertPartnerBankAccount(
+    db: AppDb,
+    values: typeof schema.partnerBankAccounts.$inferInsert,
+  ): Promise<void> {
     await db.insert(schema.partnerBankAccounts).values(values);
   }
 
