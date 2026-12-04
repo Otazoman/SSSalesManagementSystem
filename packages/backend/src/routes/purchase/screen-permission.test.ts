@@ -4,7 +4,7 @@ import { purchaseRecognitionsRouter } from "./recognitions/index";
 import { paymentRouter } from "./payment/index";
 import { describeScreenPermissionMap, type ScreenPermissionRouterSpec } from "../../../test/support/screen-permission-map";
 
-// TSK-008 段階3: 購買の書き込みの API が、対応表(docs/development/api-permission-map.md)どおりの画面の権限を確かめていることを固定する
+// TSK-008 段階3: 購買の書き込みの API が、対応表(docs/architecture/backend.md の「業務 API の権限」)どおりの画面の権限を確かめていることを固定する
 
 const ROUTERS: ScreenPermissionRouterSpec[] = [
   {

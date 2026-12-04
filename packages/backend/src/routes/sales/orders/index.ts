@@ -37,7 +37,7 @@ import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 import { salesOrderIdMessageWarningResponseSchema, salesOrderMessageWarningResponseSchema, salesOrderRetryBackorderResponseSchema, salesOrderBulkShipmentPlanResponseSchema, salesOrderBulkShipmentExecuteResponseSchema, salesOrderBackorderedItemsResponseSchema, salesOrderQuoteProgressResponseSchema, salesOrderShipmentProgressResponseSchema, salesOrderWarehouseStockResponseSchema, salesOrderItemReservationsResponseSchema } from "shared/sales/orders";
 const salesOrdersRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(sales_orders)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("sales_orders");
 const billingPermission = screenPermissions("sales_billing");
 

@@ -7,7 +7,7 @@ import { AcceptanceInspectionPdfService } from "./acceptance-inspection-pdf.serv
 import { AcceptanceInspectionDownloadService } from "./acceptance-inspection-download.service";
 import { AcceptanceInspectionMailService } from "./acceptance-inspection-mail.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { receivingPermission } from "../inventory-permissions";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";

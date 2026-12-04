@@ -27,7 +27,7 @@ import { successMessageResponseSchema } from "shared/validation/success-message"
 
 const accountsRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_accounts)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_accounts)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_accounts");
 
 // 1リクエストごとに1回だけ組み立てる: リクエストの入れ物(scope)・リポジトリ・service(段階D で units と同じ形に統一)。

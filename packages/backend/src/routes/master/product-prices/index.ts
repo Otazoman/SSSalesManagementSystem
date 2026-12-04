@@ -27,7 +27,7 @@ import { successMessageResponseSchema } from "shared/validation/success-message"
 
 const productPricesRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(master_prices)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(master_prices)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("master_prices");
 
 // DIヘルパー関数

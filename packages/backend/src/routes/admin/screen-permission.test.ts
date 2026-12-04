@@ -5,7 +5,7 @@ import { journalBatchesRouter } from "./journal-batches/index";
 import { journalExportFormatRouter } from "./journal-export-format/index";
 import { describeScreenPermissionMap, type ScreenPermissionRouterSpec } from "../../../test/support/screen-permission-map";
 
-// TSK-008 段階6: 会計の書き込みの API が、対応表(docs/development/api-permission-map.md)どおりの画面の権限を確かめていることを固定する。
+// TSK-008 段階6: 会計の書き込みの API が、対応表(docs/architecture/backend.md の「業務 API の権限」)どおりの画面の権限を確かめていることを固定する。
 // 会計の画面はすべての操作を更新の権限で出し分けているため、仕訳の転記も update(2026-11-28 ユーザー確認済み)
 
 const ROUTERS: ScreenPermissionRouterSpec[] = [

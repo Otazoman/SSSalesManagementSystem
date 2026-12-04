@@ -144,10 +144,9 @@ Secrets Store はアカウントに1つだけで、Staging は名前の末尾に
 - ログイン後、画面は `/api/auth/profile`(ユーザーと権限)と `/api/permissions/screens`(画面一覧)を取得し、メニューの表示と `PermissionGuard` による画面の表示可否に使います。
 - ロール `admin`(システム管理者)は、すべての画面を使えます。
 
-> **Backend での権限の確認(TSK-008。2026-11-28 方針決定)**
+> **Backend での権限の確認**
 > 書き込みの API(登録・更新・削除)は、画面の権限を Backend でも確かめます(読み取りは画面の表示制御だけ)。
-> 仕組みと書き方は [Backend の設計](backend.md#画面の権限の確認tsk-008)、API ごとの権限は [API の権限の対応表](../development/api-permission-map.md) を参照してください。
-> 業務のまとまりごとに段階的に入れている途中で、対象になっていない API は、以前と同じく画面の表示制御だけで守られています。
+> 操作ごとの割り当て・対象外の API・書き方は [Backend の設計](backend.md#業務-api-の権限画面の権限で確かめる) を参照してください。
 
 ### 4-3. Backend の公開範囲
 

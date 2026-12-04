@@ -155,39 +155,52 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - サービスの catch で別のエラーに包み直す場合は、業務エラー(`isHttpError`)はそのまま投げ直し、理由を消さないようにします。
 - 一括処理(一括メール送信など)の結果の一覧に含まれる `error`(1件ごとの失敗の理由)は、エラーの応答ではなく処理の結果なので、この形の対象外です。
 
-### 画面の権限の確認(TSK-008)
+### 業務 API の権限(画面の権限で確かめる)
 
-書き込みの API(POST・PUT・PATCH・DELETE)は、画面の権限(画面・権限マスタ)をサーバーでも確かめます。読み取り(GET)は確かめません
-(画面がほかの画面のデータを読むため)。どの API にどの権限が要るかは [API の権限の対応表](../development/api-permission-map.md) にまとめています。
+書き込みの API(POST・PUT・PATCH・DELETE)は、画面の権限(画面ごとの 登録・更新・削除)をサーバーでも確かめます。参照(GET)はサーバーでは確かめず、画面の表示制御だけで守ります(画面がほかの画面のデータを読むため)。
 
-- ルーターごとに画面を1回だけ書き、API ごとには `describeApiRoute` の `permission` で操作だけを指定します。権限の確認と API ドキュメント(必要な権限・401・403)は、この1つの宣言から作られます。
-  API ごとに `hasScreenPermission` を呼んだり、403 の応答を書いたりしません。
+| 操作 | 確かめる権限 | 対象の例 |
+|---|---|---|
+| 登録・CSV の取込 | create | 登録・取込(`/register`・`/bulk-register`) |
+| 更新・承認の申請・メール送信・取消・完了・帳票 PDF・既存の伝票への操作 | update | `PUT /:id`・`/submit-for-approval`・`/send-email`・`/cancel`・`/pdf` など |
+| 削除・無効化・削除の申請 | delete | `DELETE /:id`・`/suspend`・`/request-deletion` |
 
-  ```ts
-  const permission = screenPermissions("sales_orders"); // constants/screens.ts の resource
+- 画面の resource は `constants/screens.ts` の定義に従います。API は、その操作を行う画面の権限で確かめます。
+  - 業務の別の画面から使う API は、その操作の画面で確かめます(例: 入金は請求管理の `sales_billing`、取引先の納入先は `master_partners`、倉庫の担当者は `master_warehouses`)。
+  - 在庫は、出荷の画面の操作(出荷指示・出庫)は `inventory_shipping`、入荷の画面の操作(入荷指示・入庫)は `inventory_receiving`、それ以外(棚卸・廃棄・返品・一時保管など)は `inventory_audit` で確かめます(`routes/inventory/inventory-permissions.ts`)。
+- 画面のボタンは、API と同じ権限で出し分けます。ボタンの表示と API の権限がずれると、押せるのに 403 になる、またはその逆が起きます。
+- 複数の画面から使う操作は、権限の配列を渡します。どれか1つの権限があれば通します(例: 在庫の照会のタブからの振替・返品・廃棄の登録は、出荷・入荷・棚卸のどれかの create)。
+- 本文・パスで必要な画面が変わる API は、`{ resolve, description }` を渡します。
+  - 変更の申請(`/api/approvals/request-update`)は、本文の `targetType` の画面と `requestType` で決めます(`routes/workflow/approvals/approval-permission.ts`)。REGISTER は create、UPDATE(省略時も)は update、SUSPEND・DELETE は delete です。承認機能が ON のときのマスタの無効化(UPDATE で状態が suspended)は delete です。登録されていない `targetType` は 400 です。
+  - 工程の完了の手動設定(`/api/document-completion/:stage/:id` の PUT)は、工程の伝票の画面の update です。
+- 対象外(画面の権限では確かめない):
+  - 管理者専用の API(`platform/auth/guard-admin-apis.ts` で管理者に限っている。ロール・権限・ユーザー・会社情報・メール設定・監査ログなど)
+  - 本人の操作(ログイン・プロフィール・表示設定)
+  - 承認の判定(承認タスクの承認・差戻し)。画面の権限ではなく、承認者かどうかを `assertCanDecideTask` で確かめます
+  - 社外向けのダウンロード(ログイン前。OTP で確認)
+  - POST でも書き込まない API(プレビュー・出力など。例: 一括出荷の計画、仕訳のプレビュー、振込データの出力)
 
-  router.post(
-    "/register",
-    describeApiRoute({ summary: "受注の登録", tags: ["sales-orders"], responses: { 200: { description: "登録した" } }, permission: permission.create }),
-    async (c) => { /* 権限は確認済み */ },
-  );
-  ```
+## 判断の仕方
 
-- 操作の割り当て: 登録・CSV の取込は `create`、更新・承認の申請・メール送信・取消・帳票 PDF は `update`、削除・無効化・削除の申請は `delete`。
-- 複数の画面から使う操作は、`permission` に配列を渡すと、どれか1つの権限があれば通します(例: 在庫の照会のタブの振替・返品・廃棄の登録。`routes/inventory/inventory-permissions.ts`)。同じ画面の登録か更新のどちらかで可とする時も使います(例: マスタの添付ファイルのアップロード)。
-  `describeMutationRoute`・`describeDeleteRoute`・`describeCsvImportRoute` にも `permission` を渡せます。
-- 本文・パスで必要な画面が変わる API は、`permission` に `{ resolve, description }` を渡します。`resolve` はリクエストから必要な権限を返します(決まらない時は `{ invalid }` で 400、入力の形が不正な時は undefined で処理側の 400 に任せる)。
-  例: 変更の申請(`routes/workflow/approvals/approval-permission.ts`)、完了の手動設定(`routes/document-completion/index.ts`)。
-- 権限の判断は `hasScreenPermission`(`platform/auth/screen-permission.ts`)。付与された全ロールの権限を合わせて判断し、`admin` は全て可。
-  ログインしていなければ 401、権限が無ければ 403(`{ success: false, message: "この操作をする権限がありません" }`。`permission` の `message` で文言を変えられる)。
-- 対象外: 管理者専用の API(`platform/auth/guard-admin-apis.ts` で確認)、本人の操作(ログイン・プロフィール・表示設定)、
-  承認する側(承認者かどうかを `assertCanDecideTask` で確認)、社外向けの OTP ダウンロード(ログイン前)。
-- テストでは `test/support/screen-permission.ts` の `seedUserWithScreenPermissions` で、権限を持つ(持たない)ユーザーのログインの cookie を作ります。
-  権限の確認そのものではない業務のテストは、`asUserWithScreenPermissions(router, 画面)`(権限を持つユーザーとして呼ぶ)や
-  `grantScreenPermissionsToRole(ロール, 画面)`(cookie のロールに権限を付ける。KV のキャッシュに書くため、DB のロールの行は増やさない)を使います。
-  画面の一覧は `SALES_SCREEN_RESOURCES`・`PURCHASE_SCREEN_RESOURCES`・`INVENTORY_SCREEN_RESOURCES`・`MASTER_SCREEN_RESOURCES`・`ACCOUNTING_SCREEN_RESOURCES`・`OTHER_SCREEN_RESOURCES`、業務をまたぐテスト・sampledata の取込は `BUSINESS_SCREEN_RESOURCES`(段階を進めたら足す)。
-- 対応表どおりに確かめているかは、`test/support/screen-permission-map.ts` の `describeScreenPermissionMap` で、業務ごとに固定します(`routes/<業務>/screen-permission.test.ts`)。
-- 2026-11-28 時点: 共通の仕組み・帳票 PDF・販売(見積・受注・売上・請求・入金・商談)・購買(購買申請・発注・仕入・支払)・在庫(出荷・入荷・棚卸など)・マスタ・会計(仕訳)・進捗確認・変更の申請・完了の手動設定が対象。業務のまとまりごとに段階的に広げている(対応表を参照)。
+- `hasScreenPermission` / `hasAnyScreenPermission`(`platform/auth/screen-permission.ts`)が判断します。付与された全ロールの権限を合わせて判断し、`admin` は全て可です。
+- ログインしていなければ 401、権限が無ければ 403(`{ success: false, message: "この操作をする権限がありません" }`)です。`permission` の `message` で文言を変えられます。
+- API のドキュメント(必要な権限・401・403)は、`permission` の宣言から自動で作られます。
+
+## 新しい API を足すとき
+
+1. ルーターの画面を `screenPermissions("resource")` で1回書き、API ごとに `permission.create` などの操作を指定します(`describeApiRoute`・`describeMutationRoute`・`describeDeleteRoute`・`describeCsvImportRoute` の `permission`)。`hasScreenPermission` を API ごとに直接呼ばず、403 の応答も自分で書きません。
+2. 画面のボタンを同じ権限で出し分けます。
+3. `routes/<業務>/screen-permission.test.ts` の一覧に1行足します(`test/support/screen-permission-map.ts` の `describeScreenPermissionMap` が、未ログインは 401、他の操作だけでは 403、権限があれば通ることを確かめます)。
+4. 申請の種類を足すときは、`APPROVAL_TARGET_SCREENS`(`approval-permission.ts`)にも足します(`approval-permission.test.ts` で漏れを確かめます)。
+
+## 関連するファイル
+
+- 画面の定義: `src/constants/screens.ts`
+- 判断と宣言: `src/platform/auth/screen-permission.ts`・`src/platform/openapi/describe-route.ts`
+- 承認の変更申請: `src/routes/workflow/approvals/approval-permission.ts`
+- 在庫の画面の権限: `src/routes/inventory/inventory-permissions.ts`
+- 業務ごとのテスト: `src/routes/{admin,sales,purchase,inventory,master,progress}/screen-permission.test.ts`
+- テストの共通部分: `test/support/screen-permission-map.ts`・`test/support/screen-permission.ts`(権限を持つ・持たないユーザーの作成)
 
 ### 4-2. ルーターの型(AppContext・ContextVariableMap)
 

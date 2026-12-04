@@ -7,7 +7,7 @@ import { DeliveryNoteDownloadService } from "./delivery-note-download.service";
 import { DeliveryNoteMailService } from "./delivery-note-mail.service";
 import { DeliveryNotePdfService } from "./delivery-note-pdf.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { shippingPermission } from "../inventory-permissions";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";

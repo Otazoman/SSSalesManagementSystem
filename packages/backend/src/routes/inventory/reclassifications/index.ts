@@ -5,7 +5,7 @@ import { ReclassificationsRepository } from "./reclassifications.repository";
 import { ReclassificationsService } from "./reclassifications.service";
 import { respondError } from "../../../platform/http/error-handler";
 import { reclassificationRecordSchema, reclassificationMutationResponseSchema } from "./reclassifications.schema";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import {
   describeMutationRoute,

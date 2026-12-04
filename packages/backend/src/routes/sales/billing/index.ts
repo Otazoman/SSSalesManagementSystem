@@ -33,7 +33,7 @@ import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 import { billingPaymentReceiptRecordResponseSchema, billingPaymentReceiptCancelResponseSchema } from "shared/sales/billing-mutation";
 const billingRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(sales_billing)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(sales_billing)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("sales_billing");
 
 billingRouter.use("*", async (c, next) => {

@@ -14,7 +14,7 @@ import { warehousesRouter } from "./warehouses/index";
 import { warehouseContactsRouter } from "./warehouse-contacts/index";
 import { describeScreenPermissionMap, type ScreenPermissionRouterSpec } from "../../../test/support/screen-permission-map";
 
-// TSK-008 段階5: マスタの書き込みの API が、対応表(docs/development/api-permission-map.md)どおりの画面の権限を確かめていることを固定する
+// TSK-008 段階5: マスタの書き込みの API が、対応表(docs/architecture/backend.md の「業務 API の権限」)どおりの画面の権限を確かめていることを固定する
 
 /** 添付ファイルのアップロード(/upload)は、新規(登録の権限)と編集(更新の権限)の両方のフォームから使うため、どちらかの権限で可 */
 const UPLOAD_ANY_OF = (resource: string) => [`${resource}:create`, `${resource}:update`];

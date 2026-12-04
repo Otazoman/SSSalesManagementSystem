@@ -32,7 +32,7 @@ import { successMessageResponseSchema, successIdMessageResponseSchema } from "sh
 import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 const quotesRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(sales_quotes)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(sales_quotes)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("sales_quotes");
 
 // 各リクエストで Service インスタンスを注入

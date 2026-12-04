@@ -5,7 +5,7 @@ import { ReturnsRepository } from "./returns.repository";
 import { ReturnsService } from "./returns.service";
 import { respondError } from "../../../platform/http/error-handler";
 import { returnRecordSchema, returnMutationResponseSchema, returnListResponseSchema } from "./returns.schema";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { auditPermission, stockAdjustmentFromInquiryPermission } from "../inventory-permissions";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {

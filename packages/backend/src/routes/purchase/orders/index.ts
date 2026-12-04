@@ -39,7 +39,7 @@ import { bulkMailResponseSchema } from "shared/validation/bulk-mail";
 import { purchaseOrderDirectShipmentResponseSchema, purchaseOrderReceiptProgressResponseSchema } from "shared/purchase/orders";
 const purchaseOrdersRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(purchase_orders)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API は画面(purchase_orders)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)
 const permission = screenPermissions("purchase_orders");
 const paymentPermission = screenPermissions("purchase_payment");
 

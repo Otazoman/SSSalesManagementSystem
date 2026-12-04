@@ -30,7 +30,7 @@ import { createDb } from "../../platform/db/create-db";
 import { resolveOperatorEmployeeNumber } from "../../platform/repository/fallback-operator";
 const progressRouter = new Hono<{ Bindings: Env }>();
 
-// TSK-008: 書き込みの API は画面(progress_overview)の権限をサーバーでも確かめる(docs/development/api-permission-map.md)。
+// TSK-008: 書き込みの API は画面(progress_overview)の権限をサーバーでも確かめる(docs/architecture/backend.md の「業務 API の権限」)。
 // 工程ごとの担当の設定(/stage-owners)の書き込みは管理者専用(platform/auth/guard-admin-apis.ts)のため対象外
 const permission = screenPermissions("progress_overview");
 

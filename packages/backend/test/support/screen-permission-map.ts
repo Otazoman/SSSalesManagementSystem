@@ -3,7 +3,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { seedUserWithScreenPermissions } from "./screen-permission";
 
 /**
- * TSK-008: 書き込みの API が、対応表(docs/development/api-permission-map.md)どおりの画面の権限をサーバーで確かめていることを固定するテストを作る。
+ * TSK-008: 書き込みの API が、対応表(docs/architecture/backend.md の「業務 API の権限」)どおりの画面の権限をサーバーで確かめていることを固定するテストを作る。
  * 段階ごとのテスト(routes/<業務>/screen-permission.test.ts)から、ルーターと API の一覧を渡して使う。
  * 業務の処理の中身(成功した時の結果)は各ルーターのテストで確かめる
  */

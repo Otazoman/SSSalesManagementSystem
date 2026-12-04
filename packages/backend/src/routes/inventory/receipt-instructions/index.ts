@@ -6,7 +6,7 @@ import { ReceiptInstructionsService } from "./receipt-instructions.service";
 import { ReceiptInstructionPdfService } from "./receipt-instruction-pdf.service";
 import { ReceiptInstructionDownloadService } from "./receipt-instruction-download.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { receivingPermission } from "../inventory-permissions";
 import { sendInstructionEmail, sendInstructionEmailsToRegisteredContacts } from "../instruction-mail.service";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";

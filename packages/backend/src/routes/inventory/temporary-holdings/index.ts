@@ -5,7 +5,7 @@ import { TemporaryHoldingsRepository } from "./temporary-holdings.repository";
 import { TemporaryHoldingsService } from "./temporary-holdings.service";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
-// TSK-008: 書き込みの API の画面の権限(docs/development/api-permission-map.md)
+// TSK-008: 書き込みの API の画面の権限(docs/architecture/backend.md の「業務 API の権限」)
 import { auditPermission } from "../inventory-permissions";
 import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import { todayJst } from "shared/date/jst-date";
