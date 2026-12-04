@@ -142,6 +142,8 @@ await apiFetch("/api/units/register", {
 | 画面内の操作の可否 | `app/_shared/app/use-page-permission.ts` | `usePagePermissions()` で `canRead`・`canCreate`・`canUpdate`・`canDelete` と、機能ごとの承認機能の有効/無効を取得します。ボタンの表示・活性の切り替えに使います |
 
 - 画面の定義(URL・名前・メニューのカテゴリ・権限の単位)は、Backend の `packages/backend/src/constants/screens.ts` にあります。**新しい画面を追加するときは、ここへの登録が必要**です(登録しないとメニューに出ず、権限も設定できません)。
+- 画面の権限が無い時は、参照だけの表示にします。入力欄を無効にし(販売・購買のフォームは `<fieldset disabled>` で止めています)、保存・承認の申請・メール送信などのボタンは出しません。一覧の行から開く時も同じです。
+- ボタンの出し分けは、API が確かめる権限と同じにします([Backend の業務 API の権限](backend.md#業務-api-の権限画面の権限で確かめる))。
 - 画面権限は主に Frontend で制御しています。Backend 側の状況は [全体設計の4-2](overview.md#4-2-権限画面権限) を参照してください。
 
 ## 7. 画面作りのルール
