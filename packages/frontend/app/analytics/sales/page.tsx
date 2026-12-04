@@ -18,6 +18,7 @@ import { SalesResultTable } from "./_components/SalesResultTable";
 import { SalesChart } from "./_components/SalesChart";
 import { CHART_THEMES } from "../_shared/charts/chart-palette";
 import { ItemCategoryGroupNote } from "../_shared/ItemCategoryGroupNote";
+import { useChartVisibility } from "../_shared/use-chart-visibility";
 
 const GROUP_BY_OPTIONS = SALES_GROUP_BY_VALUES.map((value) => ({ value, label: SALES_GROUP_BY_LABELS[value] }));
 
@@ -25,6 +26,7 @@ export default function AnalyticsSalesPage() {
   const { canRead, loading: permsLoading } = usePagePermissions();
   const search = useAnalyticsSearch<SalesAnalyticsResponse>("/api/analytics/sales", ["CUSTOMER", "BOTH"]);
   const { result, csvError, setCsvError } = search;
+  const { showChart } = useChartVisibility();
 
   const downloadResultCsv = () => {
     if (!result) return;
@@ -89,7 +91,7 @@ export default function AnalyticsSalesPage() {
             </p>
           ) : (
             <>
-              <SalesChart result={result} theme={CHART_THEMES.sales} />
+              {showChart && <SalesChart result={result} theme={CHART_THEMES.sales} />}
               <ItemCategoryGroupNote groupBy={result.groupBy} />
               <SalesResultTable result={result} />
             </>

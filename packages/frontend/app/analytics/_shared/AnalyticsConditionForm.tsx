@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import { Button } from "../../_shared/ui/Button";
 import { FormActions } from "../../_shared/ui/FormActions";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { ChartVisibilityToggle } from "./ChartVisibilityToggle";
 import { SALES_PRESET_LABELS, type SalesPeriod, type SalesPresetKey } from "./period-presets";
 import type { AnalyticsNamedOption } from "./use-analytics-search";
 
@@ -158,6 +159,7 @@ export function AnalyticsConditionForm(props: AnalyticsConditionFormProps) {
           />
           前年と比べる
         </label>
+        <ChartVisibilityToggle />
       </div>
 
       <FormActions

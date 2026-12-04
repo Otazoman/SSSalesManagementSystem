@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
+import { resetChartVisibilityForTest } from "../_shared/use-chart-visibility";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -52,6 +53,8 @@ const csvButton = () => screen.getByRole("button", { name: "CSV ダウンロー�
 
 beforeEach(() => {
   clearSharedApiCache();
+  window.localStorage.clear();
+  resetChartVisibilityForTest();
   mockUsePagePermissions.mockReturnValue({ canRead: true, loading: false });
   // 今日を 2026-12-04(日本時間)にそろえる(今年度の期間を決めるため)
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -59,6 +62,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.localStorage.clear();
+  resetChartVisibilityForTest();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -181,6 +186,38 @@ describe("受注の分析の画面", () => {
     expect((screen.getByLabelText("前年と比べる") as HTMLInputElement).checked).toBe(false);
     expect(screen.queryByRole("table")).toBeNull();
     expect(csvButton().disabled).toBe(true);
+  });
+
+  it("グラフを表示するを外すと、再集計せずに棒グラフだけが消え、表は残る", async () => {
+    const spy = mockFetch();
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
+    fireEvent.click(screen.getByRole("button", { name: "集計" }));
+    await screen.findByRole("img", { name: /取引先別の受注金額の棒グラフ/ });
+    const callsBefore = analyticsCalls(spy).length;
+
+    fireEvent.click(screen.getByLabelText("グラフを表示する"));
+
+    expect(screen.queryByRole("img", { name: /棒グラフ/ })).toBeNull();
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(analyticsCalls(spy)).toHaveLength(callsBefore);
+    expect(window.localStorage.getItem("analytics.showChart")).toBe("false");
+
+    fireEvent.click(screen.getByLabelText("グラフを表示する"));
+    expect(screen.getByRole("img", { name: /取引先別の受注金額の棒グラフ/ })).toBeTruthy();
+  });
+
+  it("条件をクリアしても、グラフを表示するの設定は変わらない", async () => {
+    window.localStorage.setItem("analytics.showChart", "false");
+    mockFetch();
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
+    expect((screen.getByLabelText("グラフを表示する") as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "条件をクリア" }));
+    expect((screen.getByLabelText("グラフを表示する") as HTMLInputElement).checked).toBe(false);
+    expect(window.localStorage.getItem("analytics.showChart")).toBe("false");
   });
 
   it("開始日が終了日より後なら、API を呼ばずにエラーを出す", async () => {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import type { SalesAnalyticsResponse } from "shared/analytics/sales";
 import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
+import { resetChartVisibilityForTest } from "../_shared/use-chart-visibility";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -79,6 +80,8 @@ const analyticsCalls = (spy: ReturnType<typeof mockFetch>) =>
 
 beforeEach(() => {
   clearSharedApiCache();
+  window.localStorage.clear();
+  resetChartVisibilityForTest();
   mockUsePagePermissions.mockReturnValue({ canRead: true, loading: false });
   // 今日を 2026-12-04(日本時間)にそろえる(日付の計算を確かめるため)
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -86,6 +89,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.localStorage.clear();
+  resetChartVisibilityForTest();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -226,6 +231,25 @@ describe("売上・粗利の分析の画面", () => {
     expect((screen.getByLabelText("品目(任意)") as HTMLSelectElement).value).toBe("");
     expect((screen.getByLabelText("前年と比べる") as HTMLInputElement).checked).toBe(false);
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("グラフを表示するを外すと、再集計せずに純売上の棒グラフだけが消え、表は残る。条件をクリアしても設定は変わらない", async () => {
+    const spy = mockFetch();
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("2026-04-01"));
+    fireEvent.click(screen.getByRole("button", { name: "集計" }));
+    await screen.findByRole("img", { name: /取引先別の純売上の棒グラフ/ });
+    const callsBefore = analyticsCalls(spy).length;
+
+    fireEvent.click(screen.getByLabelText("グラフを表示する"));
+    expect(screen.queryByRole("img", { name: /棒グラフ/ })).toBeNull();
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(analyticsCalls(spy)).toHaveLength(callsBefore);
+
+    fireEvent.click(screen.getByRole("button", { name: "条件をクリア" }));
+    expect((screen.getByLabelText("グラフを表示する") as HTMLInputElement).checked).toBe(false);
+    expect(window.localStorage.getItem("analytics.showChart")).toBe("false");
   });
 
   it("条件をクリアは、表示中のエラーも消す", async () => {

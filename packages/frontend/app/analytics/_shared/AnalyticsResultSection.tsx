@@ -3,6 +3,7 @@ import type { ChartTheme } from "./charts/chart-palette";
 import { AnalyticsResultTable } from "./AnalyticsResultTable";
 import { ItemCategoryGroupNote } from "./ItemCategoryGroupNote";
 import type { AnalyticsColumn } from "./analytics-columns";
+import { useChartVisibility } from "./use-chart-visibility";
 import type { AnalyticsResponseShape } from "./use-analytics-search";
 
 /** グラフに出す分類の上限(月別以外で、これを超えたら純額の大きい順の上位だけを描く) */
@@ -37,6 +38,7 @@ export function AnalyticsResultSection<A>({
   emptyMessage,
   theme,
 }: AnalyticsResultSectionProps<A>) {
+  const { showChart } = useChartVisibility();
   const isTopOnly = result.groupBy !== "month" && result.rows.length > ANALYTICS_CHART_TOP_N;
   const rows = isTopOnly
     ? [...result.rows].sort((a, b) => chart.value(b) - chart.value(a)).slice(0, ANALYTICS_CHART_TOP_N)
@@ -61,20 +63,22 @@ export function AnalyticsResultSection<A>({
         </p>
       ) : (
         <>
-          <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
-            <BarChart
-              data={data}
-              valueLabel={chart.valueLabel}
-              compareLabel={result.compare ? chart.compareLabel : undefined}
-              ariaLabel={`${groupLabel}の${chart.valueLabel}の棒グラフ${result.compare ? "(前年と比較)" : ""}`}
-              theme={theme}
-            />
-            {isTopOnly && (
-              <p className="text-xs text-slate-700">
-                グラフは{chart.valueLabel}の大きい順の上位 {ANALYTICS_CHART_TOP_N} 件を表示しています(全 {result.rows.length} 件。表は全件)。
-              </p>
-            )}
-          </div>
+          {showChart && (
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+              <BarChart
+                data={data}
+                valueLabel={chart.valueLabel}
+                compareLabel={result.compare ? chart.compareLabel : undefined}
+                ariaLabel={`${groupLabel}の${chart.valueLabel}の棒グラフ${result.compare ? "(前年と比較)" : ""}`}
+                theme={theme}
+              />
+              {isTopOnly && (
+                <p className="text-xs text-slate-700">
+                  グラフは{chart.valueLabel}の大きい順の上位 {ANALYTICS_CHART_TOP_N} 件を表示しています(全 {result.rows.length} 件。表は全件)。
+                </p>
+              )}
+            </div>
+          )}
           <AnalyticsResultTable columns={columns} rows={result.rows} totals={result.totals} />
         </>
       )}
