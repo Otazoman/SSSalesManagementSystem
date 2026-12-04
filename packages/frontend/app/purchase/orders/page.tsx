@@ -31,6 +31,8 @@ export default function PurchaseOrdersPage() {
     canUpdate,
     canDelete,
     isPurchaseOrderWfEnabled,
+    // 申請部門選択用(購買申請・見積と同じ。所属部門の一覧)
+    departments: applicantDepartments = [],
     loading: permsLoading,
   } = usePagePermissions();
   const { user: currentUser } = usePermissionContext();
@@ -165,6 +167,8 @@ export default function PurchaseOrdersPage() {
     isEmailRestrictedToContacts,
     handleClearForm,
     handleSelectEdit,
+    applicantDepartmentSurrogateId,
+    setApplicantDepartmentSurrogateId,
     previewOrder,
     setPreviewOrder,
     handleOpenPreview,
@@ -187,6 +191,7 @@ export default function PurchaseOrdersPage() {
     canRead,
     isPurchaseOrderWfEnabled,
     currentUserEmployeeNumber: currentUser?.employeeNumber,
+    applicantDepartments,
   });
 
   // 進捗確認など他画面からの`?editId=xxx`で該当の発注を開く(handleSelectEdit内でGET-by-idして取得する)
@@ -547,6 +552,9 @@ export default function PurchaseOrdersPage() {
             isSubmitting={isSubmitting}
             onSubmit={handleSubmit}
             onSubmitForApproval={handleSubmitForApproval}
+            applicantDepartments={applicantDepartments}
+            applicantDepartmentSurrogateId={applicantDepartmentSurrogateId}
+            setApplicantDepartmentSurrogateId={setApplicantDepartmentSurrogateId}
             deliveryDateReflection={deliveryDateReflection}
             setDeliveryDateReflection={setDeliveryDateReflection}
             onSaveDeliveryDatesOnly={() => void handleSaveDeliveryDatesOnly()}

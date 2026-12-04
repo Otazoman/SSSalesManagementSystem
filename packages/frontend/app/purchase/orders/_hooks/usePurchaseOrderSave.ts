@@ -57,6 +57,7 @@ export function usePurchaseOrderSave({
     setMessage,
     setError,
     setIsSubmitting,
+    applicantDepartmentSurrogateId,
     setViewMode,
     handleClearForm,
     setSavedSummary,
@@ -316,7 +317,7 @@ export function usePurchaseOrderSave({
     try {
       const data = await apiFetch<{ message?: string }>(`/api/purchase-orders/${editingId}/submit-for-approval`, {
         method: "POST",
-        json: {},
+        json: { applicantDepartmentSurrogateId: applicantDepartmentSurrogateId || null },
         defaultErrorMessage: "承認申請に失敗しました",
       });
       setMessage(data.message || "承認を申請しました");

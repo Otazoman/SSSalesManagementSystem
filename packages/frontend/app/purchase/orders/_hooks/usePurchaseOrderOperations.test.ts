@@ -180,3 +180,77 @@ describe("usePurchaseOrderOperations: REQ-008 保存した後の確認", () => {
     expect(result.current.savedSummary).toMatchObject({ id: "PO-NEW", title: "部品の発注", partnerName: "部品商事" });
   });
 });
+
+// 申請部門(複数部門所属時の承認ルート用): 承認申請のボディに申請部署を含める(購買申請・見積と同じ)
+describe("usePurchaseOrderOperations: 承認申請の申請部署", () => {
+  const draft = {
+    id: "PO-1",
+    title: "下書きの発注",
+    partnerId: "SUP-1",
+    orderDate: "2026-01-10",
+    status: "DRAFT",
+    totalAmount: 1000,
+    items: [],
+    attachments: [],
+  };
+  const departments = [
+    { surrogateId: "dept-a", id: "D001", name: "資材部" },
+    { surrogateId: "dept-b", id: "D002", name: "総務部" },
+  ];
+
+  const setup = (applicantDepartments?: typeof departments) => {
+    const submitBodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = url.toString();
+        if (u.includes("/submit-for-approval")) {
+          submitBodies.push(JSON.parse(init?.body as string));
+          return json({ message: "承認を申請しました" });
+        }
+        if (u.includes("/api/purchase-orders/PO-1")) return json(draft);
+        return json([]);
+      }),
+    );
+    const { result } = renderHook(() =>
+      usePurchaseOrderOperations({ canRead: true, isPurchaseOrderWfEnabled: true, applicantDepartments }),
+    );
+    return { result, submitBodies };
+  };
+
+  it("既定は所属部門の先頭を申請部署として送り、選び直した部署に変わる", async () => {
+    const { result, submitBodies } = setup(departments);
+    expect(result.current.applicantDepartmentSurrogateId).toBe("dept-a");
+
+    await act(async () => {
+      await result.current.handleSelectEdit({ id: "PO-1" } as never);
+    });
+    await act(async () => {
+      await result.current.handleSubmitForApproval();
+    });
+    expect(submitBodies[0]).toEqual({ applicantDepartmentSurrogateId: "dept-a" });
+
+    // 承認申請の後は画面を一覧へ戻すため、同じ発注をもう一度開いてから部署を選び直す
+    await act(async () => {
+      await result.current.handleSelectEdit({ id: "PO-1" } as never);
+    });
+    act(() => {
+      result.current.setApplicantDepartmentSurrogateId("dept-b");
+    });
+    await act(async () => {
+      await result.current.handleSubmitForApproval();
+    });
+    expect(submitBodies[1]).toEqual({ applicantDepartmentSurrogateId: "dept-b" });
+  });
+
+  it("所属部門が無い時は申請部署をnullで送る", async () => {
+    const { result, submitBodies } = setup();
+    await act(async () => {
+      await result.current.handleSelectEdit({ id: "PO-1" } as never);
+    });
+    await act(async () => {
+      await result.current.handleSubmitForApproval();
+    });
+    expect(submitBodies[0]).toEqual({ applicantDepartmentSurrogateId: null });
+  });
+});

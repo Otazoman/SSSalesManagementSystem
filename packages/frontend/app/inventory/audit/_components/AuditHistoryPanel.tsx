@@ -6,7 +6,7 @@ import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { importCsvByDocument } from "../../../_shared/csv-documents";
+import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
@@ -65,23 +65,18 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
       }
       try {
         // TSK-016: 伝票ごとに分けて1件ずつ送る(1回の送信で D1 を使える回数の上限を超えないように)
-        let serverMessage = "";
+        const serverMessages: string[] = [];
         const count = await importCsvByDocument(csvText, null, async (documentCsv) => {
           const res = await apiFetch<{ message?: string }>(`${history.baseUrl}/bulk-register`, {
             method: "POST",
             json: { csvData: documentCsv },
             defaultErrorMessage: "CSVインポートに失敗しました",
           });
-          serverMessage = res.message ?? "";
+          serverMessages.push(res.message ?? "");
           return res;
         });
-        // サーバーの成功メッセージは伝票1件ごとの結果なので、複数伝票の時は件数を前に付ける
-        setMessageState({
-          message:
-            count === 1 && serverMessage
-              ? serverMessage
-              : `${count} 件の伝票を処理しました。${serverMessage}`,
-        });
+        // サーバーの成功メッセージは伝票1件ごとの結果なので、まとめて1つの文にする
+        setMessageState({ message: summarizeInventoryImportMessages(count, serverMessages) });
         void history.refetch();
       } catch (err: unknown) {
         setMessageState({

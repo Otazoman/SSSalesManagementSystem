@@ -8,11 +8,13 @@ import { usePurchaseOrderSave } from "./usePurchaseOrderSave";
 import { usePurchaseOrderCsv } from "./usePurchaseOrderCsv";
 import { usePurchaseOrderPdf } from "./usePurchaseOrderPdf";
 import { usePurchaseOrderMail } from "./usePurchaseOrderMail";
+import type { ApplicantDepartmentOption } from "../../../types";
 
 interface UsePurchaseOrderOperationsProps {
   canRead: boolean;
   isPurchaseOrderWfEnabled: boolean;
   currentUserEmployeeNumber?: string;
+  applicantDepartments?: ApplicantDepartmentOption[];
 }
 
 // usePurchaseRequisitionOperations.ts(Item9 Phase3)と同じ、検索/CRUD/承認申請/CSV/PDF/メール送信を
@@ -25,10 +27,11 @@ export function usePurchaseOrderOperations({
   canRead,
   isPurchaseOrderWfEnabled,
   currentUserEmployeeNumber,
+  applicantDepartments,
 }: UsePurchaseOrderOperationsProps) {
   const confirm = useConfirm();
   const { isEmailRestrictedToContacts } = usePurchaseOrderEmailRestriction();
-  const form = usePurchaseOrderForm({ currentUserEmployeeNumber, isPurchaseOrderWfEnabled });
+  const form = usePurchaseOrderForm({ currentUserEmployeeNumber, isPurchaseOrderWfEnabled, applicantDepartments });
   const masters = usePurchaseOrderMasters({ canRead });
   const list = usePurchaseOrderList({ canRead, setError: form.setError });
   const lineItems = usePurchaseOrderItems({ form, masters });
@@ -153,6 +156,8 @@ export function usePurchaseOrderOperations({
     handleCopyToNewForm,
     deliveryDateReflection,
     setDeliveryDateReflection,
+    applicantDepartmentSurrogateId,
+    setApplicantDepartmentSurrogateId,
   } = form;
   const {
     onSupplierMasterSelect,
@@ -197,6 +202,8 @@ export function usePurchaseOrderOperations({
   } = mail;
 
   return {
+    applicantDepartmentSurrogateId,
+    setApplicantDepartmentSurrogateId,
     paginationEnabled,
     page,
     setPage,

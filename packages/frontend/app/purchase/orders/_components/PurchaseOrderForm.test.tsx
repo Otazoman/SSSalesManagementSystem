@@ -210,3 +210,57 @@ describe("PurchaseOrderForm: 画面の権限", () => {
     expect(screen.getByRole("button", { name: "保存" })).toBeInTheDocument();
   });
 });
+
+// 申請部門: 承認を申請するボタンと同じ条件(下書き・承認機能が有効・編集中)で、複数部門所属の時だけ出す
+describe("PurchaseOrderForm: 申請部署の選択", () => {
+  const departments = [
+    { surrogateId: "dept-a", id: "D001", name: "資材部" },
+    { surrogateId: "dept-b", id: "D002", name: "総務部" },
+  ];
+
+  it("下書きで承認機能が有効な時は、申請部署を選ぶ欄を承認申請ボタンの近くに出す", () => {
+    render(
+      <PurchaseOrderForm
+        {...baseProps({
+          editingId: "PO-1",
+          editingStatus: "DRAFT",
+          isPurchaseOrderWfEnabled: true,
+          applicantDepartments: departments,
+          applicantDepartmentSurrogateId: "dept-a",
+        })}
+      />,
+    );
+    expect(screen.getByText("申請部署")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /承認を申請する/ })).toBeInTheDocument();
+  });
+
+  it("承認機能が無効、または承認処理中でロックされている時は出さない", () => {
+    const { unmount } = render(
+      <PurchaseOrderForm
+        {...baseProps({
+          editingId: "PO-1",
+          editingStatus: "DRAFT",
+          isPurchaseOrderWfEnabled: false,
+          applicantDepartments: departments,
+          applicantDepartmentSurrogateId: "dept-a",
+        })}
+      />,
+    );
+    expect(screen.queryByText("申請部署")).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <PurchaseOrderForm
+        {...baseProps({
+          editingId: "PO-1",
+          editingStatus: "PENDING_APPROVAL",
+          isLocked: true,
+          isPurchaseOrderWfEnabled: true,
+          applicantDepartments: departments,
+          applicantDepartmentSurrogateId: "dept-a",
+        })}
+      />,
+    );
+    expect(screen.queryByText("申請部署")).not.toBeInTheDocument();
+  });
+});

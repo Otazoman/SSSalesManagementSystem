@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { splitCsvIntoDocuments, importCsvByDocument } from "./csv-documents";
+import { splitCsvIntoDocuments, importCsvByDocument, summarizeInventoryImportMessages } from "./csv-documents";
 
 describe("TSK-016: splitCsvIntoDocuments", () => {
   const RECEIPTS = [
@@ -67,5 +67,40 @@ describe("TSK-016: importCsvByDocument", () => {
 
   it("データ行が無ければエラー", async () => {
     await expect(importCsvByDocument("itemId\n", null, async () => undefined)).rejects.toThrow("CSVにデータ行が含まれていません");
+  });
+});
+
+describe("summarizeInventoryImportMessages", () => {
+  const PENDING = "承認機能が有効なため、1件を承認申請中で取り込みました。承認されると反映されます。";
+  const applied = (k: number) => `承認機能が有効なため、${k}件は承認なしで反映しました。`;
+
+  it("1件の時は、サーバーのメッセージをそのまま使う", () => {
+    expect(summarizeInventoryImportMessages(1, ["CSVから 1 件の入庫を登録しました"])).toBe("CSVから 1 件の入庫を登録しました");
+    expect(summarizeInventoryImportMessages(1, [PENDING])).toBe(PENDING);
+  });
+
+  it("1件でメッセージが空の時は、従来の文言", () => {
+    expect(summarizeInventoryImportMessages(1, [""])).toBe("1 件の伝票を処理しました。");
+  });
+
+  it("全件が承認申請中の時は、承認申請中である旨をまとめる", () => {
+    expect(summarizeInventoryImportMessages(3, [PENDING, PENDING, PENDING])).toBe(
+      "3件の伝票を承認申請中で取り込みました。承認されると反映されます。",
+    );
+  });
+
+  it("一部だけ承認申請中の時は、承認申請中と承認なしで反映した件数を分けて伝える", () => {
+    expect(summarizeInventoryImportMessages(3, [PENDING, applied(1), applied(1)])).toBe(
+      "3件の伝票を取り込みました。1件は承認申請中、2件は承認なしで反映しました。",
+    );
+    expect(summarizeInventoryImportMessages(2, [`${PENDING} ${applied(1)}`, PENDING])).toBe(
+      "2件の伝票を承認申請中で取り込みました。承認されると反映されます。",
+    );
+  });
+
+  it("承認申請中が無い時は、件数の後に最後のサーバーメッセージを付ける(従来どおり)", () => {
+    expect(summarizeInventoryImportMessages(2, ["CSVから 1 件の出庫を登録しました", "CSVから 1 件の出庫を登録しました"])).toBe(
+      "2 件の伝票を処理しました。CSVから 1 件の出庫を登録しました",
+    );
   });
 });

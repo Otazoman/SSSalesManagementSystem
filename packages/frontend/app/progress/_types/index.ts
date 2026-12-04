@@ -1,19 +1,8 @@
 // Item12-1/12-3: 進捗確認画面。backend `routes/progress/progress.schema.ts` のレスポンス形と対応
 
-export const PROGRESS_STAGE_KEYS = [
-  "quote",
-  "sales_order",
-  "purchase_request",
-  "purchase_order",
-  "receipt_instruction",
-  "item_receipt",
-  "purchase_recognition",
-  "shipment_instruction",
-  "item_shipment",
-  "sales_invoice",
-  "billing",
-  "payment",
-] as const;
+// 工程キーの単一の定義は shared(packages/shared/src/progress/progress.ts)。ここは re-export のみ
+import { PROGRESS_STAGE_KEYS } from "shared/progress/progress";
+export { PROGRESS_STAGE_KEYS };
 
 export type ProgressStageKey = (typeof PROGRESS_STAGE_KEYS)[number];
 

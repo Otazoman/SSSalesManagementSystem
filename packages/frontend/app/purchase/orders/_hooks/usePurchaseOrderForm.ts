@@ -10,13 +10,16 @@ import {
 } from "../_types";
 import { useDocumentAttachmentRows } from "../../../_shared/documents/use-document-attachment-rows";
 import { todayJst } from "shared/date/jst-date";
+import type { ApplicantDepartmentOption } from "../../../types";
 
 export function usePurchaseOrderForm({
   currentUserEmployeeNumber,
   isPurchaseOrderWfEnabled,
+  applicantDepartments = [],
 }: {
   currentUserEmployeeNumber?: string;
   isPurchaseOrderWfEnabled: boolean;
+  applicantDepartments?: ApplicantDepartmentOption[];
 }) {
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -81,6 +84,11 @@ export function usePurchaseOrderForm({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // 申請部署(複数部門所属時の承認ルート用)。未選択(null)の時は所属部門の先頭を使う(購買申請・見積と同じ既定値)。
+  // applicantDepartmentsは非同期に取得されるため、既定値は描画時に決める(effectでsetStateしない)
+  const [selectedApplicantDepartmentId, setApplicantDepartmentSurrogateId] = useState<string | null>(null);
+  const applicantDepartmentSurrogateId = selectedApplicantDepartmentId ?? applicantDepartments[0]?.surrogateId ?? null;
 
   // currentUserEmployeeNumberは非同期に取得されるため、購買申請と同じ反映漏れ対策
   useEffect(() => {
@@ -350,6 +358,8 @@ export function usePurchaseOrderForm({
     setError,
     isSubmitting,
     setIsSubmitting,
+    applicantDepartmentSurrogateId,
+    setApplicantDepartmentSurrogateId,
     savedSummary,
     setSavedSummary,
     handleClearForm,

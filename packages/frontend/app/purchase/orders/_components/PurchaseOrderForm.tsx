@@ -5,6 +5,7 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
+import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import { PurchaseOrderItemsTable } from "./PurchaseOrderItemsTable";
 import { PurchaseOrderDeliveryDateReflection } from "./PurchaseOrderDeliveryDateReflection";
 import { PurchaseOrderAttachmentsSection } from "./PurchaseOrderAttachmentsSection";
@@ -25,6 +26,7 @@ import {
   WarehouseLookup,
   DeliveryDateReflection,
 } from "../_types";
+import type { ApplicantDepartmentOption } from "../../../types";
 import { selectablePartners } from "../../../_shared/partner-options";
 import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
 import { useHasPermission } from "../../../_shared/app/use-page-permission";
@@ -137,6 +139,10 @@ interface PurchaseOrderFormProps {
   isSubmitting: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onSubmitForApproval: () => void;
+  // 申請部門(複数部門所属時の承認ルート用)。承認を申請するボタンと同じ条件で表示する
+  applicantDepartments?: ApplicantDepartmentOption[];
+  applicantDepartmentSurrogateId?: string | null;
+  setApplicantDepartmentSurrogateId?: (value: string) => void;
   // 新規要望(2026-10-18): 回答納期の受注への反映方法と、納期のみ保存(承認済みでも変更申請不要)
   deliveryDateReflection: DeliveryDateReflection;
   setDeliveryDateReflection: (value: DeliveryDateReflection) => void;
@@ -236,6 +242,9 @@ export function PurchaseOrderForm({
   isSubmitting,
   onSubmit,
   onSubmitForApproval,
+  applicantDepartments = [],
+  applicantDepartmentSurrogateId = null,
+  setApplicantDepartmentSurrogateId = () => {},
   deliveryDateReflection,
   setDeliveryDateReflection,
   onSaveDeliveryDatesOnly,
@@ -650,6 +659,14 @@ export function PurchaseOrderForm({
             outsideInventoryLines={items
               .filter((item) => item.inputType === "DIRECT")
               .map((item, idx) => ({ key: item.id ?? `direct-${idx}`, name: item.itemName || item.itemId, quantity: item.quantity }))}
+          />
+        )}
+
+        {editingId && editingStatus === "DRAFT" && isPurchaseOrderWfEnabled && !isLocked && (
+          <ApplicantDepartmentSelect
+            departments={applicantDepartments}
+            value={applicantDepartmentSurrogateId}
+            onChange={setApplicantDepartmentSurrogateId}
           />
         )}
 
