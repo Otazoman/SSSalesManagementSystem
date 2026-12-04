@@ -70,6 +70,7 @@ node infra/scripts/sync-wrangler.mjs --store-id <ID> --write  # Secrets Store �
 - `--store-id` を省略すると、今ある `wrangler.jsonc` のストアIDを引き継ぎます。
 - Terraform にあって `wrangler.jsonc.example` に無いバインディングは「見つからなかったバインディング」として表示されます。
 - スクリプトのテスト: `node --test infra/scripts/sync-wrangler.test.mjs`
+- D1 の書き出しの並べ直しのテスト: `node --test infra/scripts/d1-reorder-export.test.mjs`
 
 その後、D1 のマイグレーションを適用します(`--env staging` を付ける以外は既存の手順どおり)。
 

@@ -4,13 +4,67 @@ D1(データベース)・R2(ファイル)・KV(設定)を、どう残し、ど�
 自動化はしていません。作業はすべて、手元の端末から `wrangler` などのコマンドで行います。
 
 - 確認した wrangler のバージョン: `packages/backend` の `wrangler` 4.169.0(`--help` で確認)
-- 確認日: 2026-12-03
+- 確認日: 2026-12-03(手順書の作成)・2026-12-04(Staging での練習。[6-1](#6-1-2026-12-04-の練習の結果staging))
 - 本書のコマンドは、データベース名・バケット名・ID をプレースホルダーで書いています。実際の ID は書かないでください。
 - `<NAME>` は D1 のデータベース名、`<BUCKET>` は R2 のバケット名、`<ACCOUNT_ID>` はアカウント ID です。
 - Staging の場合は `--env staging` を付けます。本番は付けません(README の2章の表を参照)。
 - 本書の中で **要確認** と書いた箇所は、公式ドキュメントまたは実機で確かめていない内容です。実行する前に確認してください。
 
 関連: [変更を反映する流れ](release.md)・[全体設計](../architecture/overview.md)・[インフラ(Terraform)](../../infra/README.md)・[README の8章(ロールバック)](../../README.md#8-問題が起きたときロールバック)
+
+---
+
+## 0. まずこれ(普段の手順)
+
+普段は、次の3つの場合を覚えておけば足ります。詳しい注意は後ろの節を読んでください。
+
+### 0-1. 間違えて消した・壊した → D1 Time Travel
+
+D1 の Time Travel で、過去の時点に戻します。戻せるのは **7日前まで** です(Free プラン。[2-1](#2-1-保存期間))。
+
+```bash
+cd packages/backend
+npx wrangler d1 time-travel info <NAME> --timestamp=<UNIX秒 または RFC3339>   # 戻したい時点を確認(読み取りだけ)
+npx wrangler d1 time-travel restore <NAME> --timestamp=<UNIX秒 または RFC3339>
+```
+
+- restore のあとに出る**新しい bookmark を必ず控えてください**。戻した操作を取り消すときに使います(手順は [2-3](#2-3-手順) の 4)。
+- 戻すと、データベースの中身が丸ごと置き換わります。実行中の処理は中断されます。
+- Staging の `my-erp-shared-db-staging` を戻すと、5つのバインディング(`DB_LOG`・`DB_OTP`・`DB_JOURNAL`・`DB_DEALS`・`DB_UI`)が同時に戻ります。
+- 注意の詳細は [2-2](#2-2-戻すときの注意) と [2-4](#2-4-staging-の場合) を読んでください。
+
+### 0-2. 定期の保険 → 書き出し(D1・KV・R2)
+
+Time Travel は7日より前には戻せません。そこで、別の保険として、定期的に Cloudflare の外へ書き出します。
+
+**提案(決定事項ではありません): 週1回以上、7日を空けない。** 書き出しは、業務時間外に行ってください。
+
+- **D1**: 物理データベースごとに1回ずつ書き出します。Staging は2回(`my-erp-db-staging`・`my-erp-shared-db-staging`)、本番は6回です([1-1](#1-1-d1データベース) の表)。
+
+```bash
+cd packages/backend
+npx wrangler d1 export <NAME> --remote --output=<保存先>/db/<NAME>_<YYYYMMDD-HHMM>.sql --compatibility=d1
+```
+
+- `--remote` と `--compatibility=d1` を必ず付けてください。書き出し中、同じデータベースへの問い合わせは止まります。
+- `--compatibility=d1` は、既定の値が確かめられていないため、毎回明示します([3-2](#3-2-d1-の書き出し))。
+- **KV**: `config` キーだけを書き出します(`KV_PERMISSIONS` は対象外。[1-3](#1-3-kv設定))。
+
+```bash
+npx wrangler kv key get "config" --binding=COMPANY_SETTINGS --remote > <保存先>/kv/config_<YYYYMMDD-HHMM>.json
+```
+
+- Staging は `--env staging` を付けます。
+- **R2**: `SYSTEM_BUCKET`(帳票用のフォント・ロゴ・印影)は、リポジトリに入っています。戻すときは、README の [5-8](../../README.md#5-8-帳票用のフォントロゴ印影をアップロードする)(Staging)・[6-8](../../README.md#6-8-帳票用のフォントロゴ印影をアップロードする)(本番)の `wrangler r2 object put` の3つで戻せます。
+- 添付ファイルのバケット(残りの14個)は、必要なときだけ [付録 A](#付録-a-r2-の添付ファイルのコピーrclone) の rclone で取り出します。
+- 保存先は、Cloudflare の外(社内の NAS など)にしてください。Git には入れないでください。保存の決まりは [3-1](#3-1-保存場所と名前)、件数の記録は [3-5](#3-5-件数の記録マニフェスト) を参照してください。
+
+### 0-3. 大きな事故のとき → 新しいデータベースへ取り込む
+
+Time Travel の7日より前の状態に戻す必要がある場合や、データベースそのものが消えた場合は、[4. 戻す(復元)](#4-戻す復元) の手順で、新しい空のデータベースへ取り込みます。
+取り込む前に、書き出した SQL を `infra/scripts/d1-reorder-export.mjs` で並べ直します([4-2a](#4-2a-取り込む前の-sql-の並べ直しスクリプト))。並べ直さないと、取り込みは失敗します。
+
+> 新しいデータベースを作る・バインディングを切り替えるのは、Cloudflare の設定の変更です。**実行前に、ユーザーの承認が必要です。**
 
 ---
 
@@ -40,7 +94,7 @@ D1(データベース)・R2(ファイル)・KV(設定)を、どう残し、ど�
 - 本番は6つの別々のデータベースです。1つずつ戻せます。
 - 書き出し(backup)も、Staging は2回(物理データベースごと)、本番は6回です。
 
-D1 には `d1_migrations` というテーブル(適用済みの migration の記録)があります。書き出しや復元の対象に含まれます。詳しくは [4-3](#4-3-migration-の記録-d1_migrations-の扱い) を参照してください。
+D1 には `d1_migrations` というテーブル(適用済みの migration の記録)があります。書き出しや復元の対象に含まれます。詳しくは [4-3](#4-3-migration-の記録d1_migrationsの扱い) を参照してください。
 
 ### 1-2. R2(ファイル)
 
@@ -106,10 +160,10 @@ D1 の Time Travel は、過去の時点に**データベースを丸ごと戻�
 
 ### 2-1. 保存期間
 
-- Workers Free プランは**過去7日間**、Workers Paid プランは**過去30日間**まで戻せます(公式ドキュメントの記載)。
+- このアカウントは **Workers Free プラン** です(ユーザー確認 2026-12-04)。Free プランは**過去7日間**まで戻せます(公式ドキュメントの記載)。
+- Workers Paid プランは過去30日間まで戻せます(公式ドキュメントの記載)。このアカウントは Free のため、対象外です。
 - CLI の `--help` の表示は「過去30日以内」と書かれています。プランによる上限は、公式ドキュメントの記載を優先してください。
-- この期間より前の時点には戻せません。
-- 現在のプランは、ダッシュボードで確認してください。**要確認**(本書の作成時点で、Cloudflare アカウントのプランは確認していません)。
+- この期間より前の時点には戻せません。そのため、Time Travel だけに頼らず、[0-2](#0-2-定期の保険--書き出しd1kvr2) の定期の書き出しを行ってください。
 
 ### 2-2. 戻すときの注意
 
@@ -185,9 +239,10 @@ npx wrangler d1 time-travel restore <NAME> --bookmark=<控えた BOOKMARK>
 
 ```bash
 cd packages/backend
-npx wrangler d1 export <NAME> --remote --output=<保存先>/db/<NAME>_<YYYYMMDD-HHMM>.sql
+npx wrangler d1 export <NAME> --remote --output=<保存先>/db/<NAME>_<YYYYMMDD-HHMM>.sql --compatibility=d1
 ```
 
+- `--compatibility=d1` は毎回明示します。`--help` には既定の値が出ないため、練習(2026-12-04)でも明示して書き出しました。
 - Staging でも `--env` は付けません。データベース名(`my-erp-db-staging` など)を直接指定します。物理データベースは2つなので、`my-erp-db-staging` と `my-erp-shared-db-staging` の2回です。
 - 本番は6回です(`my-erp-db` など、1-1 の表の名前)。
 - `--remote` を付けないと、ローカルの開発用データベースを書き出します。**必ず `--remote` を付けてください。**
@@ -227,32 +282,7 @@ npx wrangler kv key get "<キー名>" --binding=COMPANY_SETTINGS --remote
 
 ### 3-4. R2 のコピー(rclone)
 
-R2 は、S3 互換の API で、ファイルを取り出します。rclone を使う例です。
-
-**rclone は、このリポジトリでは使っていません。** 本書の手順は一般的な使い方の例です。**要確認**(rclone の公式ドキュメントで、R2 の設定項目を確かめてください)。
-
-1. R2 の API トークンを作ります。Cloudflare ダッシュボード → R2 → Manage API tokens で、対象のバケットに**読み取り**の権限だけを付けて作ります。
-   - 作ったトークンの値(Access Key ID・Secret Access Key)は、パスワードマネージャーなど安全な場所に保存します。リポジトリに書かないでください。
-2. rclone の設定ファイル(例)です。値はプレースホルダーのままにして、実際の値は自分の端末の設定ファイルだけに書いてください。
-
-```ini
-[r2]
-type = s3
-provider = Cloudflare
-access_key_id = <ACCESS_KEY_ID>
-secret_access_key = <SECRET_ACCESS_KEY>
-endpoint = https://<ACCOUNT_ID>.r2.cloudflarestorage.com
-acl = private
-```
-
-3. バケットごとにコピーします。
-
-```bash
-rclone copy r2:<BUCKET> <保存先>/r2/<BUCKET> --transfers=4
-```
-
-- 15個のバケットを、順番にコピーします。Staging はバケット名の末尾に `-staging` が付きます。
-- コピー後に、件数とサイズを確認します(`rclone size r2:<BUCKET>` などは **要確認**)。
+- SYSTEM_BUCKET 以外の R2 バケットをコピーする手順(rclone)は、[付録 A の A-1](#a-1-取り出す3-4-から移動) にまとめています。必要なときに参照してください。
 
 ### 3-5. 件数の記録(マニフェスト)
 
@@ -265,11 +295,12 @@ rclone copy r2:<BUCKET> <保存先>/r2/<BUCKET> --transfers=4
 # 1. テーブル名の一覧
 npx wrangler d1 execute <NAME> --remote --command "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name;"
 
-# 2. 1で出たテーブルごとに件数を並べたクエリを作って実行する(例)
-npx wrangler d1 execute <NAME> --remote --command "SELECT 'users' AS tbl, COUNT(*) AS cnt FROM users UNION ALL SELECT 'partners', COUNT(*) FROM partners;"
+# 2. 1で出たテーブルの件数を、5テーブルずつのクエリで取る(例)
+npx wrangler d1 execute <NAME> --remote --command "SELECT 'users' AS tbl, COUNT(*) AS cnt FROM users UNION ALL SELECT 'partners', COUNT(*) FROM partners UNION ALL SELECT 'units', COUNT(*) FROM units UNION ALL SELECT 'items', COUNT(*) FROM items UNION ALL SELECT 'roles', COUNT(*) FROM roles;"
 ```
 
-- テーブルが多い(本番の `DB` は多数あります)ので、2 は、テーブル名を並べたクエリを一度作って実行してください。
+- 1つのクエリに、テーブルを全部並べてはいけません。`UNION ALL` が多すぎると、「too many terms in compound SELECT」(code 7500)で失敗します。練習(2026-12-04)では、103テーブルの一括も、20テーブルずつも失敗したため、**5テーブルずつ**にしました。
+- 練習では、1つのデータベースの件数を取るのに約40秒かかりました。
 - マニフェストは、Markdown でも JSON でも構いません。Git には入れないでください。
 
 ---
@@ -289,42 +320,60 @@ npx wrangler d1 execute <NAME> --remote --command "SELECT 'users' AS tbl, COUNT(
 
 ```bash
 cd packages/backend
-npx wrangler d1 create <新しい NAME>
+npx wrangler d1 create <新しい NAME> --update-config=false </dev/null
 ```
 
+- `--update-config=false` を付けます。付けないと、wrangler が `wrangler.jsonc` に書き込もうとします(`wrangler.jsonc` は Git 管理外の生成物で、[CLAUDE.md](../../CLAUDE.md) 3 節のとおり、手で直接書き換えません)。練習(2026-12-04)でも、この形で作りました。
+- `</dev/null` は、wrangler が入力を待たないようにするためです(Git Bash / Linux / Mac の書き方)。PowerShell での書き方は **要確認**。
 - 作成後、`wrangler d1 info <新しい NAME>` で状態を確認します。
 
 ### 4-2. 取り込む
 
-1. 書き出したファイルを、取り込める形に整えます(下の 4-2a)。
-2. 新しいデータベースへ、取り込みます。
+1. 書き出したファイルを、並べ直します(下の 4-2a)。元のファイルは残したまま、別名のファイルを作ります。
+
+```bash
+# リポジトリのルートから
+node infra/scripts/d1-reorder-export.mjs <保存先>/db/<NAME>_<YYYYMMDD-HHMM>.sql <保存先>/db/<NAME>_<YYYYMMDD-HHMM>_reordered.sql
+```
+
+2. 新しいデータベースへ、並べ直したファイルを取り込みます。
 
 ```bash
 cd packages/backend
-npx wrangler d1 execute <新しい NAME> --remote --file=<保存先>/db/<NAME>_<YYYYMMDD-HHMM>.sql
+npx wrangler d1 execute <新しい NAME> --remote --file=<保存先>/db/<NAME>_<YYYYMMDD-HHMM>_reordered.sql -y
 ```
 
-- 取り込みは、テーブルの順番に従って行われます。途中で失敗したら、原因を直してから、**空のデータベースを作り直して**、最初からやり直します。
-- 取り込むファイルの上限は 5 GiB です(公式ドキュメント)。上限を超える場合は、ファイルを分けてください。
+- 並べ直さないファイルは、取り込めません(練習では「no such table: main.roles」で失敗しました。書き出しはテーブルの名前の順のため、子テーブルの INSERT が親テーブルより先に来ます)。
+- 途中で失敗したら、原因を直してから、**空のデータベースを作り直して**、最初からやり直します。
 - 取り込み後、`sqlite_schema` で、テーブルが入ったことを確認します。
 
 ```bash
 npx wrangler d1 execute <新しい NAME> --remote --command "SELECT COUNT(*) FROM sqlite_schema WHERE type='table';"
 ```
 
-#### 4-2a. 取り込む前の SQL の整え方
+#### 4-2a. 取り込む前の SQL の並べ直し(スクリプト)
 
-公式ドキュメントに従って、次を確認・修正します。
+書き出した SQL は、手で直さず、`infra/scripts/d1-reorder-export.mjs` で並べ直します。
 
-| 項目 | 内容 |
-|---|---|
-| `BEGIN TRANSACTION;` と `COMMIT;` | 削除する("cannot start a transaction within a transaction" のエラーになるため) |
-| `CREATE TABLE _cf_KV` | ある場合は削除する(予約されたテーブル) |
-| 外部キーの確認 | ファイルの先頭に `PRAGMA defer_foreign_keys = true;` を書く(テーブルの取り込み順で、一時的に外部キーの違反が起きても取り込めるようにする) |
-| 1文のサイズ | 「Statement too long」が出たら、大きい `INSERT` を行数で分割する。1つの値が 100,000 バイトを超える場合は、分割では解決しない。その場合は、バインドパラメータを使う取り込みスクリプトを別途作る(**要確認**) |
-| 他の DB 形式 | MySQL・PostgreSQL の形式の SQL は、そのままは取り込めない |
+```bash
+# リポジトリのルートから(入力・出力の順)
+node infra/scripts/d1-reorder-export.mjs <入力.sql> <出力.sql>
+```
 
-- 整えたファイルは、元のファイルとは別名で保存してください(元の書き出しは、そのまま残します)。
+- スクリプトは、次の順番で文を並べ直して、出力ファイルの先頭に `PRAGMA foreign_keys = OFF;` を書きます。
+  1. 書き出しの中の `PRAGMA`(`defer_foreign_keys` など)
+  2. `CREATE TABLE`
+  3. `INSERT`
+  4. `sqlite_sequence` の `DELETE` と `INSERT`(対で、元の順番のまま)
+  5. `CREATE INDEX`・`CREATE TRIGGER`・`CREATE VIEW`
+  6. そのほか(元の順番のまま)
+- なぜ `foreign_keys = OFF` も必要か: 練習では、並べ直した後でも `defer_foreign_keys` だけでは、コミットの時に「FOREIGN KEY constraint failed」で失敗しました。`foreign_keys = OFF` を先頭に書くと取り込めました。
+- 入力のファイルは変えません。出力先が既にあるときは、上書きせずに止まります。
+- 画面に出るのは件数だけです(入力・出力の文の数。一致しない場合は、出力のファイルを作らずに止まります)。文の中身(データ)は表示しません。
+- 練習の書き出しには、`BEGIN TRANSACTION;`・`COMMIT;`・`CREATE TABLE _cf_KV` は含まれていませんでした。スクリプトは、これらを削除しません。もし含まれていて取り込みが失敗したら、手で取り除くか、スクリプトを直す必要があります(相談してください)。
+- 1文のサイズ: 「Statement too long」が出たら、大きい `INSERT` を行数で分割します。1つの値が 100,000 バイトを超える場合は、分割では解決しません。その場合は、バインドパラメータを使う取り込みスクリプトを別途作ります(**要確認**)。
+- 取り込むファイルの上限は 5 GiB です(公式ドキュメント)。上限を超える場合は、ファイルを分けてください。
+- MySQL・PostgreSQL の形式の SQL は、このスクリプトでは直せず、そのままは取り込めません(付録 B)。
 - 本番の `DB` は、既定の書き出し(`--compatibility=d1`)で作ったファイルを使います。
 
 ### 4-3. migration の記録(d1_migrations)の扱い
@@ -358,12 +407,7 @@ npx wrangler kv bulk put <ファイル> --binding=COMPANY_SETTINGS --remote
 
 ### 4-6. R2 の復元
 
-```bash
-rclone copy <保存先>/r2/<BUCKET> r2:<BUCKET> --transfers=4
-```
-
-- 書き戻す先のバケットが無い場合は、Terraform で作るか、`npx wrangler r2 bucket create <BUCKET>` で作ります。
-- 旧バケット(`QUATES_BUCKET`・`SYSTEM_BUCKET`)のフォールバック読み取りがあるため、新旧どちらにファイルがあるかを、戻す前に確認してください。
+- R2 のバケットを書き戻す手順(rclone)は、[付録 A の A-2](#a-2-書き戻す4-6-から移動) にまとめています。
 
 ### 4-7. 秘密の値を登録し直す
 
@@ -383,8 +427,10 @@ npx wrangler secrets-store secret list <STORE_ID> --remote     # 名前の一覧
 
 ### 4-9. 停止時間の目安
 
-- 書き出し: 実行中は、そのデータベースへの問い合わせが止まります。データ量によって時間が変わるため、**本書では時間を見積もっていません**(要確認。Staging で練習して、時間を記録してください)。
-- 取り込み: 空のデータベースに取り込むので、利用者への影響はありません。切り替えの時だけ、影響があります。
+- 書き出し: 実行中は、そのデータベースへの問い合わせが止まります。停止時間は、データ量で変わります。
+  - Staging は**計測済み**です(2026-12-04)。`my-erp-db-staging` の書き出し(約 0.9 MB・103 テーブル)は **約6秒** でした。
+  - 本番のデータ量では未計測です。本番の見積もりは **要確認**(本番の作業の前に、データ量を見て判断してください)。
+- 取り込み: 空のデータベースに取り込むので、利用者への影響はありません。切り替えの時だけ、影響があります。練習の取り込みは約6秒でした(Staging・約 0.9 MB)。
 - Time Travel: 戻している間、実行中の処理は中断されます。
 
 ---
@@ -393,14 +439,23 @@ npx wrangler secrets-store secret list <STORE_ID> --remote     # 名前の一覧
 
 ### 5-1. 件数と整合性の確認
 
-1. 件数: [3-5](#3-5-件数の記録マニフェスト) と同じクエリを、戻した後のデータベースに実行し、マニフェストの値と比べます。
+1. 件数: [3-5](#3-5-件数の記録マニフェスト) と同じ方法(5テーブルずつのクエリ)で、戻した後のデータベースの件数を取り、マニフェストの値と比べます。
 2. 整合性: 次のクエリで、結果が `ok` であることを確認します(読み取りだけです)。
 
 ```bash
-npx wrangler d1 execute <NAME> --remote --command "PRAGMA integrity_check;"
+npx wrangler d1 execute <NAME> --remote --command "PRAGMA quick_check;"
 ```
 
-3. 合計値: 売上・請求などの合計を、戻す前の記録と比べます(担当者が決めた項目)。
+- `PRAGMA integrity_check;` は使えません。D1 のリモートでは「not authorized: SQLITE_AUTH」で拒否されました(2026-12-04 の練習)。`quick_check` は、SQLite の仕様では `integrity_check` より軽い検査です。練習では `ok` でした。
+
+3. 外部キー: 次のクエリで、結果が 0 行であることを確認します。
+
+```bash
+npx wrangler d1 execute <NAME> --remote --command "PRAGMA foreign_key_check;"
+```
+
+4. migration の記録: `SELECT * FROM d1_migrations;` の行数と最後の行を、戻す前の記録と比べます([4-3](#4-3-migration-の記録d1_migrationsの扱い))。練習では、両方とも 115 行・最後は `0114_next_onslaught.sql` で一致しました。
+5. 合計値: 売上・請求などの合計を、戻す前の記録と比べます(担当者が決めた項目)。
 
 ### 5-2. 画面での確認
 
@@ -412,7 +467,118 @@ npx wrangler d1 execute <NAME> --remote --command "PRAGMA integrity_check;"
 
 ---
 
-## 6. 他のクラウドや別のデータベースへ移す場合
+## 6. 練習(Staging で行う手順)
+
+> **この練習は、ユーザーの承認が必要です。** 新しいデータベースの作成と削除は、Cloudflare の設定の変更で、削除は取り消せないためです。承認を得てから実行してください。
+
+練習の前に、wrangler が Terraform 用のトークンを使わないように、`CLOUDFLARE_API_TOKEN` を外します([release.md](release.md) の手順と同じ)。練習では `env -u CLOUDFLARE_API_TOKEN npx wrangler ...` の形で実行しました。
+
+1. Staging の `my-erp-db-staging` を書き出す(`--remote --compatibility=d1`。[3-2](#3-2-d1-の書き出し))。
+2. 書き出した SQL を並べ直す(`node infra/scripts/d1-reorder-export.mjs <入力> <出力>`。[4-2a](#4-2a-取り込む前の-sql-の並べ直しスクリプト))。
+3. 一時的な空のデータベースを作る(例: `my-erp-rehearsal-<YYYYMMDD>`。`npx wrangler d1 create <一時的な NAME> --update-config=false </dev/null`。[4-1](#4-1-新しい空のデータベースを作る))。無料プランのデータベース数の上限(1アカウント10個)に注意してください。練習の前は2個でした。
+4. 並べ直したファイルを、一時的なデータベースへ取り込む(`npx wrangler d1 execute <一時的な NAME> --remote --file=<並べ直したファイル> -y`)。
+5. [5-1](#5-1-件数と整合性の確認) で、件数(5テーブルずつのクエリ)・`PRAGMA quick_check;`・`PRAGMA foreign_key_check;`・`d1_migrations` を確認する。
+6. 時間と問題点を記録する(次回の本番の作業の見積もりに使う)。
+7. 一時的なデータベースを削除する(`npx wrangler d1 delete <一時的な NAME> -y`)。**削除は取り消せません。承認の後に実行してください。**
+8. 練習の結果を、バグ票や作業の記録に残す(`docs/manual/bug-list.md` の対応の記録)。
+
+### 6-1. 2026-12-04 の練習の結果(Staging)
+
+- 対象: `my-erp-db-staging`(Staging の業務 DB)。wrangler 4.169.0。
+- 結果: 書き出しから取り込み・確認まで成功しました。一時的なデータベースは削除しました。書き出したファイルも、練習の後に削除しました(ユーザーの判断)。
+
+| 手順 | 結果 | 時間 |
+|---|---|---|
+| 書き出し(`--remote --compatibility=d1`) | 成功。103 テーブル・2,919 行・約 0.9 MB | 約6秒 |
+| 並べ直さないで取り込む | 失敗: `no such table: main.roles` | - |
+| 並べ直して取り込む(`defer_foreign_keys` だけ) | 失敗: コミットで `FOREIGN KEY constraint failed` | - |
+| 並べ直して、先頭に `PRAGMA foreign_keys = OFF;` を付けて取り込む | 成功 | 約6秒 |
+| `PRAGMA foreign_key_check;` | 0 行 | - |
+| 件数(5テーブルずつ) | 成功。1つのデータベースで約40秒 | 約40秒 |
+| 件数(一括の `UNION ALL`。103 テーブル、20 テーブルずつ) | 失敗: `too many terms in compound SELECT`(code 7500) | - |
+| `PRAGMA integrity_check;` | 拒否: `not authorized: SQLITE_AUTH` | - |
+| `PRAGMA quick_check;` | `ok` | - |
+| `d1_migrations` | 115 行で一致。最後は `0114_next_onslaught.sql` | - |
+
+見つかった問題と、直し方:
+
+1. **取り込みの順番**: 書き出しはテーブルの名前の順のため、子テーブルの INSERT が親の CREATE TABLE より先に来ます。→ `infra/scripts/d1-reorder-export.mjs` で、CREATE TABLE・INSERT の順に並べ直します。
+2. **外部キーのエラー**: 並べ直した後も、`defer_foreign_keys` だけではコミットで失敗しました。→ 先頭に `PRAGMA foreign_keys = OFF;` を書きます(スクリプトが付けます)。
+3. **wrangler が wrangler.jsonc を書き換えようとする**: `d1 create` の確認で、設定ファイルへの書き込みが出ます。→ `--update-config=false </dev/null` で作ります。
+4. **件数のクエリが長すぎる**: `UNION ALL` で全テーブルを並べると、「too many terms in compound SELECT」で失敗します。→ 5テーブルずつのクエリにします(3-5)。
+5. **`integrity_check` が使えない**: D1 のリモートでは拒否されます。→ `quick_check` を使います(5-1)。
+6. **`--compatibility` の既定の値が分からない**: `--help` に出ません。→ 毎回明示します(3-2)。
+
+- 残り: Staging の共有 DB(`my-erp-shared-db-staging`)の練習は未実施です。5つのバインディングの記録(4-3)を含めて、次の作業で確かめてください。
+
+---
+
+## 7. 要確認の一覧
+
+| 項目 | 状態 |
+|---|---|
+| Time Travel の保存期間(プランごと) | アカウントは Free プラン(2026-12-04 確認)。公式ドキュメントの記載は Free 7日・Paid 30日。CLI の表示は 30 日(Paid 側の 30 日は未確認) |
+| Time Travel の復元の回数の上限(10分に10回) | 公式ドキュメントでは確認できなかった |
+| 書き出しの既定の形式(`--compatibility`) | 要確認 |
+| KV の `bulk get` / `bulk put` の入出力の形式 | 要確認 |
+| rclone の R2 向け設定 | 公式の設定項目を確かめていない |
+| Staging の共有 DB(`my-erp-shared-db-staging`)の練習 | 未実施(2026-12-04 の練習は `my-erp-db-staging` だけ) |
+| Staging の `d1_migrations` の扱い(5つのバインディング) | `my-erp-db-staging` では 115 行で一致を確認。共有 DB は未確認 |
+| `wrangler d1 create` の `</dev/null` の PowerShell での書き方 | 未確認(Git Bash / Linux / Mac では練習で使用) |
+| JSON 型の列の有無 | `mode: "json"` は見つからなかった。テキストの JSON 列は未確認 |
+| 停止時間の見積もり | Staging は計測済み(書き出し 約 0.9 MB・約6秒)。本番は未計測 |
+| メンテナンス表示の仕組み | 本書の作成時点で、無いことを確認していない |
+| pgloader の具体的な指定 | 未確認 |
+
+---
+
+## 付録 A. R2 の添付ファイルのコピー(rclone)
+
+SYSTEM_BUCKET 以外の R2 バケットを、rclone で取り出し・書き戻す手順です。3-4 と 4-6 から移しました。
+
+### A-1. 取り出す(3-4 から移動)
+
+R2 は、S3 互換の API で、ファイルを取り出します。rclone を使う例です。
+
+**rclone は、このリポジトリでは使っていません。** 本書の手順は一般的な使い方の例です。**要確認**(rclone の公式ドキュメントで、R2 の設定項目を確かめてください)。
+
+1. R2 の API トークンを作ります。Cloudflare ダッシュボード → R2 → Manage API tokens で、対象のバケットに**読み取り**の権限だけを付けて作ります。
+   - 作ったトークンの値(Access Key ID・Secret Access Key)は、パスワードマネージャーなど安全な場所に保存します。リポジトリに書かないでください。
+2. rclone の設定ファイル(例)です。値はプレースホルダーのままにして、実際の値は自分の端末の設定ファイルだけに書いてください。
+
+```ini
+[r2]
+type = s3
+provider = Cloudflare
+access_key_id = <ACCESS_KEY_ID>
+secret_access_key = <SECRET_ACCESS_KEY>
+endpoint = https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+acl = private
+```
+
+3. バケットごとにコピーします。
+
+```bash
+rclone copy r2:<BUCKET> <保存先>/r2/<BUCKET> --transfers=4
+```
+
+- 15個のバケットを、順番にコピーします。Staging はバケット名の末尾に `-staging` が付きます。
+- コピー後に、件数とサイズを確認します(`rclone size r2:<BUCKET>` などは **要確認**)。
+
+### A-2. 書き戻す(4-6 から移動)
+
+```bash
+rclone copy <保存先>/r2/<BUCKET> r2:<BUCKET> --transfers=4
+```
+
+- 書き戻す先のバケットが無い場合は、Terraform で作るか、`npx wrangler r2 bucket create <BUCKET>` で作ります。
+- 旧バケット(`QUATES_BUCKET`・`SYSTEM_BUCKET`)のフォールバック読み取りがあるため、新旧どちらにファイルがあるかを、戻す前に確認してください。
+
+---
+
+## 付録 B. 他のクラウドや別のデータベースへ移す場合
+
+(6 から移動)
 
 書き出した SQL は、SQLite の形式です。
 
@@ -439,34 +605,3 @@ sqlite3 <作業フォルダ>/local.db < <保存先>/db/<NAME>_<YYYYMMDD-HHMM>.sq
 2. ローカルの SQLite から、移行先へ、ツールで移します。例として **pgloader**(SQLite から PostgreSQL へ移せるツール)があります。型の変換の指定は、pgloader の公式ドキュメントで確認してください(**要確認**。本書では具体的なオプションを書いていません)。
 
 - 移す前に、移行先のテーブルの型を決めて、[5-1](#5-1-件数と整合性の確認) の件数で確かめてください。
-
----
-
-## 7. 練習(Staging で行う手順)
-
-> **この練習は、ユーザーの承認が必要です。** 新しいデータベースの作成と削除は、Cloudflare の設定の変更で、削除は取り消せないためです。承認を得てから実行してください。
-
-1. Staging の `my-erp-db-staging` を書き出す。
-2. 一時的な空のデータベースを作る(例: `my-erp-rehearsal-<YYYYMMDD>`)。無料プランのデータベース数の上限(1アカウント10個)に注意してください。
-3. 書き出したファイルを、一時的なデータベースへ取り込む。
-4. [5-1](#5-1-件数と整合性の確認) で、件数と `PRAGMA integrity_check` を確認する。
-5. 取り込みの時間と、問題点を記録する(次回の本番の作業の見積もりに使う)。
-6. 一時的なデータベースを削除する(`npx wrangler d1 delete <一時的な NAME>`)。**削除は取り消せません。承認の後に実行してください。**
-7. 練習の結果を、バグ票や作業の記録に残す(`docs/manual/bug-list.md` の対応の記録)。
-
----
-
-## 8. 要確認の一覧
-
-| 項目 | 状態 |
-|---|---|
-| Time Travel の保存期間(プランごと) | 公式ドキュメントの記載は Free 7日・Paid 30日。CLI の表示は 30 日 |
-| Time Travel の復元の回数の上限(10分に10回) | 公式ドキュメントでは確認できなかった |
-| 書き出しの既定の形式(`--compatibility`) | 要確認 |
-| KV の `bulk get` / `bulk put` の入出力の形式 | 要確認 |
-| rclone の R2 向け設定 | 公式の設定項目を確かめていない |
-| Staging の `d1_migrations` の扱い(5つのバインディング) | 実機で確認していない |
-| JSON 型の列の有無 | `mode: "json"` は見つからなかった。テキストの JSON 列は未確認 |
-| 停止時間の見積もり | 未計測 |
-| メンテナンス表示の仕組み | 本書の作成時点で、無いことを確認していない |
-| pgloader の具体的な指定 | 未確認 |
