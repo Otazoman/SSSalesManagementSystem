@@ -194,3 +194,76 @@ describe("SalesInvoiceCsvService: BUG-050 受注の得意先との一致", () =>
     expect(await db.select().from(schema.salesInvoices)).toHaveLength(1);
   });
 });
+
+// TSK-023: 承認機能が有効な間の売上の CSV 取込は、状態を下書きに固定し、下書き以外の既存の売上は上書きしない
+describe("SalesInvoiceCsvService: TSK-023 承認機能が有効な間の取込", () => {
+  const header =
+    "id,title,partnerId,invoiceDate,status,documentType,totalAmount,taxAmount,salesPersonEmployeeNumber";
+  const importCsv = (rows: string[]) =>
+    withContext((c) => {
+      const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.bulkImportCsv(new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
+    });
+
+  async function seedInvoice(id: string, status: string, title: string) {
+    await db.insert(schema.salesInvoices).values({
+      id,
+      title,
+      partnerId: "P-1",
+      invoiceDate: now,
+      status,
+      documentType: "SALE",
+      totalAmount: 1100,
+      taxAmount: 100,
+      billingStatus: "UNBILLED",
+      createdBy: "EMP001",
+      createdAt: now,
+      updatedBy: "EMP001",
+      updatedAt: now,
+    });
+  }
+
+  beforeEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_sales_approval_enabled: true }));
+  });
+
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    await db.delete(schema.salesInvoices);
+  });
+
+  it("新規の売上は CSV の状態(APPROVED)によらず下書きで取り込み、下書きで取り込んだ旨の案内を返す", async () => {
+    const result = await importCsv(["SI-AP-NEW,売上A,P-1,2026-10-01,APPROVED,SALE,1100,100,"]);
+    expect(result.message).toContain("1件を下書きで取り込みました");
+
+    const rows = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, "SI-AP-NEW"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("DRAFT");
+  });
+
+  it("既存の下書きの売上は CSV で上書きできる(状態は下書きのまま)", async () => {
+    await seedInvoice("SI-AP-DRAFT", "DRAFT", "旧件名");
+
+    await importCsv(["SI-AP-DRAFT,新件名,P-1,2026-10-01,APPROVED,SALE,1100,100,"]);
+
+    const rows = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, "SI-AP-DRAFT"));
+    expect(rows[0].title).toBe("新件名");
+    expect(rows[0].status).toBe("DRAFT");
+  });
+
+  it("承認済みの既存の売上が1行でもあれば 400 相当のエラーにし、他の行も書き込まない", async () => {
+    await seedInvoice("SI-AP-DONE", "APPROVED", "承認済み売上");
+
+    await expect(
+      importCsv([
+        "SI-AP-NEW2,売上B,P-1,2026-10-01,DRAFT,SALE,1100,100,",
+        "SI-AP-DONE,変更後,P-1,2026-10-01,DRAFT,SALE,1100,100,",
+      ]),
+    ).rejects.toThrow("3行目: 売上「SI-AP-DONE」は承認済みのため、承認機能が有効な間は CSV で上書きできません");
+
+    expect(await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, "SI-AP-NEW2"))).toHaveLength(0);
+    const existing = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, "SI-AP-DONE"));
+    expect(existing[0].title).toBe("承認済み売上");
+    expect(existing[0].status).toBe("APPROVED");
+  });
+});

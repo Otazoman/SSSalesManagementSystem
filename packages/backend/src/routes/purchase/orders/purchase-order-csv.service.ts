@@ -11,6 +11,7 @@ import { normalizeCsvDate } from "../../../platform/csv/csv-date";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // purchase-requisition-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
@@ -122,11 +123,6 @@ export class PurchaseOrderCsvService {
   }
 
   async bulkImportCsv(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPurchaseOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("発注の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
     const opId = await this.scope.operatorId();
     const text = await file.text();
 
@@ -203,6 +199,27 @@ export class PurchaseOrderCsvService {
       );
     }
 
+    // TSK-023: 承認機能が有効な間は、伝票は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
+    // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
+    const approvalEnabled = await isPurchaseOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
+    if (approvalEnabled) {
+      const csvRows = allLines.slice(1).flatMap((cols, index) => {
+        const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
+        return id && id !== "id" ? [{ rowNo: index + 2, key: id }] : [];
+      });
+      const existingStatusByKey = new Map<string, string | null>();
+      for (const row of await this.repo.findOrderStatusesByIds(csvRows.map((r) => r.key))) {
+        existingStatusByKey.set(row.id, row.status);
+      }
+      const errors = collectCsvOverwriteErrors({
+        rows: csvRows,
+        existingStatusByKey,
+        overwritableStatuses: ["DRAFT"],
+        label: "発注",
+      });
+      if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
+    }
+
     let count = 0;
     const clearedIds = new Set<string>();
     // 発注IDごとの明細の並び順。CSVの行順をそのままsortOrderへ反映する
@@ -256,7 +273,8 @@ export class PurchaseOrderCsvService {
           partnerId: getCellVal(idxPartnerId),
           title: getCellVal(idxTitle),
           orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(`${todayJst()}T00:00:00Z`),
-          status: rawStatus || "DRAFT",
+          // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           projectId: getCellVal(idxProjectId),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
@@ -333,6 +351,9 @@ export class PurchaseOrderCsvService {
       processedCount: count,
     });
 
+    if (approvalEnabled) {
+      return { success: true, message: csvApprovalImportMessage(clearedIds.size, "draft") };
+    }
     return {
       success: true,
       message: `CSVから ${clearedIds.size} 件の発注データ(総明細行数: ${count}行)をインポート・完全同期しました`,

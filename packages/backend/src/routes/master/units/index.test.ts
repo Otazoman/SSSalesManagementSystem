@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
+import { eq } from "drizzle-orm";
 import { unitsRouter as unitsRouterBase } from "./index";
 import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
@@ -316,6 +317,142 @@ describe("POST /csv/import", () => {
     await importCsv("code,name,status\nBOX,箱,suspended");
     await importCsv("code,name,status\nBOX,ハコ,");
     expect(await statusOf("BOX")).toBe("suspended");
+  });
+});
+
+// TSK-023: 承認機能が有効な間の CSV 取込は、状態を仮登録で書く。既存の行は、仮登録で承認申請中でない行だけ上書きできる
+describe("POST /csv/import(承認機能が有効な間)", () => {
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    await db.delete(schema.masterApprovalRequests);
+  });
+
+  async function importCsvWith(content: string) {
+    const formData = new FormData();
+    formData.set("file", new File([content], "units.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await unitsRouter.request("/bulk-register", { method: "POST", body: formData }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+  async function rowOf(code: string) {
+    const rows = await db.select().from(schema.units);
+    return rows.find((u) => u.code === code);
+  }
+
+  it("新規は CSV の状態を無視して仮登録で取り込み、仮登録の完了メッセージを返す", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_unit_approval_enabled: true }));
+
+    const res = await importCsvWith("code,name,status\nBOX,箱,active");
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      message: "承認機能が有効なため、1件を仮登録で取り込みました。画面から承認を申請してください。",
+    });
+    expect((await rowOf("BOX"))?.status).toBe("temporary");
+  });
+
+  it("既存の仮登録の行は、承認申請中でなければ上書きできる", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_unit_approval_enabled: true }));
+    await postJson("/register", { code: "BOX", name: "箱" });
+    await db.update(schema.units).set({ status: "temporary" }).where(eq(schema.units.code, "BOX"));
+
+    const res = await importCsvWith("code,name\nBOX,ハコ");
+
+    expect(res.status).toBe(200);
+    const row = await rowOf("BOX");
+    expect(row?.name).toBe("ハコ");
+    expect(row?.status).toBe("temporary");
+  });
+
+  it("既存の有効な行があれば400で、1件も書かない(行番号付きの文言・同じCSVの他の行も書かない)", async () => {
+    await postJson("/register", { code: "BOX", name: "箱" }); // 承認機能が無効の間に登録する(有効 = active)
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_unit_approval_enabled: true }));
+
+    const res = await importCsvWith("code,name\nKG,キログラム\nBOX,ハコ");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "3行目: 単位コード「BOX」は有効のため、承認機能が有効な間は CSV で上書きできません",
+    });
+    expect(await rowOf("KG")).toBeUndefined();
+    expect((await rowOf("BOX"))?.name).toBe("箱");
+  });
+
+  it("仮登録の行でも承認申請中(PENDING)なら400で、書かない", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_unit_approval_enabled: true }));
+    await postJson("/register", { code: "BOX", name: "箱" });
+    await db.update(schema.units).set({ status: "temporary" }).where(eq(schema.units.code, "BOX"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-units-pending",
+      targetType: "master_units",
+      targetId: "BOX",
+      requestType: "REGISTER",
+      status: "PENDING",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const res = await importCsvWith("code,name\nBOX,ハコ");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "2行目: 単位コード「BOX」は承認申請中のため、CSV で上書きできません",
+    });
+    expect((await rowOf("BOX"))?.name).toBe("箱");
+  });
+
+  it("承認済みの申請(承認された登録・変更・停止・削除)があれば、仮登録でも400で、書かない", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_unit_approval_enabled: true }));
+    await postJson("/register", { code: "BOX", name: "箱" });
+    await db.update(schema.units).set({ status: "temporary" }).where(eq(schema.units.code, "BOX"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-units-pending-approved",
+      targetType: "master_units",
+      targetId: "BOX",
+      requestType: "UPDATE",
+      status: "APPROVED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const res = await importCsvWith("code,name\nBOX,ハコ");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "2行目: 単位コード「BOX」は承認されたこと(または変更・停止の申請)があるため、CSV で上書きできません",
+    });
+    expect((await rowOf("BOX"))?.name).toBe("箱");
+  });
+
+  it("差戻しの新規申請だけの仮登録は、承認申請中でなければ上書きできる", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_unit_approval_enabled: true }));
+    await postJson("/register", { code: "BOX", name: "箱" });
+    await db.update(schema.units).set({ status: "temporary" }).where(eq(schema.units.code, "BOX"));
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-units-pending-remanded",
+      targetType: "master_units",
+      targetId: "BOX",
+      requestType: "REGISTER",
+      status: "REMANDED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const res = await importCsvWith("code,name\nBOX,ハコ");
+
+    expect(res.status).toBe(200);
+    expect((await rowOf("BOX"))?.name).toBe("ハコ");
   });
 });
 

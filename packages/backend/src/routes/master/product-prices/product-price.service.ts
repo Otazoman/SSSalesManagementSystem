@@ -15,6 +15,12 @@ import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  csvApprovalImportMessage,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_prices";
 
@@ -271,11 +277,9 @@ export class ProductPriceService {
   }
 
   async bulkRegisterCsv(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineProductPriceInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("品目単価の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、すべての行を仮登録で書く(取引先なしの標準単価も含む。CSV の状態は無視する)。
+    // 既存の単価は、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = (await determineProductPriceInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const opId = await this.scope.operatorId();
     const now = new Date();
 
@@ -303,10 +307,39 @@ export class ProductPriceService {
     // 同じ品目・種類・最小数量・取引先の単価(findMatchingPrice と同じ条件)。CSV の前の行で登録した単価も入れ、後の行では更新にする
     const priceKey = (itemId: string, priceType: string, minQuantity: number, partnerId: string | null) =>
       JSON.stringify([itemId, priceType, minQuantity, partnerId]);
+    const existingPrices = await this.repo.findPricesByItemIds(csvItemIds);
     const priceIdByKey = new Map<string, string>();
-    for (const price of await this.repo.findPricesByItemIds(csvItemIds)) {
+    for (const price of existingPrices) {
       const key = priceKey(price.itemId, price.priceType, price.minQuantity, price.partnerId ?? null);
       if (!priceIdByKey.has(key)) priceIdByKey.set(key, price.id);
+    }
+    // 承認機能の確認は、書き込む前に DB にある単価だけを見る(CSV の前の行で作る単価は含めない)
+    const dbPriceIdByKey = new Map(priceIdByKey);
+
+    if (approvalOn) {
+      // 承認機能が有効: 書き込む行のうち、既存の単価が上書きできるかを確かめる(1件も書かない)。
+      // key は既存の単価の id(誤りの文言に出す)。既存の単価が無い行は、既存の単価の id と重ならない文字列を使う(誤りにならない)
+      const writeRows = allRows.slice(1).map((cols, i) => ({ cols, rowNo: i + 2 })).filter(({ cols }) => {
+        const [, itemId, priceType] = cols;
+        if (!itemId || !priceType) return false;
+        return (itemStatusCache.get(itemId) ?? "NOT_FOUND") === "active";
+      });
+      const keyOf = ({ cols }: { cols: string[] }) => {
+        const [, itemId, priceType, partnerId, minQuantity] = cols;
+        return priceKey(itemId, priceType, Number(minQuantity || 0), partnerId || null);
+      };
+      const matchedIds = writeRows.map((row) => dbPriceIdByKey.get(keyOf(row))).filter((id): id is string => !!id);
+      const pendingIds = await findPendingApprovalTargetIds(this.scope.db, "master_prices", matchedIds);
+      const approvedIds = await findApprovalHistoryBlockedTargetIds(this.scope.db, "master_prices", matchedIds);
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: writeRows.map((row) => ({ rowNo: row.rowNo, key: dbPriceIdByKey.get(keyOf(row)) ?? keyOf(row) })),
+        existingStatusByKey: new Map(existingPrices.map((p) => [p.id, p.status] as const)),
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+        label: "単価",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
     }
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     let count = 0;
@@ -335,8 +368,9 @@ export class ProductPriceService {
       const targetQty = Number(minQuantity || 0);
 
       const parsedStatus: ItemPriceStatus = readCsvStatus(status, PRODUCT_PRICE_CSV_STATUSES)?.status ?? "temporary";
-      const rowStatus: ItemPriceStatus =
-        targetPartner === null ? "active" : parsedStatus;
+      const rowStatus: ItemPriceStatus = approvalOn
+        ? "temporary"
+        : targetPartner === null ? "active" : parsedStatus;
 
       const matchKey = priceKey(itemId, priceType, targetQty, targetPartner);
       const existingPriceId = priceIdByKey.get(matchKey);
@@ -382,7 +416,9 @@ export class ProductPriceService {
 
     return {
       success: true,
-      message: `CSVから ${count} 件のデータを同期しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(count, "temporary")
+        : `CSVから ${count} 件のデータを同期しました`,
     };
   }
 }

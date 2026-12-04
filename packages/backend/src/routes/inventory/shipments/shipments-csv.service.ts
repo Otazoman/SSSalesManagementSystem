@@ -4,6 +4,10 @@ import * as v from "valibot";
 import { ShipmentsRepository } from "./shipments.repository";
 import { GetShipmentsQuery, createShipmentSchema } from "./shipments.schema";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import {
+  csvApprovalImportMessage,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import {
@@ -120,14 +124,11 @@ export class ShipmentsCsvService {
   // (ヘッダー項目は先頭明細行の値を使う)。既存のcreateShipment()をそのまま呼ぶことで、
   // ロケーションからの品目自動解決・承認要否判定・在庫反映等のロジックを再利用する
   async bulkImportCsv(csvData: string) {
-    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
-    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
-    if (
+    // TSK-023 段階2: 承認機能が有効な間も取り込める。伝票は createShipment() が UNAPPROVED で作り、承認の申請を同じ batch で作る
+    // (在庫は承認されるまで動かない)。どちらのフラグが有効かは createShipment() と同じく倉庫の種別で決まる
+    const approvalOn =
       (await isShippingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) ||
-      (await isShippingResultWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS))
-    ) {
-      throw new BadRequestError("出庫・出荷実績の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+      (await isShippingResultWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS));
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -162,6 +163,7 @@ export class ShipmentsCsvService {
 
     let importedCount = 0;
     let lastHeaderId = "";
+    const headerIds: string[] = [];
     for (const rows of groups.values()) {
       const items = rows.map((cols) => ({
         locationId: cols[idxLocationId],
@@ -183,11 +185,24 @@ export class ShipmentsCsvService {
       const result = await this.submit.createShipment(input);
       importedCount += 1;
       lastHeaderId = result.headerId;
+      headerIds.push(result.headerId);
+    }
+
+    // 倉庫の種別で承認を通らない伝票(承認フラグの無い倉庫)は作られた時点で承認済み。承認申請が PENDING のものを数えて、実際の結果を伝える
+    const pendingCount = approvalOn
+      ? (await findPendingApprovalTargetIds(this.scope.db, "inventory_stock", headerIds)).size
+      : 0;
+    const appliedCount = importedCount - pendingCount;
+    let message = `CSVから ${importedCount} 件の出庫を登録しました`;
+    if (pendingCount > 0 && appliedCount === 0) {
+      message = csvApprovalImportMessage(pendingCount, "pending");
+    } else if (pendingCount > 0) {
+      message = `${csvApprovalImportMessage(pendingCount, "pending")} ${appliedCount}件は承認なしで反映しました。`;
     }
 
     return {
       success: true,
-      message: `CSVから ${importedCount} 件の出庫を登録しました`,
+      message,
       headerId: lastHeaderId,
     };
   }

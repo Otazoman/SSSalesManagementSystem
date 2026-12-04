@@ -9,6 +9,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item4-f: quote.service.tsから分割。CSVエクスポート・インポートを担当
@@ -111,11 +112,8 @@ export class QuoteCsvService {
 
   // 3. CSV インポート
   async bulkImportCsv(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isQuoteWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("見積の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、CSV の状態によらず下書き(DRAFT)で取り込む。既存の見積は下書きの時だけ上書きできる
+    const approvalEnabled = await isQuoteWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const opId = await this.scope.operatorId();
     const text = await file.text();
 
@@ -183,6 +181,21 @@ export class QuoteCsvService {
     const checkLineId = createLineIdChecker("見積", async (lineId) => documentIdOfLineId.get(lineId) ?? null);
     const quoteSortOrders = new Map<string, number>();
 
+    // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の見積が1行でもあれば1件も書かない)。
+    // 行の対象は下の取込の行と同じ条件で選ぶ
+    if (approvalEnabled) {
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: allLines.slice(1).flatMap((cols, i) => {
+          const key = csvCellOf(cols, idxId);
+          return key !== "" && key !== "id" && csvCellOf(cols, idxPartnerId) !== "" ? [{ rowNo: i + 2, key }] : [];
+        }),
+        existingStatusByKey: await this.repo.findQuoteStatusesByIds(csvDocumentIds),
+        overwritableStatuses: ["DRAFT"],
+        label: "見積",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
+
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
@@ -229,7 +242,7 @@ export class QuoteCsvService {
           companyDepartment: getCellVal(idxCompanyDepartment),
           quoteDate: rawQuoteDate ? new Date(rawQuoteDate) : new Date(`${todayJst()}T00:00:00Z`),
           validUntil: rawValidUntil ? new Date(rawValidUntil) : null,
-          status: rawStatus || "DRAFT",
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
           memo: getCellVal(idxMemo),
@@ -293,7 +306,9 @@ export class QuoteCsvService {
 
     return {
       success: true,
-      message: `CSVから ${clearedQuoteIds.size} 件の見積データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: approvalEnabled
+        ? csvApprovalImportMessage(clearedQuoteIds.size, "draft")
+        : `CSVから ${clearedQuoteIds.size} 件の見積データ(総明細行数: ${count}行)をインポート・完全同期しました`,
     };
   }
 }

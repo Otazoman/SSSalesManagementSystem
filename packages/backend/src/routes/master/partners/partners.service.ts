@@ -26,6 +26,12 @@ import { inArray } from "drizzle-orm";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  csvApprovalImportMessage,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_partners";
 
@@ -289,11 +295,9 @@ export class PartnersService {
   }
 
   async bulkRegister(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("取引先の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、状態を仮登録で書く(CSV の状態列は無視する)。
+    // 既存の取引先は、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = (await determineInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const opId = await this.scope.operatorId();
     const now = new Date();
 
@@ -349,6 +353,32 @@ export class PartnersService {
       throw new BadRequestError(statusErrors.join("\n"));
     }
 
+    if (approvalOn) {
+      // 承認機能が有効: 書き込む行(新規・既存。倉庫の取引先は除く)のうち、既存の行が上書きできるかを確かめる(1件も書かない)
+      const writeRows = allRows
+        .slice(1)
+        .map((cols, index) => ({ cols, rowNo: index + 2 }))
+        .filter(({ cols }) => {
+          const [id, name, type] = cols;
+          if (!id || !name) return false;
+          return !(type?.trim() === "WAREHOUSE" || existingById.get(id)?.type === "WAREHOUSE");
+        });
+      const existingIds = writeRows.map(({ cols }) => cols[0]).filter((id) => existingById.has(id));
+      const pendingIds = await findPendingApprovalTargetIds(this.scope.db, "master_partners", existingIds);
+      const approvedIds = await findApprovalHistoryBlockedTargetIds(this.scope.db, "master_partners", existingIds);
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: writeRows.map(({ cols, rowNo }) => ({ rowNo, key: cols[0] })),
+        existingStatusByKey: new Map([...existingById].map(([id, p]) => [id, p.status])),
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+        label: "取引先コード",
+      });
+      if (overwriteErrors.length > 0) {
+        throw new BadRequestError(overwriteErrors.join("\n"));
+      }
+    }
+
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(途中で失敗した時に半端に残らない)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allRows.slice(1)) {
@@ -381,7 +411,7 @@ export class PartnersService {
       const normalizedQualified = (qualifiedInvoiceNumber || "").trim();
       const normalizedCorporate = (corporateNumber || "").trim();
 
-      const safeStatus = readCsvStatus(status, PARTNER_STATUSES)?.status ?? "active";
+      const safeStatus = approvalOn ? "temporary" : (readCsvStatus(status, PARTNER_STATUSES)?.status ?? "active");
 
       await tx.repo.upsertBulkItem(
         {
@@ -419,7 +449,9 @@ export class PartnersService {
 
     return {
       success: true,
-      message: `CSVから ${successCount} 件の取引先データを同期しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(successCount, "temporary")
+        : `CSVから ${successCount} 件の取引先データを同期しました`,
     };
   }
 }

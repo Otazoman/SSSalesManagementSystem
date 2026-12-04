@@ -5,6 +5,7 @@ import { Env } from "../../../types/env";
 import { BusinessLocationsRepository } from "./business-locations.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { BusinessLocationsService } from "./business-locations.service";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
@@ -208,11 +209,13 @@ businessLocationsRouter.post(
       const parsed = v.parse(bulkRegisterSchema, rawBody);
 
       const service = getService(c);
-      const count = await service.bulkRegisterCsv(parsed.csvData);
+      const { count, approvalOn } = await service.bulkRegisterCsv(parsed.csvData);
 
       return c.json({
         success: true,
-        message: `CSVから ${count} 件の営業拠点データを同期(登録・更新)しました`,
+        message: approvalOn
+          ? csvApprovalImportMessage(count, "temporary")
+          : `CSVから ${count} 件の営業拠点データを同期(登録・更新)しました`,
       });
     } catch (err) {
       return respondError(c, err, "インポートに失敗しました");

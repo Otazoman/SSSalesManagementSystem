@@ -194,6 +194,17 @@ export class QuoteRepository {
     return fetchInChunks(quoteIds, (chunk) => this.db.select().from(schema.quoteItems).where(inArray(schema.quoteItems.quoteId, chunk)));
   }
 
+  // TSK-023: 承認機能が有効な間の CSV 取込で、既存の見積の状態を ID ごとにまとめて読む(存在しない ID は Map に入らない)
+  async findQuoteStatusesByIds(quoteIds: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(quoteIds, (chunk) =>
+      this.db
+        .select({ id: schema.quotes.id, status: schema.quotes.status })
+        .from(schema.quotes)
+        .where(inArray(schema.quotes.id, chunk)),
+    );
+    return new Map(rows.map((row) => [row.id, row.status]));
+  }
+
   // TSK-016: CSV の取込で、受注明細から参照されている見積明細の ID をまとめて読む(hasDownstreamItemReferences と同じ条件)
   async findDownstreamReferencedItemIds(quoteItemIds: string[]): Promise<Set<string>> {
     const rows = await fetchInChunks(quoteItemIds, (chunk) =>

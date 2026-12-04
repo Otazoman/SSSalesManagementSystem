@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { UnitsService } from "./units.service";
 import { UnitsRepository } from "./units.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import {
   createUnitSchema,
   updateUnitSchema,
@@ -204,6 +205,13 @@ unitsRouter.post(
       return c.json({
         success: true,
         message: "同期する有効なデータがありませんでした",
+      });
+    }
+
+    if (await service.isApprovalImportEnabled()) {
+      return c.json({
+        success: true,
+        message: csvApprovalImportMessage(successCount, "temporary"),
       });
     }
 

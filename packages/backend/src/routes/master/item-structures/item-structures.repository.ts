@@ -8,6 +8,10 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import {
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
@@ -184,6 +188,16 @@ export class ItemStructuresRepository {
     return fetchInChunks(ids, (chunk) =>
       this.db.select().from(schema.itemStructures).where(inArray(schema.itemStructures.id, chunk)),
     );
+  }
+
+  // TSK-023: CSV 取込(承認 ON)の事前確認。承認申請中(PENDING)の構成の番号(id)を返す
+  async findPendingApprovalIds(ids: string[]): Promise<Set<string>> {
+    return await findPendingApprovalTargetIds(this.db, "master_structures", ids);
+  }
+
+  // TSK-023: 承認の履歴(承認済み・変更/停止/削除の申請)がある構成 の id を返す
+  async findApprovalHistoryIds(ids: string[]): Promise<Set<string>> {
+    return await findApprovalHistoryBlockedTargetIds(this.db, "master_structures", ids);
   }
 
   // TSK-016: CSV の取込で、親品目の構成をまとめて読む(findByParentChildRev の代わりに、読んだ中から探す)

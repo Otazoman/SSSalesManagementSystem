@@ -196,3 +196,59 @@ describe("PurchaseRecognitionCsvService: BUG-050 発注の仕入先との一致"
     expect(await db.select().from(schema.purchaseRecognitions)).toHaveLength(1);
   });
 });
+
+// TSK-023: 承認機能が有効な間の CSV 取込。伝票は下書きで取り込み、下書き以外の既存の行は上書きできない(1件も書き込まない)
+describe("TSK-023: 仕入の承認機能が有効な間の CSV 取込", () => {
+  const header = "id,partnerId,orderId,recognitionDate,status,documentType,totalAmount,taxAmount,itemId,itemName,sourceOrderItemId,quantity,unitPrice,taxCategoryCode";
+  const rowOf = (values: Record<string, string>) => header.split(",").map((h) => values[h] ?? "").join(",");
+  const importCsv = (rows: string[]) =>
+    withContext((c) => {
+      const service = new PurchaseRecognitionCsvService(new PurchaseRecognitionRepository(c.env.DB), createTestRequestScope(env));
+      return service.bulkImportCsv(new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
+    });
+  const enableApproval = () => env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_purchase_approval_enabled: true }));
+  const recognitionOf = async (id: string) =>
+    (await db.select().from(schema.purchaseRecognitions).where(eq(schema.purchaseRecognitions.id, id)))[0];
+
+  beforeEach(async () => {
+    await env.COMPANY_SETTINGS.delete("config");
+  });
+
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.delete("config");
+    await db.delete(schema.purchaseRecognitions);
+  });
+
+  it("承認が ON の時、新規の行は CSV の状態によらず下書きで取り込まれる", async () => {
+    await enableApproval();
+    const result = await importCsv([rowOf({ id: "SR-TSK023-1", partnerId: "P-1", recognitionDate: "2026-10-01", status: "APPROVED", documentType: "PURCHASE", totalAmount: "1100", taxAmount: "100" })]);
+    expect(result.message).toContain("1件を下書きで取り込みました");
+    expect((await recognitionOf("SR-TSK023-1"))?.status).toBe("DRAFT");
+  });
+
+  it("承認が ON の時、既存の下書きの行は CSV で上書きできる", async () => {
+    await importCsv([rowOf({ id: "SR-TSK023-2", partnerId: "P-1", recognitionDate: "2026-10-01", status: "DRAFT", documentType: "PURCHASE", totalAmount: "1000", taxAmount: "0", memo: "旧" })]);
+    await enableApproval();
+    await importCsv([rowOf({ id: "SR-TSK023-2", partnerId: "P-1", recognitionDate: "2026-10-01", status: "APPROVED", documentType: "PURCHASE", totalAmount: "2200", taxAmount: "200", memo: "新" })]);
+    const row = await recognitionOf("SR-TSK023-2");
+    expect(row?.status).toBe("DRAFT");
+    expect(row?.totalAmount).toBe(2200);
+  });
+
+  it("承認が ON の時、下書き以外の既存の行が1つでもあると、行ごとの誤りを返し1件も書き込まない", async () => {
+    await importCsv([rowOf({ id: "SR-TSK023-3", partnerId: "P-1", recognitionDate: "2026-10-01", status: "APPROVED", documentType: "PURCHASE", totalAmount: "1100", taxAmount: "100" })]);
+    await enableApproval();
+    const rows = [
+      rowOf({ id: "SR-TSK023-4", partnerId: "P-1", recognitionDate: "2026-10-01", status: "DRAFT", documentType: "PURCHASE", totalAmount: "1100", taxAmount: "100" }),
+      rowOf({ id: "SR-TSK023-3", partnerId: "P-1", recognitionDate: "2026-10-01", status: "DRAFT", documentType: "PURCHASE", totalAmount: "5500", taxAmount: "500" }),
+    ];
+    await expect(importCsv(rows)).rejects.toThrow("3行目: 仕入「SR-TSK023-3」は承認済みのため");
+    expect(await recognitionOf("SR-TSK023-4")).toBeUndefined();
+    expect((await recognitionOf("SR-TSK023-3"))?.totalAmount).toBe(1100);
+  });
+
+  it("承認が OFF の時は、CSV の状態のまま取り込まれる(今までどおり)", async () => {
+    await importCsv([rowOf({ id: "SR-TSK023-5", partnerId: "P-1", recognitionDate: "2026-10-01", status: "APPROVED", documentType: "PURCHASE", totalAmount: "1100", taxAmount: "100" })]);
+    expect((await recognitionOf("SR-TSK023-5"))?.status).toBe("APPROVED");
+  });
+});

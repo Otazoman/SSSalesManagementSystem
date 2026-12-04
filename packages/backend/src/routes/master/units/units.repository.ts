@@ -138,6 +138,18 @@ export class UnitsRepository {
     return new Set(existingRows.map((r) => r.code));
   }
 
+  /** 承認機能が有効な間の CSV 取込の事前読み込み: 既存の単位の code → 状態(TSK-023。1クエリ(チャンクごと)で読む) */
+  async findExistingStatusByCodes(codes: string[]) {
+    if (codes.length === 0) return new Map<string, string | null>();
+    const existingRows = await fetchInChunks(codes, (chunk) =>
+      this.db
+        .select({ code: schema.units.code, status: schema.units.status })
+        .from(schema.units)
+        .where(inArray(schema.units.code, chunk)),
+    );
+    return new Map(existingRows.map((r) => [r.code, r.status] as const));
+  }
+
   async upsertUnitFromCsv(
     row: { code: string; name: string; status: string | null },
     isExisting: boolean,

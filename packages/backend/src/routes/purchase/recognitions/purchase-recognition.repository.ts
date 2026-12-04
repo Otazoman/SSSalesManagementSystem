@@ -159,6 +159,16 @@ export class PurchaseRecognitionRepository {
     return findUserByEmployeeNumber(this.db, empNo);
   }
 
+  // 承認機能が ON の間の CSV 取込で、既存の仕入計上の状態を読む(IN 句は分割して読む)
+  async findRecognitionStatusesByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.purchaseRecognitions.id, status: schema.purchaseRecognitions.status })
+        .from(schema.purchaseRecognitions)
+        .where(inArray(schema.purchaseRecognitions.id, chunk)),
+    );
+  }
+
   async upsertRecognitionFromCsv(data: any) {
     await this.db
       .insert(schema.purchaseRecognitions)

@@ -10,6 +10,7 @@ import { isBillingWorkflowGloballyEnabled, isCashReceiptWorkflowGloballyEnabled 
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8 Phase4: quote-csv.service.tsと同じ方針。billing_headers+billing_items(1行1明細の
@@ -79,11 +80,8 @@ export class BillingCsvService {
   }
 
   async bulkImportCsv(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isBillingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("請求の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、CSV の状態によらず下書き(DRAFT)で取り込む。既存の請求は下書きの時だけ上書きできる
+    const approvalEnabled = await isBillingWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const opId = await this.scope.operatorId();
     const text = await file.text();
 
@@ -115,6 +113,25 @@ export class BillingCsvService {
     const clearedHeaderIds = new Set<string>();
     const headerSortOrders = new Map<string, number>();
 
+    // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の請求が1行でもあれば1件も書かない)。
+    // 行の対象は下の取込の行と同じ条件で選ぶ
+    if (approvalEnabled) {
+      const overwriteRows = allLines.slice(1).flatMap((cols, i) => {
+        const key = readCsvCell(cols, idxId);
+        return key && key !== "id" && readCsvCell(cols, idxPartnerId) ? [{ rowNo: i + 2, key }] : [];
+      });
+      const existingHeaders = await fetchInChunks(
+        [...new Set(overwriteRows.map((r) => r.key))],
+        (chunk) => this.repo.findHeadersByIds(chunk),
+      );
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: overwriteRows,
+        existingStatusByKey: new Map(existingHeaders.map((h) => [h.id, h.status])),
+        overwritableStatuses: ["DRAFT"],
+        label: "請求",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
@@ -146,7 +163,7 @@ export class BillingCsvService {
           mode: rawMode || "PER_TRANSACTION",
           periodStart: getCellVal(idxPeriodStart) ? new Date(getCellVal(idxPeriodStart)!) : null,
           periodEnd: getCellVal(idxPeriodEnd) ? new Date(getCellVal(idxPeriodEnd)!) : null,
-          status: rawStatus || "DRAFT",
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
           reconciledAmount: rawReconciled ? Number(rawReconciled) : 0,
@@ -183,7 +200,9 @@ export class BillingCsvService {
 
     return {
       success: true,
-      message: `CSVから ${clearedHeaderIds.size} 件の請求データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: approvalEnabled
+        ? csvApprovalImportMessage(clearedHeaderIds.size, "draft")
+        : `CSVから ${clearedHeaderIds.size} 件の請求データ(総明細行数: ${count}行)をインポート・完全同期しました`,
     };
   }
 

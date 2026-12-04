@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { vValidator } from "@hono/valibot-validator";
 import { Env } from "../../../types/env";
 import { ItemReorderSettingsService } from "./item-reorder-settings.service";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { ItemReorderSettingsRepository } from "./item-reorder-settings.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import {
@@ -85,8 +86,13 @@ itemReorderSettingsRouter.post(
     responseSchema: successMessageResponseSchema,
   }),
   async (c) => {
-    const count = await getService(c).importCsv();
-    return c.json({ success: true, message: `${count}件のデータをインポートしました` });
+    const { count, approvalOn } = await getService(c).importCsv();
+    return c.json({
+      success: true,
+      message: approvalOn
+        ? csvApprovalImportMessage(count, "temporary")
+        : `${count}件のデータをインポートしました`,
+    });
   },
 );
 

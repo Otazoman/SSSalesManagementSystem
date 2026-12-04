@@ -202,6 +202,17 @@ export class SalesInvoiceRepository {
 
   // 明細クリア(quote.repository.tsのdeleteQuoteItemsと異なり、salesInvoiceItemsを直接参照する
   // FKはまだ存在しないため退避処理は不要)
+  // TSK-023: 承認機能が有効な間の CSV 取込で、既存の売上の状態を ID ごとにまとめて読む(存在しない ID は Map に入らない)
+  async findInvoiceStatusesByIds(salesInvoiceIds: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(salesInvoiceIds, (chunk) =>
+      this.db
+        .select({ id: schema.salesInvoices.id, status: schema.salesInvoices.status })
+        .from(schema.salesInvoices)
+        .where(inArray(schema.salesInvoices.id, chunk)),
+    );
+    return new Map(rows.map((row) => [row.id, row.status]));
+  }
+
   async deleteInvoiceItems(salesInvoiceId: string) {
     await this.db
       .delete(schema.salesInvoiceItems)

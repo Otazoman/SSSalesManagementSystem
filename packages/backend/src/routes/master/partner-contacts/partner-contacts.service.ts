@@ -20,6 +20,12 @@ import {
 import { csvField } from "../../../platform/csv/csv-writer";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  csvApprovalImportMessage,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_contacts";
 
@@ -217,11 +223,9 @@ export class PartnerContactsService {
   }
 
   async bulkRegister(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determinePartnerContactInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("取引先担当者の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、状態を仮登録で書く(既存の担当者の状態は変えないため、既存の行は仮登録のものだけ上書きできる)。
+    // それ以外の既存の行は行ごとの誤りにして、1件も書かない
+    const approvalOn = (await determinePartnerContactInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const opId = await this.scope.operatorId();
     const now = new Date();
 
@@ -244,6 +248,32 @@ export class PartnerContactsService {
     // BUG-008: 新規の担当者は、画面の登録と同じく承認機能の有効/無効で状態を決める(無効なら有効)。
     // 以前は状態を設定せず、DB の既定値(仮登録)で登録されていた
     const initialStatus = await determinePartnerContactInitialStatus(this.scope.env.COMPANY_SETTINGS);
+
+    if (approvalOn) {
+      // 承認機能が有効: 書き込む行(取引先・必須列がそろう行。既存の担当者は取引停止の取引先でも書く)を、書く前に確かめる
+      const writeRows = allRows
+        .slice(1)
+        .map((cols, index) => ({ cols, rowNo: index + 2 }))
+        .filter(({ cols }) => {
+          const [id, partnerId, contactType] = cols;
+          return !!id && !!partnerId && !!contactType && partnerStatusMap.has(partnerId);
+        });
+      const writeIds = writeRows.map(({ cols }) => cols[0]).filter((id) => existingIds.has(id));
+      const existingStatusByKey = await this.repo.findStatusByIds(writeIds);
+      const pendingIds = await findPendingApprovalTargetIds(this.scope.db, "master_contacts", writeIds);
+      const approvedIds = await findApprovalHistoryBlockedTargetIds(this.scope.db, "master_contacts", writeIds);
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: writeRows.map(({ cols, rowNo }) => ({ rowNo, key: cols[0] })),
+        existingStatusByKey,
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+        label: "担当者コード",
+      });
+      if (overwriteErrors.length > 0) {
+        throw new BadRequestError(overwriteErrors.join("\n"));
+      }
+    }
 
     let successCount = 0;
     let skipCount = 0;
@@ -313,7 +343,9 @@ export class PartnerContactsService {
       skippedSuspendedCount: skipCount,
     });
 
-    let returnMessage = `CSVから ${successCount} 件の担当者データを同期しました。`;
+    let returnMessage = approvalOn
+      ? csvApprovalImportMessage(successCount, "temporary")
+      : `CSVから ${successCount} 件の担当者データを同期しました。`;
     if (skipCount > 0) {
       returnMessage += ` なお、取引停止中のアカウントに紐づく新規担当者 ${skipCount} 件 [対象コード例: ${skipDetails.join(", ")}] の追加処理をビジネスロジックに基づき安全にスキップしました。`;
     }

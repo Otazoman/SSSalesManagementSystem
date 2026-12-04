@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   env,
   createExecutionContext,
@@ -557,5 +557,134 @@ describe("TSK-016: CSV の取込で D1 を使う回数", () => {
     const saved = await db.select().from(schema.partners);
     expect(saved.find((p) => p.id === "P-1")).toMatchObject({ name: "倉庫の取引先", type: "WAREHOUSE" });
     expect(saved.find((p) => p.id === "P-2")).toMatchObject({ name: "取引先2", type: "CUSTOMER" });
+  });
+});
+
+// TSK-023: 承認機能が有効な間の CSV 取込は、状態を仮登録で書く。既存の取引先は、仮登録で承認申請中でない行だけ上書きできる
+describe("TSK-023: CSV 取込(承認機能が有効な間)", () => {
+  const HEADER =
+    "id,name,type,postalCode,address,phone,fax,creditLimit,closingDay,paymentMonthOffset,paymentDay,paymentMethod,status,memo,qualifiedInvoiceNumber,corporateNumber";
+  const rowOf = (id: string, name: string, status: string) =>
+    `${id},${name},CUSTOMER,,,,,0,0,0,0,,${status},,,`;
+
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+    await db.delete(schema.masterApprovalRequests);
+  });
+
+  async function bulk(csv: string) {
+    const formData = new FormData();
+    formData.set("file", new File([csv], "partners.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await partnersRouter.request("/bulk-register", { method: "POST", body: formData }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+  async function insertPartner(id: string, name: string, status: string) {
+    const now = new Date();
+    await db.insert(schema.partners).values({ id, name, type: "CUSTOMER", status, createdBy: "system", createdAt: now, updatedBy: "system", updatedAt: now });
+  }
+  async function findPartner(id: string) {
+    return (await db.select().from(schema.partners)).find((r) => r.id === id);
+  }
+
+  it("新規は CSV の状態(active)を無視して仮登録で取り込み、仮登録の完了メッセージを返す", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_approval_enabled: true }));
+
+    const res = await bulk([HEADER, rowOf("P-1", "取引先1", "active")].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      message: "承認機能が有効なため、1件を仮登録で取り込みました。画面から承認を申請してください。",
+    });
+    expect((await findPartner("P-1"))?.status).toBe("temporary");
+  });
+
+  it("既存の仮登録の取引先は、承認申請中でなければ上書きできる(状態は仮登録のまま)", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_approval_enabled: true }));
+    await insertPartner("P-1", "取引先1", "temporary");
+
+    const res = await bulk([HEADER, rowOf("P-1", "取引先改", "active")].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect(await findPartner("P-1")).toMatchObject({ name: "取引先改", status: "temporary" });
+  });
+
+  it("既存の有効な取引先があれば400で、同じCSVの他の行も書かない(行番号付きの文言)", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_approval_enabled: true }));
+    await insertPartner("P-1", "取引先1", "active");
+
+    const res = await bulk([HEADER, rowOf("P-2", "取引先2", "active"), rowOf("P-1", "取引先改", "active")].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("3行目: 取引先コード「P-1」は有効のため、承認機能が有効な間は CSV で上書きできません");
+    expect(await findPartner("P-2")).toBeUndefined();
+    expect((await findPartner("P-1"))?.name).toBe("取引先1");
+  });
+
+  it("仮登録の取引先でも承認申請中(PENDING)なら400で、書かない", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_approval_enabled: true }));
+    await insertPartner("P-1", "取引先1", "temporary");
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-partners-pending",
+      targetType: "master_partners",
+      targetId: "P-1",
+      requestType: "REGISTER",
+      status: "PENDING",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const res = await bulk([HEADER, rowOf("P-1", "取引先改", "active")].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("2行目: 取引先コード「P-1」は承認申請中のため、CSV で上書きできません");
+    expect((await findPartner("P-1"))?.name).toBe("取引先1");
+  });
+
+  it("承認済みの申請(承認された登録・変更・停止・削除)があれば、仮登録でも400で、書かない", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_approval_enabled: true }));
+    await insertPartner("P-1", "取引先1", "temporary");
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-partners-pending-approved",
+      targetType: "master_partners",
+      targetId: "P-1",
+      requestType: "UPDATE",
+      status: "APPROVED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const res = await bulk([HEADER, rowOf("P-1", "取引先改", "active")].join("\n"));
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("2行目: 取引先コード「P-1」は承認されたこと(または変更・停止の申請)があるため、CSV で上書きできません");
+    expect((await findPartner("P-1"))?.name).toBe("取引先1");
+  });
+
+  it("差戻しの新規申請だけの仮登録は、承認申請中でなければ上書きできる", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_approval_enabled: true }));
+    await insertPartner("P-1", "取引先1", "temporary");
+    const now = new Date();
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-partners-pending-remanded",
+      targetType: "master_partners",
+      targetId: "P-1",
+      requestType: "REGISTER",
+      status: "REMANDED",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const res = await bulk([HEADER, rowOf("P-1", "取引先改", "active")].join("\n"));
+
+    expect(res.status).toBe(200);
+    expect(await findPartner("P-1")).toMatchObject({ name: "取引先改" });
   });
 });

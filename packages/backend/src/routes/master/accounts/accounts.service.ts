@@ -15,6 +15,7 @@ import {
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { determineAccountInitialStatus } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { SortQuery } from "../../../platform/http/sort";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
@@ -28,7 +29,8 @@ const ACCOUNT_CSV_STATUSES = ["active", "temporary", "suspended"] as const;
  */
 export type AccountsServiceRepository = Pick<
   AccountsRepository,
-  "findMany" | "findManyPage" | "countMany" | "findByCode" | "insert" | "update" | "delete" | "bulkUpsert"
+  | "findMany" | "findManyPage" | "countMany" | "findByCode" | "insert" | "update" | "delete" | "bulkUpsert"
+  | "findStatusesByCodes" | "findPendingApprovalCodes" | "findApprovalHistoryCodes"
 >;
 
 export class AccountsService {
@@ -186,15 +188,13 @@ export class AccountsService {
   }
 
   async bulkRegisterCsv(fileText: string) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineAccountInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("勘定科目の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、取り込む行を仮登録(temporary)で書く。既存の科目は、仮登録のままで申請中でない行だけ上書きできる
+    const approvalOn = (await determineAccountInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const opId = await this.scope.operatorId();
     const allRows = parseCsv(fileText);
 
     const recordsToInsert = [];
+    const keyRows: { rowNo: number; key: string }[] = [];
     // BUG-039 と同じ方針: 1行でも status が不正なら何も書き込まない(行番号はファイル上の行)。空欄は temporary(従来どおり)
     const statusErrors: string[] = [];
     for (const [i, [code, name, externalMappingCode, status, memo]] of allRows.slice(1).entries()) {
@@ -210,12 +210,29 @@ export class AccountsService {
         code,
         name,
         externalMappingCode: externalMappingCode || null,
-        status: parsedStatus.status ?? "temporary",
+        status: approvalOn ? "temporary" : (parsedStatus.status ?? "temporary"),
         memo: memo || null,
         opId,
       });
+      keyRows.push({ rowNo: i + 2, key: code });
     }
     if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+
+    // TSK-023: 承認 ON の間は、既存の行のうち仮登録のままで申請中でないものだけ上書きできる。1行でも外れたら何も書かない
+    if (approvalOn) {
+      const existingStatusByKey = await this.repo.findStatusesByCodes(keyRows.map((r) => r.key));
+      const pendingKeys = await this.repo.findPendingApprovalCodes(keyRows.map((r) => r.key));
+      const approvedKeys = await this.repo.findApprovalHistoryCodes(keyRows.map((r) => r.key));
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: keyRows,
+        existingStatusByKey,
+        overwritableStatuses: ["temporary"],
+        pendingKeys,
+        approvedHistoryKeys: approvedKeys,
+        label: "科目",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
 
     const count = await this.repo.bulkUpsert(recordsToInsert);
 
@@ -225,7 +242,9 @@ export class AccountsService {
 
     return {
       success: true,
-      message: `${count}件の科目をパース・同期しました(新規追加分は承認待ち状態となります)`,
+      message: approvalOn
+        ? csvApprovalImportMessage(count, "temporary")
+        : `${count}件の科目をパース・同期しました(新規追加分は承認待ち状態となります)`,
     };
   }
 }

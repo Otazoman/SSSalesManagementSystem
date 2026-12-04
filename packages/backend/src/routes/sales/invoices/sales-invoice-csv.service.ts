@@ -10,6 +10,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item8: quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
@@ -96,11 +97,8 @@ export class SalesInvoiceCsvService {
   }
 
   async bulkImportCsv(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isSalesInvoiceWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("売上の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、CSV の状態によらず下書き(DRAFT)で取り込む。既存の売上は下書きの時だけ上書きできる
+    const approvalEnabled = await isSalesInvoiceWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const opId = await this.scope.operatorId();
     const text = await file.text();
 
@@ -163,6 +161,21 @@ export class SalesInvoiceCsvService {
         .map((cols) => cellOf(cols, idxSalesOrderId)),
       "売上を登録",
     );
+    // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の売上が1行でもあれば1件も書かない)。
+    // 行の対象は下の取込の行と同じ条件で選ぶ
+    if (approvalEnabled) {
+      const overwriteRows = allLines.slice(1).flatMap((cols, i) => {
+        const key = cellOf(cols, idxId) ?? "";
+        return key !== "" && key !== "id" && cellOf(cols, idxPartnerId) !== null ? [{ rowNo: i + 2, key }] : [];
+      });
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: overwriteRows,
+        existingStatusByKey: await this.repo.findInvoiceStatusesByIds([...new Set(overwriteRows.map((r) => r.key))]),
+        overwritableStatuses: ["DRAFT"],
+        label: "売上",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
@@ -201,7 +214,7 @@ export class SalesInvoiceCsvService {
           salesOrderId: getCellVal(idxSalesOrderId),
           companyDepartment: getCellVal(idxCompanyDepartment),
           invoiceDate: rawInvoiceDate ? new Date(rawInvoiceDate) : new Date(`${todayJst()}T00:00:00Z`),
-          status: rawStatus || "DRAFT",
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           documentType: rawDocumentType || "SALE",
           originalInvoiceId: getCellVal(idxOriginalInvoiceId),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
@@ -262,7 +275,9 @@ export class SalesInvoiceCsvService {
 
     return {
       success: true,
-      message: `CSVから ${clearedInvoiceIds.size} 件の売上データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: approvalEnabled
+        ? csvApprovalImportMessage(clearedInvoiceIds.size, "draft")
+        : `CSVから ${clearedInvoiceIds.size} 件の売上データ(総明細行数: ${count}行)をインポート・完全同期しました`,
     };
   }
 }

@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { ProductsService } from "./products.service";
 import { ProductsRepository } from "./products.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import {
   searchProductsQuerySchema,
   registerProductSchema,
@@ -188,6 +189,12 @@ productsRouter.post(
   try {
     const { service } = getService(c);
     const count = await service.importCsv(c);
+    if (await service.isApprovalImportEnabled()) {
+      return c.json({
+        success: true,
+        message: csvApprovalImportMessage(count, "temporary"),
+      });
+    }
     return c.json({
       success: true,
       message: `CSVから ${count} 件の品目データを同期(更新)しました`,

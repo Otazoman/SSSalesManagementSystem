@@ -10,6 +10,10 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { assertWarehouseIdNotUsedByPartner, assertWarehouseIdNotUsedByKnownPartner, syncWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import {
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 import type { AppContext } from "../../../platform/http/app-context";
 
 type WarehouseSearchParams = { id?: string; name?: string; status?: string; includeDirect?: string };
@@ -339,6 +343,27 @@ export class WarehousesRepository {
   // TSK-016: CSV の取込で、倉庫と同じ番号の取引先をまとめて読む(IN 句は80件ずつ)
   async findPartnersByIds(ids: string[]) {
     return fetchInChunks(ids, (chunk) => this.db.select().from(schema.partners).where(inArray(schema.partners.id, chunk)));
+  }
+
+  // TSK-023: CSV 取込(承認 ON)の事前確認。既存の倉庫の状態(id → status)を、IN 句を分けて読む
+  async findStatusesByIds(ids: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.warehouses.id, status: schema.warehouses.status })
+        .from(schema.warehouses)
+        .where(inArray(schema.warehouses.id, chunk)),
+    );
+    return new Map(rows.map((r) => [r.id, r.status]));
+  }
+
+  // TSK-023: 承認申請中(PENDING)の倉庫の id を返す
+  async findPendingApprovalIds(ids: string[]): Promise<Set<string>> {
+    return await findPendingApprovalTargetIds(this.db, "master_warehouses", ids);
+  }
+
+  // TSK-023: 承認の履歴(承認済み・変更/停止/削除の申請)がある倉庫の id を返す
+  async findApprovalHistoryIds(ids: string[]): Promise<Set<string>> {
+    return await findApprovalHistoryBlockedTargetIds(this.db, "master_warehouses", ids);
   }
 
   // 一括Upsert（CSV）

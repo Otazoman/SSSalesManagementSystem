@@ -382,14 +382,118 @@ describe("発注点/安全在庫マスタの承認(BUG-098)", () => {
     expect(await findSetting(id)).toMatchObject({ reorderPoint: 30, safetyStock: 50, memo: "見直し", status: "active" });
   });
 
-  it("承認 ON の間は CSV で取り込めない", async () => {
-    await setApproval(true);
+  // TSK-023: 承認 ON の間の CSV 取込は、仮登録で取り込む(以前は CSV で取り込めなかった)
+  async function importCsv(lines: string[]) {
     const formData = new FormData();
-    formData.append("file", new Blob(["itemId,warehouseId,reorderPoint,safetyStock\nITEM-1,WH-1,1,2\n"], { type: "text/csv" }), "r.csv");
+    const csv = ["itemId,warehouseId,reorderPoint,safetyStock", ...lines].join("\n") + "\n";
+    formData.append("file", new Blob([csv], { type: "text/csv" }), "r.csv");
     const ctx = createExecutionContext();
     const res = await itemReorderSettingsRouter.request("/bulk-register", { method: "POST", body: formData }, env, ctx);
     await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  it("TSK-023: 承認 ON の CSV取込は新規の設定を仮登録で取り込み、承認まで発注点の提案に出さない", async () => {
+    await setApproval(true);
+    const res = await importCsv(["ITEM-1,WH-1,10,20"]);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      message: "承認機能が有効なため、1件を仮登録で取り込みました。画面から承認を申請してください。",
+    });
+    const rows = await db.select().from(schema.itemReorderSettings);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ itemId: "ITEM-1", warehouseId: "WH-1", reorderPoint: 10, status: "temporary" });
+  });
+
+  it("TSK-023: 承認 ON でも、仮登録のままで申請中でない既存の設定は CSV で上書きでき、状態は変えない", async () => {
+    const res0 = await request("/register", "POST", { itemId: "ITEM-1", warehouseId: "WH-1", reorderPoint: 1, safetyStock: 2 });
+    const { id } = (await res0.json()) as { id: string };
+    await db.update(schema.itemReorderSettings).set({ status: "temporary" }).where(eq(schema.itemReorderSettings.id, id));
+    await setApproval(true);
+    const res = await importCsv(["ITEM-1,WH-1,30,50"]);
+    expect(res.status).toBe(200);
+    expect(await findSetting(id)).toMatchObject({ reorderPoint: 30, safetyStock: 50, status: "temporary" });
+  });
+
+  it("TSK-023: 承認 ON で有効(active)の既存設定があると400。1件も書き込まない(同じ CSV の新規行も含む)", async () => {
+    await seedItemAndWarehouse("ITEM-2", "WH-2");
+    const res0 = await request("/register", "POST", { itemId: "ITEM-1", warehouseId: "WH-1", reorderPoint: 1, safetyStock: 2 });
+    const { id } = (await res0.json()) as { id: string };
+    await setApproval(true);
+    const res = await importCsv(["ITEM-2,WH-2,5,6", "ITEM-1,WH-1,30,50"]);
     expect(res.status).toBe(400);
-    expect(await db.select().from(schema.itemReorderSettings)).toEqual([]);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      message: "3行目: 発注点/安全在庫の設定「品目 ITEM-1 / 倉庫 WH-1」は有効のため、承認機能が有効な間は CSV で上書きできません",
+    });
+    expect(await findSetting(id)).toMatchObject({ reorderPoint: 1, status: "active" });
+    expect(((await db.select().from(schema.itemReorderSettings)).length)).toBe(1);
+  });
+
+  it("TSK-023: 承認 ON で、仮登録の設定でも承認申請中(PENDING)なら400。1件も書き込まない", async () => {
+    const res0 = await request("/register", "POST", { itemId: "ITEM-1", warehouseId: "WH-1", reorderPoint: 1, safetyStock: 2 });
+    const { id } = (await res0.json()) as { id: string };
+    await db.update(schema.itemReorderSettings).set({ status: "temporary" }).where(eq(schema.itemReorderSettings.id, id));
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "REQ-CSV-R",
+      targetType: "master_item_reorder_settings",
+      targetId: id,
+      requestType: "UPDATE",
+      status: "PENDING",
+      applicantId: "user-001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setApproval(true);
+    const res = await importCsv(["ITEM-1,WH-1,30,50"]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toContain(
+      "2行目: 発注点/安全在庫の設定「品目 ITEM-1 / 倉庫 WH-1」は承認申請中のため、CSV で上書きできません",
+    );
+    expect(await findSetting(id)).toMatchObject({ reorderPoint: 1 });
+  });
+
+  it("承認済みの申請(承認された登録・変更・停止・削除)があれば、仮登録でも400で、書かない", async () => {
+    const res0 = await request("/register", "POST", { itemId: "ITEM-1", warehouseId: "WH-1", reorderPoint: 1, safetyStock: 2 });
+    const { id } = (await res0.json()) as { id: string };
+    await db.update(schema.itemReorderSettings).set({ status: "temporary" }).where(eq(schema.itemReorderSettings.id, id));
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "REQ-CSV-R-approved",
+      targetType: "master_item_reorder_settings",
+      targetId: id,
+      requestType: "UPDATE",
+      status: "APPROVED",
+      applicantId: "user-001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setApproval(true);
+    const res = await importCsv(["ITEM-1,WH-1,30,50"]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toContain(
+      "2行目: 発注点/安全在庫の設定「品目 ITEM-1 / 倉庫 WH-1」は承認されたこと(または変更・停止の申請)があるため、CSV で上書きできません",
+    );
+    expect(await findSetting(id)).toMatchObject({ reorderPoint: 1 });
+  });
+
+  it("差戻しの新規申請だけの仮登録は、承認申請中でなければ上書きできる", async () => {
+    const res0 = await request("/register", "POST", { itemId: "ITEM-1", warehouseId: "WH-1", reorderPoint: 1, safetyStock: 2 });
+    const { id } = (await res0.json()) as { id: string };
+    await db.update(schema.itemReorderSettings).set({ status: "temporary" }).where(eq(schema.itemReorderSettings.id, id));
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "REQ-CSV-R-remanded",
+      targetType: "master_item_reorder_settings",
+      targetId: id,
+      requestType: "REGISTER",
+      status: "REMANDED",
+      applicantId: "user-001",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setApproval(true);
+    const res = await importCsv(["ITEM-1,WH-1,30,50"]);
+    expect(res.status).toBe(200);
+    expect(await findSetting(id)).toMatchObject({ reorderPoint: 30 });
   });
 });

@@ -13,6 +13,7 @@ import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // Item10 Phase5: billing-csv.service.tsと同じ方針。payment_headers+payment_header_items
@@ -85,11 +86,6 @@ export class PaymentCsvService {
   }
 
   async bulkImportCsv(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPaymentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("支払の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
     const opId = await this.scope.operatorId();
     const text = await file.text();
 
@@ -117,27 +113,27 @@ export class PaymentCsvService {
     const idxItemAmount = getIdx(["itemamount", "item_amount"]);
     const idxItemTaxAmount = getIdx(["itemtaxamount", "item_tax_amount"]);
 
-    // REQ-026: 支払の承認が ON の時は、承認申請中・承認済みの支払を CSV で書き換えない(1件も書き込む前に断る)
-    const paymentApprovalEnabled = await isPaymentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
-    const existingStatusById = new Map<string, string>();
-    if (paymentApprovalEnabled) {
-      const csvIds = [
-        ...new Set(
-          allLines
-            .slice(1)
-            .map((cols) => (cols.length > idxId && cols[idxId] ? cols[idxId].trim() : ""))
-            .filter((id) => id && id !== "id"),
-        ),
-      ];
+    // TSK-023: 承認機能が有効な間は、支払は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
+    // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
+    const approvalEnabled = await isPaymentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
+    if (approvalEnabled) {
+      const csvRows = allLines.slice(1).flatMap((cols, index) => {
+        const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
+        const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
+        return id && id !== "id" && partnerId ? [{ rowNo: index + 2, key: id }] : [];
+      });
+      const existingStatusByKey = new Map<string, string | null>();
+      const csvIds = csvRows.map((r) => r.key);
       for (const header of await fetchInChunks(csvIds, (chunk) => this.repo.findHeadersByIds(chunk))) {
-        existingStatusById.set(header.id, header.status);
+        existingStatusByKey.set(header.id, header.status);
       }
-      const locked = [...existingStatusById].filter(([, status]) => status !== "DRAFT").map(([id]) => id);
-      if (locked.length > 0) {
-        throw new BadRequestError(
-          `支払の承認機能が有効なため、承認申請中・承認済みの支払は CSV で変更できません(${locked.slice(0, 3).join(", ")}${locked.length > 3 ? " ほか" : ""})`,
-        );
-      }
+      const errors = collectCsvOverwriteErrors({
+        rows: csvRows,
+        existingStatusByKey,
+        overwritableStatuses: ["DRAFT"],
+        label: "支払",
+      });
+      if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
     }
 
     let count = 0;
@@ -175,8 +171,8 @@ export class PaymentCsvService {
           mode: rawMode || "PER_TRANSACTION",
           periodStart: getCellVal(idxPeriodStart) ? new Date(getCellVal(idxPeriodStart)!) : null,
           periodEnd: getCellVal(idxPeriodEnd) ? new Date(getCellVal(idxPeriodEnd)!) : null,
-          // REQ-026: 支払の承認が ON の時は、CSV で状態を変えない(新しい支払は下書き。承認は申請で行う)
-          status: paymentApprovalEnabled ? (existingStatusById.get(id) ?? "DRAFT") : rawStatus || "DRAFT",
+          // TSK-023 / REQ-026: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む(承認は申請で行う)
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
           reconciledAmount: rawReconciled ? Number(rawReconciled) : 0,
@@ -212,6 +208,9 @@ export class PaymentCsvService {
     },
     );
 
+    if (approvalEnabled) {
+      return { success: true, message: csvApprovalImportMessage(clearedHeaderIds.size, "draft") };
+    }
     return {
       success: true,
       message: `CSVから ${clearedHeaderIds.size} 件の支払データ(総明細行数: ${count}行)をインポート・完全同期しました`,

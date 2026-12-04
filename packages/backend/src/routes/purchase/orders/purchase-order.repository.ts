@@ -523,6 +523,16 @@ export class PurchaseOrderRepository {
       .orderBy(asc(schema.orders.id), asc(schema.orderItems.sortOrder));
   }
 
+  // 承認機能が ON の間の CSV 取込で、既存の発注の状態を読む(IN 句は分割して読む)
+  async findOrderStatusesByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.orders.id, status: schema.orders.status })
+        .from(schema.orders)
+        .where(inArray(schema.orders.id, chunk)),
+    );
+  }
+
   // 発注ヘッダー Upsert (CSVインポート用)
   async upsertOrderFromCsv(data: any) {
     await this.db

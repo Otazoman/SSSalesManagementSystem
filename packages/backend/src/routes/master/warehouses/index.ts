@@ -5,6 +5,7 @@ import { Env } from "../../../types/env";
 import { WarehousesRepository } from "./warehouses.repository";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { WarehousesService } from "./warehouses.service";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
@@ -206,11 +207,13 @@ warehousesRouter.post(
     const parsed = v.parse(bulkRegisterSchema, rawBody);
 
     const service = getService(c);
-    const count = await service.bulkRegisterCsv(parsed.csvData);
+    const { count, approvalOn } = await service.bulkRegisterCsv(parsed.csvData);
 
     return c.json({
       success: true,
-      message: `CSVから ${count} 件の倉庫データを同期(登録・更新)しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(count, "temporary")
+        : `CSVから ${count} 件の倉庫データを同期(登録・更新)しました`,
     });
   } catch (err) {
     return respondError(c, err, "インポートに失敗しました");

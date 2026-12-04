@@ -7,6 +7,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPurchaseRequisitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
@@ -85,11 +86,6 @@ export class PurchaseRequisitionCsvService {
   }
 
   async bulkImportCsv(file: File) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(状態を CSV の値のまま取り込むと、承認を通らずに確定できるため。
-    // 画面も取込のボタンを押せなくしている。在庫の取込(TSK-016)と同じ)
-    if (await isPurchaseRequisitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)) {
-      throw new BadRequestError("購買申請の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
     const opId = await this.scope.operatorId();
     const text = await file.text();
 
@@ -125,6 +121,28 @@ export class PurchaseRequisitionCsvService {
     const idxUnitCode = getIdx(["unitcode", "unit_code"]);
     const idxTaxCategoryCode = getIdx(["taxcategorycode", "tax_category_code"]);
     const idxItemMemo = getIdx(["itemmemo", "item_memo"]);
+
+    // TSK-023: 承認機能が有効な間は、伝票は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
+    // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
+    const approvalEnabled = await isPurchaseRequisitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
+    if (approvalEnabled) {
+      const csvRows = allLines.slice(1).flatMap((cols, index) => {
+        const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
+        const rawDept = idxDept !== -1 && cols[idxDept] ? cols[idxDept].trim() : "";
+        return id && id !== "id" && rawDept ? [{ rowNo: index + 2, key: id }] : [];
+      });
+      const existingStatusByKey = new Map<string, string | null>();
+      for (const row of await this.repo.findRequisitionStatusesByIds(csvRows.map((r) => r.key))) {
+        existingStatusByKey.set(row.id, row.status);
+      }
+      const errors = collectCsvOverwriteErrors({
+        rows: csvRows,
+        existingStatusByKey,
+        overwritableStatuses: ["DRAFT"],
+        label: "購買申請",
+      });
+      if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
+    }
 
     let count = 0;
     const clearedIds = new Set<string>();
@@ -179,7 +197,8 @@ export class PurchaseRequisitionCsvService {
           applicantId,
           inputPersonEmployeeNumber: getCellVal(idxInputPerson) || opId,
           requestType: rawRequestType || "ONE_TIME",
-          status: rawStatus || "DRAFT",
+          // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
+          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
           partnerId: getCellVal(idxPartnerId),
           partnerName: getCellVal(idxPartnerName),
           partnerInputType: rawPartnerInputType === "DIRECT" ? "DIRECT" : "MASTER",
@@ -235,6 +254,9 @@ export class PurchaseRequisitionCsvService {
         ? `(部署コード解決不可のため ${skippedIds.size} 件をスキップ: ${Array.from(unresolvedDepartments).join(", ")})`
         : "";
 
+    if (approvalEnabled) {
+      return { success: true, message: `${csvApprovalImportMessage(clearedIds.size, "draft")}${skippedNote}` };
+    }
     return {
       success: true,
       message: `CSVから ${clearedIds.size} 件の購買申請データ(総明細行数: ${count}行)をインポート・完全同期しました${skippedNote}`,

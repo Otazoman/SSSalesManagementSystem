@@ -8,6 +8,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
   buildPurchaseRequisitionItemInsertRow,
@@ -384,6 +385,16 @@ export class PurchaseRequisitionRepository {
       (d) => !d.validTo || new Date(d.validTo) >= now,
     );
     return (active ?? byCode[byCode.length - 1]).surrogateId;
+  }
+
+  // 承認機能が ON の間の CSV 取込で、既存の購買申請の状態を読む(IN 句は分割して読む)
+  async findRequisitionStatusesByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.purchaseRequests.id, status: schema.purchaseRequests.status })
+        .from(schema.purchaseRequests)
+        .where(inArray(schema.purchaseRequests.id, chunk)),
+    );
   }
 
   // 購買申請ヘッダー Upsert (CSVインポート用)

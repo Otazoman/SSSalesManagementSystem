@@ -14,6 +14,11 @@ import { determineUnitInitialStatus } from "../../../workflow-engine/settings";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_units";
 
@@ -34,6 +39,7 @@ export type UnitsServiceRepository = Pick<
   | "updateUnit"
   | "deleteUnit"
   | "findExistingCodes"
+  | "findExistingStatusByCodes"
   | "upsertUnitFromCsv"
 >;
 
@@ -154,12 +160,15 @@ export class UnitsService {
     return withBom(buildCsvContent(headers, rows));
   }
 
+  /** 承認機能が有効か(有効な間の CSV 取込は、状態を仮登録で書く。完了メッセージも変わる) */
+  async isApprovalImportEnabled(): Promise<boolean> {
+    return (await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
+  }
+
   async importCsv() {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("単位の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、状態を仮登録で書く(CSV の状態列は無視する)。
+    // 既存の行は、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = await this.isApprovalImportEnabled();
     const operatorId = await this.scope.operatorId();
     const now = new Date();
 
@@ -208,7 +217,7 @@ export class UnitsService {
         continue;
       }
 
-      parsedRows.push({ code, name, status: parsedStatus.status });
+      parsedRows.push({ code, name, status: parsedStatus.status, rowNo: i + 2 });
       allCodes.push(code);
     }
     if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
@@ -217,7 +226,25 @@ export class UnitsService {
       return 0;
     }
 
-    const existingCodeSet = await this.repo.findExistingCodes(allCodes);
+    let existingCodeSet: Set<string>;
+    if (approvalOn) {
+      // 承認機能が有効: 既存の状態を1回の事前読み込みで取り、上書きできない行を確かめてから書く(1件も書かない)
+      const existingStatusByCode = await this.repo.findExistingStatusByCodes(allCodes);
+      existingCodeSet = new Set(existingStatusByCode.keys());
+      const pendingCodes = await findPendingApprovalTargetIds(this.scope.db, "master_units", [...existingCodeSet]);
+      const approvedCodes = await findApprovalHistoryBlockedTargetIds(this.scope.db, "master_units", [...existingCodeSet]);
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: parsedRows.map((r) => ({ rowNo: r.rowNo, key: r.code })),
+        existingStatusByKey: existingStatusByCode,
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingCodes,
+approvedHistoryKeys: approvedCodes,
+        label: "単位コード",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    } else {
+      existingCodeSet = await this.repo.findExistingCodes(allCodes);
+    }
     const initialStatus = await determineUnitInitialStatus(this.scope.env.COMPANY_SETTINGS);
     let successCount = 0;
 
@@ -226,7 +253,11 @@ export class UnitsService {
     for (const row of parsedRows) {
       const isExisting = existingCodeSet.has(row.code);
       await tx.repo.upsertUnitFromCsv(
-        { code: row.code, name: row.name, status: row.status ?? (isExisting ? null : initialStatus) },
+        {
+          code: row.code,
+          name: row.name,
+          status: approvalOn ? "temporary" : (row.status ?? (isExisting ? null : initialStatus)),
+        },
         isExisting,
         operatorId,
         now,

@@ -285,3 +285,67 @@ describe("CSV入出力", () => {
     ]);
   });
 });
+
+// TSK-023: 承認機能が有効な間の CSV 取込。伝票は下書きで取り込み、下書き以外の既存の行は上書きできない(1件も書き込まない)
+describe("TSK-023: 発注の承認機能が有効な間の CSV 取込", () => {
+  const csvHeader = "id,partnerId,title,orderDate,status,totalAmount,memo,itemId,quantity,unitPrice,itemMemo";
+  const rowOf = (id: string, title: string, status: string, totalAmount = 3000) =>
+    `${id},,${title},,${status},${totalAmount},,ITEM-1,3,1000,`;
+
+  async function importCsv(csvText: string) {
+    const formData = new FormData();
+    formData.append("file", new File([csvText], "purchase_orders.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await purchaseOrdersRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { Cookie: await buildSessionCookieHeader("importer-1") }, body: formData },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  it("承認が ON の時、新規の行は CSV の状態によらず下書きで取り込まれる", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_purchase_order_approval_enabled: true }));
+    const res = await importCsv(`${csvHeader}\n${rowOf("PO-TSK023-1", "新規", "APPROVED")}\n`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { message: string }).message).toContain("1件を下書きで取り込みました");
+    expect((await findOrder("PO-TSK023-1"))?.status).toBe("DRAFT");
+  });
+
+  it("承認が ON の時、既存の下書きの行は CSV で上書きできる", async () => {
+    expect((await importCsv(`${csvHeader}\n${rowOf("PO-TSK023-2", "旧", "DRAFT", 1000)}\n`)).status).toBe(200);
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_purchase_order_approval_enabled: true }));
+
+    const res = await importCsv(`${csvHeader}\n${rowOf("PO-TSK023-2", "新", "APPROVED", 5000)}\n`);
+    expect(res.status).toBe(200);
+    const order = await findOrder("PO-TSK023-2");
+    expect(order?.title).toBe("新");
+    expect(order?.status).toBe("DRAFT");
+  });
+
+  it("承認が ON の時、下書き以外の既存の行が1つでもあると、行ごとの誤りを返し1件も書き込まない", async () => {
+    expect(
+      (await importCsv(`${csvHeader}\n${rowOf("PO-TSK023-3", "承認済み", "APPROVED")}\n${rowOf("PO-TSK023-4", "下書き", "DRAFT", 1000)}\n`)).status,
+    ).toBe(200);
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_purchase_order_approval_enabled: true }));
+
+    const res = await importCsv(
+      `${csvHeader}\n${rowOf("PO-TSK023-5", "新規", "DRAFT")}\n${rowOf("PO-TSK023-4", "上書き", "DRAFT")}\n${rowOf("PO-TSK023-3", "上書き", "DRAFT")}\n`,
+    );
+    expect(res.status).toBe(400);
+    const message = ((await res.json()) as { message: string }).message;
+    expect(message).toContain("4行目");
+    expect(message).toContain("「PO-TSK023-3」は承認済みのため");
+    expect(await findOrder("PO-TSK023-5")).toBeNull();
+    expect((await findOrder("PO-TSK023-4"))?.title).toBe("下書き");
+    expect((await findOrder("PO-TSK023-3"))?.title).toBe("承認済み");
+  });
+
+  it("承認が OFF の時は、CSV の状態のまま取り込まれる(今までどおり)", async () => {
+    const res = await importCsv(`${csvHeader}\n${rowOf("PO-TSK023-6", "OFF", "APPROVED")}\n`);
+    expect(res.status).toBe(200);
+    expect((await findOrder("PO-TSK023-6"))?.status).toBe("APPROVED");
+  });
+});

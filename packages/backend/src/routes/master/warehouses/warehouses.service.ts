@@ -13,6 +13,7 @@ import {
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { determineWarehouseInitialStatus } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
@@ -193,11 +194,8 @@ export class WarehousesService {
   }
 
   async bulkRegisterCsv(csvData: string) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineWarehouseInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("倉庫の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、取り込む行を仮登録(temporary)で書く。既存の行は、仮登録のままで申請中でない行だけ上書きできる
+    const approvalOn = (await determineWarehouseInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const operatorId = await this.scope.operatorId();
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
@@ -226,13 +224,31 @@ export class WarehousesService {
     // BUG-039 と同じ方針: 全行の status を先に確かめ、1行でも不正なら何も書き込まない(行番号は ファイル上の行)
     // status は任意。空欄は "active"(従来どおり)。3つ以外の値は、その行の誤りとして報告する(大文字・前後の空白は受け付ける)
     const statusErrors: string[] = [];
+    const keyRows: { rowNo: number; key: string }[] = [];
     allRows.slice(1).forEach((cols, i) => {
       if (!cols[idxId] || !cols[idxName]) return;
+      keyRows.push({ rowNo: i + 2, key: cols[idxId] });
       if (!readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, WAREHOUSE_STATUSES)) {
         statusErrors.push(csvStatusErrorMessage(i + 2, WAREHOUSE_STATUSES));
       }
     });
     if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+
+    // TSK-023: 承認 ON の間は、既存の行のうち仮登録のままで申請中でないものだけ上書きできる。1行でも外れたら何も書かない
+    if (approvalOn) {
+      const existingStatusByKey = await this.repo.findStatusesByIds(keyRows.map((r) => r.key));
+      const pendingKeys = await this.repo.findPendingApprovalIds(keyRows.map((r) => r.key));
+      const approvedKeys = await this.repo.findApprovalHistoryIds(keyRows.map((r) => r.key));
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: keyRows,
+        existingStatusByKey,
+        overwritableStatuses: ["temporary"],
+        pendingKeys,
+        approvedHistoryKeys: approvedKeys,
+        label: "倉庫",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
 
     let count = 0;
     let currentProcessingId = "UNKNOWN";
@@ -271,7 +287,7 @@ export class WarehousesService {
             idxWarehouseType !== -1
               ? cols[idxWarehouseType] || "INTERNAL"
               : "INTERNAL",
-          status: parsedStatus?.status ?? "active",
+          status: approvalOn ? "temporary" : (parsedStatus?.status ?? "active"),
           memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
         };
 
@@ -309,7 +325,7 @@ export class WarehousesService {
         });
       } catch (auditErr) {}
 
-      return count;
+      return { count, approvalOn };
     } catch (err: unknown) {
       throw new Error(
         `インポート失敗(対象コード: ${currentProcessingId}): ${(err instanceof Error && err.message) || "データ保存に失敗しました。"}`,

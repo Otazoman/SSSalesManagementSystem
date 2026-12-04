@@ -13,6 +13,12 @@ import { determineLocationInitialStatus } from "../../../workflow-engine/setting
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { SortQuery } from "../../../platform/http/sort";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  csvApprovalImportMessage,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_locations";
 
@@ -162,11 +168,9 @@ export class LocationsService {
   }
 
   async bulkRegisterCsv(fileText: string) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineLocationInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("ロケーションの承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、状態を仮登録で書く(CSV の状態列は無視する)。
+    // 既存のロケーションは、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = (await determineLocationInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const now = new Date();
     const operatorId = await this.scope.operatorId();
 
@@ -199,7 +203,7 @@ export class LocationsService {
         errors.push(csvStatusErrorMessage(i + 1, LOCATION_CSV_STATUSES));
         continue;
       }
-      const status = parsedStatus.status ?? "active";
+      const status = approvalOn ? "temporary" : (parsedStatus.status ?? "active");
 
       recordsToInsert.push({
         id,
@@ -207,11 +211,37 @@ export class LocationsService {
         name,
         memo: (idxMemo !== -1 ? cols[idxMemo] : null) || null,
         status,
+        rowNo: i + 1,
         opId: operatorId,
         now,
       });
     }
     if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
+
+    if (approvalOn) {
+      // 承認機能が有効: 既存のロケーションが上書きできるかを確かめる(1件も書かない)
+      const ids = recordsToInsert.map((r) => r.id);
+      const existingStatusByKey = await this.repo.findStatusByIds(ids);
+      const pendingIds = await findPendingApprovalTargetIds(
+        this.scope.db,
+        "master_locations",
+        ids.filter((id) => existingStatusByKey.has(id)),
+      );
+      const approvedIds = await findApprovalHistoryBlockedTargetIds(
+        this.scope.db,
+        "master_locations",
+        ids.filter((id) => existingStatusByKey.has(id)),
+      );
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: recordsToInsert.map((r) => ({ rowNo: r.rowNo, key: r.id })),
+        existingStatusByKey,
+        overwritableStatuses: ["temporary"],
+        pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+        label: "ロケーションID",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
 
     const successCount = await this.repo.bulkUpsert(recordsToInsert);
 
@@ -221,7 +251,9 @@ export class LocationsService {
 
     return {
       success: true,
-      message: `CSVから ${successCount} 件のロケーションデータを同期しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(successCount, "temporary")
+        : `CSVから ${successCount} 件のロケーションデータを同期しました`,
     };
   }
 }

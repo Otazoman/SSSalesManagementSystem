@@ -9,6 +9,7 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { SortQuery } from "../../../platform/http/sort";
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { determineProjectInitialStatus } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "master_projects";
@@ -172,10 +173,8 @@ export class ProjectsService {
     const now = new Date();
     const operatorId = await this.scope.operatorId();
 
-    // BUG-097: 承認 ON の間は、CSV で取り込むと承認を通さずに登録・変更できてしまうため受け付けない(画面も単位マスタと同じく取込を止める)
-    if ((await determineProjectInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("承認機能が有効な間は、CSV でプロジェクトを取り込めません。画面から登録して申請してください");
-    }
+    // TSK-023: 承認 ON の間は、取り込む行を仮登録(temporary)で書く。既存の行は、仮登録のままで申請中でない行だけ上書きできる
+    const approvalOn = (await determineProjectInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const allRows = parseCsv(fileText);
     const header = allRows.length > 0 ? allRows[0].map((h) => h.trim()) : [];
     const idxId = header.indexOf("id");
@@ -186,6 +185,7 @@ export class ProjectsService {
     const idxMemo = header.indexOf("memo");
 
     const recordsToInsert = [];
+    const keyRows: { rowNo: number; key: string }[] = [];
     // BUG-039 と同じ方針: 1行でも status が不正なら何も書き込まない(行番号はファイル上の行)。空欄は active(従来どおり)
     const statusErrors: string[] = [];
     for (const [i, cols] of allRows.slice(1).entries()) {
@@ -208,12 +208,29 @@ export class ProjectsService {
         memo: (idxMemo !== -1 ? cols[idxMemo] : null) || null,
         startDate: rawStart ? new Date(rawStart) : null,
         endDate: rawEnd ? new Date(rawEnd) : null,
-        status: parsedStatus.status ?? "active",
+        status: approvalOn ? "temporary" : (parsedStatus.status ?? "active"),
         opId: operatorId,
         now,
       });
+      keyRows.push({ rowNo: i + 2, key: id });
     }
     if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+
+    // TSK-023: 承認 ON の間は、既存の行のうち仮登録のままで申請中でないものだけ上書きできる。1行でも外れたら何も書かない
+    if (approvalOn) {
+      const existingStatusByKey = await this.repo.findStatusesByIds(keyRows.map((r) => r.key));
+      const pendingKeys = await this.repo.findPendingApprovalIds(keyRows.map((r) => r.key));
+      const approvedKeys = await this.repo.findApprovalHistoryIds(keyRows.map((r) => r.key));
+      const overwriteErrors = collectCsvOverwriteErrors({
+        rows: keyRows,
+        existingStatusByKey,
+        overwritableStatuses: ["temporary"],
+        pendingKeys,
+        approvedHistoryKeys: approvedKeys,
+        label: "プロジェクト",
+      });
+      if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+    }
 
     const successCount = await this.repo.bulkUpsert(recordsToInsert);
 
@@ -223,7 +240,9 @@ export class ProjectsService {
 
     return {
       success: true,
-      message: `CSVから ${successCount} 件のプロジェクトデータを同期しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(successCount, "temporary")
+        : `CSVから ${successCount} 件のプロジェクトデータを同期しました`,
     };
   }
 }

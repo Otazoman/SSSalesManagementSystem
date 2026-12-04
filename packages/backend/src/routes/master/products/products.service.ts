@@ -25,6 +25,11 @@ import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import {
+  collectCsvOverwriteErrors,
+  findApprovalHistoryBlockedTargetIds,
+  findPendingApprovalTargetIds,
+} from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_products";
 
@@ -199,12 +204,15 @@ export class ProductsService {
   }
 
   // 注意: c は残す。Content-Type の判定と JSON・text の本文読み取りは RequestScope に無いため(multipart は scope.readFormData)
+  /** 承認機能が有効か(有効な間の CSV 取込は、新規の状態を仮登録で書く。完了メッセージも変わる) */
+  async isApprovalImportEnabled(): Promise<boolean> {
+    return (await determineProductInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
+  }
+
   async importCsv(c: AppContext) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineProductInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("品目の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、新規の品目を仮登録で書く(CSV の状態は無いため、既存の状態は変えない)。
+    // 既存の品目は、仮登録のままで承認申請中でない行だけ上書きできる(それ以外は行ごとの誤りにして何も書かない)
+    const approvalOn = await this.isApprovalImportEnabled();
     const opId = await this.scope.operatorId();
     const now = new Date();
     let csvData = "";
@@ -262,7 +270,7 @@ export class ProductsService {
       const existingPartnerIds = await this.repo.findExistingPartnerIds(supplierIds);
       const tx = recordWritesForBatch(this.repo, this.scope.db);
       const rowsToImport = [];
-      for (const cols of allRows.slice(1)) {
+      for (const [index, cols] of allRows.slice(1).entries()) {
         const rawId = cols[idxId];
         const rawName = cols[idxName];
 
@@ -270,6 +278,7 @@ export class ProductsService {
         currentProcessingId = rawId;
 
         const row = {
+          rowNo: index + 2,
           id: rawId,
           name: rawName,
           isPurchased:
@@ -319,6 +328,31 @@ export class ProductsService {
         rowsToImport.push(row);
       }
 
+      if (approvalOn) {
+        // 承認機能が有効: 既存の品目が上書きできるかを確かめる(1件も書かない)
+        const ids = rowsToImport.map((row) => row.id);
+        const existingStatusByKey = await this.repo.findExistingStatusByIds(ids);
+        const pendingIds = await findPendingApprovalTargetIds(
+          this.scope.db,
+          "master_products",
+          ids.filter((id) => existingStatusByKey.has(id)),
+        );
+        const approvedIds = await findApprovalHistoryBlockedTargetIds(
+          this.scope.db,
+          "master_products",
+          ids.filter((id) => existingStatusByKey.has(id)),
+        );
+        const overwriteErrors = collectCsvOverwriteErrors({
+          rows: rowsToImport.map((row) => ({ rowNo: row.rowNo, key: row.id })),
+          existingStatusByKey,
+          overwritableStatuses: ["temporary"],
+          pendingKeys: pendingIds,
+approvedHistoryKeys: approvedIds,
+          label: "品目コード",
+        });
+        if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
+      }
+
       // まとめて書き込むと、失敗してもどの行かは分からないため、基本単位・勘定科目が登録されているかを書き込む前に確かめ、
       // 登録されていない行は、以前(1行ずつ書き込んで外部キーの制約で失敗した時)と同じ案内文で止める
       const existingUnitCodes = await this.repo.findExistingUnitCodes(rowsToImport.map((row) => row.baseUnitCode));
@@ -331,7 +365,7 @@ export class ProductsService {
           missingReference = true;
           throw new Error("参照先のマスタが登録されていません");
         }
-        await tx.repo.importProductRow(row, opId, now, existingPartnerIds);
+        await tx.repo.importProductRow(row, opId, now, existingPartnerIds, approvalOn ? "temporary" : "active");
         count++;
       }
       currentProcessingId = "UNKNOWN";

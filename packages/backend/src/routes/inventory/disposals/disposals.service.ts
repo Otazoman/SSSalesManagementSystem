@@ -12,6 +12,7 @@ import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-docume
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
 import { isDisposalWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
@@ -86,13 +87,8 @@ export class DisposalsService {
   // createDisposal()をループ呼び出しすることで、品目/倉庫/ロケーション検証・承認要否判定・
   // 在庫反映等のロジックを再利用する
   async bulkImportCsv(csvData: string) {
-    // TSK-016: 承認機能が有効な間は、CSV からは取り込まない(画面も取込のボタンを押せなくしている。
-    // 伝票ごとに承認の申請を作ると、D1 を使う回数が伝票の数だけ増えるため。入金消込の取込(REQ-018)と同じ)
-    if (
-      await isDisposalWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS)
-    ) {
-      throw new BadRequestError("廃棄の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023 段階2: 承認機能が有効な間も取り込める。廃棄は createDisposal() が UNAPPROVED で作り、承認の申請を同じ batch で作る(在庫は承認されるまで動かない)
+    const approvalOn = await isDisposalWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     const allRows = parseCsv(csvData);
     if (allRows.length <= 1) {
       throw new BadRequestError("CSVにデータ行が含まれていません");
@@ -136,7 +132,9 @@ export class DisposalsService {
 
     return {
       success: true,
-      message: `CSVから ${importedCount} 件の廃棄を登録しました`,
+      message: approvalOn
+        ? csvApprovalImportMessage(importedCount, "pending")
+        : `CSVから ${importedCount} 件の廃棄を登録しました`,
       disposalId: lastDisposalId,
     };
   }

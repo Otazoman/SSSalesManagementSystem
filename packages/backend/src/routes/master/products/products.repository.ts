@@ -386,6 +386,14 @@ export class ProductsRepository {
     return new Set(rows.map((r) => r.code));
   }
 
+  /** 承認機能が有効な間の CSV 取込の事前読み込み: 既存の品目の id → 状態(TSK-023。チャンクごとに読む) */
+  async findExistingStatusByIds(ids: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db.select({ id: schema.items.id, status: schema.items.status }).from(schema.items).where(inArray(schema.items.id, chunk)),
+    );
+    return new Map(rows.map((r) => [r.id, r.status] as const));
+  }
+
   async findExistingAccountCodes(codes: string[]): Promise<Set<string>> {
     const rows = await fetchInChunks(codes, (chunk) =>
       this.db.select({ code: schema.accounts.code }).from(schema.accounts).where(inArray(schema.accounts.code, chunk)),
@@ -394,7 +402,8 @@ export class ProductsRepository {
   }
 
   // TSK-016: existingPartnerIds(findExistingPartnerIds の結果)を渡すと、仕入先の確認で DB を読まない
-  async importProductRow(row: any, opId: string, now: Date, existingPartnerIds?: Set<string>) {
+  // TSK-023: 新規の品目の状態(承認機能が有効な間は "temporary"。既存の品目の状態は変えない)
+  async importProductRow(row: any, opId: string, now: Date, existingPartnerIds?: Set<string>, status: string = "active") {
     let resolvedSupplierId: string | null = null;
 
     if (row.supplierId) {
@@ -433,7 +442,7 @@ export class ProductsRepository {
         accountCode: row.accountCode,
         supplierId: resolvedSupplierId,
         supplierPartNumber: row.supplierPartNumber,
-        status: "active",
+        status,
         memo: row.memo,
         createdBy: opId,
         createdAt: now,

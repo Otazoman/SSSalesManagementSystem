@@ -356,6 +356,17 @@ export class SalesOrderRepository {
   }
 
   // TSK-016: CSV の取込で、出庫・出荷指示・売上から参照されている受注明細の ID をまとめて読む(hasDownstreamItemReferences と同じ条件)
+  // TSK-023: 承認機能が有効な間の CSV 取込で、既存の受注の状態を ID ごとにまとめて読む(存在しない ID は Map に入らない)
+  async findOrderStatusesByIds(salesOrderIds: string[]): Promise<Map<string, string | null>> {
+    const rows = await fetchInChunks(salesOrderIds, (chunk) =>
+      this.db
+        .select({ id: schema.salesOrders.id, status: schema.salesOrders.status })
+        .from(schema.salesOrders)
+        .where(inArray(schema.salesOrders.id, chunk)),
+    );
+    return new Map(rows.map((row) => [row.id, row.status]));
+  }
+
   async findDownstreamReferencedItemIds(salesOrderItemIds: string[]): Promise<Set<string>> {
     const [shipmentRows, instructionRows, invoiceRows] = await Promise.all([
       fetchInChunks(salesOrderItemIds, (chunk) =>

@@ -346,3 +346,65 @@ describe("Item4-d: 自社担当者(salesPersonEmployeeNumber)とinputTypeの保�
     expect(quote?.title).toBe("再インポート後の件名");
   });
 });
+
+// TSK-023: 承認機能が有効な間の CSV 取込は、状態を下書きに固定し、下書き以外の既存の見積は上書きしない(1行でも誤りなら1件も書かない)
+describe("TSK-023: 承認機能が有効な間のCSVインポート", () => {
+  const csvHeader = "id,title,partnerId,quoteDate,status,totalAmount,taxAmount,itemId,itemName,inputType,quantity,unitPrice";
+
+  async function importQuotesCsv(rows: string[]) {
+    const formData = new FormData();
+    formData.append("file", new File([`${csvHeader}\n${rows.join("\n")}\n`], "quotes.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await quotesRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { Cookie: await buildSessionCookieHeader("editor-importer") }, body: formData },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  it("新規の見積は CSV の状態(APPROVED)によらず下書きで取り込み、下書きで取り込んだ旨の案内を返す", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_quote_approval_enabled: true }));
+
+    const res = await importQuotesCsv(["Q-AP-NEW,見積A,partner-1,2026-01-01,APPROVED,1000,100,,,,,"]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.message).toContain("1件を下書きで取り込みました");
+
+    const quote = await findQuote("Q-AP-NEW");
+    expect(quote?.status).toBe("DRAFT");
+    expect(quote?.title).toBe("見積A");
+  });
+
+  it("既存の下書きの見積は CSV で上書きできる(状態は下書きのまま)", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_quote_approval_enabled: true }));
+    await seedQuote("Q-AP-DRAFT", { title: "旧件名", status: "DRAFT" });
+
+    const res = await importQuotesCsv(["Q-AP-DRAFT,新件名,partner-1,2026-01-01,APPROVED,1000,100,,,,,"]);
+    expect(res.status).toBe(200);
+
+    const quote = await findQuote("Q-AP-DRAFT");
+    expect(quote?.title).toBe("新件名");
+    expect(quote?.status).toBe("DRAFT");
+  });
+
+  it("承認済みの既存の見積が1行でもあれば 400 で止め、他の行も書き込まない", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_quote_approval_enabled: true }));
+    await seedQuote("Q-AP-DONE", { title: "承認済み見積", status: "APPROVED" });
+
+    const res = await importQuotesCsv([
+      "Q-AP-NEW2,見積B,partner-1,2026-01-01,DRAFT,1000,100,,,,,",
+      "Q-AP-DONE,変更後,partner-1,2026-01-01,DRAFT,1000,100,,,,,",
+    ]);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.message).toContain("3行目: 見積「Q-AP-DONE」は承認済みのため、承認機能が有効な間は CSV で上書きできません");
+
+    expect(await findQuote("Q-AP-NEW2")).toBeFalsy();
+    const existing = await findQuote("Q-AP-DONE");
+    expect(existing?.title).toBe("承認済み見積");
+    expect(existing?.status).toBe("APPROVED");
+  });
+});

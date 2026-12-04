@@ -13,6 +13,7 @@ import {
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { determineItemStructureInitialStatus } from "../../../workflow-engine/settings";
+import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
@@ -24,6 +25,13 @@ import type { RequestScope } from "../../../platform/http/request-scope";
 const ITEM_STRUCTURE_CSV_STATUSES = ["active", "temporary", "suspended"] as const;
 
 const RESOURCE_KEY = "master_structures";
+
+// TSK-023: 承認 ON の時、既存の構成を CSV で上書きできない行の誤り。try の中でも、この誤りはそのまま返す
+const CSV_OVERWRITE_ERROR_CODE = "CSV_OVERWRITE_REFUSED";
+
+// 構成の行の表示と照合に使うキー(親・子・版の組。承認 ON の上書き確認で使う)
+const structureDisplayKey = (parentItemId: string, childItemId: string, revision: string) =>
+  `親 ${parentItemId} / 子 ${childItemId} / 版 ${revision}`;
 
 export class ItemStructuresService {
   constructor(
@@ -229,11 +237,8 @@ export class ItemStructuresService {
   }
 
   async bulkRegisterCsv(fileText: string) {
-    // TSK-023: 承認機能が有効な間は、CSV からは取り込まない(以前は仮登録で取り込んでいたが、伝票・在庫と同じく断る。
-    // 画面も取込のボタンを押せなくしている。プロジェクト(BUG-097)と同じ)
-    if ((await determineItemStructureInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary") {
-      throw new BadRequestError("品目構成の承認機能が有効なため、CSV からは取り込めません。画面から1件ずつ登録して承認を申請してください");
-    }
+    // TSK-023: 承認機能が有効な間は、取り込む行を仮登録(temporary)で書く。既存の構成は、仮登録のままで申請中でない行だけ上書きできる
+    const approvalOn = (await determineItemStructureInitialStatus(this.scope.env.COMPANY_SETTINGS)) === "temporary";
     const opId = await this.scope.operatorId();
     const now = new Date();
     let lineIdx = 1;
@@ -264,7 +269,8 @@ export class ItemStructuresService {
       const structureKey = (parentItemId: string, childItemId: string, revision: string) =>
         JSON.stringify([parentItemId, childItemId, revision]);
       const structureByKey = new Map<string, { id: string; status: string }>();
-      for (const structure of await this.repo.findByParentItemIds(parentIds)) {
+      const existingStructures = await this.repo.findByParentItemIds(parentIds);
+      for (const structure of existingStructures) {
         const key = structureKey(structure.parentItemId, structure.childItemId, structure.revision);
         if (!structureByKey.has(key)) structureByKey.set(key, { id: structure.id, status: structure.status });
       }
@@ -273,6 +279,44 @@ export class ItemStructuresService {
       const usedStructureIds = new Set(
         (await this.repo.findByIds(dataRows.map((cols) => cols[0]).filter((id): id is string => !!id))).map((s) => s.id),
       );
+
+      // TSK-023(承認 ON): 書き込む行(下の書き込みと同じ条件で飛ばさない行)の既存の構成を確かめる。
+      // 仮登録のままで申請中でないものだけ上書きできる。1行でも外れたら何も書かない(書き込みは最後の batch まで無い)
+      if (approvalOn) {
+        const overwriteRows: { rowNo: number; key: string }[] = [];
+        dataRows.forEach((cols, i) => {
+          const [, parentItemId, childItemId, , revision] = cols;
+          if (!parentItemId || !childItemId || parentItemId === childItemId) return;
+          const pCheck = itemById.get(parentItemId);
+          const cCheck = itemById.get(childItemId);
+          if (!pCheck || !cCheck || cCheck.status === "suspended") return;
+          overwriteRows.push({ rowNo: i + 2, key: structureDisplayKey(parentItemId, childItemId, revision || "1.0") });
+        });
+        const existingStatusByKey = new Map<string, string | null>();
+        const existingIdByKey = new Map<string, string>();
+        for (const s of existingStructures) {
+          const key = structureDisplayKey(s.parentItemId, s.childItemId, s.revision);
+          if (existingStatusByKey.has(key)) continue;
+          existingStatusByKey.set(key, s.status);
+          existingIdByKey.set(key, s.id);
+        }
+        const pendingIds = await this.repo.findPendingApprovalIds([...existingIdByKey.values()]);
+        const pendingKeys = new Set([...existingIdByKey].filter(([, id]) => pendingIds.has(id)).map(([key]) => key));
+        const approvedIds = await this.repo.findApprovalHistoryIds([...existingIdByKey.values()]);
+        const approvedHistoryKeys = new Set(
+          [...existingIdByKey].filter(([, id]) => approvedIds.has(id)).map(([key]) => key),
+        );
+        const overwriteErrors = collectCsvOverwriteErrors({
+          rows: overwriteRows,
+          existingStatusByKey,
+          overwritableStatuses: ["temporary"],
+          pendingKeys,
+          approvedHistoryKeys,
+          label: "品目構成",
+        });
+        if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"), CSV_OVERWRITE_ERROR_CODE);
+      }
+
       const tx = recordWritesForBatch(this.repo, this.scope.db);
 
       let count = 0;
@@ -299,7 +343,8 @@ export class ItemStructuresService {
         const vTo = validTo ? new Date(validTo) : null;
         const targetRev = revision || "1.0";
         // 状態は明示された時だけ使う(空欄は null。新規は temporary、既存は今の状態のまま)
-        const explicitStatus = readCsvStatus(status, ITEM_STRUCTURE_CSV_STATUSES)?.status ?? null;
+        // 承認 ON の間は、CSV の状態によらず仮登録(temporary)で書く
+        const explicitStatus = approvalOn ? "temporary" : (readCsvStatus(status, ITEM_STRUCTURE_CSV_STATUSES)?.status ?? null);
         const targetStatus = explicitStatus ?? "temporary";
 
         const pCheck = itemById.get(parentItemId);
@@ -357,10 +402,15 @@ export class ItemStructuresService {
 
       return {
         success: true,
-        message: `CSVから ${count} 件の品目構成(BOM)データを正常に同期しました`,
+        message: approvalOn
+          ? csvApprovalImportMessage(count, "temporary")
+          : `CSVから ${count} 件の品目構成(BOM)データを正常に同期しました`,
       };
     } catch (e) {
-      if (e instanceof BadRequestError && (e.code === QUANTITY_DECIMALS_ERROR_CODE || e.code === CSV_STATUS_ERROR_CODE)) throw e;
+      if (
+        e instanceof BadRequestError &&
+        (e.code === QUANTITY_DECIMALS_ERROR_CODE || e.code === CSV_STATUS_ERROR_CODE || e.code === CSV_OVERWRITE_ERROR_CODE)
+      ) throw e;
       throw new BadRequestError(
         `CSV解析エラー(${lineIdx}行目付近 [${currentId}]): データ構造を確認してください`,
       );

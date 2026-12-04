@@ -36,6 +36,7 @@ function fakeRepo(overrides: Partial<Record<keyof UnitsServiceRepository, unknow
     updateUnit: vi.fn(async () => {}),
     deleteUnit: vi.fn(async () => {}),
     findExistingCodes: vi.fn(async () => new Set<string>()),
+    findExistingStatusByCodes: vi.fn(async () => new Map<string, string | null>()),
     upsertUnitFromCsv: vi.fn(async () => {}),
     ...overrides,
   };
@@ -139,10 +140,42 @@ describe("UnitsService.updateUnit / suspendUnit / deleteUnit(偽物のリポジ�
 });
 
 describe("UnitsService.importCsv(偽物のリポジトリ・偽物のリクエストの入れ物)", () => {
-  it("承認機能が有効な時は、フォームを読む前に断る", async () => {
+  it("承認機能が有効な時も断らず、新規は CSV の状態を無視して仮登録で書く(件数を返す)", async () => {
+    const repo = fakeRepo();
+    const scope = fakeScope({
+      approvalEnabled: true,
+      operatorId: "EMP-E",
+      formData: csvForm("code,name,status\nBOX,箱,active\nKG,キログラム,suspended\n"),
+    });
+
+    const count = await new UnitsService(repo, scope).importCsv();
+
+    expect(count).toBe(2);
+    expect(scope.readFormData).toHaveBeenCalled();
+    expect(repo.upsertUnitFromCsv).toHaveBeenNthCalledWith(
+      1,
+      { code: "BOX", name: "箱", status: "temporary" },
+      false,
+      "EMP-E",
+      expect.any(Date),
+    );
+    expect(repo.upsertUnitFromCsv).toHaveBeenNthCalledWith(
+      2,
+      { code: "KG", name: "キログラム", status: "temporary" },
+      false,
+      "EMP-E",
+      expect.any(Date),
+    );
+    expect(repo.findExistingCodes).not.toHaveBeenCalled();
+  });
+
+  it("承認機能が有効で、CSV に status 列が無くても仮登録で書く", async () => {
+    const repo = fakeRepo();
     const scope = fakeScope({ approvalEnabled: true, formData: csvForm("code,name\nBOX,箱\n") });
-    await expect(new UnitsService(fakeRepo(), scope).importCsv()).rejects.toBeInstanceOf(BadRequestError);
-    expect(scope.readFormData).not.toHaveBeenCalled();
+
+    await new UnitsService(repo, scope).importCsv();
+
+    expect(repo.upsertUnitFromCsv.mock.calls[0][0]).toEqual({ code: "BOX", name: "箱", status: "temporary" });
   });
 
   it("ファイルが無ければ 400", async () => {
@@ -174,6 +207,14 @@ describe("UnitsService.importCsv(偽物のリポジトリ・偽物のリクエ�
       expect.any(Date),
     );
     expect(scope.recordAudit).toHaveBeenCalledWith("IMPORT_UNITS_CSV", "master_units", "BULK_2", null, { count: 2 });
+  });
+
+  it("承認機能が有効で、有効な行が無ければ 0 を返し、既存の確認もしない", async () => {
+    const repo = fakeRepo();
+    const scope = fakeScope({ approvalEnabled: true, formData: csvForm("code,name\n,\n") });
+    expect(await new UnitsService(repo, scope).importCsv()).toBe(0);
+    expect(repo.findExistingStatusByCodes).not.toHaveBeenCalled();
+    expect(repo.upsertUnitFromCsv).not.toHaveBeenCalled();
   });
 
   it("有効な行が無ければ 0 を返し、書き込まない", async () => {

@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count } from "drizzle-orm";
+import { eq, and, count, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { GetLocationsQuery } from "./locations.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -7,6 +7,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
@@ -112,6 +113,18 @@ export class LocationsRepository {
 
   async delete(id: string): Promise<void> {
     await this.db.delete(schema.locations).where(eq(schema.locations.id, id));
+  }
+
+  /** 承認機能が有効な間の CSV 取込の事前読み込み: 既存のロケーションの id → 状態(TSK-023。チャンクごとに読む) */
+  async findStatusByIds(ids: string[]): Promise<Map<string, string | null>> {
+    if (ids.length === 0) return new Map();
+    const rows = await fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.locations.id, status: schema.locations.status })
+        .from(schema.locations)
+        .where(inArray(schema.locations.id, chunk)),
+    );
+    return new Map(rows.map((r) => [r.id, r.status] as const));
   }
 
   async bulkUpsert(
