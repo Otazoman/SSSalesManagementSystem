@@ -12,7 +12,7 @@ import {
   PARTNER_CONTACT_DOCUMENT_TYPES,
   normalizeDocumentTypes,
 } from "../../constants/contact-document-types";
-import { resolveMasterPreview } from "./master-pending-change";
+import { resolveMasterPreview, restoreMasterStatusOnRemand } from "./master-pending-change";
 import type {
   TargetAdapter,
   ApplyApprovedParams,
@@ -119,8 +119,20 @@ async function getHistoryPreview({
   };
 }
 
+async function applyRemanded(params: ApplyApprovedParams): Promise<void> {
+  const repo = PartnerContactsRepository.fromDb(params.db);
+  await restoreMasterStatusOnRemand(params, {
+    findStatus: async (id) => (await repo.findById(id))?.status,
+    setStatus: async (id, status) => {
+      const operator = await resolveEmployeeNumberByUserId(params.db, params.userId);
+      await repo.updateStatus(id, status, operator, params.now);
+    },
+  });
+}
+
 export const partnerContactsAdapter: TargetAdapter = {
   applyApproved,
+  applyRemanded,
   getTaskPreview,
   getHistoryPreview,
 };

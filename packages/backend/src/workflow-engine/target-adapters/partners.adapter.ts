@@ -5,6 +5,7 @@
  */
 import { ApprovalRepository } from "../../routes/workflow/approvals/approvals.repository";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
+import { restoreMasterStatusOnRemand, stripPreviousStatus } from "./master-pending-change";
 import { NotFoundError } from "../../platform/http/http-error";
 import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallback-operator";
 import type {
@@ -217,7 +218,8 @@ async function getTaskPreview({
 
   if (savedContext && savedContext.generalMemo) {
     try {
-      previewData = JSON.parse(savedContext.generalMemo);
+      // previousStatus は内部情報のため、画面に返すデータからは外す
+      previewData = stripPreviousStatus(JSON.parse(savedContext.generalMemo));
       targetName =
         (previewData as Record<string, any>).name || "名称未設定の取引先";
     } catch (_) {
@@ -249,7 +251,8 @@ async function getHistoryPreview({
 
   if (savedContext && savedContext.generalMemo) {
     try {
-      snapshotNew = JSON.parse(savedContext.generalMemo);
+      // previousStatus は内部情報のため、画面に返すデータからは外す
+      snapshotNew = stripPreviousStatus(JSON.parse(savedContext.generalMemo));
       targetName =
         (snapshotNew as Record<string, any>).name || "名称未設定の取引先";
     } catch (_) {
@@ -267,9 +270,24 @@ async function getHistoryPreview({
   return { targetName, snapshotNew, snapshotOld };
 }
 
+async function applyRemanded(params: ApplyApprovedParams): Promise<void> {
+  await restoreMasterStatusOnRemand(params, {
+    findStatus: async (id) => (await WorkflowTasksRepository.getPartnerById(params.db, id))?.status,
+    setStatus: async (id, status) => {
+      const approverEmployeeNumber = await resolveEmployeeNumberByUserId(params.db, params.userId);
+      await WorkflowTasksRepository.updatePartner(params.db, id, {
+        status,
+        updatedBy: approverEmployeeNumber,
+        updatedAt: params.now,
+      });
+    },
+  });
+}
+
 export const partnersAdapter: TargetAdapter = {
   resolveAmount,
   applyApproved,
+  applyRemanded,
   getTaskPreview,
   getHistoryPreview,
 };

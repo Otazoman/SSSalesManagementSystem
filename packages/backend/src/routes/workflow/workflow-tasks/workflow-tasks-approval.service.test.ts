@@ -961,6 +961,64 @@ describe("WorkflowTasksApprovalService.remandTask", () => {
     expect(logs[0].action).toBe("REMAND_TASK");
     expect(logs[0].userId).toBe("approver-1");
   });
+
+  // TSK-023 案C: 承認を有効にした変更申請は、申請前に行を temporary にしている。差戻しで申請前の状態(退避データの active)へ戻す
+  it("マスタ(単位)の変更申請を差戻すと、temporary にした行を申請前の状態(active)へ戻す", async () => {
+    await seedUser("applicant-1");
+    await seedUser("approver-1");
+    await seedRole("role1");
+    await seedUserRole("approver-1", "role1", null);
+    await db.delete(schema.units);
+    await db.insert(schema.units).values({
+      code: "PCS",
+      name: "個",
+      status: "temporary",
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+
+    await db.insert(schema.masterApprovalRequests).values({
+      id: "req-1",
+      targetType: "master_units",
+      targetId: "PCS",
+      requestType: "UPDATE",
+      status: "PENDING",
+      applicantId: "applicant-1",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(schema.masterApprovalContexts).values({
+      id: "ctx-1",
+      requestId: "req-1",
+      generalMemo: JSON.stringify({ name: "ピース", status: "active" }),
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+    await db.insert(schema.workflowLogs).values({
+      id: "log-1",
+      targetType: "master_units",
+      targetId: "PCS",
+      approverRoleId: "role1",
+      layer: 1,
+      status: "PENDING",
+    });
+
+    const res = await callRemandTask({
+      logId: "log-1",
+      requestId: "req-1",
+      userId: "approver-1",
+      comment: "差戻し",
+    });
+    expect(res.status).toBe(200);
+
+    const unit = await db.select().from(schema.units).where(eq(schema.units.code, "PCS"));
+    expect(unit[0].status).toBe("active");
+    expect(unit[0].name).toBe("個");
+  });
 });
 
 // PERF-09: 1回の承認・差戻しの中で、同じ履歴(getLogById)・同じ申請(getParentRequestById)を取得するのは1回ずつ

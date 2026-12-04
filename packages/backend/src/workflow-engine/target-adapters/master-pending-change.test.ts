@@ -62,4 +62,21 @@ describe("マスタの変更申請のプレビュー(BUG-089)", () => {
     expect(history.snapshotNew).toMatchObject({ code: "PCS", name: "個" });
     expect(history.snapshotOld).toBeNull();
   });
+
+  it("previousStatus(差戻し用の申請前の状態)はプレビューの新しい内容に出さない(TSK-023)", async () => {
+    await db.insert(schema.masterApprovalContexts).values({
+      id: "CTX-1",
+      requestId: "REQ-1",
+      generalMemo: JSON.stringify({ name: "ピース", status: "suspended", previousStatus: "active" }),
+      createdBy: "E001",
+      createdAt: now,
+      updatedBy: "E001",
+      updatedAt: now,
+    });
+    const adapter = getTargetAdapter("master_units")!;
+
+    const task = await adapter.getTaskPreview!({ db, requestId: "REQ-1", targetId: "PCS" });
+    expect(task.previewData).toMatchObject({ name: "ピース", status: "suspended" });
+    expect(task.previewData).not.toHaveProperty("previousStatus");
+  });
 });
