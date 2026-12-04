@@ -123,7 +123,21 @@ export class UserAccountService {
     }
   }
 
+  // メールアドレスが、ほかのユーザーで既に使われていないか確かめる(DB の UNIQUE 制約と同じく無効なユーザーも含む)
+  // excludeUserId: 更新する本人。本人が今のメールアドレスを残すのは重複にしない
+  private async assertEmailAvailable(email: string, excludeUserId?: string) {
+    const found = await this.repo.findByEmail(email);
+    if (found && found.id !== excludeUserId) {
+      throw new BadRequestError("このメールアドレスは既に使われています");
+    }
+  }
+
   async registerUser(input: RegisterUserInput) {
+    // 従業員番号・メールアドレスは DB で一意。何も作る前に確かめて、重複は 400 で知らせる
+    if (await this.repo.findByEmployeeNumber(input.employeeNumber)) {
+      throw new BadRequestError("この従業員番号は既に使われています");
+    }
+    await this.assertEmailAvailable(input.email);
     const slackUserId = input.slackUserId?.trim() || null;
     const notificationChannel = input.notificationChannel ?? "email";
     if (notificationChannel === "slack" && !slackUserId) {
@@ -281,6 +295,25 @@ export class UserAccountService {
       importRows.filter((columns) => columns[4] && columns[4] !== "admin" && columns[3]).map((columns) => columns[3]),
       now,
     );
+    // メールアドレスは DB で一意。別の社員の行と重なる行は、書き込む前に行番号付きで止める。
+    // 比べるのは DB に入る値のまま(CSV の email は取込時に正規化しない)。
+    // 既存のユーザーと、同じCSVの別の社員の行の両方を見る
+    const emailOwnerEmployeeNumbers = new Map<string, string>(
+      (await this.repo.findByEmails(importRows.map((columns) => columns[2]))).map((user) => [
+        user.email,
+        user.employeeNumber,
+      ]),
+    );
+    allRows.slice(1).forEach((columns, index) => {
+      const [employeeNumber, name, email] = columns;
+      if (!employeeNumber || !email || !name || employeeNumber === "admin") return;
+      const owner = emailOwnerEmployeeNumbers.get(email);
+      if (owner !== undefined && owner !== employeeNumber) {
+        throw new BadRequestError(`${index + 2}行目: このメールアドレスは既に使われています`);
+      }
+      emailOwnerEmployeeNumbers.set(email, employeeNumber);
+    });
+
     const tx = recordWritesForBatch(this.repo, this.scope.db);
 
     for (const columns of allRows.slice(1)) {
@@ -353,6 +386,7 @@ export class UserAccountService {
 
     const current = await this.repo.findById(id);
     if (!current) throw new NotFoundError("ユーザーが見つかりません");
+    await this.assertEmailAvailable(input.email, id);
     if (current.employeeNumber === "admin" && input.isActive === false) {
       throw new BadRequestError(
         "初期システム管理者を無効化することはできません",

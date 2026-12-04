@@ -66,6 +66,23 @@ export class UserRepository {
     return result[0] || null;
   }
 
+  // 指定したメールアドレスのユーザー(無効なユーザーも含む。DB の UNIQUE 制約と同じ範囲で見る)
+  async findByEmail(email: string) {
+    const result = await this.db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, email))
+      .limit(1);
+    return result[0] || null;
+  }
+
+  // CSV の取込で、メールアドレスのユーザーをまとめて読む(IN 句は80件ずつ)
+  async findByEmails(emails: string[]) {
+    return fetchInChunks(emails, (chunk) =>
+      this.db.select().from(schema.users).where(inArray(schema.users.email, chunk)),
+    );
+  }
+
   async findByActiveEmail(email: string) {
     const result = await this.db
       .select()
