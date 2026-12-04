@@ -102,7 +102,7 @@ npx wrangler deploy --env staging
 
 - ビルドの前に、Turnstile のサイトキーを環境変数に読み込みます(`.env.staging.local` は Git 管理外)。読み込まずに作ると確認欄が表示されず、ログインは 403(ボット対策の確認に失敗)になります(Worker が token を必須にしているため)。
 - `npm run build` は、`next build` の後に `scripts/csp/generate-csp-headers.mjs` を実行し、ページごとのスクリプトの実行元の制限
-  (Content-Security-Policy)を `out/_headers` に追記します(BUG-083)。`next build` だけで済ませると、この制限が付かないため、必ず `npm run build` を使ってください。
+  (Content-Security-Policy)を `out/_headers` に追記します。`next build` だけで済ませると、この制限が付かないため、必ず `npm run build` を使ってください。
 
 表示の中に `env.BACKEND (my-erp-backend-staging)` があれば、Staging の Backend につながっています。
 
@@ -124,7 +124,7 @@ npx wrangler tail --env staging
 
 ### 3-6. Turnstile(ボット対策)の設定(Staging)
 
-ログイン・パスワード再設定・初期管理者の登録に使う Turnstile は、Terraform では作りません(秘密の値が tfstate に平文で残るため)。次の手順で作り、値は Git 管理外の場所と Secrets Store に置きます(TSK-021)。
+ログイン・パスワード再設定・初期管理者の登録に使う Turnstile は、Terraform では作りません(秘密の値が tfstate に平文で残るため)。次の手順で作り、値は Git 管理外の場所と Secrets Store に置きます。
 
 - ウィジェットの作成(Staging の Frontend の workers.dev のホスト名を指定)
 
@@ -195,7 +195,7 @@ npx wrangler d1 migrations list DB --env staging --remote   # 適用済みの mi
 ### エラーの詳細を調べる(問い合わせ番号)
 
 サーバーで予期しないエラーが起きると、画面には「〇〇に失敗しました(問い合わせ番号: xxxxxxxx)」とだけ表示されます
-(エラーの内部情報は画面に出さない。BUG-025)。詳細(エラーの内容・スタックトレース)は、Backend のログに
+(エラーの内部情報は画面に出さない)。詳細(エラーの内容・スタックトレース)は、Backend のログに
 `[500] errorId=xxxxxxxx GET /api/...` の形で残ります。
 
 - **過去のエラーを探す(Workers Logs)**: Cloudflare のダッシュボード → Workers & Pages → `my-erp-backend-staging`(本番は `my-erp-backend`)

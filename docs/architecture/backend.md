@@ -14,7 +14,7 @@ API の一覧・リクエスト・レスポンスの形式は、Swagger UI で�
 
 - 見るには、ローカルで Backend・Frontend を起動し(README の3章)、**ログインした状態で**上の URL を開きます。
 - `packages/backend/.dev.vars` に `ENABLE_API_DOCS=true` がある時だけ表示されます。Staging・本番には設定しないので、表示されません(404)。
-- API ドキュメントに載るのは、ルートに `describe〇〇Route()`(`platform/openapi/describe-route.ts`)を付けた API だけです。今は全ての API に付いています(TSK-008 段階8)。
+- API ドキュメントに載るのは、ルートに `describe〇〇Route()`(`platform/openapi/describe-route.ts`)を付けた API だけです。今は全ての API に付いています。
 - API を足す時は、必ず `describe〇〇Route()` を付けます。付け忘れると `src/index.test.ts` の「全ての API が仕様に載っている」のテストが失敗します。
 
 ## 2. ディレクトリ構成
@@ -84,7 +84,7 @@ routes/master/units/
 ```
 
 - 大きな機能は、`service` を役割ごとに分けます(例: 見積は `quote-crud.service.ts`・`quote-csv.service.ts`・`quote-pdf.service.ts`・`quote-mail.service.ts` など)。
-- 1ファイルの目安は500行・1ファイル1つの役割です(frontend と同じ決まり。TSK-019 19-10)。500行を超えたら役割ごとのファイルに分けます。
+- 1ファイルの目安は500行・1ファイル1つの役割です(frontend と同じ決まり)。500行を超えたら役割ごとのファイルに分けます。
 - テストはソースと同じ場所に `*.test.ts` として置きます。
 
 ### 3-4. 何をどこに書くか
@@ -150,7 +150,7 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - ルーターの catch・`onError`・`app.onError`(`src/index.ts`)は、全て `respondError(c, err, "〇〇に失敗しました")`(`platform/http/error-handler.ts`)を呼ぶだけにします。
   catch で `isHttpError` などを個別に判定したり、`c.json({ error: ... })` を返したり、400 の応答をファイルごとの関数(`badRequest` など)で作ったりしません。
 - 外部キー制約の違反など、ルーターで特定の文言に置き換えたいものだけ、`respondError` の前に分岐を書きます。
-- 500 の文言に `err.message` を入れません(DB のエラー文などが画面に出てしまうため。BUG-025)。
+- 500 の文言に `err.message` を入れません(DB のエラー文などが画面に出てしまうため)。
   例外: メール送信設定の「テスト送信」は、SMTP の設定を確かめる機能のため、SMTP サーバーの応答を文言に入れています。
 - サービスの catch で別のエラーに包み直す場合は、業務エラー(`isHttpError`)はそのまま投げ直し、理由を消さないようにします。
 - 一括処理(一括メール送信など)の結果の一覧に含まれる `error`(1件ごとの失敗の理由)は、エラーの応答ではなく処理の結果なので、この形の対象外です。
@@ -204,7 +204,7 @@ workflow-engine/engine.ts(対象の種類を知らない)
 
 ### 4-2. ルーターの型(AppContext・ContextVariableMap)
 
-- service などが受け取る Hono の `c` の型は、`platform/http/app-context.ts` の `AppContext`(Bindings のみ)にそろえます。`Context` を直接書きません(TSK-019 19-06・19-07)。
+- service などが受け取る Hono の `c` の型は、`platform/http/app-context.ts` の `AppContext`(Bindings のみ)にそろえます。`Context` を直接書きません。
 - ルーターが `c.set` する変数の型は、`routes/context-variables.ts` の `ContextVariableMap` に宣言します(型だけの宣言。実行時の動きは変わりません)。
 
 ### 4-3. RequestScope(全 service へ渡す形)
@@ -214,44 +214,44 @@ workflow-engine/engine.ts(対象の種類を知らない)
   - `session()`(`getSession` の結果。同じリクエストの中では1回だけ読み、使い回す)
   - `requestUrl`(リクエストの URL)・`requestHeader(name)`(リクエストのヘッダー)・`hasExecutionContext`・`waitUntil(promise)`
   - 監査ログ: `recordAudit`・`recordAuditNow`・`recordAuditsNow`(下の「監査ログの書き方」を参照)
-- 全ての service が、RequestScope をコンストラクタで受け取ります(`new XService(repo, scope)`。段階D で単位・ロケーションを含めて統一)。
+- 全ての service が、RequestScope をコンストラクタで受け取ります(`new XService(repo, scope)`。単位・ロケーションを含めて統一)。
   メソッドは `scope` も `c` も引数に取らず、`this.scope` を使います。ルーターで1リクエストに1回だけ `createRequestScope(c, resolver)` を呼び、repo と一緒に service に渡します。
   resolver は `() => repo.getFallbackOperatorId(c)`、または `() => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))` です(同じ動き)。
-- 監査ログの書き方(段階D。内容は `logAuditEvent` / `writeAuditLogs` と同じ):
+- 監査ログの書き方(内容は `logAuditEvent` / `writeAuditLogs` と同じ):
   - `this.scope.recordAudit(...)`: レスポンスの後に書く(`waitUntil`)。今までの `c.executionCtx.waitUntil(logAuditEvent(...))` と同じ。
   - `await this.scope.recordAuditNow(...)`: 書き終えてから戻る。今までの `await logAuditEvent(c, ...)` と同じ。
   - `await this.scope.recordAuditsNow(entries, force?)`: 複数件をまとめて書く。今までの `await writeAuditLogs(c, entries, force)` と同じ。
-- `recordWritesForBatch(repo, db)` が唯一の形です。db は必須で、`repo.db` は読みません(TSK-019 19-07・19-08。2026-12-03)。
+- `recordWritesForBatch(repo, db)` が唯一の形です。db は必須で、`repo.db` は読みません。
 - 例外:
   - `StocksService` は db を直接受け取ります(c を使わない fromDb の経路から呼ばれるため)。
   - 独立した関数(支払・請求の承認の申請)は `createDb(c.env.DB)` を使います。
   - ワークフローの承認は、自分の db を渡します。
-- service のメソッドは `c` を受け取りません(段階D の続き・2026-12-03)。`c` が残るのは、次の4つの処理だけです(理由をコードのコメントに書きます)。
+- service のメソッドは `c` を受け取りません。`c` が残るのは、次の4つの処理だけです(理由をコードのコメントに書きます)。
   - ログイン: `auth.service` の login・verifyLoginOtp、`auth-login`・`auth-login-otp`・`auth-login-failure`、`auth-session` の completeLogin。cookie を書く処理の順番(revocation・監査ログとの前後)を変えないため。
   - パスワード変更: cookie を書く処理と、取り消し・監査ログの順番を変えないため。
   - 商品(products)の importCsv: リクエストの本文を Content-Type で判定して直接読むため。
   - 承認の権限の解決(approval-permission): JSON の本文を直接読むため。
   - リポジトリの `getFallbackOperatorId(c)` は、ルーターの resolver としてだけ使います。
-- 段階D(2026-12-03)の時点: 共用の定義は、全てのマスタと伝票にそろえました。
-  - マスタ(`packages/shared/src/master/`): 品目・単価・品目構成・発注点・取引先・取引先担当者・納品先・倉庫・倉庫担当者・事業所・プロジェクト・勘定科目・仕訳ルール・ロケーション・単位(段階Dまでに置いたもの)。
+- 共用の定義は、全てのマスタと伝票にそろえています。
+  - マスタ(`packages/shared/src/master/`): 品目・単価・品目構成・発注点・取引先・取引先担当者・納品先・倉庫・倉庫担当者・事業所・プロジェクト・勘定科目・仕訳ルール・ロケーション・単位。
   - 管理(`packages/shared/src/admin/`): 承認フロー・ロール・ユーザー。
   - 伝票(`packages/shared/src/sales/`・`purchase/`・`inventory/`): 見積・受注・売上・請求・入金・返金、購買申請・発注・仕入・支払・返金・単体支払、入庫・出庫・入荷指示・出荷指示、棚卸・廃棄・品質区分・返品・在庫・一時保管・倉庫間移動。
   - 数量の小数の決まりは `packages/shared/src/validation/quantity-decimals.ts` に移しました(backend の `platform/quantity` は再公開だけ)。
-  - 段階D の続き(2026-12-03)で、次の共通の処理は `c` を受け取らなくなりました。
+  - 次の共通の処理は `c` を受け取りません。
     - ワークフロー・通知・OTP・照合(reconciliation)の処理は、`scope`(RequestScope)を受け取ります。`ApplyApprovedParams` も `scope` を持ちます。
     - セッション(`session()`)・リクエストの URL・ヘッダーは RequestScope の値を使います。
     - 伝票番号・マスタコードの共通の関数(`resolveConfiguredDocumentId`・`getDocumentNumberFormatConfig`・`generateUniqueMasterCode` など)は、`env` を受け取ります(`platform/id/resolve-document-id.ts`・`resolve-master-id.ts`)。
-- 共用の定義(段階D の試し: 部門・税区分・ロケーション。単位は段階4A から同じ形):
+- 共用の定義の書き方(部門・税区分・ロケーション・単位で同じ形):
   - `packages/shared/src/master/<name>.ts` に、入力(作成・更新)・1件の形(監査の項目を含む)・一覧・登録などの応答の定義を書きます(valibot)。
   - backend の `<name>.schema.ts` は shared から再公開するだけです(ルートの読み込み先を変えないため)。
   - ルートは `describe*` に `responseSchema`(一覧)・`successSchema`(応答の形が決まった書き込み)・`query`(一覧の検索条件・page/limit)を渡します。
   - frontend の `_types` は shared の定義から `v.InferOutput` で作り、コンポーネントの名前は変えません。`_test-support` の fixture は shared の定義で検査します。
   - 確かめ: `response-schema.test.ts` が実際の API の応答を shared の定義で検査します(`ENABLE_RESPONSE_VALIDATION` を有効にして実行)。
-  - CSV の status 列の決まり(`platform/csv/csv-status.ts`。段階D の続きで全マスタにそろえました):
+  - CSV の status 列の決まり(`platform/csv/csv-status.ts`):
     - 受け付ける値は、マスタごとに決めた集合だけです(単位・ロケーション・品目構成・単価・プロジェクト・勘定科目・取引先・倉庫・事業所は active・temporary・suspended の3つ)。
     - 空欄(列なし含む)は、マスタの既定値にします。
     - 前後の空白を除き、小文字にしてから判定します(取引先は大文字の入力も受け付けます)。
-    - 許可されていない値は、その行の誤りとして報告し、全件を書きません(BUG-039 と同じ。全件か無しか)。
+    - 許可されていない値は、その行の誤りとして報告し、全件を書きません(全件か無しか)。
     - 誤りの文言は1種類です(`csvStatusErrorMessage`。「N行目: ステータスは active・temporary・suspended のいずれかを指定してください」)。
   - 承認機能が有効な時の CSV 取込:
     - 承認機能が有効でも取り込めます。行の状態は CSV の値によらず、伝票は下書き、マスタは仮(`temporary`)で入ります。申請は取り込んだ後に画面から行います。
@@ -266,7 +266,7 @@ workflow-engine/engine.ts(対象の種類を知らない)
 
 | ディレクトリ | 内容 |
 |---|---|
-| `platform/auth` | セッション cookie の発行・検証(`get-session.ts`・`session-token.ts`)、パスワードのルールと初期パスワードの生成(`password-policy.ts`。会社設定 `password_*`。BUG-046。ルールの型・会社設定からの作成・説明は `packages/shared` の `shared/auth/password-policy` を再公開している)、パスワードのハッシュ(`crypto.ts`) |
+| `platform/auth` | セッション cookie の発行・検証(`get-session.ts`・`session-token.ts`)、パスワードのルールと初期パスワードの生成(`password-policy.ts`。会社設定 `password_*`。ルールの型・会社設定からの作成・説明は `packages/shared` の `shared/auth/password-policy` を再公開している)、パスワードのハッシュ(`crypto.ts`) |
 | `platform/http` | エラークラス・エラー処理・ページング(`pagination.ts`)・並び替え(`sort.ts`)・日付範囲・レスポンスの型 |
 | `platform/validation` | 入力チェックの共通部品(Valibot) |
 | `platform/db` | Drizzle の DB 接続の作成(`createDb()`) |
@@ -282,10 +282,10 @@ workflow-engine/engine.ts(対象の種類を知らない)
 | `platform/report-templates` | 帳票テンプレートの変換。PDF の描画は共有パッケージ `packages/report-renderer`(`report-renderer/〇〇` で読み込む) |
 | `platform/documents` | 帳票の既定値・ファイル名、赤伝(取消伝票) |
 | `platform/journal` | 仕訳の作成・計上・訂正、勘定科目の解決 |
-| `platform/refunds` | 返金のリポジトリ(販売・購買で共用していた `RefundsRepository` を移した。19-13) |
+| `platform/refunds` | 返金のリポジトリ(販売・購買で共用していた `RefundsRepository` を移したもの) |
 | `platform/inventory` | 在庫の引当 |
 | `platform/firm-banking` | 全銀形式の振込ファイルの作成 |
-| `packages/shared`(`shared/date/jst-date`) | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。Worker は UTC で動くため、**「今日」や日時からの日付は必ずこれで作る**(BUG-043)。Frontend と同じものを使う |
+| `packages/shared`(`shared/date/jst-date`) | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。Worker は UTC で動くため、**「今日」や日時からの日付は必ずこれで作る**。Frontend と同じものを使う |
 | `packages/shared`(`shared/id/master-types`) | 採番のマスタの種類の一覧(`MASTER_TYPES`)。Frontend の会社設定の画面と同じもの。伝票の種類の一覧は Frontend と内容が違うため共有していない(`platform/id/document-types.ts`) |
 | `platform/tax` | 消費税の端数処理(会社設定 `tax_rounding_mode`)・保存時の合計の計算し直し・仕訳の明細への割り振り(5-2) |
 | `platform/html` | HTML の無害化(お知らせ・画面説明などのリッチテキスト) |
@@ -297,14 +297,14 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - **並び替え**: `sortBy`・`sortOrder` で指定します。並び替えに使える列は、各 repository で許可したものだけです。
 - **状態の絞り込み**: マスタは `status`(`active` など)で絞り込めます。
 
-### 5-3. 複数の表への書き込み(BUG-044・048・049)
+### 5-3. 複数の表への書き込み
 
 D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗した時にまとめて取り消されます(トランザクションは使えません)。
 1つの操作で複数の表に書き込む処理は、必ず1回の batch にします。
 
 - リポジトリの中で完結する場合は `this.db.batch([...])` を使う。
 - サービスで複数のリポジトリのメソッドを呼ぶ場合は `recordWritesForBatch`(`platform/repository/record-writes-for-batch.ts`)を使う。
-  `recordWritesForBatch(repo, db)` の形だけを使う(db は必須。TSK-019 段階4 C1・19-07・19-08)。
+  `recordWritesForBatch(repo, db)` の形だけを使う(db は必須)。
   `const tx = recordWritesForBatch(this.repo, this.db);` → `await tx.repo.〇〇()`(書き込みは記録だけされる)→ `await tx.commit();`。
   別のリポジトリの書き込みは `tx.include(repo)` で同じ batch に加える。承認の処理(`workflow-tasks-approval.service.ts`)も
   手番・申請と、アダプターの反映を1回の batch にしている。書き込み直後の再集計や R2 の後始末を含むアダプター(在庫・棚卸・受注・品目)は
@@ -317,7 +317,7 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 - 受注の承認の申請・変更の申請で在庫の引当を伴う時は、引当を batch に含めないため、エラーの時に引当を解放します。
 - 画面は、一括処理を分けて API に送ります(一括メールは4件ずつ、一括承認・差戻しは1件ずつ、出荷指示・出庫の一括作成は受注ごと、在庫の CSV は伝票ごと)。API を直接呼んで大量の件数を送ると、上限を超えることがあります。
 
-### 5-2. 消費税の計算(BUG-042)
+### 5-2. 消費税の計算
 
 - 端数処理は「1つの伝票(請求書)につき、税率ごとの合計に1回」。方法は会社設定の `tax_rounding_mode`(`floor` 切り捨て・`round` 四捨五入・`ceil` 切り上げ。初期値は切り捨て)。
 - 計算は `packages/report-renderer/src/compute-tax-amounts.ts`(`roundTaxAmount`)に1つだけ置く。backend は `report-renderer/compute-tax-amounts` を読み込む。画面側の `frontend/app/_shared/tax-amounts.ts` は、この計算を読み込んで再公開するだけで、計算は持たない(`packages/shared` ではなく report-renderer に置いている理由は、帳票の描画と同じ計算を使うため)。
@@ -329,11 +329,11 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 
 ### 5-4. 監査ログ(platform/audit)
 
-- 監査ログには、操作者に加えて `ip_address`・`user_agent`・`request_method`・`request_path` を残します(TSK-019 段階4 C2。migration は `drizzle/log/0003_odd_tarot.sql`)。
+- 監査ログには、操作者に加えて `ip_address`・`user_agent`・`request_method`・`request_path` を残します(migration は `drizzle/log/0003_odd_tarot.sql`)。
   これらを集めるのは `platform/audit/audit-request-info.ts` だけです。`request_path` はパスのみで、クエリ文字列は含みません。`user_agent` は書き込み時に長さを切り詰めます。
 - 監査ログの書き込みに失敗した時は、同じ ID の監査ログを Cloudflare Queues(`my-erp-audit-log-retry`)に入れ、受け取る処理が最大10回までやり直します。それでも書けない時は dead letter queue(`my-erp-audit-log-failed`)に移し、内容を Workers Logs に出します。キューは `infra/terraform` で作ります。
 - 監査ログの値のうち、password・token・secret などの名前の値は `[REDACTED]` にして記録します(`platform/audit/audit-redact.ts`)。振込の口座番号は、監査ログにそのまま記録します(決定)。
-- 保存期間(TSK-019 段階4 C4。メール・OTP の記録を 2026-12-03 に追加):
+- 保存期間(メール・OTP の記録も対象):
   - 会社設定は3つあります(KV の `COMPANY_SETTINGS` に保存)。空欄は「無期限(消さない)」です。
     - `audit_log_retention_days`: 監査ログ(`audit_logs`)
     - `mail_log_retention_days`: メール送信の記録(`mail_delivery_logs`、DB_LOG)
@@ -347,7 +347,7 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
   - 期間による削除の検索を速くするため、次の列に index を付けています(migration: DB_LOG `drizzle/log/0004_fancy_red_hulk.sql`、DB_OTP `drizzle/otp/0002_wonderful_jack_murdock.sql`)。
     `audit_logs.performed_at`・`mail_delivery_logs.performed_at`・`otp_challenges.created_at`・`login_otp_challenges.created_at`。
 
-### 5-5. 送ったメールの本文の伏せ字(2026-12-03)
+### 5-5. 送ったメールの本文の伏せ字
 
 - 対象は、パスワード再設定のメール(category `password_reset`。URL の token を伏せる)と、帳票ダウンロードの確認コードのメール(見積・発注・受注・売上・請求・検収・入荷指示書・出荷指示書・納品書など9つの category。確認コードを伏せる)です。
   category の一覧と伏せ方は `platform/notifications/redact-sent-body.ts` に1つだけ置きます。ここに無い category の本文は変えません。
@@ -356,9 +356,9 @@ D1 は、`db.batch()` でまとめた書き込みだけが、途中で失敗し�
 - 伏せ字: 再設定の URL は `password-reset?token=(保存しません)` に、確認コードの行は `(確認コードは保存しません)` になります。
   確認コードの本文の並びが想定と違う場合は、中身が分からないため、本文全体を伏せ字にします。
 - 帳票の確認コードの本文は、`buildDocumentOtpMailBody`(`document-otp.ts` の6件の呼び出し元が使う)で組み立てます。入荷指示書・出荷指示書・納品書は直接登録しているため、本文の並びで判定します。
-- 2026-12-03 より前に送った行の本文は書き換えていません。保存期間で消えるまで残ります。
+- この仕組みを入れる前に送った行の本文は書き換えていません。保存期間で消えるまで残ります。
 
-### 5-6. 日付の決まり(日本時間・19-33)
+### 5-6. 日付の決まり(日本時間)
 
 - 「今日」・日時からの日付・CSV と PDF の日付は、`packages/shared` の `shared/date/jst-date`(`todayJst`・`formatJstDate`)で作ります。Worker は UTC で動くため、`toISOString().slice(0, 10)` で日付を作りません。
 - 仕訳の期間の絞り込み(仕訳の未転記・会計への出力・画面)は、`platform/journal/journal-source-posted.ts` の `journalDateBounds` で日本時間の日付の境界を作ります。日時の列(入金・支払の日時など)も、同じ境界で絞ります。
@@ -396,7 +396,7 @@ workflow-engine/
 - `vitest.config.ts` でテスト用のバインディング(D1・R2・KV・秘密の値)を定義しています。`wrangler.jsonc` は読みません。
 - 実行方法は README の9章を参照してください。
 - 開発時の応答の確かめ(`ENABLE_RESPONSE_VALIDATION`): `packages/backend/.dev.vars` に `ENABLE_RESPONSE_VALIDATION="true"` を書いた時だけ、`describe〇〇Route()` で `responseSchema` / `successSchema` を宣言したルートの 2xx の JSON 応答を検査します。合わない場合は 500 を返します(`platform/openapi/describe-route.ts`)。
-  ローカルの `.dev.vars` だけで使い、Staging・本番には設定しません(TSK-019 段階4 C3)。書き込みの応答は、`successSchema` を明示したものだけ検査します。
+  ローカルの `.dev.vars` だけで使い、Staging・本番には設定しません。書き込みの応答は、`successSchema` を明示したものだけ検査します。
 
 ## 9. 命名のルール
 
@@ -414,7 +414,7 @@ workflow-engine/
 
 ### 9-1. API の形(URL・項目名)
 
-全ての機能で次の形にそろえています(BUG-036、2026-09-28)。新しく作る API もこの形にします。
+全ての機能で次の形にそろえています。新しく作る API もこの形にします。
 
 | 操作 | 形 | 例 |
 |---|---|---|

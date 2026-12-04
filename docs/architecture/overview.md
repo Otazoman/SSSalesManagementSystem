@@ -40,7 +40,7 @@ D1(データベース) / R2(ファイル) / KV(設定・キャッシュ) / Secre
 - Frontend と Backend は**別々の Worker** です。責務を統合しません(CLAUDE.md #17)。
 - デプロイは **Backend → Frontend の順**です(Frontend が Backend に直接つながるため)。
 - Cloudflare の無料プランで動く構成にしています。
-  - 帳票の PDF はブラウザで生成します(Backend で作ると、無料プランの CPU 時間の上限(1リクエスト 10 ms)を超えるため。PERF-07)。
+  - 帳票の PDF はブラウザで生成します(Backend で作ると、無料プランの CPU 時間の上限(1リクエスト 10 ms)を超えるため)。
   - 有料プラン(Workers Paid)にはしない方針です。D1 の1リクエストの問い合わせ回数(50回)の上限にも収まるように、処理を組んでいます。
   - パスワードの照合(PBKDF2 10万回)は、安全のための回数のため減らせません。
 
@@ -121,8 +121,8 @@ D1(データベース) / R2(ファイル) / KV(設定・キャッシュ) / Secre
 |---|---|---|---|
 | `API_KEY` | Frontend・Backend | Secrets Store | Frontend から Backend を呼ぶときの認証キー |
 | `SESSION_SECRET` | Frontend・Backend | Secrets Store | ログインセッション(cookie)の署名キー |
-| `TURNSTILE_SECRET_KEY` | Frontend | Secrets Store | Turnstile(ボット対策)の確認(Siteverify)に使う秘密の値。無い時は確認しない(TSK-021。Staging は 2026-12-03 に設定済み) |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Frontend(ビルド時) | ビルドの環境変数 | Turnstile のサイトキー(公開してよい値)。無い時は確認欄を出さない。秘密の値と必ず両方そろえて設定する(TSK-021) |
+| `TURNSTILE_SECRET_KEY` | Frontend | Secrets Store | Turnstile(ボット対策)の確認(Siteverify)に使う秘密の値。無い時は確認しない(Staging では設定済み) |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Frontend(ビルド時) | ビルドの環境変数 | Turnstile のサイトキー(公開してよい値)。無い時は確認欄を出さない。秘密の値と必ず両方そろえて設定する |
 | `SETUP_TOKEN` | Backend | Secrets Store | 初期管理者を作成するときに入力するトークン |
 | `FRONTEND_URL` | Backend | Worker の Secret | Frontend の URL(CORS で許可する接続元) |
 | `FRONTEND_BASE_URL` | Backend | Worker の Secret | Frontend の URL(通知メール内のリンク) |
@@ -155,7 +155,7 @@ Secrets Store はアカウントに1つだけで、Staging は名前の末尾に
 Backend Worker は公開していません(`workers_dev: false`・`preview_urls: false`)。
 外部からは Frontend Worker 経由でしか届かず、さらに `X-API-KEY` とセッションの確認を通る必要があります。
 
-### 4-4. ログイン前の回数の制限と Turnstile(TSK-021)
+### 4-4. ログイン前の回数の制限と Turnstile
 
 - 回数の制限(Workers Rate Limiting・`proxy.ts`): ログイン・OTP の確認などは 10 回/60 秒、OTP の再送・パスワード再設定の依頼・初期管理者の登録などは 5 回/60 秒(IP ごと。数えるのは Cloudflare の場所ごと)。超えると 429 を返します。
 - Turnstile: ログイン・パスワード再設定・初期管理者の登録の画面に確認欄を出し、送信時の token を Frontend Worker が Siteverify で確かめます。ウィジェットは Terraform では作らず、wrangler コマンド(またはダッシュボード)で作ります。秘密の値を含むため tfstate に入れない方針です(手順は [反映の手順](../development/release.md) の 3-6)。
@@ -172,7 +172,7 @@ Backend Worker は公開していません(`workers_dev: false`・`preview_urls:
 
 ### 5-2. 帳票(PDF)とメール
 
-- 見積書・注文請書・納品書・請求書・発注書・検収書などの PDF は、**ブラウザで生成します**(PERF-07。Backend で作ると無料プランの CPU 時間の上限を超えるため)。
+- 見積書・注文請書・納品書・請求書・発注書・検収書などの PDF は、**ブラウザで生成します**(Backend で作ると無料プランの CPU 時間の上限を超えるため)。
   1. 画面が `GET /api/<帳票>/:id/pdf-source` で PDF を作るためのデータを受け取ります(Backend は伝票・会社設定・Excel テンプレートのレイアウトを組み立てるだけ)。
   2. フォント・ロゴ・印影を `GET /api/report-assets/font・logo・seal` で受け取ります(R2 の `SYSTEM_BUCKET` のまま流す。ブラウザの Cache Storage に保存し、ETag で変わっていないかを確かめる)。
   3. 描画のコードは共有パッケージ `packages/report-renderer`(pdf-lib)で、Backend と Frontend の両方から npm workspaces で参照しています(`"report-renderer": "0.1.0"`)。

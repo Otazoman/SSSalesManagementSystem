@@ -30,7 +30,7 @@ mise exec -- terraform version
 Cloudflare の**APIトークン**を作り、環境変数で渡します(ファイルには書かない・Gitに入れない)。
 
 - 作成場所: Cloudflare ダッシュボード → My Profile → API Tokens → Create Token → Custom token
-- 権限(Account の範囲): `D1: Edit` / `Workers R2 Storage: Edit` / `Workers KV Storage: Edit` / `Queues: Edit`(TSK-017 の監査ログのやり直しのキュー)
+- 権限(Account の範囲): `D1: Edit` / `Workers R2 Storage: Edit` / `Workers KV Storage: Edit` / `Queues: Edit`(監査ログのやり直しのキュー)
 
 ```sh
 export CLOUDFLARE_API_TOKEN="(作ったトークン)"      # PowerShell: $env:CLOUDFLARE_API_TOKEN = "..."
@@ -44,7 +44,7 @@ export CLOUDFLARE_API_TOKEN="(作ったトークン)"      # PowerShell: $env:CL
 ```sh
 cd infra/terraform/environments/staging          # 本番は production
 mise exec -- terraform init
-mise exec -- terraform plan                      # 作られるもの(本番23件・staging19件。TSK-017 でキュー2件が増えた)を確認
+mise exec -- terraform plan                      # 作られるもの(本番23件・staging19件)を確認
 mise exec -- terraform apply                     # 確認して yes
 ```
 
@@ -91,7 +91,7 @@ npx wrangler d1 migrations apply DB_UI --env staging --remote
 `API_KEY` / `FRONTEND_URL` などの秘密の**値**は、Terraform では扱いません
 (Terraformの`sensitive`指定はCLI表示を隠すだけで、`terraform.tfstate`には平文で残ってしまうため。CLAUDE.mdの秘密情報ルールと相容れません)。
 
-**箱(ストア)も Terraform では管理しません**(2026-09-23 変更)。理由:
+**箱(ストア)も Terraform では管理しません**。理由:
 
 - Cloudflare の制約で、ストアは**1アカウントにつき1つまで**しか作れません(2つ目は `maximum_stores_exceeded` エラー)。
 - ストアが無いアカウントで管理者が Secrets Store に触れる(ダッシュボードの画面を開く等)と、Cloudflare が
@@ -137,7 +137,7 @@ staging用は `environments/staging/main.tf` の `d1_groups` で、`DB`(業務�
 - アプリのコード(`c.env.DB_LOG` 等)は変更不要(バインディング名は変わらないため)。
 - D1のmigration(`wrangler d1 migrations apply`)は、まとめた物理データベースに対して**バインディングごとの`migrations_dir`をそれぞれ適用する**(1つの物理データベースに、5つのmigrationフォルダの内容が入る形になる。テーブル名が重複していないため問題ない)。
 - 本番は`modules/cloudflare-resources/variables.tf`の`d1_groups`の既定値(6分割)のまま。stagingだけ`environments/staging/main.tf`で上書きしている。
-- Cloudflareアカウント自体を本番と分ける場合(2026-09にユーザーが検討)は、この制約自体が無くなる(アカウントごとに10個の枠がある)ため、まとめる必要は無くなる。その場合は`environments/staging/main.tf`の`d1_groups`の上書きを削除すればよい(モジュール既定の6分割に戻る)。
+- Cloudflareアカウント自体を本番と分ける場合は、この制約自体が無くなる(アカウントごとに10個の枠がある)ため、まとめる必要は無くなる。その場合は`environments/staging/main.tf`の`d1_groups`の上書きを削除すればよい(モジュール既定の6分割に戻る)。
 
 ## すでにあるリソースを Terraform の管理下に入れる(import)
 
