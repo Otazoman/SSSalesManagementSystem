@@ -73,3 +73,31 @@ export function isForeignKeyConstraintError(err: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * BUG-133: 番号(伝票・マスタのID)は「空きを確かめてから登録」の順で採番するため、2件が同時に保存されると
+ * 同じ番号を取り合い、後の登録が主キーの UNIQUE 制約で失敗する。その失敗かどうかを判定し、
+ * 失敗したテーブル名と主キーの列名を返す(該当しなければ null)。isForeignKeyConstraintError と同じく .cause を辿る(最大5階層)。
+ *
+ * 主キーは tables によって id とは限らない(例: products は item_id、他は code など)ため、列名は限定しない。
+ * D1 の実際のエラー文(テストで確認済み):
+ *   "D1_ERROR: UNIQUE constraint failed: users.id: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_PRIMARYKEY)"
+ * - 拡張コード(SQLITE_CONSTRAINT_PRIMARYKEY)で主キーの違反と確かめる。主キーが1列の時だけ一致させる
+ *   (複合の主キー "t.a, t.b" は一致させない)
+ * - email などの通常の UNIQUE 索引(SQLITE_CONSTRAINT_UNIQUE)、複合の一意キー、FK 違反は対象外
+ *
+ * Drizzle の "Failed query: ..." のメッセージには値(params)が含まれるため、ログには返すテーブル名と列名だけを使う。
+ */
+const DUPLICATE_PRIMARY_KEY_PATTERN =
+  /UNIQUE constraint failed: (\w+)\.(\w+): SQLITE_CONSTRAINT \(extended: SQLITE_CONSTRAINT_PRIMARYKEY\)/;
+
+export function findDuplicatePrimaryKey(err: unknown): { table: string; column: string } | null {
+  let current: unknown = err;
+  for (let depth = 0; depth < 5 && current; depth++) {
+    const raw = current instanceof Error ? current.message : String(current);
+    const matched = DUPLICATE_PRIMARY_KEY_PATTERN.exec(raw);
+    if (matched) return { table: matched[1], column: matched[2] };
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return null;
+}
