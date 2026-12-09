@@ -14,6 +14,7 @@ import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
   BadRequestError,
   NotFoundError,
+  findDuplicatePrimaryKey,
   isForeignKeyConstraintError,
   isHttpError,
 } from "../../../platform/http/http-error";
@@ -391,6 +392,8 @@ approvedHistoryKeys: approvedIds,
     } catch (err) {
       // 仕入先コードが無いなど、理由が分かっている業務エラーはそのまま画面に伝える
       if (isHttpError(err)) throw err;
+      // BUG-133: 番号の同時の保存で重なった時は、下の案内文に変えず respondError で 409 にする
+      if (findDuplicatePrimaryKey(err) !== null) throw err;
       console.error("D1 SQLite Database Error Details:", err);
       const errStr = String(err).toLowerCase();
       let friendlyMessage = `インポート失敗(対象コード: ${currentProcessingId}): データの形式が正しくないか、パースに失敗しました。`;

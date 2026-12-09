@@ -56,8 +56,12 @@ export function isHttpError(err: unknown): err is HttpError {
  * Drizzleの`DrizzleQueryError`はメッセージを "Failed query: ..." に差し替え、実際のドライバの
  * エラー内容(例: "FOREIGN KEY constraint failed")は `.cause` 側に格納する。そのため message だけでなく
  * `.cause` チェーンも辿って判定する(最大5階層。循環参照時の無限ループ防止のため上限を設ける)。
+ *
+ * BUG-133 の追補: 主キーの重複(同じ番号の同時の保存)は外部キー違反ではないため false を返す。
+ * 呼び出し側の「外部キー違反なら固有の 400 文言」に入れず、respondError まで流して 409 にする。
  */
 export function isForeignKeyConstraintError(err: unknown): boolean {
+  if (findDuplicatePrimaryKey(err) !== null) return false;
   let current: unknown = err;
   for (let depth = 0; depth < 5 && current; depth++) {
     const raw = current instanceof Error ? current.message : String(current);

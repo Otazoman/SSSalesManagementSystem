@@ -94,6 +94,26 @@ describe("findDuplicatePrimaryKey(判定の単体)", () => {
   });
 });
 
+describe("isForeignKeyConstraintError(BUG-133 の追補: 主キーの重複は外部キー違反ではない)", () => {
+  it("主キーの1列の重複は false(呼び出し側の外部キー違反の文言に入れず、respondError の 409 へ流す)", () => {
+    expect(isForeignKeyConstraintError(new Error(REAL_PK_MESSAGE))).toBe(false);
+    expect(isForeignKeyConstraintError(new Error("UNIQUE constraint failed: units.code: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_PRIMARYKEY)"))).toBe(false);
+  });
+
+  it("Drizzle の .cause に包まれた主キーの重複も false", () => {
+    const wrapped = new Error("Failed query: insert into \"users\" ... params: dup-id,P1", {
+      cause: new Error(REAL_PK_MESSAGE),
+    });
+    expect(isForeignKeyConstraintError(wrapped)).toBe(false);
+  });
+
+  it("email など通常の UNIQUE 違反は従来どおり(constraint を含むので true)", () => {
+    expect(
+      isForeignKeyConstraintError(new Error("D1_ERROR: UNIQUE constraint failed: users.email: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_UNIQUE)")),
+    ).toBe(true);
+  });
+});
+
 describe("実際のD1で、主キーの重複を起こす", () => {
   beforeEach(async () => {
     await db.delete(schema.users);
