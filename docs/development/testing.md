@@ -58,6 +58,7 @@ npm run test:browser
 # リポジトリのルートで(Windows ではフォルダ指定が動かないため、ファイルを指定する)
 node --test infra/scripts/sync-wrangler.test.mjs
 node --test infra/scripts/d1-reorder-export.test.mjs
+node --test infra/scripts/d1-backup.test.mjs
 node --test packages/backend/scripts/db-docs/generate-db-docs.test.mjs
 node --test packages/frontend/scripts/csp/generate-csp-headers.test.mjs
 ```
