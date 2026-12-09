@@ -1,0 +1,3 @@
+﻿"code","name","taxType","taxRate","validFrom","validTo"
+"TAX_EXPORT","輸出免税(0%)","EXEMPT","0.00","",""
+"TAX_8_PREV","8%(旧税率・2019年9月まで)","STANDARD","0.08","2014-04-01","2019-09-30"

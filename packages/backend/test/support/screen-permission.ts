@@ -80,6 +80,10 @@ export const OTHER_SCREEN_RESOURCES = ["progress_overview"];
 
 /** 書き込みを確かめるようにした業務の画面の全部(複数の業務をまたぐテスト・sampledata の取込で使う。段階を進めたら足す) */
 export const BUSINESS_SCREEN_RESOURCES = [
+  // TSK-029: sampledata の取込で書く画面(分析の品目の分類・在庫の期首の単価・消費税マスタ)
+  "analytics_item_categories",
+  "accounting_inventory_cost_closing",
+  "admin_tax_categories",
   ...SALES_SCREEN_RESOURCES,
   ...PURCHASE_SCREEN_RESOURCES,
   ...INVENTORY_SCREEN_RESOURCES,

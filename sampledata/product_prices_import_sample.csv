@@ -1,4 +1,4 @@
-﻿"id","itemId","priceType","customerId","minQuantity","unitPrice","unitCode","status"
+﻿"id","itemId","priceType","partnerId","minQuantity","unitPrice","unitCode","status"
 "PRC-S-2001-CUST0001","ITEM-2001","SALES","CUST-0001","0","11000","PCS","active"
 "PRC-S-2001-QTY10","ITEM-2001","SALES","","10","11500","PCS","active"
 "PRC-S-2002-CUST0002","ITEM-2002","SALES","CUST-0002","0","23500","PCS","active"

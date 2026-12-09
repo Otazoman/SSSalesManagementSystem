@@ -26,7 +26,10 @@ interface Step {
 const STEPS: Step[] = [
   { file: "units_import_sample.csv", verify: async () => expect(await count(schema.units)).toBe(dataRows("units_import_sample.csv")) },
   { file: "accounts_import_sample.csv", verify: async () => expect(await count(schema.accounts)).toBe(dataRows("accounts_import_sample.csv")) },
+  // 消費税区分: 初期の4件(migration)は含めず、サンプルの追加の2件が入っていること
+  { file: "tax_categories_import_sample.csv", verify: async () => expect((await db.select().from(schema.taxCategories)).map((r) => r.code)).toEqual(expect.arrayContaining(["TAX_EXPORT", "TAX_8_PREV"])) },
   { file: "departments_import.csv", verify: async () => expect(await count(schema.departments)).toBe(dataRows("departments_import.csv")) },
+  { file: "business_locations_import_sample.csv", verify: async () => expect(await count(schema.businessLocations)).toBe(dataRows("business_locations_import_sample.csv")) },
   { file: "roles_import.csv", verify: async () => expect(await count(schema.roles)).toBe(dataRows("roles_import.csv")) },
   { file: "role_permissions_import_sample.csv", verify: async () => expect(await count(schema.rolePermissions)).toBe(dataRows("role_permissions_import_sample.csv")) },
   { file: "users_import.csv" },
@@ -40,6 +43,10 @@ const STEPS: Step[] = [
   { file: "product_prices_import_sample.csv", verify: async () => expect(await count(schema.itemPrices)).toBeGreaterThanOrEqual(dataRows("product_prices_import_sample.csv")) },
   { file: "products_bom_import_sample.csv", verify: async () => expect(await count(schema.itemStructures)).toBe(dataRows("products_bom_import_sample.csv")) },
   { file: "item_reorder_settings_import_sample.csv", verify: async () => expect(await count(schema.itemReorderSettings)).toBe(dataRows("item_reorder_settings_import_sample.csv")) },
+  // 分析の品目の分類 → 分類と品目の紐づけ(分類が先)。期首の単価は品目マスタの後
+  { file: "item_categories_import_sample.csv", verify: async () => expect(await count(schema.analysisItemCategories)).toBe(dataRows("item_categories_import_sample.csv")) },
+  { file: "item_category_items_import_sample.csv", verify: async () => expect(await count(schema.analysisItemCategoryItems)).toBe(dataRows("item_category_items_import_sample.csv")) },
+  { file: "inventory_opening_costs_import_sample.csv", verify: async () => expect(await count(schema.itemOpeningCosts)).toBe(dataRows("inventory_opening_costs_import_sample.csv")) },
   { file: "approval_flows_import_sample.csv" },
   { file: "stock_receipts_import_sample.csv" },
   { file: "stock_shipments_import_sample.csv" },
@@ -89,7 +96,7 @@ describe("sampledata/ のサンプルCSVは、推奨する取込順で全て取�
       const { status, body } = await importCsv(ep.url, csvOf(step.file), !!ep.json);
       expect(status, JSON.stringify(body)).toBe(200);
       // 参照先が見つからず一部の行が黙って読み飛ばされていないこと(スキップ通知が無いこと)
-      expect(JSON.stringify(body), "一部の行がスキップされています").not.toMatch(/スキップ|skipped/i);
+      expect(JSON.stringify(body), "一部の行がスキップされています").not.toMatch(/スキップ|skipped|取り込まなかった/i);
       if (step.verify) await step.verify();
     });
   }
