@@ -56,6 +56,16 @@ beforeEach(async () => {
     updatedBy: "system",
     updatedAt: now,
   });
+  // 購買申請の下書きの保存は取引先が必須(仕入先マスタの指定)のため、テスト用の仕入先を用意する
+  await db.insert(schema.partners).values({
+    id: "PARTNER-1",
+    name: "仕入先PARTNER-1",
+    type: "SUPPLIER",
+    createdBy: "system",
+    createdAt: now,
+    updatedBy: "system",
+    updatedAt: now,
+  });
 });
 
 async function call(path: string, init: RequestInit = {}) {
@@ -72,6 +82,7 @@ async function registerOne() {
     JSON.stringify({
       title: "事務用品購入",
       departmentSurrogateId: "dept-a",
+      partnerId: "PARTNER-1",
       items: [{ itemId: "ITEM-1", itemName: "コピー用紙", quantity: 2, estimatedUnitPrice: 500 }],
       attachments: [{ fileName: "見積書", storageType: "GOOGLE_DRIVE", externalUrl: "https://example.com/quote" }],
     }),
@@ -122,18 +133,6 @@ describe("購買申請の応答が shared の定義に合う(検査フラグ on)
 
 // 段階D: 購買申請の書き込み API(CSV取込・修正・削除・承認申請・削除申請)の応答を、検査フラグ on で確かめる
 describe("購買申請の書き込みの応答が shared の定義に合う(検査フラグ on)", () => {
-  async function seedPartner() {
-    await db.insert(schema.partners).values({
-      id: "PARTNER-1",
-      name: "仕入先PARTNER-1",
-      type: "SUPPLIER",
-      createdBy: "system",
-      createdAt: new Date(),
-      updatedBy: "system",
-      updatedAt: new Date(),
-    });
-  }
-
   function formWithRequisition(payload: unknown) {
     const formData = new FormData();
     formData.append("requisitionData", JSON.stringify(payload));
@@ -163,6 +162,7 @@ describe("購買申請の書き込みの応答が shared の定義に合う(検�
       body: formWithRequisition({
         title: "事務用品購入(修正)",
         departmentSurrogateId: "dept-a",
+        partnerId: "PARTNER-1",
         items: [{ itemId: "ITEM-1", itemName: "コピー用紙", quantity: 5, estimatedUnitPrice: 500 }],
       }),
     });
@@ -171,7 +171,6 @@ describe("購買申請の書き込みの応答が shared の定義に合う(検�
   });
 
   it("POST /:id/submit-for-approval(承認機能 OFF で直接確定)の応答は successMessageResponseSchema に合う", async () => {
-    await seedPartner();
     const res0 = await call("/register", {
       method: "POST",
       body: formWithRequisition({
@@ -211,7 +210,6 @@ describe("購買申請の書き込みの応答が shared の定義に合う(検�
 describe("購買申請の承認申請(承認 ON)の応答が shared の定義に合う(検査フラグ on)", () => {
   it("POST /:id/submit-for-approval(承認 ON で承認を申請)の応答は successMessageResponseSchema に合う", async () => {
     await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_purchase_requisition_approval_enabled: true }));
-    await db.insert(schema.partners).values({ id: "PARTNER-1", name: "仕入先PARTNER-1", type: "SUPPLIER", createdBy: "system", createdAt: new Date(), updatedBy: "system", updatedAt: new Date() });
     await db.insert(schema.roles).values({ id: "approver_role", name: "approver_role", createdAt: new Date() });
     await db.insert(schema.users).values({ id: "approver-1", employeeNumber: "approver-1", email: "approver-1@example.com", name: "承認者", isActive: true, createdAt: new Date(), updatedAt: new Date() });
     await db.insert(schema.userRoles).values({ userId: "approver-1", roleId: "approver_role", departmentSurrogateId: null });
@@ -245,7 +243,6 @@ describe("購買申請の承認申請(承認 ON)の応答が shared の定義に
 
 describe("購買申請の削除申請(承認 ON・承認済みの申請)の応答が shared の定義に合う(検査フラグ on)", () => {
   it("POST /:id/request-deletion(承認 ON で削除を申請)の応答は successMessageResponseSchema に合う", async () => {
-    await db.insert(schema.partners).values({ id: "PARTNER-1", name: "仕入先PARTNER-1", type: "SUPPLIER", createdBy: "system", createdAt: new Date(), updatedBy: "system", updatedAt: new Date() });
     const formData = new FormData();
     formData.append(
       "requisitionData",

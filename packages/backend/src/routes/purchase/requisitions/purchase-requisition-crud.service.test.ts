@@ -95,9 +95,13 @@ async function callRequestDeletion(id: string, actorUserId: string) {
   return res;
 }
 
+// 取引先が必須のため、payload に partnerId が無い時はテスト用の仕入先(DEFAULT_SUPPLIER_ID)を付ける
 async function callCreateRequisition(actorUserId: string, payload: unknown) {
   const formData = new FormData();
-  formData.append("requisitionData", JSON.stringify(payload));
+  formData.append(
+    "requisitionData",
+    JSON.stringify({ partnerId: DEFAULT_SUPPLIER_ID, ...(payload as object) }),
+  );
   const ctx = createExecutionContext();
   const res = await purchaseRequisitionsRouter.request(
     "/register",
@@ -113,9 +117,13 @@ async function callCreateRequisition(actorUserId: string, payload: unknown) {
   return res;
 }
 
+// 取引先が必須のため、payload に partnerId が無い時はテスト用の仕入先(DEFAULT_SUPPLIER_ID)を付ける
 async function callUpdateRequisition(id: string, actorUserId: string, payload: unknown) {
   const formData = new FormData();
-  formData.append("requisitionData", JSON.stringify(payload));
+  formData.append(
+    "requisitionData",
+    JSON.stringify({ partnerId: DEFAULT_SUPPLIER_ID, ...(payload as object) }),
+  );
   const ctx = createExecutionContext();
   const res = await purchaseRequisitionsRouter.request(
     `/${id}`,
@@ -423,6 +431,8 @@ beforeEach(async () => {
 
   await seedUser("applicant-1");
   await seedDepartment("dept-a", "D001", "資材部");
+  // 購買申請の下書きの保存は取引先が必須。下のヘルパーは取引先を指定しない時に、このテスト用の仕入先を付ける
+  await seedPartner(DEFAULT_SUPPLIER_ID);
 });
 
 describe("POST /register", () => {
@@ -954,7 +964,9 @@ describe("仕入先(マスタ選択/手入力)", () => {
     expect(requisition?.partnerInputType).toBe("MASTER");
   });
 
-  it("手入力(DIRECT)の仕入先は、partnersマスタに存在しないpartnerNameでも登録できる", async () => {
+  // 以前は手入力(DIRECT)で取引先マスタに無い名前だけでも下書きを保存できたが、取引先(partnerId)は必須になった。
+  // 取引先が無い手入力は 400 で止まり、何も書き込まれない(詳細は purchase-requisition-partner-required.test.ts)
+  it("手入力(DIRECT)でも partnerId が無い仕入先は、下書きの保存で400になり何も書き込まれない", async () => {
     await seedAccount("ACC-1");
 
     const res = await callCreateRequisition("applicant-1", {
@@ -962,16 +974,13 @@ describe("仕入先(マスタ選択/手入力)", () => {
       title: "仕入先手入力確認",
       departmentSurrogateId: "dept-a",
       requestType: "ONE_TIME",
+      partnerId: "",
       partnerName: "自由入力の仕入先",
       partnerInputType: "DIRECT",
       items: [],
     });
-    expect(res.status).toBe(200);
-
-    const requisition = await findRequisition("PR-PARTNER-DIRECT-1");
-    expect(requisition?.partnerId).toBeNull();
-    expect(requisition?.partnerName).toBe("自由入力の仕入先");
-    expect(requisition?.partnerInputType).toBe("DIRECT");
+    expect(res.status).toBe(400);
+    expect(await findRequisition("PR-PARTNER-DIRECT-1")).toBeNull();
   });
 });
 

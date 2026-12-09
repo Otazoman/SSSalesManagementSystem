@@ -108,7 +108,16 @@ export const PurchaseRequisitionPayloadSchema = v.looseObject({
   title: v.string(),
   departmentSurrogateId: v.string(),
   requestType: v.optional(PurchaseRequisitionCategorySchema, "ONE_TIME"),
-  partnerId: optionalString,
+  // 取引先は必須(未指定・空欄・空白のみは 400)。下書きの保存でも、画面と同じく仕入先マスタからの指定を必須にする。
+  // 発注(PurchaseOrderPayloadSchema)と同じ作り。CSV 取込はこのスキーマを通らない(取込の扱いは今のまま)
+  partnerId: v.optional(
+    v.pipe(
+      v.string("仕入先をマスタから選択してください"),
+      v.trim(),
+      v.minLength(1, "仕入先をマスタから選択してください"),
+    ),
+    "",
+  ),
   partnerName: optionalString,
   partnerInputType: v.optional(v.picklist(["MASTER", "DIRECT"]), "MASTER"),
   // J-2-e(2026-09-13ユーザー確認済み): 勘定科目欄を廃止しプロジェクトに置き換えた。ヘッダー1件につき1つ
