@@ -5,7 +5,15 @@ import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { buildSalesOrderItemInsertRow } from "./sales-order-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity, roundQuantity } from "../../../platform/quantity/quantity";
@@ -172,13 +180,22 @@ export class SalesOrderCsvService {
     // TSK-016: 承認済みで取り込む受注の明細のうち、在庫を引き当てる明細(サービス品目でない、品目マスタの明細)を見分けるため、サービス品目をまとめて読む
     const serviceItemIds = await this.repo.findServiceItemIds(allLines.slice(1).map((cols) => csvCellOf(cols, idxItemId)));
     const orderSortOrders = new Map<string, number>();
+    // 取引先が空の行を含む受注は、その受注の行を全て飛ばして報告する(ファイルの行番号つき)
+    const lineNos = csvImportLineNumbers(text);
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: csvCellOf(cols, idxId),
+        missing: csvCellOf(cols, idxPartnerId) === "",
+        lineNo: lineNos[i + 1],
+      })),
+    );
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の受注が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
     if (approvalEnabled) {
       const overwriteErrors = collectCsvOverwriteErrors({
         rows: allLines.slice(1).flatMap((cols, i) => {
           const key = csvCellOf(cols, idxId);
-          return key !== "" && key !== "id" && csvCellOf(cols, idxPartnerId) !== "" ? [{ rowNo: i + 2, key }] : [];
+          return key !== "" && key !== "id" && !blankPartnerDocs.has(key) ? [{ rowNo: i + 2, key }] : [];
         }),
         existingStatusByKey: await this.repo.findOrderStatusesByIds(csvDocumentIds),
         overwritableStatuses: ["DRAFT"],
@@ -204,7 +221,7 @@ export class SalesOrderCsvService {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
       const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-      if (!id || id === "id" || !partnerId) continue;
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -317,11 +334,15 @@ export class SalesOrderCsvService {
         ? `(うち${itemsLockedOrderIds.size}件は既に出荷指示/出庫実績/売上計上と紐づいているため、ヘッダー情報のみ更新し明細は変更していません: ${Array.from(itemsLockedOrderIds).join(", ")})`
         : "";
 
+    const partnerNotice = csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs);
     return {
       success: true,
-      message: approvalEnabled
-        ? `${csvApprovalImportMessage(clearedOrderIds.size, "draft")}${lockedNote}`
-        : `CSVから ${clearedOrderIds.size} 件の受注データ(総明細行数: ${count}行)をインポート・完全同期しました${lockedNote}`,
+      message: appendCsvNotice(
+        approvalEnabled
+          ? `${csvApprovalImportMessage(clearedOrderIds.size, "draft")}${lockedNote}`
+          : `CSVから ${clearedOrderIds.size} 件の受注データ(総明細行数: ${count}行)をインポート・完全同期しました${lockedNote}`,
+        partnerNotice,
+      ),
       // TSK-016: 承認済みで取り込んだ受注(明細を入れ替えたもの)。画面は続けて、受注ごとに再引当(/:id/retry-backorder)を呼ぶ
       reservationPendingOrderIds: [...approvedOrderIds],
     };

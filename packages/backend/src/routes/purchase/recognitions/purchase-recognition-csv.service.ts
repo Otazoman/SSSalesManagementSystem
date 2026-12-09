@@ -5,7 +5,15 @@ import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups 
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
 import { buildPurchaseRecognitionItemInsertRow } from "./purchase-recognition-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
@@ -148,6 +156,15 @@ export class PurchaseRecognitionCsvService {
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
     // TSK-016: 取引先と元の伝票の一致の確認で使う明細・伝票は、行ごとではなく最初にまとめて読む
     const cellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? null : cols[idx].trim() || null);
+    // 取引先が空の行を含む仕入は、その仕入の行を全て飛ばして報告する(ファイルの行番号つき)。飛ばす仕入は下の確認の対象にもしない
+    const lineNos = csvImportLineNumbers(text);
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: readCsvCell(cols, idxId) ?? "",
+        missing: readCsvCell(cols, idxPartnerId) === null,
+        lineNo: lineNos[i + 1],
+      })),
+    );
     const partnerLookups = await prefetchPurchaseOrderPartnerLookups(
       this.repo,
       allLines.slice(1).map((cols) => cellOf(cols, idxOrderId)),
@@ -159,6 +176,7 @@ export class PurchaseRecognitionCsvService {
       allLines
         .slice(1)
         .filter((cols) => (cellOf(cols, idxDocumentType) ?? "PURCHASE") === "PURCHASE")
+        .filter((cols) => !blankPartnerDocs.has(readCsvCell(cols, idxId) ?? ""))
         .map((cols) => cellOf(cols, idxOrderId)),
       "仕入を登録",
     );
@@ -169,7 +187,7 @@ export class PurchaseRecognitionCsvService {
       const csvRows = allLines.slice(1).flatMap((cols, index) => {
         const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
         const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-        return id && id !== "id" && partnerId ? [{ rowNo: index + 2, key: id }] : [];
+        return id && id !== "id" && partnerId && !blankPartnerDocs.has(id) ? [{ rowNo: index + 2, key: id }] : [];
       });
       const existingStatusByKey = new Map<string, string | null>();
       for (const row of await this.repo.findRecognitionStatusesByIds(csvRows.map((r) => r.key))) {
@@ -189,7 +207,7 @@ export class PurchaseRecognitionCsvService {
       const id = cols[idxId].trim();
       const partnerId =
         idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-      if (!id || id === "id" || !partnerId) continue;
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -286,12 +304,16 @@ export class PurchaseRecognitionCsvService {
       },
     );
 
+    const partnerNotice = csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs);
     if (approvalEnabled) {
-      return { success: true, message: csvApprovalImportMessage(clearedRecognitionIds.size, "draft") };
+      return { success: true, message: appendCsvNotice(csvApprovalImportMessage(clearedRecognitionIds.size, "draft"), partnerNotice) };
     }
     return {
       success: true,
-      message: `CSVから ${clearedRecognitionIds.size} 件の仕入データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: appendCsvNotice(
+        `CSVから ${clearedRecognitionIds.size} 件の仕入データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+        partnerNotice,
+      ),
     };
   }
 }

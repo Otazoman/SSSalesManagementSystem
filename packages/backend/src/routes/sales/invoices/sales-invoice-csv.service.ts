@@ -5,7 +5,15 @@ import { assertSalesOrderPartnerMatches, prefetchSalesOrderPartnerLookups } from
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import { buildSalesInvoiceItemInsertRow } from "./sales-invoice-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
@@ -161,12 +169,21 @@ export class SalesInvoiceCsvService {
         .map((cols) => cellOf(cols, idxSalesOrderId)),
       "売上を登録",
     );
+    // 取引先が空の行を含む売上は、その売上の行を全て飛ばして報告する(ファイルの行番号つき)
+    const lineNos = csvImportLineNumbers(text);
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: cellOf(cols, idxId) ?? "",
+        missing: cellOf(cols, idxPartnerId) === null,
+        lineNo: lineNos[i + 1],
+      })),
+    );
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の売上が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
     if (approvalEnabled) {
       const overwriteRows = allLines.slice(1).flatMap((cols, i) => {
         const key = cellOf(cols, idxId) ?? "";
-        return key !== "" && key !== "id" && cellOf(cols, idxPartnerId) !== null ? [{ rowNo: i + 2, key }] : [];
+        return key !== "" && key !== "id" && !blankPartnerDocs.has(key) ? [{ rowNo: i + 2, key }] : [];
       });
       const overwriteErrors = collectCsvOverwriteErrors({
         rows: overwriteRows,
@@ -182,7 +199,7 @@ export class SalesInvoiceCsvService {
       const id = cols[idxId].trim();
       const partnerId =
         idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-      if (!id || id === "id" || !partnerId) continue;
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -273,11 +290,15 @@ export class SalesInvoiceCsvService {
       processedCount: count,
     });
 
+    const partnerNotice = csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs);
     return {
       success: true,
-      message: approvalEnabled
-        ? csvApprovalImportMessage(clearedInvoiceIds.size, "draft")
-        : `CSVから ${clearedInvoiceIds.size} 件の売上データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: appendCsvNotice(
+        approvalEnabled
+          ? csvApprovalImportMessage(clearedInvoiceIds.size, "draft")
+          : `CSVから ${clearedInvoiceIds.size} 件の売上データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+        partnerNotice,
+      ),
     };
   }
 }

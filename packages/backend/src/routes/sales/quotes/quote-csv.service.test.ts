@@ -408,3 +408,55 @@ describe("TSK-023: 承認機能が有効な間のCSVインポート", () => {
     expect(existing?.status).toBe("APPROVED");
   });
 });
+
+// 取引先が空の行は、その見積を取り込まずに行番号と見積IDを報告する(他の見積は取り込む)
+describe("取引先が空の行のCSV取込(飛ばして報告する)", () => {
+  const csvHeader = "id,title,partnerId,quoteDate,status,totalAmount,taxAmount,itemId,itemName,inputType,quantity,unitPrice";
+
+  async function importQuotesCsv(rows: string[]) {
+    const formData = new FormData();
+    formData.append("file", new File([`${csvHeader}\n${rows.join("\n")}\n`], "quotes.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await quotesRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { Cookie: await buildSessionCookieHeader("editor-importer") }, body: formData },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  it("取引先が空の見積は取り込まず、行番号と見積IDを報告し、他の見積は取り込む", async () => {
+    const res = await importQuotesCsv([
+      "Q-BP-1,見積1,partner-1,2026-01-01,DRAFT,1000,100,,,,,",
+      "Q-BP-2,見積2,,2026-01-01,DRAFT,1000,100,,,,,",
+      "Q-BP-3,見積3,partner-1,2026-01-01,DRAFT,1000,100,,,,,",
+    ]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.message).toBe(
+      "CSVから 2 件の見積データ(総明細行数: 2行)をインポート・完全同期しました。取引先が空のため取り込まなかった行: 3行目(Q-BP-2)",
+    );
+    expect(await findQuote("Q-BP-1")).toBeTruthy();
+    expect(await findQuote("Q-BP-2")).toBeFalsy();
+    expect(await findQuote("Q-BP-3")).toBeTruthy();
+  });
+
+  it("複数行の見積で1行でも取引先が空があると、見積ごと飛ばし、空の行の行番号を報告する", async () => {
+    const res = await importQuotesCsv([
+      "Q-BP-4,見積4,partner-1,2026-01-01,DRAFT,1000,100,ITEM-100,テスト品目,MASTER,1,1000",
+      "Q-BP-4,見積4,,2026-01-01,DRAFT,1000,100,ITEM-101,テスト品目2,MASTER,1,1000",
+      "Q-BP-5,見積5,partner-1,2026-01-01,DRAFT,1000,100,,,,,",
+    ]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { message: string };
+    expect(body.message).toBe(
+      "CSVから 1 件の見積データ(総明細行数: 1行)をインポート・完全同期しました。取引先が空のため取り込まなかった行: 3行目(Q-BP-4)",
+    );
+    expect(await findQuote("Q-BP-4")).toBeFalsy();
+    const items = await db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, "Q-BP-4"));
+    expect(items).toHaveLength(0);
+    expect(await findQuote("Q-BP-5")).toBeTruthy();
+  });
+});

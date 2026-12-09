@@ -4,7 +4,15 @@ import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
 import { buildQuoteItemInsertRow } from "./quote-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
@@ -180,6 +188,15 @@ export class QuoteCsvService {
     );
     const checkLineId = createLineIdChecker("見積", async (lineId) => documentIdOfLineId.get(lineId) ?? null);
     const quoteSortOrders = new Map<string, number>();
+    // 取引先が空の行を含む見積は、その見積の行を全て飛ばして報告する(ファイルの行番号つき)
+    const lineNos = csvImportLineNumbers(text);
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: csvCellOf(cols, idxId),
+        missing: csvCellOf(cols, idxPartnerId) === "",
+        lineNo: lineNos[i + 1],
+      })),
+    );
 
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の見積が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
@@ -187,7 +204,7 @@ export class QuoteCsvService {
       const overwriteErrors = collectCsvOverwriteErrors({
         rows: allLines.slice(1).flatMap((cols, i) => {
           const key = csvCellOf(cols, idxId);
-          return key !== "" && key !== "id" && csvCellOf(cols, idxPartnerId) !== "" ? [{ rowNo: i + 2, key }] : [];
+          return key !== "" && key !== "id" && !blankPartnerDocs.has(key) ? [{ rowNo: i + 2, key }] : [];
         }),
         existingStatusByKey: await this.repo.findQuoteStatusesByIds(csvDocumentIds),
         overwritableStatuses: ["DRAFT"],
@@ -205,7 +222,7 @@ export class QuoteCsvService {
         idxPartnerId !== -1 && cols[idxPartnerId]
           ? cols[idxPartnerId].trim()
           : "";
-      if (!id || id === "id" || !partnerId) continue;
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -304,11 +321,15 @@ export class QuoteCsvService {
       processedCount: count,
     });
 
+    const partnerNotice = csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs);
     return {
       success: true,
-      message: approvalEnabled
-        ? csvApprovalImportMessage(clearedQuoteIds.size, "draft")
-        : `CSVから ${clearedQuoteIds.size} 件の見積データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: appendCsvNotice(
+        approvalEnabled
+          ? csvApprovalImportMessage(clearedQuoteIds.size, "draft")
+          : `CSVから ${clearedQuoteIds.size} 件の見積データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+        partnerNotice,
+      ),
     };
   }
 }

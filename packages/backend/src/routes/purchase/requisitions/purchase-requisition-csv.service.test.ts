@@ -156,6 +156,7 @@ beforeEach(async () => {
 
   await seedUser("applicant-1");
   await seedDepartment("dept-a", "D001", "資材部");
+  await seedPartner("SUP-CSV-1");
 });
 
 describe("CSV入出力", () => {
@@ -198,9 +199,9 @@ describe("CSV入出力", () => {
     await seedItem("ITEM-1", "PCS");
 
     const csvHeader =
-      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo";
+      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo,partnerId,partnerName";
     const csvRow =
-      "PR-CSV-IMPORT-1,インポート確認,dept-a,applicant-1,ONE_TIME,DRAFT,3000,,ITEM-1,3,1000,ACC-1,";
+      "PR-CSV-IMPORT-1,インポート確認,dept-a,applicant-1,ONE_TIME,DRAFT,3000,,ITEM-1,3,1000,ACC-1,,SUP-CSV-1,テスト仕入先";
     const csvText = `${csvHeader}\n${csvRow}\n`;
 
     const formData = new FormData();
@@ -238,10 +239,10 @@ describe("CSV入出力", () => {
     await seedItem("ITEM-1", "PCS");
 
     const csvHeader =
-      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo";
+      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo,partnerId,partnerName";
     // "D001"はseedDepartment("dept-a", "D001", ...)の部署コード(id)。surrogateIdではない値。
     const csvRow =
-      "PR-CSV-IMPORT-DEPTCODE-1,部署コード解決確認,D001,applicant-1,ONE_TIME,DRAFT,3000,,ITEM-1,3,1000,ACC-1,";
+      "PR-CSV-IMPORT-DEPTCODE-1,部署コード解決確認,D001,applicant-1,ONE_TIME,DRAFT,3000,,ITEM-1,3,1000,ACC-1,,SUP-CSV-1,テスト仕入先";
     const csvText = `${csvHeader}\n${csvRow}\n`;
 
     const formData = new FormData();
@@ -271,9 +272,9 @@ describe("CSV入出力", () => {
     await seedItem("ITEM-1", "PCS");
 
     const csvHeader =
-      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo";
+      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo,partnerId,partnerName";
     const csvRow =
-      "PR-CSV-IMPORT-UNKNOWNDEPT-1,不明部署確認,NOT-EXIST-DEPT,applicant-1,ONE_TIME,DRAFT,3000,,ITEM-1,3,1000,ACC-1,";
+      "PR-CSV-IMPORT-UNKNOWNDEPT-1,不明部署確認,NOT-EXIST-DEPT,applicant-1,ONE_TIME,DRAFT,3000,,ITEM-1,3,1000,ACC-1,,SUP-CSV-1,テスト仕入先";
     const csvText = `${csvHeader}\n${csvRow}\n`;
 
     const formData = new FormData();
@@ -293,17 +294,22 @@ describe("CSV入出力", () => {
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(200);
 
+    // 未知の部署の伝票は取り込まず、部署コードを報告する
+    const body = (await res.json()) as { message: string };
+    expect(body.message).toContain("部署コード解決不可のため 1 件をスキップ: NOT-EXIST-DEPT");
     const requisition = await findRequisition("PR-CSV-IMPORT-UNKNOWNDEPT-1");
     expect(requisition).toBeNull();
   });
 
   it("Phase3フォローアップ: CSVダウンロードにitemName/inputTypeが含まれ、DIRECT品目もインポートで復元できる", async () => {
     await seedAccount("ACC-1");
+    await seedPartner("PARTNER-1");
     await callCreateRequisition("applicant-1", {
       id: "PR-CSV-DIRECT-1",
       title: "CSV手入力確認用",
       departmentSurrogateId: "dept-a",
       requestType: "ONE_TIME",
+      partnerId: "PARTNER-1",
       items: [
         {
           itemId: "FREE-CODE-2",
@@ -329,9 +335,9 @@ describe("CSV入出力", () => {
     expect(csvText).toContain('"DIRECT"');
 
     const csvHeader =
-      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,itemName,inputType,quantity,estimatedUnitPrice,accountCode,itemMemo";
+      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,itemName,inputType,quantity,estimatedUnitPrice,accountCode,itemMemo,partnerId,partnerName";
     const csvRow =
-      "PR-CSV-DIRECT-2,インポート手入力確認,dept-a,applicant-1,ONE_TIME,DRAFT,500,,FREE-CODE-3,インポート自由品目,DIRECT,1,500,ACC-1,";
+      "PR-CSV-DIRECT-2,インポート手入力確認,dept-a,applicant-1,ONE_TIME,DRAFT,500,,FREE-CODE-3,インポート自由品目,DIRECT,1,500,ACC-1,,SUP-CSV-1,テスト仕入先";
     const importCsvText = `${csvHeader}\n${csvRow}\n`;
     const formData = new FormData();
     formData.append(
@@ -371,9 +377,9 @@ describe("CSV入出力", () => {
     await seedItem("ITEM-C", "PCS");
 
     const csvHeader =
-      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo";
+      "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo,partnerId,partnerName";
     const row = (itemId: string, quantity: number) =>
-      `PR-CSV-SORT-1,並び順確認,dept-a,applicant-1,ONE_TIME,DRAFT,6000,,${itemId},${quantity},1000,ACC-1,`;
+      `PR-CSV-SORT-1,並び順確認,dept-a,applicant-1,ONE_TIME,DRAFT,6000,,${itemId},${quantity},1000,ACC-1,,SUP-CSV-1,テスト仕入先`;
     const csvText = [csvHeader, row("ITEM-A", 1), row("ITEM-B", 2), row("ITEM-C", 3), ""].join("\n");
 
     const formData = new FormData();
@@ -408,9 +414,9 @@ describe("CSV入出力", () => {
 // TSK-023: 承認機能が有効な間の CSV 取込。伝票は下書きで取り込み、下書き以外の既存の行は上書きできない(1件も書き込まない)
 describe("TSK-023: 購買申請の承認機能が有効な間の CSV 取込", () => {
   const csvHeader =
-    "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo";
+    "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo,partnerId,partnerName";
   const rowOf = (id: string, title: string, status: string, totalAmount = 3000) =>
-    `${id},${title},dept-a,applicant-1,ONE_TIME,${status},${totalAmount},,ITEM-1,3,1000,ACC-1,`;
+    `${id},${title},dept-a,applicant-1,ONE_TIME,${status},${totalAmount},,ITEM-1,3,1000,ACC-1,,SUP-CSV-1,テスト仕入先`;
 
   async function importCsv(csvText: string) {
     const formData = new FormData();
@@ -477,5 +483,97 @@ describe("TSK-023: 購買申請の承認機能が有効な間の CSV 取込", ()
     const res = await importCsv(`${csvHeader}\n${rowOf("PR-TSK023-6", "OFF", "APPROVED")}\n`);
     expect(res.status).toBe(200);
     expect((await findRequisition("PR-TSK023-6"))?.status).toBe("APPROVED");
+  });
+});
+
+// 部署が空・取引先が空の伝票は、取り込まずに行番号と伝票IDを報告する(他の伝票は取り込む)
+describe("CSV取込: 部署・取引先が空の伝票は飛ばして報告する", () => {
+  const csvHeader =
+    "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo,partnerId,partnerName";
+  // 取引先ID(partnerId)・取引先名(partnerName)を指定した行。取引先IDは購買申請では必須(マスタの取引先)
+  const row = (id: string, dept: string, partnerId: string, partnerName = "") =>
+    `${id},取込確認,${dept},applicant-1,ONE_TIME,DRAFT,3000,,ITEM-1,3,1000,ACC-1,,${partnerId},${partnerName}`;
+  const OK = "SUP-CSV-1";
+
+  async function importRequisitionsCsv(rows: string[]) {
+    const formData = new FormData();
+    formData.append("file", new File([[csvHeader, ...rows].join("\n")], "purchase_requisitions.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await purchaseRequisitionsRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { Cookie: await buildSessionCookieHeader("importer-1") }, body: formData },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  beforeEach(async () => {
+    await seedUnit("PCS");
+    await seedAccount("ACC-1");
+    await seedItem("ITEM-1", "PCS");
+  });
+
+  it("部署が空の伝票は取り込まず、行番号と伝票IDを報告し、他の伝票は取り込む", async () => {
+    const res = await importRequisitionsCsv([
+      row("PR-RPT-1", "dept-a", OK),
+      row("PR-RPT-2", "", OK),
+      row("PR-RPT-3", "dept-a", OK),
+    ]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.message).toBe(
+      "CSVから 2 件の購買申請データ(総明細行数: 2行)をインポート・完全同期しました。部署が空のため取り込まなかった行: 3行目(PR-RPT-2)",
+    );
+    expect(await findRequisition("PR-RPT-1")).not.toBeNull();
+    expect(await findRequisition("PR-RPT-2")).toBeNull();
+    expect(await findRequisition("PR-RPT-3")).not.toBeNull();
+  });
+
+  it("取引先ID(partnerId)が空の伝票は取り込まず、行番号と伝票IDを報告する", async () => {
+    const res = await importRequisitionsCsv([row("PR-RPT-4", "dept-a", ""), row("PR-RPT-5", "dept-a", OK)]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { message: string };
+    expect(body.message).toBe(
+      "CSVから 1 件の購買申請データ(総明細行数: 1行)をインポート・完全同期しました。取引先が空のため取り込まなかった行: 2行目(PR-RPT-4)",
+    );
+    expect(await findRequisition("PR-RPT-4")).toBeNull();
+    expect(await findRequisition("PR-RPT-5")).not.toBeNull();
+  });
+
+  it("取引先名(partnerName)だけがあり取引先ID(partnerId)が空の伝票は、取引先が空として飛ばして報告する", async () => {
+    const res = await importRequisitionsCsv([row("PR-RPT-9", "dept-a", "", "手入力の取引先"), row("PR-RPT-10", "dept-a", OK)]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { message: string };
+    expect(body.message).toBe(
+      "CSVから 1 件の購買申請データ(総明細行数: 1行)をインポート・完全同期しました。取引先が空のため取り込まなかった行: 2行目(PR-RPT-9)",
+    );
+    expect(await findRequisition("PR-RPT-9")).toBeNull();
+    expect(await findRequisition("PR-RPT-10")).not.toBeNull();
+  });
+
+  it("複数行の伝票で1行でも取引先ID(partnerId)が空があると、伝票ごと飛ばし、空の行の行番号を並べて報告する", async () => {
+    const res = await importRequisitionsCsv([
+      row("PR-RPT-6", "dept-a", OK),
+      row("PR-RPT-6", "dept-a", ""),
+      row("PR-RPT-7", "dept-a", OK),
+    ]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { message: string };
+    expect(body.message).toBe(
+      "CSVから 1 件の購買申請データ(総明細行数: 1行)をインポート・完全同期しました。取引先が空のため取り込まなかった行: 3行目(PR-RPT-6)",
+    );
+    expect(await findRequisition("PR-RPT-6")).toBeNull();
+    expect(await findRequisition("PR-RPT-7")).not.toBeNull();
+  });
+
+  it("取引先ID(partnerId)がある行は、取引先名(partnerName)が空でも取り込まれる", async () => {
+    await seedPartner("SUP-RPT-1");
+    const res = await importRequisitionsCsv([row("PR-RPT-8", "dept-a", "SUP-RPT-1")]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { message: string };
+    expect(body.message).not.toContain("取り込まなかった行");
+    expect(await findRequisition("PR-RPT-8")).not.toBeNull();
   });
 });

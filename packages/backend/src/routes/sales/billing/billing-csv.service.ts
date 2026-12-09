@@ -3,7 +3,15 @@ import { syncAdvanceFromBilling } from "../../../platform/documents/advance-sett
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
 import { assertReconRowsAreNew, parseReconCells, reconKey, type ReconLimit, type ReconRow } from "../../../platform/csv/reconciliation-rows";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isBillingWorkflowGloballyEnabled, isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -112,13 +120,22 @@ export class BillingCsvService {
     let count = 0;
     const clearedHeaderIds = new Set<string>();
     const headerSortOrders = new Map<string, number>();
+    // 取引先が空の行を含む請求は、その請求の行を全て飛ばして報告する(ファイルの行番号つき)
+    const lineNos = csvImportLineNumbers(text);
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: readCsvCell(cols, idxId) ?? "",
+        missing: readCsvCell(cols, idxPartnerId) === null,
+        lineNo: lineNos[i + 1],
+      })),
+    );
 
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の請求が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
     if (approvalEnabled) {
       const overwriteRows = allLines.slice(1).flatMap((cols, i) => {
         const key = readCsvCell(cols, idxId);
-        return key && key !== "id" && readCsvCell(cols, idxPartnerId) ? [{ rowNo: i + 2, key }] : [];
+        return key && key !== "id" && !blankPartnerDocs.has(key) ? [{ rowNo: i + 2, key }] : [];
       });
       const existingHeaders = await fetchInChunks(
         [...new Set(overwriteRows.map((r) => r.key))],
@@ -139,7 +156,7 @@ export class BillingCsvService {
       const id = cols[idxId].trim();
       const partnerId =
         idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-      if (!id || id === "id" || !partnerId) continue;
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -198,11 +215,15 @@ export class BillingCsvService {
       processedCount: count,
     });
 
+    const partnerNotice = csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs);
     return {
       success: true,
-      message: approvalEnabled
-        ? csvApprovalImportMessage(clearedHeaderIds.size, "draft")
-        : `CSVから ${clearedHeaderIds.size} 件の請求データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: appendCsvNotice(
+        approvalEnabled
+          ? csvApprovalImportMessage(clearedHeaderIds.size, "draft")
+          : `CSVから ${clearedHeaderIds.size} 件の請求データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+        partnerNotice,
+      ),
     };
   }
 
