@@ -6,6 +6,11 @@ import {
 } from "./partner-contacts.schema";
 import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import {
+  appendCsvNotice,
+  csvImportLineNumbers,
+  csvSkippedDocumentsNotice,
+} from "../../../platform/csv/csv-import-table";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
@@ -231,6 +236,7 @@ export class PartnerContactsService {
 
     const text = await file.text();
     const allRows = parseCsv(text);
+    const lineNos = csvImportLineNumbers(text);
 
     const partnerStatusMap = await this.repo.getAllPartnerStatusMap();
 
@@ -278,6 +284,8 @@ approvedHistoryKeys: approvedIds,
     let successCount = 0;
     let skipCount = 0;
     const skipDetails: string[] = [];
+    // 取引先マスタに無い取引先の行(取り込まない)。担当者IDごとに行番号を集め、完了メッセージで報告する
+    const unknownPartnerDocs = new Map<string, number[]>();
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
@@ -299,7 +307,11 @@ approvedHistoryKeys: approvedIds,
       if (!id || !partnerId || !contactType) continue;
 
       const partnerInfo = partnerStatusMap.get(partnerId);
-      if (!partnerInfo) continue;
+      if (!partnerInfo) {
+        // 取引先マスタに無い取引先の行は取り込まず、行番号つきで報告する(他の行は通常どおり取り込む)
+        unknownPartnerDocs.set(id, [...(unknownPartnerDocs.get(id) ?? []), lineNos[rowIndex + 1]]);
+        continue;
+      }
 
       if (partnerInfo.status === "suspended") {
         // TSK-016: 既存かどうかは、最初にまとめて読んだ担当者の番号で見る(行ごとに読まない)
@@ -349,6 +361,10 @@ approvedHistoryKeys: approvedIds,
     if (skipCount > 0) {
       returnMessage += ` なお、取引停止中のアカウントに紐づく新規担当者 ${skipCount} 件 [対象コード例: ${skipDetails.join(", ")}] の追加処理をビジネスロジックに基づき安全にスキップしました。`;
     }
+    returnMessage = appendCsvNotice(
+      returnMessage,
+      csvSkippedDocumentsNotice("取引先マスタに無い取引先", unknownPartnerDocs),
+    );
 
     return { success: true, message: returnMessage };
   }
