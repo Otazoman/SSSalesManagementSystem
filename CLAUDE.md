@@ -263,12 +263,12 @@ esbuild・workerd のインストール時の処理(install スクリプト)は�
 
 # 16. 現在の既知の状態
 
-Frontend lintには現在(2026-12-02 時点。TSK-019 段階3 の後)、
+Frontend lintには現在(2026-12-09 時点。TSK-019 19-12 の後)、
 
-- 84 errors
+- 76 errors
 - 48 warnings
 
-が存在する(2026-11-27 時点は 314 errors・50 warnings。その前の記載の 127 errors・33 warnings はリポジトリ作成前の件数。TSK-010 で確認)。
+が存在する(2026-12-02 時点は 84 errors・48 warnings。2026-11-27 時点は 314 errors・50 warnings。その前の記載の 127 errors・33 warnings はリポジトリ作成前の件数。TSK-010 で確認)。
 
 これらを一括修正しない。
 
