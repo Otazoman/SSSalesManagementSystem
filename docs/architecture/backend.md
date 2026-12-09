@@ -154,9 +154,10 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - ルーターの catch・`onError`・`app.onError`(`src/index.ts`)は、全て `respondError(c, err, "〇〇に失敗しました")`(`platform/http/error-handler.ts`)を呼ぶだけにします。
   catch で `isHttpError` などを個別に判定したり、`c.json({ error: ... })` を返したり、400 の応答をファイルごとの関数(`badRequest` など)で作ったりしません。
 - 外部キー制約の違反など、ルーターで特定の文言に置き換えたいものだけ、`respondError` の前に分岐を書きます。
+- 主キーの重複(番号が同時の保存で重なった時の D1 の `SQLITE_CONSTRAINT_PRIMARYKEY`。主キーが1列のもの)は、`respondError`(`app.onError` も同じ)が 409 の「番号が他の保存と重なりました。もう一度保存してください」にします。`isForeignKeyConstraintError` は主キーの重複を外部キー違反としては数えません。ログには、テーブル名と列名だけを出します。
 - 500 の文言に `err.message` を入れません(DB のエラー文などが画面に出てしまうため)。
   例外: メール送信設定の「テスト送信」は、SMTP の設定を確かめる機能のため、SMTP サーバーの応答を文言に入れています。
-- サービスの catch で別のエラーに包み直す場合は、業務エラー(`isHttpError`)はそのまま投げ直し、理由を消さないようにします。
+- サービスの catch で別のエラーに包み直す場合は、業務エラー(`isHttpError`)と主キーの重複(`findDuplicatePrimaryKey` で判定)はそのまま投げ直し、理由や 409 を消さないようにします(`roles.service.ts`・`products.service.ts` の書き方に合わせる)。
 - 一括処理(一括メール送信など)の結果の一覧に含まれる `error`(1件ごとの失敗の理由)は、エラーの応答ではなく処理の結果なので、この形の対象外です。
 
 ### 業務 API の権限(画面の権限で確かめる)
@@ -254,7 +255,7 @@ workflow-engine/engine.ts(対象の種類を知らない)
   - frontend の `_types` は shared の定義から `v.InferOutput` で作り、コンポーネントの名前は変えません。`_test-support` の fixture は shared の定義で検査します。
   - 確かめ: `response-schema.test.ts` が実際の API の応答を shared の定義で検査します(`ENABLE_RESPONSE_VALIDATION` を有効にして実行)。
   - CSV の status 列の決まり(`platform/csv/csv-status.ts`):
-    - 受け付ける値は、マスタごとに決めた集合だけです(単位・ロケーション・品目構成・単価・プロジェクト・勘定科目・取引先・倉庫・事業所は active・temporary・suspended の3つ)。
+    - 受け付ける値は、マスタごとに決めた集合だけです(単位・ロケーション・品目・品目構成・単価・プロジェクト・勘定科目・取引先・倉庫・事業所は active・temporary・suspended の3つ)。
     - 空欄(列なし含む)は、マスタの既定値にします。
     - 前後の空白を除き、小文字にしてから判定します(取引先は大文字の入力も受け付けます)。
     - 許可されていない値は、その行の誤りとして報告し、全件を書きません(全件か無しか)。

@@ -379,8 +379,9 @@ export function usePriceOperations({
     await downloadCsv(`/api/product-prices/csv-download?${searchParams.toString()}`);
   };
 
+  // CSV 取込はサーバーと同じく登録の権限で行う(他のマスタと同じ。以前は更新の権限も求めていて、登録の権限だけでは押しても何も起きなかった)
   const handleImportCsvFile = async (file: File) => {
-    if (!canCreate || !canUpdate) return;
+    if (!canCreate) return;
     const formDataObj = new FormData();
     formDataObj.append("file", file);
     setError("");
