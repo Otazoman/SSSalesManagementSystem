@@ -475,6 +475,35 @@ describe("PUT /:id", () => {
     expect(entry?.recordId).toBe(row.id);
     expect(JSON.parse(entry?.newValues ?? "{}")).toMatchObject({ id: row.id, unitPrice: 140, status: "temporary" });
   });
+
+  // POST /register の既存行の更新と同じく、品目が存在しない・無効な品目(取引停止・審査中)の時は書かない
+  it("存在しない品目の単価は400・固定メッセージを返し、状態を変えない", async () => {
+    const row = await seedPrice("ITEM-A");
+    const { ctx, res: pending } = putPrice(`/${row.id}`, { itemId: "NO-ITEM", priceType: "SALES", unitPrice: 150 });
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body).toEqual({ success: false, message: "品目コード [NO-ITEM] は存在しません" });
+
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.unitPrice).toBe(row.unitPrice);
+  });
+
+  it("取引停止中の品目の単価は400・品名入りメッセージを返し、状態を変えない", async () => {
+    const row = await seedPrice("ITEM-A");
+    await seedItem("ITEM-S", "suspended");
+    const { ctx, res: pending } = putPrice(`/${row.id}`, { itemId: "ITEM-S", priceType: "SALES", unitPrice: 150, status: "temporary" });
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body).toEqual({ success: false, message: "品目「品目ITEM-S」は取引停止または審査中です" });
+
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.unitPrice).toBe(row.unitPrice);
+    expect(after.status).toBe(row.status);
+  });
 });
 
 describe("GET / (マスタ管理モード)", () => {

@@ -370,4 +370,127 @@ describe("usePriceOperations", () => {
     expect(result.current.searchPartnerId).toBe("");
     expect(result.current.searchStatus).toBe("");
   });
+
+  // 既存の行の編集は更新の権限で PUT /:id、新規の行の登録は登録の権限で POST /register を使う
+  it("既存行の編集(承認無効)は PUT /api/product-prices/:id を呼び、/register は呼ばない", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations(defaultProps()));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    act(() => result.current.handleEditSelect(suspendTarget));
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を更新しました" }));
+
+    let submitResult: boolean | undefined;
+    await act(async () => {
+      submitResult = await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    expect(submitResult).toBe(true);
+    // 保存のあとの一覧の再取得(GET)は除く
+    const writes = fetchSpy.mock.calls.filter(([, init]) => init?.method !== undefined);
+    expect(writes).toHaveLength(1);
+    const [url, init] = writes[0];
+    expect(url.toString()).toContain("/api/product-prices/PRICE-1");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(init?.body as string)).toMatchObject({ itemId: "ITEM-1", unitPrice: 100, status: "active" });
+    expect(result.current.message).toBe("契約単価および適用最小数量を正常に上書き修正しました");
+  });
+
+  it("既存行の編集(承認有効・変更申請)は PUT で仮登録(temporary)したあと UPDATE を申請する", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() =>
+      usePriceOperations({ ...defaultProps(), isProductPriceWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    act(() => result.current.handleEditSelect(suspendTarget));
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.toString().includes("/api/approvals/request-update")) return jsonResponse({});
+      return jsonResponse({ success: true, message: "単価設定を更新しました" });
+    });
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    const calls = fetchSpy.mock.calls.map(([url, init]) => ({ url: url.toString(), method: init?.method, body: init?.body }));
+    expect(calls[0]).toMatchObject({ url: expect.stringContaining("/api/product-prices/PRICE-1"), method: "PUT" });
+    expect(JSON.parse(calls[0].body as string)).toMatchObject({ status: "temporary", itemId: "ITEM-1", unitPrice: 100 });
+    expect(calls[1]).toMatchObject({ url: expect.stringContaining("/api/approvals/request-update"), method: "POST" });
+    expect(JSON.parse(calls[1].body as string)).toMatchObject({ targetId: "PRICE-1", requestType: "UPDATE" });
+    expect(calls.some((c) => c.url.includes("/api/product-prices/register"))).toBe(false);
+    expect(result.current.message).toBe("単価設定の変更承認をワークフローへ申請しました(承認待ちロック)");
+  });
+
+  it("新規の行の登録(承認無効)は POST /api/product-prices/register を呼び、PUT は呼ばない", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations(defaultProps()));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => jsonResponse({ id: "PRICE-NEW" }));
+    act(() => {
+      result.current.handleInputChange("minQuantity", 10);
+      result.current.handleInputChange("unitPrice", 1000);
+    });
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    // 保存のあとの一覧の再取得(GET)は除く
+    const writes = fetchSpy.mock.calls.filter(([, init]) => init?.method !== undefined);
+    expect(writes).toHaveLength(1);
+    expect(writes[0][0].toString()).toContain("/api/product-prices/register");
+    expect(writes[0][1]?.method).toBe("POST");
+    expect(fetchSpy.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+  });
+
+  it("更新の権限だけのユーザーも既存行を編集・保存できる(PUT を呼ぶ)", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canCreate: false }));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    act(() => result.current.handleEditSelect(suspendTarget));
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を更新しました" }));
+
+    let submitResult: boolean | undefined;
+    await act(async () => {
+      submitResult = await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    expect(submitResult).toBe(true);
+    expect(fetchSpy.mock.calls[0][0].toString()).toContain("/api/product-prices/PRICE-1");
+    expect(fetchSpy.mock.calls[0][1]?.method).toBe("PUT");
+  });
+
+  it("登録の権限だけのユーザーは既存行を保存できず、何も送信しない", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canUpdate: false }));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    act(() => result.current.handleEditSelect(suspendTarget));
+    fetchSpy.mockClear();
+
+    let submitResult: boolean | undefined;
+    await act(async () => {
+      submitResult = await result.current.handleSubmit({ preventDefault: () => {} } as React.SyntheticEvent);
+    });
+
+    expect(submitResult).toBeUndefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

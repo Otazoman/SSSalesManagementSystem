@@ -226,6 +226,16 @@ export class ProductPriceService {
     if (!oldSnapshot) {
       throw new NotFoundError("対象の単価設定が存在しません");
     }
+    // POST /register の既存行の更新と同じ確認(品目が存在し有効であること)
+    const targetItem = await this.repo.findItemById(input.itemId);
+    if (!targetItem) {
+      throw new BadRequestError(`品目コード [${input.itemId}] は存在しません`);
+    }
+    if (targetItem.status !== "active") {
+      throw new BadRequestError(
+        `品目「${targetItem.name}」は取引停止または審査中です`,
+      );
+    }
     const opId = await this.scope.operatorId();
     const now = new Date();
 

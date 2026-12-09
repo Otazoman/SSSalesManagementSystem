@@ -164,3 +164,42 @@ describe("TSK-020: 無効化ボタンの権限", () => {
     expect(button).toBeEnabled();
   });
 });
+
+// 既存の行の編集は更新の権限、新規の行の登録は登録の権限で行う(一覧の「変更」ボタンと、フォームの保存ボタンの両方)
+describe("既存行の編集と新規登録の権限", () => {
+  async function renderPricesPage(perms: Partial<ReturnType<typeof basePermissions>>) {
+    mockUsePagePermissions.mockReturnValue({ ...basePermissions(), ...perms });
+    const fetchSpy = vi.fn();
+    mockAllFetches(fetchSpy, {
+      prices: [
+        priceRecordFixture({ id: "PRICE-1", itemId: "ITEM-1", priceType: "SALES", unitPrice: 100, unitCode: "KG", status: "active" }),
+      ],
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await waitFor(() => expect(screen.getByText("¥100")).toBeInTheDocument());
+  }
+
+  it("更新の権限だけのユーザーは既存行の「変更」を開いて保存できる(登録の権限は不要)", async () => {
+    await renderPricesPage({ canCreate: false, canUpdate: true });
+
+    expect(screen.getByRole("button", { name: "変更" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "変更" }));
+
+    expect(screen.getByText("📝 特値・個別価格の編集修正")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
+    expect(screen.queryByText("閲覧専用(操作権限なし)")).not.toBeInTheDocument();
+  });
+
+  it("登録の権限だけのユーザーは既存行の「変更」を押せず、新規登録のフォームは開ける", async () => {
+    await renderPricesPage({ canCreate: true, canUpdate: false });
+
+    expect(screen.getByRole("button", { name: "変更" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "➕ 新規個別登録・CSVインポート" }));
+    expect(screen.getByText("🔏 特値・個別価格の個別登録")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "登録" })).toBeEnabled();
+    expect(screen.queryByText("閲覧専用(操作権限なし)")).not.toBeInTheDocument();
+  });
+});
