@@ -384,7 +384,7 @@ export function usePriceOperations({
   };
 
   const { handleDeletePrice, handleSuspendPrice } = usePriceRowActions({
-    canCreate,
+    canUpdate,
     canDelete,
     isProductPriceWfEnabled,
     applicantDepartmentSurrogateId,

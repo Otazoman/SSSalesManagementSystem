@@ -287,12 +287,12 @@ describe("usePriceOperations", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("handleSuspendPrice(承認有効)は登録の権限が無ければ呼ばない(仮登録の POST /register が要るため)", async () => {
+  it("handleSuspendPrice(承認有効)は更新の権限が無ければ呼ばない(仮登録の PUT が要るため)", async () => {
     const fetchSpy = vi.fn();
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() =>
-      usePriceOperations({ ...defaultProps(), canCreate: false, isProductPriceWfEnabled: true }),
+      usePriceOperations({ ...defaultProps(), canUpdate: false, isProductPriceWfEnabled: true }),
     );
     await waitFor(() => expect(result.current.items.length).toBe(1));
 
@@ -304,7 +304,7 @@ describe("usePriceOperations", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("handleSuspendPrice(承認有効)は仮登録(/register・temporary)のあと承認を申請する", async () => {
+  it("handleSuspendPrice(承認有効)は仮登録(PUT /:id・temporary)のあと承認を申請する(/registerは呼ばない)", async () => {
     const fetchSpy = vi.fn();
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
@@ -312,16 +312,39 @@ describe("usePriceOperations", () => {
     await waitFor(() => expect(result.current.items.length).toBe(1));
 
     fetchSpy.mockClear();
-    fetchSpy.mockImplementation(async () => jsonResponse({ success: true, id: "PRICE-1", message: "" }));
+    fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を更新しました" }));
 
     await act(async () => {
       await result.current.handleSuspendPrice(suspendTarget);
     });
 
-    const urls = fetchSpy.mock.calls.map(([url]) => url.toString());
-    expect(urls.some((u) => u.includes("/api/product-prices/register"))).toBe(true);
-    expect(urls.some((u) => u.includes("/api/approvals/request-update"))).toBe(true);
+    // 仮登録は PUT(更新の権限)で行い、そのあと承認を申請する(この順番)
+    const calls = fetchSpy.mock.calls.map(([url, init]) => ({ url: url.toString(), method: init?.method }));
+    expect(calls[0]).toMatchObject({ url: expect.stringContaining("/api/product-prices/PRICE-1"), method: "PUT" });
+    expect(calls[1]).toMatchObject({ url: expect.stringContaining("/api/approvals/request-update"), method: "POST" });
+    expect(calls.some((c) => c.url.includes("/api/product-prices/register"))).toBe(false);
+    expect(calls.some((c) => c.url.includes("/suspend"))).toBe(false);
     expect(result.current.message).toBe("単価設定の無効化をワークフローへ申請しました(承認待ちロック)");
+  });
+
+  it("handleSuspendPrice(承認有効)の仮登録(PUT)は status を temporary にし、申請の payload は suspended にする", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), isProductPriceWfEnabled: true }));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を更新しました" }));
+
+    await act(async () => {
+      await result.current.handleSuspendPrice(suspendTarget);
+    });
+
+    const putInit = fetchSpy.mock.calls[0][1];
+    expect(JSON.parse(putInit.body)).toMatchObject({ status: "temporary", unitPrice: 100 });
+    const requestInit = fetchSpy.mock.calls[1][1];
+    expect(JSON.parse(requestInit.body).payload).toMatchObject({ status: "suspended", previousStatus: "active" });
   });
 
   it("handleClearFiltersはすべての検索条件を空にする", async () => {

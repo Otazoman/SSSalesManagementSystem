@@ -219,6 +219,44 @@ export class ProductPriceService {
     };
   }
 
+  // 個別の更新(PUT /:id)。承認機能が有効な時の無効化の仮登録(status: temporary)に使う。
+  // 対象は path の id で決める。status が無い時は現在の状態を残す(POST /register の既存レコード更新と同じ)
+  async updatePrice(id: string, input: RegisterProductPriceInput) {
+    const oldSnapshot = await this.repo.findPriceById(id);
+    if (!oldSnapshot) {
+      throw new NotFoundError("対象の単価設定が存在しません");
+    }
+    const opId = await this.scope.operatorId();
+    const now = new Date();
+
+    const minQuantity = Number(input.minQuantity || 0);
+    const unitPrice = Number(input.unitPrice || 0);
+    const unitCode = input.unitCode || "PCS";
+    const status = input.status ?? (oldSnapshot.status as ItemPriceStatus);
+
+    await this.repo.updatePrice(id, {
+      minQuantity,
+      unitPrice,
+      unitCode,
+      status,
+      updatedBy: opId,
+      updatedAt: now,
+    });
+
+    this.scope.recordAudit("UPDATE_PRODUCT_PRICE", RESOURCE_KEY, id, oldSnapshot, {
+      id,
+      itemId: input.itemId,
+      priceType: input.priceType,
+      partnerId: input.partnerId || null,
+      minQuantity,
+      unitPrice,
+      unitCode,
+      status,
+    });
+
+    return { success: true, message: "単価設定を更新しました" };
+  }
+
   // 個別の無効化(POST /:id/suspend)。承認機能の有無にかかわらず、この API で直接 suspended にする(削除の権限で確かめる)。
   // 既に無効化の行でも拒否せず suspended に書く(品目・取引先の無効化と同じ)
   async suspendPrice(id: string) {

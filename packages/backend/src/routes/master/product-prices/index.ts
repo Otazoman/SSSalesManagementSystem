@@ -102,6 +102,32 @@ productPricesRouter.post(
   },
 );
 
+// 2-2. 個別更新 (PUT /:id)。承認機能が有効な時の無効化の仮登録(status: temporary)に使う。権限は更新(update)で確かめる(products の PUT と同じ)。
+// 対象の行は path の id で決める(body の id は使わない)。body の status が無い時は現在の状態を残す。
+productPricesRouter.put(
+  "/:id",
+  describeMutationRoute({
+    permission: permission.update,
+    summary: "特値マスタ個別更新",
+    tags: ["product-prices"],
+    json: RegisterProductPriceSchema,
+    successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
+  }),
+  vValidator("json", RegisterProductPriceSchema, validationHook()),
+  async (c) => {
+    const id = c.req.param("id");
+    try {
+      const body = c.req.valid("json");
+      const service = getService(c);
+      const result = await service.updatePrice(id, body);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err, "更新エラーが発生しました");
+    }
+  },
+);
+
 // 3. 個別削除
 productPricesRouter.delete(
   "/:id",
