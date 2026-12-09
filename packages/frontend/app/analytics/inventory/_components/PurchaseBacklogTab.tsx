@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { todayJst } from "shared/date/jst-date";
 import type { AnalyticsPurchaseBacklogRow } from "shared/analytics/inventory";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useAnalyticsQuery } from "../../_shared/use-analytics-query";
 import { Button } from "../../../_shared/ui/Button";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
@@ -26,11 +26,9 @@ export function PurchaseBacklogTab({ suppliers, items }: Props) {
   const [orderDateFrom, setOrderDateFrom] = useState("");
   const [orderDateTo, setOrderDateTo] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
-  const [rows, setRows] = useState<AnalyticsPurchaseBacklogRow[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { result: rows, loading, error, run, reset } = useAnalyticsQuery<AnalyticsPurchaseBacklogRow[]>("発注残の集計に失敗しました");
 
-  const search = async () => {
+  const search = () => {
     const params = new URLSearchParams();
     if (partnerId) params.set("partnerId", partnerId);
     if (itemId) params.set("itemId", itemId);
@@ -38,20 +36,7 @@ export function PurchaseBacklogTab({ suppliers, items }: Props) {
     if (orderDateTo) params.set("orderDateTo", orderDateTo);
     if (overdueOnly) params.set("overdueOnly", "true");
     const query = params.toString();
-    setLoading(true);
-    setError("");
-    try {
-      const data = await apiFetch<AnalyticsPurchaseBacklogRow[]>(
-        `/api/analytics/inventory/purchase-backlog${query ? `?${query}` : ""}`,
-        { defaultErrorMessage: "発注残の集計に失敗しました" },
-      );
-      setRows(data);
-    } catch (err) {
-      setRows(null);
-      setError(err instanceof Error ? err.message : "発注残の集計に失敗しました");
-    } finally {
-      setLoading(false);
-    }
+    run(`/api/analytics/inventory/purchase-backlog${query ? `?${query}` : ""}`);
   };
 
   const clearConditions = () => {
@@ -60,8 +45,7 @@ export function PurchaseBacklogTab({ suppliers, items }: Props) {
     setOrderDateFrom("");
     setOrderDateTo("");
     setOverdueOnly(false);
-    setRows(null);
-    setError("");
+    reset();
   };
 
   const downloadRows = () => {

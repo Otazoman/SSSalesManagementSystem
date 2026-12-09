@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
 import { PurchaseBacklogTab } from "./PurchaseBacklogTab";
@@ -54,7 +55,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const renderTab = () => render(<PurchaseBacklogTab suppliers={SUPPLIERS} items={ITEMS} />);
+const renderTab = () => render(<PurchaseBacklogTab suppliers={SUPPLIERS} items={ITEMS} />, { wrapper: SwrTestWrapper });
 
 describe("発注残のタブ", () => {
   it("既定の条件で集計すると発注残の API を呼び、入荷済みと残数を表示する", async () => {

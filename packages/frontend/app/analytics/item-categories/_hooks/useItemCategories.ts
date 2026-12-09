@@ -1,6 +1,8 @@
 // 品目の分類(分析用)の画面の状態と通信。一覧・登録/更新/削除・紐づけの保存・CSV の出力と取込。
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -16,11 +18,12 @@ const BASE = "/api/analytics/item-categories";
 const CATEGORY_CSV_PREFIX = "item_categories_export";
 const ASSIGNMENT_CSV_PREFIX = "item_category_items_export";
 
+const NO_ROWS: ItemCategoryRecord[] = [];
+const NO_ITEM_OPTIONS: ItemOption[] = [];
+
 /** enabled が false の間は、API を呼ばない(参照の権限が無い時)。 */
 export function useItemCategories(enabled: boolean) {
-  const [rows, setRows] = useState<ItemCategoryRecord[]>([]);
   const [includeInactive, setIncludeInactive] = useState(false);
-  const [products, setProducts] = useState<ItemOption[]>([]);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [saved, setSaved] = useState<AssignmentDraft>([]);
   const [draft, setDraft] = useState<AssignmentDraft>([]);
@@ -35,44 +38,30 @@ export function useItemCategories(enabled: boolean) {
     setError(e instanceof Error ? e.message : "処理に失敗しました");
   }, []);
 
-  const fetchRows = useCallback(
-    () =>
-      apiFetch<ItemCategoryRecord[]>(`${BASE}?includeInactive=${includeInactive ? "true" : "false"}`, {
-        defaultErrorMessage: "分類の一覧の取得に失敗しました",
-      }),
-    [includeInactive],
+  // 分類の一覧(SWR)。無効の分類の表示が変わったら、新しい key で読む。結果が届くまで前の一覧を表示する。
+  // 読み込みに失敗したら画面のエラーに出す(従来の取り直しと同じ)。書き込みの後は mutateRows で読み直す
+  const rowsKey = enabled ? `${BASE}?includeInactive=${includeInactive ? "true" : "false"}` : null;
+  const { data: rowsData, mutate: mutateRows } = useSWR<ItemCategoryRecord[]>(
+    rowsKey,
+    (url: string) => apiFetch<ItemCategoryRecord[]>(url, { defaultErrorMessage: "分類の一覧の取得に失敗しました" }),
+    {
+      ...MASTER_SWR_OPTIONS,
+      keepPreviousData: true,
+      onError: (e: unknown) => reportError(e),
+    },
   );
+  const rows = rowsData ?? NO_ROWS;
 
-  const loadRows = useCallback(async () => {
-    try {
-      setRows(await fetchRows());
-    } catch (e) {
-      reportError(e);
-    }
-  }, [fetchRows, reportError]);
-
-  // 表示の条件(参照の権限・無効の分類の表示)が変わったら取り直す(結果が届いてから画面に反映する)
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    fetchRows()
-      .then((list) => {
-        if (!cancelled) setRows(list);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) reportError(e);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, fetchRows, reportError]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    apiFetch<ItemOption[]>("/api/products")
-      .then((list) => setProducts(list.map((p) => ({ id: p.id, name: p.name }))))
-      .catch(() => setProducts([]));
-  }, [enabled]);
+  // 品目の選択肢(参照の権限がある時だけ読む)。読めなかった時は空の一覧にする
+  const { data: productsData } = useSWR<ItemOption[]>(
+    enabled ? "/api/products" : null,
+    (url: string) => apiFetch<ItemOption[]>(url),
+    MASTER_SWR_OPTIONS,
+  );
+  const products = useMemo(
+    () => (Array.isArray(productsData) ? productsData.map((p) => ({ id: p.id, name: p.name })) : NO_ITEM_OPTIONS),
+    [productsData],
+  );
 
   /** 分類を選んだ時、その分類の紐づけを読む */
   const selectCategory = useCallback(
@@ -106,7 +95,7 @@ export function useItemCategories(enabled: boolean) {
       await apiFetch(BASE, { method: "POST", json: input, defaultErrorMessage: "登録に失敗しました" });
       setMessage("分類を登録しました");
       setError(undefined);
-      await loadRows();
+      await mutateRows();
       return true;
     } catch (e) {
       reportError(e);
@@ -122,7 +111,7 @@ export function useItemCategories(enabled: boolean) {
       await apiFetch(`${BASE}/${encodeURIComponent(code)}`, { method: "PUT", json: input, defaultErrorMessage: "更新に失敗しました" });
       setMessage("分類を更新しました");
       setError(undefined);
-      await loadRows();
+      await mutateRows();
       return true;
     } catch (e) {
       reportError(e);
@@ -141,7 +130,7 @@ export function useItemCategories(enabled: boolean) {
       setMessage("分類を削除しました");
       setError(undefined);
       if (selectedCode === row.code) await selectCategory(null);
-      await loadRows();
+      await mutateRows();
     } catch (e) {
       reportError(e);
     } finally {
@@ -162,7 +151,7 @@ export function useItemCategories(enabled: boolean) {
       setSaved(draft);
       setMessage(`紐づけを保存しました(${draft.length} 件)`);
       setError(undefined);
-      await loadRows();
+      await mutateRows();
       return true;
     } catch (e) {
       reportError(e);
@@ -179,13 +168,15 @@ export function useItemCategories(enabled: boolean) {
   });
 
   const { importCsv: importCategories, importing: importingCategories } = useCsvImport({
-    onSuccess: loadRows,
+    onSuccess: async () => {
+      await mutateRows();
+    },
     onMessage: (m) => { setError(undefined); setMessage(m); },
     onError: (m) => { setMessage(undefined); setError(m); },
   });
   const { importCsv: importAssignments, importing: importingAssignments } = useCsvImport({
     onSuccess: async () => {
-      await loadRows();
+      await mutateRows();
       if (selectedCode !== null) await selectCategory(selectedCode);
     },
     onMessage: (m) => { setError(undefined); setMessage(m); },

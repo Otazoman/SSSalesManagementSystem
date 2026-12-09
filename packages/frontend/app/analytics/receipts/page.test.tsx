@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { CHART_THEMES } from "../_shared/charts/chart-palette";
@@ -74,7 +75,7 @@ describe("入荷の分析の画面", () => {
     mockUsePagePermissions.mockReturnValue({ canRead: false, loading: false });
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "集計" })).toBeNull();
   });
@@ -82,7 +83,7 @@ describe("入荷の分析の画面", () => {
   it("初期表示は今年度の期間で、CSV は押せない。倉庫と区分の条件を出す", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
     expect(endInput().value).toBe("2027-03-31");
     expect(csvButton().disabled).toBe(true);
@@ -94,7 +95,7 @@ describe("入荷の分析の画面", () => {
   it("取引先は仕入先(SUPPLIER・BOTH)から選ぶ。倉庫の選択肢は倉庫の API から読む", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(screen.getByRole("option", { name: "仕入先A" })).toBeTruthy());
     await waitFor(() => expect(screen.getByRole("option", { name: "本社倉庫" })).toBeTruthy());
     const partnerCall = spy.mock.calls.map((c) => String(c[0])).find((u) => u.startsWith("/api/partners"));
@@ -106,7 +107,7 @@ describe("入荷の分析の画面", () => {
   it("集計ボタンで、単位・取引先・品目・倉庫・区分・前年比較の条件を付けて API を呼ぶ", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
     await waitFor(() => expect(screen.getByRole("option", { name: "本社倉庫" })).toBeTruthy());
     fireEvent.change(screen.getByLabelText("集計の単位"), { target: { value: "warehouse" } });
@@ -132,7 +133,7 @@ describe("入荷の分析の画面", () => {
   it("区分は既定の all を送り、倉庫は未選択なら送らない", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
@@ -144,7 +145,7 @@ describe("入荷の分析の画面", () => {
   it("結果の表・棒グラフ(入荷の色)・補足を出し、CSV を押せるようになる", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
 
@@ -161,7 +162,7 @@ describe("入荷の分析の画面", () => {
   it("品目の分類で集計した時は、分類の注意も出す", async () => {
     mockFetch({ analytics: () => jsonResponse({ ...RESULT, groupBy: "itemCategory", rows: [{ key: null, name: "未分類", quantity: 25, count: 5, previousQuantity: null, changeRate: null }] }) });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
     expect(await screen.findByRole("note")).toHaveTextContent("無効にした分類は集計に使いません");
@@ -170,7 +171,7 @@ describe("入荷の分析の画面", () => {
   it("結果が 0 件の時は案内を出し、CSV は押せない", async () => {
     mockFetch({ analytics: () => jsonResponse({ ...RESULT, rows: [], totals: { quantity: 0, count: 0, previousQuantity: null, changeRate: null } }) });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
     expect(await screen.findByText("該当する入荷はありません。")).toBeTruthy();
@@ -191,7 +192,7 @@ describe("入荷の分析の画面", () => {
         }),
     });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
     fireEvent.click(screen.getByLabelText("前年と比べる"));
     fireEvent.click(screen.getByRole("button", { name: "集計" }));
@@ -205,7 +206,7 @@ describe("入荷の分析の画面", () => {
   it("条件をクリアで、倉庫と区分も初期値に戻り、結果を消す", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(screen.getByRole("option", { name: "本社倉庫" })).toBeTruthy());
     fireEvent.change(screen.getByLabelText("倉庫(任意)"), { target: { value: "WH-A" } });
     fireEvent.change(screen.getByLabelText("区分"), { target: { value: "transfer" } });

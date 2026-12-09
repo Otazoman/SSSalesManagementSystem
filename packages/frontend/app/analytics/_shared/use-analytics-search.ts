@@ -1,16 +1,21 @@
 // 分析の画面(受注・発注・仕入・売上)で共通の条件・集計の状態。
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { useCompanySettingsData } from "../../_shared/data/use-company-settings-data";
+import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { fetchPartnersOfTypes } from "../../_shared/partner-options";
 import type { AnalyticsColumn } from "./analytics-columns";
 import { analyticsResultCsv, ANALYTICS_CSV_ROW_LIMIT, downloadCsvText } from "./analytics-csv";
 import { parseFiscalYearStartMonth, presetPeriod, type SalesPeriod, type SalesPresetKey } from "./period-presets";
+import { useAnalyticsQuery } from "./use-analytics-query";
 
 export interface AnalyticsNamedOption {
   id: string;
   name: string;
 }
+
+const NO_OPTIONS: AnalyticsNamedOption[] = [];
 
 /** 集計の応答の共通の形(各画面の応答はこれを満たす) */
 export interface AnalyticsResponseShape {
@@ -54,13 +59,10 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
   const [compare, setCompare] = useState(false);
   const [warehouseId, setWarehouseId] = useState("");
   const [movementType, setMovementType] = useState("all");
-  const [partners, setPartners] = useState<AnalyticsNamedOption[]>([]);
-  const [items, setItems] = useState<AnalyticsNamedOption[]>([]);
-  const [warehouses, setWarehouses] = useState<AnalyticsNamedOption[]>([]);
-  const [result, setResult] = useState<Res | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  // 入力の検査の失敗(期間が空・逆転)。集計の読み込みの失敗とは別に持ち、表示は検査の失敗を優先する
+  const [validationError, setValidationError] = useState<string | undefined>();
   const [csvError, setCsvError] = useState<string | undefined>();
+  const query = useAnalyticsQuery<Res>("集計に失敗しました");
 
   // 年度の開始月と既定の期間は、会社設定を読んだ時に1回だけ反映する(読めない時は既定の 4 月のまま)
   const { settings: companySettings } = useCompanySettingsData();
@@ -73,24 +75,27 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
     if (!periodEditedRef.current) setPeriod(presetPeriod("thisFiscalYear", month));
   }, [companySettings]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchPartnersOfTypes<AnalyticsNamedOption>(partnerTypesKey.split(","))
-      .then((list) => !cancelled && setPartners(list))
-      .catch(() => !cancelled && setPartners([]));
-    apiFetch<AnalyticsNamedOption[]>("/api/products")
-      .then((list) => !cancelled && setItems(Array.isArray(list) ? list : []))
-      .catch(() => !cancelled && setItems([]));
-    if (warehouseEnabled) {
-      // 過去の伝票も絞れるように、無効になった倉庫も選択肢に出す
-      apiFetch<AnalyticsNamedOption[]>("/api/warehouses?status=all")
-        .then((list) => !cancelled && setWarehouses(Array.isArray(list) ? list : []))
-        .catch(() => !cancelled && setWarehouses([]));
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [partnerTypesKey, warehouseEnabled]);
+  // 取引先・品目・倉庫の選択肢(マスタ。読めなかった時は空の一覧にする)
+  const partnerTypeList = partnerTypesKey.split(",");
+  const { data: partnersData, error: partnersError } = useSWR<AnalyticsNamedOption[]>(
+    `/api/partners?${partnerTypeList.map((t) => `type=${t}`).join("&")}`,
+    () => fetchPartnersOfTypes<AnalyticsNamedOption>(partnerTypeList),
+    MASTER_SWR_OPTIONS,
+  );
+  const partners = partnersError ? NO_OPTIONS : (partnersData ?? NO_OPTIONS);
+  const { data: itemsData, error: itemsError } = useSWR<AnalyticsNamedOption[]>(
+    "/api/products",
+    (url: string) => apiFetch<AnalyticsNamedOption[]>(url),
+    MASTER_SWR_OPTIONS,
+  );
+  const items = !itemsError && Array.isArray(itemsData) ? itemsData : NO_OPTIONS;
+  // 過去の伝票も絞れるように、無効になった倉庫も選択肢に出す
+  const { data: warehousesData, error: warehousesError } = useSWR<AnalyticsNamedOption[]>(
+    warehouseEnabled ? "/api/warehouses?status=all" : null,
+    (url: string) => apiFetch<AnalyticsNamedOption[]>(url),
+    MASTER_SWR_OPTIONS,
+  );
+  const warehouses = !warehousesError && Array.isArray(warehousesData) ? warehousesData : NO_OPTIONS;
 
   const applyPreset = (key: SalesPresetKey) => {
     setPeriod(presetPeriod(key, fiscalStartMonth));
@@ -104,14 +109,14 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
 
   const search = async (event?: FormEvent) => {
     event?.preventDefault();
-    setError(undefined);
+    setValidationError(undefined);
     setCsvError(undefined);
     if (!period.from || !period.to) {
-      setError("期間(開始日・終了日)を指定してください");
+      setValidationError("期間(開始日・終了日)を指定してください");
       return;
     }
     if (period.from > period.to) {
-      setError("開始日は終了日以前にしてください");
+      setValidationError("開始日は終了日以前にしてください");
       return;
     }
     const params = new URLSearchParams({ from: period.from, to: period.to, groupBy, compare: String(compare) });
@@ -119,16 +124,7 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
     if (itemId) params.set("itemId", itemId);
     if (warehouseEnabled && warehouseId) params.set("warehouseId", warehouseId);
     if (movementTypeEnabled) params.set("movementType", movementType);
-    setLoading(true);
-    try {
-      const data = await apiFetch<Res>(`${endpoint}?${params.toString()}`, { defaultErrorMessage: "集計に失敗しました" });
-      setResult(data);
-    } catch (err) {
-      setResult(null);
-      setError(err instanceof Error ? err.message : "集計に失敗しました");
-    } finally {
-      setLoading(false);
-    }
+    query.run(`${endpoint}?${params.toString()}`);
   };
 
   /** 条件を初期値(今年度・月別・取引先と品目は全部・前年と比べない)に戻し、結果と表示中のエラーを消す */
@@ -141,8 +137,8 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
     setCompare(false);
     setWarehouseId("");
     setMovementType("all");
-    setResult(null);
-    setError(undefined);
+    query.reset();
+    setValidationError(undefined);
     setCsvError(undefined);
   };
 
@@ -152,6 +148,7 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
     groupHeader: string,
     fileBase: string,
   ) => {
+    const result = query.result;
     if (!result) return;
     if (result.rows.length > ANALYTICS_CSV_ROW_LIMIT) {
       setCsvError(`件数が多すぎます。条件を絞ってください(上限 ${ANALYTICS_CSV_ROW_LIMIT.toLocaleString("ja-JP")} 行)`);
@@ -185,9 +182,9 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
     setMovementType,
     partners,
     items,
-    result,
-    loading,
-    error,
+    result: query.result,
+    loading: query.loading,
+    error: validationError ?? (query.error || undefined),
     csvError,
     setCsvError,
     search,

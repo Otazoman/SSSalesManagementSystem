@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { AnalyticsAbcBasis, AnalyticsAbcResponse, AnalyticsAbcRow } from "shared/analytics/inventory";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useAnalyticsQuery } from "../../_shared/use-analytics-query";
 import { Button } from "../../../_shared/ui/Button";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
@@ -23,36 +23,27 @@ export function AbcTab() {
   const { showChart } = useChartVisibility();
   // 既定の基準は売上
   const [basis, setBasis] = useState<AnalyticsAbcBasis>("sales");
-  const [result, setResult] = useState<AnalyticsAbcResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  // 入力の検査の失敗。集計の読み込みの失敗とは別に持つ
+  const [validationError, setValidationError] = useState("");
+  const { result, loading, error: queryError, run, reset } = useAnalyticsQuery<AnalyticsAbcResponse>("ABC分析の集計に失敗しました");
+  const error = validationError || queryError;
 
-  const search = async () => {
+  const search = () => {
     if (!period.from || !period.to) {
-      setError("期間の開始日と終了日を指定してください");
+      setValidationError("期間の開始日と終了日を指定してください");
       return;
     }
-    setLoading(true);
-    setError("");
-    try {
-      const data = await apiFetch<AnalyticsAbcResponse>(
-        `/api/analytics/inventory/abc?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}&basis=${basis}`,
-        { defaultErrorMessage: "ABC分析の集計に失敗しました" },
-      );
-      setResult(data);
-    } catch (err) {
-      setResult(null);
-      setError(err instanceof Error ? err.message : "ABC分析の集計に失敗しました");
-    } finally {
-      setLoading(false);
-    }
+    setValidationError("");
+    run(
+      `/api/analytics/inventory/abc?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}&basis=${basis}`,
+    );
   };
 
   const clearConditions = () => {
     resetPeriod();
     setBasis("sales");
-    setResult(null);
-    setError("");
+    reset();
+    setValidationError("");
   };
 
   const downloadRows = () => {
