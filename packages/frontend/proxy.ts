@@ -41,11 +41,14 @@ export interface Env {
   // ログイン前の API の回数の制限(Workers Rate Limiting)。無い時(ローカル開発・テスト)は制限しない
   RATE_LIMIT_AUTH?: RateLimitBinding;
   RATE_LIMIT_SENSITIVE?: RateLimitBinding;
-  // Turnstile の秘密の値(Secrets Store)。無い時(ローカル開発・テスト)は確認しない
+  // Turnstile の秘密の値(Secrets Store)。確認が必要な API では、無い時・値が読めない時は 500 で止める
+  // (ローカル開発・テストでも README の手順でテスト用の値を登録する)
   TURNSTILE_SECRET_KEY?: SecretsStoreSecret;
 }
 
-// Turnstile の確認。秘密の値が設定されていない時は確認せず、設定はあるのに値が読めない時は設定不備として止める
+// Turnstile の確認。秘密の値の binding が無い時・binding はあるのに値が読めない時は、どちらも設定不備として
+// 500 で止める(fail closed)。設定を誤って消した時に、ボット対策が黙って外れないようにするため。
+// ローカル開発でも README の手順でテスト用の値を登録してから使う。
 async function guardTurnstile(
   request: CFRequest,
   url: URL,
@@ -53,18 +56,10 @@ async function guardTurnstile(
 ): Promise<CFResponse | null> {
   if (!secret) {
     warnTurnstileNotConfiguredOnce();
-    return null;
+    return turnstileMisconfiguredResponse();
   }
   const secretValue = await readSecret(secret);
-  if (!secretValue) {
-    return new Response(
-      JSON.stringify({
-        success: false,
-        message: "ボット対策の設定が不足しています(TURNSTILE_SECRET_KEY)",
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    ) as unknown as CFResponse;
-  }
+  if (!secretValue) return turnstileMisconfiguredResponse();
   const result = await verifyTurnstileToken({
     token: request.headers.get(TURNSTILE_TOKEN_HEADER),
     secret: secretValue,
@@ -80,6 +75,17 @@ async function guardTurnstile(
     status: result.reason === "unavailable" ? 503 : 403,
     headers: { "Content-Type": "application/json" },
   }) as unknown as CFResponse;
+}
+
+// Turnstile の秘密の値が無い・読めない時の応答(設定不備。確認はせず、Backend へも転送しない)
+function turnstileMisconfiguredResponse(): CFResponse {
+  return new Response(
+    JSON.stringify({
+      success: false,
+      message: "ボット対策の設定が不足しています(TURNSTILE_SECRET_KEY)",
+    }),
+    { status: 500, headers: { "Content-Type": "application/json" } },
+  ) as unknown as CFResponse;
 }
 
 // Secrets Store未設定・取得失敗時はnullを返す(呼び出し元で「設定不備」として扱う)

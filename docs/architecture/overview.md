@@ -121,7 +121,7 @@ D1(データベース) / R2(ファイル) / KV(設定・キャッシュ) / Secre
 |---|---|---|---|
 | `API_KEY` | Frontend・Backend | Secrets Store | Frontend から Backend を呼ぶときの認証キー |
 | `SESSION_SECRET` | Frontend・Backend | Secrets Store | ログインセッション(cookie)の署名キー |
-| `TURNSTILE_SECRET_KEY` | Frontend | Secrets Store | Turnstile(ボット対策)の確認(Siteverify)に使う秘密の値。無い時は確認しない(Staging では設定済み) |
+| `TURNSTILE_SECRET_KEY` | Frontend | Secrets Store | Turnstile(ボット対策)の確認(Siteverify)に使う秘密の値。無い時・値が読めない時は、ログインなど確認が必要な API を 500 で止める(Staging では設定済み。ローカルでも README の手順でテスト用の値を登録する) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Frontend(ビルド時) | ビルドの環境変数 | Turnstile のサイトキー(公開してよい値)。無い時は確認欄を出さない。秘密の値と必ず両方そろえて設定する |
 | `SETUP_TOKEN` | Backend | Secrets Store | 初期管理者を作成するときに入力するトークン |
 | `FRONTEND_URL` | Backend | Worker の Secret | Frontend の URL(CORS で許可する接続元) |
