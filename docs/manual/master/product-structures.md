@@ -38,7 +38,16 @@ CSV の1行目(見出し)は、次の形にします。
 "id","parentItemId","childItemId","quantityRequired","revision","validFrom","validTo","memo","status"
 ```
 
-- `status`(状態)に `active`・`temporary`・`suspended` 以外の値を書いた行があると、その行の誤りとして報告し、ファイル全体を取り込みません(大文字・前後の空白は無視します)。
+- 次のような誤りの行があると、行番号つきで全部表示し、ファイル全体を取り込みません。
+  - 状態(`status`)の値の誤り(`active`・`temporary`・`suspended` 以外。大文字・前後の空白は無視します)
+  - 親品目コード・子部品コードの空欄
+  - 親と子に同じ品目を指定している
+  - 親品目・子部品が品目マスタに無い
+  - 取引停止の子部品を指定している
+  - 同じ親・子・リビジョンの行が、CSV の中に2行以上ある
+  - 品目構成の番号(`id`)が、すでに別の構成で使われている
+  - 適用開始日・適用終了日の日付の誤り(YYYY-MM-DD の形で、存在する日付にします)
+  - 必要数量の小数が4桁以上ある行(この誤りは、最初に見つかった1行だけ表示されます)
 
 見本: [`sampledata/products_bom_import_sample.csv`](../../../sampledata/products_bom_import_sample.csv)
 
