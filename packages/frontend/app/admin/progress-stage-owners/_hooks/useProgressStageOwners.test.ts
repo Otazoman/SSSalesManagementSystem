@@ -1,6 +1,7 @@
 // TSK-019: useProgressStageOwners のテスト(工程ごとの担当設定の取得・種別変更時のクリア・未選択工程の保存拒否を確かめる)
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useProgressStageOwners, splitDeptRole } from "./useProgressStageOwners";
 import { PROGRESS_STAGE_KEYS } from "../../../progress/_types";
 
@@ -68,13 +69,13 @@ describe("splitDeptRole", () => {
 describe("useProgressStageOwners", () => {
   it("enabledがfalseの間は取得しない", () => {
     const fetchSpy = stubFetch();
-    renderHook(() => useProgressStageOwners(false));
+    renderHook(() => useProgressStageOwners(false), { wrapper: SwrTestWrapper });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("保存済みの担当設定を工程ごとに反映し、退職者を除く社員一覧を社員番号順に並べる", async () => {
     stubFetch();
-    const { result } = renderHook(() => useProgressStageOwners(true));
+    const { result } = renderHook(() => useProgressStageOwners(true), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.settings[stageA]).toEqual({ type: "USER", ref: "E001" });
@@ -86,7 +87,7 @@ describe("useProgressStageOwners", () => {
 
   it("取得に失敗した場合はerrorを設定する", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ message: "権限がありません" }, 403)));
-    const { result } = renderHook(() => useProgressStageOwners(true));
+    const { result } = renderHook(() => useProgressStageOwners(true), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.error).toBe("権限がありません"));
     expect(result.current.loading).toBe(false);
@@ -94,7 +95,7 @@ describe("useProgressStageOwners", () => {
 
   it("種別を変えると前の指定値はクリアされる", async () => {
     stubFetch();
-    const { result } = renderHook(() => useProgressStageOwners(true));
+    const { result } = renderHook(() => useProgressStageOwners(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.change(stageA, { type: "ROLE" }));
@@ -103,7 +104,7 @@ describe("useProgressStageOwners", () => {
 
   it("同じ種別のまま参照だけを変えると種別は保持される", async () => {
     stubFetch();
-    const { result } = renderHook(() => useProgressStageOwners(true));
+    const { result } = renderHook(() => useProgressStageOwners(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.change(stageA, { ref: "E002" }));
@@ -112,7 +113,7 @@ describe("useProgressStageOwners", () => {
 
   it("種別を選んだが担当が未選択の工程がある場合は保存せずエラーを出す", async () => {
     const fetchSpy = stubFetch();
-    const { result } = renderHook(() => useProgressStageOwners(true));
+    const { result } = renderHook(() => useProgressStageOwners(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.change(stageB, { type: "ROLE" }));
@@ -128,7 +129,7 @@ describe("useProgressStageOwners", () => {
 
   it("保存は指定のある工程だけをPUTで送り、完了メッセージを出す", async () => {
     const fetchSpy = stubFetch();
-    const { result } = renderHook(() => useProgressStageOwners(true));
+    const { result } = renderHook(() => useProgressStageOwners(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -145,7 +146,7 @@ describe("useProgressStageOwners", () => {
 
   it("CSVダウンロードとCSV取込を各フックに委譲する", async () => {
     stubFetch();
-    const { result } = renderHook(() => useProgressStageOwners(true));
+    const { result } = renderHook(() => useProgressStageOwners(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {

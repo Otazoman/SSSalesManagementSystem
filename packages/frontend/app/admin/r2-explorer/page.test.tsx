@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -60,7 +61,7 @@ describe("R2ExplorerPage(権限ガード)", () => {
     vi.stubGlobal("fetch", buildFetchSpy());
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
@@ -72,7 +73,7 @@ describe("R2ExplorerPage(一覧・削除)", () => {
     vi.stubGlobal("fetch", buildFetchSpy());
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await waitFor(() => expect(screen.getByText("見積添付")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText("a.pdf", { exact: false })).toBeInTheDocument());
@@ -86,7 +87,7 @@ describe("R2ExplorerPage(一覧・削除)", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await waitFor(() => expect(screen.getByText("🗑️ 削除")).toBeInTheDocument());
     fireEvent.click(screen.getByText("🗑️ 削除"));
@@ -101,7 +102,7 @@ describe("R2ExplorerPage(一覧・削除)", () => {
     vi.stubGlobal("fetch", buildFetchSpy());
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await waitFor(() => expect(screen.getByText("🗑️ 削除")).toBeInTheDocument());
     expect(screen.getByText("🗑️ 削除")).toBeDisabled();

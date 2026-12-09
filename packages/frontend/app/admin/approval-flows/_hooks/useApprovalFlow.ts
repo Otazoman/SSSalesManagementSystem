@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import {
   ApprovalFlowRecord,
   RoleRecord,
@@ -7,6 +8,8 @@ import {
   BuilderStep,
 } from "../_types";
 import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -18,6 +21,18 @@ interface UseApprovalFlowProps {
   loadingPermissions: boolean;
 }
 
+const ROLES_KEY = "/api/roles";
+const DEPARTMENTS_KEY = "/api/departments?filter=active_and_future";
+
+function asList<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+// 読み込みの型を付ける(swrFetcher の戻りは unknown のため。読み込みの中身は swrFetcher と同じ)
+function fetchJson<T>(url: string): Promise<T> {
+  return swrFetcher(url) as Promise<T>;
+}
+
 export function useApprovalFlow({
   canRead,
   canCreate,
@@ -25,12 +40,8 @@ export function useApprovalFlow({
   loadingPermissions,
 }: UseApprovalFlowProps) {
   const confirm = useConfirm();
-  const [flows, setFlows] = useState<ApprovalFlowRecord[]>([]);
-  const [roles, setRoles] = useState<RoleRecord[]>([]);
+  const { mutate } = useSWRConfig();
   const [screens, setScreens] = useState<ScreenRecord[]>([]);
-  const [departmentOptions, setDepartmentOptions] = useState<
-    DepartmentOption[]
-  >([]);
   const [filterStatus, setFilterStatus] = useState<
     "all" | "active" | "inactive"
   >("active");
@@ -55,6 +66,22 @@ export function useApprovalFlow({
     });
   }, []);
 
+  // 一覧・ロール・部署は SWR で読む(画面を開いた時と、並び替えを変えた時)。
+  // 一覧は filterStatus で絞らず全件を読む(クライアント側でフィルタする既存設計)
+  const loadEnabled = !loadingPermissions && canRead;
+  const flowsParams = new URLSearchParams();
+  if (sortKeys.length > 0) {
+    flowsParams.set("sortBy", sortKeys.map((s) => s.key).join(","));
+    flowsParams.set("sortOrder", sortKeys.map((s) => s.direction).join(","));
+  }
+  const flowsKey = loadEnabled ? `/api/approval-flows?${flowsParams.toString()}` : null;
+  const flowsRes = useSWR(flowsKey, fetchJson<ApprovalFlowRecord[]>, MASTER_SWR_OPTIONS);
+  const rolesRes = useSWR(loadEnabled ? ROLES_KEY : null, fetchJson<RoleRecord[]>, MASTER_SWR_OPTIONS);
+  const departmentsRes = useSWR(loadEnabled ? DEPARTMENTS_KEY : null, fetchJson<DepartmentOption[]>, MASTER_SWR_OPTIONS);
+  const flows = asList<ApprovalFlowRecord>(flowsRes.data);
+  const roles = asList<RoleRecord>(rolesRes.data);
+  const departmentOptions = asList<DepartmentOption>(departmentsRes.data);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingFlowId, setEditingFlowId] = useState<string | null>(null);
   const [flowName, setFlowName] = useState("");
@@ -65,7 +92,9 @@ export function useApprovalFlow({
   const [matchValue, setMatchValue] = useState("");
 
   const [builderSteps, setBuilderSteps] = useState<BuilderStep[]>([]);
-  const [selectedRoleId, setSelectedRoleId] = useState("");
+  // 選んだロール。未選択なら一覧の先頭のロール(読み込み後に先頭を選ぶ処理は、表示の時に決める)
+  const [selectedRoleIdState, setSelectedRoleId] = useState("");
+  const selectedRoleId = selectedRoleIdState || (roles[0]?.id ?? "");
   const [selectedDepartmentSurrogateId, setSelectedDepartmentSurrogateId] =
     useState<string | null>(null);
   const [stepName, setStepName] = useState("");
@@ -74,54 +103,35 @@ export function useApprovalFlow({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // 一覧はfilterStatusで絞り込むのではなくクライアント側でフィルタする既存設計のため、
-  // usePaginatedListは使わず（サーバー側pagination総数とクライアント側フィルタ後件数が
-  // 食い違うのを避けるため）、既存通りapiFetchで全件取得する。
-  const syncFlowsAndRoles = useCallback(async () => {
+  // 画面一覧は従来どおり apiFetchShared で読む(並び替えを変えた時も、従来どおり読み直す)
+  const syncScreens = useCallback(async () => {
     try {
-      const flowsParams = new URLSearchParams();
-      if (sortKeys.length > 0) {
-        flowsParams.set("sortBy", sortKeys.map((s) => s.key).join(","));
-        flowsParams.set("sortOrder", sortKeys.map((s) => s.direction).join(","));
-      }
-      const [flowsData, rolesData, allScreens, deptsData] = await Promise.all(
-        [
-          apiFetch<ApprovalFlowRecord[]>(
-            `/api/approval-flows?${flowsParams.toString()}`,
-          ).catch(() => []),
-          apiFetch<RoleRecord[]>("/api/roles").catch(() => []),
-          apiFetchShared<ScreenRecord[]>("/api/permissions/screens").catch(() => []),
-          apiFetch<DepartmentOption[]>(
-            "/api/departments?filter=active_and_future",
-          ).catch(() => []),
-        ],
-      );
-
-      setFlows(Array.isArray(flowsData) ? flowsData : []);
-
-      if (Array.isArray(rolesData)) {
-        setRoles(rolesData);
-        if (rolesData.length > 0) setSelectedRoleId(rolesData[0].id);
-      }
-
+      const allScreens = await apiFetchShared<ScreenRecord[]>("/api/permissions/screens").catch(() => []);
       const filtered = (allScreens || []).filter(
         (s) =>
           s.category === "daily_work" || s.category === "business_master",
       );
       // BUG-103: 承認フローはメニュー単位(入金は請求管理、支払の消込は支払管理などのメニューで作る)
       setScreens(filtered);
-
-      setDepartmentOptions(Array.isArray(deptsData) ? deptsData : []);
     } catch (err) {
       console.error("マスタデータの同期に失敗しました:", err);
     }
-  }, [sortKeys]);
+  }, []);
 
   useEffect(() => {
-    if (!loadingPermissions && canRead) {
-      void syncFlowsAndRoles();
-    }
-  }, [loadingPermissions, canRead, syncFlowsAndRoles]);
+    if (loadEnabled) void syncScreens();
+  }, [loadEnabled, sortKeys, syncScreens]);
+
+  // 保存・無効化・復元・完全消去・CSV取込の後に、一覧・ロール・部署を読み直す
+  const syncFlowsAndRoles = async () => {
+    const [, , , rolesNext] = await Promise.all([
+      mutate((key) => typeof key === "string" && key.startsWith("/api/approval-flows?")),
+      mutate(DEPARTMENTS_KEY),
+      syncScreens(),
+      mutate<RoleRecord[]>(ROLES_KEY),
+    ]);
+    if (Array.isArray(rolesNext) && rolesNext.length > 0) setSelectedRoleId(rolesNext[0].id);
+  };
 
   const addStepToBuilder = () => {
     if (!canCreate && !canUpdate) return;

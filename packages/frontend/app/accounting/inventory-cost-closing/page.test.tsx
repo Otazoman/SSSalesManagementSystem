@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
 const h = vi.hoisted(() => ({
   perms: { canRead: true, canUpdate: true, loading: false } as Record<string, unknown>,
@@ -140,7 +141,7 @@ describe("在庫の月次の締め(画面)", () => {
     h.perms = { canRead: false, canUpdate: false, loading: false };
     stubApi({ status: STATUS_CLOSED });
     const Page = await importPage();
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     expect(screen.getByText(/この画面を閲覧する権限がありません/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "締めた月" })).not.toBeInTheDocument();
   });
@@ -149,7 +150,7 @@ describe("在庫の月次の締め(画面)", () => {
     h.perms = { canRead: true, canUpdate: false, loading: false };
     stubApi({ status: STATUS_CLOSED });
     const Page = await importPage();
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     expect(await screen.findByText("2025年10月")).toBeInTheDocument();
     expect(screen.getByText("締め直してください")).toBeInTheDocument();
@@ -163,7 +164,7 @@ describe("在庫の月次の締め(画面)", () => {
   it("締めた月の「明細」を押すと、その月の品目ごとの行(期首・仕入・期末・単価)が出る", async () => {
     const { fetchSpy } = stubApi({ status: STATUS_CLOSED });
     const Page = await importPage();
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     fireEvent.click((await screen.findAllByRole("button", { name: "明細" }))[0]);
     expect(await screen.findByText("品目A")).toBeInTheDocument();
@@ -178,7 +179,7 @@ describe("在庫の月次の締め(画面)", () => {
       closeResult: { success: true, message: "2026-11 を締めました", processedMonths: ["2026-11"], nextMonth: null, done: true },
     });
     const Page = await importPage();
-    const { container } = render(<Page />);
+    const { container } = render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await screen.findByText("まだ1か月も締めていません。最初に締める月を選んでください(以後は、締めた月の翌月だけを締められます。期首の単価は、その時点の単価の CSV か自動計算を使います)。");
     const monthInput = container.querySelector('input[type="month"]') as HTMLInputElement;
@@ -194,7 +195,7 @@ describe("在庫の月次の締め(画面)", () => {
     h.confirm.mockImplementation(async () => false);
     const { posted } = stubApi({ status: STATUS_CLOSED });
     const Page = await importPage();
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     fireEvent.click(await screen.findByRole("button", { name: "2025年12月 を締める" }));
     await waitFor(() => expect(h.confirm).toHaveBeenCalled());
     expect(posted).toHaveLength(0);
@@ -203,7 +204,7 @@ describe("在庫の月次の締め(画面)", () => {
   it("締め直し: 続きがある間は nextMonth で繰り返し、完了のメッセージを出す", async () => {
     const { posted } = stubApi({ status: STATUS_CLOSED, reclose: [RECLOSE_STEP_1, RECLOSE_STEP_2] });
     const Page = await importPage();
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     fireEvent.click((await screen.findAllByRole("button", { name: "この月から締め直す" }))[0]);
     await waitFor(() => expect(posted).toHaveLength(2));
@@ -214,7 +215,7 @@ describe("在庫の月次の締め(画面)", () => {
   it("期首の単価: 出どころ(自動・CSV)が分かる表示になる", async () => {
     stubApi({ status: STATUS_CLOSED });
     const Page = await importPage();
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     // 説明文の中の「自動(AUTO)」と、表の出どころの欄の両方に出る
     expect((await screen.findAllByText("自動(AUTO)")).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("CSV")).toBeInTheDocument();

@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useD1Explorer } from "./useD1Explorer";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 interface Call {
   url: string;
@@ -72,13 +73,13 @@ afterEach(() => {
 describe("useD1Explorer", () => {
   it("enabledがfalseの間はDB一覧を取得しない", () => {
     const calls = stubFetch();
-    renderHook(() => useD1Explorer(false));
+    renderHook(() => useD1Explorer(false), { wrapper: SwrTestWrapper });
     expect(calls).toHaveLength(0);
   });
 
   it("DB一覧を取得し先頭のDBを選択して、そのテーブル一覧を取得する", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.tables).toEqual([{ name: "users", type: "table" }]));
     expect(result.current.dbKey).toBe("main");
@@ -88,7 +89,7 @@ describe("useD1Explorer", () => {
 
   it("テーブル選択で列定義と1ページ目の行を取得する", async () => {
     stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.tables).toHaveLength(1));
 
     await act(async () => {
@@ -104,7 +105,7 @@ describe("useD1Explorer", () => {
 
   it("件数取得はcountの結果をtotalに入れる", async () => {
     stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.dbKey).toBe("main"));
 
     await act(async () => {
@@ -116,7 +117,7 @@ describe("useD1Explorer", () => {
 
   it("startEditは主キーと保護列を除いた項目を編集対象にする", async () => {
     stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.dbKey).toBe("main"));
     await act(async () => {
       await result.current.selectTable("users");
@@ -133,7 +134,7 @@ describe("useD1Explorer", () => {
 
   it("変更された項目だけをupdateに送り、完了後に編集を終了する", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.dbKey).toBe("main"));
     await act(async () => {
       await result.current.selectTable("users");
@@ -155,7 +156,7 @@ describe("useD1Explorer", () => {
 
   it("変更がない場合はupdateを送らずエラーを出す", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.dbKey).toBe("main"));
     await act(async () => {
       await result.current.selectTable("users");
@@ -174,7 +175,7 @@ describe("useD1Explorer", () => {
 
   it("NULLへの変更は値nullとして送る", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.dbKey).toBe("main"));
     await act(async () => {
       await result.current.selectTable("users");
@@ -194,7 +195,7 @@ describe("useD1Explorer", () => {
 
   it("削除は確認文字列を添えてdeleteに送り、完了メッセージを出す", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.dbKey).toBe("main"));
     await act(async () => {
       await result.current.selectTable("users");
@@ -216,7 +217,7 @@ describe("useD1Explorer", () => {
 
   it("削除をキャンセルすると削除対象をクリアし、deleteを送らない", async () => {
     const calls = stubFetch();
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.dbKey).toBe("main"));
 
     act(() => result.current.startDelete({ id: 1 }));
@@ -235,7 +236,7 @@ describe("useD1Explorer", () => {
         return jsonResponse([]);
       }),
     );
-    const { result } = renderHook(() => useD1Explorer(true));
+    const { result } = renderHook(() => useD1Explorer(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.dbKey).toBe("main"));
 
     await act(async () => {

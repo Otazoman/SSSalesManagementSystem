@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import userEvent from "@testing-library/user-event";
 
 const mockUsePagePermissions = vi.fn();
@@ -61,7 +62,7 @@ describe("MasterApprovalFlowsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     expect(screen.getByText("セキュリティ権限の検証中... 🛡️")).toBeInTheDocument();
   });
@@ -73,7 +74,7 @@ describe("MasterApprovalFlowsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
@@ -85,7 +86,7 @@ describe("MasterApprovalFlowsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await waitFor(() => expect(screen.getByText("購買申請_通常")).toBeInTheDocument());
     expect(screen.getByText("🔀 承認フロー定義")).toBeInTheDocument();
@@ -98,7 +99,7 @@ describe("MasterApprovalFlowsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.getByText("購買申請_通常")).toBeInTheDocument());
 
     await userEvent.click(screen.getByText("購買申請_通常"));
@@ -112,7 +113,7 @@ describe("MasterApprovalFlowsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.getByText(/該当件数/)).toBeInTheDocument());
 
     expect(

@@ -1,8 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { AccountLookup, JournalEventType, JournalPostingPattern, JournalPostingRuleRecord, TaxCategoryLookup } from "../_types";
+
+const RULES_KEY = "/api/journal-posting-rules";
+const ACCOUNTS_KEY = "/api/accounts?status=active";
+const TAX_CATEGORIES_KEY = "/api/tax-categories";
+
+// 編集画面: 開くたびに最新を読む(キャッシュを表示に使わず、読み直しの応答で初期化する)。
+// 画面で変えた仕訳ルールを保存する時に、古い値で上書きしないようにする(swr-presets.ts の注意を参照)。
+const RULES_FRESH_OPTIONS = {
+  dedupingInterval: 0,
+  revalidateOnMount: true,
+};
 
 const EVENT_TYPES: JournalEventType[] = [
   "PREPAYMENT",
@@ -21,45 +35,46 @@ const EVENT_TYPES: JournalEventType[] = [
   "REFUND_FROM_SUPPLIER",
 ];
 
+// 読み込みの型を付ける(swrFetcher の戻りは unknown のため。読み込みの中身は swrFetcher と同じ)
+function fetchJson<T>(url: string): Promise<T> {
+  return swrFetcher(url) as Promise<T>;
+}
+
 export function useJournalPostingRules(enabled: boolean = true) {
   const [rules, setRules] = useState<Record<JournalEventType, JournalPostingRuleRecord> | null>(null);
-  const [accounts, setAccounts] = useState<AccountLookup[]>([]);
-  // REQ-030 手順4a: 入金の差額の税の区分の選択肢
-  const [taxCategories, setTaxCategories] = useState<TaxCategoryLookup[]>([]);
-  const [loading, setLoading] = useState(true);
   const [savingEventType, setSavingEventType] = useState<JournalEventType | null>(null);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Partial<Record<JournalEventType, string>>>({});
+  const { mutate } = useSWRConfig();
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [ruleList, accountList] = await Promise.all([
-        apiFetch<JournalPostingRuleRecord[]>("/api/journal-posting-rules"),
-        apiFetch<AccountLookup[]>("/api/accounts?status=active"),
-      ]);
+  const onLoadError = (err: unknown) => setMessage(err instanceof Error ? err.message : "仕訳ルールの取得に失敗しました");
+
+  // 読み込みの応答で、編集中の仕訳ルール(rules)を初期化する
+  const rulesRes = useSWR(enabled ? RULES_KEY : null, fetchJson<JournalPostingRuleRecord[]>, {
+    ...RULES_FRESH_OPTIONS,
+    onSuccess: (ruleList) => {
       const byEventType = {} as Record<JournalEventType, JournalPostingRuleRecord>;
       for (const rule of ruleList) {
         byEventType[rule.eventType] = rule;
       }
       setRules(byEventType);
-      setAccounts(accountList);
-      try {
-        setTaxCategories(await apiFetch<TaxCategoryLookup[]>("/api/tax-categories"));
-      } catch {
-        setTaxCategories([]);
-      }
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "仕訳ルールの取得に失敗しました");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    onError: onLoadError,
+  });
+  const accountsRes = useSWR(enabled ? ACCOUNTS_KEY : null, fetchJson<AccountLookup[]>, {
+    ...MASTER_SWR_OPTIONS,
+    onError: onLoadError,
+  });
+  // REQ-030 手順4a: 入金の差額の税の区分の選択肢(取得できなくても画面は出す。失敗の文言は出さない)
+  const taxRes = useSWR(enabled ? TAX_CATEGORIES_KEY : null, fetchJson<TaxCategoryLookup[]>, MASTER_SWR_OPTIONS);
+  const accounts = accountsRes.data ?? [];
+  const taxCategories = taxRes.data ?? [];
+  const loading = !enabled || rulesRes.isValidating || accountsRes.isValidating || taxRes.isValidating;
 
-  useEffect(() => {
-    if (!enabled) return;
-    void reload();
-  }, [enabled, reload]);
+  // 保存のあとに、仕訳ルール・勘定科目・税区分を読み直す
+  const reload = useCallback(async () => {
+    await Promise.all([mutate(RULES_KEY), mutate(ACCOUNTS_KEY), mutate(TAX_CATEGORIES_KEY)]);
+  }, [mutate]);
 
   // 保存前のローカル編集のみをその場で更新する(サーバーへはsaveRuleで明示的に送信するまで反映しない)
   const updateRule = useCallback(

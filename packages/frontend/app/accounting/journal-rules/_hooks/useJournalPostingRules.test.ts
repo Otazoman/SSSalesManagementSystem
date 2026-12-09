@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useJournalPostingRules } from "./useJournalPostingRules";
 import { journalPostingRuleFixture, journalPostingRuleListFixture } from "../_test-support/journal-posting-rule-api-fixtures";
 
@@ -50,7 +51,7 @@ describe("useJournalPostingRules: 取得", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useJournalPostingRules());
+    const { result } = renderHook(() => useJournalPostingRules(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.rules).not.toBeNull());
     expect(result.current.rules!.PURCHASE.payableAccountCode).toBe("2101");
@@ -77,7 +78,7 @@ describe("useJournalPostingRules: 保存", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useJournalPostingRules());
+    const { result } = renderHook(() => useJournalPostingRules(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.rules).not.toBeNull());
 
     act(() => {
@@ -109,7 +110,7 @@ describe("useJournalPostingRules: 保存", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useJournalPostingRules());
+    const { result } = renderHook(() => useJournalPostingRules(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.rules).not.toBeNull());
 
     act(() => {
@@ -137,7 +138,7 @@ describe("useJournalPostingRules: 保存", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useJournalPostingRules());
+    const { result } = renderHook(() => useJournalPostingRules(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.rules).not.toBeNull());
 
     await act(async () => {

@@ -1,6 +1,7 @@
 // TSK-019: useR2Explorer のテスト(バケット/一覧の取得・フォルダ移動・削除/リネーム/ダウンロード/アップロードの送信と失敗)
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useR2Explorer } from "./useR2Explorer";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -48,7 +49,7 @@ function stubFetch(extra?: (url: string, init?: RequestInit) => Response | undef
 }
 
 async function mountReady() {
-  const hook = renderHook(() => useR2Explorer());
+  const hook = renderHook(() => useR2Explorer(), { wrapper: SwrTestWrapper });
   await waitFor(() => expect(hook.result.current.result).not.toBeNull());
   return hook;
 }
@@ -80,7 +81,7 @@ describe("useR2Explorer: バケットと一覧の取得", () => {
   it("バケット一覧の取得に失敗したらエラーを出す", async () => {
     stubFetch((url) => (url === "/api/r2-explorer/buckets" ? jsonResponse({ message: "権限がありません" }, 403) : undefined));
 
-    const { result } = renderHook(() => useR2Explorer());
+    const { result } = renderHook(() => useR2Explorer(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.error).toBe("権限がありません"));
     expect(result.current.bucket).toBe("");
@@ -91,7 +92,7 @@ describe("useR2Explorer: バケットと一覧の取得", () => {
       url.startsWith("/api/r2-explorer/objects?") ? jsonResponse({ message: "バケットが見つかりません" }, 404) : undefined,
     );
 
-    const { result } = renderHook(() => useR2Explorer());
+    const { result } = renderHook(() => useR2Explorer(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.error).toBe("バケットが見つかりません"));
     expect(result.current.result).toBeNull();

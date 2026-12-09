@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -59,7 +60,7 @@ describe("MasterPermissionsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     expect(screen.getByText("ユーザー権限を確認中...")).toBeInTheDocument();
   });
@@ -71,7 +72,7 @@ describe("MasterPermissionsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     expect(screen.getByText("🛡️ アクセス拒否")).toBeInTheDocument();
   });
@@ -83,7 +84,7 @@ describe("MasterPermissionsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await waitFor(() => expect(screen.getAllByText("単位マスタ").length).toBeGreaterThan(0));
     expect(screen.getByText("🛡️ 画面・権限マスタ")).toBeInTheDocument();
@@ -96,7 +97,7 @@ describe("MasterPermissionsPage", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const Page = await importPage();
 
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
 
     await waitFor(() =>
       expect(screen.getByText(/編集権限\(update\)がないため、読み取り専用/)).toBeInTheDocument(),

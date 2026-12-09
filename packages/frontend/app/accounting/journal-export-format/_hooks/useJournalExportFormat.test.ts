@@ -1,6 +1,7 @@
 // TSK-019: useJournalExportFormat のテスト(取得・列の並び替え/出力切替/見出し変更・1行形式と組形式の切替・保存)
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 const mockApiFetch = vi.fn();
 vi.mock("../../../_shared/hooks/use-api-fetch", () => ({
@@ -36,7 +37,7 @@ describe("useJournalExportFormat(取得)", () => {
   it("enabledがfalseの間は取得しない", async () => {
     const useJournalExportFormat = await importHook();
 
-    const { result } = renderHook(() => useJournalExportFormat(false));
+    const { result } = renderHook(() => useJournalExportFormat(false), { wrapper: SwrTestWrapper });
 
     expect(mockApiFetch).not.toHaveBeenCalled();
     expect(result.current.format).toBeNull();
@@ -46,7 +47,7 @@ describe("useJournalExportFormat(取得)", () => {
     mockApiFetch.mockResolvedValue(formatFixture());
     const useJournalExportFormat = await importHook();
 
-    const { result } = renderHook(() => useJournalExportFormat(true));
+    const { result } = renderHook(() => useJournalExportFormat(true), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(mockApiFetch).toHaveBeenCalledWith("/api/journal-export-format");
@@ -57,7 +58,7 @@ describe("useJournalExportFormat(取得)", () => {
     mockApiFetch.mockRejectedValue(new Error("取得できません"));
     const useJournalExportFormat = await importHook();
 
-    const { result } = renderHook(() => useJournalExportFormat(true));
+    const { result } = renderHook(() => useJournalExportFormat(true), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.error).toBe("取得できません"));
     expect(result.current.loading).toBe(false);
@@ -68,7 +69,7 @@ describe("useJournalExportFormat(列の編集)", () => {
   async function setup() {
     mockApiFetch.mockResolvedValue(formatFixture());
     const useJournalExportFormat = await importHook();
-    const hook = renderHook(() => useJournalExportFormat(true));
+    const hook = renderHook(() => useJournalExportFormat(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(hook.result.current.format).not.toBeNull());
     return hook;
   }
@@ -137,7 +138,7 @@ describe("useJournalExportFormat(保存)", () => {
   it("保存はPUTで現在の設定全体を送り、成功メッセージを出す", async () => {
     mockApiFetch.mockResolvedValue(formatFixture());
     const useJournalExportFormat = await importHook();
-    const { result } = renderHook(() => useJournalExportFormat(true));
+    const { result } = renderHook(() => useJournalExportFormat(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.format).not.toBeNull());
 
     act(() => result.current.setDelimiter("\t"));
@@ -157,7 +158,7 @@ describe("useJournalExportFormat(保存)", () => {
   it("保存に失敗したらerrorを出し、成功メッセージは出さない", async () => {
     mockApiFetch.mockResolvedValue(formatFixture());
     const useJournalExportFormat = await importHook();
-    const { result } = renderHook(() => useJournalExportFormat(true));
+    const { result } = renderHook(() => useJournalExportFormat(true), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.format).not.toBeNull());
 
     mockApiFetch.mockRejectedValueOnce(new Error("保存できません"));
