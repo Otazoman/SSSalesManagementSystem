@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 
 const mockUsePagePermissions = vi.fn();
@@ -70,7 +71,7 @@ describe("品目の分類(分析用)の画面", () => {
     mockUsePagePermissions.mockReturnValue({ ...ALL, canRead: false });
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(screen.queryByText("分類A")).toBeNull();
     expect(spy).not.toHaveBeenCalled();
   });
@@ -78,7 +79,7 @@ describe("品目の分類(分析用)の画面", () => {
   it("一覧(コード・名前・並び順・有効・品目数)を出す。既定では無効の分類は出さない", async () => {
     mockFetch({ categories: [CATEGORIES[0]] });
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(await screen.findByText("分類A")).toBeInTheDocument();
     expect(screen.getByText("CAT-A")).toBeInTheDocument();
     expect(screen.queryByText("分類B")).toBeNull();
@@ -87,7 +88,7 @@ describe("品目の分類(分析用)の画面", () => {
   it("無効の分類も表示するにすると、一覧を取り直す", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(await screen.findByText("分類A")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: "無効の分類も表示する" }));
     expect(await screen.findByText("分類B")).toBeInTheDocument();
@@ -98,7 +99,7 @@ describe("品目の分類(分析用)の画面", () => {
     mockUsePagePermissions.mockReturnValue({ ...ALL, canCreate: false });
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("分類A");
     expect(screen.queryByRole("button", { name: /分類の新規登録/ })).toBeNull();
   });
@@ -106,7 +107,7 @@ describe("品目の分類(分析用)の画面", () => {
   it("新規登録のモーダルから登録すると、POST の本文に分類コード・名前・並び順が入る", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("分類A");
     fireEvent.click(screen.getByRole("button", { name: /分類の新規登録/ }));
     const dialog = screen.getByRole("dialog");
@@ -121,7 +122,7 @@ describe("品目の分類(分析用)の画面", () => {
   it("分類を選ぶと、その品目を出す。検索で追加して保存すると、全体の一覧を PUT する", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("分類A");
     fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[0]);
     const panel = await screen.findByRole("region", { name: "分類「分類A」の品目" });
@@ -143,7 +144,7 @@ describe("品目の分類(分析用)の画面", () => {
   it("削除は確認してから DELETE する(確認を取り消せば送らない)", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("分類A");
     vi.stubGlobal("confirm", vi.fn(() => false));
     fireEvent.click(screen.getAllByRole("button", { name: "削除" })[0]);
@@ -154,7 +155,7 @@ describe("品目の分類(分析用)の画面", () => {
   it("CSV の出力は分類・紐づけのそれぞれの URL を呼ぶ", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("分類A");
     const downloads = screen.getAllByRole("button", { name: "CSV ダウンロード" });
     fireEvent.click(downloads[0]);

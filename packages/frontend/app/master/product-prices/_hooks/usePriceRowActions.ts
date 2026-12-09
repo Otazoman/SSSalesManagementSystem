@@ -3,7 +3,7 @@ import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import type { PriceRecord } from "../_types";
 
 interface UsePriceRowActionsProps {
-  canCreate: boolean;
+  canUpdate: boolean;
   canDelete: boolean;
   isProductPriceWfEnabled: boolean;
   applicantDepartmentSurrogateId: string | null;
@@ -20,7 +20,7 @@ interface UsePriceRowActionsProps {
 
 // 一覧の行からの単価設定の削除・無効化(無効化は承認機能が有効な時は承認申請を経由する)
 export function usePriceRowActions({
-  canCreate,
+  canUpdate,
   canDelete,
   isProductPriceWfEnabled,
   applicantDepartmentSurrogateId,
@@ -56,8 +56,8 @@ export function usePriceRowActions({
 
   // 無効化。取引先・単位等と同じく、承認機能有効時は直接無効化せず承認申請を経由する。
   const handleSuspendPrice = async (p: PriceRecord) => {
-    // TSK-020: 無効化のボタンと同じ条件(品目単価の無効化は POST /register で書き込むため登録の権限も要る)
-    if (!(canDelete && canCreate) || isSubmitting) return;
+    // TSK-020: 無効化のボタンと同じ条件(承認機能が有効な時は仮登録の PUT を使うため更新の権限も要る)
+    if (!(canDelete && (!isProductPriceWfEnabled || canUpdate)) || isSubmitting) return;
     if (!(await confirm(`単価設定 [${p.id}] を無効化しますか？`))) return;
 
     setError("");
@@ -66,10 +66,10 @@ export function usePriceRowActions({
 
     try {
       if (isProductPriceWfEnabled) {
-        await apiFetch("/api/product-prices/register", {
-          method: "POST",
+        // TSK-020: 仮登録は更新(PUT /:id・更新の権限)で行う。対象は path の id で決まる
+        await apiFetch(`/api/product-prices/${p.id}`, {
+          method: "PUT",
           json: {
-            id: p.id,
             itemId: p.itemId,
             priceType: p.priceType,
             partnerId: p.partnerId,
@@ -105,18 +105,9 @@ export function usePriceRowActions({
 
         setMessage("単価設定の無効化をワークフローへ申請しました(承認待ちロック)");
       } else {
-        await apiFetch("/api/product-prices/register", {
+        // TSK-020: 承認機能が無効な時は、削除の権限で確かめる個別の無効化 API を呼ぶ(品目・取引先と同じ)
+        await apiFetch(`/api/product-prices/${p.id}/suspend`, {
           method: "POST",
-          json: {
-            id: p.id,
-            itemId: p.itemId,
-            priceType: p.priceType,
-            partnerId: p.partnerId,
-            minQuantity: p.minQuantity,
-            unitPrice: p.unitPrice,
-            unitCode: p.unitCode,
-            status: "suspended",
-          },
           defaultErrorMessage: "無効化に失敗しました",
         });
         setMessage("単価設定を無効化しました");

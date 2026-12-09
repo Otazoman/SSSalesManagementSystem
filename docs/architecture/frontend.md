@@ -83,7 +83,7 @@ app/_shared/app/*、PermissionGuard.tsx
 | ページのアクセス制御 | 公開ページ(ログイン関連・OTP ダウンロード)と静的ファイル以外は、ログインしていなければ `/login` に移動します |
 | 管理画面の制限 | `/admin` 配下は、ロールが `admin` でなければ `/dashboard?error=unauthorized` に移動します |
 | 静的ファイルの配信 | Workers Assets から返します。URL に対応するファイルが無い場合は、Next.js の画面を返せるよう補正します |
-| 回数の制限・Turnstile | ログイン前の API を IP ごとに回数で制限します(`RATE_LIMIT_AUTH`・`RATE_LIMIT_SENSITIVE` の binding。無い時は制限しない)。ログイン・パスワード再設定・初期管理者の登録の確認の token(`cf-turnstile-response` ヘッダー)を Siteverify で確かめます(`TURNSTILE_SECRET_KEY`。無い時は確かめない)。判定は `app/_shared/security/` にあります |
+| 回数の制限・Turnstile | ログイン前の API を IP ごとに回数で制限します(`RATE_LIMIT_AUTH`・`RATE_LIMIT_SENSITIVE` の binding。無い時は制限しない)。ログイン・パスワード再設定・初期管理者の登録の確認の token(`cf-turnstile-response` ヘッダー)を Siteverify で確かめます(`TURNSTILE_SECRET_KEY`。無い時・読めない時は、これらの API を 500 で止める)。判定は `app/_shared/security/` にあります |
 
 - ログイン不要の API・公開ページの一覧は `proxy.ts` の中にあります。取引先向けの画面などを追加するときは、ここにも追加が必要です。
 - `proxy.ts` のテストは `proxy.test.ts`(`vitest.config.mts`)です。

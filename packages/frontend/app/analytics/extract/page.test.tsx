@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 
 const mockUsePagePermissions = vi.fn();
@@ -43,7 +44,7 @@ describe("AnalyticsExtractPage", () => {
     mockUsePagePermissions.mockReturnValue({ canRead: false, loading: false });
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([])));
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(screen.getByText("🔒 この画面を閲覧する権限がありません")).toBeInTheDocument();
   });
 
@@ -54,7 +55,7 @@ describe("AnalyticsExtractPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     fireEvent.click(screen.getByRole("button", { name: /抽出する/ }));
 
@@ -75,7 +76,7 @@ describe("AnalyticsExtractPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     // CSV は抽出の結果が 1 件以上ある時だけ押せるため、先に抽出する
     fireEvent.click(screen.getByRole("button", { name: /抽出する/ }));
@@ -94,7 +95,7 @@ describe("AnalyticsExtractPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     const csvButton = () => screen.getByRole("button", { name: /CSVをダウンロード/ }) as HTMLButtonElement;
     expect(csvButton().disabled).toBe(true);
@@ -107,7 +108,7 @@ describe("AnalyticsExtractPage", () => {
   it("件数が 1 件以上の抽出の後は、CSV ダウンロードを押せる", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.startsWith("/api/analytics/extract?") ? jsonResponse(previewBody) : jsonResponse([]))));
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: /抽出する/ }));
     await waitFor(() => expect(screen.getByText(/全 150 行のうち、先頭 2 行を表示/)).toBeInTheDocument());
     expect((screen.getByRole("button", { name: /CSVをダウンロード/ }) as HTMLButtonElement).disabled).toBe(false);
@@ -116,7 +117,7 @@ describe("AnalyticsExtractPage", () => {
   it("抽出の後に条件を変えると、結果と CSV ボタンの有効が消える", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.startsWith("/api/analytics/extract?") ? jsonResponse(previewBody) : jsonResponse([]))));
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: /抽出する/ }));
     await waitFor(() => expect(screen.getByText("SI-1")).toBeInTheDocument());
 
@@ -138,7 +139,7 @@ describe("AnalyticsExtractPage", () => {
       ),
     );
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: /抽出する/ }));
     fireEvent.change(screen.getByLabelText("期間の開始日"), { target: { value: "2026-04-01" } });
 
@@ -157,7 +158,7 @@ describe("AnalyticsExtractPage", () => {
       }),
     );
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.change(screen.getByLabelText("種類"), { target: { value: "billing" } });
     fireEvent.change(screen.getByLabelText("期間の開始日"), { target: { value: "2026-04-01" } });
     fireEvent.click(screen.getByRole("button", { name: /抽出する/ }));

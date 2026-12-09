@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -54,7 +55,7 @@ describe("ProgressStageOwnersPage: CSVダウンロード・取込", () => {
   it("更新権限があれば「CSVダウンロード」「CSVインポート」を表示し、閲覧のみなら出力だけを表示する", async () => {
     mockFetch();
     const Page = await importPage();
-    const { unmount } = render(<Page />);
+    const { unmount } = render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.getByText("CSVダウンロード")).toBeInTheDocument());
     // REQ-014: 何を設定する画面かの説明
     expect(screen.getByText(/次の工程や未起票の工程の「担当」として表示する人/)).toBeInTheDocument();
@@ -64,7 +65,7 @@ describe("ProgressStageOwnersPage: CSVダウンロード・取込", () => {
     mockUsePagePermissions.mockReturnValue({ canRead: true, canUpdate: false, loading: false });
     mockFetch();
     const Page2 = await importPage();
-    render(<Page2 />);
+    render(<SwrTestWrapper><Page2 /></SwrTestWrapper>);
     await waitFor(() => expect(screen.getByText("CSVダウンロード")).toBeInTheDocument());
     expect(screen.queryByText("CSVインポート")).toBeNull();
   });
@@ -74,7 +75,7 @@ describe("ProgressStageOwnersPage: CSVダウンロード・取込", () => {
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:test"), revokeObjectURL: vi.fn() }));
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const Page = await importPage();
-    render(<Page />);
+    render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.getByText("CSVダウンロード")).toBeInTheDocument());
 
     fireEvent.click(screen.getByText("CSVダウンロード"));
@@ -85,7 +86,7 @@ describe("ProgressStageOwnersPage: CSVダウンロード・取込", () => {
   it("CSVを選ぶとbulk-registerへPOSTし、成功メッセージを表示して、取込後の設定を画面に反映する", async () => {
     const spy = mockFetch();
     const Page = await importPage();
-    const { container } = render(<Page />);
+    const { container } = render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.getByText("CSVインポート")).toBeInTheDocument());
 
     chooseFile(container);
@@ -103,7 +104,7 @@ describe("ProgressStageOwnersPage: CSVダウンロード・取込", () => {
       importResponse: { status: 400, body: { success: false, message: "CSVに不正な行があるため、1件も反映していません(2件)\n3行目: 工程が不正\n4行目: 担当が不正" } },
     });
     const Page = await importPage();
-    const { container } = render(<Page />);
+    const { container } = render(<SwrTestWrapper><Page /></SwrTestWrapper>);
     await waitFor(() => expect(screen.getByText("CSVインポート")).toBeInTheDocument());
 
     chooseFile(container);

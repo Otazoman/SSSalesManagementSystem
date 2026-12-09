@@ -6,6 +6,7 @@ import { CreateRoleInput, UpdateRoleInput } from "./roles.schema";
 import {
   BadRequestError,
   NotFoundError,
+  findDuplicatePrimaryKey,
   isForeignKeyConstraintError,
 } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -108,6 +109,8 @@ export class RolesService {
       return { success: true, message: "ロールを削除しました" };
     } catch (err) {
       console.error("ロール削除エラー詳細:", err);
+      // BUG-133: 番号の同時の保存で重なった時は、下の文言に変えず respondError で 409 にする
+      if (findDuplicatePrimaryKey(err) !== null) throw err;
 
       let friendlyMessage = "ロールの削除中にエラーが発生しました。";
       if (isForeignKeyConstraintError(err)) {

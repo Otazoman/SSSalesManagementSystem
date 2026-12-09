@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { CHART_VISIBILITY_STORAGE_KEY, resetChartVisibilityForTest } from "../_shared/use-chart-visibility";
 
 // 注残・在庫の分析の画面のタブ構成と、発注残・ABC分析の基準の切替(page.test.tsx と同じ準備を最小限にしたもの)
@@ -51,7 +51,6 @@ function resetVisibility() {
 }
 
 beforeEach(() => {
-  clearSharedApiCache();
   resetVisibility();
   mockUsePagePermissions.mockReturnValue({ canRead: true, loading: false });
 });
@@ -66,7 +65,7 @@ describe("注残・在庫の分析の画面のタブ", () => {
   it("タブは 受注残 → 発注残 → 在庫 → ABC分析 の順。画面名は注残・在庫の分析", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(screen.getByText("🏭 注残・在庫の分析")).toBeInTheDocument();
     const tabNames = screen
       .getAllByRole("button")
@@ -78,7 +77,7 @@ describe("注残・在庫の分析の画面のタブ", () => {
   it("発注残のタブは発注残の API を呼ぶ", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "発注残" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByText("該当する発注残はありません。")).toBeInTheDocument());
@@ -88,7 +87,7 @@ describe("注残・在庫の分析の画面のタブ", () => {
   it("ABC分析の既定の基準は売上で、basis=sales を送る", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     expect((screen.getByLabelText("基準") as HTMLSelectElement).value).toBe("sales");
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
@@ -106,7 +105,7 @@ describe("注残・在庫の分析の画面のタブ", () => {
     };
     mockFetch((u) => u.includes("basis=purchases"), purchasesResult);
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     fireEvent.change(screen.getByLabelText("基準"), { target: { value: "purchases" } });
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
@@ -121,7 +120,7 @@ describe("注残・在庫の分析の画面のタブ", () => {
   it("ABC分析の「グラフを表示する」を外すと、パレート図は消え、表は残る", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByRole("img", { name: "品目別の純売上のパレート図" })).toBeInTheDocument());
@@ -135,7 +134,7 @@ describe("注残・在庫の分析の画面のタブ", () => {
   it("条件をクリアしても「グラフを表示する」の設定は変わらない", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     fireEvent.click(screen.getByRole("button", { name: "ABC分析" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "グラフを表示する" }));
     fireEvent.click(screen.getByRole("button", { name: "条件をクリア" }));

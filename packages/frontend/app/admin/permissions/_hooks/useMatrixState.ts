@@ -1,21 +1,45 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import {
   PermissionRecord,
   RoleRecord,
   ScreenOption,
   STANDARD_ACTIONS,
 } from "../_types";
-import { apiFetch, apiFetchShared, clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { reloadSharedAuthAndSettings } from "../../../_shared/data/use-auth-profile-data";
+import { useScreenPermissionsData } from "../../../_shared/data/use-screen-permissions-data";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+
+const PERMISSIONS_KEY = "/api/permissions";
+const ROLES_KEY = "/api/roles";
+
+// 権限マトリクスの編集: 開くたびに、ロールの権限を最新で読む(読み直しの応答でチェック状態を初期化する)。
+// 保存時は画面のチェック状態を送るため、古い値で上書きしないようにする(swr-presets.ts の注意を参照)。
+const ROLE_PERMISSIONS_FRESH_OPTIONS = {
+  dedupingInterval: 0,
+  revalidateOnMount: true,
+};
+
+function asList<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
 
 interface UseMatrixStateProps {
   canRead: boolean;
   canCreate: boolean;
   canUpdate: boolean;
   loading: boolean;
+}
+
+// 読み込みの型を付ける(swrFetcher の戻りは unknown のため。読み込みの中身は swrFetcher と同じ)
+function fetchJson<T>(url: string): Promise<T> {
+  return swrFetcher(url) as Promise<T>;
 }
 
 export function useMatrixState({
@@ -25,13 +49,11 @@ export function useMatrixState({
   loading,
 }: UseMatrixStateProps) {
   const confirm = useConfirm();
-  // マスタデータState
-  const [permissions, setPermissions] = useState<PermissionRecord[]>([]);
-  const [roles, setRoles] = useState<RoleRecord[]>([]);
-  const [screenOptions, setScreenOptions] = useState<ScreenOption[]>([]);
+  // マスタデータState(権限・ロール・画面一覧は SWR で読む)
+  const { mutate } = useSWRConfig();
 
   // 操作State
-  const [selectedRoleId, setSelectedRoleId] = useState("");
+  const [selectedRoleIdState, setSelectedRoleId] = useState("");
   const [checkedPermissionIds, setCheckedPermissionIds] = useState<string[]>(
     [],
   );
@@ -45,85 +67,74 @@ export function useMatrixState({
   >(null);
   const [copiedRoleName, setCopiedRoleName] = useState("");
 
-  // マスタデータの自動同期・取得
-  const syncMasterData = useCallback(async () => {
-    try {
-      const [fetchedPermissionsInit, fetchedRoles, fetchedScreens] =
-        await Promise.all([
-          apiFetch<PermissionRecord[]>("/api/permissions").catch(() => []),
-          apiFetch<RoleRecord[]>("/api/roles").catch(() => []),
-          apiFetchShared<ScreenOption[]>("/api/permissions/screens").catch(
-            () => [],
-          ),
-        ]);
+  // マスタデータ(権限・ロール)の読み込み(画面を開いた時)
+  const gate = !loading && canRead;
+  const permissionsRes = useSWR(gate ? PERMISSIONS_KEY : null, fetchJson<PermissionRecord[]>, MASTER_SWR_OPTIONS);
+  const rolesRes = useSWR(gate ? ROLES_KEY : null, fetchJson<RoleRecord[]>, MASTER_SWR_OPTIONS);
+  const permissions = asList<PermissionRecord>(permissionsRes.data);
+  const roles = asList<RoleRecord>(rolesRes.data);
+  // 未選択なら、一覧の先頭のロール(admin 以外を優先)。読み込み後に先頭を選ぶ処理は、表示の時に決める
+  const defaultRoleId = (roles.find((r) => r.id !== "admin") ?? roles[0])?.id ?? "";
+  const selectedRoleId = selectedRoleIdState || defaultRoleId;
 
-      let fetchedPermissions = fetchedPermissionsInit;
+  // 画面一覧(失敗時は空。読み終わったことを screensArrived で知らせる)。読み直すたびに新しい配列になる(下の展開の判断のため)
+  const { screens: screensData, error: screensError } = useScreenPermissionsData<ScreenOption>(gate);
+  const screenOptions = useMemo<ScreenOption[]>(() => screensData ?? [], [screensData]);
+  const screensArrived = screensData !== undefined || screensError !== undefined;
 
-      const missingBasicItems: PermissionRecord[] = [];
-      fetchedScreens.forEach((screen) => {
-        STANDARD_ACTIONS.forEach((act) => {
-          const targetId = `${screen.resource}:${act.key}`.toLowerCase();
-          const isExist = fetchedPermissions.some((p) => p.id === targetId);
+  // 標準の権限(画面ごと・操作ごと)が無ければ、権限を変える権限がある時だけ自動で作る。
+  // 権限の読み込みが失敗した時は一覧を空として扱う(従来どおり、全標準権限を作る対象になる)。
+  // 画面一覧の読み込みが終わってから行い、画面一覧ごとに1回だけ試す(作れなくても繰り返さない)
+  // CSV取込の後は、一覧が同じでも判断し直す(従来は取込の後に画面一覧を読み直していたため、展開をやり直していた)
+  const [importRevision, setImportRevision] = useState(0);
+  const expandedFor = useRef<{ screens: ScreenOption[]; revision: number } | null>(null);
+  const permissionsData = permissionsRes.data;
+  const permissionsDone = permissionsData !== undefined || permissionsRes.error !== undefined;
+  useEffect(() => {
+    if (!gate || !canUpdate || !screensArrived || !permissionsDone) return;
+    if (expandedFor.current?.screens === screenOptions && expandedFor.current.revision === importRevision) return;
+    expandedFor.current = { screens: screenOptions, revision: importRevision };
 
-          if (!isExist) {
-            missingBasicItems.push({
-              id: targetId,
-              resource: screen.resource,
-              action: act.key,
-              name: `${screen.name} [${act.label}]`,
-              description: `${screen.name}画面における${act.label}標準権限(自動初期展開)`,
-            });
-          }
-        });
-      });
+    const existing = asList<PermissionRecord>(permissionsData);
+    const missingBasicItems: PermissionRecord[] = [];
+    screenOptions.forEach((screen) => {
+      STANDARD_ACTIONS.forEach((act) => {
+        const targetId = `${screen.resource}:${act.key}`.toLowerCase();
+        const isExist = existing.some((p) => p.id === targetId);
 
-      if (missingBasicItems.length > 0 && canUpdate) {
-        try {
-          await apiFetch("/api/permissions/bulk", {
-            method: "POST",
-            json: { items: missingBasicItems },
+        if (!isExist) {
+          missingBasicItems.push({
+            id: targetId,
+            resource: screen.resource,
+            action: act.key,
+            name: `${screen.name} [${act.label}]`,
+            description: `${screen.name}画面における${act.label}標準権限(自動初期展開)`,
           });
-          fetchedPermissions = await apiFetch<PermissionRecord[]>(
-            "/api/permissions",
-          );
-        } catch (err) {
-          console.error("標準権限の自動展開に失敗しました", err);
         }
+      });
+    });
+
+    if (missingBasicItems.length === 0) return;
+    void (async () => {
+      try {
+        await apiFetch("/api/permissions/bulk", {
+          method: "POST",
+          json: { items: missingBasicItems },
+        });
+        await mutate(PERMISSIONS_KEY);
+      } catch (err) {
+        console.error("標準権限の自動展開に失敗しました", err);
       }
+    })();
+  }, [gate, canUpdate, screensArrived, permissionsDone, permissionsData, screenOptions, importRevision, mutate]);
 
-      setPermissions(fetchedPermissions);
-      setRoles(fetchedRoles);
-      setScreenOptions(fetchedScreens);
-
-      if (fetchedRoles.length > 0 && !selectedRoleId) {
-        const defaultRole = fetchedRoles.find((r) => r.id !== "admin");
-        setSelectedRoleId(defaultRole ? defaultRole.id : fetchedRoles[0].id);
-      }
-    } catch (err) {
-      console.error("マスタデータの自動同期・取得に失敗しました", err);
-    }
-  }, [selectedRoleId, canUpdate]);
-
-  useEffect(() => {
-    if (!loading && canRead) void syncMasterData();
-  }, [syncMasterData, loading, canRead]);
-
-  // ロール固有の権限ロード
-  const fetchRolePermissions = useCallback(async () => {
-    if (!selectedRoleId) return;
-    try {
-      const data = await apiFetch<string[]>(
-        `/api/permissions/role/${selectedRoleId}`,
-      );
-      setCheckedPermissionIds(data);
-    } catch (err) {
-      console.error("ロール権限のロードに失敗しました", err);
-    }
-  }, [selectedRoleId]);
-
-  useEffect(() => {
-    if (!loading && canRead) void fetchRolePermissions();
-  }, [fetchRolePermissions, loading, canRead]);
+  // ロール固有の権限(チェック状態の初期値)。ロールを変えた時と開いた時に読み、読み直しの応答でチェック状態を初期化する
+  const rolePermissionsKey = gate && selectedRoleId ? `/api/permissions/role/${selectedRoleId}` : null;
+  useSWR(rolePermissionsKey, fetchJson<string[]>, {
+    ...ROLE_PERMISSIONS_FRESH_OPTIONS,
+    onSuccess: (data) => setCheckedPermissionIds(data),
+    onError: (err: unknown) => console.error("ロール権限のロードに失敗しました", err),
+  });
 
   // マトリクスの個別チェック変更
   const handleMatrixCheckChange = (permissionId: string) => {
@@ -178,7 +189,9 @@ export function useMatrixState({
         defaultErrorMessage: "権限マトリクスの更新に失敗しました",
       });
       // PERF-06: 権限から決まるプロフィール・メニューを取り直すようにする
-      clearSharedApiCache();
+      reloadSharedAuthAndSettings(mutate);
+      // 保存したチェック状態をキャッシュへ入れる(画面の状態はそのまま。保存のあとに読み直す通信はしない)
+      if (rolePermissionsKey) void mutate(rolePermissionsKey, [...checkedPermissionIds], { revalidate: false });
 
       const roleName =
         roles.find((r) => r.id === selectedRoleId)?.name || "対象ロール";
@@ -252,9 +265,11 @@ export function useMatrixState({
         { method: "POST", body: formData },
       );
       setMessage(data.message || "CSVインポートが完了しました");
-      clearSharedApiCache();
-      void syncMasterData();
-      void fetchRolePermissions();
+      reloadSharedAuthAndSettings(mutate);
+      void mutate(PERMISSIONS_KEY);
+      void mutate(ROLES_KEY);
+      if (rolePermissionsKey) void mutate(rolePermissionsKey);
+      setImportRevision((r) => r + 1);
     } catch (err) {
       if (err instanceof Error) setError(err.message);
     } finally {

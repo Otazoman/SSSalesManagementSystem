@@ -267,3 +267,26 @@ describe("SalesInvoiceCsvService: TSK-023 承認機能が有効な間の取込",
     expect(existing[0].status).toBe("APPROVED");
   });
 });
+
+describe("SalesInvoiceCsvService: 取引先が空の行の取込(飛ばして報告する)", () => {
+  const header =
+    "id,title,partnerId,invoiceDate,status,documentType,totalAmount,taxAmount,salesPersonEmployeeNumber";
+  const importCsv = (rows: string[]) =>
+    withContext((c) => {
+      const service = new SalesInvoiceCsvService(new SalesInvoiceRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.bulkImportCsv(new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
+    });
+
+  it("取引先が空の売上は取り込まず、行番号と伝票IDを報告し、他の売上は取り込む", async () => {
+    const result = await importCsv([
+      "SI-BP-1,売上1,P-1,2026-10-01,DRAFT,SALE,1100,100,",
+      "SI-BP-2,売上2,,2026-10-01,DRAFT,SALE,1100,100,",
+      "SI-BP-3,売上3,P-1,2026-10-01,DRAFT,SALE,1100,100,",
+    ]);
+    expect(result.message).toBe(
+      "CSVから 2 件の売上データ(総明細行数: 2行)をインポート・完全同期しました。取引先が空のため取り込まなかった行: 3行目(SI-BP-2)",
+    );
+    const rows = await db.select().from(schema.salesInvoices);
+    expect(rows.map((r) => r.id).sort()).toEqual(["SI-BP-1", "SI-BP-3"]);
+  });
+});

@@ -8,7 +8,6 @@ import { PermissionProvider } from "../../../_shared/app/permission-context";
 const mockApiFetch = vi.fn();
 vi.mock("../../../_shared/hooks/use-api-fetch", () => ({
   apiFetch: (...args: unknown[]) => mockApiFetch(...args),
-  apiFetchShared: vi.fn(),
 }));
 
 const mockPush = vi.fn();

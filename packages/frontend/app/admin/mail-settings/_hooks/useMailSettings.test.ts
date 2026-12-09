@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useMailSettings } from "./useMailSettings";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -64,7 +65,7 @@ afterEach(() => {
 describe("useMailSettings", () => {
   it("adminロールの場合は全権限がtrueになる", async () => {
     mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.hasMenuAccess).toBe(true);
@@ -78,7 +79,7 @@ describe("useMailSettings", () => {
       roleId: "general_user",
       permissions: ["admin_mail_settings:menu", "admin_mail_settings:read"],
     });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.hasMenuAccess).toBe(true);
@@ -88,7 +89,7 @@ describe("useMailSettings", () => {
 
   it("handleSaveSettingsはcanWrite:falseの場合エラーを設定しPUTしない", async () => {
     const fetchSpy = mockFetch({ roleId: "general_user", permissions: [] });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -106,7 +107,7 @@ describe("useMailSettings", () => {
 
   it("handleSaveSettingsはcanWrite:trueの場合現在のテンプレートをPUTする", async () => {
     const fetchSpy = mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.currentTemplate).toBeDefined());
 
     await act(async () => {
@@ -124,7 +125,7 @@ describe("useMailSettings", () => {
 
   it("handleTestSendは送信先未入力の場合エラーを設定しfetchしない", async () => {
     const fetchSpy = mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.currentTemplate).toBeDefined());
 
     await act(async () => {
@@ -142,7 +143,7 @@ describe("useMailSettings", () => {
 
   it("handleTestSendは送信先入力時、成功メッセージをdata.messageから設定する", async () => {
     mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.currentTemplate).toBeDefined());
 
     act(() => {
@@ -160,7 +161,7 @@ describe("useMailSettings", () => {
 
   it("handleFileUploadはlogo/seal種別でPNG以外を拒否し、アップロード欄の結果表示で伝える(BUG-037)", async () => {
     const fetchSpy = mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     const input = document.createElement("input");
@@ -187,7 +188,7 @@ describe("useMailSettings", () => {
 
   it("handleFileUploadは成功時にuploadStatusesへ成功メッセージを設定する", async () => {
     mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     const input = document.createElement("input");
@@ -206,7 +207,7 @@ describe("useMailSettings", () => {
 
   it("handleReportTemplateUploadは.xlsx以外を拒否する", async () => {
     const fetchSpy = mockFetch({ roleId: "admin" });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.activeTab).toBe("quote"));
 
     const input = document.createElement("input");
@@ -241,7 +242,7 @@ describe("useMailSettings", () => {
       if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
       return jsonResponse({});
     });
-    const { result } = renderHook(() => useMailSettings());
+    const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.currentTemplate?.reportTemplatePath).toBeTruthy());
 
     await act(async () => {

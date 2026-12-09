@@ -1,7 +1,10 @@
 import type { Context, Env } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import * as v from "valibot";
-import { isHttpError } from "./http-error";
+import { ConflictError, findDuplicatePrimaryKey, isHttpError } from "./http-error";
+
+/** BUG-133: 番号が同時の保存で重なった時の利用者向けの文言 */
+const DUPLICATE_ID_MESSAGE = "番号が他の保存と重なりました。もう一度保存してください";
 
 /**
  * 500エラー用の共通レスポンス生成 + ログ出力。
@@ -46,6 +49,9 @@ export function handleServerError(
  *
  * 応答の形は全て`{ success: false, message }`にそろえる。想定外のエラーの`err.message`は画面に出さない
  * (DBのエラー文などが含まれうるため。BUG-025)。
+ *
+ * BUG-133: 番号(ID)が同時の保存で重なった時(主キーの UNIQUE 制約違反)は、利用者が保存し直せば解決するため、
+ * 500 ではなく 409 の業務エラーとして返す(判定は http-error.ts の findDuplicatePrimaryKey)。
  */
 export function respondError(c: Context, err: unknown, fallbackMessage?: string) {
   if (v.isValiError(err)) {
@@ -53,6 +59,14 @@ export function respondError(c: Context, err: unknown, fallbackMessage?: string)
   }
   if (isHttpError(err)) {
     return c.json({ success: false, message: err.message }, err.status as ContentfulStatusCode);
+  }
+  const duplicatePrimaryKey = findDuplicatePrimaryKey(err);
+  if (duplicatePrimaryKey !== null) {
+    // 利用者の入力内容や値はログに出さない(テーブル名・列名と経路だけ残す)
+    console.warn(
+      `[409] 番号の重複(主キー) table=${duplicatePrimaryKey.table} column=${duplicatePrimaryKey.column} ${c.req.method} ${c.req.path}`,
+    );
+    return respondError(c, new ConflictError(DUPLICATE_ID_MESSAGE));
   }
   return handleServerError(c, err, fallbackMessage);
 }

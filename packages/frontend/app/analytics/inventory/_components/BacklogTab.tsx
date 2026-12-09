@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { todayJst } from "shared/date/jst-date";
 import type { AnalyticsBacklogRow } from "shared/analytics/inventory";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useAnalyticsQuery } from "../../_shared/use-analytics-query";
 import { Button } from "../../../_shared/ui/Button";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
@@ -25,31 +25,16 @@ export function BacklogTab({ partners, items }: Props) {
   const [itemId, setItemId] = useState("");
   const [orderDateFrom, setOrderDateFrom] = useState("");
   const [orderDateTo, setOrderDateTo] = useState("");
-  const [rows, setRows] = useState<AnalyticsBacklogRow[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { result: rows, loading, error, run, reset } = useAnalyticsQuery<AnalyticsBacklogRow[]>("受注残の集計に失敗しました");
 
-  const search = async () => {
+  const search = () => {
     const params = new URLSearchParams();
     if (partnerId) params.set("partnerId", partnerId);
     if (itemId) params.set("itemId", itemId);
     if (orderDateFrom) params.set("orderDateFrom", orderDateFrom);
     if (orderDateTo) params.set("orderDateTo", orderDateTo);
     const query = params.toString();
-    setLoading(true);
-    setError("");
-    try {
-      const data = await apiFetch<AnalyticsBacklogRow[]>(
-        `/api/analytics/inventory/backlog${query ? `?${query}` : ""}`,
-        { defaultErrorMessage: "受注残の集計に失敗しました" },
-      );
-      setRows(data);
-    } catch (err) {
-      setRows(null);
-      setError(err instanceof Error ? err.message : "受注残の集計に失敗しました");
-    } finally {
-      setLoading(false);
-    }
+    run(`/api/analytics/inventory/backlog${query ? `?${query}` : ""}`);
   };
 
   const clearConditions = () => {
@@ -57,8 +42,7 @@ export function BacklogTab({ partners, items }: Props) {
     setItemId("");
     setOrderDateFrom("");
     setOrderDateTo("");
-    setRows(null);
-    setError("");
+    reset();
   };
 
   const downloadRows = () => {

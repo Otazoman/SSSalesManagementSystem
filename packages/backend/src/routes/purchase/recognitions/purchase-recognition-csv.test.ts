@@ -252,3 +252,27 @@ describe("TSK-023: 仕入の承認機能が有効な間の CSV 取込", () => {
     expect((await recognitionOf("SR-TSK023-5"))?.status).toBe("APPROVED");
   });
 });
+
+describe("PurchaseRecognitionCsvService: 取引先が空の行の取込(飛ばして報告する)", () => {
+  const header = "id,partnerId,orderId,recognitionDate,status,documentType,totalAmount,taxAmount,itemId,itemName,sourceOrderItemId,quantity,unitPrice,taxCategoryCode";
+  const rowOf = (id: string, partnerId: string) =>
+    [id, partnerId, "", "2026-10-01", "DRAFT", "PURCHASE", "1100", "100", "", "", "", "", "", ""].join(",");
+  const importCsv = (rows: string[]) =>
+    withContext((c) => {
+      const service = new PurchaseRecognitionCsvService(new PurchaseRecognitionRepository(c.env.DB), createTestRequestScope(env));
+      return service.bulkImportCsv(new File([[header, ...rows].join("\n")], "import.csv", { type: "text/csv" }));
+    });
+
+  beforeEach(async () => {
+    await env.COMPANY_SETTINGS.delete("config");
+  });
+
+  it("取引先が空の仕入は取り込まず、行番号と伝票IDを報告し、他の仕入は取り込む", async () => {
+    const result = await importCsv([rowOf("SR-BP-1", "P-1"), rowOf("SR-BP-2", "")]);
+    expect(result.message).toBe(
+      "CSVから 1 件の仕入データ(総明細行数: 1行)をインポート・完全同期しました。取引先が空のため取り込まなかった行: 3行目(SR-BP-2)",
+    );
+    const rows = await db.select().from(schema.purchaseRecognitions);
+    expect(rows.map((r) => r.id)).toEqual(["SR-BP-1"]);
+  });
+});

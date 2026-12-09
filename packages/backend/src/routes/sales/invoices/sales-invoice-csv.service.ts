@@ -5,13 +5,31 @@ import { assertSalesOrderPartnerMatches, prefetchSalesOrderPartnerLookups } from
 import { RESOURCE_KEY } from "./sales-invoice-constants";
 import { buildSalesInvoiceItemInsertRow } from "./sales-invoice-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
+import {
+  CSV_DOCUMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+  readCsvDocumentDate,
+} from "../../../platform/csv/csv-document-header";
+import { RED_SLIP_DOCUMENT_TYPES } from "../../../platform/documents/red-slip";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
+
+// 売上の伝票種別: 通常売上(SALE)と赤伝(返品・値引・訂正)。売上の登録画面の選択肢と同じ
+const SALES_INVOICE_CSV_DOCUMENT_TYPES = ["SALE", ...RED_SLIP_DOCUMENT_TYPES] as const;
 
 // Item8: quote-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class SalesInvoiceCsvService {
@@ -147,6 +165,8 @@ export class SalesInvoiceCsvService {
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
     // TSK-016: 取引先と元の伝票の一致の確認で使う明細・伝票は、行ごとではなく最初にまとめて読む
     const cellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? null : cols[idx].trim() || null);
+    // 伝票種別は空欄なら通常売上(SALE)。誤りの行は下の確認で止めるため、ここでは誤りの行も SALE として扱う(前受の確認を省かない)
+    const documentTypeOf = (cols: string[]) => readCsvDocumentCode(cellOf(cols, idxDocumentType), SALES_INVOICE_CSV_DOCUMENT_TYPES)?.value ?? "SALE";
     const partnerLookups = await prefetchSalesOrderPartnerLookups(
       this.repo,
       allLines.slice(1).map((cols) => cellOf(cols, idxSalesOrderId)),
@@ -157,16 +177,37 @@ export class SalesInvoiceCsvService {
       this.scope.env.DB,
       allLines
         .slice(1)
-        .filter((cols) => (cellOf(cols, idxDocumentType) ?? "SALE") === "SALE")
+        .filter((cols) => documentTypeOf(cols) === "SALE")
         .map((cols) => cellOf(cols, idxSalesOrderId)),
       "売上を登録",
+    );
+    // 取引先が空の行を含む売上は、その売上の行を全て飛ばして報告する(ファイルの行番号つき)
+    const lineNos = csvImportLineNumbers(text);
+    // 状態・伝票種別・日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const headerErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = cellOf(cols, idxId) ?? "";
+      if (id === "" || id === "id") return [];
+      return csvDocumentHeaderErrors({
+        rowNo: lineNos[i + 1],
+        status: readCsvCell(cols, idxStatus),
+        documentType: { raw: readCsvCell(cols, idxDocumentType), allowed: SALES_INVOICE_CSV_DOCUMENT_TYPES },
+        dates: [{ columnName: "invoiceDate", raw: readCsvCell(cols, idxInvoiceDate) }],
+      });
+    });
+    if (headerErrors.length > 0) throw new BadRequestError(headerErrors.join("\n"));
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: cellOf(cols, idxId) ?? "",
+        missing: cellOf(cols, idxPartnerId) === null,
+        lineNo: lineNos[i + 1],
+      })),
     );
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の売上が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
     if (approvalEnabled) {
       const overwriteRows = allLines.slice(1).flatMap((cols, i) => {
         const key = cellOf(cols, idxId) ?? "";
-        return key !== "" && key !== "id" && cellOf(cols, idxPartnerId) !== null ? [{ rowNo: i + 2, key }] : [];
+        return key !== "" && key !== "id" && !blankPartnerDocs.has(key) ? [{ rowNo: i + 2, key }] : [];
       });
       const overwriteErrors = collectCsvOverwriteErrors({
         rows: overwriteRows,
@@ -182,7 +223,7 @@ export class SalesInvoiceCsvService {
       const id = cols[idxId].trim();
       const partnerId =
         idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-      if (!id || id === "id" || !partnerId) continue;
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -213,9 +254,9 @@ export class SalesInvoiceCsvService {
           partnerId,
           salesOrderId: getCellVal(idxSalesOrderId),
           companyDepartment: getCellVal(idxCompanyDepartment),
-          invoiceDate: rawInvoiceDate ? new Date(rawInvoiceDate) : new Date(`${todayJst()}T00:00:00Z`),
-          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
-          documentType: rawDocumentType || "SALE",
+          invoiceDate: readCsvDocumentDate(rawInvoiceDate, "invoiceDate") ?? new Date(`${todayJst()}T00:00:00Z`),
+          status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT"),
+          documentType: readCsvDocumentCode(rawDocumentType, SALES_INVOICE_CSV_DOCUMENT_TYPES)?.value ?? "SALE",
           originalInvoiceId: getCellVal(idxOriginalInvoiceId),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
@@ -273,11 +314,15 @@ export class SalesInvoiceCsvService {
       processedCount: count,
     });
 
+    const partnerNotice = csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs);
     return {
       success: true,
-      message: approvalEnabled
-        ? csvApprovalImportMessage(clearedInvoiceIds.size, "draft")
-        : `CSVから ${clearedInvoiceIds.size} 件の売上データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: appendCsvNotice(
+        approvalEnabled
+          ? csvApprovalImportMessage(clearedInvoiceIds.size, "draft")
+          : `CSVから ${clearedInvoiceIds.size} 件の売上データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+        partnerNotice,
+      ),
     };
   }
 }

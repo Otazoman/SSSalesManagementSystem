@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
 import {
   JournalExportFormat,
   JournalExportColumnKey,
@@ -10,31 +12,38 @@ import {
   PAIR_LAYOUT_COLUMN_KEYS,
 } from "../_types";
 
+const FORMAT_KEY = "/api/journal-export-format";
+
+// 編集画面: 開くたびに最新を読む(キャッシュを表示に使わず、読み直しの応答で初期化する)。
+// 保存時は画面の設定全体を PUT するため、古い値で上書きしないようにする(swr-presets.ts の注意を参照)。
+const FRESH_OPTIONS = {
+  dedupingInterval: 0,
+  revalidateOnMount: true,
+};
+
+// 読み込みの型を付ける(swrFetcher の戻りは unknown のため。読み込みの中身は swrFetcher と同じ)
+function fetchJson<T>(url: string): Promise<T> {
+  return swrFetcher(url) as Promise<T>;
+}
+
 export function useJournalExportFormat(enabled: boolean) {
   const [format, setFormat] = useState<JournalExportFormat | null>(null);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const { mutate } = useSWRConfig();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await apiFetch<JournalExportFormat>("/api/journal-export-format");
-      setFormat(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "設定の取得に失敗しました");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // 読み込み中の表示は isValidating で判定する(読み込みの応答で画面の編集状態を初期化するため、data は使わない)
+  const { isValidating, mutate: reloadFormat } = useSWR(enabled ? FORMAT_KEY : null, fetchJson<JournalExportFormat>, {
+    ...FRESH_OPTIONS,
+    onSuccess: (data) => setFormat(data),
+    onError: (err: unknown) => setError(err instanceof Error ? err.message : "設定の取得に失敗しました"),
+  });
+  const loading = !enabled || isValidating;
 
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      await load();
-    })();
-  }, [enabled, load]);
+  const load = async () => {
+    await reloadFormat();
+  };
 
   const moveColumn = (index: number, direction: -1 | 1) => {
     setFormat((prev) => {
@@ -99,8 +108,10 @@ export function useJournalExportFormat(enabled: boolean) {
     setMessage("");
     setError("");
     try {
-      await apiFetch("/api/journal-export-format", { method: "PUT", json: format });
+      await apiFetch(FORMAT_KEY, { method: "PUT", json: format });
       setMessage("保存しました");
+      // 保存した内容をキャッシュへ入れる(画面の編集内容はそのまま。保存のあとに読み直す通信はしない)
+      void mutate(FORMAT_KEY, format, { revalidate: false });
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存に失敗しました");
     } finally {

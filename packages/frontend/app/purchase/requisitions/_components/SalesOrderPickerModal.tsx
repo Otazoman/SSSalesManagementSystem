@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   SourceSalesOrderSummary,
@@ -28,150 +28,138 @@ export function SalesOrderPickerModal({
   onClose,
   onPrefill,
 }: SalesOrderPickerModalProps) {
-  const [step, setStep] = useState<"PICK_ORDER" | "PICK_ITEMS">("PICK_ORDER");
-  const [orders, setOrders] = useState<SourceSalesOrderSummary[]>([]);
   const [search, setSearch] = useState("");
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
   const debouncedSearch = useDebouncedValue(search);
-  const [loading, setLoading] = useState(false);
-  const [selectedOrder, setSelectedOrder] =
-    useState<SourceSalesOrderSummary | null>(null);
-  const [backorderedItems, setBackorderedItems] = useState<
-    SourceSalesOrderItem[]
-  >([]);
-  const [selections, setSelections] = useState<
-    Record<string, BackorderItemSelectionState>
-  >({});
-  const [error, setError] = useState("");
-  // Item9 Phase6: 欠品自動提案①(受注紐付け方式)。trueの場合、受注選択をスキップして
-  // 全承認済み受注を横断した欠品明細をそのままステップ2へ流し込む
-  const [isAggregateMode, setIsAggregateMode] = useState(false);
   // REQ-005: 欠品の明細だけを出すか、受注のすべての明細を出すか(直送など、欠品でなくても受注から作れるように)
   const [itemScope, setItemScope] = useState<"BACKORDER" | "ALL">("BACKORDER");
   // REQ-005: 直送(仕入先から得意先へ直接納品)。受注を1件選んだ時だけ指定できる
   const [isDirectShipment, setIsDirectShipment] = useState(false);
-  const [aggregateLoading, setAggregateLoading] = useState(false);
+  // 承認済みの受注の一覧。開くたび・検索語・欠品の絞り込みが変わるたびに読む
+  const list = useOnDemandData<SourceSalesOrderSummary[] | ApiListResponse<SourceSalesOrderSummary>>(
+    `/api/sales-orders?status=APPROVED${itemScope === "BACKORDER" ? "&hasBackorder=true" : ""}${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
+    {
+      onError: (err) => console.error("受注一覧の取得に失敗しました", err),
+    },
+  );
+  const orders: SourceSalesOrderSummary[] =
+    list.data === undefined ? [] : Array.isArray(list.data) ? list.data : list.data.data;
+  const loading = list.loading;
+  // Item9 Phase6: 受注を指定せず、承認済み受注を横断した欠品明細をそのままステップ2へ流し込む(trueの場合)
+  const [isAggregateMode, setIsAggregateMode] = useState(false);
+  // 選んだ受注。選ぶと、その明細を読む
+  const [selectedOrder, setSelectedOrder] = useState<SourceSalesOrderSummary | null>(null);
+  const orderDetail = useOnDemandData<{ items: SourceSalesOrderItem[] }>(
+    !isAggregateMode && selectedOrder ? `/api/sales-orders/${selectedOrder.id}` : null,
+  );
+  // 全受注の欠品明細(Item9 Phase6)。ボタンを押した時に読む
+  const aggregateDetail = useOnDemandData<SourceSalesOrderItem[]>(
+    isAggregateMode ? "/api/sales-orders/backordered-items" : null,
+  );
+  const aggregateLoading = isAggregateMode && aggregateDetail.loading;
+  // 明細が読めたら2つ目のステップへ移る(読み込み中・失敗時は1つ目のステップのまま)
+  const itemsReady = isAggregateMode
+    ? aggregateDetail.data !== undefined && !aggregateDetail.loading
+    : selectedOrder !== null && orderDetail.data !== undefined && !orderDetail.loading;
+  const step = itemsReady ? "PICK_ITEMS" : "PICK_ORDER";
+  const backorderedItems = useMemo<SourceSalesOrderItem[]>(
+    () =>
+      isAggregateMode
+        ? (aggregateDetail.data ?? [])
+        : (orderDetail.data?.items || []).filter(
+            (item) => itemScope === "ALL" || (item.backorderedQuantity || 0) > 0,
+          ),
+    [isAggregateMode, aggregateDetail.data, orderDetail.data, itemScope],
+  );
+  // 利用者が変えたチェック・数量だけを持つ。初期値は受注・欠品の明細から決める
+  const [selectionOverrides, setSelectionOverrides] = useState<
+    Record<string, BackorderItemSelectionState>
+  >({});
+  const selections = useMemo<Record<string, BackorderItemSelectionState>>(
+    () => ({
+      ...Object.fromEntries(
+        backorderedItems.map((item): [string, BackorderItemSelectionState] => [
+          item.id,
+          {
+            checked: true,
+            // REQ-005: 欠品があれば欠品数量、無ければ受注数量を初期値にする(全受注の欠品は欠品数量)
+            quantity: isAggregateMode
+              ? item.backorderedQuantity
+              : (item.backorderedQuantity || 0) > 0
+                ? item.backorderedQuantity
+                : item.quantity,
+          },
+        ]),
+      ),
+      ...selectionOverrides,
+    }),
+    [backorderedItems, isAggregateMode, selectionOverrides],
+  );
+  const [actionError, setActionError] = useState("");
+  // 読み込みの失敗・明細の0件の案内は、読み終わってから出す
+  const loadFailure = isAggregateMode ? aggregateDetail : selectedOrder ? orderDetail : null;
+  const loadErrorMessage =
+    loadFailure && loadFailure.error !== undefined && !loadFailure.loading
+      ? loadFailure.error instanceof Error
+        ? loadFailure.error.message
+        : isAggregateMode
+          ? "欠品明細一覧の取得に失敗しました"
+          : "受注明細の取得に失敗しました"
+      : "";
+  const emptyMessage =
+    step === "PICK_ITEMS" && backorderedItems.length === 0
+      ? isAggregateMode
+        ? "現在、欠品(引当不足)の明細はありません"
+        : itemScope === "ALL"
+          ? "この受注には明細がありません"
+          : "この受注には欠品(引当不足)の明細がありません"
+      : "";
+  const error = actionError || loadErrorMessage || emptyMessage;
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    apiFetch<
-      SourceSalesOrderSummary[] | ApiListResponse<SourceSalesOrderSummary>
-    >(
-      `/api/sales-orders?status=APPROVED${itemScope === "BACKORDER" ? "&hasBackorder=true" : ""}${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
-    )
-      .then((data) => {
-        if (cancelled) return;
-        setOrders(Array.isArray(data) ? data : data.data);
-      })
-      .catch((err) => {
-        console.error("受注一覧の取得に失敗しました", err);
-        if (!cancelled) setOrders([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch, itemScope]);
-
-  const handleSelectOrder = async (order: SourceSalesOrderSummary) => {
-    setError("");
-    setSelectedOrder(order);
+  const handleSelectOrder = (order: SourceSalesOrderSummary) => {
+    setActionError("");
+    setSelectionOverrides({});
     setIsAggregateMode(false);
     setIsDirectShipment(false);
-    try {
-      const detail = await apiFetch<{ items: SourceSalesOrderItem[] }>(
-        `/api/sales-orders/${order.id}`,
-      );
-      const items = (detail.items || []).filter(
-        (item) => itemScope === "ALL" || (item.backorderedQuantity || 0) > 0,
-      );
-      setBackorderedItems(items);
-      if (items.length === 0) {
-        setError(
-          itemScope === "ALL"
-            ? "この受注には明細がありません"
-            : "この受注には欠品(引当不足)の明細がありません",
-        );
-      }
-      const initialSelections: Record<string, BackorderItemSelectionState> = {};
-      items.forEach((item) => {
-        initialSelections[item.id] = {
-          checked: true,
-          // REQ-005: 欠品があれば欠品数量、無ければ受注数量を初期値にする
-          quantity:
-            (item.backorderedQuantity || 0) > 0
-              ? item.backorderedQuantity
-              : item.quantity,
-        };
-      });
-      setSelections(initialSelections);
-      setStep("PICK_ITEMS");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "受注明細の取得に失敗しました",
-      );
-    }
+    // 同じ受注をもう一度選んだ時(前の読み込みが失敗した時)は、読み直す
+    if (order.id === selectedOrder?.id) void orderDetail.mutate();
+    setSelectedOrder(order);
   };
 
-  // Item9 Phase6: 受注を指定せず、承認済み受注を横断した欠品明細を直接ステップ2へ流し込む
-  const handleLoadAggregate = async () => {
-    setError("");
-    setAggregateLoading(true);
-    try {
-      const items = await apiFetch<SourceSalesOrderItem[]>(
-        "/api/sales-orders/backordered-items",
-      );
-      setBackorderedItems(items);
-      setSelectedOrder(null);
-      setIsAggregateMode(true);
-      setIsDirectShipment(false);
-      if (items.length === 0) {
-        setError("現在、欠品(引当不足)の明細はありません");
-      }
-      const initialSelections: Record<string, BackorderItemSelectionState> = {};
-      items.forEach((item) => {
-        initialSelections[item.id] = {
-          checked: true,
-          quantity: item.backorderedQuantity,
-        };
-      });
-      setSelections(initialSelections);
-      setStep("PICK_ITEMS");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "欠品明細一覧の取得に失敗しました",
-      );
-    } finally {
-      setAggregateLoading(false);
-    }
+  // Item9 Phase6: 受注を指定せず、承認済み受注を横断した欠品明細をそのままステップ2へ流し込む
+  const handleLoadAggregate = () => {
+    setActionError("");
+    setSelectionOverrides({});
+    setSelectedOrder(null);
+    setIsDirectShipment(false);
+    // 前の読み込みが失敗していた時は、読み直す
+    if (isAggregateMode) void aggregateDetail.mutate();
+    setIsAggregateMode(true);
   };
 
   const toggleSelection = (itemId: string) => {
-    setSelections((prev) => ({
+    setSelectionOverrides((prev) => ({
       ...prev,
-      [itemId]: { ...prev[itemId], checked: !prev[itemId].checked },
+      [itemId]: { ...selections[itemId], checked: !selections[itemId].checked },
     }));
   };
 
   const updateSelectionQuantity = (itemId: string, quantity: number) => {
-    setSelections((prev) => ({
+    setSelectionOverrides((prev) => ({
       ...prev,
-      [itemId]: { ...prev[itemId], quantity },
+      [itemId]: { ...selections[itemId], quantity },
     }));
   };
 
   const handleConfirm = () => {
     if (!isAggregateMode && !selectedOrder) return;
-    setError("");
+    setActionError("");
 
     const selectedItems = backorderedItems.filter(
       (item) => selections[item.id]?.checked,
     );
     if (selectedItems.length === 0) {
-      setError("明細を1件以上選択してください");
+      setActionError("明細を1件以上選択してください");
       return;
     }
 
@@ -267,7 +255,7 @@ export function SalesOrderPickerModal({
           {itemScope === "BACKORDER" && (
           <button
             type="button"
-            onClick={() => void handleLoadAggregate()}
+            onClick={() => handleLoadAggregate()}
             disabled={aggregateLoading}
             className="w-full text-left px-3 py-2.5 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors text-xs font-bold text-amber-800 disabled:opacity-50"
           >
@@ -300,7 +288,7 @@ export function SalesOrderPickerModal({
                 <button
                   type="button"
                   key={order.id}
-                  onClick={() => void handleSelectOrder(order)}
+                  onClick={() => handleSelectOrder(order)}
                   className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
                 >
                   <div>
@@ -326,7 +314,10 @@ export function SalesOrderPickerModal({
             </p>
             <button
               type="button"
-              onClick={() => setStep("PICK_ORDER")}
+              onClick={() => {
+                setSelectedOrder(null);
+                setIsAggregateMode(false);
+              }}
               className="text-[11px] font-bold text-slate-800 hover:text-slate-900 shrink-0 ml-2"
             >
               {isAggregateMode ? "← 選び直す" : "← 受注を選び直す"}

@@ -126,3 +126,80 @@ describe("AdminProductPricesPage", () => {
     expect(screen.queryByText("🔏 特値・個別価格の個別登録")).not.toBeInTheDocument();
   });
 });
+
+// TSK-020: 一覧の「無効化」ボタンの権限(承認機能が無効な時は削除の権限だけ、有効な時は更新の権限も要る)
+describe("TSK-020: 無効化ボタンの権限", () => {
+  async function renderWithPermissions(perms: Partial<ReturnType<typeof basePermissions>>) {
+    mockUsePagePermissions.mockReturnValue({ ...basePermissions(), ...perms });
+    const fetchSpy = vi.fn();
+    mockAllFetches(fetchSpy, {
+      prices: [
+        priceRecordFixture({ id: "PRICE-1", itemId: "ITEM-1", priceType: "SALES", unitPrice: 100, unitCode: "KG", status: "active" }),
+      ],
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await waitFor(() => expect(screen.getByText("¥100")).toBeInTheDocument());
+    return screen.getByRole("button", { name: "無効化" });
+  }
+
+  it("承認無効で削除の権限だけなら、無効化ボタンを押せる", async () => {
+    const button = await renderWithPermissions({ canCreate: false, canUpdate: false, canDelete: true, isProductPriceWfEnabled: false });
+    expect(button).toBeEnabled();
+  });
+
+  it("承認無効で削除の権限が無ければ、無効化ボタンは押せない", async () => {
+    const button = await renderWithPermissions({ canCreate: true, canUpdate: true, canDelete: false, isProductPriceWfEnabled: false });
+    expect(button).toBeDisabled();
+  });
+
+  it("承認有効で更新の権限が無ければ、無効化ボタンは押せない(仮登録の PUT に更新の権限が要る)", async () => {
+    const button = await renderWithPermissions({ canCreate: true, canUpdate: false, canDelete: true, isProductPriceWfEnabled: true });
+    expect(button).toBeDisabled();
+  });
+
+  it("承認有効で更新と削除の権限があれば、無効化ボタンを押せる(登録の権限が無くても押せる)", async () => {
+    const button = await renderWithPermissions({ canCreate: false, canUpdate: true, canDelete: true, isProductPriceWfEnabled: true });
+    expect(button).toBeEnabled();
+  });
+});
+
+// 既存の行の編集は更新の権限、新規の行の登録は登録の権限で行う(一覧の「変更」ボタンと、フォームの保存ボタンの両方)
+describe("既存行の編集と新規登録の権限", () => {
+  async function renderPricesPage(perms: Partial<ReturnType<typeof basePermissions>>) {
+    mockUsePagePermissions.mockReturnValue({ ...basePermissions(), ...perms });
+    const fetchSpy = vi.fn();
+    mockAllFetches(fetchSpy, {
+      prices: [
+        priceRecordFixture({ id: "PRICE-1", itemId: "ITEM-1", priceType: "SALES", unitPrice: 100, unitCode: "KG", status: "active" }),
+      ],
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await waitFor(() => expect(screen.getByText("¥100")).toBeInTheDocument());
+  }
+
+  it("更新の権限だけのユーザーは既存行の「変更」を開いて保存できる(登録の権限は不要)", async () => {
+    await renderPricesPage({ canCreate: false, canUpdate: true });
+
+    expect(screen.getByRole("button", { name: "変更" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "変更" }));
+
+    expect(screen.getByText("📝 特値・個別価格の編集修正")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
+    expect(screen.queryByText("閲覧専用(操作権限なし)")).not.toBeInTheDocument();
+  });
+
+  it("登録の権限だけのユーザーは既存行の「変更」を押せず、新規登録のフォームは開ける", async () => {
+    await renderPricesPage({ canCreate: true, canUpdate: false });
+
+    expect(screen.getByRole("button", { name: "変更" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "➕ 新規個別登録・CSVインポート" }));
+    expect(screen.getByText("🔏 特値・個別価格の個別登録")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "登録" })).toBeEnabled();
+    expect(screen.queryByText("閲覧専用(操作権限なし)")).not.toBeInTheDocument();
+  });
+});

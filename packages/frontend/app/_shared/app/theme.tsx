@@ -9,7 +9,18 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../hooks/use-api-fetch";
+
+// ログイン後に読む、利用者の表示設定の key(API の URL)。保存の後に mutate する時も、この key を使う
+const USER_PREFERENCES_KEY = "/api/user-preferences";
+
+// 以前の fetch と同じ読み方(認証情報つき。失敗時は例外にして、読めなかったものとして扱う)
+async function fetchUserPreferences(url: string): Promise<unknown> {
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error("表示設定の読み込みに失敗しました");
+  return res.json();
+}
 
 export const THEME_MODES = [
   { value: "system", label: "端末の設定に合わせる" },
@@ -110,31 +121,23 @@ export function ThemeProvider({
     typeof window === "undefined" ? DEFAULT_THEME : readStored(),
   );
 
-  // ログイン後: サーバーの設定に置き換える。取得に失敗した場合は控えのまま動作を続ける
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/user-preferences", {
-          credentials: "include",
-        });
-        if (!res.ok || cancelled) return;
-        const data = await res.json();
-        if (!isMode(data?.themeMode) || !isAccent(data?.accentColor)) return;
-        const next = {
-          themeMode: data.themeMode,
-          accentColor: data.accentColor,
-        };
-        setPreferences(next);
-      } catch {
-        // 既定/前回の色のまま続ける
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled]);
+  // ログイン後(認証画面では読まない): サーバーの設定に置き換える。取得に失敗した場合は控えのまま動作を続ける
+  const { data: serverPreferences, mutate: mutatePreferences } = useSWR(
+    enabled ? USER_PREFERENCES_KEY : null,
+    fetchUserPreferences,
+  );
+  // 読めた設定が変わった時だけ、描画の中で反映する(effect 内の setState を使わない)
+  const [syncedServer, setSyncedServer] = useState<unknown>(undefined);
+  if (serverPreferences !== syncedServer) {
+    setSyncedServer(serverPreferences);
+    const data = serverPreferences as { themeMode?: unknown; accentColor?: unknown } | undefined;
+    if (data && isMode(data.themeMode) && isAccent(data.accentColor)) {
+      setPreferences({
+        themeMode: data.themeMode,
+        accentColor: data.accentColor,
+      });
+    }
+  }
 
   // 設定が変わったら反映し、控えも更新。「端末の設定に合わせる」時は端末側の切り替えにも追従する
   useEffect(() => {
@@ -158,7 +161,9 @@ export function ThemeProvider({
       defaultErrorMessage: "表示設定の保存に失敗しました",
     });
     setPreferences(next);
-  }, []);
+    // 保存した内容を、読み込みの結果(SWR のキャッシュ)へも入れる(読み直しの通信はしない)
+    void mutatePreferences(next, { revalidate: false });
+  }, [mutatePreferences]);
 
   const value = useMemo(() => ({ preferences, save }), [preferences, save]);
   return (

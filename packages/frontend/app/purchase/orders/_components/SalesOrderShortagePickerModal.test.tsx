@@ -1,6 +1,10 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { SalesOrderShortagePickerModal } from "./SalesOrderShortagePickerModal";
+
+const renderWithSwr = (ui: ReactElement) => render(ui, { wrapper: SwrTestWrapper });
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -46,7 +50,7 @@ describe("SalesOrderShortagePickerModal: partnerId(得意先)を発注へ引き�
     vi.stubGlobal("fetch", fetchSpy);
 
     const onPrefill = vi.fn();
-    render(<SalesOrderShortagePickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    renderWithSwr(<SalesOrderShortagePickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
 
     await waitFor(() => expect(screen.getByText("SO-1")).toBeInTheDocument());
     fireEvent.click(screen.getByText("SO-1"));
@@ -114,7 +118,7 @@ describe("SalesOrderShortagePickerModal: 受注から発注を作成(すべて�
   it("すべての明細では欠品条件を付けずに受注を探し、受注数量を初期値にする。直送の受注と直送先を渡す", async () => {
     const fetchSpy = stubFetch();
     const onPrefill = vi.fn();
-    render(<SalesOrderShortagePickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    renderWithSwr(<SalesOrderShortagePickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
 
     fireEvent.click(screen.getByLabelText("すべての明細(直送など)"));
     await waitFor(() =>
@@ -145,7 +149,7 @@ describe("SalesOrderShortagePickerModal: 受注から発注を作成(すべて�
   it("直送を指定しなければ、直送の受注・直送先は渡さない", async () => {
     stubFetch();
     const onPrefill = vi.fn();
-    render(<SalesOrderShortagePickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    renderWithSwr(<SalesOrderShortagePickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
 
     fireEvent.click(screen.getByLabelText("すべての明細(直送など)"));
     await waitFor(() => expect(screen.getByText("SO-1")).toBeInTheDocument());

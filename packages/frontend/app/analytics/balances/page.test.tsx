@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import type { BalancesResponse } from "shared/analytics/balances";
 import { todayJst } from "shared/date/jst-date";
@@ -122,7 +123,7 @@ describe("売掛・買掛の残高の画面", () => {
   it("初期表示は売掛を今日の基準日で読み、得意先の行と合計行を出す", async () => {
     const fetchSpy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
 
     expect(await screen.findByText("得意先A")).toBeTruthy();
     expect(screen.getByText("合計")).toBeTruthy();
@@ -135,7 +136,7 @@ describe("売掛・買掛の残高の画面", () => {
   it("買掛のタブに切り替えると kind=payable で読み直し、注記を表の下に出す", async () => {
     const fetchSpy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("得意先A");
 
     fireEvent.click(screen.getByRole("button", { name: "買掛(仕入先)" }));
@@ -149,7 +150,7 @@ describe("売掛・買掛の残高の画面", () => {
   it("基準日を変えて表示すると、その日付で読み直す", async () => {
     const fetchSpy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("得意先A");
 
     const input = document.querySelector('input[type="date"]') as HTMLInputElement;
@@ -167,7 +168,7 @@ describe("売掛・買掛の残高の画面", () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("得意先A");
     fireEvent.click(screen.getByRole("button", { name: "CSVダウンロード" }));
 
@@ -181,7 +182,7 @@ describe("売掛・買掛の残高の画面", () => {
   it("読み込みに失敗したら、エラーを出す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ success: false, message: "基準日が不正です" }, 400)));
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText("基準日が不正です")).toBeTruthy();
   });
@@ -190,14 +191,14 @@ describe("売掛・買掛の残高の画面", () => {
     mockUsePagePermissions.mockReturnValue({ canRead: false, loading: false });
     const fetchSpy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(screen.getByText(/この画面を閲覧する権限がありません/)).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
   it("経過の基準は初期値が期日で、表の区分の列が期日の区分になる。売上日・仕入日に切り替えると区分の列が変わり、再取得はしない", async () => {
     const fetchSpy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("得意先A");
     expect(screen.getByRole("columnheader", { name: "期日前" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "期日" }).getAttribute("aria-pressed")).toBe("true");
@@ -213,7 +214,7 @@ describe("売掛・買掛の残高の画面", () => {
   it("条件をクリアは、種類・経過の基準・基準日を初期値に戻し、表示中の結果を消す", async () => {
     mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("得意先A");
     fireEvent.click(screen.getByRole("button", { name: "買掛(仕入先)" }));
     await screen.findByText("仕入先A");
@@ -235,7 +236,7 @@ describe("売掛・買掛の残高の画面", () => {
   it("クリア後に「表示」を押すと、初期条件(売掛・今日)で読み直す", async () => {
     const fetchSpy = mockFetch();
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     await screen.findByText("得意先A");
     fireEvent.click(screen.getByRole("button", { name: "条件をクリア" }));
     const before = fetchSpy.mock.calls.length;
@@ -255,7 +256,7 @@ describe("売掛・買掛の残高の画面", () => {
       ),
     );
     const Page = await importPage();
-    render(<Page />);
+    render(<Page />, { wrapper: SwrTestWrapper });
     expect(await screen.findByText("残高のある取引先はありません")).toBeTruthy();
     expect((screen.getByRole("button", { name: "CSVダウンロード" }) as HTMLButtonElement).disabled).toBe(true);
   });

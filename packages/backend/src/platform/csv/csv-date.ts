@@ -17,3 +17,14 @@ export function normalizeCsvDate(value: string | null, columnName: string): stri
   }
   return iso;
 }
+
+// 伝票の取込で、誤りを行番号つきでまとめて返すために、日付の誤りを例外にしないで文言として返す(誤りが無ければ null)
+export function csvDateErrorMessage(value: string | null, columnName: string): string | null {
+  try {
+    normalizeCsvDate(value, columnName);
+    return null;
+  } catch (e) {
+    if (e instanceof BadRequestError) return e.message;
+    throw e;
+  }
+}

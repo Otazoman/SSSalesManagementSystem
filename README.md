@@ -325,6 +325,17 @@ npx wrangler secrets-store secret create <ストアID> --name API_KEY --scopes w
 npx wrangler secrets-store secret create <ストアID> --name SESSION_SECRET --scopes workers
 ```
 
+ログイン画面のボット対策(Turnstile)の秘密の値も、ローカルの Secrets Store に登録します。登録しないと、ローカルでログインできません(500 エラー)。
+ここでは Cloudflare の**テスト用の値**を使います(常に確認が通る値です)。Frontend の `packages/frontend` で実行します。
+
+```bash
+cd packages/frontend
+npx wrangler secrets-store secret create <ストアID> --name TURNSTILE_SECRET_KEY --scopes workers --value 1x0000000000000000000000000000000AA
+```
+
+> **⚠ テスト用の値は、ローカル(PC の中)だけに使ってください。** Staging・本番の Secrets Store には絶対に登録しないでください。
+> 本物の秘密の値を Staging・本番に登録することは、この手順とは別に、`docs/development/release.md` の 3-6 で行います。
+
 ### 3-5. ローカルのDBを作る
 
 ```bash
@@ -352,9 +363,20 @@ npm run dev
 ```bash
 # ターミナル2: Frontend(http://localhost:8788)
 cd packages/frontend
-npm run build
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA npm run build
 npx wrangler dev --port 8788
 ```
+
+```powershell
+# PowerShell の場合
+cd packages/frontend
+$env:NEXT_PUBLIC_TURNSTILE_SITE_KEY="1x00000000000000000000AA"; npm run build
+npx wrangler dev --port 8788
+```
+
+ビルドの `NEXT_PUBLIC_TURNSTILE_SITE_KEY` は、3-4 で登録したテスト用の値に対応する **テスト用のサイトキー** です(ローカル専用)。
+ログイン画面の確認欄には、テスト用であることを示す表示が出ることがあります。確認欄は自動で通ります。
+テスト用の値は、ローカルの確認だけに使ってください。Staging・本番のビルドには、この環境変数を付けないでください。
 
 Frontend は、同じ PC で起動中の Backend に自動でつながります。Frontend の起動時に次のように表示されれば接続できています。
 

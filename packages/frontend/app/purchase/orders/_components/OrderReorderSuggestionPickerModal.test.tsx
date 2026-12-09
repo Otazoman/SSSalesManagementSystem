@@ -1,6 +1,10 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { OrderReorderSuggestionPickerModal } from "./OrderReorderSuggestionPickerModal";
+
+const renderWithSwr = (ui: ReactElement) => render(ui, { wrapper: SwrTestWrapper });
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -41,7 +45,7 @@ describe("OrderReorderSuggestionPickerModal: 発注点/安全在庫の候補か�
     vi.stubGlobal("fetch", fetchSpy);
 
     const onPrefill = vi.fn();
-    render(<OrderReorderSuggestionPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    renderWithSwr(<OrderReorderSuggestionPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
 
     await waitFor(() => expect(screen.getByText("テスト品目")).toBeInTheDocument());
     fireEvent.click(screen.getByText(/発注フォームへ内容をコピー/));
@@ -64,7 +68,7 @@ describe("OrderReorderSuggestionPickerModal: 発注点/安全在庫の候補か�
       vi.fn(async () => jsonResponse([])),
     );
 
-    render(<OrderReorderSuggestionPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    renderWithSwr(<OrderReorderSuggestionPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
 
     await waitFor(() =>
       expect(screen.getByText("発注点を下回っている品目はありません。")).toBeInTheDocument(),

@@ -2,7 +2,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { apiFetch, clearSharedApiCache } from "./_shared/hooks/use-api-fetch";
+import { useSWRConfig } from "swr";
+import { apiFetch } from "./_shared/hooks/use-api-fetch";
+import {
+  clearSharedAuthAndSettings,
+  useResetSharedCacheOnUserChange,
+} from "./_shared/data/use-auth-profile-data";
 import { useRouter, usePathname } from "next/navigation";
 import "./globals.css";
 import { PermissionProvider } from "./_shared/app/permission-context";
@@ -30,6 +35,34 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // 認証画面(ログイン等)かどうか。SWR のキャッシュを、認証画面とそれ以外で分けるために使う
+  const isAuthPage = isPublicPagePath(usePathname());
+
+  return (
+    <html lang="ja" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="bg-slate-50 h-dvh w-screen flex flex-col text-slate-900 overflow-hidden">
+        {/* SWR のキャッシュは認証画面とそれ以外で分ける(認証画面に入ると空になる) */}
+        <SwrProvider scope={isAuthPage ? "auth" : "app"}>
+          <AppShell isAuthPage={isAuthPage}>{children}</AppShell>
+        </SwrProvider>
+        {/* PERF-07 B-5: ブラウザで帳票 PDF を作っている間の表示 */}
+        <ReportPdfIssuingNotice />
+      </body>
+    </html>
+  );
+}
+
+// 画面の本体(ヘッダー・メニュー・認可ガード)。プロフィール・画面一覧を SWR で読むため、SwrProvider の中に置く
+function AppShell({
+  isAuthPage,
+  children,
+}: {
+  isAuthPage: boolean;
+  children: React.ReactNode;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -37,11 +70,13 @@ export default function RootLayout({
   // 同じ URL への router.push では画面が作り直されず、画面ごとの表示の状態(一覧/フォーム)が残るため
   const [samePageReloadKey, setSamePageReloadKey] = useState(0);
 
-  const isAuthPage = isPublicPagePath(pathname);
-
   // 1. 状態管理とデータフェッチは _shared/app/use-auth-and-menu.ts に一任
   const { user, loading, menuSections, flatScreens } =
     useAuthAndMenu(isAuthPage);
+  const { mutate } = useSWRConfig();
+  // 利用者が変わったら(別のタブでログインし直した等)、前の利用者の読み込みの結果を捨て、下の画面を作り直す
+  const userKey = user?.id ?? "unknown";
+  useResetSharedCacheOnUserChange(userKey);
 
   const handleLogout = async () => {
     // セッションcookieはhttpOnlyのためJSからは削除できない。Backend側のSet-Cookieで失効させる。
@@ -51,7 +86,7 @@ export default function RootLayout({
       console.error("ログアウト処理に失敗しました", err);
     }
     // PERF-06: 前のユーザーのプロフィール・メニューを使い回さない
-    clearSharedApiCache();
+    clearSharedAuthAndSettings(mutate);
 
     router.push("/login");
   };
@@ -65,15 +100,8 @@ export default function RootLayout({
   const isSystemAdmin = user?.roleId === "admin";
 
   return (
-    <html lang="ja" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
-      <body className="bg-slate-50 h-dvh w-screen flex flex-col text-slate-900 overflow-hidden">
-        {/* SWR のキャッシュは利用者ごとに分ける(利用者が変わったら空から読み直す。認証画面は "auth") */}
-        <SwrProvider scope={isAuthPage ? "auth" : (user?.id ?? "unknown")}>
         <PermissionProvider value={{ user, flatScreens, loading }}>
-          <ConfirmProvider>
+          <ConfirmProvider key={userKey}>
           <ThemeProvider enabled={!isAuthPage && !!user}>
             <ScreenDescriptionProvider
               pathname={pathname}
@@ -218,10 +246,5 @@ export default function RootLayout({
           </ThemeProvider>
           </ConfirmProvider>
         </PermissionProvider>
-        </SwrProvider>
-        {/* PERF-07 B-5: ブラウザで帳票 PDF を作っている間の表示 */}
-        <ReportPdfIssuingNotice />
-      </body>
-    </html>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import { UnbilledSalesInvoice } from "../_types";
 import { todayJst } from "shared/date/jst-date";
 
@@ -52,27 +53,21 @@ interface UseBillingCreateProps {
 export function useBillingCreate({ setMessage, setError, refreshBillings }: UseBillingCreateProps) {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createForm, setCreateForm] = useState<CreateBillingForm>(INITIAL_CREATE_FORM);
-  const [candidateInvoices, setCandidateInvoices] = useState<UnbilledSalesInvoice[]>([]);
 
-  const fetchCandidateInvoices = async (partnerId: string) => {
-    if (!partnerId) {
-      setCandidateInvoices([]);
-      return;
-    }
-    try {
-      const data = await apiFetch<UnbilledSalesInvoice[]>(
-        `/api/sales-invoices?partnerId=${partnerId}&status=APPROVED&billingStatus=UNBILLED&billable=true`,
-      );
-      setCandidateInvoices(data);
-    } catch (err) {
-      console.error("請求対象の売上一覧取得に失敗しました", err);
-      setCandidateInvoices([]);
-    }
-  };
+  // 取引先を選んだ時に読む請求対象の売上の候補一覧(取引先が空の間は読まない)。読み込み中は候補を出さない
+  const invoiceCandidates = useOnDemandData<UnbilledSalesInvoice[]>(
+    createForm.partnerId
+      ? `/api/sales-invoices?partnerId=${createForm.partnerId}&status=APPROVED&billingStatus=UNBILLED&billable=true`
+      : null,
+    {
+      onError: (err) => console.error("請求対象の売上一覧取得に失敗しました", err),
+    },
+  );
+  const candidateInvoices: UnbilledSalesInvoice[] =
+    invoiceCandidates.loading ? [] : (invoiceCandidates.data ?? []);
 
   const handleOpenCreateModal = () => {
     setCreateForm(INITIAL_CREATE_FORM);
-    setCandidateInvoices([]);
     setIsCreateModalOpen(true);
   };
 
@@ -82,7 +77,8 @@ export function useBillingCreate({ setMessage, setError, refreshBillings }: UseB
 
   const handleCreateFormPartnerChange = (partnerId: string) => {
     setCreateForm((prev) => ({ ...prev, partnerId, salesInvoiceIds: [], manualItems: [] }));
-    void fetchCandidateInvoices(partnerId);
+    // 取引先が変わった時は、候補は新しい取引先の key で読まれる。同じ取引先を選び直した時は読み直す
+    if (partnerId && partnerId === createForm.partnerId) void invoiceCandidates.mutate();
   };
 
   const handleToggleCandidateInvoice = (id: string) => {

@@ -200,12 +200,15 @@ describe("TSK-023: 商品構成マスタの CSV 取込の承認", () => {
     expect(await findStructure("BOM-PEND")).toMatchObject({ quantityRequired: 9 });
   });
 
-  it("承認 ON で、CSV の対象外の行(子が停止中の品目)は上書き確認の対象にしない", async () => {
+  it("承認 ON でも、子が停止中の品目の行は黙って飛ばさず、行番号付きの誤りで400。1件も書き込まない", async () => {
     await seedStructure("BOM-SKIP", "ITEM-A", "ITEM-B", "active");
     await db.update(schema.items).set({ status: "suspended" }).where(eq(schema.items.id, "ITEM-B"));
     await setApproval(true);
     const res = await bulkCsv([`,ITEM-A,ITEM-B,1,1.0,,,,`]);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "2行目: 統制エラー: 子部品「品目ITEM-B」は取引停止状態のため構成に採用できません",
+    );
     expect(await findStructure("BOM-SKIP")).toMatchObject({ status: "active" });
   });
 });

@@ -2,8 +2,8 @@
 // 画面は token を、リクエストヘッダー cf-turnstile-response で送る(リクエストの本文・API の仕様は変えない)。
 // 確認に通ったリクエストだけを Backend へ転送する。Backend 側では確認しない。
 //
-// 設定されていない時(秘密の値の binding が無い時)は確認しない(ローカル開発・テスト)。
-// binding はあるのに値が読めない時は、API キーの欠落と同じく設定不備(500)として止める。
+// 秘密の値の binding が無い時も、値が読めない時も、API キーの欠落と同じく設定不備(500)として止める(fail closed)。
+// 確認を外すのは設定を直すときだけで、ローカル開発・テストでもテスト用の値を登録して使う。
 
 export const TURNSTILE_TOKEN_HEADER = "cf-turnstile-response";
 
@@ -19,6 +19,15 @@ export const TURNSTILE_PROTECTED_API_PATHS: ReadonlySet<string> = new Set([
 export function isTurnstileProtectedRequest(method: string, pathname: string): boolean {
   return method === "POST" && TURNSTILE_PROTECTED_API_PATHS.has(pathname);
 }
+
+// Cloudflare が公開しているテスト用の秘密の値(ダミー)。常に通る・常に失敗する・使用済みを返す。
+// テスト用の値の応答はホスト名が example.com になるため、この時だけホスト名を確かめない。
+// テスト用の値は必ず通る(または必ず失敗する)値で、Staging・本番では使わない。
+const TURNSTILE_TEST_SECRET_KEYS: ReadonlySet<string> = new Set([
+  "1x0000000000000000000000000000000AA",
+  "2x0000000000000000000000000000000AA",
+  "3x0000000000000000000000000000000AA",
+]);
 
 export type TurnstileCheckResult =
   | { ok: true }
@@ -68,7 +77,9 @@ export async function verifyTurnstileToken(options: {
     }
     return { ok: false, reason: "rejected" };
   }
-  if (data.hostname !== undefined && data.hostname !== requestUrl.hostname) {
+  // テスト用の値の応答はホスト名が example.com になるため、テスト用の値の時だけホスト名を確かめない
+  const isTestSecret = TURNSTILE_TEST_SECRET_KEYS.has(secret);
+  if (!isTestSecret && data.hostname !== undefined && data.hostname !== requestUrl.hostname) {
     console.warn("[turnstile] 画面の host と一致しません");
     return { ok: false, reason: "rejected" };
   }
@@ -88,9 +99,9 @@ export function resetTurnstileWarningForTest(): void {
   warnedMissingSecret = false;
 }
 
-/** 秘密の値が設定されていない(binding が無い)時に、一度だけ警告を出す */
+/** 秘密の値が設定されていない(binding が無い)時に、一度だけ警告を出す(確認が必要な API は 500 で止める) */
 export function warnTurnstileNotConfiguredOnce(): void {
   if (warnedMissingSecret) return;
   warnedMissingSecret = true;
-  console.warn("[turnstile] TURNSTILE_SECRET_KEY が無いため、ボット対策の確認をしません(ローカル開発・テスト)");
+  console.warn("[turnstile] TURNSTILE_SECRET_KEY が無いため、ログインなどの確認が必要な API を 500 で止めています(設定不備)。ローカルではテスト用の値を登録してください");
 }

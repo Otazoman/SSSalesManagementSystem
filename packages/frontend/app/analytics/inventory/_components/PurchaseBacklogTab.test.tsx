@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
 import { PurchaseBacklogTab } from "./PurchaseBacklogTab";
 
 const SUPPLIERS = [{ id: "S-1", name: "仕入先X" }];
@@ -46,7 +46,6 @@ function mockFetch(rows: unknown[] = [ROW, NOT_OVERDUE_ROW]) {
 const calledUrls = () => fetchSpy.mock.calls.map((c) => String(c[0]));
 
 beforeEach(() => {
-  clearSharedApiCache();
 });
 
 afterEach(() => {
@@ -54,7 +53,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const renderTab = () => render(<PurchaseBacklogTab suppliers={SUPPLIERS} items={ITEMS} />);
+const renderTab = () => render(<PurchaseBacklogTab suppliers={SUPPLIERS} items={ITEMS} />, { wrapper: SwrTestWrapper });
 
 describe("発注残のタブ", () => {
   it("既定の条件で集計すると発注残の API を呼び、入荷済みと残数を表示する", async () => {

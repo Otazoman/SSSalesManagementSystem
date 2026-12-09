@@ -5,14 +5,32 @@ import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups 
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
 import { buildPurchaseRecognitionItemInsertRow } from "./purchase-recognition-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
+import {
+  CSV_DOCUMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+  readCsvDocumentDate,
+} from "../../../platform/csv/csv-document-header";
+import { RED_SLIP_DOCUMENT_TYPES } from "../../../platform/documents/red-slip";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
+
+// 仕入の伝票種別: 通常仕入(PURCHASE)と赤伝(返品・値引・訂正)。仕入の登録画面の選択肢と同じ
+const PURCHASE_RECOGNITION_CSV_DOCUMENT_TYPES = ["PURCHASE", ...RED_SLIP_DOCUMENT_TYPES] as const;
 
 // Item10: sales-invoice-csv.service.tsと同じ方針。CSVエクスポート・インポートを担当
 export class PurchaseRecognitionCsvService {
@@ -148,6 +166,30 @@ export class PurchaseRecognitionCsvService {
     // BUG-049: ここから commit() までの DB への書き込みは記録だけして、1回の batch で書き込む(途中で失敗した時に半端に残らないように)
     // TSK-016: 取引先と元の伝票の一致の確認で使う明細・伝票は、行ごとではなく最初にまとめて読む
     const cellOf = (cols: string[], idx: number) => (idx === -1 || idx >= cols.length ? null : cols[idx].trim() || null);
+    // 取引先が空の行を含む仕入は、その仕入の行を全て飛ばして報告する(ファイルの行番号つき)。飛ばす仕入は下の確認の対象にもしない
+    const lineNos = csvImportLineNumbers(text);
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: readCsvCell(cols, idxId) ?? "",
+        missing: readCsvCell(cols, idxPartnerId) === null,
+        lineNo: lineNos[i + 1],
+      })),
+    );
+    // 伝票種別は空欄なら通常仕入(PURCHASE)。誤りの行は下の確認で止めるため、ここでは誤りの行も PURCHASE として扱う(前払の確認を省かない)
+    const documentTypeOf = (cols: string[]) =>
+      readCsvDocumentCode(cellOf(cols, idxDocumentType), PURCHASE_RECOGNITION_CSV_DOCUMENT_TYPES)?.value ?? "PURCHASE";
+    // 状態・伝票種別・日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const headerErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = readCsvCell(cols, idxId) ?? "";
+      if (id === "" || id === "id") return [];
+      return csvDocumentHeaderErrors({
+        rowNo: lineNos[i + 1],
+        status: readCsvCell(cols, idxStatus),
+        documentType: { raw: readCsvCell(cols, idxDocumentType), allowed: PURCHASE_RECOGNITION_CSV_DOCUMENT_TYPES },
+        dates: [{ columnName: "recognitionDate", raw: readCsvCell(cols, idxRecognitionDate) }],
+      });
+    });
+    if (headerErrors.length > 0) throw new BadRequestError(headerErrors.join("\n"));
     const partnerLookups = await prefetchPurchaseOrderPartnerLookups(
       this.repo,
       allLines.slice(1).map((cols) => cellOf(cols, idxOrderId)),
@@ -158,7 +200,8 @@ export class PurchaseRecognitionCsvService {
       this.scope.env.DB,
       allLines
         .slice(1)
-        .filter((cols) => (cellOf(cols, idxDocumentType) ?? "PURCHASE") === "PURCHASE")
+        .filter((cols) => documentTypeOf(cols) === "PURCHASE")
+        .filter((cols) => !blankPartnerDocs.has(readCsvCell(cols, idxId) ?? ""))
         .map((cols) => cellOf(cols, idxOrderId)),
       "仕入を登録",
     );
@@ -169,7 +212,7 @@ export class PurchaseRecognitionCsvService {
       const csvRows = allLines.slice(1).flatMap((cols, index) => {
         const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
         const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-        return id && id !== "id" && partnerId ? [{ rowNo: index + 2, key: id }] : [];
+        return id && id !== "id" && partnerId && !blankPartnerDocs.has(id) ? [{ rowNo: index + 2, key: id }] : [];
       });
       const existingStatusByKey = new Map<string, string | null>();
       for (const row of await this.repo.findRecognitionStatusesByIds(csvRows.map((r) => r.key))) {
@@ -189,7 +232,7 @@ export class PurchaseRecognitionCsvService {
       const id = cols[idxId].trim();
       const partnerId =
         idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-      if (!id || id === "id" || !partnerId) continue;
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -220,10 +263,10 @@ export class PurchaseRecognitionCsvService {
           partnerId,
           orderId: getCellVal(idxOrderId),
           companyDepartment: getCellVal(idxCompanyDepartment),
-          recognitionDate: rawRecognitionDate ? new Date(rawRecognitionDate) : new Date(`${todayJst()}T00:00:00Z`),
+          recognitionDate: readCsvDocumentDate(rawRecognitionDate, "recognitionDate") ?? new Date(`${todayJst()}T00:00:00Z`),
           // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
-          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
-          documentType: rawDocumentType || "PURCHASE",
+          status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT"),
+          documentType: readCsvDocumentCode(rawDocumentType, PURCHASE_RECOGNITION_CSV_DOCUMENT_TYPES)?.value ?? "PURCHASE",
           originalRecognitionId: getCellVal(idxOriginalRecognitionId),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
@@ -286,12 +329,16 @@ export class PurchaseRecognitionCsvService {
       },
     );
 
+    const partnerNotice = csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs);
     if (approvalEnabled) {
-      return { success: true, message: csvApprovalImportMessage(clearedRecognitionIds.size, "draft") };
+      return { success: true, message: appendCsvNotice(csvApprovalImportMessage(clearedRecognitionIds.size, "draft"), partnerNotice) };
     }
     return {
       success: true,
-      message: `CSVから ${clearedRecognitionIds.size} 件の仕入データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+      message: appendCsvNotice(
+        `CSVから ${clearedRecognitionIds.size} 件の仕入データ(総明細行数: ${count}行)をインポート・完全同期しました`,
+        partnerNotice,
+      ),
     };
   }
 }

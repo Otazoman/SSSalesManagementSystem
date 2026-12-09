@@ -102,6 +102,32 @@ productPricesRouter.post(
   },
 );
 
+// 2-2. 個別更新 (PUT /:id)。承認機能が有効な時の無効化の仮登録(status: temporary)に使う。権限は更新(update)で確かめる(products の PUT と同じ)。
+// 対象の行は path の id で決める(body の id は使わない)。body の status が無い時は現在の状態を残す。
+productPricesRouter.put(
+  "/:id",
+  describeMutationRoute({
+    permission: permission.update,
+    summary: "特値マスタ個別更新",
+    tags: ["product-prices"],
+    json: RegisterProductPriceSchema,
+    successDescription: "更新成功",
+    successSchema: successMessageResponseSchema,
+  }),
+  vValidator("json", RegisterProductPriceSchema, validationHook()),
+  async (c) => {
+    const id = c.req.param("id");
+    try {
+      const body = c.req.valid("json");
+      const service = getService(c);
+      const result = await service.updatePrice(id, body);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err, "更新エラーが発生しました");
+    }
+  },
+);
+
 // 3. 個別削除
 productPricesRouter.delete(
   "/:id",
@@ -122,6 +148,28 @@ productPricesRouter.delete(
     return respondError(c, err, "削除エラーが発生しました");
   }
 });
+
+// 3-2. 個別無効化 (POST /:id/suspend)。無効化は削除の権限で確かめる(products・partners の /suspend と同じ)
+productPricesRouter.post(
+  "/:id/suspend",
+  describeMutationRoute({
+    permission: permission.delete,
+    summary: "特値マスタ個別無効化",
+    tags: ["product-prices"],
+    successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
+  }),
+  async (c) => {
+    const id = c.req.param("id");
+    try {
+      const service = getService(c);
+      const result = await service.suspendPrice(id);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err, "無効化エラーが発生しました");
+    }
+  },
+);
 
 // 4. 特値マスタ CSVダウンロード
 productPricesRouter.get(

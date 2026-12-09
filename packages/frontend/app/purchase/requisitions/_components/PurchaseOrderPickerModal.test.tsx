@@ -1,9 +1,13 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PurchaseOrderPickerModal } from "./PurchaseOrderPickerModal";
 
 // TSK-019: PurchaseOrderPickerModal のテスト(過去の承認済み発注から再発注の購買申請を作るモーダル(発注を選ぶ → 明細を選ぶ の2ステップ))
 // 検索・明細の選択と数量・フォームへ渡す内容・発注の選び直しを確かめる。
+
+const renderWithSwr = (ui: ReactElement) => render(ui, { wrapper: SwrTestWrapper });
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -38,7 +42,7 @@ function routeFetch(orders: unknown = [order]) {
 describe("PurchaseOrderPickerModal: 発注を選ぶ", () => {
   it("承認済みの発注だけを取得して一覧に出し、0件なら見つからない旨を出す", async () => {
     const calls = routeFetch();
-    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     expect(await screen.findByText("夏の備品")).toBeInTheDocument();
     expect(calls[0]).toBe("/api/purchase-orders?status=APPROVED");
     expect(screen.getByText("¥5,500")).toBeInTheDocument();
@@ -46,32 +50,32 @@ describe("PurchaseOrderPickerModal: 発注を選ぶ", () => {
 
   it("一覧の形式(配列 / data を持つ応答)のどちらでも発注を出す", async () => {
     routeFetch({ data: [order] });
-    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     expect(await screen.findByText("夏の備品")).toBeInTheDocument();
   });
 
   it("承認済みの発注が無ければ、その旨を出す", async () => {
     routeFetch([]);
-    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     expect(await screen.findByText("承認済みの発注が見つかりません。")).toBeInTheDocument();
   });
 
   it("一覧の応答が配列でも data でもない形のときは、画面を落とさず「見つかりません」を出す", async () => {
     routeFetch({});
-    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     expect(await screen.findByText("承認済みの発注が見つかりません。")).toBeInTheDocument();
   });
 
   it("合計金額が無い発注は ¥0 と出す", async () => {
     routeFetch([{ ...order, totalAmount: undefined }]);
-    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     expect(await screen.findByText("夏の備品")).toBeInTheDocument();
     expect(screen.getByText("¥0")).toBeInTheDocument();
   });
 
   it("件名で絞り込むと、件名を title に入れて取り直す(入力の後で待ってから)", async () => {
     const calls = routeFetch();
-    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     await screen.findByText("夏の備品");
 
     fireEvent.change(screen.getByPlaceholderText("件名で絞り込み検索..."), { target: { value: "夏 備品" } });
@@ -85,7 +89,7 @@ describe("PurchaseOrderPickerModal: 明細を選ぶとフォームへ渡す", ()
   async function openItems() {
     routeFetch();
     const props = { onClose: vi.fn(), onPrefill: vi.fn() };
-    render(<PurchaseOrderPickerModal {...props} />);
+    renderWithSwr(<PurchaseOrderPickerModal {...props} />);
     fireEvent.click(await screen.findByText("夏の備品"));
     await screen.findByText("部品A");
     return props;
@@ -145,7 +149,7 @@ describe("PurchaseOrderPickerModal: 明細を選ぶとフォームへ渡す", ()
         return json({}, 404);
       }),
     );
-    render(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
+    renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     fireEvent.click(await screen.findByText("夏の備品"));
     expect(await screen.findByText("部品A")).toBeInTheDocument();
     expect(screen.getByText("¥0")).toBeInTheDocument();

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useMatrixState } from "./useMatrixState";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -49,6 +50,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
 
     await waitFor(() => expect(result.current.roles.length).toBe(2));
@@ -62,6 +64,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
 
     await waitFor(() =>
@@ -76,6 +79,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: false, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds.length).toBe(1));
 
@@ -90,6 +94,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds.length).toBe(1));
 
@@ -110,6 +115,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds).toEqual(["master_units:read"]));
 
@@ -124,6 +130,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds).toContain("master_units:read"));
 
@@ -138,6 +145,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds).toContain("master_units:read"));
 
@@ -152,6 +160,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds).toEqual(["master_units:read"]));
 
@@ -178,6 +187,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds).toEqual(["master_units:read"]));
 
@@ -192,6 +202,7 @@ describe("useMatrixState", () => {
 
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: false, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds).toEqual(["master_units:read"]));
 
@@ -205,6 +216,7 @@ describe("useMatrixState", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.selectedRoleId).toBe("general_user"));
 
@@ -213,6 +225,8 @@ describe("useMatrixState", () => {
         expect(JSON.parse(init.body as string)).toEqual({ permissionIds: ["master_units:read"] });
         return jsonResponse({});
       }
+      // 保存の後は、画面一覧・プロフィールも取り直す(表示中のものは読み直す)
+      if (url.toString().includes("/api/permissions/screens")) return jsonResponse(screens);
       return jsonResponse({});
     });
 
@@ -230,6 +244,7 @@ describe("useMatrixState", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: false, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.selectedRoleId).toBe("general_user"));
     fetchSpy.mockClear();
@@ -248,6 +263,7 @@ describe("useMatrixState", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.checkedPermissionIds).toEqual(["master_units:read"]));
 
@@ -268,6 +284,7 @@ describe("useMatrixState", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: false, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.permissions.length).toBe(5));
     fetchSpy.mockClear();
@@ -287,6 +304,7 @@ describe("useMatrixState", () => {
     vi.stubGlobal("confirm", vi.fn(() => true));
     const { result } = renderHook(() =>
       useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+    { wrapper: SwrTestWrapper },
     );
     await waitFor(() => expect(result.current.permissions.length).toBe(5));
 
@@ -303,5 +321,59 @@ describe("useMatrixState", () => {
     });
 
     expect(result.current.message).toBe("2件取り込みました");
+  });
+});
+
+describe("useMatrixState: 標準権限の自動展開", () => {
+  function bulkCalls(fetchSpy: ReturnType<typeof vi.fn>) {
+    return fetchSpy.mock.calls.filter(
+      (c) => String(c[0]).includes("/api/permissions/bulk") && (c[1] as RequestInit | undefined)?.method === "POST",
+    );
+  }
+
+  it("権限の読み込みが失敗しても、画面一覧から作る標準権限を bulk で1回だけ POST し、一覧は空のまま", async () => {
+    const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
+      const u = url.toString();
+      if (u.includes("/api/permissions/bulk") && init?.method === "POST") return jsonResponse({});
+      if (u.includes("/api/permissions/screens")) return jsonResponse(screens);
+      if (u.includes("/api/permissions/role/")) return jsonResponse([]);
+      if (u.includes("/api/roles")) return jsonResponse(roles);
+      if (u.includes("/api/permissions")) return jsonResponse({ message: "権限がありません" }, 403);
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { result } = renderHook(
+      () => useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+      { wrapper: SwrTestWrapper },
+    );
+
+    await waitFor(() => expect(bulkCalls(fetchSpy)).toHaveLength(1));
+    const body = JSON.parse((bulkCalls(fetchSpy)[0][1] as RequestInit).body as string);
+    expect(body.items.map((i: { id: string }) => i.id)).toContain("master_units:read");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(bulkCalls(fetchSpy)).toHaveLength(1);
+    expect(result.current.permissions).toEqual([]);
+  });
+
+  it("画面一覧の読み込みが失敗した時は、標準権限を作らない(従来どおり)", async () => {
+    const fetchSpy = vi.fn(async (url: string) => {
+      const u = url.toString();
+      if (u.includes("/api/permissions/screens")) return jsonResponse({ message: "失敗" }, 500);
+      if (u.includes("/api/permissions/role/")) return jsonResponse([]);
+      if (u.includes("/api/roles")) return jsonResponse(roles);
+      if (u.includes("/api/permissions")) return jsonResponse(permissions);
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { result } = renderHook(
+      () => useMatrixState({ canRead: true, canCreate: true, canUpdate: true, loading: false }),
+      { wrapper: SwrTestWrapper },
+    );
+
+    await waitFor(() => expect(result.current.roles.length).toBe(2));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(bulkCalls(fetchSpy)).toHaveLength(0);
   });
 });

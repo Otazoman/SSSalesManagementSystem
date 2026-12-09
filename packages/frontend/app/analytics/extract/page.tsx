@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import useSWR from "swr";
 import type { ExtractPreviewResponse } from "shared/analytics/extract";
 import { todayJst } from "shared/date/jst-date";
+import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
@@ -13,11 +15,12 @@ import { ExtractSearchForm, type ExtractItemOption, type ExtractPartnerOption } 
 import { ExtractPreviewTable } from "./_components/ExtractPreviewTable";
 import { buildExtractQuery, INITIAL_EXTRACT_FORM, type ExtractForm } from "./_lib/extract-query";
 
+const NO_PARTNERS: ExtractPartnerOption[] = [];
+const NO_ITEMS: ExtractItemOption[] = [];
+
 export default function AnalyticsExtractPage() {
   const { canRead, loading: permsLoading } = usePagePermissions();
   const [form, setForm] = useState<ExtractForm>(INITIAL_EXTRACT_FORM);
-  const [partners, setPartners] = useState<ExtractPartnerOption[]>([]);
-  const [items, setItems] = useState<ExtractItemOption[]>([]);
   const [result, setResult] = useState<ExtractPreviewResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -41,16 +44,26 @@ export default function AnalyticsExtractPage() {
     setError("");
   };
 
-  // 取引先・品目の選択肢(権限の確認が終わり、閲覧できる時だけ読む)
-  useEffect(() => {
-    if (permsLoading || !canRead) return;
-    apiFetch<ExtractPartnerOption[]>("/api/partners", { defaultErrorMessage: "取引先の一覧を読み込めませんでした" })
-      .then(setPartners)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "取引先の一覧を読み込めませんでした"));
-    apiFetch<ExtractItemOption[]>("/api/products", { defaultErrorMessage: "品目の一覧を読み込めませんでした" })
-      .then(setItems)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "品目の一覧を読み込めませんでした"));
-  }, [permsLoading, canRead]);
+  // 取引先・品目の選択肢(権限の確認が終わり、閲覧できる時だけ読む)。読み込みに失敗したら、画面のエラーに出す
+  const optionsEnabled = !permsLoading && canRead;
+  const { data: partnerData } = useSWR<ExtractPartnerOption[]>(
+    optionsEnabled ? "/api/partners" : null,
+    (url: string) => apiFetch<ExtractPartnerOption[]>(url, { defaultErrorMessage: "取引先の一覧を読み込めませんでした" }),
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => setError(err instanceof Error ? err.message : "取引先の一覧を読み込めませんでした"),
+    },
+  );
+  const { data: itemData } = useSWR<ExtractItemOption[]>(
+    optionsEnabled ? "/api/products" : null,
+    (url: string) => apiFetch<ExtractItemOption[]>(url, { defaultErrorMessage: "品目の一覧を読み込めませんでした" }),
+    {
+      ...MASTER_SWR_OPTIONS,
+      onError: (err: unknown) => setError(err instanceof Error ? err.message : "品目の一覧を読み込めませんでした"),
+    },
+  );
+  const partners = partnerData ?? NO_PARTNERS;
+  const items = itemData ?? NO_ITEMS;
 
   if (permsLoading) return <LoadingGate />;
   if (!canRead) {

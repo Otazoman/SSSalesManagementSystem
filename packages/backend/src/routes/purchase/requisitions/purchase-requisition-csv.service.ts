@@ -2,7 +2,20 @@ import { PurchaseRequisitionRepository } from "./purchase-requisition.repository
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
 import { buildPurchaseRequisitionItemInsertRow } from "./purchase-requisition-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
+import {
+  CSV_DOCUMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+} from "../../../platform/csv/csv-document-header";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
@@ -122,6 +135,32 @@ export class PurchaseRequisitionCsvService {
     const idxTaxCategoryCode = getIdx(["taxcategorycode", "tax_category_code"]);
     const idxItemMemo = getIdx(["itemmemo", "item_memo"]);
 
+    // 部署が空・取引先が空の行を含む伝票は、その伝票の行を全て飛ばして報告する(ファイルの行番号つき)。
+    // 取引先が空は、取引先ID(partnerId)が空の時。購買申請の画面は取引先をマスタから選ぶ必要があり、
+    // 保存 API も partnerId を必須にしているため、取引先名(partnerName)だけでは取引先とみなさない
+    const lineNos = csvImportLineNumbers(text);
+    const blankDeptDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: readCsvCell(cols, idxId) ?? "",
+        missing: readCsvCell(cols, idxDept) === null,
+        lineNo: lineNos[i + 1],
+      })),
+    );
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: readCsvCell(cols, idxId) ?? "",
+        missing: readCsvCell(cols, idxPartnerId) === null,
+        lineNo: lineNos[i + 1],
+      })),
+    );
+    // 状態の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const statusErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = readCsvCell(cols, idxId) ?? "";
+      if (id === "" || id === "id") return [];
+      return csvDocumentHeaderErrors({ rowNo: lineNos[i + 1], status: readCsvCell(cols, idxStatus), dates: [] });
+    });
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+
     // TSK-023: 承認機能が有効な間は、伝票は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
     // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
     const approvalEnabled = await isPurchaseRequisitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
@@ -129,7 +168,9 @@ export class PurchaseRequisitionCsvService {
       const csvRows = allLines.slice(1).flatMap((cols, index) => {
         const id = cols.length > idxId && cols[idxId] ? cols[idxId].trim() : "";
         const rawDept = idxDept !== -1 && cols[idxDept] ? cols[idxDept].trim() : "";
-        return id && id !== "id" && rawDept ? [{ rowNo: index + 2, key: id }] : [];
+        return id && id !== "id" && rawDept && !blankDeptDocs.has(id) && !blankPartnerDocs.has(id)
+          ? [{ rowNo: index + 2, key: id }]
+          : [];
       });
       const existingStatusByKey = new Map<string, string | null>();
       for (const row of await this.repo.findRequisitionStatusesByIds(csvRows.map((r) => r.key))) {
@@ -160,7 +201,7 @@ export class PurchaseRequisitionCsvService {
       const id = cols[idxId].trim();
       const rawDept =
         idxDept !== -1 && cols[idxDept] ? cols[idxDept].trim() : "";
-      if (!id || id === "id" || !rawDept) continue;
+      if (!id || id === "id" || !rawDept || blankDeptDocs.has(id) || blankPartnerDocs.has(id)) continue;
       if (skippedIds.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
@@ -198,7 +239,7 @@ export class PurchaseRequisitionCsvService {
           inputPersonEmployeeNumber: getCellVal(idxInputPerson) || opId,
           requestType: rawRequestType || "ONE_TIME",
           // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
-          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
+          status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT"),
           partnerId: getCellVal(idxPartnerId),
           partnerName: getCellVal(idxPartnerName),
           partnerInputType: rawPartnerInputType === "DIRECT" ? "DIRECT" : "MASTER",
@@ -245,7 +286,7 @@ export class PurchaseRequisitionCsvService {
 
     this.scope.recordAudit("BULK_IMPORT_PURCHASE_REQUISITIONS_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: count,
-      skippedCount: skippedIds.size,
+      skippedCount: new Set([...skippedIds, ...blankDeptDocs.keys(), ...blankPartnerDocs.keys()]).size,
       unresolvedDepartments: Array.from(unresolvedDepartments),
     });
 
@@ -254,12 +295,26 @@ export class PurchaseRequisitionCsvService {
         ? `(部署コード解決不可のため ${skippedIds.size} 件をスキップ: ${Array.from(unresolvedDepartments).join(", ")})`
         : "";
 
+    // 部署が空・取引先が空の伝票の報告(伝票ごとに行番号と伝票ID)
+    const blankNotice = [
+      csvSkippedDocumentsNotice("部署が空", blankDeptDocs),
+      csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs),
+    ]
+      .filter((notice) => notice !== "")
+      .join("。");
+
     if (approvalEnabled) {
-      return { success: true, message: `${csvApprovalImportMessage(clearedIds.size, "draft")}${skippedNote}` };
+      return {
+        success: true,
+        message: appendCsvNotice(`${csvApprovalImportMessage(clearedIds.size, "draft")}${skippedNote}`, blankNotice),
+      };
     }
     return {
       success: true,
-      message: `CSVから ${clearedIds.size} 件の購買申請データ(総明細行数: ${count}行)をインポート・完全同期しました${skippedNote}`,
+      message: appendCsvNotice(
+        `CSVから ${clearedIds.size} 件の購買申請データ(総明細行数: ${count}行)をインポート・完全同期しました${skippedNote}`,
+        blankNotice,
+      ),
     };
   }
 }

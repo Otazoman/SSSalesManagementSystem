@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useApprovalFlow } from "./useApprovalFlow";
 import { ApprovalFlowRecord } from "../_types";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -72,7 +73,7 @@ describe("useApprovalFlow", () => {
     mockBaseFetches(fetchSpy, [activeFlow]);
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.flows.length).toBe(1));
     // BUG-103: 承認フローはメニュー単位のため、画面の一覧(業務・業務マスタ)だけを出す
@@ -88,7 +89,7 @@ describe("useApprovalFlow", () => {
     mockBaseFetches(fetchSpy, [activeFlow, inactiveFlow]);
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.flows.length).toBe(2));
     expect(result.current.filteredFlows).toEqual([activeFlow]);
@@ -99,7 +100,7 @@ describe("useApprovalFlow", () => {
     mockBaseFetches(fetchSpy, [activeFlow, inactiveFlow]);
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.flows.length).toBe(2));
 
     act(() => result.current.setFilterStatus("inactive"));
@@ -110,7 +111,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.selectedRoleId).toBe("general_user"));
 
     act(() => result.current.addStepToBuilder());
@@ -125,7 +126,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy, [activeFlow]);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs({ canUpdate: false })));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs({ canUpdate: false })), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.flows.length).toBe(1));
 
     act(() => result.current.handleEditClick(activeFlow));
@@ -140,7 +141,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy, [activeFlow]);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.flows.length).toBe(1));
 
     act(() => result.current.handleEditClick(activeFlow));
@@ -156,7 +157,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.selectedRoleId).toBe("general_user"));
     fetchSpy.mockClear();
 
@@ -174,7 +175,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.selectedRoleId).toBe("general_user"));
 
     act(() => result.current.setFlowName("新規フロー"));
@@ -203,7 +204,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.selectedRoleId).toBe("general_user"));
 
     act(() => result.current.addStepToBuilder());
@@ -224,7 +225,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.selectedRoleId).toBe("general_user"));
 
     act(() => result.current.setFlowName("条件付きフロー"));
@@ -254,7 +255,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy, [activeFlow]);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.flows.length).toBe(1));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -276,7 +277,7 @@ describe("useApprovalFlow", () => {
     const fetchSpy = vi.fn();
     mockBaseFetches(fetchSpy, [inactiveFlow]);
     vi.stubGlobal("fetch", fetchSpy);
-    const { result } = renderHook(() => useApprovalFlow(baseArgs()));
+    const { result } = renderHook(() => useApprovalFlow(baseArgs()), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.flows.length).toBe(1));
     fetchSpy.mockClear();
 

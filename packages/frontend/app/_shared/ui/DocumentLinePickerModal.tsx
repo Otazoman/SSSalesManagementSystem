@@ -1,8 +1,9 @@
-import React, { useEffect, useState, type ReactNode } from "react";
+import React, { useState, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Modal } from "./Modal";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
 import { fetchListByIdOrTitle } from "../api/search-by-id-or-title";
+import { useOnDemandData } from "../data/use-on-demand-data";
 
 /**
  * REQ-029: 「伝票から明細を選ぶ」共通の部品(2段: 伝票を番号・件名で探して選ぶ → 明細と数量を選ぶ)。
@@ -28,14 +29,16 @@ export interface DocumentLineSelection<TLine> {
   quantity: number;
 }
 
-interface DocumentLinePickerModalProps<TDoc extends PickerDocument, TLine> {
+interface DocumentLinePickerModalProps<TDoc extends PickerDocument, TLine, TResponse = TLine[]> {
   /** 伝票の呼び名(例: 発注・受注) */
   docLabel: string;
   /** 伝票の一覧の API(例: /api/purchase-orders?status=APPROVED)。番号・件名で絞り込む */
   listUrl: string;
   initialSearch?: string;
-  /** 選んだ伝票の明細を取る */
-  loadLines: (doc: TDoc) => Promise<TLine[]>;
+  /** 選んだ伝票の明細を読む API の URL(クエリを含む)。選んだ時に読む */
+  linesUrl: (doc: TDoc) => string;
+  /** 明細の応答から、明細の一覧を取り出す(応答がそのまま一覧なら、そのまま返す) */
+  toLines: (response: TResponse) => TLine[];
   lineKey: (line: TLine) => string;
   lineName: (line: TLine) => ReactNode;
   /** 選べる数量の上限(残数量)。初期値にも使う */
@@ -55,11 +58,12 @@ interface DocumentLinePickerModalProps<TDoc extends PickerDocument, TLine> {
   onApply: (doc: TDoc, selections: DocumentLineSelection<TLine>[]) => string | undefined | void;
 }
 
-export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine>({
+export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine, TResponse = TLine[]>({
   docLabel,
   listUrl,
   initialSearch,
-  loadLines,
+  linesUrl,
+  toLines,
   lineKey,
   lineName,
   remaining,
@@ -71,72 +75,75 @@ export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine>({
   confirmLabel = "選択した明細を反映する",
   onClose,
   onApply,
-}: DocumentLinePickerModalProps<TDoc, TLine>) {
-  const [step, setStep] = useState<"PICK_DOC" | "PICK_LINES">("PICK_DOC");
+}: DocumentLinePickerModalProps<TDoc, TLine, TResponse>) {
   const [search, setSearch] = useState(initialSearch || "");
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
   const debouncedSearch = useDebouncedValue(search);
-  // 検索の結果と、その検索語。今の検索語の結果がまだ無い間は読み込み中
-  const [result, setResult] = useState<{ query: string; docs: TDoc[] } | null>(null);
-  const docs = result?.docs ?? [];
-  const loading = result?.query !== debouncedSearch;
+  // 伝票の一覧。番号・件名のどちらかに一致する伝票を探す(BUG-064)。検索語が変わるたびに読む
+  // 読み方は key から取る(SWR は前の描画の関数を使うことがあるため、画面の値を閉じ込めない)。key = "一覧のURL\n検索語"
+  const list = useOnDemandData<TDoc[]>(`${listUrl}\n${debouncedSearch}`, {
+    fetcher: (key) => {
+      const sep = key.indexOf("\n");
+      return fetchListByIdOrTitle<TDoc>(key.slice(0, sep), key.slice(sep + 1));
+    },
+    onError: (err) => console.error(`${docLabel}一覧の取得に失敗しました`, err),
+  });
+  const docs: TDoc[] = list.data ?? [];
+  const loading = list.loading;
+
+  // 選んだ伝票。選ぶと、その明細を読む(明細が読めるまで1つ目のステップのまま)
   const [selectedDoc, setSelectedDoc] = useState<TDoc | null>(null);
-  const [lines, setLines] = useState<TLine[]>([]);
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [error, setError] = useState("");
+  const linesRead = useOnDemandData<TResponse>(selectedDoc ? linesUrl(selectedDoc) : null);
+  const linesReady = selectedDoc !== null && linesRead.data !== undefined && !linesRead.loading;
+  const step = linesReady ? "PICK_LINES" : "PICK_DOC";
+  const lines: TLine[] = linesReady ? toLines(linesRead.data as TResponse) : [];
+  // 利用者が変えた数量だけを持つ。初期値は残数量(1件だけ選ぶ時は 0)
+  const [quantityOverrides, setQuantityOverrides] = useState<Record<string, number>>({});
+  const quantityOf = (line: TLine): number =>
+    quantityOverrides[lineKey(line)] ?? (single ? 0 : remaining(line));
+  const [actionError, setActionError] = useState("");
+  // 明細の読み込みの失敗・明細が無い案内は、読み終わってから出す
+  const readError =
+    selectedDoc && linesRead.error !== undefined && !linesRead.loading
+      ? linesRead.error instanceof Error
+        ? linesRead.error.message
+        : `${docLabel}明細の残数量取得に失敗しました`
+      : "";
+  const emptyError =
+    step === "PICK_LINES" && lines.length === 0
+      ? (emptyLinesMessage ?? `この${docLabel}には明細がありません`)
+      : "";
+  const error = actionError || readError || emptyError;
 
-  useEffect(() => {
-    let cancelled = false;
-    // BUG-064: 番号・件名のどちらかに一致する伝票を探す
-    fetchListByIdOrTitle<TDoc>(listUrl, debouncedSearch)
-      .then((list) => {
-        if (!cancelled) setResult({ query: debouncedSearch, docs: list });
-      })
-      .catch((err) => {
-        console.error(`${docLabel}一覧の取得に失敗しました`, err);
-        if (!cancelled) setResult({ query: debouncedSearch, docs: [] });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch, listUrl, docLabel]);
-
-  const handleSelectDoc = async (doc: TDoc) => {
-    setError("");
-    try {
-      const loaded = await loadLines(doc);
-      setLines(loaded);
-      // 1件だけ選ぶ時は、選んだ行だけに数量を入れる(初期値は 0)
-      setQuantities(Object.fromEntries(loaded.map((l) => [lineKey(l), single ? 0 : remaining(l)])));
-      setSelectedDoc(doc);
-      setStep("PICK_LINES");
-      if (loaded.length === 0) setError(emptyLinesMessage ?? `この${docLabel}には明細がありません`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `${docLabel}明細の残数量取得に失敗しました`);
-    }
+  const handleSelectDoc = (doc: TDoc) => {
+    setActionError("");
+    setQuantityOverrides({});
+    // 同じ伝票をもう一度選んだ時(前の読み込みが失敗した時)は、読み直す
+    if (selectedDoc && linesUrl(selectedDoc) === linesUrl(doc)) void linesRead.mutate();
+    setSelectedDoc(doc);
   };
 
   const handleConfirm = () => {
     if (!selectedDoc) return;
-    setError("");
+    setActionError("");
     const selections = lines
-      .map((line) => ({ line, quantity: quantities[lineKey(line)] || 0 }))
+      .map((line) => ({ line, quantity: quantityOf(line) || 0 }))
       .filter((s) => s.quantity > 0);
     if (selections.length === 0) {
-      setError("数量が1以上の明細を少なくとも1件選択してください");
+      setActionError("数量が1以上の明細を少なくとも1件選択してください");
       return;
     }
     if (single && selections.length > 1) {
-      setError("明細は1件だけ選択してください");
+      setActionError("明細は1件だけ選択してください");
       return;
     }
     const overshoot = selections.find((s) => s.quantity > remaining(s.line));
     if (overshoot) {
-      setError(`[${String(lineName(overshoot.line))}] の数量が残数量(${remaining(overshoot.line)})を超えています`);
+      setActionError(`[${String(lineName(overshoot.line))}] の数量が残数量(${remaining(overshoot.line)})を超えています`);
       return;
     }
     const applyError = onApply(selectedDoc, selections);
-    if (applyError) setError(applyError);
+    if (applyError) setActionError(applyError);
   };
 
   return (
@@ -175,7 +182,7 @@ export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine>({
                 <button
                   type="button"
                   key={doc.id}
-                  onClick={() => void handleSelectDoc(doc)}
+                  onClick={() => handleSelectDoc(doc)}
                   className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
                 >
                   <div>
@@ -203,7 +210,7 @@ export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine>({
               </p>
               <button
                 type="button"
-                onClick={() => setStep("PICK_DOC")}
+                onClick={() => setSelectedDoc(null)}
                 className="text-[11px] font-bold text-slate-800 hover:text-slate-900 shrink-0 ml-2"
               >
                 ← {docLabel}を選び直す
@@ -245,8 +252,8 @@ export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine>({
                             disabled={rest <= 0}
                             aria-label={`${String(lineName(line))}の${quantityHeader}`}
                             className="w-24 border border-slate-300 p-1.5 text-base sm:text-xs rounded bg-white text-slate-900 text-right font-mono disabled:bg-slate-100 disabled:text-slate-500"
-                            value={quantities[key] ?? 0}
-                            onChange={(e) => setQuantities((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+                            value={quantityOf(line)}
+                            onChange={(e) => setQuantityOverrides((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
                           />
                         </td>
                       </tr>

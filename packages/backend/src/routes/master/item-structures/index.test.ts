@@ -280,7 +280,7 @@ describe("DELETE /:id", () => {
 });
 
 describe("POST /bulk-register", () => {
-  it("PK重複によるinsert失敗は400・行番号入りメッセージを返す", async () => {
+  it("既に使われている番号を別の親子組で再利用すると、400・行番号入りの番号の誤りを返す", async () => {
     await seedItem("ITEM-A");
     await seedItem("ITEM-B");
     await seedItem("ITEM-C");
@@ -313,8 +313,7 @@ describe("POST /bulk-register", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as { success: boolean; message: string };
     expect(body.success).toBe(false);
-    expect(body.message).toContain("CSV解析エラー");
-    expect(body.message).toContain("親: ITEM-A -> 子: ITEM-C");
+    expect(body.message).toBe(`2行目: 品目構成の番号[${existingId}]は既に使われています`);
   });
 
   // TSK-015: 1行ずつ書き込むため、書き込みの前に全行の必要数を確かめ、小数4桁以上があれば何も書き込まない
@@ -364,6 +363,126 @@ describe("POST /bulk-register", () => {
       success: true,
       message: "CSVから 1 件の品目構成(BOM)データを正常に同期しました",
     });
+  });
+});
+
+// 行の誤り(空欄・親子・品目の有無・取引停止・重複・番号・状態)は、書き込みの前に全行を確かめ、
+// 誤りを行番号付きで全部並べて、1件も書かずに止める(BUG-039 と同じ方針)
+describe("POST /bulk-register の行の誤り(全件か無し)", () => {
+  const CSV_HEADER = "id,parentItemId,childItemId,quantityRequired,revision,validFrom,validTo,memo,status";
+
+  async function bulk(lines: string[]) {
+    const formData = new FormData();
+    formData.set("file", new File([[CSV_HEADER, ...lines].join("\n")], "bom.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await itemStructuresRouter.request("/bulk-register", { method: "POST", body: formData }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  async function countStructures() {
+    return (await db.select().from(schema.itemStructures)).length;
+  }
+
+  it("同じ親・子・版の行が CSV の中にあれば、後の行を最初の行の番号付きで400にし、何も書かない", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    await seedItem("ITEM-C");
+    const res = await bulk([
+      ",ITEM-A,ITEM-B,1,1.0,,,,",
+      ",ITEM-A,ITEM-C,1,1.0,,,,",
+      ",ITEM-A,ITEM-B,2,,,,,",
+    ]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "4行目: 親 ITEM-A / 子 ITEM-B / 版 1.0 は2行目と重複しています(同じ親・子・版の構成は1つのCSVに1行だけ書けます)",
+    );
+    expect(await countStructures()).toBe(0);
+  });
+
+  it("親品目コード・子部品コードが空欄の行は、行番号付きで400にし、何も書かない", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    const res = await bulk([
+      ",ITEM-A,ITEM-B,1,1.0,,,,",
+      ",,ITEM-B,1,1.0,,,,",
+      ",ITEM-A,,1,1.0,,,,",
+      ",,,1,1.0,,,,",
+    ]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      ["3行目: 親品目コードが空欄です", "4行目: 子部品コードが空欄です", "5行目: 親品目コード・子部品コードが空欄です"].join("\n"),
+    );
+    expect(await countStructures()).toBe(0);
+  });
+
+  it("全部空欄の行は無視し、ほかの行は通常どおり取り込む", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    const res = await bulk([",,,,,,,,", ",ITEM-A,ITEM-B,1,1.0,,,,"]);
+    expect(res.status).toBe(200);
+    expect(await countStructures()).toBe(1);
+  });
+
+  it("親と子が同じ品目の行は、行番号付きで400にし、何も書かない", async () => {
+    await seedItem("ITEM-A");
+    const res = await bulk([",ITEM-A,ITEM-A,1,1.0,,,,"]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "2行目: 親と子に同じ品目「ITEM-A」は指定できません(統制エラー: 自分自身を構成部品として登録することはできません)",
+    );
+    expect(await countStructures()).toBe(0);
+  });
+
+  it("存在しない親品目・子部品の行は、行番号付きで400にし、何も書かない", async () => {
+    await seedItem("ITEM-A");
+    const res = await bulk([",ITEM-X,ITEM-A,1,1.0,,,,", ",ITEM-A,ITEM-Y,1,1.0,,,,"]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      ["2行目: 親品目「ITEM-X」が登録されていません", "3行目: 子部品「ITEM-Y」が登録されていません"].join("\n"),
+    );
+    expect(await countStructures()).toBe(0);
+  });
+
+  it("取引停止中の子部品の行は、行番号付きで400にし、何も書かない", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    await seedItem("ITEM-S", "suspended");
+    const res = await bulk([",ITEM-A,ITEM-B,1,1.0,,,,", ",ITEM-A,ITEM-S,1,1.0,,,,"]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "3行目: 統制エラー: 子部品「品目ITEM-S」は取引停止状態のため構成に採用できません",
+    );
+    expect(await countStructures()).toBe(0);
+  });
+
+  it("同じ番号(id)を別の親子組の新規行で2回使うと、2回目の行を番号付きで400にし、何も書かない", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    await seedItem("ITEM-C");
+    const res = await bulk(["BOM-SAME,ITEM-A,ITEM-B,1,1.0,,,,", "BOM-SAME,ITEM-A,ITEM-C,1,1.0,,,,"]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "3行目: 品目構成の番号[BOM-SAME]は既に使われています",
+    );
+    expect(await countStructures()).toBe(0);
+  });
+
+  it("状態の列が不正な行と、ほかの誤りの行は、まとめて行番号付きで400にし、何も書かない", async () => {
+    await seedItem("ITEM-A");
+    await seedItem("ITEM-B");
+    const res = await bulk([
+      ",ITEM-A,ITEM-B,1,1.0,,,,bogus",
+      ",,ITEM-B,1,1.0,,,,",
+    ]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      [
+        "2行目: ステータスは active・temporary・suspended のいずれかを指定してください",
+        "3行目: 親品目コードが空欄です",
+      ].join("\n"),
+    );
+    expect(await countStructures()).toBe(0);
   });
 });
 

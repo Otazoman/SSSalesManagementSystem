@@ -5,8 +5,22 @@ import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { buildSalesOrderItemInsertRow } from "./sales-order-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import {
+  parseCsvImportLines,
+  createCsvColumnFinder,
+  readCsvCell,
+  csvImportLineNumbers,
+  collectCsvDocumentsMissingField,
+  csvSkippedDocumentsNotice,
+  appendCsvNotice,
+} from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
+import {
+  CSV_DOCUMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+  readCsvDocumentDate,
+} from "../../../platform/csv/csv-document-header";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity, roundQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
@@ -172,13 +186,34 @@ export class SalesOrderCsvService {
     // TSK-016: 承認済みで取り込む受注の明細のうち、在庫を引き当てる明細(サービス品目でない、品目マスタの明細)を見分けるため、サービス品目をまとめて読む
     const serviceItemIds = await this.repo.findServiceItemIds(allLines.slice(1).map((cols) => csvCellOf(cols, idxItemId)));
     const orderSortOrders = new Map<string, number>();
+    // 取引先が空の行を含む受注は、その受注の行を全て飛ばして報告する(ファイルの行番号つき)
+    const lineNos = csvImportLineNumbers(text);
+    const blankPartnerDocs = collectCsvDocumentsMissingField(
+      allLines.slice(1).map((cols, i) => ({
+        id: csvCellOf(cols, idxId),
+        missing: csvCellOf(cols, idxPartnerId) === "",
+        lineNo: lineNos[i + 1],
+      })),
+    );
+    // 状態・日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const headerErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = csvCellOf(cols, idxId);
+      if (id === "" || id === "id") return [];
+      return csvDocumentHeaderErrors({
+        rowNo: lineNos[i + 1],
+        status: readCsvCell(cols, idxStatus),
+        dates: [{ columnName: "orderDate", raw: readCsvCell(cols, idxOrderDate) }],
+      });
+    });
+    if (headerErrors.length > 0) throw new BadRequestError(headerErrors.join("\n"));
+
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の受注が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
     if (approvalEnabled) {
       const overwriteErrors = collectCsvOverwriteErrors({
         rows: allLines.slice(1).flatMap((cols, i) => {
           const key = csvCellOf(cols, idxId);
-          return key !== "" && key !== "id" && csvCellOf(cols, idxPartnerId) !== "" ? [{ rowNo: i + 2, key }] : [];
+          return key !== "" && key !== "id" && !blankPartnerDocs.has(key) ? [{ rowNo: i + 2, key }] : [];
         }),
         existingStatusByKey: await this.repo.findOrderStatusesByIds(csvDocumentIds),
         overwritableStatuses: ["DRAFT"],
@@ -204,7 +239,7 @@ export class SalesOrderCsvService {
       if (cols.length <= idxId || !cols[idxId]) continue;
       const id = cols[idxId].trim();
       const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-      if (!id || id === "id" || !partnerId) continue;
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -230,7 +265,7 @@ export class SalesOrderCsvService {
         const rawTax = getCellVal(idxTaxAmount);
         const salesPersonEmployeeNumber = getCellVal(idxUpdatedBy);
         const inputPersonEmployeeNumber = getCellVal(idxInputPerson) || opId;
-        const resolvedStatus = approvalEnabled ? "DRAFT" : rawStatus || "DRAFT";
+        const resolvedStatus = approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT");
         // 既存明細をロックした(=既に出荷/売上計上済みで在庫引当が別途成立済みの)受注は、
         // ここでの再引当処理の対象から除外する(二重引当を防ぐ)
         if (resolvedStatus === "APPROVED" && !isLocked) approvedOrderIds.add(id);
@@ -241,7 +276,7 @@ export class SalesOrderCsvService {
           partnerId,
           sourceQuoteId: getCellVal(idxSourceQuoteId),
           companyDepartment: getCellVal(idxCompanyDepartment),
-          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(`${todayJst()}T00:00:00Z`),
+          orderDate: readCsvDocumentDate(rawOrderDate, "orderDate") ?? new Date(`${todayJst()}T00:00:00Z`),
           status: resolvedStatus,
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
@@ -317,11 +352,15 @@ export class SalesOrderCsvService {
         ? `(うち${itemsLockedOrderIds.size}件は既に出荷指示/出庫実績/売上計上と紐づいているため、ヘッダー情報のみ更新し明細は変更していません: ${Array.from(itemsLockedOrderIds).join(", ")})`
         : "";
 
+    const partnerNotice = csvSkippedDocumentsNotice("取引先が空", blankPartnerDocs);
     return {
       success: true,
-      message: approvalEnabled
-        ? `${csvApprovalImportMessage(clearedOrderIds.size, "draft")}${lockedNote}`
-        : `CSVから ${clearedOrderIds.size} 件の受注データ(総明細行数: ${count}行)をインポート・完全同期しました${lockedNote}`,
+      message: appendCsvNotice(
+        approvalEnabled
+          ? `${csvApprovalImportMessage(clearedOrderIds.size, "draft")}${lockedNote}`
+          : `CSVから ${clearedOrderIds.size} 件の受注データ(総明細行数: ${count}行)をインポート・完全同期しました${lockedNote}`,
+        partnerNotice,
+      ),
       // TSK-016: 承認済みで取り込んだ受注(明細を入れ替えたもの)。画面は続けて、受注ごとに再引当(/:id/retry-backorder)を呼ぶ
       reservationPendingOrderIds: [...approvedOrderIds],
     };

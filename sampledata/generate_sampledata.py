@@ -77,6 +77,15 @@ ACCOUNTS = [
 ]
 write("accounts_import_sample.csv", ["code", "name", "externalMappingCode", "status", "memo"], ACCOUNTS)
 
+# 消費税区分。初期の4件(TAX_10・TAX_8_REDUCED・TAX_EXEMPT・TAX_VARIABLE)は migration で入るため、サンプルには含めない
+# (同じ code を取り込むと上書きされるため)。追加の2件だけを取り込む
+TAX_CATS = [
+    # code, name, taxType, taxRate, validFrom, validTo
+    ("TAX_EXPORT", "輸出免税(0%)", "EXEMPT", "0.00", "", ""),
+    ("TAX_8_PREV", "8%(旧税率・2019年9月まで)", "STANDARD", "0.08", "2014-04-01", "2019-09-30"),
+]
+write("tax_categories_import_sample.csv", ["code", "name", "taxType", "taxRate", "validFrom", "validTo"], TAX_CATS)
+
 D0 = "2025-04-01"
 DEPTS = [
     ("0001", "総務部", "", "総務・人事・庶務を担当する部門", D0, ""),
@@ -92,6 +101,16 @@ DEPTS = [
     ("0099", "旧・営業推進室", "0002", "組織変更により廃止した部署の例(有効期間終了)", D0, "2026-03-31"),
 ]
 write("departments_import.csv", ["id", "name", "parentDepartmentId", "memo", "validFrom", "validTo"], DEPTS)
+
+# 営業拠点マスタ(JSON の csvData で取り込む。列は画面の CSV ダウンロードと同じ)
+BIZ_LOCS = [
+    # id, name, postalCode, address, phoneNumber, faxNumber, status, memo
+    ("BLOC-0001", "東京営業所", "000-0002", "東京都サンプル区サンプル町2-2-2", "03-0000-2001", "03-0000-2009", "active", "東京の得意先を担当"),
+    ("BLOC-0002", "大阪営業所", "000-0003", "大阪府サンプル市サンプル町3-3-3", "06-0000-3001", "06-0000-3009", "active", "関西の得意先を担当"),
+    ("BLOC-0003", "名古屋営業所", "000-0004", "愛知県サンプル市サンプル町4-4-4", "052-0000-4001", "052-0000-4009", "suspended", "閉鎖予定(利用停止の例)"),
+]
+write("business_locations_import_sample.csv",
+      ["id", "name", "postalCode", "address", "phoneNumber", "faxNumber", "status", "memo"], BIZ_LOCS)
 
 ROLES = [
     ("sys_admin", "管理者", "システム管理者(全権限)"),
@@ -333,7 +352,7 @@ PRICES = [
     ("PRC-P-1003-QTY50", "ITEM-1003", "PURCHASE", "SUPP-0002", 50, 2300, "PCS", "active"),
     ("PRC-P-1004-QTY200", "ITEM-1004", "PURCHASE", "SUPP-0003", 200, 130, "BOX", "active"),
 ]
-write("product_prices_import_sample.csv", ["id", "itemId", "priceType", "customerId", "minQuantity", "unitPrice", "unitCode", "status"], PRICES)
+write("product_prices_import_sample.csv", ["id", "itemId", "priceType", "partnerId", "minQuantity", "unitPrice", "unitCode", "status"], PRICES)
 
 BOM = [
     ("BOM-2001-1001", "ITEM-2001", "ITEM-1001", "0.5", "1.0", "2026-01-01", "", "製品X 1個あたりの原材料A使用量(KG)", "active"),
@@ -356,6 +375,39 @@ REORDER = [
     ("ITEM-3001", "WH-001", 20, 5, "仕入商品の定期補充"),
 ]
 write("item_reorder_settings_import_sample.csv", ["itemId", "warehouseId", "reorderPoint", "safetyStock", "memo"], REORDER)
+
+# 分析の品目の分類(分析の画面の集計で使う)。分類は品目マスタの品目に付ける(サービス品目は付けない)
+ITEM_CATS = [
+    # code, name, sortOrder, isActive, memo
+    ("RAW", "原材料", 1, "true", "製品の原材料・副資材"),
+    ("PARTS", "部品", 2, "true", "組立に使う部品"),
+    ("PACKAGING", "梱包資材", 3, "true", "出荷時に使う梱包資材"),
+    ("PRODUCT", "製品", 4, "true", "自社で組み立てる製品"),
+    ("GOODS", "仕入商品", 5, "true", "仕入れてそのまま販売する商品"),
+    ("OLD_MODEL", "旧モデル", 9, "false", "生産を終了した製品(利用停止の例。品目は付けない)"),
+]
+write("item_categories_import_sample.csv", ["code", "name", "sortOrder", "isActive", "memo"], ITEM_CATS)
+
+# 分類と品目の紐づけ(分類ごとに、CSV に出た分類の品目をこの内容で置き換える)
+ITEM_CAT_ITEMS = [
+    ("RAW", "ITEM-1001"), ("RAW", "ITEM-1002"),
+    ("PARTS", "ITEM-1003"),
+    ("PACKAGING", "ITEM-1004"),
+    ("PRODUCT", "ITEM-2001"), ("PRODUCT", "ITEM-2002"), ("PRODUCT", "ITEM-2003"), ("PRODUCT", "ITEM-2004"),
+    ("GOODS", "ITEM-3001"), ("GOODS", "ITEM-3002"),
+]
+_active_cats = {c[0] for c in ITEM_CATS if c[3] == "true"}
+assert all(cat in _active_cats and item in ITEM and ITEM[item][4] == "false" for cat, item in ITEM_CAT_ITEMS)
+write("item_category_items_import_sample.csv", ["categoryCode", "itemId"], ITEM_CAT_ITEMS)
+
+# 期首の単価(在庫の月次の締めで使う)。サービス品目以外の品目の全部に付ける(取込は品目コードと単価の2列を読む)
+OPENING_COSTS = [
+    ("ITEM-1001", 1150), ("ITEM-1002", 780), ("ITEM-1003", 2450), ("ITEM-1004", 140),
+    ("ITEM-2001", 7200), ("ITEM-2002", 15800), ("ITEM-2003", 4900), ("ITEM-2004", 2100),
+    ("ITEM-3001", 1100), ("ITEM-3002", 1600),
+]
+assert {i for i, _ in OPENING_COSTS} == {i[0] for i in ITEMS if i[4] == "false"}
+write("inventory_opening_costs_import_sample.csv", ["itemId", "unitCost"], OPENING_COSTS)
 
 # ---------------------------------------------------------------- 承認フロー
 FLOWS = []
@@ -614,10 +666,10 @@ for rid, title, dept, app, rt, st, pid, prj, lines, memo in PRQ:
     tot, tax = totals(lines)
     for ln in lines:
         it = item_cols(ln[0], ln[1], ln[2])
-        prows.append((rid, title, dept, app, app, rt, st, pid, "", "MASTER", "5101", prj, tot, tax, memo, it[0], it[1], "MASTER", it[3], it[4], it[5], it[6], ""))
+        prows.append((rid, title, dept, app, app, rt, st, pid, "", "MASTER", prj, tot, tax, memo, it[0], it[1], "MASTER", it[3], it[4], it[5], it[6], ""))
 write("purchase_requisitions_import_sample.csv",
       ["id", "title", "departmentSurrogateId", "applicantId", "inputPersonEmployeeNumber", "requestType", "status", "partnerId", "partnerName",
-       "partnerInputType", "accountCode", "projectId", "totalAmount", "taxAmount", "memo", "itemId", "itemName", "inputType", "quantity",
+       "partnerInputType", "projectId", "totalAmount", "taxAmount", "memo", "itemId", "itemName", "inputType", "quantity",
        "estimatedUnitPrice", "unitCode", "taxCategoryCode", "itemMemo"], prows)
 
 CO = dict(companyName="サンプル株式会社", companyDepartment="購買部", companyAddress="東京都サンプル区サンプル町1-1-1", companyTel="03-0000-0000", companyFax="03-0000-0009")

@@ -388,3 +388,28 @@ describe("入金消込CSVインポート: 二重インポート・不正な行�
     expect(await rowsOf()).toHaveLength(0);
   });
 });
+
+describe("BillingCsvService: 取引先が空の行の取込(飛ばして報告する)", () => {
+  const header = "id,title,partnerId,billingDate,mode,status,totalAmount,taxAmount,memo,salesInvoiceId,itemAmount,itemTaxAmount";
+  const importBillingCsv = (rows: string[]) =>
+    withContext((c) => {
+      const service = new BillingCsvService(new BillingRepository(c.env.DB), createTestRequestScope(c.env));
+      return service.bulkImportCsv(new File([[header, ...rows].join("\n")], "billing.csv", { type: "text/csv" }));
+    });
+
+  beforeEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+  });
+
+  it("取引先が空の請求は取り込まず、行番号と伝票IDを報告する", async () => {
+    const result = await importBillingCsv([
+      "BL-BP-1,請求1,P-1,2026-10-01,PER_TRANSACTION,DRAFT,11000,1000,,SI-1,11000,1000",
+      "BL-BP-2,請求2,,2026-10-01,PER_TRANSACTION,DRAFT,11000,1000,,SI-1,11000,1000",
+    ]);
+    expect(result.message).toBe(
+      "CSVから 1 件の請求データ(総明細行数: 1行)をインポート・完全同期しました。取引先が空のため取り込まなかった行: 3行目(BL-BP-2)",
+    );
+    const headers = await db.select().from(schema.billingHeaders);
+    expect(headers.map((h) => h.id)).toEqual(["BL-BP-1"]);
+  });
+});

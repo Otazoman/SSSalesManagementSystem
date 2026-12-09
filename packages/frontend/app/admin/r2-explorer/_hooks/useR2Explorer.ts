@@ -1,71 +1,73 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { R2BucketOption, R2ListResult, R2ExplorerItem } from "../_types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+
+const BUCKETS_KEY = "/api/r2-explorer/buckets";
 
 // Item13-a: R2参照機能。既存のR2ExplorerModal(admin/mail-settings、フォント/ロゴ選択用の
 // system/quotesバケット限定ピッカー)とは別に、全バケットを横断してブラウズ・削除・リネームできる
 // 独立画面用のhook。ナビゲーション(フォルダを開く/上へ戻る)の考え方はR2ExplorerModalを踏襲する
+// 読み込みの型を付ける(swrFetcher の戻りは unknown のため。読み込みの中身は swrFetcher と同じ)
+function fetchJson<T>(url: string): Promise<T> {
+  return swrFetcher(url) as Promise<T>;
+}
+
 export function useR2Explorer() {
   const confirm = useConfirm();
-  const [buckets, setBuckets] = useState<R2BucketOption[]>([]);
-  const [bucket, setBucket] = useState("");
+  const { mutate } = useSWRConfig();
+  // 選んだバケット(未選択なら一覧の先頭のバケット)。一覧の読み込み後に先頭を選ぶ処理は、表示の時に決める
+  const [selectedBucket, setSelectedBucket] = useState("");
   const [prefix, setPrefix] = useState("");
-  const [result, setResult] = useState<R2ListResult | null>(null);
-  const [loading, setLoading] = useState(false);
-
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const data = await apiFetch<R2BucketOption[]>("/api/r2-explorer/buckets");
-        setBuckets(data);
-        if (data.length > 0) setBucket(data[0].key);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "バケット一覧の取得に失敗しました");
-      }
-    })();
-  }, []);
+  const bucketsRes = useSWR(BUCKETS_KEY, fetchJson<R2BucketOption[]>, {
+    ...MASTER_SWR_OPTIONS,
+    onError: (err: unknown) => setError(err instanceof Error ? err.message : "バケット一覧の取得に失敗しました"),
+  });
+  const buckets = bucketsRes.data ?? [];
+  const bucket = selectedBucket || (buckets[0]?.key ?? "");
 
-  const fetchObjects = useCallback(async (targetBucket: string, targetPrefix: string) => {
-    if (!targetBucket) return;
-    setLoading(true);
-    setError("");
-    try {
-      const params = new URLSearchParams({ bucket: targetBucket, prefix: targetPrefix });
-      const data = await apiFetch<R2ListResult>(`/api/r2-explorer/objects?${params.toString()}`);
-      setResult(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "ファイル一覧の取得に失敗しました");
-      setResult(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // 一覧は、バケットかprefixが変わった時に読む(失敗した時は結果を空にする)
+  const objectsKey = bucket
+    ? `/api/r2-explorer/objects?${new URLSearchParams({ bucket, prefix }).toString()}`
+    : null;
+  const objectsRes = useSWR(objectsKey, fetchJson<R2ListResult>, {
+    ...DOCUMENT_SWR_OPTIONS,
+    onError: (err: unknown) => setError(err instanceof Error ? err.message : "ファイル一覧の取得に失敗しました"),
+  });
+  const result = objectsRes.error ? null : (objectsRes.data ?? null);
+  const loading = objectsRes.isValidating;
 
-  useEffect(() => {
-    if (!bucket) return;
-    void (async () => {
-      await fetchObjects(bucket, prefix);
-    })();
-  }, [bucket, prefix, fetchObjects]);
+  // 今の一覧を読み直す(削除・リネーム・アップロードの後)
+  const refreshObjects = async () => {
+    if (objectsKey) await mutate(objectsKey);
+  };
 
+  // 移動したら、前の画面のエラーは消す(従来の読み込みの開始時と同じ)
   const handleSelectBucket = (key: string) => {
-    setBucket(key);
+    setError("");
+    setSelectedBucket(key);
     setPrefix("");
   };
 
   const handleOpenFolder = (item: R2ExplorerItem) => {
     if (item.type !== "folder") return;
+    setError("");
     setPrefix(item.path);
   };
 
   const handleNavigateUp = () => {
-    if (result?.parentPrefix != null) setPrefix(result.parentPrefix);
+    if (result?.parentPrefix != null) {
+      setError("");
+      setPrefix(result.parentPrefix);
+    }
   };
 
   const handleDelete = async (item: R2ExplorerItem) => {
@@ -81,7 +83,7 @@ export function useR2Explorer() {
         defaultErrorMessage: "ファイルの削除に失敗しました",
       });
       setMessage(data.message || "ファイルを削除しました");
-      await fetchObjects(bucket, prefix);
+      await refreshObjects();
       return true;
     } catch (err) {
       if (err instanceof Error) setError(err.message);
@@ -105,7 +107,7 @@ export function useR2Explorer() {
         defaultErrorMessage: "ファイル名の変更に失敗しました",
       });
       setMessage(data.message || "ファイル名を変更しました");
-      await fetchObjects(bucket, prefix);
+      await refreshObjects();
       return true;
     } catch (err) {
       if (err instanceof Error) setError(err.message);
@@ -168,7 +170,7 @@ export function useR2Explorer() {
         }
       }
       setMessage(data.message || "アップロードしました");
-      await fetchObjects(bucket, prefix);
+      await refreshObjects();
       return true;
     } catch (err) {
       if (err instanceof Error) setError(err.message);

@@ -21,7 +21,9 @@ export interface ImportEndpoint {
 export const IMPORT_ENDPOINTS: Record<string, ImportEndpoint> = {
   "units_import_sample.csv": { url: "/api/units/bulk-register" },
   "accounts_import_sample.csv": { url: "/api/accounts/bulk-register" },
+  "tax_categories_import_sample.csv": { url: "/api/tax-categories/bulk-register" },
   "departments_import.csv": { url: "/api/departments/bulk-register" },
+  "business_locations_import_sample.csv": { url: "/api/business-locations/bulk-register", json: true },
   "roles_import.csv": { url: "/api/roles/bulk-register" },
   "role_permissions_import_sample.csv": { url: "/api/permissions/bulk-register" },
   "users_import.csv": { url: "/api/users/bulk-register" },
@@ -34,6 +36,9 @@ export const IMPORT_ENDPOINTS: Record<string, ImportEndpoint> = {
   "product_prices_import_sample.csv": { url: "/api/product-prices/bulk-register" },
   "products_bom_import_sample.csv": { url: "/api/item-structures/bulk-register" },
   "item_reorder_settings_import_sample.csv": { url: "/api/item-reorder-settings/bulk-register" },
+  "item_categories_import_sample.csv": { url: "/api/analytics/item-categories/bulk-register" },
+  "item_category_items_import_sample.csv": { url: "/api/analytics/item-categories/assignments/bulk-register" },
+  "inventory_opening_costs_import_sample.csv": { url: "/api/inventory-cost-closing/opening-costs/bulk-register" },
   "approval_flows_import_sample.csv": { url: "/api/approval-flows/bulk-register" },
   "stock_receipts_import_sample.csv": { url: "/api/stock-receipts/bulk-register", json: true },
   "stock_shipments_import_sample.csv": { url: "/api/stock-shipments/bulk-register", json: true },
@@ -132,7 +137,8 @@ export async function importSampleCsv(fileName: string) {
   if (!ep) throw new Error(`${fileName} の取込先が IMPORT_ENDPOINTS にありません`);
   const result = await postCsv(ep.url, sampleCsv(fileName), !!ep.json);
   if (result.status !== 200) throw new Error(`${fileName} の取込に失敗しました(${result.status}): ${JSON.stringify(result.body)}`);
-  if (/スキップ|skipped/i.test(JSON.stringify(result.body))) {
+  // 「取り込まなかった」は、取り込まなかった行(伝票)の報告(TSK-029)
+  if (/スキップ|skipped|取り込まなかった/i.test(JSON.stringify(result.body))) {
     throw new Error(`${fileName}: 一部の行がスキップされました: ${JSON.stringify(result.body)}`);
   }
   return result;

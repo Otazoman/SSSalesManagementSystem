@@ -262,10 +262,9 @@ export function usePriceOperations({
         const isRegistration =
           !editingId || shouldUseRegisterRequest(previousStatus, latestRequest);
 
-        const preSavePayload =
+        const preSaveBody =
           editingId && !isRegistration
             ? {
-                id: editingId,
                 itemId: editingRecord?.itemId ?? payload.itemId,
                 priceType: editingRecord?.priceType ?? payload.priceType,
                 partnerId: editingRecord?.partnerId ?? null,
@@ -275,22 +274,32 @@ export function usePriceOperations({
                 status: "temporary" as const,
               }
             : {
-                ...(editingId ? { id: editingId } : {}),
                 ...payload,
                 status: "temporary" as const,
               };
 
-        // 商品単価のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
-        // codeを事前に確定できない)、仮登録レスポンスのidを承認申請のtargetIdとして使う。
-        const preSaveResult = await apiFetch<{ id: string }>(
-          "/api/product-prices/register",
-          {
-            method: "POST",
-            json: preSavePayload,
+        // 既存の行は更新の権限で PUT /:id(対象は path の id)、新規の行は登録の権限で POST /register に仮登録する
+        let targetId: string;
+        if (editingId) {
+          await apiFetch(`/api/product-prices/${editingId}`, {
+            method: "PUT",
+            json: preSaveBody,
             defaultErrorMessage: "マスタ本体への一時保存(仮登録)に失敗しました",
-          },
-        );
-        const targetId = editingId || preSaveResult.id;
+          });
+          targetId = editingId;
+        } else {
+          // 商品単価のIDはサーバー側で自動採番されるため(他マスタのようにユーザー入力の
+          // codeを事前に確定できない)、仮登録レスポンスのidを承認申請のtargetIdとして使う。
+          const preSaveResult = await apiFetch<{ id: string }>(
+            "/api/product-prices/register",
+            {
+              method: "POST",
+              json: preSaveBody,
+              defaultErrorMessage: "マスタ本体への一時保存(仮登録)に失敗しました",
+            },
+          );
+          targetId = preSaveResult.id;
+        }
 
         const workflowPayload = {
           ...payload,
@@ -321,17 +330,25 @@ export function usePriceOperations({
             : "単価設定を仮登録し、承認を申請しました(承認待ち)",
         );
       } else {
-        const finalPayload: Record<string, unknown> = {
+        const finalPayload = {
           ...payload,
           status: formData.status,
         };
-        if (editingId) finalPayload.id = editingId;
 
-        await apiFetch("/api/product-prices/register", {
-          method: "POST",
-          json: finalPayload,
-          defaultErrorMessage: "登録に失敗しました",
-        });
+        // 既存の行の編集は更新の権限で PUT /:id、新規の行の登録は登録の権限で POST /register
+        if (editingId) {
+          await apiFetch(`/api/product-prices/${editingId}`, {
+            method: "PUT",
+            json: finalPayload,
+            defaultErrorMessage: "登録に失敗しました",
+          });
+        } else {
+          await apiFetch("/api/product-prices/register", {
+            method: "POST",
+            json: finalPayload,
+            defaultErrorMessage: "登録に失敗しました",
+          });
+        }
 
         setMessage(
           editingId
@@ -384,7 +401,7 @@ export function usePriceOperations({
   };
 
   const { handleDeletePrice, handleSuspendPrice } = usePriceRowActions({
-    canCreate,
+    canUpdate,
     canDelete,
     isProductPriceWfEnabled,
     applicantDepartmentSurrogateId,

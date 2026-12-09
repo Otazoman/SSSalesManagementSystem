@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   SourceRequisitionSummary,
@@ -31,106 +31,88 @@ export function PurchaseRequisitionPickerModal({
   onClose,
   onPrefill,
 }: PurchaseRequisitionPickerModalProps) {
-  const [step, setStep] = useState<"PICK_REQUISITION" | "PICK_ITEMS">(
-    "PICK_REQUISITION",
-  );
-  const [requisitions, setRequisitions] = useState<SourceRequisitionSummary[]>(
-    [],
-  );
   const [search, setSearch] = useState("");
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
   const debouncedSearch = useDebouncedValue(search);
-  const [loading, setLoading] = useState(false);
+  // 承認済みの購買申請の一覧。開くたび・検索語が変わるたびに読む
+  const list = useOnDemandData<SourceRequisitionSummary[] | ApiListResponse<SourceRequisitionSummary>>(
+    `/api/purchase-requisitions?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
+    {
+      onError: (err) => console.error("購買申請一覧の取得に失敗しました", err),
+    },
+  );
+  const requisitions: SourceRequisitionSummary[] =
+    list.data === undefined ? [] : Array.isArray(list.data) ? list.data : list.data.data;
+  const loading = list.loading;
+  // 選んだ購買申請。選ぶと、その明細を読む(明細が読めるまで1つ目のステップのまま)
   const [selectedRequisition, setSelectedRequisition] =
     useState<SourceRequisitionSummary | null>(null);
-  const [requisitionItems, setRequisitionItems] = useState<
-    SourceRequisitionItem[]
-  >([]);
-  const [selections, setSelections] = useState<
+  const detail = useOnDemandData<{
+    items: SourceRequisitionItem[];
+    isDirectShipment?: boolean;
+    directSalesOrderId?: string | null;
+  }>(selectedRequisition ? `/api/purchase-requisitions/${selectedRequisition.id}` : null);
+  const step = selectedRequisition && detail.data && !detail.loading ? "PICK_ITEMS" : "PICK_REQUISITION";
+  const requisitionItems = useMemo<SourceRequisitionItem[]>(() => detail.data?.items || [], [detail.data]);
+  // REQ-005: 購買申請の直送の指定は、発注に引き継ぐ
+  const directSalesOrderId =
+    detail.data?.isDirectShipment && detail.data.directSalesOrderId
+      ? detail.data.directSalesOrderId
+      : null;
+  // 利用者が変えたチェック・数量だけを持つ。初期値は購買申請の明細から決める
+  const [selectionOverrides, setSelectionOverrides] = useState<
     Record<string, RequisitionItemSelectionState>
   >({});
-  const [error, setError] = useState("");
-  // REQ-005: 選んだ購買申請が直送の場合の、直送する受注
-  const [directSalesOrderId, setDirectSalesOrderId] = useState<string | null>(null);
+  const selections = useMemo<Record<string, RequisitionItemSelectionState>>(
+    () => ({
+      ...Object.fromEntries(
+        requisitionItems.map((item) => [item.id, { checked: true, quantity: item.quantity }]),
+      ),
+      ...selectionOverrides,
+    }),
+    [requisitionItems, selectionOverrides],
+  );
+  const [actionError, setActionError] = useState("");
+  // 明細の読み込みの失敗は、読み終わってから出す(1つ目のステップに残す)
+  const detailError =
+    selectedRequisition && detail.error && !detail.loading
+      ? detail.error instanceof Error
+        ? detail.error.message
+        : "購買申請明細の取得に失敗しました"
+      : "";
+  const error = actionError || detailError;
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    apiFetch<
-      SourceRequisitionSummary[] | ApiListResponse<SourceRequisitionSummary>
-    >(
-      `/api/purchase-requisitions?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
-    )
-      .then((data) => {
-        if (cancelled) return;
-        setRequisitions(Array.isArray(data) ? data : data.data);
-      })
-      .catch((err) => {
-        console.error("購買申請一覧の取得に失敗しました", err);
-        if (!cancelled) setRequisitions([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch]);
-
-  const handleSelectRequisition = async (
-    requisition: SourceRequisitionSummary,
-  ) => {
-    setError("");
+  const handleSelectRequisition = (requisition: SourceRequisitionSummary) => {
+    setActionError("");
+    setSelectionOverrides({});
+    // 同じ購買申請をもう一度選んだ時(前の読み込みが失敗した時)は、読み直す
+    if (requisition.id === selectedRequisition?.id) void detail.mutate();
     setSelectedRequisition(requisition);
-    try {
-      const detail = await apiFetch<{
-        items: SourceRequisitionItem[];
-        isDirectShipment?: boolean;
-        directSalesOrderId?: string | null;
-      }>(`/api/purchase-requisitions/${requisition.id}`);
-      // REQ-005: 購買申請の直送の指定は、発注に引き継ぐ
-      setDirectSalesOrderId(
-        detail.isDirectShipment && detail.directSalesOrderId ? detail.directSalesOrderId : null,
-      );
-      const items = detail.items || [];
-      setRequisitionItems(items);
-      const initialSelections: Record<string, RequisitionItemSelectionState> =
-        {};
-      items.forEach((item) => {
-        initialSelections[item.id] = { checked: true, quantity: item.quantity };
-      });
-      setSelections(initialSelections);
-      setStep("PICK_ITEMS");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "購買申請明細の取得に失敗しました",
-      );
-    }
   };
 
   const toggleSelection = (itemId: string) => {
-    setSelections((prev) => ({
+    setSelectionOverrides((prev) => ({
       ...prev,
-      [itemId]: { ...prev[itemId], checked: !prev[itemId].checked },
+      [itemId]: { ...selections[itemId], checked: !selections[itemId].checked },
     }));
   };
 
   const updateSelectionQuantity = (itemId: string, quantity: number) => {
-    setSelections((prev) => ({
+    setSelectionOverrides((prev) => ({
       ...prev,
-      [itemId]: { ...prev[itemId], quantity },
+      [itemId]: { ...selections[itemId], quantity },
     }));
   };
 
   const handleConfirm = async () => {
     if (!selectedRequisition) return;
-    setError("");
+    setActionError("");
 
     const selectedItems = requisitionItems.filter(
       (item) => selections[item.id]?.checked,
     );
     if (selectedItems.length === 0) {
-      setError("明細を1件以上選択してください");
+      setActionError("明細を1件以上選択してください");
       return;
     }
 
@@ -221,7 +203,7 @@ export function PurchaseRequisitionPickerModal({
                 <button
                   type="button"
                   key={requisition.id}
-                  onClick={() => void handleSelectRequisition(requisition)}
+                  onClick={() => handleSelectRequisition(requisition)}
                   className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
                 >
                   <div>
@@ -250,7 +232,7 @@ export function PurchaseRequisitionPickerModal({
             </p>
             <button
               type="button"
-              onClick={() => setStep("PICK_REQUISITION")}
+              onClick={() => setSelectedRequisition(null)}
               className="text-[11px] font-bold text-slate-800 hover:text-slate-900 shrink-0 ml-2"
             >
               ← 購買申請を選び直す

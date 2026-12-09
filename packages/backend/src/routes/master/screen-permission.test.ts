@@ -120,7 +120,9 @@ const ROUTERS: ScreenPermissionRouterSpec[] = [
     resource: "master_prices",
     routes: [
       ["POST", "/register", "create"],
+      ["PUT", "/PP-X", "update"],
       ["DELETE", "/PP-X", "delete"],
+      ["POST", "/PP-X/suspend", "delete"],
       ["POST", "/bulk-register", "create"],
     ],
   },

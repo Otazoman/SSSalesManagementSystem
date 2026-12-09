@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 
 export interface D1DatabaseInfo {
   key: string;
@@ -47,10 +50,14 @@ const PAGE_SIZE = 20;
 // Item13-b: D1参照・編集。DB→テーブル→列定義+行(ページング)の順に辿る。
 // 件数は全行スキャンで読み取り行数を消費するため、自動では取得せず明示ボタンで取得する。
 // 編集・削除は主キーで1行を特定して行う(書込可否はbackendがrowsの応答で返す)
+// 読み込みの型を付ける(swrFetcher の戻りは unknown のため。読み込みの中身は swrFetcher と同じ)
+function fetchJson<T>(url: string): Promise<T> {
+  return swrFetcher(url) as Promise<T>;
+}
+
 export function useD1Explorer(enabled: boolean) {
-  const [databases, setDatabases] = useState<D1DatabaseInfo[]>([]);
-  const [dbKey, setDbKey] = useState("");
-  const [tables, setTables] = useState<D1Table[]>([]);
+  // 選んだDB(未選択なら一覧の先頭のDB。読み込み後に先頭を選ぶ処理は、表示の時に決める)
+  const [selectedDbKey, setSelectedDbKey] = useState("");
   const [table, setTable] = useState("");
   const [columns, setColumns] = useState<D1Column[]>([]);
   const [rows, setRows] = useState<RowsResponse | null>(null);
@@ -69,37 +76,37 @@ export function useD1Explorer(enabled: boolean) {
   const query = (extra: Record<string, string>) => new URLSearchParams(extra).toString();
   const errorText = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
-  useEffect(() => {
-    if (!enabled) return;
-    void (async () => {
-      try {
-        const list = await apiFetch<D1DatabaseInfo[]>("/api/d1-explorer/databases");
-        setDatabases(list);
-        if (list.length > 0) setDbKey(list[0].key);
-      } catch (err) {
-        setError(errorText(err, "DB一覧の取得に失敗しました"));
-      }
-    })();
-  }, [enabled]);
+  // DB一覧・テーブル一覧は SWR で読む(画面を開いた時と、DBを変えた時)
+  const databasesRes = useSWR(enabled ? "/api/d1-explorer/databases" : null, fetchJson<D1DatabaseInfo[]>, {
+    ...MASTER_SWR_OPTIONS,
+    onError: (err: unknown) => setError(errorText(err, "DB一覧の取得に失敗しました")),
+  });
+  const databases = databasesRes.data ?? [];
+  const dbKey = selectedDbKey || (databases[0]?.key ?? "");
 
-  useEffect(() => {
-    if (!dbKey) return;
-    void (async () => {
-      setError("");
-      setMessage("");
-      setTable("");
-      setColumns([]);
-      setRows(null);
-      setTotal(null);
-      setEditKey(null);
-      setDeleteKey(null);
-      try {
-        setTables(await apiFetch<D1Table[]>(`/api/d1-explorer/tables?${query({ db: dbKey })}`));
-      } catch (err) {
-        setError(errorText(err, "テーブル一覧の取得に失敗しました"));
-      }
-    })();
-  }, [dbKey]);
+  const tablesRes = useSWR(
+    dbKey ? `/api/d1-explorer/tables?${query({ db: dbKey })}` : null,
+    fetchJson<D1Table[]>,
+    {
+      ...MASTER_SWR_OPTIONS,
+      keepPreviousData: true,
+      onError: (err: unknown) => setError(errorText(err, "テーブル一覧の取得に失敗しました")),
+    },
+  );
+  const tables = tablesRes.data ?? [];
+
+  // DBを選び直したら、前のDBのテーブル・行の表示を消す(テーブル一覧は dbKey の SWR key で読む)
+  const changeDbKey = (key: string) => {
+    setSelectedDbKey(key);
+    setError("");
+    setMessage("");
+    setTable("");
+    setColumns([]);
+    setRows(null);
+    setTotal(null);
+    setEditKey(null);
+    setDeleteKey(null);
+  };
 
   const loadRows = useCallback(
     async (targetTable: string, targetPage: number) => {
@@ -256,7 +263,7 @@ export function useD1Explorer(enabled: boolean) {
   return {
     databases,
     dbKey,
-    setDbKey,
+    setDbKey: changeDbKey,
     tables,
     table,
     columns,

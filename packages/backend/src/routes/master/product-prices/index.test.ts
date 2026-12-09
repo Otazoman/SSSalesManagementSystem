@@ -3,8 +3,9 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
+import * as logSchema from "../../../db/audit-schema";
 import { productPricesRouter as productPricesRouterBase } from "./index";
-import { asUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { asUserWithScreenPermissions, seedUserWithScreenPermissions, MASTER_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 
 // TSK-008: 書き込みの API は画面の権限を確かめるため、マスタの画面の権限を持つユーザーとして呼ぶ(cookie を付けた呼び出しは、その cookie のまま)
 const productPricesRouter = asUserWithScreenPermissions(productPricesRouterBase, MASTER_SCREEN_RESOURCES);
@@ -14,6 +15,7 @@ const productPricesRouter = asUserWithScreenPermissions(productPricesRouterBase,
  */
 
 const db = drizzle(env.DB, { schema });
+const logDb = drizzle(env.DB_LOG, { schema: logSchema });
 
 async function seedItem(id: string, status = "active") {
   const now = new Date();
@@ -258,6 +260,249 @@ describe("DELETE /:id", () => {
     );
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(404);
+  });
+});
+
+describe("POST /:id/suspend", () => {
+  // 権限のテストで作ったユーザーの割り当て(userRoles)を消す。消さないと、次のテストの users の削除が外部キーで失敗する
+  afterEach(async () => {
+    await db.delete(schema.userRoles);
+  });
+
+  // 単価設定を1件登録し、そのIDを返す(登録の初期状態は会社設定しだい)
+  async function seedPrice(itemId: string) {
+    await seedItem(itemId);
+    await postJson("/register", { itemId, priceType: "SALES", unitPrice: 100 });
+    const [row] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.itemId, itemId));
+    return row;
+  }
+
+  it("存在しないIDの無効化は404・固定メッセージを返す", async () => {
+    const ctx = createExecutionContext();
+    const res = await productPricesRouter.request("/NOPE/suspend", { method: "POST" }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body).toEqual({ success: false, message: "対象の単価設定が存在しません" });
+  });
+
+  it("無効化は200・固定メッセージを返し、状態を suspended にする", async () => {
+    const row = await seedPrice("ITEM-A");
+    const ctx = createExecutionContext();
+    const res = await productPricesRouter.request(`/${row.id}/suspend`, { method: "POST" }, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ success: true, message: "単価設定を無効化しました" });
+
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.status).toBe("suspended");
+  });
+
+  it("無効化すると、監査ログに SUSPEND_PRODUCT_PRICE を記録する", async () => {
+    await logDb.delete(logSchema.auditLogs);
+    const row = await seedPrice("ITEM-A");
+    const ctx = createExecutionContext();
+    await productPricesRouter.request(`/${row.id}/suspend`, { method: "POST" }, env, ctx);
+    await waitOnExecutionContext(ctx);
+
+    const logs = await logDb.select().from(logSchema.auditLogs);
+    const entry = logs.find((l) => l.action === "SUSPEND_PRODUCT_PRICE");
+    expect(entry).toBeDefined();
+    expect(entry?.tableName).toBe("master_prices");
+    expect(entry?.recordId).toBe(row.id);
+    expect(JSON.parse(entry?.newValues ?? "{}")).toEqual({ id: row.id, status: "suspended" });
+  });
+
+  it("削除の権限が無い(登録・更新だけの)ユーザーは403で、状態を変えない", async () => {
+    const row = await seedPrice("ITEM-A");
+    const cookie = await seedUserWithScreenPermissions("suspend-no-delete", [
+      "master_prices:read",
+      "master_prices:create",
+      "master_prices:update",
+    ]);
+    const ctx = createExecutionContext();
+    const res = await productPricesRouterBase.request(
+      `/${row.id}/suspend`,
+      { method: "POST", headers: { Cookie: cookie } },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(403);
+
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.status).toBe(row.status);
+  });
+
+  it("削除の権限だけのユーザーは200で無効化できる", async () => {
+    const row = await seedPrice("ITEM-A");
+    const cookie = await seedUserWithScreenPermissions("suspend-delete-only", ["master_prices:delete"]);
+    const ctx = createExecutionContext();
+    const res = await productPricesRouterBase.request(
+      `/${row.id}/suspend`,
+      { method: "POST", headers: { Cookie: cookie } },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("PUT /:id", () => {
+  afterEach(async () => {
+    await db.delete(schema.userRoles);
+  });
+
+  // 単価設定を1件登録し、その行を返す(登録の初期状態は会社設定しだい)
+  async function seedPrice(itemId: string) {
+    await seedItem(itemId);
+    await postJson("/register", { itemId, priceType: "SALES", unitPrice: 100 });
+    const [row] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.itemId, itemId));
+    return row;
+  }
+
+  function putPrice(path: string, body: unknown, cookie?: string) {
+    const ctx = createExecutionContext();
+    // cookie 無し(呼び出し側の既定の権限)は画面の権限を付けたルーター、cookie 有りはその cookie のユーザーとして呼ぶ
+    const router = cookie ? productPricesRouterBase : productPricesRouter;
+    return { ctx, res: router.request(
+      path,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+        body: JSON.stringify(body),
+      },
+      env,
+      ctx,
+    ) };
+  }
+
+  it("更新の権限だけのユーザーは200で、状態を temporary に更新する", async () => {
+    const row = await seedPrice("ITEM-A");
+    const cookie = await seedUserWithScreenPermissions("put-update-only", ["master_prices:update"]);
+    const { ctx, res: pending } = putPrice(
+      `/${row.id}`,
+      { itemId: "ITEM-A", priceType: "SALES", unitPrice: 150, status: "temporary" },
+      cookie,
+    );
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ success: true, message: "単価設定を更新しました" });
+
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.status).toBe("temporary");
+    expect(after.unitPrice).toBe(150);
+  });
+
+  it("更新の権限が無い(登録・削除だけの)ユーザーは403で、状態を変えない", async () => {
+    const row = await seedPrice("ITEM-A");
+    const cookie = await seedUserWithScreenPermissions("put-no-update", [
+      "master_prices:read",
+      "master_prices:create",
+      "master_prices:delete",
+    ]);
+    const { ctx, res: pending } = putPrice(
+      `/${row.id}`,
+      { itemId: "ITEM-A", priceType: "SALES", unitPrice: 150, status: "temporary" },
+      cookie,
+    );
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(403);
+
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.status).toBe(row.status);
+    expect(after.unitPrice).toBe(row.unitPrice);
+  });
+
+  it("存在しないIDの更新は404・固定メッセージを返す", async () => {
+    const { ctx, res: pending } = putPrice("/NOPE", { itemId: "ITEM-A", priceType: "SALES" });
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body).toEqual({ success: false, message: "対象の単価設定が存在しません" });
+  });
+
+  it("path の id を使い、body の id は無視する", async () => {
+    const row = await seedPrice("ITEM-A");
+    const { ctx, res: pending } = putPrice(`/${row.id}`, {
+      id: "OTHER-ID",
+      itemId: "ITEM-A",
+      priceType: "SALES",
+      unitPrice: 120,
+      status: "temporary",
+    });
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.unitPrice).toBe(120);
+    expect(after.status).toBe("temporary");
+  });
+
+  it("status を省略した時は、現在の状態を残す", async () => {
+    const row = await seedPrice("ITEM-A");
+    const { ctx, res: pending } = putPrice(`/${row.id}`, { itemId: "ITEM-A", priceType: "SALES", unitPrice: 130 });
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.status).toBe(row.status);
+    expect(after.unitPrice).toBe(130);
+  });
+
+  it("更新すると、監査ログに UPDATE_PRODUCT_PRICE を記録する", async () => {
+    await logDb.delete(logSchema.auditLogs);
+    const row = await seedPrice("ITEM-A");
+    const { ctx, res: pending } = putPrice(`/${row.id}`, {
+      itemId: "ITEM-A",
+      priceType: "SALES",
+      unitPrice: 140,
+      status: "temporary",
+    });
+    await pending;
+    await waitOnExecutionContext(ctx);
+
+    const logs = await logDb.select().from(logSchema.auditLogs);
+    const entry = logs.find((l) => l.action === "UPDATE_PRODUCT_PRICE");
+    expect(entry).toBeDefined();
+    expect(entry?.tableName).toBe("master_prices");
+    expect(entry?.recordId).toBe(row.id);
+    expect(JSON.parse(entry?.newValues ?? "{}")).toMatchObject({ id: row.id, unitPrice: 140, status: "temporary" });
+  });
+
+  // POST /register の既存行の更新と同じく、品目が存在しない・無効な品目(取引停止・審査中)の時は書かない
+  it("存在しない品目の単価は400・固定メッセージを返し、状態を変えない", async () => {
+    const row = await seedPrice("ITEM-A");
+    const { ctx, res: pending } = putPrice(`/${row.id}`, { itemId: "NO-ITEM", priceType: "SALES", unitPrice: 150 });
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body).toEqual({ success: false, message: "品目コード [NO-ITEM] は存在しません" });
+
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.unitPrice).toBe(row.unitPrice);
+  });
+
+  it("取引停止中の品目の単価は400・品名入りメッセージを返し、状態を変えない", async () => {
+    const row = await seedPrice("ITEM-A");
+    await seedItem("ITEM-S", "suspended");
+    const { ctx, res: pending } = putPrice(`/${row.id}`, { itemId: "ITEM-S", priceType: "SALES", unitPrice: 150, status: "temporary" });
+    const res = await pending;
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body).toEqual({ success: false, message: "品目「品目ITEM-S」は取引停止または審査中です" });
+
+    const [after] = await db.select().from(schema.itemPrices).where(eq(schema.itemPrices.id, row.id));
+    expect(after.unitPrice).toBe(row.unitPrice);
+    expect(after.status).toBe(row.status);
   });
 });
 

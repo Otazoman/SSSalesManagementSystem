@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { todayJst } from "shared/date/jst-date";
 import type { AnalyticsStockResponse, AnalyticsStockRow, AnalyticsStockValuation } from "shared/analytics/inventory";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useAnalyticsQuery } from "../../_shared/use-analytics-query";
 import { Button } from "../../../_shared/ui/Button";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
@@ -54,13 +54,14 @@ export function StockTab({ warehouses }: Props) {
   const [valuation, setValuation] = useState<AnalyticsStockValuation>("lastPurchase");
   // 総平均法の期間(既定は今年度。最終仕入原価法では使わない)
   const { period, setPeriod, resetPeriod } = useFiscalPeriod();
-  const [result, setResult] = useState<AnalyticsStockResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  // 入力の検査の失敗。集計の読み込みの失敗とは別に持つ
+  const [validationError, setValidationError] = useState("");
+  const { result, loading, error: queryError, run, reset } = useAnalyticsQuery<AnalyticsStockResponse>("在庫の集計に失敗しました");
+  const error = validationError || queryError;
 
-  const search = async () => {
+  const search = () => {
     if (valuation === "totalAverage" && (!period.from || !period.to)) {
-      setError("総平均法は期間の開始日と終了日を指定してください");
+      setValidationError("総平均法は期間の開始日と終了日を指定してください");
       return;
     }
     const params = new URLSearchParams();
@@ -71,20 +72,8 @@ export function StockTab({ warehouses }: Props) {
       params.set("from", period.from);
       params.set("to", period.to);
     }
-    setLoading(true);
-    setError("");
-    try {
-      const data = await apiFetch<AnalyticsStockResponse>(
-        `/api/analytics/inventory/stock?${params.toString()}`,
-        { defaultErrorMessage: "在庫の集計に失敗しました" },
-      );
-      setResult(data);
-    } catch (err) {
-      setResult(null);
-      setError(err instanceof Error ? err.message : "在庫の集計に失敗しました");
-    } finally {
-      setLoading(false);
-    }
+    setValidationError("");
+    run(`/api/analytics/inventory/stock?${params.toString()}`);
   };
 
   const clearConditions = () => {
@@ -92,8 +81,8 @@ export function StockTab({ warehouses }: Props) {
     setStaleDays("");
     setValuation("lastPurchase");
     resetPeriod();
-    setResult(null);
-    setError("");
+    reset();
+    setValidationError("");
   };
 
   const downloadRows = () => {

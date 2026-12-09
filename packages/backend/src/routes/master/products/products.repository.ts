@@ -59,6 +59,8 @@ export type ProductCsvImportRow = {
   memo: string | null;
   salesPriceVal: number;
   purchasePriceVal: number;
+  // CSV の状態。null は空欄(新規は active、既存は今の状態のまま)。承認 ON の間は temporary
+  status: string | null;
 };
 
 export class ProductsRepository {
@@ -422,7 +424,7 @@ export class ProductsRepository {
 
   // TSK-016: existingPartnerIds(findExistingPartnerIds の結果)を渡すと、仕入先の確認で DB を読まない
   // TSK-023: 新規の品目の状態(承認機能が有効な間は "temporary"。既存の品目の状態は変えない)
-  async importProductRow(row: ProductCsvImportRow, opId: string, now: Date, existingPartnerIds?: Set<string>, status: string = "active") {
+  async importProductRow(row: ProductCsvImportRow, opId: string, now: Date, existingPartnerIds?: Set<string>) {
     let resolvedSupplierId: string | null = null;
 
     if (row.supplierId) {
@@ -461,7 +463,7 @@ export class ProductsRepository {
         accountCode: row.accountCode,
         supplierId: resolvedSupplierId,
         supplierPartNumber: row.supplierPartNumber,
-        status,
+        status: row.status ?? "active",
         memo: row.memo,
         createdBy: opId,
         createdAt: now,
@@ -482,6 +484,8 @@ export class ProductsRepository {
           supplierId: resolvedSupplierId,
           supplierPartNumber: row.supplierPartNumber,
           memo: row.memo,
+          // 状態は CSV で明示された時だけ更新する(空欄は今の状態のまま)
+          ...(row.status ? { status: row.status } : {}),
           updatedBy: opId,
           updatedAt: now,
         },

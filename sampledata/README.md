@@ -14,7 +14,7 @@
 
 ## 前提(サンプルに含まれないもの)
 - **システム管理者**と、**標準権限枠**(画面 × 5操作)は、初期セットアップ/権限管理画面で作成済みであること。
-- **税区分マスタ**(`TAX_10` / `TAX_8_REDUCED` / `TAX_EXEMPT` / `TAX_VARIABLE`)は、マイグレーションで初期投入されるため取込は不要です(CSV取込の機能もありません)。
+- **消費税マスタ**の初期の4件(`TAX_10` / `TAX_8_REDUCED` / `TAX_EXEMPT` / `TAX_VARIABLE`)は、マイグレーションで初期投入されます。取込(消費税マスタの CSV 取込)で追加・更新もできます。`tax_categories_import_sample.csv` は追加の2件だけで、初期の4件は含みません(同じ code を取り込むと上書きされるため)。
 
 ## 取込順
 
@@ -22,43 +22,48 @@
 |---|---|---|---|
 | 1 | `units_import_sample.csv` | 単位マスタ | 個・KG・セットなど10件 |
 | 2 | `accounts_import_sample.csv` | 勘定科目マスタ | 23件(利用停止の科目を1件含む。7101〜7106 は前受・前払・単体入金・単体支払・入金と支払の差額で使う科目) |
-| 3 | `departments_import.csv` | 部署マスタ | 11件(親子関係、有効期間が終了した部署を1件含む) |
-| 4 | `roles_import.csv` | ロール管理 | 8件 |
-| 5 | `role_permissions_import_sample.csv` | 権限管理(ロール×権限) | ロールごとの権限。事前に標準権限枠が必要 |
-| 6 | `users_import.csv` | ユーザー管理 | 12名(兼務=同じ社員番号の2行目を1名含む)。初期パスワードは全員 `Sample#2026` |
-| 7 | `warehouses_import_sample.csv` | 倉庫マスタ | 自社2・外部委託1・利用停止1 |
-| 8 | `locations_import_sample.csv` | ロケーションマスタ | 倉庫ごとの棚 |
-| 9 | `partners_import_sample.csv` | 取引先マスタ | 得意先5・仕入先5・兼用1・見込み客2(適格請求書番号・法人番号の列つき) |
-| 10 | `partner_contacts_import_sample.csv` | 取引先担当者マスタ | 見込み客の担当者も含む(商談の面談者に使う) |
-| 11 | `projects_import_sample.csv` | プロジェクトマスタ | 4件 |
-| 12 | `products_import_sample.csv` | 商品マスタ | 原材料・部品・製品・商品・サービス13件(標準単価も同時に作られる) |
-| 13 | `product_prices_import_sample.csv` | 商品単価マスタ | 得意先別・数量別の販売単価、仕入先別の仕入単価 |
-| 14 | `products_bom_import_sample.csv` | 部品構成(BOM)マスタ | 製品の構成 |
-| 15 | `item_reorder_settings_import_sample.csv` | 発注点・安全在庫 | |
-| 16 | `approval_flows_import_sample.csv` | 承認フロー | 上記のロール・部署を使う。メニュー単位の承認フロー(28件。BUG-103)。全ての段の承認者が、サンプルのユーザーの中にいる(申請は一般社員が行う想定。下の補足) |
-| 17 | `stock_receipts_import_sample.csv` | 入庫 | 在庫の元になる(入荷・完成品)。仕入先からの入荷は仕入先(`partnerId`)あり、組立完成品は仕入先なし |
-| 18 | `stock_shipments_import_sample.csv` | 出庫 | 入庫した在庫から出す |
-| 19 | `stock_audits_import_sample.csv` | 棚卸 | 差異のある行を1件含む |
-| 20 | `stock_disposals_import_sample.csv` | 廃棄 | |
-| 21 | `stock_returns_import_sample.csv` | 返品 | 仕入先へ返品・得意先から返品受入 |
-| 22 | `quotes_import_sample.csv` | 見積 | 5件(見込み客宛てを含む) |
-| 23 | `sales_orders_import_sample.csv` | 受注 | 見積からの受注3件・直接受注1件。承認済みの受注は在庫を引き当てるため、入庫より後に取り込む。明細の納期(`itemDeliveryDate`)あり |
-| 24 | `sales_invoices_import_sample.csv` | 売上 | 通常・分納・値引(赤伝)・下書き |
-| 25 | `billing_import_sample.csv` | 請求 | 請求済みの売上を束ねる |
-| 26 | `billing_payment_receipts_import_sample.csv` | 請求の入金(消込) | 入金の記録を追加する取込。**同じファイルを2回取り込むとエラー**(既存と同じ入金・CSV内の重複・存在しない請求・不正な日付/金額があれば、1件も登録しない) |
-| 27 | `purchase_requisitions_import_sample.csv` | 購買申請 | 通常・前払 |
-| 28 | `purchase_orders_import_sample.csv` | 発注 | 購買申請経由・直接・下書き。明細の希望納期・回答納期あり(購買申請経由の発注は購買申請の番号の列あり。受注とのつながりの列は空欄)。取引区分(`transactionType`)の列は無く、すべて「通常」で取り込む。`isPaid` の列は取り込まない(前払済は前払の支払の支払消込で自動で付く) |
-| 29 | `purchase_recognitions_import_sample.csv` | 仕入 | 通常・返品(赤伝)・下書き |
-| 30 | `purchase_payments_import_sample.csv` | 支払 | 仕入を束ねる |
-| 31 | `purchase_payment_disbursements_import_sample.csv` | 支払の消込 | 支払消込の記録を追加する取込。**同じファイルを2回取り込むとエラー**(入金消込と同じ検証) |
-| 32 | `sales_deals_import_sample.csv` | 商談管理 | 1商談を複数行で表現(詳しくは商談画面の「CSVインポートの書き方」)。面談者は取引先担当者・社員・自由記入 |
-| 33 | `progress_stage_owners_import_sample.csv` | 進捗確認:工程ごとの担当設定 | 全12工程。部門+ロール(`DEPT_ROLE`)は**部署コード**(部署マスタのid)で `0041:manager` のように指定します(内部IDも可) |
+| 3 | `tax_categories_import_sample.csv` | 消費税マスタ | 追加の2件(輸出免税 `TAX_EXPORT`、旧税率8% `TAX_8_PREV`。有効期間つき)。初期の4件は migration で入るため含めない |
+| 4 | `departments_import.csv` | 部署マスタ | 11件(親子関係、有効期間が終了した部署を1件含む) |
+| 5 | `business_locations_import_sample.csv` | 営業拠点マスタ | 3件(利用停止を1件含む) |
+| 6 | `roles_import.csv` | ロール管理 | 8件 |
+| 7 | `role_permissions_import_sample.csv` | 権限管理(ロール×権限) | ロールごとの権限。事前に標準権限枠が必要 |
+| 8 | `users_import.csv` | ユーザー管理 | 12名(兼務=同じ社員番号の2行目を1名含む)。初期パスワードは全員 `Sample#2026` |
+| 9 | `warehouses_import_sample.csv` | 倉庫マスタ | 自社2・外部委託1・利用停止1 |
+| 10 | `locations_import_sample.csv` | ロケーションマスタ | 倉庫ごとの棚 |
+| 11 | `partners_import_sample.csv` | 取引先マスタ | 得意先5・仕入先5・兼用1・見込み客2(適格請求書番号・法人番号の列つき) |
+| 12 | `partner_contacts_import_sample.csv` | 取引先担当者マスタ | 見込み客の担当者も含む(商談の面談者に使う) |
+| 13 | `projects_import_sample.csv` | プロジェクトマスタ | 4件 |
+| 14 | `products_import_sample.csv` | 商品マスタ | 原材料・部品・製品・商品・サービス13件(標準単価も同時に作られる) |
+| 15 | `product_prices_import_sample.csv` | 商品単価マスタ | 得意先別・数量別の販売単価、仕入先別の仕入単価 |
+| 16 | `products_bom_import_sample.csv` | 部品構成(BOM)マスタ | 製品の構成 |
+| 17 | `item_reorder_settings_import_sample.csv` | 発注点・安全在庫 | |
+| 18 | `item_categories_import_sample.csv` | 品目の分類(分析) | 6件(利用停止の分類を1件含む)。分類を先に取り込む |
+| 19 | `item_category_items_import_sample.csv` | 品目の分類と品目の紐づけ(分析) | 分類ごとの品目(サービス品目は含めない)。分類の後に取り込む |
+| 20 | `inventory_opening_costs_import_sample.csv` | 在庫の月次の締め(期首の単価) | サービス品目以外の10品目の期首の単価。品目マスタの後に取り込む。締めは取込の後に行う |
+| 21 | `approval_flows_import_sample.csv` | 承認フロー | 上記のロール・部署を使う。メニュー単位の承認フロー(28件。BUG-103)。全ての段の承認者が、サンプルのユーザーの中にいる(申請は一般社員が行う想定。下の補足) |
+| 22 | `stock_receipts_import_sample.csv` | 入庫 | 在庫の元になる(入荷・完成品)。仕入先からの入荷は仕入先(`partnerId`)あり、組立完成品は仕入先なし |
+| 23 | `stock_shipments_import_sample.csv` | 出庫 | 入庫した在庫から出す |
+| 24 | `stock_audits_import_sample.csv` | 棚卸 | 差異のある行を1件含む |
+| 25 | `stock_disposals_import_sample.csv` | 廃棄 | |
+| 26 | `stock_returns_import_sample.csv` | 返品 | 仕入先へ返品・得意先から返品受入 |
+| 27 | `quotes_import_sample.csv` | 見積 | 5件(見込み客宛てを含む) |
+| 28 | `sales_orders_import_sample.csv` | 受注 | 見積からの受注3件・直接受注1件。承認済みの受注は在庫を引き当てるため、入庫より後に取り込む。明細の納期(`itemDeliveryDate`)あり |
+| 29 | `sales_invoices_import_sample.csv` | 売上 | 通常・分納・値引(赤伝)・下書き |
+| 30 | `billing_import_sample.csv` | 請求 | 請求済みの売上を束ねる |
+| 31 | `billing_payment_receipts_import_sample.csv` | 請求の入金(消込) | 入金の記録を追加する取込。**同じファイルを2回取り込むとエラー**(既存と同じ入金・CSV内の重複・存在しない請求・不正な日付/金額があれば、1件も登録しない) |
+| 32 | `purchase_requisitions_import_sample.csv` | 購買申請 | 通常・前払 |
+| 33 | `purchase_orders_import_sample.csv` | 発注 | 購買申請経由・直接・下書き。明細の希望納期・回答納期あり(購買申請経由の発注は購買申請の番号の列あり。受注とのつながりの列は空欄)。取引区分(`transactionType`)の列は無く、すべて「通常」で取り込む。`isPaid` の列は取り込まない(前払済は前払の支払の支払消込で自動で付く) |
+| 34 | `purchase_recognitions_import_sample.csv` | 仕入 | 通常・返品(赤伝)・下書き |
+| 35 | `purchase_payments_import_sample.csv` | 支払 | 仕入を束ねる |
+| 36 | `purchase_payment_disbursements_import_sample.csv` | 支払の消込 | 支払消込の記録を追加する取込。**同じファイルを2回取り込むとエラー**(入金消込と同じ検証) |
+| 37 | `sales_deals_import_sample.csv` | 商談管理 | 1商談を複数行で表現(詳しくは商談画面の「CSVインポートの書き方」)。面談者は取引先担当者・社員・自由記入 |
+| 38 | `progress_stage_owners_import_sample.csv` | 進捗確認:工程ごとの担当設定 | 全12工程。部門+ロール(`DEPT_ROLE`)は**部署コード**(部署マスタのid)で `0041:manager` のように指定します(内部IDも可) |
 
 ## 補足
 - **在庫系のCSV(入庫・出庫・棚卸・廃棄・返品)は、取り込むたびに新しい伝票・在庫移動として登録されます**(エラーにはならない)。
   同じファイルを何度も取り込むと在庫数量が重複して増減するため、取り込み直す場合は先にデータを初期化してください。
 - **入庫の仕入先(`partnerId`)** は伝票(`headerId`)ごとに1つで、各伝票の先頭の行の値が使われます。仕入先が異なる品目は、伝票を分けてください。
-  取引先マスタに登録済みの仕入先を指定します(無い場合はエラー)。そのため、取引先マスタ(9)より後に取り込みます。
+  取引先マスタに登録済みの仕入先を指定します(無い場合はエラー)。そのため、取引先マスタ(11)より後に取り込みます。
   入庫の CSV は発注とはつながらないため(発注・発注明細の列が無い)、見本の入庫は発注の入荷済数量に数えられません。
   会社設定の「仕入は入荷実績が必要」を ON にしている場合、見本の発注の仕入は、画面から発注を選んで入庫してから計上します。
 - 伝票の金額(合計・消費税)は、明細から計算した値を入れています(税率ごとに小計から消費税を切り捨て)。
@@ -74,9 +79,9 @@
   上限金額は「その金額まで」を表すため、伝票は 999,999,999 円までを対象にしています(0 にすると 0 円の申請にしか合いません)。
   一時保管(在庫・棚卸管理の「一時保管」タブ)は、承認フローが無ければ承認なしで確定するため、サンプルには入れていません。
 
-## 分析・在庫の期首の単価のCSV(サンプルなし)
+## 分析の品目の分類・在庫の期首の単価のCSV
 
-次の3種類は、画面の CSV 取込に使う形式の説明です。**このフォルダにサンプルのCSVはありません**(必要になったら作成します)。
+次の3種類は、取込順の表にあるサンプル(`item_categories_import_sample.csv` など)と同じ形式の説明です。
 文字コードは UTF-8(BOM付き)、全項目を二重引用符で囲む形で、画面の「CSV ダウンロード」の出力と同じ列にしてください。
 
 ### 分析用の品目の分類(`code,name,sortOrder,isActive,memo`)

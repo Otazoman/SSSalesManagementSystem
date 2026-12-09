@@ -71,6 +71,7 @@ node infra/scripts/sync-wrangler.mjs --store-id <ID> --write  # Secrets Store �
 - Terraform にあって `wrangler.jsonc.example` に無いバインディングは「見つからなかったバインディング」として表示されます。
 - スクリプトのテスト: `node --test infra/scripts/sync-wrangler.test.mjs`
 - D1 の書き出しの並べ直しのテスト: `node --test infra/scripts/d1-reorder-export.test.mjs`
+- 手元の PC での定期バックアップのテスト: `node --test infra/scripts/d1-backup.test.mjs`(手順は [バックアップと復元の手順 3-3](../docs/development/backup-restore.md))
 
 その後、D1 のマイグレーションを適用します(`--env staging` を付ける以外は既存の手順どおり)。
 

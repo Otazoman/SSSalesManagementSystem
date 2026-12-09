@@ -9,6 +9,8 @@ import { getActiveDepartmentById } from "./department-lookup";
 import { checkAuditLogEnabled } from "../../../platform/audit/audit-check";
 import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
+import { csvImportLineNumbers } from "../../../platform/csv/csv-import-table";
+import { csvHeaderDateErrorMessage, readCsvDocumentDate } from "../../../platform/csv/csv-document-header";
 import {
   CreateDepartmentInput,
   UpdateDepartmentInput,
@@ -378,6 +380,18 @@ export class DepartmentsService {
     const parsedRows = [];
     const initialDepts: DepartmentRecord[] = await this.repo.findAll();
 
+    // 有効期間(validFrom・validTo)の日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。行番号はファイル上の行)
+    const lineNos = csvImportLineNumbers(text);
+    const dateErrors = dataRows.flatMap((columns, rowIndex) => {
+      if (columns.every((c) => !c?.trim())) return [];
+      const [, , , , validFrom, validTo] = columns;
+      return [
+        csvHeaderDateErrorMessage(validFrom ?? null, "validFrom"),
+        csvHeaderDateErrorMessage(validTo ?? null, "validTo"),
+      ].flatMap((message) => (message ? [`${lineNos[rowIndex + 1]}行目: ${message}`] : []));
+    });
+    if (dateErrors.length > 0) throw new BadRequestError(dateErrors.join("\n"));
+
     // TSK-016: 書き込みは記録だけして、段階ごとに1回の batch で書き込む(D1 を使う回数を行数によらず一定にする)。
     // 親の部門は、1段階目(部門の登録・更新)を書き込んだ後の内容で探すため、1段階目と2段階目(親の設定)は別々の batch にする
     const firstTx = recordWritesForBatch(this.repo, this.scope.db);
@@ -395,8 +409,8 @@ export class DepartmentsService {
       const cleanParentId = parentDepartmentId?.trim() || null;
       const cleanMemo = memo?.trim() || null;
 
-      const csvFromDate = validFrom ? new Date(validFrom) : new Date(`${todayJst()}T00:00:00Z`);
-      const csvToDate = validTo ? new Date(validTo) : null;
+      const csvFromDate = readCsvDocumentDate(validFrom ?? null, "validFrom") ?? new Date(`${todayJst()}T00:00:00Z`);
+      const csvToDate = readCsvDocumentDate(validTo ?? null, "validTo");
 
       const existingExactPeriodDept = initialDepts.find(
         (d: DepartmentRecord) =>

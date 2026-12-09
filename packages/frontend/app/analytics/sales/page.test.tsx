@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import type { SalesAnalyticsResponse } from "shared/analytics/sales";
-import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { resetChartVisibilityForTest } from "../_shared/use-chart-visibility";
 
 const mockUsePagePermissions = vi.fn();
@@ -80,7 +79,6 @@ const analyticsCalls = (spy: ReturnType<typeof mockFetch>) =>
   spy.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith("/api/analytics/sales"));
 
 beforeEach(() => {
-  clearSharedApiCache();
   window.localStorage.clear();
   resetChartVisibilityForTest();
   mockUsePagePermissions.mockReturnValue({ canRead: true, loading: false });

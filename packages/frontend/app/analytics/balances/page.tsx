@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import useSWR from "swr";
+import { ANALYTICS_RESULT_SWR_OPTIONS } from "../_shared/use-analytics-query";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
@@ -36,36 +38,18 @@ export default function AnalyticsBalancesPage() {
   const [asOf, setAsOf] = useState(() => todayJst());
   // 条件をクリアすると false になり、表示を止める。「表示」か種類の切替で再び true にして読む
   const [shown, setShown] = useState(true);
-  // 取得の結果には、取得した条件(種類・基準日)を付ける。条件が今の選択と違う結果は使わず、読み込み中として扱う
-  const requestKey = `${kind}|${asOf}`;
-  const [result, setResult] = useState<{ key: string; data: BalancesResponse | null; error: string } | null>(null);
-
-  useEffect(() => {
-    if (!canRead || !shown) return;
-    let cancelled = false;
-    apiFetch<BalancesResponse>(`/api/analytics/balances?asOf=${encodeURIComponent(asOf)}&kind=${kind}`, {
-      defaultErrorMessage: "残高の取得に失敗しました",
-    })
-      .then((res) => {
-        if (!cancelled) setResult({ key: requestKey, data: res, error: "" });
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setResult({
-          key: requestKey,
-          data: null,
-          error: err instanceof Error ? err.message : "残高の取得に失敗しました",
-        });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [canRead, shown, asOf, kind, requestKey]);
-
-  const current = shown && result?.key === requestKey ? result : null;
-  const data = current?.data ?? null;
-  const error = current?.error ?? "";
-  const loading = canRead && shown && current === null;
+  // 読む URL(種類・基準日)。表示を止めている間・閲覧の権限が無い間は読まない(key を null にする)
+  const requestKey = canRead && shown ? `/api/analytics/balances?asOf=${encodeURIComponent(asOf)}&kind=${kind}` : null;
+  // 「表示」を押すたびに読む(従来の動作)。
+  const { data: balances, error: balancesError, isValidating, mutate: mutateBalances } = useSWR<BalancesResponse>(
+    requestKey,
+    (url: string) => apiFetch<BalancesResponse>(url, { defaultErrorMessage: "残高の取得に失敗しました" }),
+    ANALYTICS_RESULT_SWR_OPTIONS,
+  );
+  // 読み込みの最中は、結果もエラーも出さない(従来は条件が変わると結果を隠して読み込み中を出していた)
+  const loading = requestKey !== null && (isValidating || (balances === undefined && balancesError === undefined));
+  const data = loading ? null : (balances ?? null);
+  const error = !loading && balancesError ? (balancesError instanceof Error ? balancesError.message : "残高の取得に失敗しました") : "";
 
   const table = useMemo(() => (data ? buildBalanceTable(data, basis) : null), [data, basis]);
 
@@ -92,11 +76,12 @@ export default function AnalyticsBalancesPage() {
   // すべての条件を初期値に戻し、表示中の結果を消す(再取得はしない)
   const clearConditions = () => {
     const today = todayJst();
+    // 表示中の結果を捨てる(次の「表示」では、キャッシュを出さずに読み直す)
+    void mutateBalances(undefined, { revalidate: false });
     setKind("receivable");
     setBasis("due");
     setDraftAsOf(today);
     setAsOf(today);
-    setResult(null);
     setShown(false);
   };
 

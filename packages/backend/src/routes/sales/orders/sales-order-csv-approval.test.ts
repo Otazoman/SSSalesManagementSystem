@@ -121,3 +121,18 @@ describe("SalesOrderCsvService: TSK-023 承認機能が有効な間の取込", (
     expect(existing[0].status).toBe("APPROVED");
   });
 });
+
+// 取引先が空の行は、その受注を取り込まずに行番号と受注IDを報告する(承認機能が有効な間の文言の後ろに付く)
+describe("SalesOrderCsvService: 取引先が空の行の取込(飛ばして報告する)", () => {
+  it("取引先が空の受注は取り込まず、行番号と受注IDを報告し、他の受注は取り込む", async () => {
+    const result = await importCsv([
+      "O-BP-1,受注1,P-1,2026-10-01,DRAFT,1100,100",
+      "O-BP-2,受注2,,2026-10-01,DRAFT,1100,100",
+    ]);
+    expect(result.message).toBe(
+      "承認機能が有効なため、1件を下書きで取り込みました。画面から承認を申請してください。取引先が空のため取り込まなかった行: 3行目(O-BP-2)",
+    );
+    expect(await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, "O-BP-2"))).toHaveLength(0);
+    expect(await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, "O-BP-1"))).toHaveLength(1);
+  });
+});
