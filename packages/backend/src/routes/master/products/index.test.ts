@@ -298,6 +298,74 @@ describe("POST /bulk-register", () => {
   });
 });
 
+describe("POST /bulk-register の状態の列(承認 OFF)", () => {
+  async function postCsvJson(csvData: string) {
+    const ctx = createExecutionContext();
+    const res = await productsRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csvData }) },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+  async function insertItem(id: string, name: string, status: string) {
+    const now = new Date();
+    await db.insert(schema.items).values({
+      id,
+      name,
+      isPurchased: true,
+      isSales: true,
+      isService: false,
+      baseUnitCode: "pcs",
+      taxCategoryCode: "TAX_10",
+      status,
+      createdBy: "user-001",
+      createdAt: now,
+      updatedBy: "user-001",
+      updatedAt: now,
+    });
+  }
+  async function findItem(id: string) {
+    return (await db.select().from(schema.items)).find((r) => r.id === id);
+  }
+
+  it("状態の列が不正な行があれば、行番号付きの誤りで400。ほかの行も書かない", async () => {
+    const res = await postCsvJson("id,name,status\nITEM-A,品目A,active\nITEM-B,品目B,bogus\nITEM-C,品目C,ACTIVE2");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: [
+        "3行目: ステータスは active・temporary・suspended のいずれかを指定してください",
+        "4行目: ステータスは active・temporary・suspended のいずれかを指定してください",
+      ].join("\n"),
+    });
+    expect(await findItem("ITEM-A")).toBeUndefined();
+  });
+
+  it("状態の列の値(前後の空白・大文字小文字は無視)を、新規・既存の両方に反映する", async () => {
+    await insertItem("ITEM-A", "品目A", "active");
+
+    const res = await postCsvJson("id,name,status\nITEM-N,新品目, Suspended \nITEM-A,品目A改,temporary");
+
+    expect(res.status).toBe(200);
+    expect(await findItem("ITEM-N")).toMatchObject({ name: "新品目", status: "suspended" });
+    expect(await findItem("ITEM-A")).toMatchObject({ name: "品目A改", status: "temporary" });
+  });
+
+  it("状態の列が空欄の行は、新規は有効(active)、既存は今の状態のまま", async () => {
+    await insertItem("ITEM-S", "品目S", "suspended");
+
+    const res = await postCsvJson("id,name,status\nITEM-N,新品目,\nITEM-S,品目S改,");
+
+    expect(res.status).toBe(200);
+    expect(await findItem("ITEM-N")).toMatchObject({ status: "active" });
+    expect(await findItem("ITEM-S")).toMatchObject({ name: "品目S改", status: "suspended" });
+  });
+});
+
 describe("GET /", () => {
   it("page/limit未指定時は配列をそのまま返す", async () => {
     await postJson("/register", { id: "ITEM-A", name: "品目A" });
@@ -520,5 +588,17 @@ describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
 
     expect(res.status).toBe(200);
     expect((await findItem("ITEM-A"))?.name).toBe("品目A改");
+  });
+
+  it("承認 ON の間は、CSV の状態の列が active・suspended でも新規は仮登録で書く(状態の列が不正なら400)", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
+
+    const res = await postCsvJson("id,name,status\nITEM-N,新品目,active");
+    expect(res.status).toBe(200);
+    expect((await findItem("ITEM-N"))?.status).toBe("temporary");
+
+    const bad = await postCsvJson("id,name,status\nITEM-M,新品目,bogus");
+    expect(bad.status).toBe(400);
+    expect(await findItem("ITEM-M")).toBeUndefined();
   });
 });

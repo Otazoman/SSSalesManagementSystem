@@ -17,7 +17,7 @@ import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../pl
 import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
-import { CSV_STATUS_ERROR_CODE, csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
@@ -28,6 +28,8 @@ const RESOURCE_KEY = "master_structures";
 
 // TSK-023: 承認 ON の時、既存の構成を CSV で上書きできない行の誤り。try の中でも、この誤りはそのまま返す
 const CSV_OVERWRITE_ERROR_CODE = "CSV_OVERWRITE_REFUSED";
+// 行の誤り(空欄・親子の不正・品目の無し・取引停止・重複・番号の重複・状態)。全行をまとめて返す
+const CSV_ROW_ERROR_CODE = "CSV_ROW_INVALID";
 
 // 構成の行の表示と照合に使うキー(親・子・版の組。承認 ON の上書き確認で使う)
 const structureDisplayKey = (parentItemId: string, childItemId: string, revision: string) =>
@@ -248,16 +250,6 @@ export class ItemStructuresService {
       const allRows = parseCsv(fileText);
       // TSK-015: 書き込みの前に数量の列(4列目)を全行確かめる
       assertCsvQuantityColumn(allRows, 3);
-      // 状態の列も、書き込みの前に全行確かめる(不正な値はその行の誤り。BUG-039)。空欄は今までどおり
-      // (新規は temporary、既存は今の状態のまま)
-      const statusErrors: string[] = [];
-      allRows.slice(1).forEach((cols, i) => {
-        if (!cols[1] || !cols[2]) return;
-        if (!readCsvStatus(cols[8], ITEM_STRUCTURE_CSV_STATUSES)) {
-          statusErrors.push(csvStatusErrorMessage(i + 2, ITEM_STRUCTURE_CSV_STATUSES));
-        }
-      });
-      if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"), CSV_STATUS_ERROR_CODE);
 
       // TSK-016: 品目と既存の構成は、行ごとではなく最初にまとめて読む。書き込みは記録だけして、最後に1回の batch で書き込む
       // (D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
@@ -265,7 +257,8 @@ export class ItemStructuresService {
       const parentIds = dataRows.map((cols) => cols[1]).filter((id): id is string => !!id);
       const childIds = dataRows.map((cols) => cols[2]).filter((id): id is string => !!id);
       const itemById = new Map((await this.repo.findItemsByIds([...parentIds, ...childIds])).map((item) => [item.id, item]));
-      // 同じ親・子・版の構成(findByParentChildRev と同じ条件)。CSV の前の行で登録・更新した内容も入れ、後の行ではそれを使う
+      // 同じ親・子・版の構成(findByParentChildRev と同じ条件)。書き込む前に読んだ既存の構成だけを入れる
+      // (CSV の行どうしの重複は、下の行ごとの確認で誤りにするため、ここでは書き足さない)
       const structureKey = (parentItemId: string, childItemId: string, revision: string) =>
         JSON.stringify([parentItemId, childItemId, revision]);
       const structureByKey = new Map<string, { id: string; status: string }>();
@@ -274,23 +267,77 @@ export class ItemStructuresService {
         const key = structureKey(structure.parentItemId, structure.childItemId, structure.revision);
         if (!structureByKey.has(key)) structureByKey.set(key, { id: structure.id, status: structure.status });
       }
-      // まとめて書き込むと、失敗してもどの行かは分からないため、番号(id)が既に使われていないかを書き込む前に確かめ、
-      // 使われていれば、以前(1行ずつ書き込んで主キーの重複で失敗した時)と同じく、その行の番号付きで止める
+      // 番号(id)が既に使われているかも、書き込む前に行ごとに確かめる(既存の番号、または CSV の前の行で使った番号)
       const usedStructureIds = new Set(
         (await this.repo.findByIds(dataRows.map((cols) => cols[0]).filter((id): id is string => !!id))).map((s) => s.id),
       );
 
-      // TSK-023(承認 ON): 書き込む行(下の書き込みと同じ条件で飛ばさない行)の既存の構成を確かめる。
+      // 行の誤りは、書き込みの前に全行をまとめて確かめる(BUG-039 と同じく、1行でも誤りがあれば何も書かない)。
+      // 全部空欄の行は無視する。それ以外は、状態・親子(空欄・同一・品目の有無・取引停止)・同じ親子版の重複・番号を見て、
+      // 誤りを行番号(ファイル上の行。ヘッダーは1行目)付きで全部並べる
+      const rowErrors: string[] = [];
+      const writeRows: { rowNo: number; cols: string[]; finalId: string }[] = [];
+      const firstLineByKey = new Map<string, number>();
+      dataRows.forEach((cols, i) => {
+        const rowNo = i + 2;
+        if (cols.every((c) => !c.trim())) return;
+        const [id, parentItemId, childItemId, , revision, , , , status] = cols;
+
+        const statusOk = !!readCsvStatus(status, ITEM_STRUCTURE_CSV_STATUSES);
+        if (!statusOk) rowErrors.push(csvStatusErrorMessage(rowNo, ITEM_STRUCTURE_CSV_STATUSES));
+
+        const blankNames = [...(parentItemId ? [] : ["親品目コード"]), ...(childItemId ? [] : ["子部品コード"])];
+        const pCheck = itemById.get(parentItemId);
+        const cCheck = itemById.get(childItemId);
+        let structureError: string | null = null;
+        if (blankNames.length > 0) {
+          structureError = `${rowNo}行目: ${blankNames.join("・")}が空欄です`;
+        } else if (parentItemId === childItemId) {
+          structureError = `${rowNo}行目: 親と子に同じ品目「${parentItemId}」は指定できません(統制エラー: 自分自身を構成部品として登録することはできません)`;
+        } else if (!pCheck) {
+          structureError = `${rowNo}行目: 親品目「${parentItemId}」が登録されていません`;
+        } else if (!cCheck) {
+          structureError = `${rowNo}行目: 子部品「${childItemId}」が登録されていません`;
+        } else if (cCheck.status === "suspended") {
+          structureError = `${rowNo}行目: 統制エラー: 子部品「${cCheck.name}」は取引停止状態のため構成に採用できません`;
+        }
+        if (structureError) {
+          rowErrors.push(structureError);
+          return;
+        }
+
+        // 同じ親・子・版の行が CSV にもう1行ある時は、後の行を、最初の行の番号付きで誤りにする
+        const targetRev = revision || "1.0";
+        const key = structureKey(parentItemId, childItemId, targetRev);
+        const firstLine = firstLineByKey.get(key);
+        if (firstLine !== undefined) {
+          rowErrors.push(
+            `${rowNo}行目: ${structureDisplayKey(parentItemId, childItemId, targetRev)} は${firstLine}行目と重複しています(同じ親・子・版の構成は1つのCSVに1行だけ書けます)`,
+          );
+          return;
+        }
+        firstLineByKey.set(key, rowNo);
+        if (!statusOk) return;
+
+        // 新規の行は、番号(id)が空欄なら自動で作る番号を使う。既に使われていれば、その行の誤りにする
+        const finalId = id || `BOM-${parentItemId}-${childItemId}-${targetRev.replace(/\./g, "_")}-${Date.now()}`;
+        if (!structureByKey.has(key)) {
+          if (usedStructureIds.has(finalId)) {
+            rowErrors.push(`${rowNo}行目: 品目構成の番号[${finalId}]は既に使われています`);
+            return;
+          }
+          usedStructureIds.add(finalId);
+        }
+        writeRows.push({ rowNo, cols, finalId });
+      });
+      if (rowErrors.length > 0) throw new BadRequestError(rowErrors.join("\n"), CSV_ROW_ERROR_CODE);
+
+      // TSK-023(承認 ON): 書き込む行(上の確認を通った行)の既存の構成を確かめる。
       // 仮登録のままで申請中でないものだけ上書きできる。1行でも外れたら何も書かない(書き込みは最後の batch まで無い)
       if (approvalOn) {
-        const overwriteRows: { rowNo: number; key: string }[] = [];
-        dataRows.forEach((cols, i) => {
+        const overwriteRows = writeRows.map(({ rowNo, cols }) => {
           const [, parentItemId, childItemId, , revision] = cols;
-          if (!parentItemId || !childItemId || parentItemId === childItemId) return;
-          const pCheck = itemById.get(parentItemId);
-          const cCheck = itemById.get(childItemId);
-          if (!pCheck || !cCheck || cCheck.status === "suspended") return;
-          overwriteRows.push({ rowNo: i + 2, key: structureDisplayKey(parentItemId, childItemId, revision || "1.0") });
+          return { rowNo, key: structureDisplayKey(parentItemId, childItemId, revision || "1.0") };
         });
         const existingStatusByKey = new Map<string, string | null>();
         const existingIdByKey = new Map<string, string>();
@@ -320,10 +367,10 @@ export class ItemStructuresService {
       const tx = recordWritesForBatch(this.repo, this.scope.db);
 
       let count = 0;
-      for (const cols of dataRows) {
-        lineIdx++;
+      for (const { rowNo, cols, finalId } of writeRows) {
+        lineIdx = rowNo;
         const [
-          id,
+          ,
           parentItemId,
           childItemId,
           quantityRequired,
@@ -334,10 +381,7 @@ export class ItemStructuresService {
           status,
         ] = cols;
 
-        if (!parentItemId || !childItemId) continue;
         currentId = `親: ${parentItemId} -> 子: ${childItemId}`;
-
-        if (parentItemId === childItemId) continue;
 
         const vFrom = validFrom ? new Date(validFrom) : new Date(`${todayJst()}T00:00:00Z`);
         const vTo = validTo ? new Date(validTo) : null;
@@ -347,16 +391,9 @@ export class ItemStructuresService {
         const explicitStatus = approvalOn ? "temporary" : (readCsvStatus(status, ITEM_STRUCTURE_CSV_STATUSES)?.status ?? null);
         const targetStatus = explicitStatus ?? "temporary";
 
-        const pCheck = itemById.get(parentItemId);
-        const cCheck = itemById.get(childItemId);
-
-        if (!pCheck || !cCheck || cCheck.status === "suspended") continue;
-
-        const matchKey = structureKey(parentItemId, childItemId, targetRev);
-        const checkEx = structureByKey.get(matchKey);
+        const checkEx = structureByKey.get(structureKey(parentItemId, childItemId, targetRev));
 
         if (checkEx) {
-          if (explicitStatus) checkEx.status = targetStatus;
           await tx.repo.update(checkEx.id, {
             quantityRequired: Number(quantityRequired || 1),
             validFrom: vFrom,
@@ -368,12 +405,6 @@ export class ItemStructuresService {
             updatedAt: now,
           });
         } else {
-          const finalId =
-            id ||
-            `BOM-${parentItemId}-${childItemId}-${targetRev.replace(/\./g, "_")}-${Date.now()}`;
-          if (usedStructureIds.has(finalId)) throw new Error(`品目構成の番号[${finalId}]は既に使われています`);
-          usedStructureIds.add(finalId);
-          structureByKey.set(matchKey, { id: finalId, status: targetStatus });
           await tx.repo.insert({
             id: finalId,
             parentItemId,
@@ -409,7 +440,7 @@ export class ItemStructuresService {
     } catch (e) {
       if (
         e instanceof BadRequestError &&
-        (e.code === QUANTITY_DECIMALS_ERROR_CODE || e.code === CSV_STATUS_ERROR_CODE || e.code === CSV_OVERWRITE_ERROR_CODE)
+        (e.code === QUANTITY_DECIMALS_ERROR_CODE || e.code === CSV_ROW_ERROR_CODE || e.code === CSV_OVERWRITE_ERROR_CODE)
       ) throw e;
       throw new BadRequestError(
         `CSV解析エラー(${lineIdx}行目付近 [${currentId}]): データ構造を確認してください`,

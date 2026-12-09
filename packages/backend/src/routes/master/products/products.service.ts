@@ -23,6 +23,7 @@ import { determineProductInitialStatus } from "../../../workflow-engine/settings
 import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import {
@@ -32,6 +33,9 @@ import {
 } from "../../../platform/csv/csv-approval-import";
 
 const RESOURCE_KEY = "master_products";
+
+// 品目の CSV の状態の列で受け付ける値(画面の選択肢・DB の status と同じ3つ)
+const PRODUCT_CSV_STATUSES = ["active", "temporary", "suspended"];
 
 export class ProductsService {
   // scope(リクエストの入れ物)はルーターから、コンストラクタで受け取る(19-07 案B・19-08 案C。段階D で全 service を統一)
@@ -253,6 +257,8 @@ export class ProductsService {
     const idxMemo = header.indexOf("memo");
     const idxSalesPrice = header.indexOf("standardSalesPrice");
     const idxPurchasePrice = header.indexOf("standardPurchasePrice");
+    // status 列は任意。空欄・列なしは、新規は有効(active)、既存は今の状態のまま(従来どおり)
+    const idxStatus = header.indexOf("status");
 
     if (idxId === -1 || idxName === -1) {
       throw new BadRequestError("CSVに必要な列(id, name)がありません");
@@ -261,6 +267,8 @@ export class ProductsService {
     let count = 0;
     let currentProcessingId = "UNKNOWN";
     let missingReference = false;
+    // BUG-039 と同じ方針: 1行でも状態が不正なら何も書き込まない(行番号はファイル上の行)
+    const statusErrors: string[] = [];
 
     try {
       // TSK-016: 仕入先の取引先はまとめて読み、書き込みは記録だけして最後に1回の batch で書き込む
@@ -277,8 +285,16 @@ export class ProductsService {
         if (!rawId || !rawName) continue;
         currentProcessingId = rawId;
 
+        const parsedStatus = readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, PRODUCT_CSV_STATUSES);
+        if (!parsedStatus) {
+          statusErrors.push(csvStatusErrorMessage(index + 2, PRODUCT_CSV_STATUSES));
+          continue;
+        }
+
         const row = {
           rowNo: index + 2,
+          // 承認 ON の間は、CSV の状態によらず仮登録(temporary)で書く。空欄は null(新規は active、既存は今の状態のまま)
+          status: approvalOn ? "temporary" : parsedStatus.status,
           id: rawId,
           name: rawName,
           isPurchased:
@@ -328,6 +344,8 @@ export class ProductsService {
         rowsToImport.push(row);
       }
 
+      if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+
       if (approvalOn) {
         // 承認機能が有効: 既存の品目が上書きできるかを確かめる(1件も書かない)
         const ids = rowsToImport.map((row) => row.id);
@@ -365,7 +383,7 @@ approvedHistoryKeys: approvedIds,
           missingReference = true;
           throw new Error("参照先のマスタが登録されていません");
         }
-        await tx.repo.importProductRow(row, opId, now, existingPartnerIds, approvalOn ? "temporary" : "active");
+        await tx.repo.importProductRow(row, opId, now, existingPartnerIds);
         count++;
       }
       currentProcessingId = "UNKNOWN";

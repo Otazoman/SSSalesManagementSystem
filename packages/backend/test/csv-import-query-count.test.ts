@@ -103,15 +103,16 @@ describe("TSK-016: 同じキーの行が CSV に2回ある時は、後の行で�
     expect(prices.map((p) => p.unitPrice)).toEqual([200]);
   });
 
-  it("部品構成: 同じ親・子・版の行は1件になり、後の行の数量になる", async () => {
-    const { status } = await post("products_bom_import_sample.csv", [
+  it("部品構成: 同じ親・子・版の行が CSV に2行あれば、後の行を行番号付きの誤りで400にし、何も書かない", async () => {
+    const { status, body } = await post("products_bom_import_sample.csv", [
       lines("products_bom_import_sample.csv")[0],
       '"","ITEM-2001","ITEM-1002","1","9.9","2026-01-01","","","active"',
       '"","ITEM-2001","ITEM-1002","3","9.9","2026-01-01","","",""',
     ]);
-    expect(status).toBe(200);
+    expect(status).toBe(400);
+    expect(body.message).toBe("3行目: 親 ITEM-2001 / 子 ITEM-1002 / 版 9.9 は2行目と重複しています(同じ親・子・版の構成は1つのCSVに1行だけ書けます)");
     const rows = (await db.select().from(schema.itemStructures)).filter((s) => s.revision === "9.9");
-    expect(rows.map((s) => [s.quantityRequired, s.status])).toEqual([[3, "active"]]);
+    expect(rows).toEqual([]);
   });
 
   it("発注点: 同じ品目・倉庫の行は1件になり、後の行の値になる", async () => {

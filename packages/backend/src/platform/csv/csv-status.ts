@@ -17,12 +17,6 @@ export function readCsvStatus<T extends string>(
   return (allowed as readonly string[]).includes(value) ? { status: value as T } : null;
 }
 
-/**
- * ステータスの誤りの BadRequestError のコード。try で全体を包んで別の文言に書き換える取込(item-structures)が、
- * この行の誤りの文言をそのまま返すために使う
- */
-export const CSV_STATUS_ERROR_CODE = "CSV_STATUS_INVALID";
-
 /** 行番号(ファイル上の行。ヘッダー行は1行目)付きのステータスの誤りの文言 */
 export function csvStatusErrorMessage(rowNo: number, allowed: readonly string[]): string {
   return `${rowNo}行目: ステータスは ${allowed.join("・")} のいずれかを指定してください`;
