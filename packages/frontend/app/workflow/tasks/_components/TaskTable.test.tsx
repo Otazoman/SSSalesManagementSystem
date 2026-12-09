@@ -4,11 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { TaskTable } from "./TaskTable";
 import { WorkflowTask } from "../_types";
 import { PermissionProvider } from "../../../_shared/app/permission-context";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 const mockApiFetch = vi.fn();
 vi.mock("../../../_shared/hooks/use-api-fetch", () => ({
   apiFetch: (...args: unknown[]) => mockApiFetch(...args),
-  apiFetchShared: vi.fn(),
 }));
 
 function baseTask(overrides: Partial<WorkflowTask> = {}): WorkflowTask {
@@ -130,6 +130,7 @@ describe("TaskTable", () => {
         <PermissionProvider value={{ user, flatScreens: screens, loading: false }}>
           <TaskTable {...baseProps({ tasks: [baseTask()], expandedTaskId: "L1" })} />
         </PermissionProvider>,
+        { wrapper: SwrTestWrapper },
       );
     }
 

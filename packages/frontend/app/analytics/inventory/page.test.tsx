@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
-import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -103,7 +102,6 @@ function mockFetch(
 const calledUrls = () => fetchSpy.mock.calls.map((c) => String(c[0]));
 
 beforeEach(() => {
-  clearSharedApiCache();
   mockUsePagePermissions.mockReturnValue({ canRead: true, loading: false });
   // 今日を 2026-12-04(日本時間)にそろえる(既定の期間の計算を確かめるため)
   vi.useFakeTimers({ toFake: ["Date"] });

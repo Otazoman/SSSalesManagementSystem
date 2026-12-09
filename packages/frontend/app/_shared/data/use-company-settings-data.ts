@@ -11,7 +11,7 @@ import { swrFetcher } from "./swr-provider";
 /** 会社設定の key(API の URL)。保存後に mutate する時も、この key を使う */
 export const COMPANY_SETTINGS_KEY = "/api/company-settings";
 
-/** 通常の画面: 30秒以内の重複する読み込みを防ぐ(従来の apiFetchShared と同じ鮮度) */
+/** 通常の画面: 30秒以内の重複する読み込みを防ぐ(30秒) */
 const CACHED_OPTIONS: SWRConfiguration = {
   dedupingInterval: 30_000,
 };

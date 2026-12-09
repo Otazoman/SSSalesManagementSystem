@@ -1,5 +1,6 @@
 // TSK-019: useUserProfile のテスト(プロフィール取得・通知設定/OTP設定の反映・所属の取り出し・読み込み完了の判定)
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useUserProfile } from "./useUserProfile";
 
@@ -42,7 +43,7 @@ describe("useUserProfile: プロフィールの取得", () => {
     });
     vi.stubGlobal("fetch", spy);
 
-    const { result } = renderHook(() => useUserProfile());
+    const { result } = renderHook(() => useUserProfile(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.userId).toBe("user-1");
@@ -62,7 +63,7 @@ describe("useUserProfile: プロフィールの取得", () => {
       return jsonResponse([]);
     }));
 
-    const { result } = renderHook(() => useUserProfile());
+    const { result } = renderHook(() => useUserProfile(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.notificationChannel).toBe("email");
@@ -78,7 +79,7 @@ describe("useUserProfile: プロフィールの取得", () => {
       return jsonResponse([{ id: "user-2", relations: myRelations }]);
     }));
 
-    const { result } = renderHook(() => useUserProfile());
+    const { result } = renderHook(() => useUserProfile(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.userRelations).toEqual([]);
@@ -88,7 +89,7 @@ describe("useUserProfile: プロフィールの取得", () => {
     const spy = vi.fn(async () => jsonResponse({ message: "unauthorized" }, 401));
     vi.stubGlobal("fetch", spy);
 
-    const { result } = renderHook(() => useUserProfile());
+    const { result } = renderHook(() => useUserProfile(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.userId).toBe("");
@@ -99,7 +100,7 @@ describe("useUserProfile: プロフィールの取得", () => {
     const spy = vi.fn(async () => jsonResponse({}));
     vi.stubGlobal("fetch", spy);
 
-    const { result } = renderHook(() => useUserProfile());
+    const { result } = renderHook(() => useUserProfile(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(spy).toHaveBeenCalledTimes(1);
@@ -112,7 +113,7 @@ describe("useUserProfile: プロフィールの取得", () => {
       throw new TypeError("network down");
     }));
 
-    const { result } = renderHook(() => useUserProfile());
+    const { result } = renderHook(() => useUserProfile(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.userRelations).toEqual([]);

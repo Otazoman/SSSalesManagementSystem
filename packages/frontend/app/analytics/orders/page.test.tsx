@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { resetChartVisibilityForTest } from "../_shared/use-chart-visibility";
 
 const mockUsePagePermissions = vi.fn();
@@ -53,7 +52,6 @@ const endInput = () => screen.getByLabelText("終了日") as HTMLInputElement;
 const csvButton = () => screen.getByRole("button", { name: "CSV ダウンロード" }) as HTMLButtonElement;
 
 beforeEach(() => {
-  clearSharedApiCache();
   window.localStorage.clear();
   resetChartVisibilityForTest();
   mockUsePagePermissions.mockReturnValue({ canRead: true, loading: false });

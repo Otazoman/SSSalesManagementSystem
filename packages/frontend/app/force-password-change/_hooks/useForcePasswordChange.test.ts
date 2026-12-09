@@ -1,5 +1,6 @@
 // TSK-019: useForcePasswordChange のテスト(初回のパスワード変更。プロフィール取得・一致確認・送信・完了後の遷移)
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import type { SyntheticEvent } from "react";
 import { useForcePasswordChange } from "./useForcePasswordChange";
@@ -47,7 +48,7 @@ describe("useForcePasswordChange: 初回表示(プロフィール取得)", () =>
   it("マウント時に /api/auth/profile を取得し、ユーザー名を反映する", async () => {
     const spy = stubProfile();
 
-    const { result } = renderHook(() => useForcePasswordChange());
+    const { result } = renderHook(() => useForcePasswordChange(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.userName).toBe("テスト太郎"));
     const call = findCall(spy, "/api/auth/profile");
@@ -57,7 +58,7 @@ describe("useForcePasswordChange: 初回表示(プロフィール取得)", () =>
   it("プロフィール取得が失敗したらログイン画面へ戻す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ message: "unauthorized" }, 401)));
 
-    renderHook(() => useForcePasswordChange());
+    renderHook(() => useForcePasswordChange(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/login"));
   });
@@ -67,7 +68,7 @@ describe("useForcePasswordChange: 初回表示(プロフィール取得)", () =>
       throw new TypeError("network down");
     }));
 
-    renderHook(() => useForcePasswordChange());
+    renderHook(() => useForcePasswordChange(), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/login"));
   });
@@ -76,7 +77,7 @@ describe("useForcePasswordChange: 初回表示(プロフィール取得)", () =>
 describe("useForcePasswordChange: パスワード変更の送信", () => {
   it("新しいパスワードと確認用が一致しないときは送信せずエラーを出す", async () => {
     const spy = stubProfile();
-    const { result } = renderHook(() => useForcePasswordChange());
+    const { result } = renderHook(() => useForcePasswordChange(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.userName).toBe("テスト太郎"));
 
     act(() => {
@@ -99,7 +100,7 @@ describe("useForcePasswordChange: パスワード変更の送信", () => {
       return jsonResponse({ message: "ok" });
     });
     vi.stubGlobal("fetch", spy);
-    const { result } = renderHook(() => useForcePasswordChange());
+    const { result } = renderHook(() => useForcePasswordChange(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.userName).toBe("テスト太郎"));
 
     act(() => {
@@ -137,7 +138,7 @@ describe("useForcePasswordChange: パスワード変更の送信", () => {
       return jsonResponse({ message: "ok" });
     });
     vi.stubGlobal("fetch", spy);
-    const { result, unmount } = renderHook(() => useForcePasswordChange());
+    const { result, unmount } = renderHook(() => useForcePasswordChange(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.userName).toBe("テスト太郎"));
 
     act(() => {
@@ -163,7 +164,7 @@ describe("useForcePasswordChange: パスワード変更の送信", () => {
       if (url === "/api/auth/profile") return jsonResponse({ id: "user-1", name: "テスト太郎" });
       return jsonResponse({ message: "現在のパスワードが違います" }, 400);
     }));
-    const { result } = renderHook(() => useForcePasswordChange());
+    const { result } = renderHook(() => useForcePasswordChange(), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current.userName).toBe("テスト太郎"));
 
     act(() => {

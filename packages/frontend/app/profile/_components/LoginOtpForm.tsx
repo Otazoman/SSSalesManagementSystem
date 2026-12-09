@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { apiFetch, clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
+import { useSWRConfig } from "swr";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { AUTH_PROFILE_KEY } from "../../_shared/data/use-auth-profile-data";
 import { Button } from "../../_shared/ui/Button";
 
 interface LoginOtpFormProps {
@@ -17,6 +19,7 @@ interface StartResponse {
 // REQ-031: ログイン時の確認コード(OTP)を、本人が有効にする。確認コードを送り、届いたコードを入力できたら有効にする
 // (届かない設定のまま有効にして、ログインできなくなるのを防ぐため)。無効にできるのは管理者(ユーザー管理)だけ
 export function LoginOtpForm({ initialEnabled, required }: LoginOtpFormProps) {
+  const { mutate } = useSWRConfig();
   const [enabled, setEnabled] = useState(initialEnabled);
   const [challenge, setChallenge] = useState<StartResponse | null>(null);
   const [code, setCode] = useState("");
@@ -58,7 +61,8 @@ export function LoginOtpForm({ initialEnabled, required }: LoginOtpFormProps) {
       setEnabled(true);
       setChallenge(null);
       setCode("");
-      clearSharedApiCache("/api/auth/profile");
+      // プロフィールを取り直す(表示中のものを今すぐ読み直す)
+      void mutate(AUTH_PROFILE_KEY);
       setMessage(data.message || "ログイン時の確認コード(OTP)を有効にしました");
     } catch (err) {
       setError(err instanceof Error ? err.message : "確認コードの確認に失敗しました");

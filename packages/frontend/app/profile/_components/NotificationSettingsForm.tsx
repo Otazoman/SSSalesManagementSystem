@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { apiFetch, clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
+import { useSWRConfig } from "swr";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { AUTH_PROFILE_KEY } from "../../_shared/data/use-auth-profile-data";
 import { Button } from "../../_shared/ui/Button";
 
 interface NotificationSettingsFormProps {
@@ -11,6 +13,7 @@ export function NotificationSettingsForm({
   initialSlackUserId,
   initialNotificationChannel,
 }: NotificationSettingsFormProps) {
+  const { mutate } = useSWRConfig();
   const [slackUserId, setSlackUserId] = useState(initialSlackUserId || "");
   const [notificationChannel, setNotificationChannel] = useState<
     "email" | "slack"
@@ -43,7 +46,8 @@ export function NotificationSettingsForm({
         defaultErrorMessage: "通知設定の更新に失敗しました",
       });
       // PERF-06: プロフィールを取り直すようにする
-      clearSharedApiCache("/api/auth/profile");
+      // プロフィールを取り直す(表示中のものを今すぐ読み直す)
+      void mutate(AUTH_PROFILE_KEY);
 
       setMessage("通知設定を更新しました");
     } catch (err) {

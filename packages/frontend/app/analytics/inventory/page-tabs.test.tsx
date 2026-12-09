@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { CHART_VISIBILITY_STORAGE_KEY, resetChartVisibilityForTest } from "../_shared/use-chart-visibility";
 
 // 注残・在庫の分析の画面のタブ構成と、発注残・ABC分析の基準の切替(page.test.tsx と同じ準備を最小限にしたもの)
@@ -52,7 +51,6 @@ function resetVisibility() {
 }
 
 beforeEach(() => {
-  clearSharedApiCache();
   resetVisibility();
   mockUsePagePermissions.mockReturnValue({ canRead: true, loading: false });
 });

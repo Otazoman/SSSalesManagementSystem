@@ -1,6 +1,7 @@
 import useSWR from "swr";
-import { apiFetch, apiFetchShared } from "../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
+import { useScreenPermissionsData } from "../../_shared/data/use-screen-permissions-data";
 import { APPROVAL_ONLY_REQUEST_TYPES } from "./approval-only-request-types";
 
 export interface WorkflowUserRelation {
@@ -49,11 +50,7 @@ export async function fetchTargetEditPath(
 const NO_SCREENS: WorkflowScreenEntry[] = [];
 const NO_USERS: WorkflowUserMasterEntry[] = [];
 
-// 画面マスタ・ユーザーマスタは、他の画面と同じ key(URL)で独立して読む(キャッシュを共有する)
-function fetchScreens(url: string): Promise<WorkflowScreenEntry[]> {
-  return apiFetchShared<WorkflowScreenEntry[]>(url);
-}
-
+// ユーザーマスタは、他の画面と同じ key(URL)で独立して読む(キャッシュを共有する)
 function fetchUsers(url: string): Promise<WorkflowUserMasterEntry[]> {
   return apiFetch<WorkflowUserMasterEntry[]>(url);
 }
@@ -65,15 +62,11 @@ function fetchUsers(url: string): Promise<WorkflowUserMasterEntry[]> {
  * (WorkflowTimeline)を表示できるようにする際に共通化した。
  */
 export function useWorkflowScreensAndUsers(enabled: boolean) {
-  // 画面・ユーザーのマスタ(MASTER の preset・5分)。取得に失敗した時は console に出し、空のまま
-  const { data: screenData } = useSWR<WorkflowScreenEntry[]>(
-    enabled ? "/api/permissions/screens" : null,
-    fetchScreens,
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err) => console.error("マスタデータの同期に失敗しました", err),
-    },
-  );
+  // 画面マスタ(画面一覧の共通の読み込み・30秒)・ユーザーマスタ(MASTER の preset・5分)。
+  // 取得に失敗した時は console に出し、空のまま
+  const { screens: screenData } = useScreenPermissionsData<WorkflowScreenEntry>(enabled, {
+    onError: (err) => console.error("マスタデータの同期に失敗しました", err),
+  });
   const { data: userData } = useSWR<WorkflowUserMasterEntry[]>(
     enabled ? "/api/users" : null,
     fetchUsers,

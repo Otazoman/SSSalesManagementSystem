@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
 import { PurchaseBacklogTab } from "./PurchaseBacklogTab";
 
 const SUPPLIERS = [{ id: "S-1", name: "仕入先X" }];
@@ -47,7 +46,6 @@ function mockFetch(rows: unknown[] = [ROW, NOT_OVERDUE_ROW]) {
 const calledUrls = () => fetchSpy.mock.calls.map((c) => String(c[0]));
 
 beforeEach(() => {
-  clearSharedApiCache();
 });
 
 afterEach(() => {

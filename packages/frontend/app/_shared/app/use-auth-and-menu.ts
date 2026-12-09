@@ -1,21 +1,26 @@
 // hooks/use-auth-and-menu.ts
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { useSWRConfig } from "swr";
 import { UserState, MenuItem, MenuSection } from "../../types";
-import { apiFetchShared, ApiFetchError, goToPasswordChangePage } from "../hooks/use-api-fetch";
+import { ApiFetchError, goToPasswordChangePage } from "../hooks/use-api-fetch";
 import { MENU_CATEGORIES } from "shared/admin/menu-categories";
+import { AUTH_PROFILE_KEY, useAuthProfileData } from "../data/use-auth-profile-data";
+import {
+  SCREEN_PERMISSIONS_KEY,
+  useScreenPermissionsData,
+  type ScreenPermissionEntry,
+} from "../data/use-screen-permissions-data";
+import { revalidateSharedIfStale } from "../data/swr-provider";
 
-// 以前の res.json() と同じ型(応答の中身をそのまま扱う)
-type ResponseJson = Awaited<ReturnType<Response["json"]>>;
-
-// /api/permissions/screens の1件(メニューと権限判定に使う)
-interface ScreenApiItem {
-  name: string;
-  icon?: string | null;
-  path?: string | null;
-  resource: string;
-  category: string;
-  hideFromMenu?: boolean;
+// 読み込み(SWR)の結果を、以前の Promise.allSettled の結果と同じ形にする(下の判断は以前のまま使う)
+function isSettled(value: unknown, error: unknown): boolean {
+  return value !== undefined || error !== undefined;
+}
+function toSettled<T>(value: T | undefined, error: unknown): PromiseSettledResult<T> {
+  return error !== undefined
+    ? { status: "rejected", reason: error }
+    : { status: "fulfilled", value: value as T };
 }
 
 export function useAuthAndMenu(isAuthPage: boolean) {
@@ -28,8 +33,25 @@ export function useAuthAndMenu(isAuthPage: boolean) {
   // ログアウト→ログイン後に前の人のユーザー・メニューが残ったまま表示されるのを防ぐ判定に使う
   const wasAuthPageRef = useRef(false);
 
+  // プロフィール・画面一覧は SWR で読む(認証画面では読まない)。読み込みの鮮度は各 hook の 30秒
+  const { profile: profileValue, error: profileError } = useAuthProfileData(!isAuthPage);
+  const { screens: screensValue, error: screensError } = useScreenPermissionsData<ScreenPermissionEntry>(
+    !isAuthPage,
+  );
+  const { mutate } = useSWRConfig();
+  // 画面を移るたびに、30秒以上前に読んだプロフィール・画面一覧は読み直す。
+  // 最初の画面は上の hook が読むため、画面が変わった時だけ確かめる
+  const prevPathnameRef = useRef(pathname);
+
   useEffect(() => {
-    async function fetchUserProfileAndMenus() {
+    if (prevPathnameRef.current === pathname) return;
+    prevPathnameRef.current = pathname;
+    if (isAuthPage) return;
+    revalidateSharedIfStale(mutate, [AUTH_PROFILE_KEY, SCREEN_PERMISSIONS_KEY]);
+  }, [pathname, isAuthPage, mutate]);
+
+  useEffect(() => {
+    function fetchUserProfileAndMenus() {
       if (isAuthPage) {
         // 認証画面では前の人のユーザー・メニューを捨てる(次に非認証画面を開くまで残さない)
         wasAuthPageRef.current = true;
@@ -45,13 +67,11 @@ export function useAuthAndMenu(isAuthPage: boolean) {
         wasAuthPageRef.current = false;
         setLoading(true);
       }
+      // 両方の読み込みが終わるまで待つ(終わったら下の判断を1回行う。それまでは loading のまま)
+      if (!isSettled(profileValue, profileError) || !isSettled(screensValue, screensError)) return;
       try {
-        // PERF-06: 画面を移るたびに呼ばれるため、30秒間は同じ結果を使い回す(apiFetchShared)。
-        // ログイン・ログアウト・会社設定の保存の時は破棄している
-        const [profileResult, screensResult] = await Promise.allSettled([
-          apiFetchShared<ResponseJson>("/api/auth/profile"),
-          apiFetchShared<ScreenApiItem[]>("/api/permissions/screens"),
-        ]);
+        const profileResult = toSettled(profileValue, profileError);
+        const screensResult = toSettled(screensValue, screensError);
         const isUnauthorized = (r: PromiseSettledResult<unknown>) =>
           r.status === "rejected" && r.reason instanceof ApiFetchError && r.reason.status === 401;
         const isPasswordChangeBlocked = (r: PromiseSettledResult<unknown>) =>
@@ -171,7 +191,8 @@ export function useAuthAndMenu(isAuthPage: boolean) {
       }
     }
     void fetchUserProfileAndMenus();
-  }, [pathname, isAuthPage]);
+    // 読み込みの結果が変わった時(読み始め・読み直し・失敗)に判断し直す(以前は画面を移るたびに判断していた。読み直しは上の effect が行う)
+  }, [isAuthPage, profileValue, profileError, screensValue, screensError]);
 
   return { user, loading, menuSections, flatScreens };
 }

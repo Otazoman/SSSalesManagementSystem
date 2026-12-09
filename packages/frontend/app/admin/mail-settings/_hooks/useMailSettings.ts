@@ -8,8 +8,27 @@ import {
   UploadStatus,
 } from "../_types";
 import { SystemSettings } from "../../company-settings/_types";
-import { apiFetch, clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
+import { useAuthProfileData } from "../../../_shared/data/use-auth-profile-data";
+
+// メール設定の画面の権限(プロフィールの権限から決める)。権限を付けるのは、テンプレートも読めた時だけ
+function mailPermissionsOf(userProfile: UserProfile | undefined) {
+  if (!userProfile) return { hasMenuAccess: false, canRead: false, canWrite: false };
+  // 既存の厳格な権限判定判定ロジックを適用
+  if (userProfile.roleId === "admin") {
+    return { hasMenuAccess: true, canRead: true, canWrite: true };
+  }
+  const userPerms = userProfile.permissions || [];
+  return {
+    hasMenuAccess: userPerms.includes("admin_mail_settings:menu"),
+    canRead: userPerms.includes("admin_mail_settings:read"),
+    canWrite:
+      userPerms.includes("admin_mail_settings:create") ||
+      userPerms.includes("admin_mail_settings:update"),
+  };
+}
+const NO_MAIL_PERMISSIONS = { hasMenuAccess: false, canRead: false, canWrite: false };
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 
 export function useMailSettings() {
@@ -41,7 +60,12 @@ export function useMailSettings() {
     },
   });
 
-  const [loading, setLoading] = useState(true);
+  // 初期化: テンプレート一覧とプロフィールが両方そろった時に1回だけ画面へ反映する(以前の Promise.all と同じ。どちらかが失敗したら反映しない)
+  const [fetchedTemplates, setFetchedTemplates] = useState<MailTemplateSetting[] | null>(null);
+  const [templatesFailed, setTemplatesFailed] = useState(false);
+  const [initDone, setInitDone] = useState(false);
+  const { profile: userProfile, error: profileError } = useAuthProfileData();
+  const loading = !initDone && !templatesFailed && profileError === undefined;
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -58,10 +82,10 @@ export function useMailSettings() {
   const [reportTemplateStatus, setReportTemplateStatus] =
     useState<UploadStatus | null>(null);
 
-  // セキュリティ権限ステート
-  const [hasMenuAccess, setHasMenuAccess] = useState(false);
-  const [canRead, setCanRead] = useState(false);
-  const [canWrite, setCanWrite] = useState(false);
+  // セキュリティ権限ステート(画面へ反映した後にだけ権限を付ける)
+  const { hasMenuAccess, canRead, canWrite } = initDone
+    ? mailPermissionsOf(userProfile)
+    : NO_MAIL_PERMISSIONS;
 
   // ファイルアップロード用ステート
   const [uploadingType, setUploadingType] = useState<AssetFileType | null>(
@@ -75,47 +99,35 @@ export function useMailSettings() {
     seal: null,
   });
 
+  // テンプレート一覧を読む(プロフィールとそろうまで、画面へは反映しない)
   useEffect(() => {
-    const initializePage = async () => {
-      try {
-        const [userProfile, currentTemplates] = await Promise.all([
-          apiFetch<UserProfile>("/api/auth/profile", {
-            defaultErrorMessage: "必要な設定データの同期に失敗しました",
-          }),
-          apiFetch<MailTemplateSetting[]>("/api/mail-settings", {
-            defaultErrorMessage: "必要な設定データの同期に失敗しました",
-          }),
-        ]);
-
-        setTemplates(currentTemplates);
-        if (currentTemplates.length > 0) {
-          setActiveTab(currentTemplates[0].id);
-        }
-
-        // 既存の厳格な権限判定判定ロジックを適用
-        if (userProfile.roleId === "admin") {
-          setHasMenuAccess(true);
-          setCanRead(true);
-          setCanWrite(true);
-        } else {
-          const userPerms = userProfile.permissions || [];
-          setHasMenuAccess(userPerms.includes("admin_mail_settings:menu"));
-          setCanRead(userPerms.includes("admin_mail_settings:read"));
-          setCanWrite(
-            userPerms.includes("admin_mail_settings:create") ||
-              userPerms.includes("admin_mail_settings:update"),
-          );
-        }
-      } catch (err) {
+    apiFetch<MailTemplateSetting[]>("/api/mail-settings", {
+      defaultErrorMessage: "必要な設定データの同期に失敗しました",
+    })
+      .then((list) => setFetchedTemplates(list))
+      .catch((err: unknown) => {
         console.error("初期化エラー:", err);
         setError("システム初期化中にエラーが発生しました");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void initializePage();
+        setTemplatesFailed(true);
+      });
   }, []);
+
+  // プロフィールの読み込みに失敗した時(以前の初期化の catch と同じ)
+  useEffect(() => {
+    if (profileError === undefined) return;
+    console.error("初期化エラー:", profileError);
+    setError("システム初期化中にエラーが発生しました");
+  }, [profileError]);
+
+  // テンプレートとプロフィールがそろったら、画面へ反映する
+  useEffect(() => {
+    if (!fetchedTemplates || !userProfile || initDone) return;
+    setTemplates(fetchedTemplates);
+    if (fetchedTemplates.length > 0) {
+      setActiveTab(fetchedTemplates[0].id);
+    }
+    setInitDone(true);
+  }, [fetchedTemplates, userProfile, initDone]);
 
   const currentTemplate = templates.find((t) => t.id === activeTab);
 
@@ -146,8 +158,7 @@ export function useMailSettings() {
         json: otpSettings,
         defaultErrorMessage: "OTPダウンロード設定の更新に失敗しました",
       });
-      // 会社設定を各画面が取り直すようにする
-      clearSharedApiCache("/api/company-settings");
+      // 会社設定を取り直す(表示中の会社設定の読み込みを今すぐ読み直す)
       void mutateOtpSettings();
 
       setMessage("OTPダウンロードの詳細設定を保存しました");

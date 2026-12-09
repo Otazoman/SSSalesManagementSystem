@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
+import { useSWRConfig } from "swr";
+import { clearSharedAuthAndSettings } from "../../_shared/data/use-auth-profile-data";
 import { useRouter } from "next/navigation";
 import { LoginResponse, OtpChallenge, UserData } from "../_types";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
@@ -13,6 +14,7 @@ export type LoginMode = "email" | "employeeNumber";
 
 export function useAuth() {
   const router = useRouter();
+  const { mutate } = useSWRConfig();
   const [loginMode, setLoginMode] = useState<LoginMode>("email");
   const [email, setEmail] = useState("");
   const [employeeNumber, setEmployeeNumber] = useState("");
@@ -39,7 +41,7 @@ export function useAuth() {
   // セッションの発行後の画面遷移(パスワードだけ・OTP の確認後の両方で使う)
   const goAfterLogin = (user: UserData) => {
     // PERF-06: 前のユーザーのプロフィール・メニューを使い回さない
-    clearSharedApiCache();
+    clearSharedAuthAndSettings(mutate);
     if (user.mustChangePassword === true) {
       router.push("/force-password-change");
       return;

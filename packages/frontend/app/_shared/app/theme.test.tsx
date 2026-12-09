@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "./theme";
+import { SwrTestWrapper } from "../data/swr-test-wrapper";
 import { DisplaySettingsForm } from "../../profile/_components/DisplaySettingsForm";
 
 const fetchMock = vi.fn();
@@ -50,6 +51,7 @@ const renderForm = (enabled = true) =>
     <ThemeProvider enabled={enabled}>
       <DisplaySettingsForm />
     </ThemeProvider>,
+    { wrapper: SwrTestWrapper },
   );
 
 describe("ThemeProvider(ユーザーごとの表示設定)", () => {

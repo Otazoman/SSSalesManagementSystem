@@ -1,11 +1,34 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { apiFetch, clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { useSWRConfig } from "swr";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
+import {
+  reloadSharedAuthAndSettings,
+  useAuthProfileData,
+} from "../../../_shared/data/use-auth-profile-data";
 import { SystemSettings, UserProfile } from "../_types";
 
+// 会社設定の画面の権限(プロフィールの権限から決める。読めていない時は全て false)
+function companyPermissionsOf(userProfile: UserProfile | undefined) {
+  if (!userProfile) return { hasMenuAccess: false, canRead: false, canWrite: false };
+  if (userProfile.roleId === "admin") {
+    return { hasMenuAccess: true, canRead: true, canWrite: true };
+  }
+  const userPerms = userProfile.permissions || [];
+  const hasWriteToken =
+    userPerms.includes("company_settings:create") ||
+    userPerms.includes("company_settings:update");
+  return {
+    hasMenuAccess: userPerms.includes("company_settings:menu"),
+    canRead: userPerms.includes("company_settings:read"),
+    canWrite: hasWriteToken,
+  };
+}
+
 export function useCompanySettings() {
+  const { mutate } = useSWRConfig();
   const [settings, setSettings] = useState<SystemSettings>({
     company_name: "",
     site_url: "",
@@ -92,7 +115,6 @@ export function useCompanySettings() {
     fb_account_number: "",
   });
 
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -100,7 +122,7 @@ export function useCompanySettings() {
   // 会社設定は画面を開くたびに最新を読み、読めた時点で1回だけ画面の値へ反映する(読み直しで入力中の値を上書きしない)
   const [settingsReady, setSettingsReady] = useState(false);
   const settingsInitRef = useRef(false);
-  const { error: settingsError, mutate: mutateSettings } = useCompanySettingsData({
+  const { error: settingsError } = useCompanySettingsData({
     fresh: true,
     onLoad: (loaded) => {
       if (settingsInitRef.current) return;
@@ -114,49 +136,28 @@ export function useCompanySettings() {
     },
   });
 
-  // 権限ステート
-  const [hasMenuAccess, setHasMenuAccess] = useState(false);
-  const [canRead, setCanRead] = useState(false);
-  const [canWrite, setCanWrite] = useState(false);
+  // 権限ステート(プロフィールを読んだ時点で、同じ描画の中で決まる)
+  const { profile: userProfile, error: profileError } = useAuthProfileData();
+  const { hasMenuAccess, canRead, canWrite } = companyPermissionsOf(userProfile);
+  // プロフィールを読み終わるまで「読み込み中」(失敗した時も読み終わった扱い)
+  const profileLoading = userProfile === undefined && profileError === undefined;
+  // プロフィールの読み込みに失敗した時(以前の初期化の catch と同じ)
+  // 描画の中で一度だけ画面のエラーへ反映する(effect 内の setState を使わない)
+  const [reportedProfileError, setReportedProfileError] = useState<unknown>(undefined);
+  if (profileError !== undefined && profileError !== reportedProfileError) {
+    setReportedProfileError(profileError);
+    setError("システム初期化中にエラーが発生しました");
+  }
+  useEffect(() => {
+    if (profileError === undefined) return;
+    console.error("初期化エラー:", profileError);
+  }, [profileError]);
 
   // メールテスト用
   const [testEmail, setTestEmail] = useState("");
   const [sendingTest, setSendingTest] = useState(false);
   const [testMessage, setTestMessage] = useState("");
   const [testError, setTestError] = useState("");
-
-  useEffect(() => {
-    const initializePage = async () => {
-      try {
-        const userProfile = await apiFetch<UserProfile>("/api/auth/profile", {
-          defaultErrorMessage: "必要なマスタデータの同期に失敗しました",
-        });
-
-        // 権限判定ロジック
-        if (userProfile.roleId === "admin") {
-          setHasMenuAccess(true);
-          setCanRead(true);
-          setCanWrite(true);
-        } else {
-          const userPerms = userProfile.permissions || [];
-          setHasMenuAccess(userPerms.includes("company_settings:menu"));
-          setCanRead(userPerms.includes("company_settings:read"));
-
-          const hasWriteToken =
-            userPerms.includes("company_settings:create") ||
-            userPerms.includes("company_settings:update");
-          setCanWrite(hasWriteToken);
-        }
-      } catch (err) {
-        console.error("初期化エラー:", err);
-        setError("システム初期化中にエラーが発生しました");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void initializePage();
-  }, []);
 
   const saveSettings = async () => {
     if (!canWrite) {
@@ -174,9 +175,8 @@ export function useCompanySettings() {
         json: settings,
         defaultErrorMessage: "更新に失敗しました",
       });
-      // 会社設定と、それから決まるプロフィールの承認のスイッチを、各画面が取り直すようにする
-      clearSharedApiCache();
-      void mutateSettings();
+      // 会社設定と、それから決まるプロフィール・画面一覧を取り直すようにする(会社設定は表示中のものを今すぐ読み直す)
+      reloadSharedAuthAndSettings(mutate);
 
       setMessage("Cloudflare KVマスタ設定を上書き更新しました");
     } catch (err) {
@@ -209,7 +209,7 @@ export function useCompanySettings() {
   return {
     settings,
     setSettings,
-    loading: loading || (!settingsReady && !settingsError),
+    loading: profileLoading || (!settingsReady && !settingsError),
     submitting,
     message,
     error,

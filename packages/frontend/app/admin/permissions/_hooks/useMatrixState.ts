@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import {
   PermissionRecord,
@@ -8,8 +8,10 @@ import {
   ScreenOption,
   STANDARD_ACTIONS,
 } from "../_types";
-import { apiFetch, apiFetchShared, clearSharedApiCache } from "../../../_shared/hooks/use-api-fetch";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { reloadSharedAuthAndSettings } from "../../../_shared/data/use-auth-profile-data";
+import { useScreenPermissionsData } from "../../../_shared/data/use-screen-permissions-data";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -47,8 +49,7 @@ export function useMatrixState({
   loading,
 }: UseMatrixStateProps) {
   const confirm = useConfirm();
-  // マスタデータState(権限・ロールは SWR、画面一覧は apiFetchShared)
-  const [screenOptions, setScreenOptions] = useState<ScreenOption[]>([]);
+  // マスタデータState(権限・ロール・画面一覧は SWR で読む)
   const { mutate } = useSWRConfig();
 
   // 操作State
@@ -76,28 +77,23 @@ export function useMatrixState({
   const defaultRoleId = (roles.find((r) => r.id !== "admin") ?? roles[0])?.id ?? "";
   const selectedRoleId = selectedRoleIdState || defaultRoleId;
 
-  // 画面一覧は従来どおり apiFetchShared で読む(失敗時は空。読み終わったことを screensArrived で知らせる)
-  const [screensArrived, setScreensArrived] = useState(false);
-  const syncScreens = useCallback(async () => {
-    const fetchedScreens = await apiFetchShared<ScreenOption[]>("/api/permissions/screens").catch(() => []);
-    setScreenOptions(fetchedScreens);
-    setScreensArrived(true);
-  }, []);
-
-  useEffect(() => {
-    if (gate) void syncScreens();
-  }, [gate, syncScreens]);
+  // 画面一覧(失敗時は空。読み終わったことを screensArrived で知らせる)。読み直すたびに新しい配列になる(下の展開の判断のため)
+  const { screens: screensData, error: screensError } = useScreenPermissionsData<ScreenOption>(gate);
+  const screenOptions = useMemo<ScreenOption[]>(() => screensData ?? [], [screensData]);
+  const screensArrived = screensData !== undefined || screensError !== undefined;
 
   // 標準の権限(画面ごと・操作ごと)が無ければ、権限を変える権限がある時だけ自動で作る。
   // 権限の読み込みが失敗した時は一覧を空として扱う(従来どおり、全標準権限を作る対象になる)。
   // 画面一覧の読み込みが終わってから行い、画面一覧ごとに1回だけ試す(作れなくても繰り返さない)
-  const expandedFor = useRef<ScreenOption[] | null>(null);
+  // CSV取込の後は、一覧が同じでも判断し直す(従来は取込の後に画面一覧を読み直していたため、展開をやり直していた)
+  const [importRevision, setImportRevision] = useState(0);
+  const expandedFor = useRef<{ screens: ScreenOption[]; revision: number } | null>(null);
   const permissionsData = permissionsRes.data;
   const permissionsDone = permissionsData !== undefined || permissionsRes.error !== undefined;
   useEffect(() => {
     if (!gate || !canUpdate || !screensArrived || !permissionsDone) return;
-    if (expandedFor.current === screenOptions) return;
-    expandedFor.current = screenOptions;
+    if (expandedFor.current?.screens === screenOptions && expandedFor.current.revision === importRevision) return;
+    expandedFor.current = { screens: screenOptions, revision: importRevision };
 
     const existing = asList<PermissionRecord>(permissionsData);
     const missingBasicItems: PermissionRecord[] = [];
@@ -130,7 +126,7 @@ export function useMatrixState({
         console.error("標準権限の自動展開に失敗しました", err);
       }
     })();
-  }, [gate, canUpdate, screensArrived, permissionsDone, permissionsData, screenOptions, mutate]);
+  }, [gate, canUpdate, screensArrived, permissionsDone, permissionsData, screenOptions, importRevision, mutate]);
 
   // ロール固有の権限(チェック状態の初期値)。ロールを変えた時と開いた時に読み、読み直しの応答でチェック状態を初期化する
   const rolePermissionsKey = gate && selectedRoleId ? `/api/permissions/role/${selectedRoleId}` : null;
@@ -193,7 +189,7 @@ export function useMatrixState({
         defaultErrorMessage: "権限マトリクスの更新に失敗しました",
       });
       // PERF-06: 権限から決まるプロフィール・メニューを取り直すようにする
-      clearSharedApiCache();
+      reloadSharedAuthAndSettings(mutate);
       // 保存したチェック状態をキャッシュへ入れる(画面の状態はそのまま。保存のあとに読み直す通信はしない)
       if (rolePermissionsKey) void mutate(rolePermissionsKey, [...checkedPermissionIds], { revalidate: false });
 
@@ -269,11 +265,11 @@ export function useMatrixState({
         { method: "POST", body: formData },
       );
       setMessage(data.message || "CSVインポートが完了しました");
-      clearSharedApiCache();
+      reloadSharedAuthAndSettings(mutate);
       void mutate(PERMISSIONS_KEY);
       void mutate(ROLES_KEY);
-      void syncScreens();
       if (rolePermissionsKey) void mutate(rolePermissionsKey);
+      setImportRevision((r) => r + 1);
     } catch (err) {
       if (err instanceof Error) setError(err.message);
     } finally {

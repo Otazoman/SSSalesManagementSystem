@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { clearSharedApiCache } from "../../_shared/hooks/use-api-fetch";
 import { CHART_THEMES } from "../_shared/charts/chart-palette";
 import { MOVEMENT_NOTE } from "../_shared/movement-note";
 
@@ -57,7 +56,6 @@ const endInput = () => screen.getByLabelText("終了日") as HTMLInputElement;
 const csvButton = () => screen.getByRole("button", { name: "CSV ダウンロード" }) as HTMLButtonElement;
 
 beforeEach(() => {
-  clearSharedApiCache();
   mockUsePagePermissions.mockReturnValue({ canRead: true, loading: false });
   // 今日を 2026-12-04(日本時間)にそろえる(今年度の期間を決めるため)
   vi.useFakeTimers({ toFake: ["Date"] });

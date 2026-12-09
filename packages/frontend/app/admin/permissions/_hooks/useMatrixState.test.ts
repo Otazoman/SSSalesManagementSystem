@@ -225,6 +225,8 @@ describe("useMatrixState", () => {
         expect(JSON.parse(init.body as string)).toEqual({ permissionIds: ["master_units:read"] });
         return jsonResponse({});
       }
+      // 保存の後は、画面一覧・プロフィールも取り直す(表示中のものは読み直す)
+      if (url.toString().includes("/api/permissions/screens")) return jsonResponse(screens);
       return jsonResponse({});
     });
 

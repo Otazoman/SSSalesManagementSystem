@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import { clearSharedApiCache } from "../hooks/use-api-fetch";
+import type { ReactNode } from "react";
+import { SwrProvider } from "../data/swr-provider";
+import { isPublicPagePath } from "./public-paths";
 
 let currentPathname = "/dashboard";
 vi.mock("next/navigation", () => ({
@@ -8,6 +10,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { useAuthAndMenu } from "./use-auth-and-menu";
+
+// layout と同じく、認証画面かどうかで SWR のキャッシュを分ける(画面を移ると scope が変わり、キャッシュは空になる)
+function ScopedWrapper({ children }: { children: ReactNode }) {
+  return <SwrProvider scope={isPublicPagePath(currentPathname) ? "auth" : "app"}>{children}</SwrProvider>;
+}
 
 function profileBody(id: string, name: string) {
   return {
@@ -61,7 +68,6 @@ async function releaseHeld() {
 }
 
 beforeEach(() => {
-  clearSharedApiCache();
   holdResponses = false;
   releases = [];
   currentProfile = profileBody("U-A", "前のユーザー");
@@ -77,6 +83,7 @@ describe("useAuthAndMenu", () => {
   it("認証画面に移ったら、前のユーザーとメニューを捨てる", async () => {
     const { result, rerender } = renderHook(({ isAuthPage }) => useAuthAndMenu(isAuthPage), {
       initialProps: { isAuthPage: false },
+      wrapper: ScopedWrapper,
     });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.user?.id).toBe("U-A");
@@ -95,6 +102,7 @@ describe("useAuthAndMenu", () => {
   it("ログアウト→ログイン後の最初の画面では、新しいユーザーの取得が終わるまで loading が true に戻る", async () => {
     const { result, rerender } = renderHook(({ isAuthPage }) => useAuthAndMenu(isAuthPage), {
       initialProps: { isAuthPage: false },
+      wrapper: ScopedWrapper,
     });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.user?.id).toBe("U-A");
@@ -105,8 +113,7 @@ describe("useAuthAndMenu", () => {
     expect(result.current.user).toBeNull();
 
     // ログイン後の画面(新しいユーザー B の応答は保留)。
-    // 実際のログイン(login/_hooks/useAuth.ts の goAfterLogin)は共有キャッシュを破棄してから移動する
-    clearSharedApiCache();
+    // 認証画面を経由しているため、前の人のキャッシュは SwrProvider の scope が変わった時点で空になっている
     currentProfile = profileBody("U-B", "次のユーザー");
     holdResponses = true;
     currentPathname = "/dashboard";
@@ -129,15 +136,18 @@ describe("useAuthAndMenu", () => {
     const fetchSpy = vi.mocked(globalThis.fetch);
     const { result, rerender } = renderHook(({ isAuthPage }) => useAuthAndMenu(isAuthPage), {
       initialProps: { isAuthPage: false },
+      wrapper: ScopedWrapper,
     });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.user?.id).toBe("U-A");
 
-    // 別の画面へ移る(キャッシュを外して応答は保留したまま。取り直しが実際に起きることも確かめる)
-    clearSharedApiCache();
+    // 別の画面へ移る(30秒を過ぎた後。応答は保留したまま。取り直しが実際に起きることも確かめる)
+    const readAt = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(readAt + 31_000);
     holdResponses = true;
     currentPathname = "/sales/orders";
     rerender({ isAuthPage: false });
+    nowSpy.mockRestore();
 
     // 画面は移っても、loading は false のまま・前のユーザーの情報は残す(画面が点滅しない)
     expect(fetchSpy).toHaveBeenCalledTimes(4);
@@ -163,7 +173,7 @@ describe("初回のパスワードの変更が必要な時", () => {
     const location = stubLocation();
     currentProfile = Object.assign(profileBody("U-A", "前のユーザー"), { mustChangePassword: true });
 
-    const { result } = renderHook(() => useAuthAndMenu(false));
+    const { result } = renderHook(() => useAuthAndMenu(false), { wrapper: ScopedWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     expect(result.current.user).toBeNull();
@@ -185,12 +195,61 @@ describe("初回のパスワードの変更が必要な時", () => {
     );
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const { result } = renderHook(() => useAuthAndMenu(false));
+    const { result } = renderHook(() => useAuthAndMenu(false), { wrapper: ScopedWrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     expect(location.href).toBe("http://localhost:8788/force-password-change");
     expect(result.current.user).toBeNull();
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+});
+
+// 30秒以内に画面を移った時は、プロフィール・画面一覧を読み直さない
+describe("画面の移動と読み直しの鮮度", () => {
+  it("30秒以内に画面を移っても、読み直さない", async () => {
+    const fetchSpy = vi.mocked(globalThis.fetch);
+    const { result, rerender } = renderHook(({ isAuthPage }) => useAuthAndMenu(isAuthPage), {
+      initialProps: { isAuthPage: false },
+      wrapper: ScopedWrapper,
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5_000);
+    currentPathname = "/sales/orders";
+    rerender({ isAuthPage: false });
+    nowSpy.mockRestore();
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(result.current.user?.id).toBe("U-A");
+  });
+});
+
+// プロフィールが401(未ログイン)の時は、ログイン画面へ移す(以前と同じ)
+describe("未ログインの時", () => {
+  it("プロフィールが401なら、ログイン画面へ移し、メニューを組まない", async () => {
+    const location = { pathname: "/dashboard", origin: "http://localhost:8788", href: "http://localhost:8788/dashboard" };
+    vi.stubGlobal("location", location);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/api/auth/profile")) {
+          return new Response(JSON.stringify({ success: false, message: "ログインが必要です" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return jsonResponse(screensBody);
+      }),
+    );
+
+    const { result } = renderHook(() => useAuthAndMenu(false), { wrapper: ScopedWrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(location.href).toBe("/login");
+    expect(result.current.user).toBeNull();
+    expect(result.current.flatScreens).toEqual([]);
   });
 });

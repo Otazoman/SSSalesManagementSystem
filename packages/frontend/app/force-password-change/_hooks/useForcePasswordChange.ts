@@ -2,12 +2,11 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ChangePasswordResponse } from "../_types";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
+import { useAuthProfileData } from "../../_shared/data/use-auth-profile-data";
 
 export function useForcePasswordChange() {
   const router = useRouter();
 
-  const [userId, setUserId] = useState("");
-  const [userName, setUserName] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -24,19 +23,15 @@ export function useForcePasswordChange() {
     };
   }, []);
 
+  // 自分のプロフィールは SWR で読む(読めたら ID と名前を反映し、失敗したらログイン画面へ移す)
+  const { profile, error: profileError } = useAuthProfileData();
+  const userId = profile?.id ?? "";
+  const userName = profile?.name || "";
   useEffect(() => {
-    async function loadProfile() {
-      try {
-        const data = await apiFetch<{ id: string; name?: string | null }>("/api/auth/profile", { method: "GET" });
-        setUserId(data.id);
-        setUserName(data.name || "");
-      } catch (err) {
-        console.error("プロフィールの取得に失敗しました", err);
-        router.push("/login");
-      }
-    }
-    void loadProfile();
-  }, [router]);
+    if (profileError === undefined) return;
+    console.error("プロフィールの取得に失敗しました", profileError);
+    router.push("/login");
+  }, [profileError, router]);
 
   const handleUpdatePassword = async (e: React.SyntheticEvent) => {
     e.preventDefault();

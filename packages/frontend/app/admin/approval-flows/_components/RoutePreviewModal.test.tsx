@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RoutePreviewModal } from "./RoutePreviewModal";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -29,7 +30,7 @@ describe("RoutePreviewModal", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />);
+    render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />, { wrapper: SwrTestWrapper });
 
     expect(await screen.findByText("申請太郎")).toBeInTheDocument();
   });
@@ -71,7 +72,7 @@ describe("RoutePreviewModal", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />);
+    render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />, { wrapper: SwrTestWrapper });
     await screen.findByText("申請太郎");
 
     await user.click(screen.getByRole("button", { name: "経路をシミュレーションする" }));
@@ -99,7 +100,7 @@ describe("RoutePreviewModal", () => {
     });
     vi.stubGlobal("fetch", fetchSpy);
 
-    render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />);
+    render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />, { wrapper: SwrTestWrapper });
     await screen.findByText("申請太郎");
 
     await user.click(screen.getByRole("button", { name: "経路をシミュレーションする" }));
@@ -115,7 +116,7 @@ describe("RoutePreviewModal", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const onClose = vi.fn();
 
-    render(<RoutePreviewModal screens={screens} onClose={onClose} />);
+    render(<RoutePreviewModal screens={screens} onClose={onClose} />, { wrapper: SwrTestWrapper });
     await user.click(screen.getByRole("button", { name: "ダイアログを閉じる" }));
 
     expect(onClose).toHaveBeenCalled();

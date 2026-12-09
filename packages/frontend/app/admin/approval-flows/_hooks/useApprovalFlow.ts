@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import {
   ApprovalFlowRecord,
@@ -7,8 +7,12 @@ import {
   DepartmentOption,
   BuilderStep,
 } from "../_types";
-import { apiFetch, apiFetchShared } from "../../../_shared/hooks/use-api-fetch";
-import { swrFetcher } from "../../../_shared/data/swr-provider";
+import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { swrFetcher, revalidateSharedIfStale } from "../../../_shared/data/swr-provider";
+import {
+  SCREEN_PERMISSIONS_KEY,
+  useScreenPermissionsData,
+} from "../../../_shared/data/use-screen-permissions-data";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
@@ -41,7 +45,6 @@ export function useApprovalFlow({
 }: UseApprovalFlowProps) {
   const confirm = useConfirm();
   const { mutate } = useSWRConfig();
-  const [screens, setScreens] = useState<ScreenRecord[]>([]);
   const [filterStatus, setFilterStatus] = useState<
     "all" | "active" | "inactive"
   >("active");
@@ -103,31 +106,34 @@ export function useApprovalFlow({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // 画面一覧は従来どおり apiFetchShared で読む(並び替えを変えた時も、従来どおり読み直す)
-  const syncScreens = useCallback(async () => {
-    try {
-      const allScreens = await apiFetchShared<ScreenRecord[]>("/api/permissions/screens").catch(() => []);
-      const filtered = (allScreens || []).filter(
+  // 画面一覧は SWR で読む(開いた時。失敗した時は空として扱う)
+  // BUG-103: 承認フローはメニュー単位(入金は請求管理、支払の消込は支払管理などのメニューで作る)
+  const { screens: screenData } = useScreenPermissionsData<ScreenRecord>(loadEnabled, {
+    onError: (err) => console.error("マスタデータの同期に失敗しました:", err),
+  });
+  const screens = useMemo(
+    () =>
+      (screenData ?? []).filter(
         (s) =>
           s.category === "daily_work" || s.category === "business_master",
-      );
-      // BUG-103: 承認フローはメニュー単位(入金は請求管理、支払の消込は支払管理などのメニューで作る)
-      setScreens(filtered);
-    } catch (err) {
-      console.error("マスタデータの同期に失敗しました:", err);
-    }
-  }, []);
+      ),
+    [screenData],
+  );
 
+  // 並び替えを変えた時は、画面一覧を30秒以上前に読んだものだけ読み直す(従来どおり。以内なら読まない)
+  const prevSortKeysRef = useRef(sortKeys);
   useEffect(() => {
-    if (loadEnabled) void syncScreens();
-  }, [loadEnabled, sortKeys, syncScreens]);
+    if (prevSortKeysRef.current === sortKeys) return;
+    prevSortKeysRef.current = sortKeys;
+    if (loadEnabled) revalidateSharedIfStale(mutate, [SCREEN_PERMISSIONS_KEY]);
+  }, [loadEnabled, sortKeys, mutate]);
 
-  // 保存・無効化・復元・完全消去・CSV取込の後に、一覧・ロール・部署を読み直す
+  // 保存・無効化・復元・完全消去・CSV取込の後に、一覧・ロール・部署を読み直す(画面一覧は30秒以上前のものだけ)
   const syncFlowsAndRoles = async () => {
-    const [, , , rolesNext] = await Promise.all([
+    revalidateSharedIfStale(mutate, [SCREEN_PERMISSIONS_KEY]);
+    const [, , rolesNext] = await Promise.all([
       mutate((key) => typeof key === "string" && key.startsWith("/api/approval-flows?")),
       mutate(DEPARTMENTS_KEY),
-      syncScreens(),
       mutate<RoleRecord[]>(ROLES_KEY),
     ]);
     if (Array.isArray(rolesNext) && rolesNext.length > 0) setSelectedRoleId(rolesNext[0].id);
