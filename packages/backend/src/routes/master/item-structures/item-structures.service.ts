@@ -18,6 +18,7 @@ import { SortQuery } from "../../../platform/http/sort";
 import { csvField } from "../../../platform/csv/csv-writer";
 import { assertCsvQuantityColumn, QUANTITY_DECIMALS_ERROR_CODE } from "../../../platform/quantity/quantity";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
+import { csvHeaderDateErrorMessage, readCsvDocumentDate } from "../../../platform/csv/csv-document-header";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
@@ -281,10 +282,14 @@ export class ItemStructuresService {
       dataRows.forEach((cols, i) => {
         const rowNo = i + 2;
         if (cols.every((c) => !c.trim())) return;
-        const [id, parentItemId, childItemId, , revision, , , , status] = cols;
+        const [id, parentItemId, childItemId, , revision, validFrom, validTo, , status] = cols;
 
         const statusOk = !!readCsvStatus(status, ITEM_STRUCTURE_CSV_STATUSES);
         if (!statusOk) rowErrors.push(csvStatusErrorMessage(rowNo, ITEM_STRUCTURE_CSV_STATUSES));
+        // 有効期間(validFrom・validTo)の日付の誤りも、行番号つきで並べる(誤りの行は書き込まない)
+        for (const message of [csvHeaderDateErrorMessage(validFrom ?? null, "validFrom"), csvHeaderDateErrorMessage(validTo ?? null, "validTo")]) {
+          if (message) rowErrors.push(`${rowNo}行目: ${message}`);
+        }
 
         const blankNames = [...(parentItemId ? [] : ["親品目コード"]), ...(childItemId ? [] : ["子部品コード"])];
         const pCheck = itemById.get(parentItemId);
@@ -383,8 +388,8 @@ export class ItemStructuresService {
 
         currentId = `親: ${parentItemId} -> 子: ${childItemId}`;
 
-        const vFrom = validFrom ? new Date(validFrom) : new Date(`${todayJst()}T00:00:00Z`);
-        const vTo = validTo ? new Date(validTo) : null;
+        const vFrom = readCsvDocumentDate(validFrom ?? null, "validFrom") ?? new Date(`${todayJst()}T00:00:00Z`);
+        const vTo = readCsvDocumentDate(validTo ?? null, "validTo");
         const targetRev = revision || "1.0";
         // 状態は明示された時だけ使う(空欄は null。新規は temporary、既存は今の状態のまま)
         // 承認 ON の間は、CSV の状態によらず仮登録(temporary)で書く

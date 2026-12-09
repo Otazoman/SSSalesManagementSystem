@@ -15,6 +15,12 @@ import {
 import { assertReconRowsAreNew, parseReconCells, reconKey, type ReconLimit, type ReconRow } from "../../../platform/csv/reconciliation-rows";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isBillingWorkflowGloballyEnabled, isCashReceiptWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import {
+  CSV_BILLING_PAYMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+  readCsvDocumentDate,
+} from "../../../platform/csv/csv-document-header";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { reconciliationStatusOf } from "../../../platform/reconciliation/reconciliation-status";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
@@ -130,6 +136,23 @@ export class BillingCsvService {
       })),
     );
 
+    // 状態・日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const headerErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = readCsvCell(cols, idxId);
+      if (!id || id === "id") return [];
+      return csvDocumentHeaderErrors({
+        rowNo: lineNos[i + 1],
+        status: readCsvCell(cols, idxStatus),
+        allowedStatuses: CSV_BILLING_PAYMENT_STATUSES,
+        dates: [
+          { columnName: "billingDate", raw: readCsvCell(cols, idxBillingDate) },
+          { columnName: "periodStart", raw: readCsvCell(cols, idxPeriodStart) },
+          { columnName: "periodEnd", raw: readCsvCell(cols, idxPeriodEnd) },
+        ],
+      });
+    });
+    if (headerErrors.length > 0) throw new BadRequestError(headerErrors.join("\n"));
+
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の請求が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
     if (approvalEnabled) {
@@ -176,11 +199,11 @@ export class BillingCsvService {
           id,
           title: getCellVal(idxTitle),
           partnerId,
-          billingDate: rawBillingDate ? new Date(rawBillingDate) : new Date(`${todayJst()}T00:00:00Z`),
+          billingDate: readCsvDocumentDate(rawBillingDate, "billingDate") ?? new Date(`${todayJst()}T00:00:00Z`),
           mode: rawMode || "PER_TRANSACTION",
-          periodStart: getCellVal(idxPeriodStart) ? new Date(getCellVal(idxPeriodStart)!) : null,
-          periodEnd: getCellVal(idxPeriodEnd) ? new Date(getCellVal(idxPeriodEnd)!) : null,
-          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
+          periodStart: readCsvDocumentDate(getCellVal(idxPeriodStart), "periodStart"),
+          periodEnd: readCsvDocumentDate(getCellVal(idxPeriodEnd), "periodEnd"),
+          status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_BILLING_PAYMENT_STATUSES)?.value ?? "DRAFT"),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
           reconciledAmount: rawReconciled ? Number(rawReconciled) : 0,

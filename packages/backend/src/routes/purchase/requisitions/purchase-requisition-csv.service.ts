@@ -11,6 +11,11 @@ import {
   csvSkippedDocumentsNotice,
   appendCsvNotice,
 } from "../../../platform/csv/csv-import-table";
+import {
+  CSV_DOCUMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+} from "../../../platform/csv/csv-document-header";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
@@ -148,6 +153,14 @@ export class PurchaseRequisitionCsvService {
         lineNo: lineNos[i + 1],
       })),
     );
+    // 状態の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const statusErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = readCsvCell(cols, idxId) ?? "";
+      if (id === "" || id === "id") return [];
+      return csvDocumentHeaderErrors({ rowNo: lineNos[i + 1], status: readCsvCell(cols, idxStatus), dates: [] });
+    });
+    if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+
     // TSK-023: 承認機能が有効な間は、伝票は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
     // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
     const approvalEnabled = await isPurchaseRequisitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
@@ -226,7 +239,7 @@ export class PurchaseRequisitionCsvService {
           inputPersonEmployeeNumber: getCellVal(idxInputPerson) || opId,
           requestType: rawRequestType || "ONE_TIME",
           // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
-          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
+          status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT"),
           partnerId: getCellVal(idxPartnerId),
           partnerName: getCellVal(idxPartnerName),
           partnerInputType: rawPartnerInputType === "DIRECT" ? "DIRECT" : "MASTER",

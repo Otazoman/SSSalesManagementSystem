@@ -5,7 +5,13 @@ import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/setti
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import { parseCsvImportLines, createCsvColumnFinder, readCsvCell, csvImportLineNumbers } from "../../../platform/csv/csv-import-table";
+import {
+  CSV_BILLING_PAYMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+  readCsvDocumentDate,
+} from "../../../platform/csv/csv-document-header";
 import { assertReconRowsAreNew, parseReconCells, reconKey, type ReconLimit, type ReconRow } from "../../../platform/csv/reconciliation-rows";
 import { logAuditEvent } from "../../../platform/audit/log-audit-event";
 import { BadRequestError } from "../../../platform/http/http-error";
@@ -113,6 +119,24 @@ export class PaymentCsvService {
     const idxItemAmount = getIdx(["itemamount", "item_amount"]);
     const idxItemTaxAmount = getIdx(["itemtaxamount", "item_tax_amount"]);
 
+    // 状態・日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const lineNos = csvImportLineNumbers(text);
+    const headerErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = readCsvCell(cols, idxId) ?? "";
+      if (id === "" || id === "id") return [];
+      return csvDocumentHeaderErrors({
+        rowNo: lineNos[i + 1],
+        status: readCsvCell(cols, idxStatus),
+        allowedStatuses: CSV_BILLING_PAYMENT_STATUSES,
+        dates: [
+          { columnName: "paymentDate", raw: readCsvCell(cols, idxPaymentDate) },
+          { columnName: "periodStart", raw: readCsvCell(cols, idxPeriodStart) },
+          { columnName: "periodEnd", raw: readCsvCell(cols, idxPeriodEnd) },
+        ],
+      });
+    });
+    if (headerErrors.length > 0) throw new BadRequestError(headerErrors.join("\n"));
+
     // TSK-023: 承認機能が有効な間は、支払は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
     // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
     const approvalEnabled = await isPaymentWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
@@ -167,12 +191,12 @@ export class PaymentCsvService {
           id,
           title: getCellVal(idxTitle),
           partnerId,
-          paymentDate: rawPaymentDate ? new Date(rawPaymentDate) : new Date(`${todayJst()}T00:00:00Z`),
+          paymentDate: readCsvDocumentDate(rawPaymentDate, "paymentDate") ?? new Date(`${todayJst()}T00:00:00Z`),
           mode: rawMode || "PER_TRANSACTION",
-          periodStart: getCellVal(idxPeriodStart) ? new Date(getCellVal(idxPeriodStart)!) : null,
-          periodEnd: getCellVal(idxPeriodEnd) ? new Date(getCellVal(idxPeriodEnd)!) : null,
+          periodStart: readCsvDocumentDate(getCellVal(idxPeriodStart), "periodStart"),
+          periodEnd: readCsvDocumentDate(getCellVal(idxPeriodEnd), "periodEnd"),
           // TSK-023 / REQ-026: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む(承認は申請で行う)
-          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
+          status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_BILLING_PAYMENT_STATUSES)?.value ?? "DRAFT"),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
           reconciledAmount: rawReconciled ? Number(rawReconciled) : 0,

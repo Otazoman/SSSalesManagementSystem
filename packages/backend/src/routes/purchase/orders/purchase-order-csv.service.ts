@@ -6,8 +6,14 @@ import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { RESOURCE_KEY } from "./purchase-order-constants";
 import { buildPurchaseOrderItemInsertRow } from "./purchase-order-item-mapper";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
-import { parseCsvImportLines, createCsvColumnFinder, readCsvCell } from "../../../platform/csv/csv-import-table";
+import { parseCsvImportLines, createCsvColumnFinder, readCsvCell, csvImportLineNumbers } from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
+import {
+  CSV_DOCUMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+  readCsvDocumentDate,
+} from "../../../platform/csv/csv-document-header";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { isPurchaseOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -221,13 +227,22 @@ export class PurchaseOrderCsvService {
     }
 
     // 取引先は必須(保存と同じ)。空の取引先の発注を作らないよう、1件も書き込む前に行ごとの誤りにまとめて返す(全件か無しか)
-    const partnerErrors: string[] = [];
+    // 状態・日付の誤りも同じ一覧に並べる(行番号はファイル上の行。ヘッダーは1行目)
+    const lineNos = csvImportLineNumbers(text);
+    const rowErrors: string[] = [];
     allLines.slice(1).forEach((cols, index) => {
       const id = readCsvCell(cols, idxId);
       if (!id || id === "id") return;
-      if (!readCsvCell(cols, idxPartnerId)) partnerErrors.push(`${index + 2}行目: 取引先を選択してください`);
+      if (!readCsvCell(cols, idxPartnerId)) rowErrors.push(`${lineNos[index + 1]}行目: 取引先を選択してください`);
+      rowErrors.push(
+        ...csvDocumentHeaderErrors({
+          rowNo: lineNos[index + 1],
+          status: readCsvCell(cols, idxStatus),
+          dates: [{ columnName: "orderDate", raw: readCsvCell(cols, idxOrderDate) }],
+        }),
+      );
     });
-    if (partnerErrors.length > 0) throw new BadRequestError(partnerErrors.join("\n"));
+    if (rowErrors.length > 0) throw new BadRequestError(rowErrors.join("\n"));
 
     let count = 0;
     const clearedIds = new Set<string>();
@@ -281,9 +296,9 @@ export class PurchaseOrderCsvService {
           requestId: getCellVal(idxRequestId),
           partnerId: getCellVal(idxPartnerId),
           title: getCellVal(idxTitle),
-          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(`${todayJst()}T00:00:00Z`),
+          orderDate: readCsvDocumentDate(rawOrderDate, "orderDate") ?? new Date(`${todayJst()}T00:00:00Z`),
           // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
-          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
+          status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT"),
           projectId: getCellVal(idxProjectId),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,

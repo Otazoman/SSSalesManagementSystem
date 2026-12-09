@@ -15,6 +15,12 @@ import {
   appendCsvNotice,
 } from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
+import {
+  CSV_DOCUMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+  readCsvDocumentDate,
+} from "../../../platform/csv/csv-document-header";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity, roundQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
@@ -189,6 +195,18 @@ export class SalesOrderCsvService {
         lineNo: lineNos[i + 1],
       })),
     );
+    // 状態・日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const headerErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = csvCellOf(cols, idxId);
+      if (id === "" || id === "id") return [];
+      return csvDocumentHeaderErrors({
+        rowNo: lineNos[i + 1],
+        status: readCsvCell(cols, idxStatus),
+        dates: [{ columnName: "orderDate", raw: readCsvCell(cols, idxOrderDate) }],
+      });
+    });
+    if (headerErrors.length > 0) throw new BadRequestError(headerErrors.join("\n"));
+
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の受注が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
     if (approvalEnabled) {
@@ -247,7 +265,7 @@ export class SalesOrderCsvService {
         const rawTax = getCellVal(idxTaxAmount);
         const salesPersonEmployeeNumber = getCellVal(idxUpdatedBy);
         const inputPersonEmployeeNumber = getCellVal(idxInputPerson) || opId;
-        const resolvedStatus = approvalEnabled ? "DRAFT" : rawStatus || "DRAFT";
+        const resolvedStatus = approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT");
         // 既存明細をロックした(=既に出荷/売上計上済みで在庫引当が別途成立済みの)受注は、
         // ここでの再引当処理の対象から除外する(二重引当を防ぐ)
         if (resolvedStatus === "APPROVED" && !isLocked) approvedOrderIds.add(id);
@@ -258,7 +276,7 @@ export class SalesOrderCsvService {
           partnerId,
           sourceQuoteId: getCellVal(idxSourceQuoteId),
           companyDepartment: getCellVal(idxCompanyDepartment),
-          orderDate: rawOrderDate ? new Date(rawOrderDate) : new Date(`${todayJst()}T00:00:00Z`),
+          orderDate: readCsvDocumentDate(rawOrderDate, "orderDate") ?? new Date(`${todayJst()}T00:00:00Z`),
           status: resolvedStatus,
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,

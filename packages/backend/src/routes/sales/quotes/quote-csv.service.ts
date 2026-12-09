@@ -14,6 +14,12 @@ import {
   appendCsvNotice,
 } from "../../../platform/csv/csv-import-table";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
+import {
+  CSV_DOCUMENT_STATUSES,
+  csvDocumentHeaderErrors,
+  readCsvDocumentCode,
+  readCsvDocumentDate,
+} from "../../../platform/csv/csv-document-header";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -198,6 +204,21 @@ export class QuoteCsvService {
       })),
     );
 
+    // 状態・日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    const headerErrors = allLines.slice(1).flatMap((cols, i) => {
+      const id = csvCellOf(cols, idxId);
+      if (id === "" || id === "id") return [];
+      return csvDocumentHeaderErrors({
+        rowNo: lineNos[i + 1],
+        status: readCsvCell(cols, idxStatus),
+        dates: [
+          { columnName: "quoteDate", raw: readCsvCell(cols, idxQuoteDate) },
+          { columnName: "validUntil", raw: readCsvCell(cols, idxValidUntil) },
+        ],
+      });
+    });
+    if (headerErrors.length > 0) throw new BadRequestError(headerErrors.join("\n"));
+
     // TSK-023: 承認機能が有効な間は、書き込む前に全行を確かめる(下書き以外の既存の見積が1行でもあれば1件も書かない)。
     // 行の対象は下の取込の行と同じ条件で選ぶ
     if (approvalEnabled) {
@@ -257,9 +278,9 @@ export class QuoteCsvService {
           title: getCellVal(idxTitle),
           partnerId, // customerId -> partnerId
           companyDepartment: getCellVal(idxCompanyDepartment),
-          quoteDate: rawQuoteDate ? new Date(rawQuoteDate) : new Date(`${todayJst()}T00:00:00Z`),
-          validUntil: rawValidUntil ? new Date(rawValidUntil) : null,
-          status: approvalEnabled ? "DRAFT" : rawStatus || "DRAFT",
+          quoteDate: readCsvDocumentDate(rawQuoteDate, "quoteDate") ?? new Date(`${todayJst()}T00:00:00Z`),
+          validUntil: readCsvDocumentDate(rawValidUntil, "validUntil"),
+          status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT"),
           totalAmount: rawTotal ? Number(rawTotal) : 0,
           taxAmount: rawTax ? Number(rawTax) : 0,
           memo: getCellVal(idxMemo),
