@@ -39,6 +39,12 @@ function defaultDocumentTypes(isEmailTarget: boolean): PartnerContactDocumentTyp
   return isEmailTarget ? [...PARTNER_CONTACT_DOCUMENT_TYPES] : [];
 }
 
+// 担当者コード・取引先・種別のどれかが空の行の報告文(担当者コードが空でも報告できるよう、伝票用の csvSkippedDocumentsNotice は使わない)
+function blankFieldRowsNotice(lineNos: readonly number[]): string {
+  if (lineNos.length === 0) return "";
+  return `担当者コード・取引先・種別のどれかが空のため取り込まなかった行: ${lineNos.map((n) => `${n}行目`).join("、")}`;
+}
+
 // CSVの帳票列の区切り(カンマはCSVの区切りと衝突するため使わない)。取込では「:」「;」のどちらも受け付ける
 const DOCUMENT_TYPES_CSV_SEPARATOR = ":";
 const DOCUMENT_TYPES_HEADER = "documentTypes";
@@ -286,6 +292,8 @@ approvedHistoryKeys: approvedIds,
     const skipDetails: string[] = [];
     // 取引先マスタに無い取引先の行(取り込まない)。担当者IDごとに行番号を集め、完了メッセージで報告する
     const unknownPartnerDocs = new Map<string, number[]>();
+    // 担当者コード・取引先・種別のどれかが空の行(取り込まない)。全項目が空の行は報告しない
+    const blankFieldLineNos: number[] = [];
 
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
@@ -304,7 +312,11 @@ approvedHistoryKeys: approvedIds,
         memo,
       ] = cols;
 
-      if (!id || !partnerId || !contactType) continue;
+      if (!id || !partnerId || !contactType) {
+        // 必須の項目が空の行は取り込まず、行番号を報告する(全項目が空の行は報告しない)
+        if (cols.some((c) => c.trim() !== "")) blankFieldLineNos.push(lineNos[rowIndex + 1]);
+        continue;
+      }
 
       const partnerInfo = partnerStatusMap.get(partnerId);
       if (!partnerInfo) {
@@ -361,6 +373,7 @@ approvedHistoryKeys: approvedIds,
     if (skipCount > 0) {
       returnMessage += ` なお、取引停止中のアカウントに紐づく新規担当者 ${skipCount} 件 [対象コード例: ${skipDetails.join(", ")}] の追加処理をビジネスロジックに基づき安全にスキップしました。`;
     }
+    returnMessage = appendCsvNotice(returnMessage, blankFieldRowsNotice(blankFieldLineNos));
     returnMessage = appendCsvNotice(
       returnMessage,
       csvSkippedDocumentsNotice("取引先マスタに無い取引先", unknownPartnerDocs),

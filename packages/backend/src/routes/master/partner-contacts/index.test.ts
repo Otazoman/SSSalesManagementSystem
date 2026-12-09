@@ -261,6 +261,29 @@ describe("TSK-023: CSV 取込(承認機能が有効な間)", () => {
     expect(await findContact("C-9")).toBeUndefined();
   });
 
+  it("担当者コード・取引先・種別のどれかが空の行は取り込まず、行番号を報告する(全項目が空の行は報告しない)", async () => {
+    await seedPartner("P-1");
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_partner_contact_approval_enabled: true }));
+
+    const res = await bulk(
+      [
+        HEADER,
+        rowOf("C-1", "担当者1"),
+        ",P-1,SALES,,担当者3,,,,,1,",
+        "C-4,P-1,,,担当者4,,,,,1,",
+        ",,,,,,,,,,",
+      ].join("\n"),
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { success: boolean; message: string };
+    expect(body.success).toBe(true);
+    expect(body.message).toContain("担当者コード・取引先・種別のどれかが空のため取り込まなかった行: 3行目、4行目");
+    expect(body.message).not.toContain("5行目");
+    expect(await findContact("C-1")).toMatchObject({ name: "担当者1", status: "temporary" });
+    expect(await findContact("C-4")).toBeUndefined();
+  });
+
   it("既存の仮登録の担当者は、承認申請中でなければ上書きできる(状態は仮登録のまま)", async () => {
     await seedPartner("P-1");
     await reqJson("/register", "POST", baseContact);

@@ -493,4 +493,40 @@ describe("usePriceOperations", () => {
     expect(submitResult).toBeUndefined();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it("登録の権限だけのユーザーもCSV取込でbulk-registerをPOSTで呼べる(更新の権限は不要)", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canUpdate: false }));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => jsonResponse({ message: "取込が完了しました" }));
+
+    await act(async () => {
+      await result.current.handleImportCsvFile(new File(["a"], "prices.csv", { type: "text/csv" }));
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining("/api/product-prices/bulk-register"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(result.current.message).toBe("取込が完了しました");
+  });
+
+  it("登録の権限が無ければCSV取込でも何も送信しない", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canCreate: false }));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    fetchSpy.mockClear();
+    await act(async () => {
+      await result.current.handleImportCsvFile(new File(["a"], "prices.csv", { type: "text/csv" }));
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });
