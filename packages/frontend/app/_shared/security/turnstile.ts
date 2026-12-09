@@ -20,6 +20,15 @@ export function isTurnstileProtectedRequest(method: string, pathname: string): b
   return method === "POST" && TURNSTILE_PROTECTED_API_PATHS.has(pathname);
 }
 
+// Cloudflare が公開しているテスト用の秘密の値(ダミー)。常に通る・常に失敗する・使用済みを返す。
+// テスト用の値の応答はホスト名が example.com になるため、この時だけホスト名を確かめない。
+// テスト用の値は必ず通る(または必ず失敗する)値で、Staging・本番では使わない。
+const TURNSTILE_TEST_SECRET_KEYS: ReadonlySet<string> = new Set([
+  "1x0000000000000000000000000000000AA",
+  "2x0000000000000000000000000000000AA",
+  "3x0000000000000000000000000000000AA",
+]);
+
 export type TurnstileCheckResult =
   | { ok: true }
   | { ok: false; reason: "missing-token" | "rejected" | "unavailable" };
@@ -68,7 +77,9 @@ export async function verifyTurnstileToken(options: {
     }
     return { ok: false, reason: "rejected" };
   }
-  if (data.hostname !== undefined && data.hostname !== requestUrl.hostname) {
+  // テスト用の値の応答はホスト名が example.com になるため、テスト用の値の時だけホスト名を確かめない
+  const isTestSecret = TURNSTILE_TEST_SECRET_KEYS.has(secret);
+  if (!isTestSecret && data.hostname !== undefined && data.hostname !== requestUrl.hostname) {
     console.warn("[turnstile] 画面の host と一致しません");
     return { ok: false, reason: "rejected" };
   }

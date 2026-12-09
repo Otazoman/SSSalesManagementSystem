@@ -44,6 +44,30 @@ describe("verifyTurnstileToken", () => {
     });
   });
 
+  it("テスト用の秘密の値なら、ホスト名が example.com でも ok", async () => {
+    const fetchImpl = vi.fn(async () => json({ success: true, hostname: "example.com" }));
+    expect(
+      await verifyTurnstileToken({ token: "t", secret: "1x0000000000000000000000000000000AA", requestUrl: URL_, remoteIp: null, fetchImpl }),
+    ).toEqual({ ok: true });
+  });
+
+  it("本物らしい秘密の値なら、ホスト名が example.com だと localhost の画面でも rejected", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => json({ success: true, hostname: "example.com" }));
+    const localUrl = new URL("http://localhost:8788/api/auth/login");
+    expect(
+      await verifyTurnstileToken({ token: "t", secret: "real-looking-secret", requestUrl: localUrl, remoteIp: null, fetchImpl }),
+    ).toEqual({ ok: false, reason: "rejected" });
+  });
+
+  it("テスト用の秘密の値でも success が false なら rejected", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => json({ success: false, hostname: "example.com", "error-codes": ["invalid-input-response"] }));
+    expect(
+      await verifyTurnstileToken({ token: "t", secret: "2x0000000000000000000000000000000AA", requestUrl: URL_, remoteIp: null, fetchImpl }),
+    ).toEqual({ ok: false, reason: "rejected" });
+  });
+
   it("通信に失敗したら unavailable(安全側に倒す)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchImpl = vi.fn(async () => {
