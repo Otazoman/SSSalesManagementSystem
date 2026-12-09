@@ -1,6 +1,10 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PurchaseOrderReorderPickerModal } from "./PurchaseOrderReorderPickerModal";
+
+const renderWithSwr = (ui: ReactElement) => render(ui, { wrapper: SwrTestWrapper });
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -43,7 +47,7 @@ describe("PurchaseOrderReorderPickerModal: 過去の発注からpartnerId(仕入
     vi.stubGlobal("fetch", fetchSpy);
 
     const onPrefill = vi.fn();
-    render(<PurchaseOrderReorderPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    renderWithSwr(<PurchaseOrderReorderPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
 
     await waitFor(() => expect(screen.getByText("PO-1")).toBeInTheDocument());
     fireEvent.click(screen.getByText("PO-1"));
@@ -90,7 +94,7 @@ describe("PurchaseOrderReorderPickerModal: 過去の発注からpartnerId(仕入
     vi.stubGlobal("fetch", fetchSpy);
 
     const onPrefill = vi.fn();
-    render(<PurchaseOrderReorderPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    renderWithSwr(<PurchaseOrderReorderPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
 
     await waitFor(() => expect(screen.getByText("PO-1")).toBeInTheDocument());
     fireEvent.click(screen.getByText("PO-1"));

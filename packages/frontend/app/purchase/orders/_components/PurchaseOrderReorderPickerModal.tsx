@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import { PurchaseOrderPrefillData } from "../_types";
 // 購買申請側のPurchaseOrderPickerModal.tsxと同じ過去発注データ構造を再利用する(型の重複定義を避ける)
@@ -32,89 +32,81 @@ export function PurchaseOrderReorderPickerModal({
   onClose,
   onPrefill,
 }: PurchaseOrderReorderPickerModalProps) {
-  const [step, setStep] = useState<"PICK_ORDER" | "PICK_ITEMS">("PICK_ORDER");
-  const [orders, setOrders] = useState<SourcePurchaseOrderSummary[]>([]);
   const [search, setSearch] = useState("");
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
   const debouncedSearch = useDebouncedValue(search);
-  const [loading, setLoading] = useState(false);
+  // 承認済みの発注の一覧。開くたび・検索語が変わるたびに読む
+  const list = useOnDemandData<SourcePurchaseOrderSummary[] | ApiListResponse<SourcePurchaseOrderSummary>>(
+    `/api/purchase-orders?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
+    {
+      onError: (err) => console.error("発注一覧の取得に失敗しました", err),
+    },
+  );
+  const orders: SourcePurchaseOrderSummary[] =
+    list.data === undefined ? [] : Array.isArray(list.data) ? list.data : (list.data?.data ?? []);
+  const loading = list.loading;
+  // 選んだ発注。選ぶと、その明細を読む(明細が読めるまで1つ目のステップのまま)
   const [selectedOrder, setSelectedOrder] =
     useState<SourcePurchaseOrderSummary | null>(null);
-  const [orderItems, setOrderItems] = useState<SourcePurchaseOrderItem[]>([]);
-  const [selections, setSelections] = useState<
+  const detail = useOnDemandData<{ items: SourcePurchaseOrderItem[] }>(
+    selectedOrder ? `/api/purchase-orders/${selectedOrder.id}` : null,
+  );
+  const step = selectedOrder && detail.data && !detail.loading ? "PICK_ITEMS" : "PICK_ORDER";
+  const orderItems = useMemo<SourcePurchaseOrderItem[]>(() => detail.data?.items || [], [detail.data]);
+  // 利用者が変えたチェック・数量だけを持つ。初期値は発注の明細から決める
+  const [selectionOverrides, setSelectionOverrides] = useState<
     Record<string, OrderItemSelectionState>
   >({});
-  const [error, setError] = useState("");
+  const selections = useMemo<Record<string, OrderItemSelectionState>>(
+    () => ({
+      ...Object.fromEntries(
+        orderItems.map((item) => [item.id, { checked: true, quantity: item.quantity }]),
+      ),
+      ...selectionOverrides,
+    }),
+    [orderItems, selectionOverrides],
+  );
+  const [actionError, setActionError] = useState("");
+  // 明細の読み込みの失敗は、読み終わってから出す(1つ目のステップに残す)
+  const detailError =
+    selectedOrder && detail.error && !detail.loading
+      ? detail.error instanceof Error
+        ? detail.error.message
+        : "発注明細の取得に失敗しました"
+      : "";
+  const error = actionError || detailError;
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    apiFetch<
-      SourcePurchaseOrderSummary[] | ApiListResponse<SourcePurchaseOrderSummary>
-    >(
-      `/api/purchase-orders?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
-    )
-      .then((data) => {
-        if (cancelled) return;
-        setOrders(Array.isArray(data) ? data : data.data);
-      })
-      .catch((err) => {
-        console.error("発注一覧の取得に失敗しました", err);
-        if (!cancelled) setOrders([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch]);
-
-  const handleSelectOrder = async (order: SourcePurchaseOrderSummary) => {
-    setError("");
+  const handleSelectOrder = (order: SourcePurchaseOrderSummary) => {
+    setActionError("");
+    setSelectionOverrides({});
+    // 同じ発注をもう一度選んだ時(前の読み込みが失敗した時)は、読み直す
+    if (order.id === selectedOrder?.id) void detail.mutate();
     setSelectedOrder(order);
-    try {
-      const detail = await apiFetch<{ items: SourcePurchaseOrderItem[] }>(
-        `/api/purchase-orders/${order.id}`,
-      );
-      const items = detail.items || [];
-      setOrderItems(items);
-      const initialSelections: Record<string, OrderItemSelectionState> = {};
-      items.forEach((item) => {
-        initialSelections[item.id] = { checked: true, quantity: item.quantity };
-      });
-      setSelections(initialSelections);
-      setStep("PICK_ITEMS");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "発注明細の取得に失敗しました",
-      );
-    }
   };
 
   const toggleSelection = (itemId: string) => {
-    setSelections((prev) => ({
+    setSelectionOverrides((prev) => ({
       ...prev,
-      [itemId]: { ...prev[itemId], checked: !prev[itemId].checked },
+      [itemId]: { ...selections[itemId], checked: !selections[itemId].checked },
     }));
   };
 
   const updateSelectionQuantity = (itemId: string, quantity: number) => {
-    setSelections((prev) => ({
+    setSelectionOverrides((prev) => ({
       ...prev,
-      [itemId]: { ...prev[itemId], quantity },
+      [itemId]: { ...selections[itemId], quantity },
     }));
   };
 
   const handleConfirm = () => {
     if (!selectedOrder) return;
-    setError("");
+    setActionError("");
 
     const selectedItems = orderItems.filter(
       (item) => selections[item.id]?.checked,
     );
     if (selectedItems.length === 0) {
-      setError("明細を1件以上選択してください");
+      setActionError("明細を1件以上選択してください");
       return;
     }
 
@@ -183,7 +175,7 @@ export function PurchaseOrderReorderPickerModal({
                 <button
                   type="button"
                   key={order.id}
-                  onClick={() => void handleSelectOrder(order)}
+                  onClick={() => handleSelectOrder(order)}
                   className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
                 >
                   <div>
@@ -212,7 +204,7 @@ export function PurchaseOrderReorderPickerModal({
             </p>
             <button
               type="button"
-              onClick={() => setStep("PICK_ORDER")}
+              onClick={() => setSelectedOrder(null)}
               className="text-[11px] font-bold text-slate-800 hover:text-slate-800 shrink-0 ml-2"
             >
               ← 発注を選び直す

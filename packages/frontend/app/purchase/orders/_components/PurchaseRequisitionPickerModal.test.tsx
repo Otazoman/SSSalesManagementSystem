@@ -1,6 +1,10 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PurchaseRequisitionPickerModal } from "./PurchaseRequisitionPickerModal";
+
+const renderWithSwr = (ui: ReactElement) => render(ui, { wrapper: SwrTestWrapper });
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -55,7 +59,7 @@ describe("PurchaseRequisitionPickerModal: 受注明細とのつながりを発�
     vi.stubGlobal("fetch", fetchSpy);
 
     const onPrefill = vi.fn();
-    render(<PurchaseRequisitionPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    renderWithSwr(<PurchaseRequisitionPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
 
     await waitFor(() => expect(screen.getByText("PR-1")).toBeInTheDocument());
     fireEvent.click(screen.getByText("PR-1"));
@@ -97,7 +101,7 @@ describe("PurchaseRequisitionPickerModal: 取引区分", () => {
       }),
     );
     const onPrefill = vi.fn();
-    render(<PurchaseRequisitionPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
+    renderWithSwr(<PurchaseRequisitionPickerModal onClose={vi.fn()} onPrefill={onPrefill} />);
     fireEvent.click(await screen.findByText("PR-1"));
     fireEvent.click(await screen.findByText(/発注フォームへ内容をコピー/));
     await waitFor(() => expect(onPrefill).toHaveBeenCalledTimes(1));

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal } from "./Modal";
-import { apiFetch } from "../hooks/use-api-fetch";
 import { ApiListResponse } from "../api/response-types";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
+import { useOnDemandData } from "../data/use-on-demand-data";
 
 interface CopySourceSummary {
   id: string;
@@ -33,34 +33,17 @@ export function DocumentCopyPickerModal({
   onClose,
   onSelect,
 }: DocumentCopyPickerModalProps) {
-  const [records, setRecords] = useState<CopySourceSummary[]>([]);
   const [search, setSearch] = useState("");
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
   const debouncedSearch = useDebouncedValue(search);
-  // 読み込み済みの検索語。今の検索語と違う間は読み込み中とみなす(effect内で同期的にsetStateしないため)
-  const [loadedSearch, setLoadedSearch] = useState<string | null>(null);
-  const loading = loadedSearch !== debouncedSearch;
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<CopySourceSummary[] | ApiListResponse<CopySourceSummary>>(
-      `${listPath}?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
-    )
-      .then((data) => {
-        if (cancelled) return;
-        setRecords(Array.isArray(data) ? data : data.data);
-      })
-      .catch((err) => {
-        console.error(`${documentLabel}一覧の取得に失敗しました`, err);
-        if (!cancelled) setRecords([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadedSearch(debouncedSearch);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [listPath, documentLabel, debouncedSearch]);
+  // 候補の一覧。開くたび・検索語が変わるたびに読む(失敗時は空の一覧として扱い、console にだけ出す)
+  const { data, loading } = useOnDemandData<CopySourceSummary[] | ApiListResponse<CopySourceSummary>>(
+    `${listPath}?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
+    {
+      onError: (err) => console.error(`${documentLabel}一覧の取得に失敗しました`, err),
+    },
+  );
+  const records: CopySourceSummary[] = data === undefined ? [] : Array.isArray(data) ? data : data.data;
 
   return (
     <Modal title={title} size="2xl" onClose={onClose}>

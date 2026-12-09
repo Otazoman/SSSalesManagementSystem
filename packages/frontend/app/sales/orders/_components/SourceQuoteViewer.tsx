@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
@@ -43,49 +43,39 @@ function findLatestPdfAttachment(
 export function SourceQuoteViewer({ quoteId }: SourceQuoteViewerProps) {
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState("");
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-  const [hasNoPdf, setHasNoPdf] = useState(false);
+  const [actionError, setActionError] = useState("");
+  // 見積の取得。プレビューを開いた時に読む(閉じている間は読まない)
+  const quote = useOnDemandData<SourceQuoteDetail>(open ? `/api/quotes/${quoteId}` : null, {
+    defaultErrorMessage: "見積の取得に失敗しました",
+  });
+  const loading = quote.loading;
+  const latestPdf = quote.data ? findLatestPdfAttachment(quote.data.attachments) : null;
+  const pdfUrl = latestPdf ? `/api/quotes/download/${quoteId}/${latestPdf.id}` : null;
+  const hasNoPdf = quote.data !== undefined && latestPdf === null;
+  const loadError =
+    quote.error !== undefined
+      ? quote.error instanceof Error
+        ? quote.error.message
+        : "見積の取得に失敗しました"
+      : "";
+  const error = actionError || loadError;
 
-  const loadPdf = async () => {
-    setError("");
-    setHasNoPdf(false);
-    setLoading(true);
-    try {
-      const data = await apiFetch<SourceQuoteDetail>(`/api/quotes/${quoteId}`, {
-        defaultErrorMessage: "見積の取得に失敗しました",
-      });
-      const latestPdf = findLatestPdfAttachment(data.attachments);
-      if (latestPdf) {
-        setPdfUrl(`/api/quotes/download/${quoteId}/${latestPdf.id}`);
-      } else {
-        setPdfUrl(null);
-        setHasNoPdf(true);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "見積の取得に失敗しました");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleOpen = async () => {
+  const handleOpen = () => {
     setOpen(true);
-    setPdfUrl(null);
-    await loadPdf();
+    setActionError("");
   };
 
   const handleGeneratePdf = async () => {
     if (!(await confirm(`対象見積 [ ${quoteId} ] の見積書PDFを生成しますか？`))) return;
-    setError("");
+    setActionError("");
     setGenerating(true);
     try {
       await issueReportPdf("/api/quotes", quoteId, { defaultErrorMessage: "PDF生成に失敗しました" });
-      await loadPdf();
+      // 生成後に見積を読み直す(PDF の添付を表示するため)
+      await quote.mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "PDF生成に失敗しました");
+      setActionError(err instanceof Error ? err.message : "PDF生成に失敗しました");
     } finally {
       setGenerating(false);
     }

@@ -1,5 +1,4 @@
 import React from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { DocumentLinePickerModal } from "../../../_shared/ui/DocumentLinePickerModal";
 import { OrderItemProgress, OrderSummary } from "../_types";
 
@@ -29,7 +28,8 @@ export function OrderPickerModal({ initialOrderId, onClose, onApply }: OrderPick
       docLabel="発注"
       listUrl="/api/purchase-orders?status=APPROVED"
       initialSearch={initialOrderId}
-      loadLines={(order) => apiFetch<OrderItemProgress[]>(`/api/purchase-recognitions/order-progress/${order.id}`)}
+      linesUrl={(order) => `/api/purchase-recognitions/order-progress/${order.id}`}
+      toLines={(lines) => lines}
       lineKey={(p) => p.sourceOrderItemId}
       lineName={(p) => p.itemName || p.itemId}
       remaining={(p) => p.remainingQuantity}

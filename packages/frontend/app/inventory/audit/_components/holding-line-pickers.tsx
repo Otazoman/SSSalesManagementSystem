@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { DocumentLinePickerModal, type PickerDocument } from "../../../_shared/ui/DocumentLinePickerModal";
 
 // REQ-029: 一時保管の受入・払出で、発注・受注の直接入力(品目マスタに無い)の明細を1件選ぶ。
@@ -36,13 +35,11 @@ interface Props {
 export function HoldingLinePickerModal({ kind, onClose, onPick }: Props) {
   const config = CONFIG[kind];
   return (
-    <DocumentLinePickerModal<PickerDocument, DirectLine>
+    <DocumentLinePickerModal<PickerDocument, DirectLine, { items: DirectLine[] }>
       docLabel={config.label}
       listUrl={`${config.api}?status=APPROVED`}
-      loadLines={async (doc) => {
-        const detail = await apiFetch<{ items: DirectLine[] }>(`${config.api}/${encodeURIComponent(doc.id)}`);
-        return (detail.items ?? []).filter((i) => i.inputType === "DIRECT");
-      }}
+      linesUrl={(doc) => `${config.api}/${encodeURIComponent(doc.id)}`}
+      toLines={(detail) => (detail.items ?? []).filter((i) => i.inputType === "DIRECT")}
       lineKey={(l) => l.id}
       lineName={(l) => l.itemName || "(品名なし)"}
       remaining={(l) => l.quantity}

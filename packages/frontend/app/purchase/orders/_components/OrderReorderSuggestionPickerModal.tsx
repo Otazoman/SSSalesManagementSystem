@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import { PurchaseOrderPrefillData } from "../_types";
 // 購買申請側のReorderSuggestionPickerModal.tsxと同じ候補データ構造を再利用する(型の重複定義を避ける)
 import { ReorderSuggestionCandidate } from "../../requisitions/_types";
@@ -27,66 +27,55 @@ export function OrderReorderSuggestionPickerModal({
   onClose,
   onPrefill,
 }: OrderReorderSuggestionPickerModalProps) {
-  const [candidates, setCandidates] = useState<ReorderSuggestionCandidate[]>(
-    [],
+  // 候補の一覧。開くたびに読む(読み込みの結果を state に写さず、画面は読み込んだ値をそのまま使う)
+  const { data, error: loadError, loading } = useOnDemandData<ReorderSuggestionCandidate[]>(
+    "/api/item-reorder-settings/low-stock-candidates",
+    {
+      onError: (err) => console.error("発注点/安全在庫の候補取得に失敗しました", err),
+    },
   );
-  const [loading, setLoading] = useState(true);
-  const [selections, setSelections] = useState<
-    Record<string, CandidateSelectionState>
-  >({});
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<ReorderSuggestionCandidate[]>(
-      "/api/item-reorder-settings/low-stock-candidates",
-    )
-      .then((data) => {
-        if (cancelled) return;
-        setCandidates(data);
-        if (data.length === 0) {
-          setError("現在、発注点を下回っている品目はありません");
-        }
-        const initialSelections: Record<string, CandidateSelectionState> = {};
-        data.forEach((c) => {
-          initialSelections[c.id] = {
-            checked: true,
-            quantity: c.suggestedQuantity,
-          };
-        });
-        setSelections(initialSelections);
-      })
-      .catch((err) => {
-        console.error("発注点/安全在庫の候補取得に失敗しました", err);
-        if (!cancelled)
-          setError(
-            err instanceof Error ? err.message : "候補一覧の取得に失敗しました",
-          );
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // 読み込み中は候補を出さない(前の読み込みの値を使って、確定できてしまわないようにする)
+  const candidates = loading ? [] : (data ?? []);
+  // 利用者が変えたチェック・数量だけを持つ。初期値は候補の値(提案数量・選択)から決める
+  const [overrides, setOverrides] = useState<Record<string, CandidateSelectionState>>({});
+  const selections = useMemo<Record<string, CandidateSelectionState>>(
+    () => ({
+      ...Object.fromEntries(
+        (data ?? []).map((c) => [c.id, { checked: true, quantity: c.suggestedQuantity }]),
+      ),
+      ...overrides,
+    }),
+    [data, overrides],
+  );
+  const [actionError, setActionError] = useState("");
+  // 読み込みの失敗・0件の案内は、読み込みが終わってから出す
+  const loadMessage = loading
+    ? ""
+    : loadError
+      ? loadError instanceof Error
+        ? loadError.message
+        : "候補一覧の取得に失敗しました"
+      : data?.length === 0
+        ? "現在、発注点を下回っている品目はありません"
+        : "";
+  const error = actionError || loadMessage;
 
   const toggleSelection = (id: string) => {
-    setSelections((prev) => ({
+    setOverrides((prev) => ({
       ...prev,
-      [id]: { ...prev[id], checked: !prev[id].checked },
+      [id]: { ...selections[id], checked: !selections[id].checked },
     }));
   };
 
   const updateSelectionQuantity = (id: string, quantity: number) => {
-    setSelections((prev) => ({ ...prev, [id]: { ...prev[id], quantity } }));
+    setOverrides((prev) => ({ ...prev, [id]: { ...selections[id], quantity } }));
   };
 
   const handleConfirm = () => {
-    setError("");
+    setActionError("");
     const selected = candidates.filter((c) => selections[c.id]?.checked);
     if (selected.length === 0) {
-      setError("明細を1件以上選択してください");
+      setActionError("明細を1件以上選択してください");
       return;
     }
 

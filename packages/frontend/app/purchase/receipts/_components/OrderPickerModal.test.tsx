@@ -1,6 +1,10 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { OrderPickerModal } from "./OrderPickerModal";
+
+import type { ReactElement } from "react";
+const renderWithSwr = (ui: ReactElement) => render(ui, { wrapper: SwrTestWrapper });
 
 function jsonResponse(body: unknown) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -33,7 +37,7 @@ afterEach(() => {
 
 describe("OrderPickerModal: BUG-064 発注の検索", () => {
   it("発注番号で検索すると見つかる", async () => {
-    render(<OrderPickerModal onClose={vi.fn()} onApply={vi.fn()} />);
+    renderWithSwr(<OrderPickerModal onClose={vi.fn()} onApply={vi.fn()} />);
 
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "PO-0002" } });
 
@@ -42,16 +46,20 @@ describe("OrderPickerModal: BUG-064 発注の検索", () => {
   });
 
   it("件名で検索すると見つかる", async () => {
-    render(<OrderPickerModal onClose={vi.fn()} onApply={vi.fn()} />);
+    renderWithSwr(<OrderPickerModal onClose={vi.fn()} onApply={vi.fn()} />);
 
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "製品X" } });
 
-    await waitFor(() => expect(screen.queryByText("PO-0002")).not.toBeInTheDocument());
+    // 検索の結果(読み込み後)が出るまで待つ(読み込み中の間は一覧を出さない)
+    await waitFor(() => {
+      expect(screen.queryByText("読み込み中...")).not.toBeInTheDocument();
+      expect(screen.queryByText("PO-0002")).not.toBeInTheDocument();
+    });
     expect(screen.getByText("PO-0001")).toBeInTheDocument();
   });
 
   it("前回選んだ発注番号を初期値にして開いた時も、その発注が一覧に表示される(空にならない)", async () => {
-    render(<OrderPickerModal initialOrderId="PO-0001" onClose={vi.fn()} onApply={vi.fn()} />);
+    renderWithSwr(<OrderPickerModal initialOrderId="PO-0001" onClose={vi.fn()} onApply={vi.fn()} />);
 
     expect(await screen.findByText("PO-0001")).toBeInTheDocument();
   });
@@ -73,7 +81,7 @@ describe("OrderPickerModal: BUG-117 発注の件名を引き継ぐ", () => {
       }),
     );
     const onApply = vi.fn();
-    render(<OrderPickerModal onClose={vi.fn()} onApply={onApply} />);
+    renderWithSwr(<OrderPickerModal onClose={vi.fn()} onApply={onApply} />);
     fireEvent.click(await screen.findByText("PO-0001"));
     const confirm = await screen.findByRole("button", { name: /取り込む|反映|明細を追加|決定/ });
     fireEvent.click(confirm);

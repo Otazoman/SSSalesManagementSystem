@@ -1,9 +1,13 @@
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { SourceQuoteViewer } from "./SourceQuoteViewer";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 // TSK-019: SourceQuoteViewer のテスト(元の見積の PDF を最新の版で表示・未生成時の生成の確認・閲覧専用の表示)
+
+const renderWithSwr = (ui: ReactElement) => render(ui, { wrapper: SwrTestWrapper });
 
 vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
   issueReportPdf: vi.fn(async () => {}),
@@ -33,7 +37,7 @@ describe("SourceQuoteViewer: PDFの表示", () => {
         }),
       ),
     );
-    render(<SourceQuoteViewer quoteId="QT-1-1" />);
+    renderWithSwr(<SourceQuoteViewer quoteId="QT-1-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: /対象見積\[QT-1-1\]の見積書PDFをプレビュー/ }));
     const frame = await screen.findByTitle("見積書PDFプレビュー(QT-1-1)");
@@ -42,7 +46,7 @@ describe("SourceQuoteViewer: PDFの表示", () => {
 
   it("PDF が未生成なら、その旨と生成のボタンを出す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ id: "QT-1-1", attachments: [] })));
-    render(<SourceQuoteViewer quoteId="QT-1-1" />);
+    renderWithSwr(<SourceQuoteViewer quoteId="QT-1-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: /プレビュー/ }));
     expect(await screen.findByText("この見積の見積書PDFはまだ生成されていません。")).toBeInTheDocument();
@@ -54,7 +58,7 @@ describe("SourceQuoteViewer: PDFの表示", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ message: "権限がありません" }), { status: 403, headers: { "Content-Type": "application/json" } })),
     );
-    render(<SourceQuoteViewer quoteId="QT-1-1" />);
+    renderWithSwr(<SourceQuoteViewer quoteId="QT-1-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: /プレビュー/ }));
     expect(await screen.findByText("⚠️ 権限がありません")).toBeInTheDocument();
@@ -65,7 +69,7 @@ describe("SourceQuoteViewer: PDFの生成", () => {
   it("確認でキャンセルしたら、PDF を生成しない", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ id: "QT-1-1", attachments: [] })));
     vi.spyOn(window, "confirm").mockReturnValue(false);
-    render(<SourceQuoteViewer quoteId="QT-1-1" />);
+    renderWithSwr(<SourceQuoteViewer quoteId="QT-1-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: /プレビュー/ }));
     fireEvent.click(await screen.findByRole("button", { name: "📄 見積書PDFを生成する" }));
@@ -76,7 +80,7 @@ describe("SourceQuoteViewer: PDFの生成", () => {
   it("確認を了承すると見積書の PDF を生成する", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ id: "QT-1-1", attachments: [] })));
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    render(<SourceQuoteViewer quoteId="QT-1-1" />);
+    renderWithSwr(<SourceQuoteViewer quoteId="QT-1-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: /プレビュー/ }));
     fireEvent.click(await screen.findByRole("button", { name: "📄 見積書PDFを生成する" }));
@@ -87,7 +91,7 @@ describe("SourceQuoteViewer: PDFの生成", () => {
 describe("SourceQuoteViewer: 閉じる", () => {
   it("閉じるを押すと、プレビューの枠を閉じる", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ id: "QT-1-1", attachments: [] })));
-    render(<SourceQuoteViewer quoteId="QT-1-1" />);
+    renderWithSwr(<SourceQuoteViewer quoteId="QT-1-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: /プレビュー/ }));
     await screen.findByText("この見積の見積書PDFはまだ生成されていません。");

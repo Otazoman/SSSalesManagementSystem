@@ -1,6 +1,10 @@
+import { SwrTestWrapper } from "../data/swr-test-wrapper";
+import type { ReactElement } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { DocumentCopyPickerModal } from "./DocumentCopyPickerModal";
+
+const renderWithSwr = (ui: ReactElement) => render(ui, { wrapper: SwrTestWrapper });
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -25,7 +29,7 @@ afterEach(() => {
 // 新規要望(2026-10-19): 見積・受注のヘッダーから過去の伝票を選んで複写する
 describe("DocumentCopyPickerModal", () => {
   it("発注の再発注と同じく承認済みの伝票を一覧する", async () => {
-    render(
+    renderWithSwr(
       <DocumentCopyPickerModal
         title="📋 過去の受注から作成"
         listPath="/api/sales-orders"
@@ -43,7 +47,7 @@ describe("DocumentCopyPickerModal", () => {
   it("伝票を選ぶとそのIDで onSelect を呼び、モーダルを閉じる", async () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
-    render(
+    renderWithSwr(
       <DocumentCopyPickerModal
         title="📋 過去の受注から作成"
         listPath="/api/sales-orders"
@@ -61,7 +65,7 @@ describe("DocumentCopyPickerModal", () => {
 
   it("該当がなければその旨を表示する", async () => {
     fetchSpy.mockImplementation(async () => jsonResponse([]));
-    render(
+    renderWithSwr(
       <DocumentCopyPickerModal
         title="📋 過去の見積から作成"
         listPath="/api/quotes"

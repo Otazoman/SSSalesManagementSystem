@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import {
   UnpaidPurchaseRecognition,
   CandidateItemReceipt,
@@ -63,48 +64,34 @@ interface UsePaymentCreateProps {
 export function usePaymentCreate({ setMessage, setError, refreshPayments }: UsePaymentCreateProps) {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createForm, setCreateForm] = useState<CreatePaymentForm>(INITIAL_CREATE_FORM);
-  const [candidateRecognitions, setCandidateRecognitions] = useState<UnpaidPurchaseRecognition[]>([]);
-  const [candidateItemReceipts, setCandidateItemReceipts] = useState<CandidateItemReceipt[]>([]);
-
   // K-5-2: 支払モジュール側で発注の前払実績(isAdvancePrepaid)まで判定した候補一覧を返す
   // 専用エンドポイントに切り替え(汎用の/api/purchase-recognitionsは前払判定を持たないため)
-  const fetchCandidateRecognitions = async (partnerId: string) => {
-    if (!partnerId) {
-      setCandidateRecognitions([]);
-      return;
-    }
-    try {
-      const data = await apiFetch<UnpaidPurchaseRecognition[]>(
-        `/api/purchase-payments/candidate-recognitions?partnerId=${partnerId}`,
-      );
-      setCandidateRecognitions(data);
-    } catch (err) {
-      console.error("支払対象の仕入一覧取得に失敗しました", err);
-      setCandidateRecognitions([]);
-    }
-  };
+  // 取引先を選んだ時に読む(取引先が空の間は読まない)。読み込み中は候補を出さない
+  const recognitionCandidates = useOnDemandData<UnpaidPurchaseRecognition[]>(
+    createForm.partnerId
+      ? `/api/purchase-payments/candidate-recognitions?partnerId=${createForm.partnerId}`
+      : null,
+    {
+      onError: (err) => console.error("支払対象の仕入一覧取得に失敗しました", err),
+    },
+  );
+  const candidateRecognitions: UnpaidPurchaseRecognition[] =
+    recognitionCandidates.loading ? [] : (recognitionCandidates.data ?? []);
 
-  // K-5-1: 「検収から選択」タブ用の候補一覧取得
-  const fetchCandidateItemReceipts = async (partnerId: string) => {
-    if (!partnerId) {
-      setCandidateItemReceipts([]);
-      return;
-    }
-    try {
-      const data = await apiFetch<CandidateItemReceipt[]>(
-        `/api/purchase-payments/candidate-item-receipts?partnerId=${partnerId}`,
-      );
-      setCandidateItemReceipts(data);
-    } catch (err) {
-      console.error("支払対象の検収記録一覧取得に失敗しました", err);
-      setCandidateItemReceipts([]);
-    }
-  };
+  // K-5-1: 「検収から選択」タブ用の候補一覧(取引先を選んだ時に読む)
+  const itemReceiptCandidates = useOnDemandData<CandidateItemReceipt[]>(
+    createForm.partnerId
+      ? `/api/purchase-payments/candidate-item-receipts?partnerId=${createForm.partnerId}`
+      : null,
+    {
+      onError: (err) => console.error("支払対象の検収記録一覧取得に失敗しました", err),
+    },
+  );
+  const candidateItemReceipts: CandidateItemReceipt[] =
+    itemReceiptCandidates.loading ? [] : (itemReceiptCandidates.data ?? []);
 
   const handleOpenCreateModal = () => {
     setCreateForm(INITIAL_CREATE_FORM);
-    setCandidateRecognitions([]);
-    setCandidateItemReceipts([]);
     setIsCreateModalOpen(true);
   };
 
@@ -120,8 +107,11 @@ export function usePaymentCreate({ setMessage, setError, refreshPayments }: UseP
       itemReceiptSelections: [],
       manualItems: [],
     }));
-    void fetchCandidateRecognitions(partnerId);
-    void fetchCandidateItemReceipts(partnerId);
+    // 取引先が変わった時は、候補は新しい取引先の key で読まれる。同じ取引先を選び直した時は読み直す
+    if (partnerId && partnerId === createForm.partnerId) {
+      void recognitionCandidates.mutate();
+      void itemReceiptCandidates.mutate();
+    }
   };
 
   const handleToggleCandidateRecognition = (id: string) => {

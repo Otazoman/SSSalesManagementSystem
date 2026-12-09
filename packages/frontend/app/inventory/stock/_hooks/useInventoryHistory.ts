@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import {
   LOCATIONS_URL,
   PARTNERS_URL,
@@ -61,11 +61,6 @@ export function useInventoryHistory(
   const [locationId, setLocationId] = useState("");
   const [partnerId, setPartnerId] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [detailCache, setDetailCache] = useState<
-    Record<string, ReceiptDetail | ShipmentDetail>
-  >({});
-  const [detailError, setDetailError] = useState("");
-  const [detailLoading, setDetailLoading] = useState(false);
   // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
   const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
   // REQ-005: 直送完了の入庫・出庫も履歴に出るため、直送用の倉庫も含める
@@ -96,6 +91,24 @@ export function useInventoryHistory(
   };
 
   const baseUrl = historyType === "receipt" ? "/api/stock-receipts" : "/api/stock-shipments";
+  // 展開した履歴の詳細。展開した時に読み、一度読んだものは使い回す(従来の詳細キャッシュと同じ)
+  const detailRead = useOnDemandData<ReceiptDetail | ShipmentDetail>(
+    expandedId ? `${baseUrl}/${expandedId}` : null,
+    {
+      defaultErrorMessage: "詳細の取得に失敗しました",
+      reuseCache: true,
+    },
+  );
+  // 画面へ返す形(展開中の1件の詳細・読み込み中・失敗の文言)は従来と同じ
+  const detailCache: Record<string, ReceiptDetail | ShipmentDetail> =
+    expandedId && detailRead.data ? { [expandedId]: detailRead.data } : {};
+  const detailLoading = detailRead.loading;
+  const detailError =
+    expandedId && detailRead.error !== undefined
+      ? detailRead.error instanceof Error
+        ? detailRead.error.message
+        : "詳細の取得に失敗しました"
+      : "";
   const searchParams = new URLSearchParams();
   if (status) searchParams.set("status", status);
   if (dateFrom) searchParams.set("startDate", dateFrom);
@@ -141,26 +154,13 @@ export function useInventoryHistory(
     setPartnerId("");
   };
 
-  const toggleExpand = async (id: string) => {
+  // 行を開く・閉じる。開いた時の詳細の読み込みは detailRead(SWR)が行う
+  const toggleExpand = (id: string) => {
     if (expandedId === id) {
       setExpandedId(null);
       return;
     }
     setExpandedId(id);
-    if (detailCache[id]) return;
-
-    setDetailError("");
-    setDetailLoading(true);
-    try {
-      const detail = await apiFetch<ReceiptDetail | ShipmentDetail>(`${baseUrl}/${id}`, {
-        defaultErrorMessage: "詳細の取得に失敗しました",
-      });
-      setDetailCache((prev) => ({ ...prev, [id]: detail }));
-    } catch (err: unknown) {
-      setDetailError(err instanceof Error ? err.message : "詳細の取得に失敗しました");
-    } finally {
-      setDetailLoading(false);
-    }
   };
 
   return {
