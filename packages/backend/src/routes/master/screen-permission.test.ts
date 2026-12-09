@@ -121,6 +121,7 @@ const ROUTERS: ScreenPermissionRouterSpec[] = [
     routes: [
       ["POST", "/register", "create"],
       ["DELETE", "/PP-X", "delete"],
+      ["POST", "/PP-X/suspend", "delete"],
       ["POST", "/bulk-register", "create"],
     ],
   },

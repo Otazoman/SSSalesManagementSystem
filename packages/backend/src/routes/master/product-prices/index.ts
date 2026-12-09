@@ -123,6 +123,28 @@ productPricesRouter.delete(
   }
 });
 
+// 3-2. 個別無効化 (POST /:id/suspend)。無効化は削除の権限で確かめる(products・partners の /suspend と同じ)
+productPricesRouter.post(
+  "/:id/suspend",
+  describeMutationRoute({
+    permission: permission.delete,
+    summary: "特値マスタ個別無効化",
+    tags: ["product-prices"],
+    successDescription: "無効化成功",
+    successSchema: successMessageResponseSchema,
+  }),
+  async (c) => {
+    const id = c.req.param("id");
+    try {
+      const service = getService(c);
+      const result = await service.suspendPrice(id);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err, "無効化エラーが発生しました");
+    }
+  },
+);
+
 // 4. 特値マスタ CSVダウンロード
 productPricesRouter.get(
   "/csv-download",

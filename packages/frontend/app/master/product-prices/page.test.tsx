@@ -126,3 +126,41 @@ describe("AdminProductPricesPage", () => {
     expect(screen.queryByText("🔏 特値・個別価格の個別登録")).not.toBeInTheDocument();
   });
 });
+
+// TSK-020: 一覧の「無効化」ボタンの権限(承認機能が無効な時は削除の権限だけ、有効な時は登録の権限も要る)
+describe("TSK-020: 無効化ボタンの権限", () => {
+  async function renderWithPermissions(perms: Partial<ReturnType<typeof basePermissions>>) {
+    mockUsePagePermissions.mockReturnValue({ ...basePermissions(), ...perms });
+    const fetchSpy = vi.fn();
+    mockAllFetches(fetchSpy, {
+      prices: [
+        priceRecordFixture({ id: "PRICE-1", itemId: "ITEM-1", priceType: "SALES", unitPrice: 100, unitCode: "KG", status: "active" }),
+      ],
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await waitFor(() => expect(screen.getByText("¥100")).toBeInTheDocument());
+    return screen.getByRole("button", { name: "無効化" });
+  }
+
+  it("承認無効で削除の権限だけなら、無効化ボタンを押せる", async () => {
+    const button = await renderWithPermissions({ canCreate: false, canUpdate: false, canDelete: true, isProductPriceWfEnabled: false });
+    expect(button).toBeEnabled();
+  });
+
+  it("承認無効で削除の権限が無ければ、無効化ボタンは押せない", async () => {
+    const button = await renderWithPermissions({ canCreate: true, canUpdate: true, canDelete: false, isProductPriceWfEnabled: false });
+    expect(button).toBeDisabled();
+  });
+
+  it("承認有効で登録の権限が無ければ、無効化ボタンは押せない(仮登録に登録の権限が要る)", async () => {
+    const button = await renderWithPermissions({ canCreate: false, canUpdate: true, canDelete: true, isProductPriceWfEnabled: true });
+    expect(button).toBeDisabled();
+  });
+
+  it("承認有効で登録と削除の権限があれば、無効化ボタンを押せる", async () => {
+    const button = await renderWithPermissions({ canCreate: true, canUpdate: true, canDelete: true, isProductPriceWfEnabled: true });
+    expect(button).toBeEnabled();
+  });
+});

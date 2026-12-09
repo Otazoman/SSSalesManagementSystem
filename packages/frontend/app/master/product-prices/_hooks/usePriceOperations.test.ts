@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { usePriceOperations } from "./usePriceOperations";
+import type { PriceRecord } from "../_types";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -12,6 +13,17 @@ function jsonResponse(body: unknown, status = 200) {
 function defaultProps() {
   return { canCreate: true, canUpdate: true, canDelete: true };
 }
+
+const suspendTarget: PriceRecord = {
+  id: "PRICE-1",
+  itemId: "ITEM-1",
+  priceType: "SALES",
+  partnerId: null,
+  minQuantity: 1,
+  unitPrice: 100,
+  unitCode: "KG",
+  status: "active",
+};
 
 function mockLookups(fetchSpy: ReturnType<typeof vi.fn>, opts: { prices?: unknown[] } = {}) {
   fetchSpy.mockImplementation(async (url: string) => {
@@ -214,36 +226,102 @@ describe("usePriceOperations", () => {
     );
   });
 
-  it("handleSuspendPrice(承認無効)は/registerへstatus:suspendedを送信する", async () => {
+  it("handleSuspendPrice(承認無効)は/api/product-prices/:id/suspendをPOSTで呼ぶ(/registerは呼ばない)", async () => {
     const fetchSpy = vi.fn();
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
     await waitFor(() => expect(result.current.items.length).toBe(1));
 
-    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url.toString().includes("/api/product-prices/register")) {
-        const body = JSON.parse(init?.body as string);
-        expect(body.status).toBe("suspended");
-        return jsonResponse({});
-      }
-      return jsonResponse([]);
-    });
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を無効化しました" }));
 
     await act(async () => {
-      await result.current.handleSuspendPrice({
-        id: "PRICE-1",
-        itemId: "ITEM-1",
-        priceType: "SALES",
-        partnerId: null,
-        minQuantity: 1,
-        unitPrice: 100,
-        unitCode: "KG",
-        status: "active",
-      });
+      await result.current.handleSuspendPrice(suspendTarget);
     });
 
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining("/api/product-prices/PRICE-1/suspend"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/product-prices/register"),
+      expect.anything(),
+    );
     expect(result.current.message).toBe("単価設定を無効化しました");
+  });
+
+  it("handleSuspendPrice(承認無効)は登録の権限が無くても、削除の権限があれば呼べる", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canCreate: false }));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を無効化しました" }));
+
+    await act(async () => {
+      await result.current.handleSuspendPrice(suspendTarget);
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining("/api/product-prices/PRICE-1/suspend"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(result.current.message).toBe("単価設定を無効化しました");
+  });
+
+  it("handleSuspendPrice(承認無効)は削除の権限が無ければ呼ばない", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canDelete: false }));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    fetchSpy.mockClear();
+    await act(async () => {
+      await result.current.handleSuspendPrice(suspendTarget);
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("handleSuspendPrice(承認有効)は登録の権限が無ければ呼ばない(仮登録の POST /register が要るため)", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() =>
+      usePriceOperations({ ...defaultProps(), canCreate: false, isProductPriceWfEnabled: true }),
+    );
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    fetchSpy.mockClear();
+    await act(async () => {
+      await result.current.handleSuspendPrice(suspendTarget);
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("handleSuspendPrice(承認有効)は仮登録(/register・temporary)のあと承認を申請する", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy);
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), isProductPriceWfEnabled: true }));
+    await waitFor(() => expect(result.current.items.length).toBe(1));
+
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => jsonResponse({ success: true, id: "PRICE-1", message: "" }));
+
+    await act(async () => {
+      await result.current.handleSuspendPrice(suspendTarget);
+    });
+
+    const urls = fetchSpy.mock.calls.map(([url]) => url.toString());
+    expect(urls.some((u) => u.includes("/api/product-prices/register"))).toBe(true);
+    expect(urls.some((u) => u.includes("/api/approvals/request-update"))).toBe(true);
+    expect(result.current.message).toBe("単価設定の無効化をワークフローへ申請しました(承認待ちロック)");
   });
 
   it("handleClearFiltersはすべての検索条件を空にする", async () => {

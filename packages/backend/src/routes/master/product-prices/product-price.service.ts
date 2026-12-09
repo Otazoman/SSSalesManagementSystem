@@ -219,6 +219,26 @@ export class ProductPriceService {
     };
   }
 
+  // 個別の無効化(POST /:id/suspend)。承認機能の有無にかかわらず、この API で直接 suspended にする(削除の権限で確かめる)。
+  // 既に無効化の行でも拒否せず suspended に書く(品目・取引先の無効化と同じ)
+  async suspendPrice(id: string) {
+    const oldSnapshot = await this.repo.findPriceById(id);
+    if (!oldSnapshot) {
+      throw new NotFoundError("対象の単価設定が存在しません");
+    }
+    const opId = await this.scope.operatorId();
+    const now = new Date();
+
+    await this.repo.updateStatus(id, "suspended", opId, now);
+
+    this.scope.recordAudit("SUSPEND_PRODUCT_PRICE", RESOURCE_KEY, id, oldSnapshot, {
+      id,
+      status: "suspended",
+    });
+
+    return { success: true, message: "単価設定を無効化しました" };
+  }
+
   async deletePrice(id: string) {
     const oldSnapshot = await this.repo.findPriceById(id);
     if (!oldSnapshot) {
