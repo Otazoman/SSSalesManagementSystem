@@ -23,6 +23,9 @@ import type {
 } from "./registry";
 import { recalculateDocumentTotals } from "../../platform/tax/recalculate-document-totals";
 import type { PurchaseRecognitionPayload } from "../../routes/purchase/recognitions/purchase-recognition.schema";
+import { assertPurchaseRemainingQuantities } from "../../routes/purchase/recognitions/purchase-recognition-remaining-quantity";
+import { getCompanySettings } from "../../platform/kv/company-settings-cache";
+import type { RequestScope } from "../../platform/http/request-scope";
 
 // 退避データ(承認申請の内容)の型。旧い退避データには無い項目があるため、header は optional(Partial)にする
 type PurchaseRecognitionUpdateItem = NonNullable<PurchaseRecognitionPayload["items"]>[number];
@@ -44,6 +47,43 @@ async function resolveAmount({ db, targetId, payload }: ResolveAmountParams): Pr
   return Number(recognition.totalAmount || 0);
 }
 
+// BUG-141: 承認確定の瞬間に、残数量を超えていないか確かめる(承認の書き込みより前に読む。自分自身の承認済みの数量は数えない)。
+// 読み取りは db(承認の書き込みを記録する db)でも実行される。会社設定は scope.env から読むため、scope が無ければ確かめられず止める
+async function assertRemainingOnApproval(
+  repo: PurchaseRecognitionRepository,
+  scope: RequestScope | undefined,
+  recognitionId: string,
+  documentType: string,
+  items: ReadonlyArray<{ sourceOrderItemId?: string | null; quantity: unknown }>,
+): Promise<void> {
+  if (documentType !== "PURCHASE") return;
+  const lines = items
+    .filter((item) => !!item.sourceOrderItemId)
+    .map((item) => ({ sourceOrderItemId: item.sourceOrderItemId, quantity: Number(item.quantity) || 0 }));
+  if (lines.length === 0) return;
+  if (!scope) {
+    throw new Error("仕入の承認確定には RequestScope(会社設定)が必要ですが渡されていません");
+  }
+  const settings = (await getCompanySettings(scope.env.COMPANY_SETTINGS)) ?? {};
+  await assertPurchaseRemainingQuantities(
+    repo,
+    settings,
+    { id: recognitionId, documentType, items: lines },
+    { excludeRecognitionIds: [recognitionId], messagePrefix: `仕入[${recognitionId}]を承認できません: ` },
+  );
+}
+
+// 保存されている伝票の明細で確かめる(承認で明細を入れ替えない場合)
+async function assertStoredRemainingOnApproval(
+  repo: PurchaseRecognitionRepository,
+  scope: RequestScope | undefined,
+  recognitionId: string,
+): Promise<void> {
+  const stored = await repo.findRecognitionById(recognitionId);
+  if (!stored) return;
+  await assertRemainingOnApproval(repo, scope, recognitionId, stored.documentType, await repo.findRecognitionItems(recognitionId));
+}
+
 async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprovedParams): Promise<void> {
   const repo = PurchaseRecognitionRepository.fromDb(db);
   const approverEmployeeNumber = await resolveEmployeeNumberByUserId(db, userId);
@@ -60,6 +100,7 @@ async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprove
   }
 
   if (reqParent.requestType === "REGISTER") {
+    await assertStoredRemainingOnApproval(repo, scope, reqParent.targetId);
     await repo.updateRecognition(reqParent.targetId, {
       status: "APPROVED",
       updatedBy: approverEmployeeNumber,
@@ -72,6 +113,7 @@ async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprove
   const contextRecord = await WorkflowTasksRepository.getApprovalContext(db, reqParent.id);
 
   if (!contextRecord || !contextRecord.generalMemo) {
+    await assertStoredRemainingOnApproval(repo, scope, reqParent.targetId);
     await repo.updateRecognition(reqParent.targetId, {
       status: "APPROVED",
       updatedBy: approverEmployeeNumber,
@@ -87,6 +129,7 @@ async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprove
     snapshot = JSON.parse(contextRecord.generalMemo) as PurchaseRecognitionUpdateSnapshot;
   } catch (jsonErr) {
     console.error("仕入編集申請の退避データを読み取れないため、内容は変えずに承認済みにします:", jsonErr);
+    await assertStoredRemainingOnApproval(repo, scope, reqParent.targetId);
     await repo.updateRecognition(reqParent.targetId, {
       status: "APPROVED",
       updatedBy: approverEmployeeNumber,
@@ -95,6 +138,22 @@ async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprove
     return;
   }
   const header = snapshot.header || {};
+
+  // BUG-141: 反映後の伝票の残数量を、申請内容の伝票種別・明細(明細を含まない古い申請は保存済みの明細)で確かめる
+  if (Array.isArray(snapshot.items)) {
+    await assertRemainingOnApproval(repo, scope, reqParent.targetId, header.documentType ?? "PURCHASE", snapshot.items);
+  } else {
+    const stored = await repo.findRecognitionById(reqParent.targetId);
+    if (stored) {
+      await assertRemainingOnApproval(
+        repo,
+        scope,
+        reqParent.targetId,
+        header.documentType ?? "PURCHASE",
+        await repo.findRecognitionItems(reqParent.targetId),
+      );
+    }
+  }
 
   // BUG-042: 反映する合計・消費税は、申請内容の明細から計算し直す(会社設定の端数処理)。RequestScope が無い場合は申請時の値
   const totals = scope
@@ -130,7 +189,7 @@ async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprove
   };
 
   const itemRows = Array.isArray(snapshot.items)
-    ? snapshot.items.map((item, index) => buildPurchaseRecognitionItemInsertRow( item as PurchaseRecognitionItemInput, reqParent.targetId, index, ))
+    ? snapshot.items.map((item, index) => buildPurchaseRecognitionItemInsertRow(item as PurchaseRecognitionItemInput, reqParent.targetId, index))
     : null;
 
   await repo.applyApprovedUpdate(reqParent.targetId, headerData, itemRows, {
@@ -145,9 +204,12 @@ async function applyApproved({ db, reqParent, userId, now, scope }: ApplyApprove
   });
 }
 
+// 差戻し・取消確定時: REGISTER(初回の承認申請中)はDRAFTへ戻す。UPDATE(承認済み仕入の変更申請)は、申請中も
+// 対象はAPPROVEDのまま(handleRequestUpdateはスナップショットを退避するのみで対象を書き換えない)なので
+// APPROVEDへ戻す。DELETE(削除申請)の差戻しは、削除申請時にPENDING_DELETIONへ変更した状態をAPPROVEDへ戻す。
 async function applyRemanded({ db, reqParent, now }: ApplyApprovedParams): Promise<void> {
   const repo = PurchaseRecognitionRepository.fromDb(db);
-  const revertStatus = reqParent.requestType === "DELETE" ? "APPROVED" : "DRAFT";
+  const revertStatus = reqParent.requestType === "REGISTER" ? "DRAFT" : "APPROVED";
 
   await repo.updateRecognition(reqParent.targetId, {
     status: revertStatus,

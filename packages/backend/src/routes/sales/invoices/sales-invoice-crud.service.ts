@@ -1,4 +1,4 @@
-import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
+import { assertSalesOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { SalesInvoicePayload } from "./sales-invoice.schema";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
@@ -19,9 +19,9 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import { DEFAULT_TAX_ROUNDING_MODE, type TaxRoundingMode } from "report-renderer/compute-tax-amounts";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
-import { roundQuantity } from "../../../platform/quantity/quantity";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { SalesInvoiceJournalService } from "./sales-invoice-journal.service";
+import { assertSalesRemainingQuantities } from "./sales-invoice-remaining-quantity";
 
 const NON_SALE_DOCUMENT_TYPES = ["RETURN", "DISCOUNT", "CORRECTION"];
 
@@ -53,56 +53,30 @@ export class SalesInvoiceCrudService {
 
   // Item8: 受注明細単位で売上を起こす場合の残数量検証。会社設定
   // (is_sales_invoice_requires_shipment)により、受注数量基準/出荷済数量基準を切り替える。
-  // SALE以外(返品/値引/赤伝)は数量消込の対象外とする
+  // SALE以外(返品/値引/赤伝)は数量消込の対象外とする。BUG-141: 判定は承認確定・CSV取込と同じ(sales-invoice-remaining-quantity.ts)。
+  // 自分自身(excludeInvoiceId)の承認済みの数量は数えない
   private async validateRemainingQuantities(
     documentType: string,
     items: SalesInvoiceItemInput[],
+    excludeInvoiceId?: string,
   ) {
-    if (documentType !== "SALE") return;
-
-    const targetItems = items.filter((item) => !!item.sourceOrderItemId);
-    if (targetItems.length === 0) return;
+    if (!items.some((item) => !!item.sourceOrderItemId)) return;
 
     const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
-    const requiresShipment = settings.is_sales_invoice_requires_shipment === true;
-
-    const orderItemIds = targetItems.map((item) => item.sourceOrderItemId!);
-    const [shippedRows, invoicedByOrderItem] = await Promise.all([
-      requiresShipment
-        ? this.repo.getShippedQuantitiesByOrderItemIds(orderItemIds)
-        : Promise.resolve([]),
-      this.repo.getInvoicedQuantitiesByOrderItemIds(orderItemIds),
-    ]);
-    const shippedByOrderItem = new Map(
-      shippedRows.map((r) => [r.salesOrderItemId, r.shippedQuantity]),
+    await assertSalesRemainingQuantities(
+      this.repo,
+      settings,
+      { id: excludeInvoiceId ?? "", documentType, items },
+      { excludeInvoiceIds: excludeInvoiceId ? [excludeInvoiceId] : [] },
     );
+  }
 
-    for (const item of targetItems) {
-      const orderItemId = item.sourceOrderItemId!;
-      const orderItem = await this.repo.findSalesOrderItemById(orderItemId);
-      if (!orderItem) {
-        throw new NotFoundError(`受注明細が見つかりません: ${orderItemId}`);
-      }
-
-      // BUG-065: サービス品目(役務)は設定に関わらず受注数量を基準にする
-      const usesFulfilled =
-        requiresShipment &&
-        orderItem.inputType !== "DIRECT" &&
-        !(await this.repo.findServiceItemIds([orderItem.itemId])).has(orderItem.itemId ?? "");
-      const basisQuantity = usesFulfilled
-        ? shippedByOrderItem.get(orderItemId) || 0
-        : orderItem.quantity;
-      const alreadyInvoiced = invoicedByOrderItem.get(orderItemId) || 0;
-      // TSK-015: 残数量は小数3桁に丸めて比べる
-      const remaining = roundQuantity(basisQuantity - alreadyInvoiced);
-
-      if (item.quantity > remaining) {
-        const basisLabel = usesFulfilled ? "出荷済数量" : "受注数量";
-        throw new BadRequestError(
-          `受注明細[${orderItemId}]の残数量(${remaining}、基準: ${basisLabel})を超えています(指定数量: ${item.quantity})`,
-        );
-      }
-    }
+  // BUG-147: 売上の行が参照する受注(明細の sourceOrderItemId から受注番号を引く)。前受の受注の入金確認に使う
+  private async salesOrderIdsOfItems(items: SalesInvoiceItemInput[]): Promise<string[]> {
+    const orderItems = await this.repo.findSalesOrderItemsByIds(
+      items.map((item) => item.sourceOrderItemId).filter((id): id is string => !!id),
+    );
+    return orderItems.map((orderItem) => orderItem.salesOrderId);
   }
 
   async createInvoice(formData: FormData, body: SalesInvoicePayload) {
@@ -110,9 +84,11 @@ export class SalesInvoiceCrudService {
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validateDocumentType(body);
-    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、売上を作れない(返品・値引・赤伝は作れる)
-    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(this.scope.env.DB, body.salesOrderId, "売上を登録");
     const items = (body.items || []) as SalesInvoiceItemInput[];
+    // REQ-030 手順7・BUG-147: 前受の受注の入金が済んでいない間は売上を作れない(返品・値引・赤伝は作れる)。明細が参照する受注も確かめる
+    if (documentType === "SALE") {
+      await assertSalesOrdersAdvanceSettled(this.scope.env.DB, [body.salesOrderId, ...(await this.salesOrderIdsOfItems(items))], "売上を登録");
+    }
     await this.validateRemainingQuantities(documentType, items);
     await assertSalesOrderPartnerMatches(
       this.repo,
@@ -248,16 +224,23 @@ export class SalesInvoiceCrudService {
     }
 
     const documentType = this.validateDocumentType(body);
-    // REQ-030 手順7: 前受の受注で入金が済んでいない間は、売上を作れない(返品・値引・赤伝は作れる)
-    if (documentType === "SALE") await assertSalesOrderAdvanceSettled(this.scope.env.DB, body.salesOrderId, "売上を登録");
     const items = (body.items || []) as SalesInvoiceItemInput[];
-    await this.validateRemainingQuantities(documentType, items);
+    // REQ-030 手順7・BUG-147: 前受の受注の入金が済んでいない間は売上を作れない(返品・値引・赤伝は作れる)。明細が参照する受注も確かめる
+    if (documentType === "SALE") {
+      await assertSalesOrdersAdvanceSettled(this.scope.env.DB, [body.salesOrderId, ...(await this.salesOrderIdsOfItems(items))], "売上を登録");
+    }
+    await this.validateRemainingQuantities(documentType, items, id);
     await assertSalesOrderPartnerMatches(
       this.repo,
       body.partnerId || body.customerId || null,
       body.salesOrderId,
       items.map((item) => item.sourceOrderItemId),
     );
+
+    // 承認機能が有効な時は body.status を無視し、既存のステータスを保つ(PUTでAPPROVEDを指定して承認を飛ばさせないため)
+    const resolvedStatus = wfEnabled
+      ? oldSnapshot.status || "DRAFT"
+      : body.status || oldSnapshot.status || "DRAFT";
 
     const opId = await this.scope.operatorId();
     const targetPartnerId = body.partnerId || body.customerId || "";
@@ -273,7 +256,7 @@ export class SalesInvoiceCrudService {
       partnerId: targetPartnerId,
       salesOrderId: body.salesOrderId || null,
       invoiceDate: new Date(body.invoiceDate),
-      status: body.status || oldSnapshot.status || "DRAFT",
+      status: resolvedStatus,
       documentType,
       originalInvoiceId: body.originalInvoiceId || null,
       totalAmount: body.totalAmount || 0,

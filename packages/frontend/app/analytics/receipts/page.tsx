@@ -77,7 +77,7 @@ export default function AnalyticsReceiptsPage() {
         onSubmit={search.search}
         onClear={search.clearConditions}
         canCsv={!!result && result.rows.length > 0}
-        onCsv={() => search.downloadCsv(columnsFor, "入荷の分析", "receipts_analysis")}
+        onCsv={() => search.downloadCsv(columnsFor, RECEIPTS_GROUP_BY_LABELS, "receipts_analysis")}
         message={search.error ?? search.csvError}
       />
       {result && (

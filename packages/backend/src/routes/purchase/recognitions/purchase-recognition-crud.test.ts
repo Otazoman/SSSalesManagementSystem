@@ -658,6 +658,47 @@ describe("PurchaseRecognitionCrudService: L-1-b 対象検収の紐づけ", () =>
   });
 });
 
+describe("BUG-140: 承認機能ON時、PUTのstatus指定で承認を飛ばせない", () => {
+  async function createDraftForStatus() {
+    const formData = new FormData();
+    const body = {
+      title: "テスト仕入",
+      partnerId: "P-1",
+      recognitionDate: now.toISOString(),
+      totalAmount: 1000,
+      taxAmount: 100,
+      items: [],
+    };
+    formData.append("recognitionData", JSON.stringify(body));
+    const created = await withContext((c) => getService(c).createRecognition(formData, body as any));
+    return { id: (created as any).id as string, formData, body };
+  }
+
+  it("承認機能ONで下書きの仕入をstatus=APPROVEDでPUTしても、下書きのまま", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_purchase_approval_enabled: true }));
+    const { id, formData, body } = await createDraftForStatus();
+
+    await withContext((c) =>
+      getService(c).updateRecognition(id, formData, { ...body, status: "APPROVED" } as any),
+    );
+
+    const rows = await db.select().from(schema.purchaseRecognitions).where(eq(schema.purchaseRecognitions.id, id));
+    expect(rows[0].status).toBe("DRAFT");
+  });
+
+  it("承認機能OFFなら、PUTのstatus指定どおりに保存される(従来どおり)", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_purchase_approval_enabled: false }));
+    const { id, formData, body } = await createDraftForStatus();
+
+    await withContext((c) =>
+      getService(c).updateRecognition(id, formData, { ...body, status: "APPROVED" } as any),
+    );
+
+    const rows = await db.select().from(schema.purchaseRecognitions).where(eq(schema.purchaseRecognitions.id, id));
+    expect(rows[0].status).toBe("APPROVED");
+  });
+});
+
 describe("PurchaseRecognitionCrudService: 削除", () => {
   it("DRAFT状態の仕入は直接削除できる", async () => {
     const formData = new FormData();

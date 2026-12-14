@@ -5,6 +5,8 @@ import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifie
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
+import { assertSalesRemainingQuantities } from "./sales-invoice-remaining-quantity";
+import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 売上の承認申請(DRAFT→承認申請中。承認機能OFFなら直接確定)
@@ -31,6 +33,17 @@ export class SalesInvoiceApprovalService {
     const wfEnabled = await isSalesInvoiceWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
+      // BUG-141: 直接確定(承認の反映と同じ残数量の検証)。確定の書き込みより前に読む。自分自身の承認済みの数量は数えない
+      const items = await this.repo.findInvoiceItems(id);
+      if (items.some((item) => !!item.sourceOrderItemId)) {
+        const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+        await assertSalesRemainingQuantities(
+          this.repo,
+          settings,
+          { id, documentType: invoice.documentType ?? "SALE", items },
+          { excludeInvoiceIds: [id], messagePrefix: `売上[${id}]を承認できません: ` },
+        );
+      }
       await this.repo.updateInvoice(id, {
         status: "APPROVED",
         updatedBy: employeeNumber,

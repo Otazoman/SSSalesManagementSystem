@@ -7,6 +7,7 @@ import * as schema from "../../../db/schema";
 import { signSessionToken } from "../../../platform/auth/session-token";
 import type { Env } from "../../../types/env";
 import { purchaseOrdersRouter } from "./index";
+import { approvalsRouter } from "../../workflow/approvals";
 import { WorkflowTasksService } from "../../workflow/workflow-tasks/workflow-tasks.service";
 import { grantScreenPermissionsToRole, PURCHASE_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
 import { createRequestScope } from "../../../platform/http/request-scope";
@@ -33,7 +34,59 @@ function buildWorkflowTestApp() {
     const result = await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
+  app.post("/cancel", async (c) => {
+    const body = await c.req.json();
+    const result = await WorkflowTasksService.cancelTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
+    return c.json(result);
+  });
   return app;
+}
+
+async function callRequestUpdateApproval(
+  actorUserId: string,
+  body: {
+    targetId: string;
+    requestType: "REGISTER" | "UPDATE" | "SUSPEND" | "DELETE";
+    payload: Record<string, unknown>;
+    comment?: string;
+  },
+) {
+  const ctx = createExecutionContext();
+  const res = await approvalsRouter.request(
+    "/request-update",
+    {
+      method: "POST",
+      headers: {
+        Cookie: await buildSessionCookieHeader(actorUserId),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ targetType: "purchase_orders", ...body }),
+    },
+    env,
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return res;
+}
+
+async function callCancelTask(params: { targetId: string; logId: string; userId: string }) {
+  const app = buildWorkflowTestApp();
+  const ctx = createExecutionContext();
+  const res = await app.request(
+    "/cancel",
+    {
+      method: "POST",
+      headers: {
+        Cookie: await buildSessionCookieHeader(params.userId),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(params),
+    },
+    env,
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return res;
 }
 
 async function buildSessionCookieHeader(
@@ -433,6 +486,55 @@ describe("承認確定(WorkflowTasksService.approveTask)によるpurchase-orders
     const res = await callApproveTask({ logId: logs[0].id, requestId, userId: "approver-1" });
     expect(res.status).toBe(200);
     expect(await findOrder("PO-1")).toBeNull();
+  });
+});
+
+describe("BUG-139: 承認済み発注の変更申請(UPDATE)の差戻し・取下げでは、発注は承認済みのまま", () => {
+  it("UPDATE申請の差戻しで、orders.statusはAPPROVEDのまま(DRAFTへ落とさない)", async () => {
+    await enablePurchaseOrderApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "purchase_orders", [{ order: 1, roleId: "approver_role" }]);
+    await seedOrder("PO-1", { status: "APPROVED", title: "旧タイトル" });
+
+    const submitRes = await callRequestUpdateApproval("buyer-1", {
+      targetId: "PO-1",
+      requestType: "UPDATE",
+      payload: { header: { title: "新タイトル" }, items: [] },
+    });
+    expect(submitRes.status).toBe(200);
+    expect((await findOrder("PO-1"))?.status).toBe("APPROVED");
+
+    const requests = await findPendingRequestByTarget("PO-1");
+    const logs = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.targetId, "PO-1"));
+    const res = await callRemandTask({ logId: logs[0].id, requestId: requests[0].id, userId: "approver-1" });
+    expect(res.status).toBe(200);
+
+    const order = await findOrder("PO-1");
+    expect(order?.status).toBe("APPROVED");
+    expect(order?.title).toBe("旧タイトル");
+  });
+
+  it("UPDATE申請の取下げで、orders.statusはAPPROVEDのまま", async () => {
+    await enablePurchaseOrderApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "purchase_orders", [{ order: 1, roleId: "approver_role" }]);
+    await seedOrder("PO-1", { status: "APPROVED" });
+
+    const submitRes = await callRequestUpdateApproval("buyer-1", {
+      targetId: "PO-1",
+      requestType: "UPDATE",
+      payload: { header: { title: "新タイトル" }, items: [] },
+    });
+    expect(submitRes.status).toBe(200);
+
+    const logs = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.targetId, "PO-1"));
+    const res = await callCancelTask({ targetId: "PO-1", logId: logs[0].id, userId: "buyer-1" });
+    expect(res.status).toBe(200);
+    expect((await findOrder("PO-1"))?.status).toBe("APPROVED");
   });
 });
 

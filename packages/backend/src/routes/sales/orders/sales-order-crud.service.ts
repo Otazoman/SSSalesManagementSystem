@@ -1,6 +1,6 @@
 import { assertAdvanceDocumentUnchanged, findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
 import { SalesOrderRepository } from "./sales-order.repository";
-import { assertQuoteNotLost } from "../quotes/quote-lost.service";
+import { quoteNotOrderableMessage } from "./sales-order-quote-orderable";
 import { SalesOrderPayload } from "./sales-order.schema";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import {
@@ -53,12 +53,39 @@ export class SalesOrderCrudService {
     return buildSalesOrderItemsFromQuote(quoteItems, selections ?? null);
   }
 
+  // BUG-148: 受注にできる見積は承認済みのものだけ。失注は従来どおり(REQ-015)、それ以外の未承認は別の文言で止める。
+  // 見積は、ヘッダーの見積番号・明細の見積明細(sourceQuoteItemId)・明細の選択(quoteItemSelections。明細を見積から組み立てる時だけ)
+  // から集め、まとめて読む。見つからない見積は従来どおり止めない
+  private async assertQuotesOrderable(body: SalesOrderPayload) {
+    const quoteIds: string[] = body.sourceQuoteId ? [body.sourceQuoteId] : [];
+    const quoteItemIds: string[] = [];
+    if (Array.isArray(body.items)) {
+      for (const item of body.items as Array<{ sourceQuoteItemId?: string | null }>) {
+        if (item.sourceQuoteItemId) quoteItemIds.push(item.sourceQuoteItemId);
+      }
+    } else if (body.sourceQuoteId) {
+      const selections = body.quoteItemSelections as Array<{ quoteItemId: string }> | undefined;
+      for (const selection of selections ?? []) {
+        if (selection.quoteItemId) quoteItemIds.push(selection.quoteItemId);
+      }
+    }
+
+    const itemQuoteRows = quoteItemIds.length > 0 ? await this.repo.findQuoteItemsQuoteIdsByIds(quoteItemIds) : [];
+    const allQuoteIds = [...new Set([...quoteIds, ...itemQuoteRows.map((row) => row.quoteId)])];
+    const statusByQuoteId = new Map(
+      (allQuoteIds.length > 0 ? await this.repo.findQuotesStatusByIds(allQuoteIds) : []).map((q) => [q.id, q.status]),
+    );
+    // ヘッダーの見積を先に確かめる(従来の文言・順番を保つ)
+    for (const quoteId of allQuoteIds) {
+      const message = quoteNotOrderableMessage(quoteId, statusByQuoteId.get(quoteId));
+      if (message) throw new BadRequestError(message);
+    }
+  }
+
   async createOrder(formData: FormData, body: SalesOrderPayload) {
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId);
-    // REQ-015: 失注の見積からは受注を作れない
-    if (body.sourceQuoteId) {
-      assertQuoteNotLost(await this.repo.findQuoteForOrderCreation(body.sourceQuoteId), "受注にすることは");
-    }
+    // REQ-015: 失注の見積からは受注を作れない。BUG-148: 承認済みでない見積からも作れない
+    await this.assertQuotesOrderable(body);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const opId = await this.scope.operatorId();
@@ -202,8 +229,8 @@ export class SalesOrderCrudService {
     const opId = await this.scope.operatorId();
     const oldSnapshot = await this.repo.findOrderById(id);
 
+    const wfEnabled = await isSalesOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
     if (oldSnapshot) {
-      const wfEnabled = await isSalesOrderWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
       if (wfEnabled) {
         if (
           oldSnapshot.status === "PENDING_APPROVAL" ||
@@ -223,7 +250,10 @@ export class SalesOrderCrudService {
     // Item7残課題2-5フォローアップ2: 承認機能OFF時はAPPROVED済み受注もこのメソッドで直接編集できてしまう
     // (上のガードはwfEnabled時のみ)。その場合、明細を差し替えても在庫引当が再計算されないまま
     // 放置される不整合があったため、更新後の状態がAPPROVEDになる場合は引当を再実行する
-    const resolvedStatus = body.status || oldSnapshot?.status || "DRAFT";
+    // 承認機能が有効な時は body.status を無視し、既存のステータスを保つ(PUTでAPPROVEDを指定して承認を飛ばさせないため)
+    const resolvedStatus = wfEnabled
+      ? oldSnapshot?.status || "DRAFT"
+      : body.status || oldSnapshot?.status || "DRAFT";
     // REQ-030 手順6: 前受請求を作った後は、金額・明細・取引区分を変えられない
     if (oldSnapshot) {
       assertAdvanceDocumentUnchanged({

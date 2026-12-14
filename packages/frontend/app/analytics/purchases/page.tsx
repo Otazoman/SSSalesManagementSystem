@@ -74,7 +74,7 @@ export default function AnalyticsPurchasesPage() {
         onSubmit={search.search}
         onClear={search.clearConditions}
         canCsv={!!result && result.rows.length > 0}
-        onCsv={() => search.downloadCsv(columnsFor, "仕入の分析", "purchases_analysis")}
+        onCsv={() => search.downloadCsv(columnsFor, PURCHASES_GROUP_BY_LABELS, "purchases_analysis")}
         message={search.error ?? search.csvError}
       />
       {result && (

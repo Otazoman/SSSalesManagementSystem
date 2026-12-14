@@ -85,6 +85,7 @@ export default function AnalyticsItemCategoriesPage() {
           products={vm.products}
           draft={vm.draft}
           loading={vm.loadingItems}
+          loaded={vm.itemsLoaded}
           dirty={vm.dirty}
           busy={vm.busy}
           canUpdate={canUpdate}

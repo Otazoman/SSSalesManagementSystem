@@ -52,8 +52,8 @@ function addSums(target: Sums, source: SalesAggregateRow): void {
   target.unknownCount += source.unknownCount;
 }
 
-/** 合計した値から、表示する金額の列を作る(金額は円に丸める。粗利 = 原価が分かる純売上 − 原価) */
-function toAmountFields(sums: Sums, previousNetSales: number | null): AmountFields {
+/** 合計した値から、表示する金額の列を作る(金額は円に丸める。粗利 = 原価が分かる純売上 − 原価)。件数は行なら行の件数、合計なら伝票の全体の数 */
+function toAmountFields(sums: Sums, previousNetSales: number | null, count: number): AmountFields {
   const cost = Math.round(sums.cost);
   const knownNet = Math.round(sums.knownNetSales);
   const netSales = Math.round(sums.netSales);
@@ -63,6 +63,7 @@ function toAmountFields(sums: Sums, previousNetSales: number | null): AmountFiel
     discounts: Math.round(sums.discounts),
     corrections: Math.round(sums.corrections),
     netSales,
+    count,
     cost,
     grossProfit: knownNet - cost,
     grossMargin: knownNet === 0 ? null : (knownNet - cost) / knownNet,
@@ -121,9 +122,10 @@ export async function getSalesAnalytics(db: AppDb, query: SalesAnalyticsQuery): 
     ? { from: shiftYmdByYears(query.from, -1), to: shiftYmdByYears(query.to, -1) }
     : null;
 
-  const [current, previous] = await Promise.all([
+  const [current, previous, totalCount] = await Promise.all([
     repo.aggregate(period, filters, groupBy),
-    previousPeriod ? repo.aggregate(previousPeriod, filters, groupBy) : Promise.resolve([]),
+    previousPeriod ? repo.aggregate(previousPeriod, filters, groupBy) : Promise.resolve<SalesAggregateRow[]>([]),
+    repo.countDocuments(period, filters),
   ]);
 
   const entries = new Map<string, { key: string | null; label: string | null; cur: SalesAggregateRow | null; prevNet: number | null }>();
@@ -154,7 +156,7 @@ export async function getSalesAnalytics(db: AppDb, query: SalesAnalyticsQuery): 
     return {
       key: entry.key,
       name: resolveName(groupBy, entry.key, entry.label),
-      ...toAmountFields(sums, compare ? (entry.prevNet ?? 0) : null),
+      ...toAmountFields(sums, compare ? (entry.prevNet ?? 0) : null, entry.cur?.count ?? 0),
     };
   });
   // 月別は時系列、それ以外は純売上の多い順
@@ -171,6 +173,7 @@ export async function getSalesAnalytics(db: AppDb, query: SalesAnalyticsQuery): 
     previousFrom: previousPeriod?.from ?? null,
     previousTo: previousPeriod?.to ?? null,
     rows,
-    totals: toAmountFields(totalsSums, previousTotal),
+    // 件数は伝票の全体の数から取る(行の件数の和にすると、1つの伝票が複数の行に入る時に二重に数えるため)
+    totals: toAmountFields(totalsSums, previousTotal, totalCount),
   };
 }

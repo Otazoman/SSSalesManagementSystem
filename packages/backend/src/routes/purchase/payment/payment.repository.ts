@@ -9,7 +9,8 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
-import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
+import type { BatchItem } from "drizzle-orm/batch";
 import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 import type { AppContext } from "../../../platform/http/app-context";
 
@@ -27,7 +28,7 @@ const PAYMENT_HEADERS_SORT_COLUMNS = {
 
 // Item10 Phase5: billing.repository.tsと同じ構成。payment_headers/payment_header_items/
 // payment_disbursementsを担当する。purchase_recognitions自体への書き込み(paymentStatus更新)は
-// 行わない(PurchaseRecognitionRepository.markRecognitionsAsPaid()を呼び出し元から使う方針)
+// 行わない(PurchaseRecognitionRepository.claimUnpaidRecognitions()を呼び出し元から使う方針)
 export class PaymentRepository {
   private db;
 
@@ -150,6 +151,17 @@ export class PaymentRepository {
     await this.db.insert(schema.paymentHeaderItems).values(data);
   }
 
+  // BUG-142: ヘッダと明細を1回のbatch(原子的)で登録する。明細の登録に失敗してもヘッダだけが残らない(billing.repository.ts insertHeaderWithItemsと同じ)
+  async insertHeaderWithItems(
+    header: typeof schema.paymentHeaders.$inferInsert,
+    items: (typeof schema.paymentHeaderItems.$inferInsert)[],
+  ) {
+    await this.db.batch([
+      this.db.insert(schema.paymentHeaders).values(header),
+      ...items.map((item) => this.db.insert(schema.paymentHeaderItems).values(item)),
+    ]);
+  }
+
   // 詳細画面用: payment_header_itemsに紐づくpurchase_recognitions/item_receipt_headersの明細まで
   // 展開する。K-5-1/K-5-3: purchaseRecognitionId/itemReceiptIdどちらもnull(完全手動入力行)の場合に
   // 行自体が消えないよう、billing.repository.tsのfindItemsWithInvoiceDetailと同じくleftJoinにする。
@@ -178,13 +190,41 @@ export class PaymentRepository {
   }
 
   // 支払確定の対象候補検証用: 指定id群のpurchase_recognitionsをそのまま取得する(読み取り専用。
-  // paymentStatusの更新自体はPurchaseRecognitionRepository.markRecognitionsAsPaid()で行う)
+  // paymentStatusの更新自体はPurchaseRecognitionRepository.claimUnpaidRecognitions()で行う)
+  // BUG-153: IN句は80件ずつに分割して読む(D1 のバインド変数の上限 100 を超えないように)
   async findPurchaseRecognitionsByIds(ids: string[]) {
-    if (ids.length === 0) return [];
-    return await this.db
-      .select()
-      .from(schema.purchaseRecognitions)
-      .where(inArray(schema.purchaseRecognitions.id, ids));
+    return fetchInChunks(ids, (chunk) =>
+      this.db
+        .select()
+        .from(schema.purchaseRecognitions)
+        .where(inArray(schema.purchaseRecognitions.id, chunk)),
+    );
+  }
+
+  // BUG-153: CSV の取込で、支払の明細をまとめて読む(IN 句は80件ずつ)
+  async findItemsByHeaderIds(paymentHeaderIds: string[]) {
+    return fetchInChunks(paymentHeaderIds, (chunk) =>
+      this.db
+        .select({
+          paymentHeaderId: schema.paymentHeaderItems.paymentHeaderId,
+          purchaseRecognitionId: schema.paymentHeaderItems.purchaseRecognitionId,
+        })
+        .from(schema.paymentHeaderItems)
+        .where(inArray(schema.paymentHeaderItems.paymentHeaderId, chunk)),
+    );
+  }
+
+  // BUG-153: 仕入が既にどの支払に入っているかをまとめて読む(IN 句は80件ずつ)
+  async findItemsByPurchaseRecognitionIds(purchaseRecognitionIds: string[]) {
+    return fetchInChunks(purchaseRecognitionIds, (chunk) =>
+      this.db
+        .select({
+          paymentHeaderId: schema.paymentHeaderItems.paymentHeaderId,
+          purchaseRecognitionId: schema.paymentHeaderItems.purchaseRecognitionId,
+        })
+        .from(schema.paymentHeaderItems)
+        .where(inArray(schema.paymentHeaderItems.purchaseRecognitionId, chunk)),
+    );
   }
 
   // K-5-2: 支払作成モーダルの「仕入から選択」タブ用候補一覧(未払・承認済みの仕入計上)
@@ -391,12 +431,20 @@ export class PaymentRepository {
   }
 
   // REQ-030 手順2: 支払を削除した時、つないでいた仕入を未払に戻す
+  // BUG-153: IN句は80件ずつに分割し、分割分の更新は1回の batch で行う(recordWritesForBatch の記録中も batch として記録される)
   async markRecognitionsAsUnpaid(ids: string[]) {
-    if (ids.length === 0) return;
-    await this.db
-      .update(schema.purchaseRecognitions)
-      .set({ paymentStatus: "UNPAID" })
-      .where(inArray(schema.purchaseRecognitions.id, ids));
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return;
+    const statements: BatchItem<"sqlite">[] = [];
+    for (let i = 0; i < unique.length; i += IN_CHUNK_SIZE) {
+      statements.push(
+        this.db
+          .update(schema.purchaseRecognitions)
+          .set({ paymentStatus: "UNPAID" })
+          .where(inArray(schema.purchaseRecognitions.id, unique.slice(i, i + IN_CHUNK_SIZE))),
+      );
+    }
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
   // REQ-018: 承認の申請を作れなかった時に、記録した支払を取り消す(REQ-030 手順2: 支払消込の取消でも使う)

@@ -8,6 +8,7 @@ const totals = {
   discounts: 0,
   corrections: -30,
   netSales: 570,
+  count: 3,
   cost: 375,
   grossProfit: 195,
   grossMargin: 0.342,
@@ -33,9 +34,9 @@ describe("売上の集計結果の CSV", () => {
     const csv = salesResultCsv(base);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     const lines = csv.slice(1).split("\r\n").filter((l) => l !== "");
-    expect(lines[0]).toBe("コード,取引先別,売上,返品,値引,訂正,純売上,原価,粗利,粗利率(%),原価不明の売上,原価不明の件数");
-    expect(lines[1]).toBe('P-1,"得意先, ""A""",800,-200,0,-30,570,375,195,34.2,0,0');
-    expect(lines[2]).toBe(",合計,800,-200,0,-30,570,375,195,34.2,0,0");
+    expect(lines[0]).toBe("コード,取引先別,売上,返品,値引,訂正,純売上,件数,原価,粗利,粗利率(%),原価不明の売上,原価不明の件数");
+    expect(lines[1]).toBe('P-1,"得意先, ""A""",800,-200,0,-30,570,3,375,195,34.2,0,0');
+    expect(lines[2]).toBe(",合計,800,-200,0,-30,570,3,375,195,34.2,0,0");
   });
 
   it("前年と比べる時は、前年の純売上と増減率の列を足す。粗利率が無い時は空欄", () => {
@@ -49,6 +50,6 @@ describe("売上の集計結果の CSV", () => {
     });
     const lines = csv.slice(1).split("\r\n");
     expect(lines[0].endsWith(",前年の純売上,増減率(%)")).toBe(true);
-    expect(lines[1]).toBe("P-1,得意先A,800,-200,0,-30,570,375,195,,0,0,500,14.0");
+    expect(lines[1]).toBe("P-1,得意先A,800,-200,0,-30,570,3,375,195,,0,0,500,14.0");
   });
 });

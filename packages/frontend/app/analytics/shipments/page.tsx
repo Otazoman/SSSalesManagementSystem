@@ -77,7 +77,7 @@ export default function AnalyticsShipmentsPage() {
         onSubmit={search.search}
         onClear={search.clearConditions}
         canCsv={!!result && result.rows.length > 0}
-        onCsv={() => search.downloadCsv(columnsFor, "出荷の分析", "shipments_analysis")}
+        onCsv={() => search.downloadCsv(columnsFor, SHIPMENTS_GROUP_BY_LABELS, "shipments_analysis")}
         message={search.error ?? search.csvError}
       />
       {result && (

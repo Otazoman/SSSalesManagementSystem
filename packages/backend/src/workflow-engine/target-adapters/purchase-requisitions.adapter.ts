@@ -160,15 +160,16 @@ async function applyApproved({
   await repo.applyApprovedUpdate(reqParent.targetId, headerData, itemRows);
 }
 
-// 差戻し確定時: REGISTER/UPDATE(承認申請中)はDRAFTへ戻す。DELETE(削除申請)の差戻しは、
-// 削除申請時にPENDING_DELETIONへ変更した状態をAPPROVEDへ戻す。
+// 差戻し・取消確定時: REGISTER(初回の承認申請中)はDRAFTへ戻す。UPDATE(承認済み購買申請の変更申請)は、申請中も
+// 対象はAPPROVEDのまま(handleRequestUpdateはスナップショットを退避するのみで対象を書き換えない)なので
+// APPROVEDへ戻す。DELETE(削除申請)の差戻しは、削除申請時にPENDING_DELETIONへ変更した状態をAPPROVEDへ戻す。
 async function applyRemanded({
   db,
   reqParent,
   now,
 }: ApplyApprovedParams): Promise<void> {
   const repo = PurchaseRequisitionRepository.fromDb(db);
-  const revertStatus = reqParent.requestType === "DELETE" ? "APPROVED" : "DRAFT";
+  const revertStatus = reqParent.requestType === "REGISTER" ? "DRAFT" : "APPROVED";
 
   await repo.updateRequisition(reqParent.targetId, {
     status: revertStatus,

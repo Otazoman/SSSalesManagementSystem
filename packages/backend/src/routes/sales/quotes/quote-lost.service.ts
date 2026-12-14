@@ -63,9 +63,14 @@ export async function cancelQuoteLost(scope: RequestScope, id: string) {
   return { success: true, message: "見積の失注を取り消しました(承認済みに戻しました)" };
 }
 
+// 失注の見積を使おうとした時の文言(画面の操作と CSV の取込で同じにする)
+export function quoteLostMessage(action: string) {
+  return `失注の見積は${action}できません(先に失注を取り消してください)`;
+}
+
 // 失注の見積を、編集・受注への変換に使わせない
 export function assertQuoteNotLost(quote: { status: string } | null | undefined, action: string) {
   if (quote?.status === QUOTE_LOST_STATUS) {
-    throw new BadRequestError(`失注の見積は${action}できません(先に失注を取り消してください)`);
+    throw new BadRequestError(quoteLostMessage(action));
   }
 }

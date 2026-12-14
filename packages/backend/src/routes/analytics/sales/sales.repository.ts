@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../../../platform/db/create-db";
 import * as schema from "../../../db/schema";
 import type { SalesGroupBy } from "shared/analytics/sales";
@@ -35,6 +35,8 @@ export interface SalesAggregateRow {
   cost: number;
   unknownSales: number;
   unknownCount: number;
+  /** 伝票の数(種類を問わず。同じ伝票の明細は1件にまとめる。行の中の伝票の数) */
+  count: number;
 }
 
 interface RawAggregateRow {
@@ -49,6 +51,7 @@ interface RawAggregateRow {
   cost: number | null;
   unknown_sales: number | null;
   unknown_count: number | null;
+  count: number | null;
 }
 
 /** 売上の集計の元の列(集計の単位・符号の SQL で使う) */
@@ -63,6 +66,20 @@ const SALES_GROUPING_COLUMNS: AnalyticsGroupingColumns = {
 /** 売上の集計の単位(担当者は salesPerson の名前のまま、共通の person に読み替える) */
 function groupingSql(groupBy: SalesGroupBy | "total"): AnalyticsGrouping {
   return analyticsGroupingSql(groupBy === "salesPerson" ? "person" : groupBy, SALES_GROUPING_COLUMNS);
+}
+
+/** 売上の条件(承認済み・売上日の期間・取引先・品目)の WHERE 句。集計と件数で同じ条件を使う */
+function salesWhereSql(period: SalesPeriod, filters: SalesFilters): SQL {
+  const { start, endExclusive } = jstPeriodUnixRange(period.from, period.to);
+  const partnerCondition = filters.partnerId ? sql`AND ${schema.salesInvoices.partnerId} = ${filters.partnerId}` : sql``;
+  const itemCondition = filters.itemId ? sql`AND ${schema.salesInvoiceItems.itemId} = ${filters.itemId}` : sql``;
+  return sql`
+    WHERE ${schema.salesInvoices.status} = 'APPROVED'
+      AND ${schema.salesInvoices.invoiceDate} >= ${start}
+      AND ${schema.salesInvoices.invoiceDate} < ${endExclusive}
+      ${partnerCondition}
+      ${itemCondition}
+  `;
 }
 
 export class SalesAnalyticsRepository {
@@ -83,8 +100,6 @@ export class SalesAnalyticsRepository {
     const purchaseAmount = signedAmountSql(purchases.documentType, purchaseItems.amount, "PURCHASE");
     const purchaseQuantity = signedQuantitySql(purchases.documentType, purchaseItems.amount, purchaseItems.quantity, "PURCHASE");
     const purchaseItemCondition = filters.itemId ? sql`AND ${purchaseItems.itemId} = ${filters.itemId}` : sql``;
-    const salesItemCondition = filters.itemId ? sql`AND ${schema.salesInvoiceItems.itemId} = ${filters.itemId}` : sql``;
-    const salesPartnerCondition = filters.partnerId ? sql`AND ${schema.salesInvoices.partnerId} = ${filters.partnerId}` : sql``;
 
     const salesDocumentType = schema.salesInvoices.documentType;
     const salesAmount = schema.salesInvoiceItems.amount;
@@ -120,16 +135,13 @@ export class SalesAnalyticsRepository {
         COALESCE(SUM(CASE WHEN ${known} THEN ${signedAmount} ELSE 0 END), 0) AS known_net_sales,
         COALESCE(SUM(CASE WHEN ${known} THEN ${signedQuantity} * unit_costs.unit_cost ELSE 0 END), 0) AS cost,
         COALESCE(SUM(CASE WHEN ${known} THEN 0 ELSE ${signedAmount} END), 0) AS unknown_sales,
-        SUM(CASE WHEN ${known} THEN 0 ELSE 1 END) AS unknown_count
+        SUM(CASE WHEN ${known} THEN 0 ELSE 1 END) AS unknown_count,
+        COUNT(DISTINCT ${schema.salesInvoices.id}) AS count
       FROM ${schema.salesInvoiceItems}
       INNER JOIN ${schema.salesInvoices} ON ${schema.salesInvoices.id} = ${schema.salesInvoiceItems.salesInvoiceId}
       LEFT JOIN unit_costs ON unit_costs.item_id = ${schema.salesInvoiceItems.itemId}
       ${grouping.join}
-      WHERE ${schema.salesInvoices.status} = 'APPROVED'
-        AND ${schema.salesInvoices.invoiceDate} >= ${start}
-        AND ${schema.salesInvoices.invoiceDate} < ${endExclusive}
-        ${salesPartnerCondition}
-        ${salesItemCondition}
+      ${salesWhereSql(period, filters)}
       GROUP BY ${sql.join(grouping.groupBy, sql`, `)}
     `);
 
@@ -145,6 +157,18 @@ export class SalesAnalyticsRepository {
       cost: Number(r.cost ?? 0),
       unknownSales: Number(r.unknown_sales ?? 0),
       unknownCount: Number(r.unknown_count ?? 0),
+      count: Number(r.count ?? 0),
     }));
+  }
+
+  /** 期間と条件に当てはまる売上の伝票の件数(全体。グループに分けない)。種類を問わず、同じ伝票の明細は1件にまとめる */
+  async countDocuments(period: SalesPeriod, filters: SalesFilters): Promise<number> {
+    const rows = await this.db.all<{ count: number | null }>(sql`
+      SELECT COUNT(DISTINCT ${schema.salesInvoices.id}) AS count
+      FROM ${schema.salesInvoiceItems}
+      INNER JOIN ${schema.salesInvoices} ON ${schema.salesInvoices.id} = ${schema.salesInvoiceItems.salesInvoiceId}
+      ${salesWhereSql(period, filters)}
+    `);
+    return Number(rows[0]?.count ?? 0);
   }
 }

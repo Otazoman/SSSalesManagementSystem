@@ -33,6 +33,7 @@ const RESULT: SalesAnalyticsResponse = {
       discounts: 0,
       corrections: -30,
       netSales: 570,
+      count: 3,
       cost: 375,
       grossProfit: 195,
       grossMargin: 0.342,
@@ -48,6 +49,7 @@ const RESULT: SalesAnalyticsResponse = {
     discounts: 0,
     corrections: -30,
     netSales: 570,
+    count: 3,
     cost: 375,
     grossProfit: 195,
     grossMargin: 0.342,
@@ -161,6 +163,7 @@ describe("売上・粗利の分析の画面", () => {
 
     const table = screen.getByRole("table");
     expect(table.textContent).toContain("純売上");
+    expect(table.textContent).toContain("件数");
     expect(table.textContent).toContain("合計");
     expect(table.textContent).toContain("34.2%");
     expect(table.textContent).toContain("570");

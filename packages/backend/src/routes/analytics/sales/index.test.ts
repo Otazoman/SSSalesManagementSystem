@@ -191,6 +191,7 @@ describe("GET /api/analytics/sales: 前年との比較", () => {
     const body = (await (await get(`/?${PERIOD}&groupBy=partner&compare=true`)).json()) as any;
     const old = body.rows.find((r: any) => r.key === "P-OLD");
     expect(old.netSales).toBe(0);
+    expect(old.count).toBe(0);
     expect(old.previousNetSales).toBe(800);
     expect(old.changeRate).toBe(-1);
   });
@@ -274,5 +275,52 @@ describe("GET /api/analytics/sales: 伝票の符号(通常・負の金額の値�
         expect(row[field], `${month} ${field}`).toBe(value);
       }
     }
+  });
+});
+
+describe("GET /api/analytics/sales: 件数(伝票の数)", () => {
+  // 期間(2026-04-01〜06-30)の承認済みの伝票は 6 件(SI-1 売上・SI-2 返品・SI-3 値引・SI-4・SI-5 売上・SI-7 訂正)。下書き(SI-6)・期間外(SI-8・SI-9)は数えない
+  it("承認済みの伝票を、売上・返品・値引・訂正のすべてで数える(下書き・期間外は数えない)", async () => {
+    const body = (await (await get(`/?${PERIOD}&groupBy=partner`)).json()) as any;
+    expect(body.totals.count).toBe(6);
+    expect(body.rows.find((r: any) => r.key === "P-1").count).toBe(3);
+    expect(body.rows.find((r: any) => r.key === "P-2").count).toBe(3);
+  });
+
+  it("同じ伝票の複数の明細は1件に数える。合計は伝票の全体の数で、行の件数の和にはならない", async () => {
+    // 2026-05-30 の売上(P-1)。品目A の明細が2行、品目B の明細が1行
+    await insertEach(db, schema.salesInvoices, [
+      { id: "SI-MULTI", partnerId: "P-1", invoiceDate: jst("2026-05-30T00:00:00"), status: "APPROVED", documentType: "SALE", ...auditColumns },
+    ]);
+    await insertEach(db, schema.salesInvoiceItems, [
+      { id: "SII-M1", salesInvoiceId: "SI-MULTI", itemId: "ITEM-A", itemName: "品目A", quantity: 1, unitPrice: 100, amount: 100 },
+      { id: "SII-M2", salesInvoiceId: "SI-MULTI", itemId: "ITEM-A", itemName: "品目A", quantity: 1, unitPrice: 200, amount: 200 },
+      { id: "SII-M3", salesInvoiceId: "SI-MULTI", itemId: "ITEM-B", itemName: "品目B", quantity: 1, unitPrice: 300, amount: 300 },
+    ]);
+
+    const byPartner = (await (await get(`/?${PERIOD}&groupBy=partner`)).json()) as any;
+    expect(byPartner.rows.find((r: any) => r.key === "P-1").count).toBe(4);
+    expect(byPartner.totals.count).toBe(7);
+
+    const byItem = (await (await get(`/?${PERIOD}&groupBy=item`)).json()) as any;
+    // 品目A: SI-1・SI-2・SI-7 と SI-MULTI(2行でも1件)。品目B: SI-4 と SI-MULTI
+    expect(byItem.rows.find((r: any) => r.key === "ITEM-A").count).toBe(4);
+    expect(byItem.rows.find((r: any) => r.key === "ITEM-B").count).toBe(2);
+    expect(byItem.totals.count).toBe(7);
+    const rowSum = byItem.rows.reduce((sum: number, r: any) => sum + r.count, 0);
+    expect(rowSum).toBe(8);
+
+    const byMonth = (await (await get(`/?${PERIOD}&groupBy=month`)).json()) as any;
+    expect(byMonth.totals.count).toBe(7);
+  });
+
+  it("取引先と品目で絞ると、件数も絞られる", async () => {
+    const byPartner = (await (await get(`/?${PERIOD}&groupBy=month&partnerId=P-2`)).json()) as any;
+    expect(byPartner.totals.count).toBe(3);
+    const byItemA = (await (await get(`/?${PERIOD}&groupBy=month&itemId=ITEM-A`)).json()) as any;
+    expect(byItemA.totals.count).toBe(3);
+    const byItemB = (await (await get(`/?${PERIOD}&groupBy=partner&itemId=ITEM-B`)).json()) as any;
+    expect(byItemB.totals.count).toBe(1);
+    expect(byItemB.rows.find((r: any) => r.key === "P-2").count).toBe(1);
   });
 });

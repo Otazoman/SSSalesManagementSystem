@@ -1,5 +1,7 @@
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
+import { assertPurchaseRemainingQuantities } from "./purchase-recognition-remaining-quantity";
+import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
@@ -31,6 +33,17 @@ export class PurchaseRecognitionApprovalService {
     const wfEnabled = await isPurchaseRecognitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
 
     if (!wfEnabled) {
+      // BUG-141: 直接確定(承認の反映と同じ残数量の検証)。確定の書き込みより前に読む。自分自身の承認済みの数量は数えない
+      const items = await this.repo.findRecognitionItems(id);
+      if (items.some((item) => !!item.sourceOrderItemId)) {
+        const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+        await assertPurchaseRemainingQuantities(
+          this.repo,
+          settings,
+          { id, documentType: recognition.documentType ?? "PURCHASE", items },
+          { excludeRecognitionIds: [id], messagePrefix: `仕入[${id}]を承認できません: ` },
+        );
+      }
       await this.repo.updateRecognition(id, {
         status: "APPROVED",
         updatedBy: employeeNumber,

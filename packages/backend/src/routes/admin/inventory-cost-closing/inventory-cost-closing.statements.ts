@@ -39,7 +39,10 @@ export interface MonthCalcParams {
   calculatedAtSec: number;
 }
 
-/** 期首の単価の自動計算(最初に締める月の前月末の在庫。単価は、最後の仕入の単価 → 無ければその月の仕入の平均単価) */
+/**
+ * 期首の単価の自動計算(最初に締める月の前月末の在庫。単価は、最後の仕入の単価 → 無ければその月の仕入の平均単価)
+ * 最後の仕入の単価は、通常の仕入(PURCHASE)の行のうち金額が 0 以上・数量が 0 より大きい行の単価(値引の行は使わない。BUG-154)
+ */
 export function autoOpeningCostStatement(db: AppDb, p: { firstMonth: string; operatorId: string; nowSec: number }) {
   const mStart = jstMonthStartSec(p.firstMonth);
   const openingAmount = signedAmountSql(sql`pr2.document_type`, sql`pri2.amount`, "PURCHASE");
@@ -59,6 +62,8 @@ export function autoOpeningCostStatement(db: AppDb, p: { firstMonth: string; ope
               AND pr.document_type = 'PURCHASE'
               AND pr.recognition_date < ${mStart}
               AND pri.item_id = sb.item_id
+              -- 通常仕入の中の値引の行(金額が負)や数量 0 の行は、単価の基準にしない(BUG-154。analytics の LAST_PURCHASE_COST_SQL と同じ条件)
+              AND pri.amount >= 0 AND pri.quantity > 0
             ORDER BY pr.recognition_date DESC, pr.created_at DESC, pr.id DESC, pri.sort_order DESC, pri.id DESC
             LIMIT 1
           ),

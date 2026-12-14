@@ -169,11 +169,25 @@ export const SCREEN_MASTER: ScreenDefinition[] = [
 
   // 3-2. 分析(売上・粗利、伝票の抽出、売掛・買掛の残高、注残・在庫)
   {
+    resource: "analytics_quotes",
+    name: "見積の分析",
+    category: "analytics",
+    icon: "📄",
+    path: "/analytics/quotes",
+  },
+  {
     resource: "analytics_orders",
     name: "受注の分析",
     category: "analytics",
     icon: "🧾",
     path: "/analytics/orders",
+  },
+  {
+    resource: "analytics_purchase_requests",
+    name: "購買申請の分析",
+    category: "analytics",
+    icon: "📝",
+    path: "/analytics/purchase-requests",
   },
   {
     resource: "analytics_purchase_orders",

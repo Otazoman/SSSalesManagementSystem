@@ -1,6 +1,7 @@
 // 分析(extract): 伝票データの抽出の定義(種類・状態・条件・応答の形)。
 // backend と frontend で同じ値を使う。列の定義(見出し・取り出し方)は backend 側にある。
 import * as v from "valibot";
+import { analyticsYmdSchema } from "./query-common";
 
 /** 抽出できる伝票の種類 */
 export const EXTRACT_DOCUMENT_TYPES = [
@@ -45,17 +46,18 @@ export const EXTRACT_PREVIEW_LIMIT = 100;
 /** CSV の上限(明細の行数)。これを超える時は 400 にして、条件を絞るよう求める */
 export const EXTRACT_CSV_MAX_ROWS = 10000;
 
-const dateText = v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/, "日付は YYYY-MM-DD の形で指定してください"));
-
-/** 抽出の条件(クエリ)。from・to は伝票の日付(種類ごとの主な日付)の範囲。空の値は省く */
-export const ExtractQuerySchema = v.object({
-  type: v.picklist(EXTRACT_DOCUMENT_TYPES, "種類を指定してください"),
-  from: v.optional(dateText),
-  to: v.optional(dateText),
-  partnerId: v.optional(v.string()),
-  itemId: v.optional(v.string()),
-  status: v.optional(v.string()),
-});
+/** 抽出の条件(クエリ)。from・to は伝票の日付(種類ごとの主な日付)の範囲。空の値は省く。from は to 以前にする */
+export const ExtractQuerySchema = v.pipe(
+  v.object({
+    type: v.picklist(EXTRACT_DOCUMENT_TYPES, "種類を指定してください"),
+    from: v.optional(analyticsYmdSchema),
+    to: v.optional(analyticsYmdSchema),
+    partnerId: v.optional(v.string()),
+    itemId: v.optional(v.string()),
+    status: v.optional(v.string()),
+  }),
+  v.check((q) => !q.from || !q.to || q.from <= q.to, "開始日は終了日以前にしてください"),
+);
 
 export type ExtractQuery = v.InferOutput<typeof ExtractQuerySchema>;
 

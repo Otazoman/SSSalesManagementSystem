@@ -9,7 +9,7 @@ export interface ChartTheme {
   previous: string;
 }
 
-/** 画面ごとの棒の色。既定(default)は青。受注は青、発注は紫、売上は緑、仕入は橙、入荷は青緑、出荷は赤系 */
+/** 画面ごとの棒の色。既定(default)は青。受注は青、発注は紫、売上は緑、仕入は橙、入荷は青緑、出荷は赤系、見積は水色、購買申請は桃色 */
 export const CHART_THEMES = {
   default: { current: "#2563eb", previous: "#93c5fd" },
   orders: { current: "#2563eb", previous: "#93c5fd" },
@@ -18,6 +18,8 @@ export const CHART_THEMES = {
   purchases: { current: "#ea580c", previous: "#fdba74" },
   receipts: { current: "#0d9488", previous: "#5eead4" },
   shipments: { current: "#e11d48", previous: "#fda4af" },
+  quotes: { current: "#0284c7", previous: "#7dd3fc" },
+  purchaseRequests: { current: "#c026d3", previous: "#f0abfc" },
 } as const satisfies Record<string, ChartTheme>;
 
 export const CHART_COLORS = {

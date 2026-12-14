@@ -70,7 +70,7 @@ export default function AnalyticsPurchaseOrdersPage() {
         onSubmit={search.search}
         onClear={search.clearConditions}
         canCsv={!!result && result.rows.length > 0}
-        onCsv={() => search.downloadCsv(columnsFor, "発注の分析", "purchase_orders_analysis")}
+        onCsv={() => search.downloadCsv(columnsFor, PURCHASE_ORDERS_GROUP_BY_LABELS, "purchase_orders_analysis")}
         message={search.error ?? search.csvError}
       />
       {result && (

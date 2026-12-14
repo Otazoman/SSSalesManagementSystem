@@ -88,6 +88,11 @@ export interface AnalyticsGroupingColumns {
   itemName: AnySQLiteColumn;
   /** 担当者の社員番号(担当者別・部門別で使う。users の employee_number と結ぶ) */
   employeeNumber: AnySQLiteColumn;
+  /**
+   * 部門の id(surrogate_id)の列。画面の部門を担当者の所属ではなく伝票の部門で数える時だけ渡す(購買申請の申請部署など)。
+   * 無ければ部門は担当者の所属部門(employeeNumber から求める)になる
+   */
+  departmentSurrogateId?: AnySQLiteColumn;
 }
 
 /** 集計の SQL の部品。key・label は SELECT に、groupBy は GROUP BY に、join は FROM の後ろに入れる */
@@ -101,7 +106,8 @@ export interface AnalyticsGrouping {
 /**
  * 集計の単位ごとの GROUP BY と名前の取り方。名前は JOIN で同じ SQL から取る(主キーで1件ずつ結ぶので、読むのは集計に出る分だけ)。
  * 品目は、品目マスタが無い明細(item_id が NULL)を品目名ごとに分ける。
- * 部門は担当者の所属部門(user_roles の部門のうち最初の1つ。部門の無い担当者は null)。
+ * 部門は、departmentSurrogateId が渡されていればその列の部門(伝票の部門)。渡されていなければ担当者の所属部門
+ * (user_roles の部門のうち最初の1つ。部門の無い担当者は null)。
  * 品目の分類は、明細の品目が入っている分類ごとに数える(1つの品目が複数の分類に入っていれば、明細は分類の数だけ現れる)。無効(is_active = 0)の分類は数えない。
  * 分類の無い品目・品目の無い明細は key・label とも null(表示は「未分類」)。
  */
@@ -139,6 +145,16 @@ export function analyticsGroupingSql(kind: AnalyticsGroupingKind, columns: Analy
         join: sql`LEFT JOIN ${schema.users} ON ${schema.users.employeeNumber} = ${columns.employeeNumber}`,
       };
     case "department": {
+      if (columns.departmentSurrogateId) {
+        // 伝票の部門の列(購買申請の申請部署など)をそのまま使う
+        const documentDepartment = columns.departmentSurrogateId;
+        return {
+          key: sql`${documentDepartment}`,
+          label: sql`MAX(${schema.departments.name})`,
+          groupBy: [sql`${documentDepartment}`],
+          join: sql`LEFT JOIN ${schema.departments} ON ${schema.departments.surrogateId} = ${documentDepartment}`,
+        };
+      }
       // 担当者の所属部門(user_roles の部門のうち最初の1つ。部門の無い担当者は null)
       const department = sql`(SELECT ur.department_surrogate_id FROM user_roles ur INNER JOIN users u ON u.id = ur.user_id WHERE u.employee_number = ${columns.employeeNumber} AND ur.department_surrogate_id IS NOT NULL ORDER BY ur.department_surrogate_id LIMIT 1)`;
       return {

@@ -364,6 +364,43 @@ describe("PUT /:id のステータスガード", () => {
   });
 });
 
+describe("BUG-140: PUTのstatus指定で承認を飛ばせない(在庫引当も発生しない)", () => {
+  it("承認機能ONで下書きの受注をstatus=APPROVEDでPUTしても、下書きのまま在庫は引き当てられない", async () => {
+    await enableSalesOrderApprovalWorkflow();
+    await seedItemMasterAndStock("ITEM-1", 10);
+    await seedOrder("O-1", { status: "DRAFT" });
+
+    const res = await callUpdateOrder("O-1", "applicant-1", {
+      orderDate: "2026-01-01",
+      partnerId: "partner-1",
+      title: "直接確定を試みる",
+      status: "APPROVED",
+      items: [{ itemId: "ITEM-1", itemName: "テスト品目", quantity: 2, unitPrice: 1000, amount: 2000 }],
+    });
+    expect(res.status).toBe(200);
+
+    const order = await findOrder("O-1");
+    expect(order?.status).toBe("DRAFT");
+    expect(order?.title).toBe("直接確定を試みる");
+    expect(await db.select().from(schema.warehouseStockReservations)).toHaveLength(0);
+  });
+
+  it("承認機能OFFなら、PUTのstatus指定どおりに保存される(従来どおり)", async () => {
+    await seedItemMasterAndStock("ITEM-1", 10);
+    await seedOrder("O-1", { status: "DRAFT" });
+
+    const res = await callUpdateOrder("O-1", "applicant-1", {
+      orderDate: "2026-01-01",
+      partnerId: "partner-1",
+      title: "直接確定",
+      status: "APPROVED",
+      items: [{ itemId: "ITEM-1", itemName: "テスト品目", quantity: 2, unitPrice: 1000, amount: 2000 }],
+    });
+    expect(res.status).toBe(200);
+    expect((await findOrder("O-1"))?.status).toBe("APPROVED");
+  });
+});
+
 describe("伝票番号フォーマット統一化: idを指定しない新規登録は会社設定に基づく形式で自動採番される", () => {
   it("受注は既定でSO-YYYYMMDD-NNNN形式になる(従来のUUIDではない)", async () => {
     const res = await callCreateOrder("applicant-1", {
@@ -540,5 +577,92 @@ describe("PUT /:id 添付の行を保ったままの更新", () => {
     expect(kept?.uploadedAt).toEqual(uploadedAt);
     expect(atts.find((a) => a.fileName === "新しい資料")).toMatchObject({ salesOrderId: "O-1", fileType: "OTHER" });
     expect(atts.some((a) => a.id === "OA-OLD")).toBe(false);
+  });
+});
+
+// BUG-148: 失注・未承認の見積からは受注を作れない(ヘッダーの見積番号・明細の見積明細のどちらからでも)
+describe("BUG-148: 失注・承認済みでない見積からは受注を作れない", () => {
+  async function seedQuoteWithItem(quoteId: string, status: string) {
+    await db.insert(schema.quotes).values({
+      id: quoteId,
+      partnerId: "partner-1",
+      quoteDate: now,
+      status,
+      totalAmount: 1100,
+      taxAmount: 100,
+      createdBy: "applicant-1",
+      createdAt: now,
+      updatedBy: "applicant-1",
+      updatedAt: now,
+    });
+    const quoteItemId = `${quoteId}-ITEM-1`;
+    await db.insert(schema.quoteItems).values({
+      id: quoteItemId,
+      quoteId,
+      itemName: "見積品目",
+      quantity: 1,
+      unitPrice: 1000,
+      amount: 1000,
+      taxCategoryCode: "TAX_10",
+      sortOrder: 0,
+    });
+    return quoteItemId;
+  }
+
+  const lineFrom = (sourceQuoteItemId: string) => ({
+    itemId: "ITEM-Q1",
+    itemName: "見積品目",
+    quantity: 1,
+    unitPrice: 1000,
+    amount: 1000,
+    taxCategoryCode: "TAX_10",
+    sourceQuoteItemId,
+  });
+
+  const orderPayload = (extra: Record<string, unknown>) => ({
+    orderDate: "2026-01-01",
+    partnerId: "partner-1",
+    title: "見積からの受注",
+    totalAmount: 0,
+    ...extra,
+  });
+
+  it("ヘッダーの見積が失注なら従来どおり400(失注の文言)", async () => {
+    await seedQuoteWithItem("Q-LOST-H", "LOST");
+    const res = await callCreateOrder("applicant-1", orderPayload({ sourceQuoteId: "Q-LOST-H", items: [] }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toContain("失注の見積は受注にすることは");
+  });
+
+  it("明細の見積明細だけが失注の見積を指す場合も400(失注の文言)", async () => {
+    const quoteItemId = await seedQuoteWithItem("Q-LOST-L", "LOST");
+    const res = await callCreateOrder("applicant-1", orderPayload({ items: [lineFrom(quoteItemId)] }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toContain("失注の見積は受注にすることは");
+  });
+
+  it("明細の見積明細だけが下書きの見積を指す場合は400(承認済みでない見積の文言)", async () => {
+    const quoteItemId = await seedQuoteWithItem("Q-DRAFT-L", "DRAFT");
+    const res = await callCreateOrder("applicant-1", orderPayload({ items: [lineFrom(quoteItemId)] }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "承認済みではない見積[Q-DRAFT-L]からは受注を作れません",
+    );
+    expect(await db.select().from(schema.salesOrders)).toHaveLength(0);
+  });
+
+  it("ヘッダーの見積が下書きなら400(承認済みでない見積の文言)", async () => {
+    await seedQuoteWithItem("Q-DRAFT-H", "DRAFT");
+    const res = await callCreateOrder("applicant-1", orderPayload({ sourceQuoteId: "Q-DRAFT-H", items: [] }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      "承認済みではない見積[Q-DRAFT-H]からは受注を作れません",
+    );
+  });
+
+  it("承認済みの見積からは受注を作れる(明細の見積明細で指定した場合も)", async () => {
+    const quoteItemId = await seedQuoteWithItem("Q-OK", "APPROVED");
+    const res = await callCreateOrder("applicant-1", orderPayload({ items: [lineFrom(quoteItemId)] }));
+    expect(res.status).toBe(200);
   });
 });

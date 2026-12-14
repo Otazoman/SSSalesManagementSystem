@@ -760,6 +760,44 @@ describe("差戻し確定(WorkflowTasksService.remandTask)によるquotes.adapte
     const quote = await findQuote("Q-1");
     expect(quote?.status).toBe("APPROVED");
   });
+
+  it("UPDATE申請(承認済み見積の変更)の差戻しで、quotes.statusはAPPROVEDのまま(DRAFTへ落とさない)", async () => {
+    await enableQuoteApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_quotes", [
+      { order: 1, roleId: "approver_role" },
+    ]);
+    await seedQuote("Q-1", { status: "APPROVED", title: "旧タイトル" });
+
+    const submitRes = await callRequestUpdateApproval("applicant-1", {
+      targetId: "Q-1",
+      requestType: "UPDATE",
+      payload: {
+        header: { title: "新タイトル", partnerId: "partner-1", quoteDate: "2026-02-01" },
+        items: [],
+      },
+    });
+    expect(submitRes.status).toBe(200);
+
+    const requests = await findPendingRequestByTarget("Q-1");
+    const logs = await db
+      .select()
+      .from(schema.workflowLogs)
+      .where(eq(schema.workflowLogs.targetId, "Q-1"));
+
+    const res = await callRemandTask({
+      logId: logs[0].id,
+      requestId: requests[0].id,
+      userId: "approver-1",
+    });
+    expect(res.status).toBe(200);
+
+    const quote = await findQuote("Q-1");
+    expect(quote?.status).toBe("APPROVED");
+    expect(quote?.title).toBe("旧タイトル");
+  });
 });
 
 describe("取り下げ確定(WorkflowTasksService.cancelTask)によるquotes.adapter.tsの反映", () => {
@@ -829,6 +867,77 @@ describe("取り下げ確定(WorkflowTasksService.cancelTask)によるquotes.ada
 
     const quote = await findQuote("Q-1");
     expect(quote?.status).toBe("APPROVED");
+  });
+
+  it("UPDATE申請(承認済み見積の変更)の取り下げで、quotes.statusはAPPROVEDのまま", async () => {
+    await enableQuoteApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_quotes", [
+      { order: 1, roleId: "approver_role" },
+    ]);
+    await seedQuote("Q-1", { status: "APPROVED", title: "旧タイトル" });
+
+    const submitRes = await callRequestUpdateApproval("applicant-1", {
+      targetId: "Q-1",
+      requestType: "UPDATE",
+      payload: {
+        header: { title: "新タイトル", partnerId: "partner-1", quoteDate: "2026-02-01" },
+        items: [],
+      },
+    });
+    expect(submitRes.status).toBe(200);
+
+    const logs = await db
+      .select()
+      .from(schema.workflowLogs)
+      .where(eq(schema.workflowLogs.targetId, "Q-1"));
+
+    const res = await callCancelTask({
+      targetId: "Q-1",
+      logId: logs[0].id,
+      userId: "applicant-1",
+    });
+    expect(res.status).toBe(200);
+
+    const quote = await findQuote("Q-1");
+    expect(quote?.status).toBe("APPROVED");
+    expect(quote?.title).toBe("旧タイトル");
+  });
+});
+
+describe("BUG-140: 承認機能ON時、PUTのstatus指定では承認を飛ばせない", () => {
+  it("承認機能ONで下書きの見積をstatus=APPROVEDでPUTしても、下書きのまま(承認は申請が必要)", async () => {
+    await enableQuoteApprovalWorkflow();
+    await seedQuote("Q-1", { status: "DRAFT" });
+
+    const res = await callUpdateQuote("Q-1", "applicant-1", {
+      quoteDate: "2026-01-01",
+      partnerId: "partner-1",
+      title: "直接確定を試みる",
+      status: "APPROVED",
+      items: [],
+    });
+    expect(res.status).toBe(200);
+
+    const quote = await findQuote("Q-1");
+    expect(quote?.status).toBe("DRAFT");
+    expect(quote?.title).toBe("直接確定を試みる");
+  });
+
+  it("承認機能OFFなら、PUTのstatus指定どおりに保存される(従来どおり)", async () => {
+    await seedQuote("Q-1", { status: "DRAFT" });
+
+    const res = await callUpdateQuote("Q-1", "applicant-1", {
+      quoteDate: "2026-01-01",
+      partnerId: "partner-1",
+      title: "直接確定",
+      status: "APPROVED",
+      items: [],
+    });
+    expect(res.status).toBe(200);
+    expect((await findQuote("Q-1"))?.status).toBe("APPROVED");
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import type { BalancesResponse } from "shared/analytics/balances";
 import { todayJst } from "shared/date/jst-date";
 
@@ -259,5 +259,71 @@ describe("売掛・買掛の残高の画面", () => {
     render(<Page />, { wrapper: SwrTestWrapper });
     expect(await screen.findByText("残高のある取引先はありません")).toBeTruthy();
     expect((screen.getByRole("button", { name: "CSVダウンロード" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+// ---- 「表示」の読み直し(BUG-150) ----
+
+const receivableCalls = (spy: ReturnType<typeof mockFetch>) => calledUrls(spy).filter((u) => u.includes("kind=receivable")).length;
+
+/** 応答が済むまで待つ(この後に、余分な読み込みが無いことを確かめるため) */
+const flush = () => act(() => new Promise<void>((r) => setTimeout(r, 50)));
+
+describe("「表示」は、同じ条件でも読み直す(BUG-150)", () => {
+  it("基準日を変えないで「表示」を押すと、もう一度読み、新しい値を出す", async () => {
+    const changed: BalancesResponse = {
+      ...receivableBody,
+      rows: [{ ...receivableBody.rows[0], partnerName: "得意先A(更新後)" }],
+    };
+    let n = 0;
+    const fetchSpy = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes("kind=receivable")) return jsonResponse(++n === 1 ? receivableBody : changed);
+      return jsonResponse({ success: false, message: "not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("得意先A");
+    expect(receivableCalls(fetchSpy)).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "表示" }));
+
+    expect(await screen.findByText("得意先A(更新後)")).toBeTruthy();
+    expect(receivableCalls(fetchSpy)).toBe(2);
+  });
+
+  it("基準日を変えて「表示」を押すと、読むのは1回だけ", async () => {
+    const fetchSpy = mockFetch();
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("得意先A");
+    expect(receivableCalls(fetchSpy)).toBe(1);
+
+    const input = document.querySelector('input[type="date"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "2026-11-30" } });
+    fireEvent.click(screen.getByRole("button", { name: "表示" }));
+
+    await waitFor(() => expect(calledUrls(fetchSpy).some((u) => u.includes("asOf=2026-11-30"))).toBe(true));
+    await flush();
+    expect(receivableCalls(fetchSpy)).toBe(2);
+    expect(calledUrls(fetchSpy).filter((u) => u.includes("asOf=2026-11-30"))).toHaveLength(1);
+  });
+
+  it("条件をクリアした後の「表示」は、読むのは1回だけ", async () => {
+    const fetchSpy = mockFetch();
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("得意先A");
+    fireEvent.click(screen.getByRole("button", { name: "条件をクリア" }));
+    await flush();
+    const before = receivableCalls(fetchSpy);
+
+    fireEvent.click(screen.getByRole("button", { name: "表示" }));
+
+    expect(await screen.findByText("得意先A")).toBeTruthy();
+    await flush();
+    expect(receivableCalls(fetchSpy) - before).toBe(1);
   });
 });

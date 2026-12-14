@@ -13,7 +13,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
@@ -418,35 +418,43 @@ export class SalesInvoiceRepository {
 
   // Item8: 受注明細に対して既に売上計上済み(APPROVED)の数量。SALEは加算、RETURNは減算し、
   // DISCOUNT/CORRECTIONは数量を持たない前提のため対象外(sourceOrderItemIdが付与されないはず)
+  // BUG-141: excludeInvoiceIds の売上(自分自身・CSVで上書きする売上)の数量は数えない。
+  // 除外は読んだ後に行う(IN 句のバインド変数の上限を超えないように。売上番号ごとに集計する)
   async getInvoicedQuantitiesByOrderItemIds(
     orderItemIds: string[],
+    excludeInvoiceIds: readonly string[] = [],
   ): Promise<Map<string, number>> {
     if (orderItemIds.length === 0) return new Map();
-    const rows = await this.db
-      .select({
-        sourceOrderItemId: schema.salesInvoiceItems.sourceOrderItemId,
-        documentType: schema.salesInvoices.documentType,
-        quantity: sum(schema.salesInvoiceItems.quantity),
-      })
-      .from(schema.salesInvoiceItems)
-      .innerJoin(
-        schema.salesInvoices,
-        eq(schema.salesInvoices.id, schema.salesInvoiceItems.salesInvoiceId),
-      )
-      .where(
-        and(
-          inArray(schema.salesInvoiceItems.sourceOrderItemId, orderItemIds),
-          eq(schema.salesInvoices.status, "APPROVED"),
+    const excluded = new Set(excludeInvoiceIds);
+    const rows = await fetchInChunks(orderItemIds, (chunk) =>
+      this.db
+        .select({
+          sourceOrderItemId: schema.salesInvoiceItems.sourceOrderItemId,
+          salesInvoiceId: schema.salesInvoiceItems.salesInvoiceId,
+          documentType: schema.salesInvoices.documentType,
+          quantity: sum(schema.salesInvoiceItems.quantity),
+        })
+        .from(schema.salesInvoiceItems)
+        .innerJoin(
+          schema.salesInvoices,
+          eq(schema.salesInvoices.id, schema.salesInvoiceItems.salesInvoiceId),
+        )
+        .where(
+          and(
+            inArray(schema.salesInvoiceItems.sourceOrderItemId, chunk),
+            eq(schema.salesInvoices.status, "APPROVED"),
+          ),
+        )
+        .groupBy(
+          schema.salesInvoiceItems.sourceOrderItemId,
+          schema.salesInvoiceItems.salesInvoiceId,
+          schema.salesInvoices.documentType,
         ),
-      )
-      .groupBy(
-        schema.salesInvoiceItems.sourceOrderItemId,
-        schema.salesInvoices.documentType,
-      );
+    );
 
     const result = new Map<string, number>();
     for (const row of rows) {
-      if (!row.sourceOrderItemId) continue;
+      if (!row.sourceOrderItemId || excluded.has(row.salesInvoiceId)) continue;
       const qty = Number(row.quantity || 0);
       const signedQty = row.documentType === "RETURN" ? -qty : qty;
       // TSK-015: 合計は小数3桁に丸める
@@ -525,28 +533,44 @@ export class SalesInvoiceRepository {
   // 請求作成時の二重請求防止: 「未請求(UNBILLED)のものだけ」を原子的にBILLEDへ更新し、更新できたidを返す。
   // 事前チェック(読み取り)と更新の間に別リクエストが同じ売上を請求済みにしていた場合、
   // その売上はここで更新されず戻り値に含まれないため、呼び出し側で不足を検知して失敗させられる
+  // BUG-156: IN 句は80件ずつに分け、1回の batch で実行する(件数が多くても D1 のバインド変数の上限に当たらない)
   async claimUnbilledInvoices(ids: string[]): Promise<string[]> {
-    if (ids.length === 0) return [];
-    const rows = await this.db
-      .update(schema.salesInvoices)
-      .set({ billingStatus: "BILLED" })
-      .where(
-        and(
-          inArray(schema.salesInvoices.id, ids),
-          eq(schema.salesInvoices.billingStatus, "UNBILLED"),
-        ),
-      )
-      .returning({ id: schema.salesInvoices.id });
-    return rows.map((row) => row.id);
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    const statements: BatchItem<"sqlite">[] = [];
+    for (let i = 0; i < unique.length; i += IN_CHUNK_SIZE) {
+      statements.push(
+        this.db
+          .update(schema.salesInvoices)
+          .set({ billingStatus: "BILLED" })
+          .where(
+            and(
+              inArray(schema.salesInvoices.id, unique.slice(i, i + IN_CHUNK_SIZE)),
+              eq(schema.salesInvoices.billingStatus, "UNBILLED"),
+            ),
+          )
+          .returning({ id: schema.salesInvoices.id }),
+      );
+    }
+    const results = await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+    return results.flatMap((rows) => (rows as { id: string }[]).map((row) => row.id));
   }
 
   // 追加要望: 請求の削除時、紐づいていた売上を未請求(UNBILLED)へ戻し、再度請求対象にできるようにする
+  // BUG-156: IN 句は80件ずつに分け、1回の batch で実行する(claimUnbilledInvoices と同じ)
   async markInvoicesAsUnbilled(ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    await this.db
-      .update(schema.salesInvoices)
-      .set({ billingStatus: "UNBILLED" })
-      .where(inArray(schema.salesInvoices.id, ids));
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return;
+    const statements: BatchItem<"sqlite">[] = [];
+    for (let i = 0; i < unique.length; i += IN_CHUNK_SIZE) {
+      statements.push(
+        this.db
+          .update(schema.salesInvoices)
+          .set({ billingStatus: "UNBILLED" })
+          .where(inArray(schema.salesInvoices.id, unique.slice(i, i + IN_CHUNK_SIZE))),
+      );
+    }
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
 }

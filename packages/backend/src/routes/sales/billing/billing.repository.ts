@@ -164,6 +164,20 @@ export class BillingRepository {
       .orderBy(asc(schema.billingItems.sortOrder));
   }
 
+  // BUG-156: CSV の取込で、指定した請求の明細をまとめて読む(IN 句は80件ずつ)
+  async findItemsByBillingIds(billingHeaderIds: string[]) {
+    return fetchInChunks(billingHeaderIds, (chunk) =>
+      this.db.select().from(schema.billingItems).where(inArray(schema.billingItems.billingHeaderId, chunk)),
+    );
+  }
+
+  // BUG-156: CSV の取込で、指定した売上がどの請求の明細に入っているかをまとめて読む(IN 句は80件ずつ)
+  async findItemsBySalesInvoiceIds(salesInvoiceIds: string[]) {
+    return fetchInChunks(salesInvoiceIds, (chunk) =>
+      this.db.select().from(schema.billingItems).where(inArray(schema.billingItems.salesInvoiceId, chunk)),
+    );
+  }
+
   async insertItem(data: typeof schema.billingItems.$inferInsert) {
     await this.db.insert(schema.billingItems).values(data);
   }

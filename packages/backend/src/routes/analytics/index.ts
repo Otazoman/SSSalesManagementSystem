@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import type { Env } from "../../types/env";
 import { respondError } from "../../platform/http/error-handler";
+import { analyticsQuotesRouter } from "./quotes/index";
 import { analyticsOrdersRouter } from "./orders/index";
+import { analyticsPurchaseRequestsRouter } from "./purchase-requests/index";
 import { analyticsPurchaseOrdersRouter } from "./purchase-orders/index";
 import { analyticsSalesRouter } from "./sales/index";
 import { analyticsPurchasesRouter } from "./purchases/index";
@@ -18,7 +20,9 @@ export const analyticsRouter = new Hono<{ Bindings: Env }>();
 
 analyticsRouter.onError((err, c) => respondError(c, err));
 
+analyticsRouter.route("/quotes", analyticsQuotesRouter);
 analyticsRouter.route("/orders", analyticsOrdersRouter);
+analyticsRouter.route("/purchase-requests", analyticsPurchaseRequestsRouter);
 analyticsRouter.route("/purchase-orders", analyticsPurchaseOrdersRouter);
 analyticsRouter.route("/sales", analyticsSalesRouter);
 analyticsRouter.route("/purchases", analyticsPurchasesRouter);

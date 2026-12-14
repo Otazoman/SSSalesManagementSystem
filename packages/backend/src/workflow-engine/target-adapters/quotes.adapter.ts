@@ -169,9 +169,10 @@ async function applyApproved({
   });
 }
 
-// 差戻し確定時: REGISTER/UPDATE(承認申請中)はDRAFTへ戻す(業務ルール: 否決された見積は
-// 自動的にDRAFTへ戻り、修正して再度承認申請できる)。DELETE(削除申請)の差戻しは、
-// 削除申請時にPENDING_DELETIONへ変更した状態をAPPROVEDへ戻す。
+// 差戻し・取消確定時: REGISTER(初回の承認申請中)はDRAFTへ戻す(業務ルール: 否決された見積は
+// 自動的にDRAFTへ戻り、修正して再度承認申請できる)。UPDATE(承認済み見積の変更申請)は、申請中も
+// 対象はAPPROVEDのまま(handleRequestUpdateはスナップショットを退避するのみで対象を書き換えない)なので
+// APPROVEDへ戻す。DELETE(削除申請)の差戻しは、削除申請時にPENDING_DELETIONへ変更した状態をAPPROVEDへ戻す。
 async function applyRemanded({
   db,
   reqParent,
@@ -179,7 +180,7 @@ async function applyRemanded({
 }: ApplyApprovedParams): Promise<void> {
   const repo = QuoteRepository.fromDb(db);
   const revertStatus =
-    reqParent.requestType === "DELETE" ? "APPROVED" : "DRAFT";
+    reqParent.requestType === "REGISTER" ? "DRAFT" : "APPROVED";
 
   await repo.updateQuote(reqParent.targetId, {
     status: revertStatus,

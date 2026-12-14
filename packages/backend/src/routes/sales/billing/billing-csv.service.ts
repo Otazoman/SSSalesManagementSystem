@@ -1,6 +1,7 @@
 import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { syncAdvanceFromBilling } from "../../../platform/documents/advance-settlement";
 import { BillingRepository } from "./billing.repository";
+import { SalesInvoiceRepository } from "../invoices/sales-invoice.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import {
@@ -172,14 +173,99 @@ export class BillingCsvService {
       });
       if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
     }
+    // BUG-156: 取込の行の対象(下の書き込みの行と同じ条件)。取引先が空の行・ID の無い行は対象外
+    const importTargetOf = (cols: string[]) => {
+      if (cols.length <= idxId || !cols[idxId]) return null;
+      const id = cols[idxId].trim();
+      const partnerId = idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
+      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) return null;
+      return { id, partnerId };
+    };
+    // BUG-156: 売上の取込の検証。取り込む請求ごとの取引先は、最初の取込の行の値(下の書き込みと同じ)
+    const importRows = allLines.slice(1).flatMap((cols, i) => {
+      const target = importTargetOf(cols);
+      if (!target) return [];
+      return [{ lineNo: lineNos[i + 1], billingId: target.id, partnerId: target.partnerId, salesInvoiceId: readCsvCell(cols, idxSalesInvoiceId) }];
+    });
+    const importedBillingIds = new Set(importRows.map((r) => r.billingId));
+    const billingPartnerIds = new Map<string, string>();
+    for (const r of importRows) if (!billingPartnerIds.has(r.billingId)) billingPartnerIds.set(r.billingId, r.partnerId);
+    const invoiceRows = importRows.filter((r): r is typeof r & { salesInvoiceId: string } => !!r.salesInvoiceId);
+    const fileInvoiceIds = [...new Set(invoiceRows.map((r) => r.salesInvoiceId))];
+
+    const salesInvoiceRepo = new SalesInvoiceRepository(this.scope.env.DB);
+    // 売上・受注・今の請求の明細は、件数によらず読む回数を一定にするため、まとめて読む(IN 句は80件ずつ)
+    const invoices = await fetchInChunks(fileInvoiceIds, (chunk) => this.repo.findSalesInvoicesByIds(chunk));
+    const invoiceById = new Map(invoices.map((inv) => [inv.id, inv]));
+    const prepaidOrderIds = new Set(
+      await fetchInChunks(
+        invoices.flatMap((inv) => (inv.salesOrderId ? [inv.salesOrderId] : [])),
+        async (chunk) => [...(await this.repo.findPrepaidSalesOrderIds(chunk))],
+      ),
+    );
+    // 取り込む請求の今の明細(上書きで外れる売上を見つける)
+    const itemsBefore = await this.repo.findItemsByBillingIds([...importedBillingIds]);
+    const releasableInvoiceIds = itemsBefore.flatMap((item) => (item.salesInvoiceId ? [item.salesInvoiceId] : []));
+    // 取り込む売上・上書きで外れうる売上が、今どの請求の明細に入っているか
+    const linkedItems = await this.repo.findItemsBySalesInvoiceIds([...new Set([...fileInvoiceIds, ...releasableInvoiceIds])]);
+    const billingIdsByInvoiceId = new Map<string, string[]>();
+    for (const item of linkedItems) {
+      if (!item.salesInvoiceId) continue;
+      billingIdsByInvoiceId.set(item.salesInvoiceId, [...(billingIdsByInvoiceId.get(item.salesInvoiceId) ?? []), item.billingHeaderId]);
+    }
+    const billingIdsOf = (salesInvoiceId: string) => billingIdsByInvoiceId.get(salesInvoiceId) ?? [];
+
+    // BUG-156: 売上の誤りは、書き込む前に全行を確かめて行番号つきでまとめて報告する(1行でも誤りがあれば何も書かない)
+    const invoiceErrors: string[] = [];
+    const firstLineBySalesInvoiceId = new Map<string, number>();
+    for (const row of invoiceRows) {
+      const sid = row.salesInvoiceId;
+      const firstLine = firstLineBySalesInvoiceId.get(sid);
+      if (firstLine === undefined) firstLineBySalesInvoiceId.set(sid, row.lineNo);
+      else invoiceErrors.push(`${row.lineNo}行目: 売上[${sid}]は${firstLine}行目と重複して指定されています(同じ売上は1回だけ指定してください)`);
+
+      const inv = invoiceById.get(sid);
+      if (!inv) {
+        invoiceErrors.push(`${row.lineNo}行目: 売上[${sid}]が見つかりません`);
+        continue;
+      }
+      // BUG-127: 前受済みの受注から作った売上(SALE)は請求に載せない。ただし、同じ請求に既に入っている売上は上書きとして扱う
+      if (
+        inv.documentType === "SALE" &&
+        inv.salesOrderId &&
+        prepaidOrderIds.has(inv.salesOrderId) &&
+        !billingIdsOf(sid).includes(row.billingId)
+      ) {
+        invoiceErrors.push(
+          `${row.lineNo}行目: 売上[${sid}]は前受済みの受注[${inv.salesOrderId}]の売上のため、請求の対象にできません(前受金で充当済みです)`,
+        );
+      }
+      if (inv.status !== "APPROVED") {
+        invoiceErrors.push(`${row.lineNo}行目: 売上[${sid}]は承認済みではないため請求対象にできません`);
+      }
+      // 取り込む請求以外の請求に既に入っている売上は、二重請求になるため取り込めない
+      const otherBillingId = billingIdsOf(sid).find((billingId) => !importedBillingIds.has(billingId));
+      if (otherBillingId) {
+        invoiceErrors.push(`${row.lineNo}行目: 売上[${sid}]は既に請求[${otherBillingId}]に含まれているため、請求の対象にできません`);
+      }
+      if (inv.partnerId !== billingPartnerIds.get(row.billingId)) {
+        invoiceErrors.push(`${row.lineNo}行目: 売上[${sid}]の取引先が指定の請求先と一致しません`);
+      }
+    }
+    if (invoiceErrors.length > 0) throw new BadRequestError(invoiceErrors.join("\n"));
+
+    // BUG-156: 未請求の売上は、書き込みの直前に未請求→請求済みへ条件付きで確保する(commit 前)。上書きで請求から外れる売上は未請求へ戻す
+    const toClaim = fileInvoiceIds.filter((sid) => invoiceById.get(sid)?.billingStatus === "UNBILLED");
+    const releasedInvoiceIds = [...new Set(releasableInvoiceIds)].filter(
+      (sid) => !firstLineBySalesInvoiceId.has(sid) && billingIdsOf(sid).every((billingId) => importedBillingIds.has(billingId)),
+    );
+
     // TSK-016: 書き込みは記録だけして、最後に1回の batch で書き込む(D1 を使う回数を行数によらず一定にし、途中で失敗しても半端に残らない)
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
-      if (cols.length <= idxId || !cols[idxId]) continue;
-      const id = cols[idxId].trim();
-      const partnerId =
-        idxPartnerId !== -1 && cols[idxPartnerId] ? cols[idxPartnerId].trim() : "";
-      if (!id || id === "id" || !partnerId || blankPartnerDocs.has(id)) continue;
+      const target = importTargetOf(cols);
+      if (!target) continue;
+      const { id, partnerId } = target;
 
       const getCellVal = (idx: number) => readCsvCell(cols, idx);
 
@@ -232,7 +318,23 @@ export class BillingCsvService {
       }
       count++;
     }
-    await tx.commit();
+    // BUG-156: 上書きで請求から外れた売上を未請求へ戻す(同じ batch で書き込む)
+    await tx.include(salesInvoiceRepo).markInvoicesAsUnbilled(releasedInvoiceIds);
+    // BUG-156: 取り込む売上のうち未請求のものを請求済みへ確保する。確保できなかった売上があれば、確保済み分を戻して失敗させる
+    const claimedIds = await salesInvoiceRepo.claimUnbilledInvoices(toClaim);
+    if (claimedIds.length !== toClaim.length) {
+      await salesInvoiceRepo.markInvoicesAsUnbilled(claimedIds);
+      throw new BadRequestError(
+        "対象の売上の一部が、他の操作により既に請求済みになっています。画面を更新して再度お試しください",
+      );
+    }
+    try {
+      await tx.commit();
+    } catch (err) {
+      // 書き込みが失敗したのに売上だけ請求済みで取り残されないよう、確保した売上を未請求へ戻す
+      await salesInvoiceRepo.markInvoicesAsUnbilled(claimedIds);
+      throw err;
+    }
 
     this.scope.recordAudit("BULK_IMPORT_BILLING_CSV", RESOURCE_KEY, "BULK_OPERATION", null, {
       processedCount: count,

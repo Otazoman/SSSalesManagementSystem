@@ -37,6 +37,8 @@ beforeEach(async () => {
   await db.delete(schema.billingHeaders);
   await db.delete(schema.salesInvoiceItems);
   await db.delete(schema.salesInvoices);
+  await db.delete(schema.paymentHeaderItems);
+  await db.delete(schema.paymentHeaders);
   await db.delete(schema.purchaseRecognitionItems);
   await db.delete(schema.purchaseRecognitions);
   await db.delete(schema.partners);
@@ -500,5 +502,249 @@ describe("GET /api/analytics/balances: 入力・権限・応答の形", () => {
       const parsed = v.safeParse(balancesResponseSchema, json);
       expect(parsed.success).toBe(true);
     }
+  });
+});
+
+// BUG-143・BUG-144: 基準日の時点の残(後からの入金・返金・紐づけ・支払を戻す)と、発行済みだけを売掛にする
+describe("GET /api/analytics/balances: 基準日時点の残(BUG-143・BUG-144)", () => {
+  const PAST = "2026-11-25";
+
+  // 請求の明細で売上に紐づける
+  async function seedBillingItem(id: string, billingHeaderId: string, salesInvoiceId: string, amount: number) {
+    await db.insert(schema.billingItems).values({ id, billingHeaderId, salesInvoiceId, amount, taxAmount: 0 });
+  }
+
+  async function seedReceipt(
+    id: string,
+    opts: {
+      billingHeaderId: string;
+      amount: number;
+      receivedDate: string;
+      reconciledAt: string;
+      adjustmentAmount?: number;
+      approvalStatus?: string;
+      cashReceiptId?: string;
+    },
+  ) {
+    await db.insert(schema.paymentReceipts).values({
+      id,
+      billingHeaderId: opts.billingHeaderId,
+      receivedDate: jst(opts.receivedDate),
+      amount: opts.amount,
+      adjustmentAmount: opts.adjustmentAmount ?? 0,
+      method: "BANK_TRANSFER",
+      reconciledById: "user-001",
+      reconciledAt: jst(opts.reconciledAt),
+      approvalStatus: opts.approvalStatus ?? "APPROVED",
+      cashReceiptId: opts.cashReceiptId ?? null,
+    });
+  }
+
+  async function seedBillingRefund(id: string, billingHeaderId: string, amount: number, refundDate: string, createdAt: string) {
+    await db.insert(schema.refunds).values({
+      id,
+      direction: "TO_CUSTOMER",
+      partnerId: "P-1",
+      refundDate: jst(refundDate),
+      amount,
+      method: "BANK_TRANSFER",
+      sourceType: "BILLING",
+      sourceId: billingHeaderId,
+      approvalStatus: "APPROVED",
+      ...audit,
+      createdAt: jst(createdAt),
+    });
+  }
+
+  async function seedPaymentHeader(id: string, paymentDate: string, createdAt: string) {
+    await db.insert(schema.paymentHeaders).values({
+      id,
+      partnerId: "S-1",
+      paymentDate: jst(paymentDate),
+      mode: "PER_TRANSACTION",
+      status: "ISSUED",
+      totalAmount: 0,
+      taxAmount: 0,
+      ...audit,
+      createdAt: jst(createdAt),
+    });
+  }
+
+  it("発行済み以外の請求(下書き・承認申請中・承認済み)は売掛に入れず、紐づく売上は未請求に出す", async () => {
+    for (const [i, status] of ["DRAFT", "PENDING_APPROVAL", "APPROVED"].entries()) {
+      await seedBilling(`BL-${status}`, { billingDate: daysBefore(AS_OF, 5), total: 1000 * (i + 1), status });
+      await seedInvoice(`SI-${status}`, { invoiceDate: "2026-11-30", total: 1000 * (i + 1), billingStatus: "BILLED" });
+      await seedBillingItem(`BI-${status}`, `BL-${status}`, `SI-${status}`, 1000 * (i + 1));
+    }
+    const body = await getJson(`?asOf=${AS_OF}`);
+    expect(receivableRow(body, "P-1").billingBalance).toBe(0);
+    expect(body.totals.billingBalance).toBe(0);
+    expect(body.totals.unbilledSales).toBe(1000 + 2000 + 3000);
+  });
+
+  it("発行済みの請求は売掛に入り、紐づく売上は未請求に出さない(BILLED の売上は二重に数えない)", async () => {
+    await seedBilling("BL-ISSUED", { billingDate: daysBefore(AS_OF, 5), total: 5000 });
+    await seedInvoice("SI-ISSUED", { invoiceDate: "2026-11-30", total: 5000, billingStatus: "BILLED" });
+    await seedBillingItem("BI-ISSUED", "BL-ISSUED", "SI-ISSUED", 5000);
+    // 元が UNBILLED のままでも、発行済みの請求に入っていれば未請求には出さない
+    await seedInvoice("SI-ISSUED-UNBILLED", { invoiceDate: "2026-11-30", total: 700, billingStatus: "UNBILLED" });
+    await seedBillingItem("BI-ISSUED-2", "BL-ISSUED", "SI-ISSUED-UNBILLED", 700);
+    const body = await getJson(`?asOf=${AS_OF}`);
+    expect(receivableRow(body, "P-1").billingBalance).toBe(5000);
+    expect(body.totals.unbilledSales).toBe(0);
+  });
+
+  it("基準日より後の請求日の請求は売掛に入れず、紐づく売上は未請求のまま", async () => {
+    await seedBilling("BL-LATER", { billingDate: "2026-12-10", total: 4000 });
+    await seedInvoice("SI-LATER", { invoiceDate: "2026-11-30", total: 4000, billingStatus: "BILLED" });
+    await seedBillingItem("BI-LATER", "BL-LATER", "SI-LATER", 4000);
+    const body = await getJson(`?asOf=${AS_OF}`);
+    expect(receivableRow(body, "P-1").billingBalance).toBe(0);
+    expect(body.totals.unbilledSales).toBe(4000);
+  });
+
+  it("基準日より後の入金は、基準日の残に戻す", async () => {
+    await seedBilling("BL-R1", { billingDate: "2026-11-10", total: 10000, reconciled: 4000 });
+    await seedReceipt("PR-AFTER", { billingHeaderId: "BL-R1", amount: 4000, receivedDate: "2026-11-28", reconciledAt: "2026-11-28" });
+    expect(receivableRow(await getJson(`?asOf=${PAST}`), "P-1").billingBalance).toBe(10000);
+    expect(receivableRow(await getJson(`?asOf=${AS_OF}`), "P-1").billingBalance).toBe(6000);
+  });
+
+  it("基準日より前に入金日があり、後から記録した入金は、基準日の残から引く", async () => {
+    await seedBilling("BL-R2", { billingDate: "2026-11-10", total: 10000, reconciled: 4000 });
+    await seedReceipt("PR-BACKDATED", { billingHeaderId: "BL-R2", amount: 4000, receivedDate: "2026-11-20", reconciledAt: "2026-11-28" });
+    expect(receivableRow(await getJson(`?asOf=${PAST}`), "P-1").billingBalance).toBe(6000);
+  });
+
+  it("基準日より後の承認申請中の入金は、基準日の残に戻す(承認申請中の分は今も残から引く)", async () => {
+    await seedBilling("BL-R3", { billingDate: "2026-11-10", total: 10000 });
+    await seedReceipt("PR-PEND-AFTER", {
+      billingHeaderId: "BL-R3",
+      amount: 2000,
+      receivedDate: "2026-11-28",
+      reconciledAt: "2026-11-28",
+      approvalStatus: "PENDING",
+    });
+    expect(receivableRow(await getJson(`?asOf=${PAST}`), "P-1").billingBalance).toBe(10000);
+    expect(receivableRow(await getJson(`?asOf=${AS_OF}`), "P-1").billingBalance).toBe(8000);
+  });
+
+  it("基準日より後の差額(adjustment)を含む入金は、差額も含めて基準日の残に戻す", async () => {
+    await seedBilling("BL-R4", { billingDate: "2026-11-10", total: 10000, reconciled: 3500 });
+    await seedReceipt("PR-ADJ", {
+      billingHeaderId: "BL-R4",
+      amount: 3000,
+      adjustmentAmount: 500,
+      receivedDate: "2026-11-28",
+      reconciledAt: "2026-11-28",
+    });
+    expect(receivableRow(await getJson(`?asOf=${PAST}`), "P-1").billingBalance).toBe(10000);
+  });
+
+  it("単体入金を後から紐づけた入金: 紐づけ前の基準日は、仮受に残り請求残は全額のまま", async () => {
+    await seedBilling("BL-R5", { billingDate: "2026-11-10", total: 10000, reconciled: 4000 });
+    await seedCashReceipt("CR-LINKED-AFTER", { receiptDate: "2026-11-15", amount: 4000, status: "LINKED" });
+    await db.update(schema.cashReceipts).set({ linkedAt: jst("2026-11-28") }).where(eq(schema.cashReceipts.id, "CR-LINKED-AFTER"));
+    await seedReceipt("PR-LINK", {
+      billingHeaderId: "BL-R5",
+      amount: 4000,
+      receivedDate: "2026-11-15",
+      reconciledAt: "2026-11-28",
+      cashReceiptId: "CR-LINKED-AFTER",
+    });
+    const body = await getJson(`?asOf=${PAST}`);
+    expect(receivableRow(body, "P-1").billingBalance).toBe(10000);
+    expect(body.totals.unappliedReceipts).toBe(4000);
+    // 基準日の後の今日は、紐づけ済みで仮受は 0、請求残は 6000
+    const today = await getJson(`?asOf=${AS_OF}`);
+    expect(today.totals.unappliedReceipts).toBe(0);
+    expect(receivableRow(today, "P-1").billingBalance).toBe(6000);
+  });
+
+  it("基準日より後の返金は、基準日の残から引く(基準日より前の返金は今と同じく数える)", async () => {
+    await seedBilling("BL-R6", { billingDate: "2026-11-10", total: 10000, reconciled: 3000 });
+    await seedReceipt("PR-R6", { billingHeaderId: "BL-R6", amount: 4000, receivedDate: "2026-11-10", reconciledAt: "2026-11-10" });
+    await seedBillingRefund("RF-R6", "BL-R6", 1000, "2026-11-28", "2026-11-28");
+    expect(receivableRow(await getJson(`?asOf=${PAST}`), "P-1").billingBalance).toBe(6000);
+    expect(receivableRow(await getJson(`?asOf=${AS_OF}`), "P-1").billingBalance).toBe(7000);
+  });
+
+  it("今日の基準日では、未来日付の入金を今日記録していれば今と同じく消込に数える", async () => {
+    await seedBilling("BL-TODAY", { billingDate: "2026-11-10", total: 10000, reconciled: 4000 });
+    await seedReceipt("PR-FUTURE-RECORDED-TODAY", {
+      billingHeaderId: "BL-TODAY",
+      amount: 4000,
+      receivedDate: "2026-12-10",
+      reconciledAt: AS_OF,
+    });
+    expect(receivableRow(await getJson(`?asOf=${AS_OF}`), "P-1").billingBalance).toBe(6000);
+  });
+
+  it("基準日より後の支払に紐づく仕入は、基準日の時点で未払い。今日の基準日では支払済み", async () => {
+    await seedPurchase("PR-PAID-AFTER", { recognitionDate: "2026-11-10", total: 9000, paymentStatus: "PAID" });
+    await seedPaymentHeader("PH-AFTER", "2026-11-28", "2026-11-28");
+    await db.insert(schema.paymentHeaderItems).values({
+      id: "PHI-AFTER",
+      paymentHeaderId: "PH-AFTER",
+      purchaseRecognitionId: "PR-PAID-AFTER",
+      amount: 9000,
+      taxAmount: 0,
+    });
+    expect(payableRow(await getJson(`?asOf=${PAST}&kind=payable`), "S-1").payableBalance).toBe(9000);
+    expect((await getJson(`?asOf=${AS_OF}&kind=payable`)).totals.payableBalance).toBe(0);
+  });
+
+  it("将来日付の支払を基準日より前に作っていた時、今日の基準日では支払済みのまま(今日の結果を変えない)", async () => {
+    await seedPurchase("PR-FUTURE-PAY", { recognitionDate: "2026-11-10", total: 9000, paymentStatus: "PAID" });
+    await seedPaymentHeader("PH-FUTURE", "2026-12-10", "2026-12-01");
+    await db.insert(schema.paymentHeaderItems).values({
+      id: "PHI-FUTURE",
+      paymentHeaderId: "PH-FUTURE",
+      purchaseRecognitionId: "PR-FUTURE-PAY",
+      amount: 9000,
+      taxAmount: 0,
+    });
+    expect((await getJson(`?asOf=${AS_OF}&kind=payable`)).totals.payableBalance).toBe(0);
+    // 基準日が 11-25 の時は、支払日・作成日時ともに後なので未払い
+    expect((await getJson(`?asOf=${PAST}&kind=payable`)).totals.payableBalance).toBe(9000);
+  });
+
+  it("基準日より後に紐づけた単体支払は、基準日の仮払に残る", async () => {
+    await seedDisbursement("CD-LINKED-AFTER", { disbursementDate: "2026-11-15", amount: 4000, status: "LINKED" });
+    await db
+      .update(schema.cashDisbursements)
+      .set({ linkedAt: jst("2026-11-28") })
+      .where(eq(schema.cashDisbursements.id, "CD-LINKED-AFTER"));
+    expect((await getJson(`?asOf=${PAST}&kind=payable`)).totals.unappliedDisbursements).toBe(4000);
+    expect((await getJson(`?asOf=${AS_OF}&kind=payable`)).totals.unappliedDisbursements).toBe(0);
+  });
+
+  it("手入力の明細(売上・仕入に紐づかない行)があっても、未請求と買掛の数え方は変わらない", async () => {
+    // 請求の手入力の明細は sales_invoice_id が NULL。NOT IN に NULL が入ると、全ての売上が「請求済み」に数えられてしまう
+    await seedBilling("BL-MANUAL", { billingDate: "2026-11-10", total: 3000 });
+    await db.insert(schema.billingItems).values({
+      id: "BI-MANUAL",
+      billingHeaderId: "BL-MANUAL",
+      salesInvoiceId: null,
+      itemName: "手入力",
+      amount: 3000,
+      taxAmount: 0,
+    });
+    await seedInvoice("SI-MANUAL-UNBILLED", { invoiceDate: "2026-11-20", total: 800 });
+    // 支払の手入力の明細は purchase_recognition_id が NULL。未払いの仕入には影響しない
+    await seedPurchase("PR-MANUAL-UNPAID", { recognitionDate: "2026-11-10", total: 500 });
+    await seedPaymentHeader("PH-MANUAL", "2026-11-28", "2026-11-28");
+    await db.insert(schema.paymentHeaderItems).values({
+      id: "PHI-MANUAL",
+      paymentHeaderId: "PH-MANUAL",
+      purchaseRecognitionId: null,
+      itemName: "手入力",
+      amount: 1000,
+      taxAmount: 0,
+    });
+    const body = await getJson(`?asOf=${PAST}`);
+    expect(receivableRow(body, "P-1").billingBalance).toBe(3000);
+    expect(body.totals.unbilledSales).toBe(800);
+    expect(payableRow(await getJson(`?asOf=${PAST}&kind=payable`), "S-1").payableBalance).toBe(500);
   });
 });

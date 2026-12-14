@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
-import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within, act } from "@testing-library/react";
 
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
@@ -166,5 +166,183 @@ describe("品目の分類(分析用)の画面", () => {
     await waitFor(() =>
       expect(spy.mock.calls.map((c) => String(c[0]))).toContain("/api/analytics/item-categories/assignments/csv-download"),
     );
+  });
+});
+
+// ---- 分類の選び直し・読み込みの失敗・古い応答(BUG-146) ----
+
+/** 後から resolve する Promise(応答の届く順番を、テストで決める) */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+/** 紐づけの応答を、分類ごとに決める。分類の一覧は両方とも有効にする */
+function fetchWithItems(getItems: (code: string, method: string) => Promise<Response>) {
+  const spy = vi.fn(async (url: string, init?: RequestInit) => {
+    const u = String(url);
+    const method = init?.method ?? "GET";
+    if (u === "/api/products") return jsonResponse(PRODUCTS);
+    const m = u.match(/^\/api\/analytics\/item-categories\/([^/?]+)\/items$/);
+    if (m) return getItems(decodeURIComponent(m[1]), method);
+    if (u.startsWith("/api/analytics/item-categories?")) return jsonResponse([CATEGORIES[0], { ...CATEGORIES[1], isActive: true }]);
+    return jsonResponse([]);
+  });
+  vi.stubGlobal("fetch", spy);
+  return spy;
+}
+
+const itemsBody = (code: string, items: Array<[string, string]>) =>
+  jsonResponse({ code, name: code, items: items.map(([itemId, name]) => ({ itemId, name })) });
+
+const okPut = () => jsonResponse({ success: true, message: "ok", count: 0 });
+
+/** 応答の処理が終わるまで待つ */
+const flush = () => act(() => new Promise<void>((r) => setTimeout(r, 20)));
+
+const panelOf = (name: string) => screen.findByRole("region", { name: `分類「${name}」の品目` });
+
+describe("分類の選び直し・読み込みの失敗(BUG-146)", () => {
+  it("先に選んだ分類 A の応答が後から届いても、選び直した分類 B の品目を上書きせず、保存は B の一覧を送る", async () => {
+    const a = deferred<Response>();
+    const spy = fetchWithItems((code, method) => {
+      if (method === "PUT") return Promise.resolve(okPut());
+      if (code === "CAT-A") return a.promise;
+      return Promise.resolve(itemsBody("CAT-B", [["ITEM-2", "品目2"]]));
+    });
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("分類A");
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[0]); // A(応答待ち)
+    fireEvent.click(screen.getByRole("button", { name: "品目を編集" })); // B
+
+    const panel = await panelOf("分類B");
+    expect(await within(panel).findByText("ITEM-2")).toBeInTheDocument();
+
+    await act(async () => {
+      a.resolve(itemsBody("CAT-A", [["ITEM-1", "品目1"]]));
+    });
+    await flush();
+    expect(within(panel).getByText("ITEM-2")).toBeInTheDocument();
+    expect(within(panel).queryByText("ITEM-1")).toBeNull();
+
+    fireEvent.change(within(panel).getByLabelText(/品目を探して追加/), { target: { value: "部品" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "追加" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "紐づけを保存" }));
+
+    await waitFor(() => expect(callsTo(spy, "PUT", "/api/analytics/item-categories/CAT-B/items")).toHaveLength(1));
+    expect(callsTo(spy, "PUT", "/api/analytics/item-categories/CAT-A/items")).toHaveLength(0);
+    const body = JSON.parse(String(callsTo(spy, "PUT", "/api/analytics/item-categories/CAT-B/items")[0][1]?.body));
+    expect(body).toEqual({ itemIds: ["ITEM-2", "ITEM-3"] });
+  });
+
+  it("先に選んだ分類 A の失敗が後から届いても、選び直した分類 B の表示に影響しない", async () => {
+    const a = deferred<Response>();
+    fetchWithItems((code, method) => {
+      if (method === "PUT") return Promise.resolve(okPut());
+      if (code === "CAT-A") return a.promise;
+      return Promise.resolve(itemsBody("CAT-B", [["ITEM-2", "品目2"]]));
+    });
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("分類A");
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "品目を編集" }));
+    const panel = await panelOf("分類B");
+    expect(await within(panel).findByText("ITEM-2")).toBeInTheDocument();
+
+    await act(async () => {
+      a.resolve(jsonResponse({ success: false, message: "A の取得に失敗" }, 500));
+    });
+    await flush();
+    expect(screen.queryByText("A の取得に失敗")).toBeNull();
+    expect(within(panel).getByText("ITEM-2")).toBeInTheDocument();
+  });
+
+  it("読み込みの最中は、前の分類の品目を出さず、保存と追加・外すをさせない", async () => {
+    const b = deferred<Response>();
+    fetchWithItems((code) => (code === "CAT-B" ? b.promise : Promise.resolve(itemsBody("CAT-A", [["ITEM-1", "品目1"]]))));
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("分類A");
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[0]);
+    const panelA = await panelOf("分類A");
+    expect(await within(panelA).findByText("ITEM-1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "品目を編集" }));
+    const panel = await panelOf("分類B");
+    expect(within(panel).getByText("読み込み中…")).toBeInTheDocument();
+    expect(within(panel).queryByText("ITEM-1")).toBeNull();
+    expect(within(panel).queryByLabelText(/品目を探して追加/)).toBeNull();
+    expect((within(panel).getByRole("button", { name: "紐づけを保存" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => {
+      b.resolve(itemsBody("CAT-B", [["ITEM-2", "品目2"]]));
+    });
+    expect(await within(panel).findByText("ITEM-2")).toBeInTheDocument();
+  });
+
+  it("読み込みに失敗したら、エラーを出し、前の分類の品目を出さず、保存できない。もう一度押すと読み直せる", async () => {
+    let failA = true;
+    const spy = fetchWithItems((code, method) => {
+      if (method === "PUT") return Promise.resolve(okPut());
+      if (code === "CAT-A") {
+        return Promise.resolve(
+          failA ? jsonResponse({ success: false, message: "紐づけを取れませんでした" }, 500) : itemsBody("CAT-A", [["ITEM-1", "品目1"]]),
+        );
+      }
+      return Promise.resolve(itemsBody("CAT-B", [["ITEM-2", "品目2"]]));
+    });
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("分類A");
+    // まず B を読み、その後 A の読み込みに失敗させる
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[1]);
+    expect(await screen.findByText("ITEM-2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "品目を編集" }));
+
+    expect(await screen.findByText("紐づけを取れませんでした")).toBeInTheDocument();
+    const panel = await panelOf("分類A");
+    expect(within(panel).queryByText("ITEM-2")).toBeNull();
+    expect(within(panel).queryByLabelText(/品目を探して追加/)).toBeNull();
+    expect((within(panel).getByRole("button", { name: "紐づけを保存" }) as HTMLButtonElement).disabled).toBe(true);
+
+    // 読み直す(A の「品目を編集中」のボタンを押す)
+    failA = false;
+    fireEvent.click(screen.getByRole("button", { name: "品目を編集中" }));
+    expect(await within(panel).findByText("ITEM-1")).toBeInTheDocument();
+    expect(screen.queryByText("紐づけを取れませんでした")).toBeNull();
+    expect(callsTo(spy, "GET", "/api/analytics/item-categories/CAT-A/items")).toHaveLength(2);
+    expect((within(panel).getByRole("button", { name: "紐づけを保存" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("読み込みの最中に閉じると、遅れて届いた応答は反映せず、読み込み中の表示も残さない", async () => {
+    const a = deferred<Response>();
+    fetchWithItems((code) => (code === "CAT-A" ? a.promise : Promise.resolve(itemsBody("CAT-B", [["ITEM-2", "品目2"]]))));
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("分類A");
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[0]);
+    const panel = await panelOf("分類A");
+    expect(within(panel).getByText("読み込み中…")).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("region", { name: "分類「分類A」の品目" })).toBeNull();
+
+    await act(async () => {
+      a.resolve(jsonResponse({ success: false, message: "遅れた失敗" }, 500));
+    });
+    await flush();
+    expect(screen.queryByText("遅れた失敗")).toBeNull();
+    expect(screen.queryByRole("region", { name: "分類「分類A」の品目" })).toBeNull();
+
+    // 次の選択は、読み込み中の表示のまま止まらない(B の行は2つ目)
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[1]);
+    const panelB = await panelOf("分類B");
+    expect(await within(panelB).findByText("ITEM-2")).toBeInTheDocument();
+    expect(within(panelB).queryByText("読み込み中…")).toBeNull();
   });
 });

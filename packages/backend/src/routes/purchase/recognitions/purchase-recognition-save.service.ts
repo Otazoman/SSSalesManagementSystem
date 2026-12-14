@@ -1,4 +1,4 @@
-import { assertPurchaseOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
+import { assertPurchaseOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches } from "./purchase-recognition-source-partner";
 import { PurchaseRecognitionPayload } from "./purchase-recognition.schema";
@@ -29,15 +29,25 @@ export class PurchaseRecognitionSaveService {
     this.validation = new PurchaseRecognitionSaveValidationService(repo, scope);
   }
 
+  // BUG-147: 仕入の行が参照する発注(明細の sourceOrderItemId から発注番号を引く)。前払の発注の支払確認に使う
+  private async purchaseOrderIdsOfItems(items: PurchaseRecognitionItemInput[]): Promise<string[]> {
+    const orderItems = await this.repo.findOrderItemsByIds(
+      items.map((item) => item.sourceOrderItemId).filter((id): id is string => !!id),
+    );
+    return orderItems.map((orderItem) => orderItem.orderId).filter((id): id is string => !!id);
+  }
+
   async createRecognition(formData: FormData, body: PurchaseRecognitionPayload) {
     this.validation.assertPartnerRequired(body);
     await assertPartnerNotSuspended(this.scope.env.DB, body.partnerId || body.supplierId || null);
     // BUG-042: 保存する合計・消費税は、明細から計算し直す(会社設定の端数処理。画面の計算は表示用)
     body = await recalculateDocumentTotals(this.scope.env.COMPANY_SETTINGS, body, await this.repo.findTaxCategoryRates());
     const documentType = this.validation.validateDocumentType(body);
-    // REQ-030 手順7: 前払の発注で支払が済んでいない間は、仕入を作れない(返品・値引・赤伝は作れる)
-    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(this.scope.env.DB, body.orderId, "仕入を登録");
     const items = (body.items || []) as PurchaseRecognitionItemInput[];
+    // REQ-030 手順7・BUG-147: 前払の発注で支払が済んでいない間は仕入を作れない(返品・値引・赤伝は作れる)。明細が参照する発注も確かめる
+    if (documentType === "PURCHASE") {
+      await assertPurchaseOrdersAdvanceSettled(this.scope.env.DB, [body.orderId, ...(await this.purchaseOrderIdsOfItems(items))], "仕入を登録");
+    }
     await this.validation.validateRemainingQuantities(documentType, items);
     await assertPurchaseOrderPartnerMatches(
       this.repo,
@@ -181,16 +191,23 @@ export class PurchaseRecognitionSaveService {
     }
 
     const documentType = this.validation.validateDocumentType(body);
-    // REQ-030 手順7: 前払の発注で支払が済んでいない間は、仕入を作れない(返品・値引・赤伝は作れる)
-    if (documentType === "PURCHASE") await assertPurchaseOrderAdvanceSettled(this.scope.env.DB, body.orderId, "仕入を登録");
     const items = (body.items || []) as PurchaseRecognitionItemInput[];
-    await this.validation.validateRemainingQuantities(documentType, items);
+    // REQ-030 手順7・BUG-147: 前払の発注で支払が済んでいない間は仕入を作れない(返品・値引・赤伝は作れる)。明細が参照する発注も確かめる
+    if (documentType === "PURCHASE") {
+      await assertPurchaseOrdersAdvanceSettled(this.scope.env.DB, [body.orderId, ...(await this.purchaseOrderIdsOfItems(items))], "仕入を登録");
+    }
+    await this.validation.validateRemainingQuantities(documentType, items, id);
     await assertPurchaseOrderPartnerMatches(
       this.repo,
       body.partnerId || body.supplierId || null,
       body.orderId,
       items.map((item) => item.sourceOrderItemId),
     );
+
+    // 承認機能が有効な時は body.status を無視し、既存のステータスを保つ(PUTでAPPROVEDを指定して承認を飛ばさせないため)
+    const resolvedStatus = wfEnabled
+      ? oldSnapshot.status || "DRAFT"
+      : body.status || oldSnapshot.status || "DRAFT";
 
     const opId = await this.scope.operatorId();
     const targetPartnerId = body.partnerId || body.supplierId || "";
@@ -211,7 +228,7 @@ export class PurchaseRecognitionSaveService {
       partnerId: targetPartnerId,
       orderId: body.orderId || null,
       recognitionDate: new Date(body.recognitionDate),
-      status: body.status || oldSnapshot.status || "DRAFT",
+      status: resolvedStatus,
       documentType,
       originalRecognitionId: body.originalRecognitionId || null,
       totalAmount: body.totalAmount || 0,

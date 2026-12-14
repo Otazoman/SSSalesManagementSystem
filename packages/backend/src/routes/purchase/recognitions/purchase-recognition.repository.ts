@@ -12,7 +12,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソートの許可カラム(sales-invoice.repository.tsと同じ方針)
@@ -341,14 +341,30 @@ export class PurchaseRecognitionRepository {
       .where(eq(schema.purchaseRecognitions.id, id));
   }
 
-  // Item10 Phase5(payments): 支払確定時、対象のpurchase_recognitionsをまとめてPAIDへ更新する
-  // (sales-invoice.repository.ts markInvoicesAsBilled()と同じ方針)
-  async markRecognitionsAsPaid(ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    await this.db
-      .update(schema.purchaseRecognitions)
-      .set({ paymentStatus: "PAID" })
-      .where(inArray(schema.purchaseRecognitions.id, ids));
+  // BUG-142: 支払の登録で、対象の仕入を未払(UNPAID)から支払済み(PAID)へ確保する(sales-invoice.repository.ts claimUnbilledInvoices()と同じ方針)。
+  // 確保できたid(承認済み かつ 未払だった仕入)だけを返す。同時に別の操作が確保していた仕入は返らない。
+  // IN句は80件ずつに分割し、分割分の更新は1回の batch(原子的)で行う。途中で失敗しても一部だけ支払済みにならない
+  async claimUnpaidRecognitions(ids: string[]): Promise<string[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    const statements: BatchItem<"sqlite">[] = [];
+    for (let i = 0; i < unique.length; i += IN_CHUNK_SIZE) {
+      statements.push(
+        this.db
+          .update(schema.purchaseRecognitions)
+          .set({ paymentStatus: "PAID" })
+          .where(
+            and(
+              inArray(schema.purchaseRecognitions.id, unique.slice(i, i + IN_CHUNK_SIZE)),
+              eq(schema.purchaseRecognitions.status, "APPROVED"),
+              eq(schema.purchaseRecognitions.paymentStatus, "UNPAID"),
+            ),
+          )
+          .returning({ id: schema.purchaseRecognitions.id }),
+      );
+    }
+    const results = await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+    return results.flatMap((rows) => (rows as { id: string }[]).map((row) => row.id));
   }
 
   async findRecognitionWithPartner(id: string) {
@@ -457,35 +473,43 @@ export class PurchaseRecognitionRepository {
 
   // Item10: 発注明細に対して既に仕入計上済み(APPROVED)の数量。PURCHASEは加算、RETURNは減算し、
   // DISCOUNT/CORRECTIONは数量を持たない前提のため対象外(sourceOrderItemIdが付与されないはず)
+  // BUG-141: excludeRecognitionIds の仕入(自分自身・CSVで上書きする仕入)の数量は数えない。
+  // 除外は読んだ後に行う(IN 句のバインド変数の上限を超えないように。仕入番号ごとに集計する)
   async getRecognizedQuantitiesByOrderItemIds(
     orderItemIds: string[],
+    excludeRecognitionIds: readonly string[] = [],
   ): Promise<Map<string, number>> {
     if (orderItemIds.length === 0) return new Map();
-    const rows = await this.db
-      .select({
-        sourceOrderItemId: schema.purchaseRecognitionItems.sourceOrderItemId,
-        documentType: schema.purchaseRecognitions.documentType,
-        quantity: sum(schema.purchaseRecognitionItems.quantity),
-      })
-      .from(schema.purchaseRecognitionItems)
-      .innerJoin(
-        schema.purchaseRecognitions,
-        eq(schema.purchaseRecognitions.id, schema.purchaseRecognitionItems.purchaseRecognitionId),
-      )
-      .where(
-        and(
-          inArray(schema.purchaseRecognitionItems.sourceOrderItemId, orderItemIds),
-          eq(schema.purchaseRecognitions.status, "APPROVED"),
+    const excluded = new Set(excludeRecognitionIds);
+    const rows = await fetchInChunks(orderItemIds, (chunk) =>
+      this.db
+        .select({
+          sourceOrderItemId: schema.purchaseRecognitionItems.sourceOrderItemId,
+          purchaseRecognitionId: schema.purchaseRecognitionItems.purchaseRecognitionId,
+          documentType: schema.purchaseRecognitions.documentType,
+          quantity: sum(schema.purchaseRecognitionItems.quantity),
+        })
+        .from(schema.purchaseRecognitionItems)
+        .innerJoin(
+          schema.purchaseRecognitions,
+          eq(schema.purchaseRecognitions.id, schema.purchaseRecognitionItems.purchaseRecognitionId),
+        )
+        .where(
+          and(
+            inArray(schema.purchaseRecognitionItems.sourceOrderItemId, chunk),
+            eq(schema.purchaseRecognitions.status, "APPROVED"),
+          ),
+        )
+        .groupBy(
+          schema.purchaseRecognitionItems.sourceOrderItemId,
+          schema.purchaseRecognitionItems.purchaseRecognitionId,
+          schema.purchaseRecognitions.documentType,
         ),
-      )
-      .groupBy(
-        schema.purchaseRecognitionItems.sourceOrderItemId,
-        schema.purchaseRecognitions.documentType,
-      );
+    );
 
     const result = new Map<string, number>();
     for (const row of rows) {
-      if (!row.sourceOrderItemId) continue;
+      if (!row.sourceOrderItemId || excluded.has(row.purchaseRecognitionId)) continue;
       const qty = Number(row.quantity || 0);
       const signedQty = row.documentType === "RETURN" ? -qty : qty;
       // TSK-015: 合計は小数3桁に丸める

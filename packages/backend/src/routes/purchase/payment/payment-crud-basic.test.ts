@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { PaymentRepository } from "./payment.repository";
+import { PurchaseRecognitionRepository } from "../recognitions/purchase-recognition.repository";
 import { PaymentService } from "./payment.service";
 import type { Env } from "../../../types/env";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -398,5 +399,81 @@ describe("追加要望L-2-a: 赤伝(返品/値引/赤伝(訂正))は支払額か
     expect(header.taxAmount).toBe(2000);
     const items = (await db.select().from(schema.paymentHeaderItems)).filter((i) => i.paymentHeaderId === result.id);
     expect(items.find((i) => i.purchaseRecognitionId === "SR-RET")?.amount).toBe(-11000);
+  });
+});
+
+describe("BUG-142: 支払登録の仕入の確保(claim)と原子的な登録", () => {
+  const payload = (ids: string[]) => ({
+    partnerId: "P-1",
+    mode: "PERIODIC" as const,
+    paymentDate: now.toISOString(),
+    periodStart: now.toISOString(),
+    periodEnd: now.toISOString(),
+    title: null,
+    memo: null,
+    purchaseRecognitionIds: ids,
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("claimUnpaidRecognitions: 承認済みかつ未払の仕入だけをPAIDにして、そのidだけを返す", async () => {
+    await seedRecognition("SR-1");
+    await seedRecognition("SR-2", { paymentStatus: "PAID" });
+    await seedRecognition("SR-3", { status: "DRAFT" });
+    const repo = new PurchaseRecognitionRepository(env.DB);
+
+    const claimed = await repo.claimUnpaidRecognitions(["SR-1", "SR-2", "SR-3"]);
+
+    expect(claimed).toEqual(["SR-1"]);
+    const rows = await db.select().from(schema.purchaseRecognitions);
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r.paymentStatus]));
+    expect(byId["SR-1"]).toBe("PAID");
+    expect(byId["SR-3"]).toBe("UNPAID");
+  });
+
+  it("事前チェック後に別の操作が仕入を確保していた場合、支払を作らず確保済み分を未払に戻して400", async () => {
+    await seedRecognition("SR-1");
+    await seedRecognition("SR-2");
+    // 事前チェックは通るが、確保時点ではSR-2が既に他の操作に支払済みにされている状況を再現する
+    const original = PurchaseRecognitionRepository.prototype.claimUnpaidRecognitions;
+    vi.spyOn(PurchaseRecognitionRepository.prototype, "claimUnpaidRecognitions").mockImplementation(
+      async function (this: PurchaseRecognitionRepository, ids: string[]) {
+        await db
+          .update(schema.purchaseRecognitions)
+          .set({ paymentStatus: "PAID" })
+          .where(eq(schema.purchaseRecognitions.id, "SR-2"));
+        return original.call(this, ids);
+      },
+    );
+
+    await expect(
+      withContext((c) => getService(c).createPayment(payload(["SR-1", "SR-2"]))),
+    ).rejects.toThrow("既に支払済みになっています");
+
+    const rows = await db.select().from(schema.purchaseRecognitions);
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r.paymentStatus]));
+    expect(byId["SR-1"]).toBe("UNPAID");
+    expect(byId["SR-2"]).toBe("PAID");
+    expect(await db.select().from(schema.paymentHeaders)).toHaveLength(0);
+    expect(await db.select().from(schema.paymentHeaderItems)).toHaveLength(0);
+  });
+
+  it("ヘッダ・明細の登録に失敗した場合、仕入を未払に戻し、ヘッダも明細も残らない", async () => {
+    await seedRecognition("SR-1");
+    await seedRecognition("SR-2");
+    vi.spyOn(PaymentRepository.prototype, "insertHeaderWithItems").mockRejectedValue(
+      new Error("D1_ERROR: UNIQUE constraint failed"),
+    );
+
+    await expect(
+      withContext((c) => getService(c).createPayment(payload(["SR-1", "SR-2"]))),
+    ).rejects.toThrow("UNIQUE constraint failed");
+
+    const rows = await db.select().from(schema.purchaseRecognitions);
+    expect(rows.every((r) => r.paymentStatus === "UNPAID")).toBe(true);
+    expect(await db.select().from(schema.paymentHeaders)).toHaveLength(0);
+    expect(await db.select().from(schema.paymentHeaderItems)).toHaveLength(0);
   });
 });

@@ -1,5 +1,5 @@
 // 分析の集計結果(キーごとの行)の共通部品。今年の行と前年の行をキーで組み合わせ、名前・並び順・増減率を付ける。
-// 売上の分析とは別の画面(受注・発注・仕入)で使う。売上の分析は sales/sales.service.ts に同じ考え方の処理を持つ。
+// 売上の分析とは別の画面(見積・受注・発注・購買申請・仕入)で使う。売上の分析は sales/sales.service.ts に同じ考え方の処理を持つ。
 import { shiftYmdByYears, type AnalyticsGroupKind } from "../sales/sales-aggregation";
 
 /** 集計の1行の識別に使う列(キーが無い行は null。品目が無い明細は品目名で分けるため label も持つ) */

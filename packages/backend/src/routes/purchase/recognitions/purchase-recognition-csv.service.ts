@@ -1,5 +1,7 @@
 import { formatJstDate, todayJst } from "shared/date/jst-date";
 import { assertPurchaseOrdersAdvanceSettled } from "../../../platform/documents/advance-settlement";
+import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
+import { findPurchaseRemainingViolations } from "./purchase-recognition-remaining-quantity";
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups } from "./purchase-recognition-source-partner";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
@@ -195,16 +197,6 @@ export class PurchaseRecognitionCsvService {
       allLines.slice(1).map((cols) => cellOf(cols, idxOrderId)),
       allLines.slice(1).map((cols) => cellOf(cols, idxSourceOrderItemId)),
     );
-    // REQ-030 手順7: 前払の発注で支払が済んでいない発注の仕入(PURCHASE)は取り込めない(参照する発注はまとめて1回で読む)
-    await assertPurchaseOrdersAdvanceSettled(
-      this.scope.env.DB,
-      allLines
-        .slice(1)
-        .filter((cols) => documentTypeOf(cols) === "PURCHASE")
-        .filter((cols) => !blankPartnerDocs.has(readCsvCell(cols, idxId) ?? ""))
-        .map((cols) => cellOf(cols, idxOrderId)),
-      "仕入を登録",
-    );
     // TSK-023: 承認機能が有効な間は、伝票は下書きで取り込む。既存の行は下書きのものだけ上書きでき、
     // それ以外があれば行ごとの誤りを返し、1件も書き込まない(書き込みの前に既存の状態をまとめて読む)
     const approvalEnabled = await isPurchaseRecognitionWorkflowGloballyEnabled(this.scope.env.COMPANY_SETTINGS);
@@ -226,6 +218,65 @@ export class PurchaseRecognitionCsvService {
       });
       if (errors.length > 0) throw new BadRequestError(errors.join("\n"));
     }
+    // 取り込む行(下の取込と同じ条件): 仕入番号と取引先があり、取引先が空の仕入でない。書く前に、その行の全部を確かめる
+    const isImportedRow = (cols: string[]) => {
+      const id = cellOf(cols, idxId) ?? "";
+      return id !== "" && id !== "id" && cellOf(cols, idxPartnerId) !== null && !blankPartnerDocs.has(id);
+    };
+    const importedRows = allLines.slice(1).filter(isImportedRow);
+
+    // REQ-030 手順7・BUG-147: 前払の発注で支払が済んでいない発注の仕入(PURCHASE)は取り込めない。
+    // 伝票のヘッダーの発注と、取り込む明細の発注明細が参照する発注を、まとめて読んだ分(prefetch)で確かめる
+    const advanceOrderIds: Array<string | null> = [];
+    for (const cols of importedRows.filter((row) => documentTypeOf(row) === "PURCHASE")) {
+      advanceOrderIds.push(cellOf(cols, idxOrderId));
+      const sourceOrderItemId = cellOf(cols, idxSourceOrderItemId);
+      if (sourceOrderItemId && cellOf(cols, idxItemId)) {
+        advanceOrderIds.push((await partnerLookups.findOrderItemById(sourceOrderItemId))?.orderId ?? null);
+      }
+    }
+    await assertPurchaseOrdersAdvanceSettled(this.scope.env.DB, advanceOrderIds, "仕入を登録");
+
+    // BUG-141: 残数量の検証。伝票ごとに、取り込む明細(品目がある行)を数える。ファイルの仕入番号は上書きされるため、
+    // その仕入の既存の承認済みの数量は数えない。この取込で承認済みになる仕入は、承認済みの合計として確かめる(承認済みの返品は引く)
+    const quantityDocs = new Map<
+      string,
+      { id: string; documentType: string; approvedByThisWrite: boolean; items: Array<{ sourceOrderItemId: string; quantity: number }> }
+    >();
+    for (const cols of importedRows) {
+      const id = cellOf(cols, idxId) ?? "";
+      let doc = quantityDocs.get(id);
+      if (!doc) {
+        // 伝票の内容は、取込で最初に読む行の値(下の upsertRecognitionFromCsv と同じ)
+        const statusValue = approvalEnabled
+          ? "DRAFT"
+          : (readCsvDocumentCode(readCsvCell(cols, idxStatus), CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT");
+        doc = {
+          id,
+          documentType: readCsvDocumentCode(readCsvCell(cols, idxDocumentType), PURCHASE_RECOGNITION_CSV_DOCUMENT_TYPES)?.value ?? "PURCHASE",
+          approvedByThisWrite: !approvalEnabled && statusValue === "APPROVED",
+          items: [],
+        };
+        quantityDocs.set(id, doc);
+      }
+      if (cellOf(cols, idxItemId)) {
+        doc.items.push({
+          sourceOrderItemId: readCsvCell(cols, idxSourceOrderItemId) ?? "",
+          quantity: parseCsvQuantity(readCsvCell(cols, idxQuantity), 1),
+        });
+      }
+    }
+    const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const quantityViolations = await findPurchaseRemainingViolations(this.repo, settings, [...quantityDocs.values()], {
+      excludeRecognitionIds: [...quantityDocs.keys()],
+      missingOrderItem: "skip",
+    });
+    if (quantityViolations.length > 0) {
+      throw new BadRequestError(
+        quantityViolations.map((v) => `CSVの仕入[${v.recognitionIds.join(", ")}]: ${v.message}`).join("\n"),
+      );
+    }
+
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;
