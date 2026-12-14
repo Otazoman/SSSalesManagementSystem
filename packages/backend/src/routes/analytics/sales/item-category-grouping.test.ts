@@ -62,6 +62,11 @@ describe("売上の分析: 品目の分類で集計", () => {
     expect(byCategory.totals).toEqual(overall.totals);
     const rowSum = byCategory.rows.reduce((sum: number, r: any) => sum + r.netSales, 0);
     expect(rowSum).toBeGreaterThan(overall.totals.netSales);
+    // 件数も同じ: 両方の分類に同じ伝票が入り、合計は全体の伝票の数(行の件数の和より小さい)
+    expect(s1.count).toBe(s2.count);
+    expect(byCategory.totals.count).toBe(overall.totals.count);
+    const countSum = byCategory.rows.reduce((sum: number, r: any) => sum + r.count, 0);
+    expect(countSum).toBeGreaterThan(overall.totals.count);
     // 粗利 = 原価が分かる純売上 − 原価 が、分類の行ごとにも成り立つ
     for (const row of byCategory.rows) {
       expect(row.grossProfit).toBe(row.netSales - row.costUnknownSales - row.cost);
