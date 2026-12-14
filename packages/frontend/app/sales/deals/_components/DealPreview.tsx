@@ -84,7 +84,7 @@ export function DealPreview({ previewDeal, onClose, onSelectDeal }: DealPreviewP
       {previewDeal.group && (
         <div className="border-t border-slate-100 pt-3">
           <label className={`${LABEL} mb-1`}>
-            グループ: {previewDeal.group.name}({previewDeal.groupDeals.length}件)
+            商談グループ: {previewDeal.group.name}({previewDeal.groupDeals.length}件)
           </label>
           <div className="divide-y border border-slate-200 rounded-lg overflow-hidden">
             {previewDeal.groupDeals.map((g) => {

@@ -40,7 +40,7 @@ export function DealGroupModal({ open, onClose, groupApi, canUpdate, canDelete, 
 
   const rename = async (id: string) => {
     if (draftName.trim() === "") {
-      setError("グループ名を入力してください");
+      setError("商談グループ名を入力してください");
       return;
     }
     setBusy(true);
@@ -49,46 +49,46 @@ export function DealGroupModal({ open, onClose, groupApi, canUpdate, canDelete, 
     try {
       await groupApi.renameGroup(id, draftName.trim());
       setEditingId(null);
-      setMessage("グループの名前を変更しました");
+      setMessage("商談グループの名前を変更しました");
       await onChanged();
     } catch (err) {
-      setError(errorText(err, "グループの名前の変更に失敗しました"));
+      setError(errorText(err, "商談グループの名前の変更に失敗しました"));
     } finally {
       setBusy(false);
     }
   };
 
   const remove = async (id: string) => {
-    if (!(await confirm("グループを削除します。グループ内の商談は削除されません。", { confirmLabel: "削除する" }))) return;
+    if (!(await confirm("商談グループを削除します。グループ内の商談は削除されません。", { confirmLabel: "削除する" }))) return;
     setBusy(true);
     setError("");
     setMessage("");
     try {
       await groupApi.removeGroup(id);
       onRemoved(id);
-      setMessage("グループを削除しました");
+      setMessage("商談グループを削除しました");
       await onChanged();
     } catch (err) {
-      setError(errorText(err, "グループの削除に失敗しました"));
+      setError(errorText(err, "商談グループの削除に失敗しました"));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal title="🗂 グループの管理" size="2xl" onClose={onClose}>
+    <Modal title="🗂 商談グループの管理" size="2xl" onClose={onClose}>
       <MessageBanner message={message} error={error} />
       <p className="text-xs text-slate-700">
-        グループは、関連する商談をまとめるための名前です。名前を変えても、所属する商談は変わりません。
+        商談グループは、関連する商談をまとめるための名前です。名前を変えても、所属する商談は変わりません。
       </p>
       {groupApi.groups.length === 0 ? (
-        <p className="text-xs text-slate-700">グループはまだありません。商談の登録・編集の画面で作成できます。</p>
+        <p className="text-xs text-slate-700">商談グループはまだありません。商談の登録・編集の画面で作成できます。</p>
       ) : (
         <TableScroll minWidth={480} className="overflow-y-auto max-h-[60vh]">
           <table className="w-full text-xs text-slate-900">
             <thead className="bg-slate-100 text-slate-900">
               <tr>
-                {["グループ名", "商談の件数", "操作"].map((h) => (
+                {["商談グループ名", "商談の件数", "操作"].map((h) => (
                   <th key={h} className="px-3 py-2 text-left whitespace-nowrap sticky top-0 bg-slate-100">
                     {h}
                   </th>
@@ -105,7 +105,7 @@ export function DealGroupModal({ open, onClose, groupApi, canUpdate, canDelete, 
                         value={draftName}
                         onChange={(e) => setDraftName(e.target.value)}
                         className={`${INPUT_CLASS} w-full`}
-                        aria-label="グループ名"
+                        aria-label="商談グループ名"
                       />
                     ) : (
                       g.name

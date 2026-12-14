@@ -391,7 +391,7 @@ describe("REQ-034: 商談グループ", () => {
 
     const dup = await call("/groups", "POST", { name: "新規案件A" });
     expect(dup.status).toBe(400);
-    expect(((await dup.json()) as { message: string }).message).toBe("同じ名前のグループがあります");
+    expect(((await dup.json()) as { message: string }).message).toBe("同じ名前の商談グループがあります");
     expect((await call("/groups", "POST", { name: "   " })).status).toBe(400);
     expect((await call("/groups", "POST", { name: "あ".repeat(101) })).status).toBe(400);
   });
@@ -454,7 +454,7 @@ describe("REQ-034: 商談グループ", () => {
     expect((await dealsDb.select().from(dealsSchema.deals).where(eq(dealsSchema.deals.id, plain)))[0].groupId).toBeNull();
     const res = await call("/register", "POST", { partnerId: "PR-1", title: "x", dealDate: "2026-09-10", groupId: "NOPE" });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { message: string }).message).toBe("グループが見つかりません");
+    expect(((await res.json()) as { message: string }).message).toBe("商談グループが見つかりません");
   });
 
   it("商談の更新で groupId を省略すると今の値を保ち、null で外し、別の値で付け替える", async () => {

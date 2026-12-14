@@ -26,7 +26,7 @@ export function useDealGroups(enabled: boolean) {
     const res = await apiFetch<{ id: string }>(DEAL_GROUPS_KEY, {
       method: "POST",
       json: { name },
-      defaultErrorMessage: "グループの登録に失敗しました",
+      defaultErrorMessage: "商談グループの登録に失敗しました",
     });
     await reload();
     return res.id;
@@ -36,7 +36,7 @@ export function useDealGroups(enabled: boolean) {
     await apiFetch(`${DEAL_GROUPS_KEY}/${id}`, {
       method: "PUT",
       json: { name },
-      defaultErrorMessage: "グループの名前の変更に失敗しました",
+      defaultErrorMessage: "商談グループの名前の変更に失敗しました",
     });
     await reload();
   };
@@ -44,7 +44,7 @@ export function useDealGroups(enabled: boolean) {
   const removeGroup = async (id: string) => {
     await apiFetch(`${DEAL_GROUPS_KEY}/${id}`, {
       method: "DELETE",
-      defaultErrorMessage: "グループの削除に失敗しました",
+      defaultErrorMessage: "商談グループの削除に失敗しました",
     });
     await reload();
   };
