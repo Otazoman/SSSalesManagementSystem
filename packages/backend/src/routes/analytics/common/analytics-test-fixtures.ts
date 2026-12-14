@@ -1,7 +1,7 @@
 import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
 
-// 受注・発注・仕入の分析のテスト用の共通の固定データ(マスタと、表を空にする処理)。日付は日本時間で書く(保存は unix 秒)
+// 見積・購買申請・受注・発注・仕入の分析のテスト用の共通の固定データ(マスタと、表を空にする処理)。日付は日本時間で書く(保存は unix 秒)
 const now = new Date("2026-12-01T00:00:00Z");
 export const auditColumns = { createdBy: "EMP001", createdAt: now, updatedBy: "EMP001", updatedAt: now };
 
@@ -15,14 +15,18 @@ export async function insertEach(db: AppDb, table: Parameters<AppDb["insert"]>[0
   }
 }
 
-/** 受注・発注・仕入・売上・マスタの表を全部空にする(外部キーの順に消す) */
+/** 見積・受注・発注・購買申請・仕入・売上・マスタの表を全部空にする(外部キーの順に消す) */
 export async function clearAllAnalyticsTables(db: AppDb): Promise<void> {
+  await db.delete(schema.purchaseRequestItems);
+  await db.delete(schema.purchaseRequests);
   await db.delete(schema.purchaseRecognitionItems);
   await db.delete(schema.purchaseRecognitions);
   await db.delete(schema.orderItems);
   await db.delete(schema.orders);
   await db.delete(schema.salesOrderItems);
   await db.delete(schema.salesOrders);
+  await db.delete(schema.quoteItems);
+  await db.delete(schema.quotes);
   await db.delete(schema.salesInvoiceItems);
   await db.delete(schema.salesInvoices);
   await db.delete(schema.items);
