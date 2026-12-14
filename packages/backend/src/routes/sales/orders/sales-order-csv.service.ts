@@ -4,6 +4,7 @@ import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import { buildSalesOrderItemInsertRow } from "./sales-order-item-mapper";
+import { quoteNotOrderableMessage } from "./sales-order-quote-orderable";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import {
   parseCsvImportLines,
@@ -221,6 +222,59 @@ export class SalesOrderCsvService {
       });
       if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
     }
+    // BUG-155: 失注・承認済みでない見積からは受注を作れないため、書き込む前に全行分の見積をまとめて確かめる(1件でも誤りがあれば何も書かない)。
+    // 見積は下の取込と同じ行から取る: 伝票ごとの最初の行のヘッダーの見積番号、品目のある行の見積明細(明細がロックされた受注の行は除く)。
+    // 既に同じ見積に紐づいている受注(ヘッダーか既存の明細)は、その見積を確かめない(出力した CSV の再取込を止めないため)
+    const quoteUseRows: Array<{ rowNo: number; orderId: string; headerQuoteId: string; quoteItemId: string }> = [];
+    const orderIdsWithRow = new Set<string>();
+    allLines.slice(1).forEach((cols, i) => {
+      const id = csvCellOf(cols, idxId);
+      if (id === "" || id === "id" || csvCellOf(cols, idxPartnerId) === "" || blankPartnerDocs.has(id)) return;
+      const isFirstRow = !orderIdsWithRow.has(id);
+      orderIdsWithRow.add(id);
+      const isLocked = (existingItemsByDocumentId.get(id) ?? []).some((item) => referencedItemIds.has(item.id));
+      quoteUseRows.push({
+        rowNo: lineNos[i + 1],
+        orderId: id,
+        headerQuoteId: isFirstRow ? csvCellOf(cols, idxSourceQuoteId) : "",
+        quoteItemId: csvCellOf(cols, idxItemId) !== "" && !isLocked ? csvCellOf(cols, idxSourceQuoteItemId) : "",
+      });
+    });
+    const existingQuoteItemIds = [...existingItemsByDocumentId.values()].flat().map((item) => item.sourceQuoteItemId ?? "");
+    const quoteIdOfQuoteItem = new Map(
+      (await this.repo.findQuoteItemsQuoteIdsByIds([...quoteUseRows.map((row) => row.quoteItemId), ...existingQuoteItemIds])).map(
+        (row) => [row.id, row.quoteId],
+      ),
+    );
+    // 既存の受注が既に紐づいている見積(ヘッダーの見積番号・既存の明細の見積明細の見積)
+    const linkedQuoteIdsByOrderId = new Map<string, Set<string>>();
+    const linkQuote = (orderId: string, quoteId: string | null | undefined) => {
+      if (!quoteId) return;
+      linkedQuoteIdsByOrderId.set(orderId, new Set([...(linkedQuoteIdsByOrderId.get(orderId) ?? []), quoteId]));
+    };
+    for (const [orderId, quoteId] of await this.repo.findOrderSourceQuoteIdsByIds(csvDocumentIds)) linkQuote(orderId, quoteId);
+    for (const [orderId, items] of existingItemsByDocumentId) {
+      for (const item of items) linkQuote(orderId, item.sourceQuoteItemId ? quoteIdOfQuoteItem.get(item.sourceQuoteItemId) : undefined);
+    }
+    const quotePairs = quoteUseRows.flatMap((row) =>
+      [row.headerQuoteId, quoteIdOfQuoteItem.get(row.quoteItemId) ?? ""]
+        .filter((quoteId) => quoteId !== "" && !linkedQuoteIdsByOrderId.get(row.orderId)?.has(quoteId))
+        .map((quoteId) => ({ rowNo: row.rowNo, orderId: row.orderId, quoteId })),
+    );
+    const statusByQuoteId = new Map(
+      (await this.repo.findQuotesStatusByIds(quotePairs.map((pair) => pair.quoteId))).map((q) => [q.id, q.status]),
+    );
+    // 受注と見積の組ごとに1行(最初に出てきた行の行番号)。文言は画面の受注の作成と同じ
+    const quoteErrors: string[] = [];
+    const reportedPairs = new Set<string>();
+    for (const pair of quotePairs) {
+      const pairKey = `${pair.orderId}\n${pair.quoteId}`;
+      if (reportedPairs.has(pairKey)) continue;
+      reportedPairs.add(pairKey);
+      const message = quoteNotOrderableMessage(pair.quoteId, statusByQuoteId.get(pair.quoteId));
+      if (message) quoteErrors.push(`${pair.rowNo}行目: ${message}`);
+    }
+    if (quoteErrors.length > 0) throw new BadRequestError(quoteErrors.join("\n"));
     // Item7残課題2-5フォローアップ: CSVで直接status=APPROVEDを指定した受注は、通常の
     // 承認申請フロー(submitForApproval)を経由しないため、そのままでは在庫引当が一切行われず
     // 在庫不足でもバックオーダーとして検知されない不整合があった。インポート後にこの一覧を元に

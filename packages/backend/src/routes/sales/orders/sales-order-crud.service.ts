@@ -1,6 +1,6 @@
 import { assertAdvanceDocumentUnchanged, findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
 import { SalesOrderRepository } from "./sales-order.repository";
-import { assertQuoteNotLost, QUOTE_LOST_STATUS } from "../quotes/quote-lost.service";
+import { quoteNotOrderableMessage } from "./sales-order-quote-orderable";
 import { SalesOrderPayload } from "./sales-order.schema";
 import { RESOURCE_KEY } from "./sales-order-constants";
 import {
@@ -77,13 +77,8 @@ export class SalesOrderCrudService {
     );
     // ヘッダーの見積を先に確かめる(従来の文言・順番を保つ)
     for (const quoteId of allQuoteIds) {
-      const status = statusByQuoteId.get(quoteId);
-      if (status === undefined) continue;
-      if (status === QUOTE_LOST_STATUS) {
-        assertQuoteNotLost({ status }, "受注にすることは");
-      } else if (status !== "APPROVED") {
-        throw new BadRequestError(`承認済みではない見積[${quoteId}]からは受注を作れません`);
-      }
+      const message = quoteNotOrderableMessage(quoteId, statusByQuoteId.get(quoteId));
+      if (message) throw new BadRequestError(message);
     }
   }
 

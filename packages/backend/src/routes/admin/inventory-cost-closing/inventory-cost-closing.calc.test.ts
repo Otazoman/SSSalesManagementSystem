@@ -143,6 +143,31 @@ describe("月別総平均法の計算(SQL)", () => {
     expect(byId["ITEM-B"]).toBeUndefined();
   });
 
+  it("期首の自動計算: 最後の仕入の伝票の最後の行が値引(金額が負)なら、その値引の行ではなく通常の行の単価を使う(BUG-154)", async () => {
+    await addStockMove("S-B-OPEN", "ITEM-B", 2, jst("2025-09-10"));
+    await seedPurchase("PR-DISC-LAST", jst("2025-09-20"), "PURCHASE", [
+      { itemId: "ITEM-B", quantity: 3, unitPrice: 250, amount: 750 },
+      // 同じ伝票の最後の行(sort_order が大きい)は値引。単価 50 は使わない
+      { itemId: "ITEM-B", quantity: 1, unitPrice: 50, amount: -50 },
+    ]);
+    await close("2025-10");
+
+    const opening = await db.select().from(schema.itemOpeningCosts);
+    expect(opening.find((o) => o.itemId === "ITEM-B")).toMatchObject({ unitCost: 250, source: "AUTO" });
+  });
+
+  it("期首の自動計算: 締める月より前の仕入が値引の行だけなら、通常の行は無いものとして、その月の仕入の平均単価を使う(BUG-154)", async () => {
+    await addStockMove("S-A-OPEN2", "ITEM-A", 10, jst("2025-09-15"));
+    await seedPurchase("PR-DISC-ONLY", jst("2025-09-20"), "PURCHASE", [
+      { itemId: "ITEM-A", quantity: 1, unitPrice: 100, amount: -100 },
+    ]);
+    await seedPurchase("PR-OCT-AVG", jst("2025-10-05"), "PURCHASE", [{ itemId: "ITEM-A", quantity: 10, unitPrice: 300, amount: 3000 }]);
+    await close("2025-10");
+
+    const opening = await db.select().from(schema.itemOpeningCosts);
+    expect(opening.find((o) => o.itemId === "ITEM-A")).toMatchObject({ unitCost: 300, source: "AUTO" });
+  });
+
   it("2か月目は前月の締めの数量・金額を期首にし、単価は(期首 + 仕入)÷(期首数量 + 仕入数量)、期末は在庫の動きで数える", async () => {
     await seedScenario();
     await uploadOpeningCsv("itemId,unitCost\nITEM-E,400\n");

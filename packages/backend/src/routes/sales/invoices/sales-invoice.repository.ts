@@ -13,7 +13,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
-import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
@@ -533,28 +533,44 @@ export class SalesInvoiceRepository {
   // 請求作成時の二重請求防止: 「未請求(UNBILLED)のものだけ」を原子的にBILLEDへ更新し、更新できたidを返す。
   // 事前チェック(読み取り)と更新の間に別リクエストが同じ売上を請求済みにしていた場合、
   // その売上はここで更新されず戻り値に含まれないため、呼び出し側で不足を検知して失敗させられる
+  // BUG-156: IN 句は80件ずつに分け、1回の batch で実行する(件数が多くても D1 のバインド変数の上限に当たらない)
   async claimUnbilledInvoices(ids: string[]): Promise<string[]> {
-    if (ids.length === 0) return [];
-    const rows = await this.db
-      .update(schema.salesInvoices)
-      .set({ billingStatus: "BILLED" })
-      .where(
-        and(
-          inArray(schema.salesInvoices.id, ids),
-          eq(schema.salesInvoices.billingStatus, "UNBILLED"),
-        ),
-      )
-      .returning({ id: schema.salesInvoices.id });
-    return rows.map((row) => row.id);
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    const statements: BatchItem<"sqlite">[] = [];
+    for (let i = 0; i < unique.length; i += IN_CHUNK_SIZE) {
+      statements.push(
+        this.db
+          .update(schema.salesInvoices)
+          .set({ billingStatus: "BILLED" })
+          .where(
+            and(
+              inArray(schema.salesInvoices.id, unique.slice(i, i + IN_CHUNK_SIZE)),
+              eq(schema.salesInvoices.billingStatus, "UNBILLED"),
+            ),
+          )
+          .returning({ id: schema.salesInvoices.id }),
+      );
+    }
+    const results = await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+    return results.flatMap((rows) => (rows as { id: string }[]).map((row) => row.id));
   }
 
   // 追加要望: 請求の削除時、紐づいていた売上を未請求(UNBILLED)へ戻し、再度請求対象にできるようにする
+  // BUG-156: IN 句は80件ずつに分け、1回の batch で実行する(claimUnbilledInvoices と同じ)
   async markInvoicesAsUnbilled(ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    await this.db
-      .update(schema.salesInvoices)
-      .set({ billingStatus: "UNBILLED" })
-      .where(inArray(schema.salesInvoices.id, ids));
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return;
+    const statements: BatchItem<"sqlite">[] = [];
+    for (let i = 0; i < unique.length; i += IN_CHUNK_SIZE) {
+      statements.push(
+        this.db
+          .update(schema.salesInvoices)
+          .set({ billingStatus: "UNBILLED" })
+          .where(inArray(schema.salesInvoices.id, unique.slice(i, i + IN_CHUNK_SIZE))),
+      );
+    }
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
 }
