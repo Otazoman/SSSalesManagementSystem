@@ -122,16 +122,6 @@ beforeEach(() => {
             },
           ],
         });
-      if (u.includes("/api/sales-deals/quote-candidates"))
-        return json([
-          {
-            id: "Q-1",
-            title: "見積",
-            status: "APPROVED",
-            quoteDate: "2026-09-09",
-            totalAmount: 1000,
-          },
-        ]);
       if (
         u.includes("/api/sales-deals/DL0001") &&
         (!init?.method || init.method === "GET")

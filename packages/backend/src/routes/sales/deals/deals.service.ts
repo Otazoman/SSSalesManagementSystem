@@ -306,7 +306,7 @@ export class DealsService {
 
     // 所属グループ(REQ-034): 指定した ID が存在しなければ 400。null は「なし」、省略(undefined)は更新時に今の値を保つ
     if (body.groupId && !(await this.repo.findGroupById(body.groupId))) {
-      throw new BadRequestError("グループが見つかりません");
+      throw new BadRequestError("商談グループが見つかりません");
     }
 
     const now = new Date();
@@ -401,33 +401,33 @@ export class DealsService {
   }
 
   async createGroup(body: DealGroupInput) {
-    if (await this.repo.findGroupByName(body.name)) throw new BadRequestError("同じ名前のグループがあります");
+    if (await this.repo.findGroupByName(body.name)) throw new BadRequestError("同じ名前の商談グループがあります");
     const operator = await this.scope.operatorId();
     const now = new Date();
     const id = crypto.randomUUID();
     await this.repo.insertGroup({ id, name: body.name, createdBy: operator, createdAt: now, updatedBy: operator, updatedAt: now });
     this.scope.recordAudit("CREATE_DEAL_GROUP", RESOURCE_KEY, id, null, { name: body.name });
-    return { success: true, id, message: "グループを登録しました" };
+    return { success: true, id, message: "商談グループを登録しました" };
   }
 
   async updateGroup(id: string, body: DealGroupInput) {
     const before = await this.repo.findGroupById(id);
-    if (!before) throw new NotFoundError("対象のグループが見つかりません");
+    if (!before) throw new NotFoundError("対象の商談グループが見つかりません");
     const duplicate = await this.repo.findGroupByName(body.name);
-    if (duplicate && duplicate.id !== id) throw new BadRequestError("同じ名前のグループがあります");
+    if (duplicate && duplicate.id !== id) throw new BadRequestError("同じ名前の商談グループがあります");
     const operator = await this.scope.operatorId();
     await this.repo.updateGroupName(id, body.name, operator, new Date());
     this.scope.recordAudit("UPDATE_DEAL_GROUP", RESOURCE_KEY, id, { name: before.name }, { name: body.name });
-    return { success: true, id, message: "グループを更新しました" };
+    return { success: true, id, message: "商談グループを更新しました" };
   }
 
   // グループを消しても商談は消さない(所属する商談の groupId は、同じバッチで null に戻す)
   async removeGroup(id: string) {
     const before = await this.repo.findGroupById(id);
-    if (!before) throw new NotFoundError("対象のグループが見つかりません");
+    if (!before) throw new NotFoundError("対象の商談グループが見つかりません");
     await this.repo.deleteGroup(id);
     this.scope.recordAudit("DELETE_DEAL_GROUP", RESOURCE_KEY, id, { name: before.name }, null);
-    return { success: true, message: "グループを削除しました" };
+    return { success: true, message: "商談グループを削除しました" };
   }
 
   // ---------- タスク ----------

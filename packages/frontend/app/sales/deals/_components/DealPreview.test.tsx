@@ -147,7 +147,7 @@ describe("DealPreview: グループ(REQ-034)", () => {
 
   it("グループが無い時はグループの欄を出さない", () => {
     render(<DealPreview previewDeal={deal({ group: null, groupDeals: [] }) as never} onClose={vi.fn()} />);
-    expect(screen.queryByText(/^グループ:/)).toBeNull();
+    expect(screen.queryByText(/^商談グループ:/)).toBeNull();
   });
 
   it("グループの名前・件数と、グループの商談を並べる。今の商談は表示中で、他は押すと切り替える", () => {
@@ -159,7 +159,7 @@ describe("DealPreview: グループ(REQ-034)", () => {
         onSelectDeal={onSelectDeal}
       />,
     );
-    expect(screen.getByText("グループ: 新規案件A(2件)")).toBeInTheDocument();
+    expect(screen.getByText("商談グループ: 新規案件A(2件)")).toBeInTheDocument();
     expect(screen.getByText("表示中")).toBeInTheDocument();
     expect(screen.getByText("見積の説明").closest("button")).not.toBeNull();
     expect(screen.getByText("見込み客B")).toBeInTheDocument();

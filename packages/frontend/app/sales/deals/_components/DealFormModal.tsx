@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   useDealForm,
   emptyProspectContact,
@@ -18,6 +18,11 @@ import { Modal } from "../../../_shared/ui/Modal";
 import { FormActions } from "../../../_shared/ui/FormActions";
 import { FormGrid } from "../../../_shared/ui/FormGrid";
 import { buttonClass } from "../../../_shared/ui/Button";
+import { DealQuotePickerModal } from "./DealQuotePickerModal";
+import { getDocumentLifecycleStatus } from "../../../_shared/status";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
+import { DISCARD_CONFIRM_MESSAGE } from "../../../_shared/ui/DiscardGuard";
+import { useConfirm } from "../../../_shared/hooks/use-confirm";
 
 const INPUT_CLASS =
   "border border-slate-400 rounded px-2 py-1.5 bg-white text-slate-900 placeholder-slate-500 text-base sm:text-xs";
@@ -27,12 +32,42 @@ const SECTION = "border border-slate-300 rounded-lg p-3 space-y-2";
 
 type DealForm = ReturnType<typeof useDealForm>;
 
+const formatFileSize = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+// 登録の前に選んだ添付ファイルの一覧(名前・大きさ・失敗の理由・取り消す)
+function PendingFileList({ f }: { f: DealForm }) {
+  const busy = f.saving || f.uploading;
+  return (
+    <ul className="space-y-1">
+      {f.pendingFiles.map((p) => (
+        <li key={p.key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-semibold text-slate-900 break-all">{p.file.name}</span>
+          <span className="text-slate-700">{formatFileSize(p.file.size)}</span>
+          {p.error && <span className="text-red-800 font-semibold break-all">{p.error}</span>}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => f.removePendingFile(p.key)}
+            className="ml-auto text-red-800 underline font-semibold disabled:opacity-50"
+          >
+            取り消す
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 interface DealFormModalProps {
   f: DealForm;
   partners: PartnerOption[];
   employees: EmployeeOption[];
   canEdit: boolean; // 登録(新規)または更新の権限がある
   canCreateGroup: boolean; // 商談グループを作る権限がある(入力欄からその場で作れる)
+  canAttach: boolean; // 添付ファイルを付けられる権限がある(サーバーの添付 API は商談の更新権限が必要)
 }
 
 // 商談グループ(REQ-034)の選択と、その場での作成。作成すると、そのまま商談の所属に選ばれる
@@ -48,10 +83,10 @@ function GroupSection({
   const [name, setName] = useState("");
   return (
     <div className={SECTION}>
-      <h3 className="font-bold text-slate-900">🗂 グループ(関連する商談をまとめる)</h3>
+      <h3 className="font-bold text-slate-900">🗂 商談グループ(関連する商談をまとめる)</h3>
       <label className="flex flex-col gap-1 sm:flex-row sm:items-center">
         <span className="sm:w-28 shrink-0 font-semibold text-slate-800">
-          グループ
+          商談グループ
         </span>
         <select
           value={f.form.groupId}
@@ -76,7 +111,7 @@ function GroupSection({
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="グループ名を入力"
+            placeholder="商談グループ名を入力"
             className={`${INPUT_CLASS} w-full sm:w-56`}
           />
           <button
@@ -326,24 +361,55 @@ export function DealFormModal({
   employees,
   canEdit,
   canCreateGroup,
+  canAttach,
 }: DealFormModalProps) {
+  // 見積の選択画面は入力モーダルの外に並べる(中に置くと、検索欄の入力が「未保存の編集」として数えられるため)
+  const [quotePickerOpen, setQuotePickerOpen] = useState(false);
+  const { user } = usePermissionContext();
+  const confirm = useConfirm();
+  // Modal の破棄の確認は入力欄の変更だけを数える。入力欄を使わない変更(見積の紐づけ・送っていないファイル)は
+  // ここで確かめる。入力欄も変えている時は Modal が先に確認するため、二重に聞かない
+  const inputChanged = useRef(false);
+  useEffect(() => {
+    inputChanged.current = false;
+  }, [f.savedVersion, f.open]);
   if (!f.open) return null;
   const isNew = f.form.id === null;
 
+  const quoteKey = (quotes: { id: string }[]) => quotes.map((q) => q.id).sort().join("\n");
+  const hasOtherChanges =
+    f.pendingFiles.length > 0 || quoteKey(f.form.quotes) !== quoteKey(f.detail?.quotes ?? []);
+  const requestClose = async () => {
+    if (f.saving || f.uploading) return;
+    if (
+      hasOtherChanges &&
+      !inputChanged.current &&
+      !(await confirm(DISCARD_CONFIRM_MESSAGE, { confirmLabel: "破棄する" }))
+    )
+      return;
+    f.close();
+  };
+
   return (
+    <>
+    <div
+      onChange={() => {
+        inputChanged.current = true;
+      }}
+    >
     <Modal
       title={`🤝 ${isNew ? "商談を登録" : `商談 ${f.form.id}`}`}
       size="4xl"
-      onClose={f.close}
+      onClose={() => void requestClose()}
       warnOnDiscard
       discardResetKey={f.savedVersion}
       footer={
         <FormActions
           mode={!canEdit ? "view" : isNew ? "create" : "edit"}
-          onCancel={f.close}
+          onCancel={() => void requestClose()}
           onSubmit={() => void f.save()}
           loading={f.saving}
-          submitDisabled={!f.canSave}
+          submitDisabled={!f.canSave || f.uploading}
         />
       }
     >
@@ -543,35 +609,54 @@ export function DealFormModal({
       </div>
 
       <div className={SECTION}>
-        <h3 className="font-bold text-slate-900">
-          📄 紐づける見積(同じ取引先の見積)
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold text-slate-900">
+            📄 紐づける見積(同じ取引先の見積)
+          </h3>
+          {canEdit && f.form.partnerId && (
+            <button
+              type="button"
+              onClick={() => setQuotePickerOpen(true)}
+              className={SUB_BUTTON}
+            >
+              見積を選ぶ
+            </button>
+          )}
+        </div>
         {!f.form.partnerId ? (
           <p className="text-slate-700">
             取引先を選択すると、その取引先の見積を紐づけできます
           </p>
-        ) : f.quoteCandidates.length === 0 ? (
-          <p className="text-slate-700">
-            この取引先の見積はまだありません(見積管理で見積を作成すると、ここから紐づけできます)
-          </p>
+        ) : f.form.quotes.length === 0 ? (
+          <p className="text-slate-700">紐づけた見積はありません</p>
         ) : (
-          <ul className="space-y-1 max-h-40 overflow-auto">
-            {f.quoteCandidates.map((q) => (
-              <li key={q.id}>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    disabled={!canEdit}
-                    checked={f.form.quoteIds.includes(q.id)}
-                    onChange={() => f.toggleQuote(q.id)}
-                  />
-                  <span className="font-mono font-bold">{q.id}</span>
-                  <span>{q.title ?? "(件名なし)"}</span>
-                  <span className="text-slate-700">
-                    {q.quoteDate ?? ""} / ¥{q.totalAmount.toLocaleString()} /{" "}
-                    {q.status}
-                  </span>
-                </label>
+          <ul className="space-y-1">
+            {f.form.quotes.map((q) => (
+              <li
+                key={q.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1"
+              >
+                <span className="font-mono font-bold text-slate-900 break-all">
+                  {q.id}
+                </span>
+                <span className="font-semibold text-slate-800 break-all">
+                  {q.title ?? "(件名なし)"}
+                </span>
+                <span className="text-slate-700">
+                  {q.quoteDate ?? ""} / ¥{q.totalAmount.toLocaleString()} /{" "}
+                  {getDocumentLifecycleStatus(q.status, {
+                    approvalEnabled: user?.isQuoteWfEnabled,
+                  }).label}
+                </span>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => f.toggleQuote(q)}
+                    className="ml-auto text-red-800 underline font-semibold"
+                  >
+                    外す
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -583,9 +668,31 @@ export function DealFormModal({
           📎 添付ファイル(議事録・資料など。専用の保管先に保存されます)
         </h3>
         {isNew ? (
-          <p className="text-slate-700">
-            商談を登録すると、添付ファイルを追加できます
-          </p>
+          canAttach ? (
+            <>
+              <label className="block space-y-1">
+                <span className="block font-semibold text-slate-800">
+                  ファイルを追加(1件20MBまで。登録すると送信します)
+                </span>
+                <input
+                  type="file"
+                  multiple
+                  disabled={f.saving || f.uploading}
+                  onChange={(e) => {
+                    // 選んだ一覧を先に配列へ写してから、同じファイルを選び直せるよう value を空にする
+                    const files = Array.from(e.target.files ?? []);
+                    f.addPendingFiles(files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {f.pendingFiles.length > 0 && <PendingFileList f={f} />}
+            </>
+          ) : (
+            <p className="text-slate-700">
+              添付ファイルの追加には、商談の更新権限が必要です
+            </p>
+          )
         ) : (
           <>
             {(f.detail?.attachments ?? []).length === 0 && (
@@ -628,9 +735,44 @@ export function DealFormModal({
                 />
               </label>
             )}
+            {canEdit && f.pendingFiles.length > 0 && (
+              <div className="space-y-2 border-t border-slate-200 pt-2">
+                <p className="font-semibold text-red-800">
+                  商談は登録済みです。送れなかったファイルがあります
+                </p>
+                <PendingFileList f={f} />
+                <button
+                  type="button"
+                  disabled={f.saving || f.uploading}
+                  onClick={() => void f.retryPendingFiles()}
+                  className={MAIN_BUTTON}
+                >
+                  もう一度送る
+                </button>
+              </div>
+            )}
           </>
+        )}
+        {f.uploading && !f.uploadProgress && (
+          <p className="font-semibold text-slate-800">添付ファイルを送信中です</p>
+        )}
+        {f.uploadProgress && (
+          <p className="font-semibold text-slate-800">
+            添付ファイルを送信中({f.uploadProgress.current}/
+            {f.uploadProgress.total})
+          </p>
         )}
       </div>
     </Modal>
+    </div>
+      {quotePickerOpen && f.form.partnerId && (
+        <DealQuotePickerModal
+          partnerId={f.form.partnerId}
+          selectedIds={f.form.quotes.map((q) => q.id)}
+          onToggle={f.toggleQuote}
+          onClose={() => setQuotePickerOpen(false)}
+        />
+      )}
+    </>
   );
 }

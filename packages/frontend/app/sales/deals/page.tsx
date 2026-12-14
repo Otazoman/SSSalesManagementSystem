@@ -99,7 +99,7 @@ export default function DealsPage() {
           </select>
         </label>
         <label className="space-y-1">
-          <span className="block font-semibold text-slate-800">グループ</span>
+          <span className="block font-semibold text-slate-800">商談グループ</span>
           <select
             value={d.draft.groupId}
             onChange={(e) => d.changeDraft("groupId", e.target.value)}
@@ -189,7 +189,7 @@ export default function DealsPage() {
               void groupApi.reload();
               setGroupModalOpen(true);
             }} className={SUB_BUTTON}>
-            グループの管理
+            商談グループの管理
           </button>
         )}
         {canCreate && (
@@ -281,7 +281,7 @@ export default function DealsPage() {
                   "時間",
                   "取引先",
                   "商談名",
-                  "グループ",
+                  "商談グループ",
                   "状態",
                   "面談者",
                   "商談担当",
@@ -487,6 +487,7 @@ export default function DealsPage() {
         employees={d.employees}
         canEdit={canEditForm}
         canCreateGroup={canCreate}
+        canAttach={canUpdate}
       />
       <DealPreview previewDeal={d.previewDeal} onClose={d.closePreview} onSelectDeal={d.openPreview} />
       <DealGroupModal

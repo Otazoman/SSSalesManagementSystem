@@ -78,8 +78,8 @@ export type SearchDealsQuery = v.InferOutput<typeof SearchDealsQuerySchema>;
 const groupName = v.pipe(
   v.string(),
   v.trim(),
-  v.minLength(1, "グループ名は必須です"),
-  v.maxLength(100, "グループ名は100文字以内で入力してください"),
+  v.minLength(1, "商談グループ名は必須です"),
+  v.maxLength(100, "商談グループ名は100文字以内で入力してください"),
 );
 export const DealGroupInputSchema = v.object({ name: groupName });
 export type DealGroupInput = v.InferOutput<typeof DealGroupInputSchema>;

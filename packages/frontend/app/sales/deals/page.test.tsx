@@ -152,16 +152,6 @@ function mockFetch(deals: unknown[] = [deal], tasks: unknown[] = [openTask]) {
         ],
       });
     }
-    if (u.includes("/api/sales-deals/quote-candidates"))
-      return jsonResponse([
-        {
-          id: "Q-1",
-          title: "見積",
-          status: "APPROVED",
-          quoteDate: "2026-09-09",
-          totalAmount: 1000,
-        },
-      ]);
     if (
       u.includes("/api/sales-deals/DL0001") &&
       (!init?.method || init.method === "GET")
@@ -325,7 +315,7 @@ describe("DealsPage(商談管理)", () => {
     expect(screen.queryByText("完了にする")).toBeNull();
   });
 
-  it("商談を開くと面談者・タスク・添付・紐づけ見積を表示し、新規登録では添付は登録後と案内する", async () => {
+  it("商談を開くと面談者・タスク・添付・紐づけ見積を表示し、新規登録では登録の前に添付を選べる", async () => {
     mockFetch();
     const Page = await importPage();
     render(<Page />);
@@ -353,7 +343,7 @@ describe("DealsPage(商談管理)", () => {
       expect(screen.getByText("🤝 商談を登録")).toBeInTheDocument(),
     );
     expect(
-      screen.getByText("商談を登録すると、添付ファイルを追加できます"),
+      screen.getByText("ファイルを追加(1件20MBまで。登録すると送信します)"),
     ).toBeInTheDocument();
   });
 
@@ -625,7 +615,7 @@ describe("DealsPage(商談グループ)", () => {
     const Page = await importPage();
     render(<Page />);
     await waitFor(() => expect(screen.getByText("単独の商談")).toBeInTheDocument());
-    expect(screen.getByRole("columnheader", { name: "グループ" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "商談グループ" })).toBeInTheDocument();
     const cells = screen.getAllByText("新規案件A", { selector: "td" });
     expect(cells).toHaveLength(1);
     expect(screen.getByText("-", { selector: "span" })).toBeInTheDocument();
@@ -652,12 +642,12 @@ describe("DealsPage(商談グループ)", () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     const Page = await importPage();
     render(<Page />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "グループの管理" })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "グループの管理" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "商談グループの管理" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "商談グループの管理" }));
     const table = (await waitFor(() => screen.getByText("商談の件数").closest("table"))) as HTMLElement;
 
     fireEvent.click(within(table).getByRole("button", { name: "名前を変更" }));
-    fireEvent.change(within(table).getByLabelText("グループ名"), { target: { value: "改名後" } });
+    fireEvent.change(within(table).getByLabelText("商談グループ名"), { target: { value: "改名後" } });
     fireEvent.click(within(table).getByRole("button", { name: "保存" }));
     await waitFor(() =>
       expect(fetchSpy).toHaveBeenCalledWith(
@@ -670,7 +660,7 @@ describe("DealsPage(商談グループ)", () => {
     await waitFor(() =>
       expect(fetchSpy).toHaveBeenCalledWith("/api/sales-deals/groups/G-1", expect.objectContaining({ method: "DELETE" })),
     );
-    expect(confirmSpy).toHaveBeenCalledWith("グループを削除します。グループ内の商談は削除されません。");
+    expect(confirmSpy).toHaveBeenCalledWith("商談グループを削除します。グループ内の商談は削除されません。");
   });
 
   it("管理を開くと件数を読み直し、絞り込み中のグループを削除すると絞り込みも外れる", async () => {
@@ -684,7 +674,7 @@ describe("DealsPage(商談グループ)", () => {
     const groupReads = () =>
       fetchSpy.mock.calls.filter(([u, init]) => String(u) === "/api/sales-deals/groups" && (init?.method ?? "GET") === "GET").length;
     const before = groupReads();
-    fireEvent.click(screen.getByRole("button", { name: "グループの管理" }));
+    fireEvent.click(screen.getByRole("button", { name: "商談グループの管理" }));
     await waitFor(() => expect(groupReads()).toBeGreaterThan(before));
 
     const table = (await waitFor(() => screen.getByText("商談の件数").closest("table"))) as HTMLElement;
@@ -701,8 +691,8 @@ describe("DealsPage(商談グループ)", () => {
     mockFetch();
     const Page = await importPage();
     const { unmount } = render(<Page />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "グループの管理" })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "グループの管理" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "商談グループの管理" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "商談グループの管理" }));
     const table = (await waitFor(() => screen.getByText("商談の件数").closest("table"))) as HTMLElement;
     expect(within(table).getByRole("button", { name: "名前を変更" })).toBeInTheDocument();
     expect(within(table).queryByRole("button", { name: "削除" })).toBeNull();
@@ -713,7 +703,7 @@ describe("DealsPage(商談グループ)", () => {
     const Page2 = await importPage();
     render(<Page2 />);
     await waitFor(() => expect(screen.getAllByText("初回ヒアリング").length).toBeGreaterThan(0));
-    expect(screen.queryByRole("button", { name: "グループの管理" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "商談グループの管理" })).toBeNull();
   });
 
   it("プレビューにグループの商談を並べ、他の商談を押すとその商談の詳細に切り替わる", async () => {
@@ -722,7 +712,7 @@ describe("DealsPage(商談グループ)", () => {
     render(<Page />);
     await waitFor(() => expect(screen.getByRole("button", { name: "プレビュー" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "プレビュー" }));
-    await waitFor(() => expect(screen.getByText("グループ: 新規案件A(2件)")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("商談グループ: 新規案件A(2件)")).toBeInTheDocument());
     expect(screen.getByText("表示中")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("別の商談").closest("button") as HTMLButtonElement);

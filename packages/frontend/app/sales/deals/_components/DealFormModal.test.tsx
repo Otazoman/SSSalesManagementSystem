@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { DealFormModal } from "./DealFormModal";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 // TSK-019: DealFormModal のテスト(面談者の追加と外す・タスクの編集・紐づける見積・添付・権限による入力の止め方)
 // 入力の状態は useDealForm が持つため、ここでは画面に渡される状態と、画面から呼ばれる操作だけを見る
@@ -30,10 +31,11 @@ function makeF(overrides: Overrides = {}) {
       groupId: "",
       attendees: [],
       tasks: [],
-      quoteIds: [],
+      quotes: [],
     },
     candidates: { prospectContacts: [], partnerContacts: [] },
-    quoteCandidates: [],
+    pendingFiles: [],
+    uploadProgress: null,
     groups: [{ id: "G-1", name: "新規案件A", dealCount: 2 }],
     createGroup: vi.fn(async () => true),
     detail: null,
@@ -50,6 +52,9 @@ function makeF(overrides: Overrides = {}) {
     createProspectContact: vi.fn(async () => true),
     removeAttachment: vi.fn(async () => {}),
     uploadAttachment: vi.fn(async () => {}),
+    addPendingFiles: vi.fn(),
+    removePendingFile: vi.fn(),
+    retryPendingFiles: vi.fn(async () => {}),
     ...overrides,
   };
   return f;
@@ -58,7 +63,7 @@ function makeF(overrides: Overrides = {}) {
 const employees = [{ employeeNumber: "E-1", name: "営業太郎" }];
 const partners = [{ id: "P-1", name: "見込み客A", type: "PROSPECT" }];
 
-function renderModal(f: ReturnType<typeof makeF>, canEdit = true, canCreateGroup = true) {
+function renderModal(f: ReturnType<typeof makeF>, canEdit = true, canCreateGroup = true, canAttach = true) {
   render(
     <DealFormModal
       f={f as never}
@@ -66,6 +71,7 @@ function renderModal(f: ReturnType<typeof makeF>, canEdit = true, canCreateGroup
       employees={employees}
       canEdit={canEdit}
       canCreateGroup={canCreateGroup}
+      canAttach={canAttach}
     />,
   );
 }
@@ -274,34 +280,136 @@ describe("DealFormModal: タスク", () => {
 });
 
 describe("DealFormModal: 紐づける見積", () => {
+  const quote = { id: "QT-1", title: null, status: "APPROVED", quoteDate: "2026-09-02", totalAmount: 1000 };
+
   it("取引先を選ぶまでは、その旨を出す", () => {
     renderModal(makeF());
     expect(screen.getByText("取引先を選択すると、その取引先の見積を紐づけできます")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "見積を選ぶ" })).not.toBeInTheDocument();
   });
 
-  it("その取引先の見積が無い時は、その旨を出す", () => {
+  it("取引先を選んでも紐づけた見積が無ければ、その旨を出す", () => {
     renderModal(makeF({ form: { ...makeF().form, partnerId: "P-1" } }));
-    expect(screen.getByText(/この取引先の見積はまだありません/)).toBeInTheDocument();
+    expect(screen.getByText("紐づけた見積はありません")).toBeInTheDocument();
   });
 
-  it("見積を選ぶと、その見積の紐づけを切り替える", () => {
+  it("紐づけた見積だけを並べ、件名が無ければ(件名なし)、状態の日本語名を出す", () => {
     const f = makeF({
-      form: { ...makeF().form, partnerId: "P-1", quoteIds: ["QT-1"] },
-      quoteCandidates: [{ id: "QT-1", title: null, status: "APPROVED", quoteDate: "2026-09-02", totalAmount: 1000 }],
+      form: { ...makeF().form, partnerId: "P-1", quotes: [quote] },
     });
     renderModal(f);
+    expect(screen.getByText("QT-1")).toBeInTheDocument();
     expect(screen.getByText("(件名なし)")).toBeInTheDocument();
-    const checkbox = screen.getByRole("checkbox", { name: /QT-1/ });
-    expect(checkbox).toBeChecked();
-    fireEvent.click(checkbox);
-    expect(f.toggleQuote).toHaveBeenCalledWith("QT-1");
+    expect(screen.getByText(/2026-09-02 \/ ¥1,000 \/ 🟢 承認済み/)).toBeInTheDocument();
+    expect(screen.queryByText("紐づけた見積はありません")).not.toBeInTheDocument();
+  });
+
+  it("「外す」を押すと、その見積を toggleQuote に渡す", () => {
+    const f = makeF({ form: { ...makeF().form, partnerId: "P-1", quotes: [quote] } });
+    renderModal(f);
+    fireEvent.click(screen.getByRole("button", { name: "外す" }));
+    expect(f.toggleQuote).toHaveBeenCalledWith(quote);
+  });
+
+  it("参照だけの権限では、外すも見積を選ぶも出さない", () => {
+    renderModal(makeF({ form: { ...makeF().form, partnerId: "P-1", quotes: [quote] } }), false);
+    expect(screen.queryByRole("button", { name: "外す" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "見積を選ぶ" })).not.toBeInTheDocument();
+  });
+
+  it("「見積を選ぶ」で選択画面を開き、選ぶと toggleQuote を呼ぶ(入力モーダルは閉じない)", async () => {
+    const fetchSpy = vi.fn(async (url: string) => {
+      if (url.startsWith("/api/quotes?")) {
+        return new Response(
+          JSON.stringify({
+            data: [{ id: "QT-9", title: "見積A", status: "DRAFT", quoteDate: "2026-09-05T00:00:00.000Z", totalAmount: 5000, partnerId: "P-1" }],
+            pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const f = makeF({ form: { ...makeF().form, partnerId: "P-1" } });
+    render(
+      <SwrTestWrapper>
+        <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach />
+      </SwrTestWrapper>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "見積を選ぶ" }));
+    expect(screen.getByRole("heading", { name: "紐づける見積を選ぶ(複数可)" })).toBeInTheDocument();
+    const row = await screen.findByRole("button", { name: /QT-9/ });
+    fireEvent.click(row);
+    expect(f.toggleQuote).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "QT-9", status: "DRAFT", quoteDate: "2026-09-05", totalAmount: 5000 }),
+    );
+    // 入力モーダル(商談の入力)は残ったまま
+    expect(screen.getByRole("heading", { name: /商談を登録/ })).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });
 
 describe("DealFormModal: 添付ファイル", () => {
-  it("新規の商談には、登録してから添付できる旨を出す", () => {
+  it("新規で更新権限があれば、ファイルを複数選べ、選んだ一覧を渡す(選んだ後は input を空にする)", () => {
+    const f = makeF();
+    const { container } = render(
+      <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach />,
+    );
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input).toHaveAttribute("multiple");
+    expect(screen.getByText("ファイルを追加(1件20MBまで。登録すると送信します)")).toBeInTheDocument();
+    const a = new File(["a"], "a.pdf");
+    fireEvent.change(input, { target: { files: [a] } });
+    expect(f.addPendingFiles).toHaveBeenCalledWith([a]);
+    expect(input.value).toBe("");
+  });
+
+  it("新規で更新権限が無ければ、ファイルの選択を出さず、権限が必要な旨だけを出す", () => {
+    const { container } = render(
+      <DealFormModal f={makeF() as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach={false} />,
+    );
+    expect(screen.getByText("添付ファイルの追加には、商談の更新権限が必要です")).toBeInTheDocument();
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it("預かっているファイルを名前・大きさつきで出し、取り消すと removePendingFile を呼ぶ", () => {
+    const file = new File(["x".repeat(2048)], "資料.pdf");
+    const f = makeF({ pendingFiles: [{ key: "k1", file, error: null }] });
+    renderModal(f);
+    expect(screen.getByText("資料.pdf")).toBeInTheDocument();
+    expect(screen.getByText("2 KB")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+    expect(f.removePendingFile).toHaveBeenCalledWith("k1");
+  });
+
+  it("送信中は進み具合を出し、ファイルの選択・取り消しを押せないようにする", () => {
+    const file = new File(["x"], "a.pdf");
+    renderModal(
+      makeF({ saving: true, uploadProgress: { current: 2, total: 5 }, pendingFiles: [{ key: "k1", file, error: null }] }),
+    );
+    expect(screen.getByText("添付ファイルを送信中(2/5)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取り消す" })).toBeDisabled();
+    expect(document.querySelector('input[type="file"]')).toBeDisabled();
+  });
+
+  it("登録後に送れなかったファイルがあれば、その理由と「もう一度送る」「取り消す」を出し、再送を呼ぶ", () => {
+    const file = new File(["x"], "議事録.pdf");
+    const f = makeF({
+      form: { ...makeF().form, id: "DL-5", partnerId: "P-1" },
+      detail: { attachments: [] },
+      pendingFiles: [{ key: "k1", file, error: "ファイルが大きすぎます" }],
+    });
+    renderModal(f);
+    expect(screen.getByText("ファイルが大きすぎます")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度送る" }));
+    expect(f.retryPendingFiles).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "取り消す" })).toBeInTheDocument();
+  });
+
+  it("新規の商談には、登録の前でも添付は選べる旨を出さない(選択欄を出す)", () => {
     renderModal(makeF());
-    expect(screen.getByText("商談を登録すると、添付ファイルを追加できます")).toBeInTheDocument();
+    expect(screen.queryByText("商談を登録すると、添付ファイルを追加できます")).not.toBeInTheDocument();
   });
 
   it("既存の商談は添付の一覧を出し、ダウンロードのリンクを付ける", () => {
@@ -323,7 +431,7 @@ describe("DealFormModal: 添付ファイル", () => {
       detail: { attachments: [{ id: "A-1", fileName: "議事録.pdf", fileType: "PDF", uploadedAt: "2026-09-03T10:00:00Z" }] },
     });
     const { container } = render(
-      <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup />,
+      <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach />,
     );
     fireEvent.click(screen.getByRole("button", { name: "削除" }));
     expect(f.removeAttachment).toHaveBeenCalledWith("A-1");
@@ -348,7 +456,7 @@ describe("DealFormModal: グループ(REQ-034)", () => {
   it("名前を入れて「作成して選択」を押すと createGroup を呼ぶ(作成権限が無い時は作成欄を出さない)", () => {
     const f = makeF();
     renderModal(f);
-    const input = screen.getByPlaceholderText("グループ名を入力");
+    const input = screen.getByPlaceholderText("商談グループ名を入力");
     const button = screen.getByRole("button", { name: "作成して選択" });
     expect(button).toBeDisabled();
     fireEvent.change(input, { target: { value: " 新しい案件 " } });
@@ -359,12 +467,97 @@ describe("DealFormModal: グループ(REQ-034)", () => {
   it("作成の権限が無い時は、作成欄を出さない", () => {
     renderModal(makeF(), true, false);
     expect(screen.queryByRole("button", { name: "作成して選択" })).toBeNull();
-    expect(screen.queryByPlaceholderText("グループ名を入力")).toBeNull();
+    expect(screen.queryByPlaceholderText("商談グループ名を入力")).toBeNull();
   });
 
   it("閲覧だけの時はグループを変えられない", () => {
     renderModal(makeF(), false, false);
     const select = screen.getByRole("option", { name: "なし" }).closest("select");
     expect(select).toBeDisabled();
+  });
+});
+
+// 入力モーダルの破棄の確認(warnOnDiscard)。選択画面は入力モーダルの外にあるので、検索欄の入力は「未保存の編集」にしない
+describe("DealFormModal: 破棄の確認", () => {
+  it("入力欄を変えた後に閉じると、破棄の確認を出す(対照)", () => {
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmSpy);
+    const f = makeF();
+    renderModal(f);
+    fireEvent.change(screen.getByRole("textbox", { name: /商談名/ }), { target: { value: "導入相談" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "ダイアログを閉じる" })[0]);
+    expect(confirmSpy).toHaveBeenCalledWith("保存していない編集を破棄しますか？");
+    expect(f.close).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("見積の選択画面で検索欄に入力しても、入力モーダルは未保存の編集ありにならない", async () => {
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmSpy);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    const f = makeF({ form: { ...makeF().form, partnerId: "P-1" } });
+    render(
+      <SwrTestWrapper>
+        <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach />
+      </SwrTestWrapper>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "見積を選ぶ" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "番号または件名で検索" }), { target: { value: "QT" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "ダイアログを閉じる" })[0]);
+    await waitFor(() => expect(f.close).toHaveBeenCalledTimes(1));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  const quote = { id: "QT-1", title: "見積A", status: "DRAFT", quoteDate: "2026-09-01", totalAmount: 1000 };
+  const clickClose = () => fireEvent.click(screen.getAllByRole("button", { name: "ダイアログを閉じる" })[0]);
+
+  it.each([
+    ["見積を紐づけた", { form: { ...makeF().form, id: "DL-5", partnerId: "P-1", quotes: [quote] }, detail: { attachments: [], quotes: [] } }],
+    ["見積を外した", { form: { ...makeF().form, id: "DL-5", partnerId: "P-1", quotes: [] }, detail: { attachments: [], quotes: [quote] } }],
+    ["送っていないファイルがある", { pendingFiles: [{ key: "K-1", file: new File(["a"], "a.txt"), error: "失敗" }] }],
+  ])("入力欄を変えていなくても、%sなら破棄の確認を出す", async (_name, overrides) => {
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmSpy);
+    const f = makeF(overrides);
+    renderModal(f);
+    clickClose();
+    await waitFor(() => expect(confirmSpy).toHaveBeenCalledWith("保存していない編集を破棄しますか？"));
+    expect(f.close).not.toHaveBeenCalled();
+    confirmSpy.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    await waitFor(() => expect(f.close).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
+  });
+
+  it("保存済みの見積のままなら確認を出さない", async () => {
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmSpy);
+    const f = makeF({ form: { ...makeF().form, id: "DL-5", partnerId: "P-1", quotes: [quote] }, detail: { attachments: [], quotes: [quote] } });
+    renderModal(f);
+    clickClose();
+    await waitFor(() => expect(f.close).toHaveBeenCalledTimes(1));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("入力欄と見積の両方を変えた時も、確認は1回だけ", async () => {
+    const confirmSpy = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirmSpy);
+    const f = makeF({ form: { ...makeF().form, partnerId: "P-1", quotes: [quote] } });
+    renderModal(f);
+    fireEvent.change(screen.getByRole("textbox", { name: /商談名/ }), { target: { value: "導入相談" } });
+    clickClose();
+    await waitFor(() => expect(f.close).toHaveBeenCalledTimes(1));
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 });

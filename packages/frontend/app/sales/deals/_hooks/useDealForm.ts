@@ -17,6 +17,16 @@ import { useDealGroups } from "./useDealGroups";
 
 const BASE = "/api/sales-deals";
 
+// 添付ファイル1件の上限(backend と同じく、これを超えるものは添付できない)
+export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+
+// 登録の前に選んだ添付ファイル(登録の時に送る)。送れなかったものは error を付けて残す
+export interface PendingFile {
+  key: string;
+  file: File;
+  error: string | null;
+}
+
 export interface DealFormState {
   id: string | null;
   partnerId: string;
@@ -32,7 +42,7 @@ export interface DealFormState {
   groupId: string;
   attendees: DealAttendee[];
   tasks: DealTask[];
-  quoteIds: string[];
+  quotes: DealQuoteRef[];
 }
 
 
@@ -51,7 +61,7 @@ export const emptyDealForm = (ownerEmployeeNumber = ""): DealFormState => ({
   groupId: "",
   attendees: [],
   tasks: [],
-  quoteIds: [],
+  quotes: [],
 });
 
 export interface NewProspectContact {
@@ -80,9 +90,10 @@ export function useDealForm(onSaved: () => Promise<void>) {
   // 商談グループの選択肢は、入力のモーダルを開いている間だけ読む(作成・名前の変更は下のように同じキーを読み直す)
   const groupApi = useDealGroups(open);
   const [form, setForm] = useState<DealFormState>(emptyDealForm());
-  const [detail, setDetail] = useState<DealDetail | null>(null); // 保存済みの添付・紐づけ見積の表示用
+  const [detail, setDetail] = useState<DealDetail | null>(null); // 保存済みの添付の表示用
   const [candidates, setCandidates] = useState<AttendeeCandidates>({ partnerContacts: [], prospectContacts: [] });
-  const [quoteCandidates, setQuoteCandidates] = useState<DealQuoteRef[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -91,16 +102,13 @@ export function useDealForm(onSaved: () => Promise<void>) {
   const loadCandidates = async (partnerId: string) => {
     if (!partnerId) {
       setCandidates({ partnerContacts: [], prospectContacts: [] });
-      setQuoteCandidates([]);
       return;
     }
     try {
-      const [attendeeList, quotes] = await Promise.all([
-        apiFetch<AttendeeCandidates>(`${BASE}/attendee-candidates?partnerId=${encodeURIComponent(partnerId)}`),
-        apiFetch<DealQuoteRef[]>(`${BASE}/quote-candidates?partnerId=${encodeURIComponent(partnerId)}`),
-      ]);
+      const attendeeList = await apiFetch<AttendeeCandidates>(
+        `${BASE}/attendee-candidates?partnerId=${encodeURIComponent(partnerId)}`,
+      );
       setCandidates(attendeeList);
-      setQuoteCandidates(quotes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "候補の取得に失敗しました");
     }
@@ -111,49 +119,60 @@ export function useDealForm(onSaved: () => Promise<void>) {
     setForm(emptyDealForm(user?.employeeNumber ?? ""));
     setDetail(null);
     setCandidates({ partnerContacts: [], prospectContacts: [] });
-    setQuoteCandidates([]);
+    setPendingFiles([]);
     setError("");
     setMessage("");
     setOpen(true);
   };
 
+  // 保存済みの商談を読み直して、編集の状態にする(預かりファイルには触れない。失敗は呼び出し元が扱う)
+  const loadDeal = async (id: string) => {
+    const d = await apiFetch<DealDetail>(`${BASE}/${id}`);
+    setDetail(d);
+    setForm({
+      id: d.id,
+      partnerId: d.partnerId,
+      title: d.title,
+      dealDate: d.dealDate,
+      startTime: d.startTime ?? "",
+      endTime: d.endTime ?? "",
+      location: d.location ?? "",
+      memo: d.memo ?? "",
+      status: d.status,
+      ownerEmployeeNumber: d.ownerEmployeeNumber ?? "",
+      groupId: d.group?.id ?? "",
+      attendees: d.attendees,
+      tasks: d.tasks,
+      quotes: d.quotes,
+    });
+    await loadCandidates(d.partnerId);
+  };
+
+  // 利用者が商談を開く。別の商談に切り替わるので、預かりのファイルは空にする
   const openEdit = async (id: string) => {
     setError("");
     setMessage("");
     try {
-      const d = await apiFetch<DealDetail>(`${BASE}/${id}`);
-      setDetail(d);
-      setForm({
-        id: d.id,
-        partnerId: d.partnerId,
-        title: d.title,
-        dealDate: d.dealDate,
-        startTime: d.startTime ?? "",
-        endTime: d.endTime ?? "",
-        location: d.location ?? "",
-        memo: d.memo ?? "",
-        status: d.status,
-        ownerEmployeeNumber: d.ownerEmployeeNumber ?? "",
-        groupId: d.group?.id ?? "",
-        attendees: d.attendees,
-        tasks: d.tasks,
-        quoteIds: d.quotes.map((q) => q.id),
-      });
-      await loadCandidates(d.partnerId);
+      await loadDeal(id);
+      setPendingFiles([]);
       setOpen(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "商談の取得に失敗しました");
     }
   };
 
-  const close = () => setOpen(false);
+  // 保存・添付の送信の途中は閉じられない(閉じた後に openEdit がモーダルを開き直すのを防ぐ)
+  const close = () => {
+    if (saving || uploading) return;
+    setOpen(false);
+  };
 
   const change = <K extends keyof DealFormState>(key: K, value: DealFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
   // 取引先を変えると、別の取引先の面談者・見積は紐づけられないためクリアする
   const changePartner = (partnerId: string) => {
-    setForm((prev) => ({ ...prev, partnerId, attendees: [], quoteIds: [] }));
+    setForm((prev) => ({ ...prev, partnerId, attendees: [], quotes: [] }));
     void loadCandidates(partnerId);
   };
 
@@ -227,11 +246,13 @@ export function useDealForm(onSaved: () => Promise<void>) {
   const removeTask = (index: number) =>
     setForm((prev) => ({ ...prev, tasks: prev.tasks.filter((_, i) => i !== index) }));
 
-  // ---- 見積の紐づけ ----
-  const toggleQuote = (quoteId: string) =>
+  // ---- 見積の紐づけ(選ぶと入り、もう一度選ぶと外れる) ----
+  const toggleQuote = (quote: DealQuoteRef) =>
     setForm((prev) => ({
       ...prev,
-      quoteIds: prev.quoteIds.includes(quoteId) ? prev.quoteIds.filter((id) => id !== quoteId) : [...prev.quoteIds, quoteId],
+      quotes: prev.quotes.some((q) => q.id === quote.id)
+        ? prev.quotes.filter((q) => q.id !== quote.id)
+        : [...prev.quotes, quote],
     }));
 
   // ---- 商談グループ(REQ-034) ----
@@ -239,7 +260,7 @@ export function useDealForm(onSaved: () => Promise<void>) {
   const createGroup = async (name: string): Promise<boolean> => {
     setError("");
     if (!name.trim()) {
-      setError("グループ名を入力してください");
+      setError("商談グループ名を入力してください");
       return false;
     }
     try {
@@ -247,7 +268,7 @@ export function useDealForm(onSaved: () => Promise<void>) {
       change("groupId", id);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "グループの登録に失敗しました");
+      setError(err instanceof Error ? err.message : "商談グループの登録に失敗しました");
       return false;
     }
   };
@@ -275,11 +296,51 @@ export function useDealForm(onSaved: () => Promise<void>) {
         assigneeEmployeeNumber: t.assigneeEmployeeNumber || null,
         isDone: t.isDone,
       })),
-    quoteIds: form.quoteIds,
+    quoteIds: form.quotes.map((q) => q.id),
   });
 
   // BUG-081: 保存・添付の成功のたびに増やす(モーダルの「未保存の編集あり」を消し、保存後に閉じても破棄の確認を出さない)
   const [savedVersion, setSavedVersion] = useState(0);
+
+  // 預かりのファイルを1つずつ送る(1つ失敗しても残りを続ける)。成功したものは預かりから消し、
+  // 失敗したものは error を付けて残す。戻り値は失敗した件数
+  const sendPendingFiles = async (dealId: string, targets: PendingFile[]): Promise<number> => {
+    let failed = 0;
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const item = targets[i];
+        setUploadProgress({ current: i + 1, total: targets.length });
+        const data = new FormData();
+        data.append("file", item.file);
+        try {
+          await apiFetch(`${BASE}/${dealId}/attachments`, {
+            method: "POST",
+            body: data,
+            defaultErrorMessage: "ファイルの添付に失敗しました",
+          });
+          setPendingFiles((prev) => prev.filter((p) => p.key !== item.key));
+        } catch (err) {
+          failed += 1;
+          const reason = err instanceof Error ? err.message : "ファイルの添付に失敗しました";
+          setPendingFiles((prev) => prev.map((p) => (p.key === item.key ? { ...p, error: reason } : p)));
+        }
+      }
+    } finally {
+      setUploadProgress(null);
+    }
+    return failed;
+  };
+
+  // 保存済みの商談の一覧・詳細を読み直して編集の状態にする。失敗はエラー欄に出す(true=読み直せた)
+  const reloadDeal = async (id: string): Promise<boolean> => {
+    try {
+      await loadDeal(id);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "商談の取得に失敗しました");
+      return false;
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -294,7 +355,7 @@ export function useDealForm(onSaved: () => Promise<void>) {
         });
         setMessage("商談を更新しました");
         await onSaved();
-        await openEdit(form.id);
+        await reloadDeal(form.id);
         setSavedVersion((v) => v + 1);
       } else {
         const res = await apiFetch<{ id: string }>(`${BASE}/register`, {
@@ -302,20 +363,81 @@ export function useDealForm(onSaved: () => Promise<void>) {
           json: buildPayload(),
           defaultErrorMessage: "商談の登録に失敗しました",
         });
+        const dealId = res.id;
+        // 1. 登録できたら、すぐに番号を入れる(後の読み直しが失敗しても、もう一度押した時に二重登録しないため)
+        setForm((prev) => ({ ...prev, id: dealId }));
+        // 2. 登録の前に選んだファイルを順に送る
+        const files = pendingFiles;
+        const failedCount = await sendPendingFiles(dealId, files);
+        // 3. 一覧と詳細を読み直す(失敗して残ったファイルは消さない)
         await onSaved();
-        // 登録後は編集状態にして、そのまま添付ファイルを追加できるようにする
-        await openEdit(res.id);
-        setSavedVersion((v) => v + 1);
-        setMessage("商談を登録しました。続けて添付ファイルを追加できます");
+        await reloadDeal(dealId);
+        // 4. 文言
+        if (failedCount > 0) {
+          setError(
+            `商談は登録済みです。ファイルのうち${failedCount}件を送れませんでした(「もう一度送る」で再送できます)`,
+          );
+        } else {
+          setMessage(files.length > 0 ? `商談を登録し、ファイルを${files.length}件添付しました` : "商談を登録しました");
+        }
+        // 5. 失敗が残っている間は増やさない(閉じる時に破棄の確認を出す)
+        if (failedCount === 0) setSavedVersion((v) => v + 1);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "商談の保存に失敗しました");
     } finally {
       setSaving(false);
+      setUploadProgress(null);
     }
   };
 
-  // ---- 添付ファイル(保存済みの商談のみ) ----
+  // ---- 添付ファイル ----
+  // 登録の前に選んだファイルを預かる(登録の時に送る)。20MB を超えるものは預からない
+  const addPendingFiles = (files: File[]) => {
+    const rejected: string[] = [];
+    const accepted: PendingFile[] = [];
+    for (const file of files) {
+      if (file.size > ATTACHMENT_MAX_BYTES) {
+        rejected.push(`${file.name} は20MBを超えるため添付できません`);
+      } else {
+        accepted.push({ key: crypto.randomUUID(), file, error: null });
+      }
+    }
+    if (accepted.length > 0) setPendingFiles((prev) => [...prev, ...accepted]);
+    setError(rejected.join(" "));
+  };
+
+  const removePendingFile = (key: string) => setPendingFiles((prev) => prev.filter((p) => p.key !== key));
+
+  // 送れなかった預かりのファイルだけを送り直す(商談は登録しない)
+  const retryPendingFiles = async () => {
+    if (!form.id || pendingFiles.length === 0) return;
+    const dealId = form.id;
+    setUploading(true);
+    setError("");
+    setMessage("");
+    try {
+      const failedCount = await sendPendingFiles(dealId, pendingFiles);
+      try {
+        setDetail(await apiFetch<DealDetail>(`${BASE}/${dealId}`));
+        await onSaved();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "商談の取得に失敗しました");
+      }
+      if (failedCount === 0) {
+        setMessage("添付ファイルを送信しました");
+        // 全部送れたら、未保存の編集ありを消す(既存の添付と同じ扱い)
+        setSavedVersion((v) => v + 1);
+      } else {
+        setError(`ファイルのうち${failedCount}件を送れませんでした。もう一度送るか、取り消してください`);
+      }
+    } finally {
+      setUploading(false);
+      setUploadProgress(null);
+    }
+  };
+
+  // ---- 添付ファイル(保存済みの商談のみ。選ぶとすぐ保存される) ----
   const uploadAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !form.id) return;
@@ -364,7 +486,8 @@ export function useDealForm(onSaved: () => Promise<void>) {
     detail,
     savedVersion,
     candidates,
-    quoteCandidates,
+    pendingFiles,
+    uploadProgress,
     groups: groupApi.groups,
     createGroup,
     saving,
@@ -386,6 +509,9 @@ export function useDealForm(onSaved: () => Promise<void>) {
     toggleQuote,
     save,
     uploadAttachment,
+    addPendingFiles,
+    removePendingFile,
+    retryPendingFiles,
     removeAttachment,
   };
 }

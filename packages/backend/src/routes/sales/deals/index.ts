@@ -165,7 +165,7 @@ dealsRouter.post(
     summary: "商談グループの登録",
     tags: TAGS,
     json: DealGroupInputSchema,
-    responses: { 200: { description: "登録成功({success, id, message})" }, 400: { description: "入力不正・同じ名前のグループがある" } },
+    responses: { 200: { description: "登録成功({success, id, message})" }, 400: { description: "入力不正・同じ名前の商談グループがある" } },
   }),
   async (c) => {
     const parsed = v.safeParse(DealGroupInputSchema, await c.req.json().catch(() => null));
@@ -182,7 +182,7 @@ dealsRouter.put(
     summary: "商談グループの名前の変更",
     tags: TAGS,
     json: DealGroupInputSchema,
-    responses: { 200: { description: "更新成功" }, 400: { description: "入力不正・同じ名前のグループがある" }, 404: { description: "存在しない" } },
+    responses: { 200: { description: "更新成功" }, 400: { description: "入力不正・同じ名前の商談グループがある" }, 404: { description: "存在しない" } },
   }),
   async (c) => {
     const parsed = v.safeParse(DealGroupInputSchema, await c.req.json().catch(() => null));
