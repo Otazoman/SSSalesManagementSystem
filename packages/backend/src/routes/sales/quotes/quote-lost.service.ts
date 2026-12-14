@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { createDb } from "../../../platform/db/create-db";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
+import { findPendingUpdateTargetIds } from "../../../platform/documents/pending-approval-request";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "sales_quotes";
@@ -27,6 +28,10 @@ export async function markQuoteLost(
   const { db, quote } = await loadQuote(scope, id);
   if (quote.status !== "APPROVED") {
     throw new BadRequestError("失注にできるのは、承認済み(確定済み)の見積だけです");
+  }
+  // BUG-160: 変更申請が承認待ちのまま失注にすると、その申請の承認・差戻し・取下げで「承認済み」に戻ってしまう
+  if ((await findPendingUpdateTargetIds(db, RESOURCE_KEY, [id])).size > 0) {
+    throw new BadRequestError("変更を申請中の見積は、失注にできません(承認されるか、申請を取り下げてから失注にしてください)");
   }
   const [order] = await db
     .select({ id: schema.salesOrders.id })

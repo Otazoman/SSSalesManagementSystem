@@ -1,3 +1,4 @@
+import type { ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import { ShipmentsRepository } from "./shipments.repository";
 import { CreateShipmentInput, GetShipmentsQuery } from "./shipments.schema";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -56,8 +57,8 @@ export class ShipmentsService {
     return this.csv.bulkImportCsv(csvData);
   }
 
-  createShipment(input: CreateShipmentInput) {
-    return this.submit.createShipment(input);
+  createShipment(input: CreateShipmentInput, options?: ApprovalSubmissionOptions) {
+    return this.submit.createShipment(input, options);
   }
 
   resubmitShipment(headerId: string, input: CreateShipmentInput) {

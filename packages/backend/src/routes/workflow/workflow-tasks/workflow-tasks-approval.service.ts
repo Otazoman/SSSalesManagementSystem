@@ -40,6 +40,10 @@ export class WorkflowTasksApprovalService {
       userId: string;
       comment?: string | null;
     },
+    // BUG-157: 申請した時の自動の承認(finishApprovalSubmission からだけ渡す)。承認者の役割を持つことは申請を作る時に
+    // 確かめているため承認者の確認を省き、申請者本人への承認完了の通知も送らない。
+    // 確認を省く指定のため、API の本文から来る params には入れない
+    { isAutoApproval = false }: { isAutoApproval?: boolean } = {},
   ) {
     const { logId, requestId, userId, comment } = params;
     const now = new Date();
@@ -51,7 +55,7 @@ export class WorkflowTasksApprovalService {
       db,
       requestId,
     );
-    await assertCanDecideTask(db, userId, oldSnapshot, reqParent);
+    if (!isAutoApproval) await assertCanDecideTask(db, userId, oldSnapshot, reqParent);
 
     // BUG-049: 手番・申請の書き込みと、対象(伝票・マスタ)への反映を1回の batch で書き込む(途中で失敗して「承認済みなのに
     // 反映されていない」状態が残らないように)。メールは書き込みが成功した後に送る
@@ -183,10 +187,9 @@ export class WorkflowTasksApprovalService {
       }
 
       // 3. 申請者へ【承認完了】通知メール送信
-      const applicantEmail = await WorkflowTasksRepository.getUserEmail(
-        db,
-        reqParent.applicantId,
-      );
+      const applicantEmail = isAutoApproval
+        ? null
+        : await WorkflowTasksRepository.getUserEmail(db, reqParent.applicantId);
 
       if (applicantEmail) {
         const historyLink = `${baseUrl}/workflow/histories`;

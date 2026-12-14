@@ -133,7 +133,9 @@ export interface BulkPlanOrderResult {
 // 画面だけが使う項目(明細・添付・前受請求・郵便番号など)はこの型に手で足す。
 type SalesOrderListRow = Extract<SalesOrderListResponse, unknown[]>[number];
 
-export interface OrderRecord extends Omit<KnownFields<SalesOrderListRow>, "status" | "attachments"> {
+export interface OrderRecord extends Omit<KnownFields<SalesOrderListRow>, "status" | "attachments" | "hasPendingUpdateRequest"> {
+  // BUG-158: 承認待ちの変更申請があるか(一覧・詳細の応答)
+  hasPendingUpdateRequest?: boolean;
   // 受注の状態(承認フローの途中の値に絞る)
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
   // 添付は画面の添付欄で storageType を絞って使うため、フロント側の型を使う

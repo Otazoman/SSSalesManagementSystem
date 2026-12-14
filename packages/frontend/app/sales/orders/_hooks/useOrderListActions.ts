@@ -121,6 +121,8 @@ export function useOrderListActions({
         id: "",
         title: `${data.title || ""}(コピー)`,
         status: "DRAFT",
+        // BUG-158: 複写元の変更申請を引き継がない
+        hasPendingUpdateRequest: false,
         orderDate: todayJst(),
         sourceQuoteId: null,
         isPrepaid: false,

@@ -2,7 +2,7 @@ import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
 import { isBillingWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
@@ -72,10 +72,9 @@ export async function submitBillingForApproval(
   if (!wfResult.success) throw new BadRequestError(wfResult.message);
   await workflowTx.commit();
 
-  await notifyApprovalRequestSubmitted({
+  await finishApprovalSubmission({
     scope,
-    requestId: wfResult.requestId!,
-    approverEmails: wfResult.approverEmails || [],
+    wfResult,
     comment: `請求[${id}]の承認申請`,
     performedById: applicantUserId,
   });

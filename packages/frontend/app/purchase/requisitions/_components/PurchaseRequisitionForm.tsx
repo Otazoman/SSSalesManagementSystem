@@ -7,7 +7,10 @@ import { PurchaseRequisitionItemsTable } from "./PurchaseRequisitionItemsTable";
 import { PurchaseRequisitionAttachmentsSection } from "./PurchaseRequisitionAttachmentsSection";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletionControl";
-import { getDocumentLifecycleStatus } from "../../../_shared/status/document-lifecycle-status";
+import {
+  PENDING_UPDATE_REQUEST_BADGE,
+  getDocumentLifecycleStatus,
+} from "../../../_shared/status/document-lifecycle-status";
 import type { ApplicantDepartmentOption } from "../../../types";
 import {
   PurchaseRequisitionCategory,
@@ -45,6 +48,8 @@ const CATEGORY_OPTIONS: {
 interface PurchaseRequisitionFormProps {
   editingId: string | null;
   editingStatus: string | null;
+  // BUG-158: 承認待ちの変更申請があるか
+  hasPendingUpdateRequest?: boolean;
   title: string;
   setTitle: (v: string) => void;
   departmentSurrogateId: string;
@@ -125,6 +130,7 @@ interface PurchaseRequisitionFormProps {
 export function PurchaseRequisitionForm({
   editingId,
   editingStatus,
+  hasPendingUpdateRequest = false,
   title,
   setTitle,
   departmentSurrogateId,
@@ -207,7 +213,13 @@ export function PurchaseRequisitionForm({
               ? `📝 購買申請の詳細・編集 (管理番号: ${editingId})`
               : "➕ 新規購買申請の起票"}
           </h2>
-          {badge && <StatusBadge {...badge} />}
+          <div className="flex flex-wrap items-center gap-2">
+            {badge && <StatusBadge {...badge} />}
+            {/* BUG-158: 承認待ちの変更申請がある時は、状態の横に出す */}
+            {isPurchaseRequisitionWfEnabled && hasPendingUpdateRequest && (
+              <StatusBadge {...PENDING_UPDATE_REQUEST_BADGE} />
+            )}
+          </div>
         </div>
 
         {/* 進捗確認(閲覧専用)に表示される完了/進行中の手動設定。この画面の更新権限がある場合のみ変更できる */}

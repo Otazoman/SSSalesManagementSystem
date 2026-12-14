@@ -17,6 +17,8 @@ export function useSalesInvoiceFormHeader({ departments, userMaster }: UseSalesI
   const [salesOrderId, setSalesOrderId] = useState<string>("");
   const [invoiceDate, setInvoiceDate] = useState("");
   const [status, setStatus] = useState<SalesInvoiceRecord["status"]>("DRAFT");
+  // BUG-158: 承認待ちの変更申請があるか(詳細の応答から。新規の時は false)
+  const [hasPendingUpdateRequest, setHasPendingUpdateRequest] = useState(false);
   const [documentType, setDocumentType] = useState<SalesInvoiceRecord["documentType"]>("SALE");
   const [originalInvoiceId, setOriginalInvoiceId] = useState<string>("");
   const [salesPersonEmployeeNumber, setSalesPersonEmployeeNumber] = useState("");
@@ -72,6 +74,8 @@ export function useSalesInvoiceFormHeader({ departments, userMaster }: UseSalesI
     setInvoiceDate,
     status,
     setStatus,
+    hasPendingUpdateRequest,
+    setHasPendingUpdateRequest,
     documentType,
     setDocumentType,
     originalInvoiceId,

@@ -3,7 +3,7 @@ import { CreateShipmentInput } from "./shipments.schema";
 import { ShipmentInstructionsRepository } from "../shipment-instructions/shipment-instructions.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import {
   isShippingWorkflowGloballyEnabled,
   isShippingResultWorkflowGloballyEnabled,
@@ -28,7 +28,7 @@ export class ShipmentsSubmitService {
     private scope: RequestScope,
   ) {}
 
-  async createShipment(input: CreateShipmentInput) {
+  async createShipment(input: CreateShipmentInput, options: ApprovalSubmissionOptions = {}) {
     const db = this.scope.db;
     const { resolvedItems, warehouseType, effectivePartnerId, destinationWarehouseId, salesOrderId } =
       await this.resolver.resolveShipmentItems(input);
@@ -112,12 +112,12 @@ export class ShipmentsSubmitService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `出庫[${headerId}]の承認申請`,
       performedById: applicantUserId,
+      autoApprove: options.autoApprove,
     });
 
     this.scope.recordAudit("SUBMIT_STOCK_SHIPMENT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
@@ -221,10 +221,9 @@ export class ShipmentsSubmitService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `出庫[${headerId}]の再申請`,
       performedById: applicantUserId,
     });

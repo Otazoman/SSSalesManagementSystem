@@ -141,6 +141,7 @@ export function PurchaseRecognitionForm({
     handleFormSubmit,
     buildCurrentPayload,
     originalCandidates,
+    hasPendingUpdateRequest,
   } = usePurchaseRecognitionForm({
     editingId,
     recognitionId,
@@ -262,6 +263,7 @@ export function PurchaseRecognitionForm({
           setMemo={setMemo}
           status={status}
           setStatus={setStatus}
+          hasPendingUpdateRequest={hasPendingUpdateRequest}
           isPurchaseRecognitionWfEnabled={isPurchaseRecognitionWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}

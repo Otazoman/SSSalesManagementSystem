@@ -16,6 +16,8 @@ export function useQuoteFormHeader({ departments, userMaster }: UseQuoteFormHead
   const [quoteDate, setQuoteDate] = useState("");
   const [validUntil, setValidUntil] = useState("");
   const [status, setStatus] = useState<QuoteRecord["status"]>("DRAFT");
+  // BUG-158: 承認待ちの変更申請があるか(詳細の応答から。新規・複写・改定の時は false)
+  const [hasPendingUpdateRequest, setHasPendingUpdateRequest] = useState(false);
   const [salesPersonEmployeeNumber, setSalesPersonEmployeeNumber] = useState("");
   const [salesPersonDepartment, setSalesPersonDepartment] = useState("");
   // Item7残課題(見積へも展開): 営業担当とは別の、実際にこの伝票を入力する担当者
@@ -93,6 +95,8 @@ export function useQuoteFormHeader({ departments, userMaster }: UseQuoteFormHead
     setValidUntil,
     status,
     setStatus,
+    hasPendingUpdateRequest,
+    setHasPendingUpdateRequest,
     salesPersonEmployeeNumber,
     setSalesPersonEmployeeNumber,
     salesPersonDepartment,

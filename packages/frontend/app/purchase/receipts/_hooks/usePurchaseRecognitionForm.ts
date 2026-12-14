@@ -93,6 +93,7 @@ export function usePurchaseRecognitionForm({
     selectedFiles,
     showOrderPicker,
     setShowOrderPicker,
+    hasPendingUpdateRequest,
   } = state;
 
   const { handlePartnerChange, handlePurchasePersonChange } = usePurchaseRecognitionPartnerPerson({
@@ -179,6 +180,7 @@ export function usePurchaseRecognitionForm({
   return {
     originalCandidates,
     recognitionTitle,
+    hasPendingUpdateRequest,
     setRecognitionTitle,
     partnerId,
     orderId,

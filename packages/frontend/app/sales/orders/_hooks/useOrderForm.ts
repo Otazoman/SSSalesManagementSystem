@@ -154,6 +154,7 @@ export function useOrderForm({
     setOrderDate: header.setOrderDate,
     status: header.status,
     setStatus: header.setStatus,
+    hasPendingUpdateRequest: header.hasPendingUpdateRequest,
     salesPersonEmployeeNumber: header.salesPersonEmployeeNumber,
     salesPersonDepartment: header.salesPersonDepartment,
     setSalesPersonDepartment: header.setSalesPersonDepartment,

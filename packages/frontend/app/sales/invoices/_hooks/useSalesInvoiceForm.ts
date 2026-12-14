@@ -145,6 +145,7 @@ export function useSalesInvoiceForm({
     setInvoiceDate: header.setInvoiceDate,
     status: header.status,
     setStatus: header.setStatus,
+    hasPendingUpdateRequest: header.hasPendingUpdateRequest,
     documentType: header.documentType,
     setDocumentType: header.setDocumentType,
     originalInvoiceId: header.originalInvoiceId,

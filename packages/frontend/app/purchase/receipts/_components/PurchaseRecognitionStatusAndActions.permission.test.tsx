@@ -35,3 +35,42 @@ describe("PurchaseRecognitionStatusAndActions: 画面の権限", () => {
     expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
   });
 });
+
+// BUG-158: 承認待ちの変更申請がある仕入は、状態のバッジの横に「変更申請中」を出す(承認機能が無効の時は出さない)
+describe("PurchaseRecognitionStatusAndActions: 変更申請中の印(BUG-158)", () => {
+  const common = {
+    memo: "",
+    setMemo: vi.fn(),
+    setStatus: vi.fn(),
+    isSubmitting: false,
+    onSubmitForApproval: vi.fn(),
+    onSubmitApprovedEdit: vi.fn(),
+  };
+
+  it("承認機能が有効で承認待ちの変更申請がある時は、承認済みの横に変更申請中を出す", () => {
+    render(
+      <PurchaseRecognitionStatusAndActions
+        {...common}
+        status="APPROVED"
+        hasPendingUpdateRequest
+        isPurchaseRecognitionWfEnabled
+        editingId="PR-1"
+      />,
+    );
+    expect(screen.getByText("🟢 承認済み")).toBeInTheDocument();
+    expect(screen.getByText("🟡 変更申請中")).toBeInTheDocument();
+  });
+
+  it("承認機能が無効の時は、変更申請があっても出さない", () => {
+    render(
+      <PurchaseRecognitionStatusAndActions
+        {...common}
+        status="APPROVED"
+        hasPendingUpdateRequest
+        isPurchaseRecognitionWfEnabled={false}
+        editingId="PR-1"
+      />,
+    );
+    expect(screen.queryByText("🟡 変更申請中")).not.toBeInTheDocument();
+  });
+});

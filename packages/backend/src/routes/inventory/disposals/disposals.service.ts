@@ -9,7 +9,7 @@ import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import { isDisposalWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
@@ -125,7 +125,7 @@ export class DisposalsService {
         memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
       });
 
-      const result = await this.createDisposal(input);
+      const result = await this.createDisposal(input, { autoApprove: false });
       importedCount += 1;
       lastDisposalId = result.disposalId;
     }
@@ -182,7 +182,7 @@ export class DisposalsService {
     };
   }
 
-  async createDisposal(input: CreateDisposalInput) {
+  async createDisposal(input: CreateDisposalInput, options: ApprovalSubmissionOptions = {}) {
     const record = await this.resolveDisposalRecord(input);
 
     const operatorId = await this.scope.operatorId();
@@ -239,12 +239,12 @@ export class DisposalsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `廃棄[${disposalId}]の承認申請`,
       performedById: applicantUserId,
+      autoApprove: options.autoApprove,
     });
 
     this.scope.recordAudit("SUBMIT_STOCK_DISPOSAL_FOR_APPROVAL", RESOURCE_KEY, disposalId, null, {
@@ -322,10 +322,9 @@ export class DisposalsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `廃棄[${disposalId}]の再申請`,
       performedById: applicantUserId,
     });

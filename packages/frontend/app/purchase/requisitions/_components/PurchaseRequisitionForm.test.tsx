@@ -197,3 +197,22 @@ describe("PurchaseRequisitionForm: 仕入先と直送", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 });
+
+// BUG-158: 承認待ちの変更申請がある購買申請は、状態のバッジの横に「変更申請中」を出す(承認機能が無効の時は出さない)
+describe("PurchaseRequisitionForm: 変更申請中の印(BUG-158)", () => {
+  it("承認機能が有効で承認待ちの変更申請がある時は、承認済みの横に変更申請中を出す", () => {
+    renderForm({ editingId: "PR-1", editingStatus: "APPROVED", isPurchaseRequisitionWfEnabled: true, hasPendingUpdateRequest: true });
+    expect(screen.getByText("🟢 承認済み")).toBeInTheDocument();
+    expect(screen.getByText("🟡 変更申請中")).toBeInTheDocument();
+  });
+
+  it("承認機能が無効の時は、変更申請があっても出さない", () => {
+    renderForm({ editingId: "PR-1", editingStatus: "APPROVED", isPurchaseRequisitionWfEnabled: false, hasPendingUpdateRequest: true });
+    expect(screen.queryByText("🟡 変更申請中")).not.toBeInTheDocument();
+  });
+
+  it("新規の起票(編集中の印なし)では出さない", () => {
+    renderForm({ editingId: null, editingStatus: null, isPurchaseRequisitionWfEnabled: true, hasPendingUpdateRequest: false });
+    expect(screen.queryByText("🟡 変更申請中")).not.toBeInTheDocument();
+  });
+});

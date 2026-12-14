@@ -4,13 +4,18 @@ import { PurchaseRecognitionRecord } from "../_types";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
-import { getDocumentLifecycleStatus } from "../../../_shared/status/document-lifecycle-status";
+import {
+  PENDING_UPDATE_REQUEST_BADGE,
+  getDocumentLifecycleStatus,
+} from "../../../_shared/status/document-lifecycle-status";
 
 interface PurchaseRecognitionStatusAndActionsProps {
   memo: string;
   setMemo: (v: string) => void;
   status: PurchaseRecognitionRecord["status"];
   setStatus: (v: PurchaseRecognitionRecord["status"]) => void;
+  // BUG-158: 承認待ちの変更申請があるか
+  hasPendingUpdateRequest?: boolean;
   isPurchaseRecognitionWfEnabled: boolean;
   isSubmitting: boolean;
   editingId: string | null;
@@ -31,6 +36,7 @@ export function PurchaseRecognitionStatusAndActions({
   setMemo,
   status,
   setStatus,
+  hasPendingUpdateRequest = false,
   isPurchaseRecognitionWfEnabled,
   isSubmitting,
   editingId,
@@ -87,7 +93,13 @@ export function PurchaseRecognitionStatusAndActions({
               )}
             </select>
           ) : (
-            <StatusBadge {...badge} />
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge {...badge} />
+              {/* BUG-158: 承認待ちの変更申請がある時は、承認済みの横に出す */}
+              {isPurchaseRecognitionWfEnabled && hasPendingUpdateRequest && (
+                <StatusBadge {...PENDING_UPDATE_REQUEST_BADGE} />
+              )}
+            </div>
           )}
         </div>
       </div>

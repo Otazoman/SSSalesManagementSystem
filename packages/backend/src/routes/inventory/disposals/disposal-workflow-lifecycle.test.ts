@@ -480,3 +480,71 @@ describe("TSK-017: 廃棄の登録と承認の申請は、全部書けるか全�
     expect(await db.select().from(schema.stockDisposals)).toHaveLength(0);
   });
 });
+
+// BUG-157: 承認が1段だけで申請者自身がその承認者の時は、申請した時点で承認まで進め、在庫にも反映する
+describe("BUG-157: 申請者自身が承認者の廃棄", () => {
+  const disposalOf = async (id: string) =>
+    (await db.select().from(schema.stockDisposals).where(eq(schema.stockDisposals.id, id)))[0];
+  const stockQuantity = async () =>
+    (await db.select().from(schema.stocks).where(eq(schema.stocks.id, "STOCK1")))[0].quantity;
+  const body = { itemId: "ITEM1", warehouseId: "WH1", locationId: "LOC1", qualityStatus: "NORMAL", quantity: 4 };
+
+  beforeEach(async () => {
+    // 承認者のロールにも、廃棄を登録する画面の権限を付ける
+    for (const role of await db.select().from(schema.userRoles).where(eq(schema.userRoles.userId, "approver-1"))) {
+      await grantScreenPermissionsToRole(role.roleId, INVENTORY_SCREEN_RESOURCES);
+    }
+  });
+
+  it("申請すると承認済みになり、在庫が減る", async () => {
+    const res = await postDisposal("approver-1", body);
+    expect(res.status).toBe(200);
+    const { disposalId } = (await res.json()) as { disposalId: string };
+    expect((await disposalOf(disposalId)).status).toBe("APPROVED");
+    expect(await stockQuantity()).toBe(6);
+    expect((await findPendingLogAndRequest(disposalId)).pendingRequest).toBeUndefined();
+  });
+
+  it("在庫へ反映できない時は、承認待ちのまま残り、承認者へ通知する", async () => {
+    const { notifyApprovalRequestSubmitted } = await import("../../../workflow-engine/notifier");
+    vi.mocked(notifyApprovalRequestSubmitted).mockClear();
+    const { getTargetAdapter } = await import("../../../workflow-engine/target-adapters/registry");
+    const spy = vi.spyOn(getTargetAdapter("inventory_stock")!, "applyApproved").mockRejectedValue(new Error("在庫が不足しています"));
+    try {
+      const res = await postDisposal("approver-1", body);
+      expect(res.status).toBe(200);
+      const { disposalId } = (await res.json()) as { disposalId: string };
+      expect((await disposalOf(disposalId)).status).toBe("UNAPPROVED");
+      expect(await stockQuantity()).toBe(10);
+      const { pendingLog, pendingRequest } = await findPendingLogAndRequest(disposalId);
+      expect(pendingLog).toBeTruthy();
+      expect(pendingRequest).toBeTruthy();
+      expect(notifyApprovalRequestSubmitted).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("CSV の取込では、自分が承認者でも承認待ちのまま取り込む(1回のリクエストで何件も承認しない)", async () => {
+    const { DisposalsService } = await import("./disposals.service");
+    const { DisposalsRepository } = await import("./disposals.repository");
+    const cookie = await buildSessionCookieHeader("approver-1");
+    const app = new Hono<{ Bindings: Env }>();
+    app.post("/import", async (c) => {
+      const scope = createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB)));
+      return c.json(await new DisposalsService(new DisposalsRepository(c.env.DB), scope).bulkImportCsv(await c.req.text()));
+    });
+    const ctx = createExecutionContext();
+    const res = await app.request(
+      "/import",
+      { method: "POST", headers: { Cookie: cookie }, body: "itemId,warehouseId,locationId,quantity\nITEM1,WH1,LOC1,1\nITEM1,WH1,LOC1,2" },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const requests = await db.select().from(schema.masterApprovalRequests);
+    expect(requests.map((r) => r.status)).toEqual(["PENDING", "PENDING"]);
+    expect(await stockQuantity()).toBe(10);
+  });
+});

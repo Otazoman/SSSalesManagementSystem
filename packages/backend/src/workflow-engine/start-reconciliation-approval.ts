@@ -1,5 +1,5 @@
 import { WorkflowEngine } from "./engine";
-import { notifyApprovalRequestSubmitted } from "./notifier";
+import { finishApprovalSubmission } from "./finish-approval-submission";
 import { BadRequestError } from "../platform/http/http-error";
 import type { RequestScope } from "../platform/http/request-scope";
 import type { AppDb } from "../platform/db/create-db";
@@ -51,10 +51,9 @@ export async function startReconciliationApproval(
   );
   if (!result.success) throw new BadRequestError(result.message);
   await workflowTx.commit();
-  await notifyApprovalRequestSubmitted({
+  await finishApprovalSubmission({
     scope,
-    requestId: result.requestId!,
-    approverEmails: result.approverEmails || [],
+    wfResult: result,
     comment: params.comment,
     performedById: session.userId,
   });

@@ -34,6 +34,8 @@ import { useHasPermission } from "../../../_shared/app/use-page-permission";
 interface PurchaseOrderFormProps {
   editingId: string | null;
   editingStatus: string | null;
+  // BUG-158: 承認待ちの変更申請があるか
+  hasPendingUpdateRequest?: boolean;
   title: string;
   setTitle: (v: string) => void;
   partnerId: string;
@@ -155,6 +157,7 @@ interface PurchaseOrderFormProps {
 export function PurchaseOrderForm({
   editingId,
   editingStatus,
+  hasPendingUpdateRequest = false,
   title,
   setTitle,
   partnerId,
@@ -282,6 +285,7 @@ export function PurchaseOrderForm({
         <PurchaseOrderFormHeader
           editingId={editingId}
           editingStatus={editingStatus}
+          hasPendingUpdateRequest={hasPendingUpdateRequest}
           isSubmitting={isSubmitting}
           onGeneratePdf={onGeneratePdf}
           onOpenMailModal={onOpenMailModal}

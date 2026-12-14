@@ -272,6 +272,8 @@ export const salesOrderHeaderRecordSchema = v.object({
 export const salesOrderRecordSchema = v.object({
   ...salesOrderHeaderRecordSchema.entries,
   attachments: v.array(salesOrderAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(sales_order_items 行)
@@ -324,6 +326,8 @@ export const salesOrderDetailResponseSchema = v.object({
       reconciliationStatus: v.string(),
     }),
   ),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 export type SalesOrderDetailResponse = v.InferInput<typeof salesOrderDetailResponseSchema>;

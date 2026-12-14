@@ -270,7 +270,7 @@ export class SalesOrderBulkShipmentService {
               salesOrderItemId: it.salesOrderItemId,
             })),
           };
-          const created = await instructionsService.createInstruction(input);
+          const created = await instructionsService.createInstruction(input, { autoApprove: false });
           instructionResult = { status: "CREATED", headerId: created.headerId };
           instructionSuccessCount++;
         } catch (err) {
@@ -298,7 +298,7 @@ export class SalesOrderBulkShipmentService {
               salesOrderItemId: it.salesOrderItemId,
             })),
           };
-          const created = await shipmentsService.createShipment(input);
+          const created = await shipmentsService.createShipment(input, { autoApprove: false });
           shipmentResult = { status: "CREATED", headerId: created.headerId };
           shipmentSuccessCount++;
         } catch (err) {

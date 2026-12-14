@@ -4,13 +4,18 @@ import { SalesInvoiceRecord } from "../_types";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
-import { getDocumentLifecycleStatus } from "../../../_shared/status/document-lifecycle-status";
+import {
+  PENDING_UPDATE_REQUEST_BADGE,
+  getDocumentLifecycleStatus,
+} from "../../../_shared/status/document-lifecycle-status";
 
 interface SalesInvoiceStatusAndActionsProps {
   memo: string;
   setMemo: (v: string) => void;
   status: SalesInvoiceRecord["status"];
   setStatus: (v: SalesInvoiceRecord["status"]) => void;
+  // BUG-158: 承認待ちの変更申請があるか
+  hasPendingUpdateRequest?: boolean;
   isSalesInvoiceWfEnabled: boolean;
   isSubmitting: boolean;
   editingId: string | null;
@@ -31,6 +36,7 @@ export function SalesInvoiceStatusAndActions({
   setMemo,
   status,
   setStatus,
+  hasPendingUpdateRequest = false,
   isSalesInvoiceWfEnabled,
   isSubmitting,
   editingId,
@@ -86,7 +92,13 @@ export function SalesInvoiceStatusAndActions({
               )}
             </select>
           ) : (
-            <StatusBadge {...badge} />
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge {...badge} />
+              {/* BUG-158: 承認待ちの変更申請がある時は、承認済みの横に出す */}
+              {isSalesInvoiceWfEnabled && hasPendingUpdateRequest && (
+                <StatusBadge {...PENDING_UPDATE_REQUEST_BADGE} />
+              )}
+            </div>
           )}
         </div>
       </div>

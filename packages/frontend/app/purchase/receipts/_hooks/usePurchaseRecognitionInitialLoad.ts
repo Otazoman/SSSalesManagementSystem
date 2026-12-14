@@ -39,6 +39,7 @@ export function usePurchaseRecognitionInitialLoad({
     setOrderId,
     setRecognitionDate,
     setStatus,
+    setHasPendingUpdateRequest,
     setDocumentType,
     setOriginalRecognitionId,
     setPurchasePersonEmployeeNumber,
@@ -93,6 +94,8 @@ export function usePurchaseRecognitionInitialLoad({
         initialData.recognitionDate ? initialData.recognitionDate.split("T")[0] : "",
       );
       setStatus(initialData.status);
+      // BUG-158: 承認待ちの変更申請があるか
+      setHasPendingUpdateRequest(!!initialData.hasPendingUpdateRequest);
       setDocumentType(initialData.documentType || "PURCHASE");
       setOriginalRecognitionId(initialData.originalRecognitionId || "");
       setMemo(initialData.memo || "");
@@ -175,6 +178,7 @@ export function usePurchaseRecognitionInitialLoad({
       setOrderId("");
       setRecognitionDate(todayJst());
       setStatus("DRAFT");
+      setHasPendingUpdateRequest(false);
       setDocumentType("PURCHASE");
       setOriginalRecognitionId("");
       setMemo("");

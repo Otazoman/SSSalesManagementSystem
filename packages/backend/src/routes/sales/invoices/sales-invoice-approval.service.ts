@@ -1,7 +1,7 @@
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
@@ -87,10 +87,9 @@ export class SalesInvoiceApprovalService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `売上[${id}]の承認申請`,
       performedById: applicantUserId,
     });

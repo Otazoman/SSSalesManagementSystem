@@ -64,6 +64,8 @@ export const WorkflowEngine = {
     message: string;
     requestId?: string;
     approverEmails?: string[];
+    /** BUG-157: 承認が1段だけで申請者自身がその承認者の時の、承認待ちの手番の ID。呼び出し元は finishApprovalSubmission で承認まで進める */
+    autoApprovalLogId?: string;
   }> {
     const now = new Date();
     const checkAmount = params.amount || 0;
@@ -160,8 +162,10 @@ export const WorkflowEngine = {
       : null;
 
     // 申請者が1段目の承認者の役割を持つ場合、その段は自動で通過する。最初に承認者が必要になる段を決める
+    // BUG-157: 段が1つだけの時は、ここで承認済みにすると対象(伝票・マスタ)へ反映されない。承認待ちで作り、
+    // 申請を書き込んだ後に finishApprovalSubmission が通常の最終承認と同じ処理で承認する(反映に失敗した時は承認待ちのまま残る)
     let currentStepIndex = 0;
-    let nextHandAssigned = false;
+    let autoApprovalLogId: string | undefined;
     let pendingStepTarget = null;
     const stepLogs: (typeof schema.workflowLogs.$inferInsert)[] = [];
 
@@ -172,7 +176,7 @@ export const WorkflowEngine = {
         (r) => r.roleId === currentStep.approverRoleId,
       );
 
-      if (hasRole && currentStepIndex === 0) {
+      if (hasRole && currentStepIndex === 0 && steps.length > 1) {
         stepLogs.push({
           id: crypto.randomUUID(),
           targetType: params.targetType,
@@ -187,8 +191,10 @@ export const WorkflowEngine = {
         });
         currentStepIndex++;
       } else {
+        const logId = crypto.randomUUID();
+        if (hasRole && currentStepIndex === 0) autoApprovalLogId = logId;
         stepLogs.push({
-          id: crypto.randomUUID(),
+          id: logId,
           targetType: params.targetType,
           targetId: params.targetId,
           approverId: null,
@@ -199,7 +205,6 @@ export const WorkflowEngine = {
           performedAt: null,
           requestId,
         });
-        nextHandAssigned = true;
         pendingStepTarget = currentStep;
         break;
       }
@@ -238,18 +243,17 @@ export const WorkflowEngine = {
       );
     }
 
-    // 全ての段が自動で通過した場合は、申請をそのまま承認済みにする
     writes.push(
       db.insert(schema.masterApprovalRequests).values({
         id: requestId,
         targetType: params.targetType,
         targetId: params.targetId,
         requestType: params.requestType,
-        status: nextHandAssigned ? "PENDING" : "APPROVED",
+        status: "PENDING",
         flowId: flow.id,
         applicantDepartmentSurrogateId: validatedApplicantDepartmentSurrogateId,
         applicantId: params.applicantId,
-        approverId: nextHandAssigned ? null : params.applicantId,
+        approverId: null,
         comment: params.comment || null,
         createdAt: now,
         updatedAt: now,
@@ -287,7 +291,7 @@ export const WorkflowEngine = {
 
     let approverEmails: string[] = [];
 
-    if (nextHandAssigned && pendingStepTarget) {
+    if (pendingStepTarget) {
       const approverUserIds = await this.resolveApprovers(
         db,
         params.applicantId,
@@ -319,6 +323,7 @@ export const WorkflowEngine = {
       message: "承認申請が完了しました",
       requestId,
       approverEmails,
+      autoApprovalLogId,
     };
   },
 

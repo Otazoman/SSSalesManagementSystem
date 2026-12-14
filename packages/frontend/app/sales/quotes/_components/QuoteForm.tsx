@@ -108,6 +108,7 @@ export function QuoteForm({
     validUntil,
     setValidUntil,
     status,
+    hasPendingUpdateRequest,
     setStatus,
     salesPersonEmployeeNumber,
     salesPersonDepartment,
@@ -289,6 +290,7 @@ export function QuoteForm({
           setMemo={setMemo}
           status={status}
           setStatus={setStatus}
+          hasPendingUpdateRequest={hasPendingUpdateRequest}
           isQuoteWfEnabled={isQuoteWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}

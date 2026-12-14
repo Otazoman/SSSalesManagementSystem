@@ -12,6 +12,8 @@ export function usePurchaseRecognitionFormState() {
   const [orderId, setOrderId] = useState<string>("");
   const [recognitionDate, setRecognitionDate] = useState("");
   const [status, setStatus] = useState<PurchaseRecognitionRecord["status"]>("DRAFT");
+  // BUG-158: 承認待ちの変更申請があるか(詳細の応答から。新規・赤伝・複写の時は false)
+  const [hasPendingUpdateRequest, setHasPendingUpdateRequest] = useState(false);
   const [documentType, setDocumentType] =
     useState<PurchaseRecognitionRecord["documentType"]>("PURCHASE");
   const [originalRecognitionId, setOriginalRecognitionId] = useState<string>("");
@@ -43,6 +45,7 @@ export function usePurchaseRecognitionFormState() {
     orderId, setOrderId,
     recognitionDate, setRecognitionDate,
     status, setStatus,
+    hasPendingUpdateRequest, setHasPendingUpdateRequest,
     documentType, setDocumentType,
     originalRecognitionId, setOriginalRecognitionId,
     purchasePersonEmployeeNumber, setPurchasePersonEmployeeNumber,

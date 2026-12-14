@@ -1,4 +1,5 @@
 import { findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
+import { findPendingUpdateTargetIds } from "../../../platform/documents/pending-approval-request";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { RESOURCE_KEY } from "./purchase-order-constants";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -54,9 +55,12 @@ export class PurchaseOrderQueryService {
     if (ids.length === 0) return [];
 
     const allAttachments = await this.repo.findAttachmentsByOrderIds(ids);
+    // BUG-158: 変更申請が承認待ちの発注を、一覧で「変更申請中」と表示するための印(問い合わせは1回)
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "purchase_orders", ids);
     return orders.map((o) => ({
       ...o,
       attachments: allAttachments.filter((att) => att.orderId === o.id),
+      hasPendingUpdateRequest: pendingIds.has(o.id),
     }));
   }
 
@@ -88,6 +92,8 @@ export class PurchaseOrderQueryService {
           reconciliationStatus: advance.reconciliationStatus,
         }
       : null;
-    return { ...header, items, attachments, advancePayment };
+    // BUG-158: 変更申請が承認待ちか
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "purchase_orders", [id]);
+    return { ...header, items, attachments, advancePayment, hasPendingUpdateRequest: pendingIds.has(id) };
   }
 }

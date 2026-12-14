@@ -167,6 +167,8 @@ export const purchaseRecognitionHeaderRecordSchema = v.object({
 export const purchaseRecognitionRecordSchema = v.object({
   ...purchaseRecognitionHeaderRecordSchema.entries,
   attachments: v.array(purchaseRecognitionAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(purchase_recognition_items の全列)。詳細の応答に付く
@@ -207,6 +209,8 @@ export const purchaseRecognitionDetailResponseSchema = v.object({
     }),
   ),
   receiptIds: v.array(v.string()),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 登録・更新・削除の応答(成功時の形)

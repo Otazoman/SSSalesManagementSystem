@@ -49,6 +49,7 @@ export function useSalesInvoiceInitialData({
     setSalesOrderId,
     setInvoiceDate,
     setStatus,
+    setHasPendingUpdateRequest,
     setDocumentType,
     setOriginalInvoiceId,
     setMemo,
@@ -81,6 +82,8 @@ export function useSalesInvoiceInitialData({
       setSalesOrderId(initialData.salesOrderId || "");
       setInvoiceDate(initialData.invoiceDate ? initialData.invoiceDate.split("T")[0] : "");
       setStatus(initialData.status);
+      // BUG-158: 承認待ちの変更申請があるか
+      setHasPendingUpdateRequest(!!initialData.hasPendingUpdateRequest);
       setDocumentType(initialData.documentType || "SALE");
       setOriginalInvoiceId(initialData.originalInvoiceId || "");
       setMemo(initialData.memo || "");
@@ -162,6 +165,7 @@ export function useSalesInvoiceInitialData({
       setSalesOrderId("");
       setInvoiceDate(todayJst());
       setStatus("DRAFT");
+      setHasPendingUpdateRequest(false);
       setDocumentType("SALE");
       setOriginalInvoiceId("");
       setMemo("");

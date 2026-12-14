@@ -109,6 +109,7 @@ export function usePurchaseRequisitionOperations({
     setViewMode: form.setViewMode,
     editingId: form.editingId,
     editingStatus: form.editingStatus,
+    hasPendingUpdateRequest: form.hasPendingUpdateRequest,
     title: form.title,
     setTitle: form.setTitle,
     departmentSurrogateId: form.departmentSurrogateId,

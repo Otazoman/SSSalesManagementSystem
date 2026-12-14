@@ -151,6 +151,8 @@ export function useQuoteForm({
     setValidUntil: header.setValidUntil,
     status: header.status,
     setStatus: header.setStatus,
+    // BUG-158: 改定が保存されると editingId が新しい版に変わるため、読み込んだ見積と同じ時だけ変更申請中とする
+    hasPendingUpdateRequest: header.hasPendingUpdateRequest && initialData?.id === editingId,
     salesPersonEmployeeNumber: header.salesPersonEmployeeNumber,
     salesPersonDepartment: header.salesPersonDepartment,
     setSalesPersonDepartment: header.setSalesPersonDepartment,

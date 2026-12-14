@@ -165,6 +165,7 @@ describe("useOrderListActions: 複写", () => {
         new Response(
           JSON.stringify({
             id: "SO-1",
+            hasPendingUpdateRequest: true,
             title: "受注A",
             status: "APPROVED",
             orderDate: "2026-01-01",
@@ -201,6 +202,7 @@ describe("useOrderListActions: 複写", () => {
       id: "",
       title: "受注A(コピー)",
       status: "DRAFT",
+      hasPendingUpdateRequest: false,
       sourceQuoteId: null,
       isPrepaid: false,
       prepaidAt: null,

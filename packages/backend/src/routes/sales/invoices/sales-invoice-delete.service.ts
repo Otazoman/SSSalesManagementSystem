@@ -3,7 +3,7 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import { assertSalesInvoiceDeletable } from "../../../platform/documents/deletion-guards";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
@@ -115,10 +115,9 @@ export class SalesInvoiceDeleteService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `売上[${id}]の削除申請`,
       performedById: applicantUserId,
     });

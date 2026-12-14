@@ -211,6 +211,8 @@ export const salesInvoiceAttachmentRecordSchema = v.object({
 export const salesInvoiceRecordSchema = v.object({
   ...salesInvoiceHeaderRecordSchema.entries,
   attachments: v.array(salesInvoiceAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(sales_invoice_items の全列)。詳細の応答に付く
@@ -256,6 +258,8 @@ export const salesInvoiceDetailSchema = v.object({
   ...salesInvoiceHeaderRecordSchema.entries,
   items: v.array(salesInvoiceLineRecordSchema),
   attachments: v.array(salesInvoiceDetailAttachmentSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 /** JSON で受け取る売上1件(frontend が使う型) */

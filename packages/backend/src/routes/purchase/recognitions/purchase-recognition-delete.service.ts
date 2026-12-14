@@ -2,7 +2,7 @@ import { PurchaseRecognitionRepository } from "./purchase-recognition.repository
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { deleteFromPair } from "../../../platform/r2/bucket-with-fallback";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
@@ -117,10 +117,9 @@ export class PurchaseRecognitionDeleteService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `仕入[${id}]の削除申請`,
       performedById: applicantUserId,
     });

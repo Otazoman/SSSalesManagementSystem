@@ -25,6 +25,8 @@ export function usePurchaseRequisitionForm({
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
+  // BUG-158: 承認待ちの変更申請があるか(詳細の応答から。新規・複写の時は false)
+  const [hasPendingUpdateRequest, setHasPendingUpdateRequest] = useState(false);
 
   const [title, setTitle] = useState("");
   const [departmentSurrogateId, setDepartmentSurrogateId] = useState("");
@@ -84,6 +86,7 @@ export function usePurchaseRequisitionForm({
   const handleClearForm = useCallback(() => {
     setEditingId(null);
     setEditingStatus(null);
+    setHasPendingUpdateRequest(false);
     setTitle("");
     // REQ-027: 申請部署の初期値は申請者(ログインしているユーザー)の所属部署。選択肢の値は surrogateId のため id ではなく surrogateId を入れる
     setDepartmentSurrogateId(departments[0]?.surrogateId ?? "");
@@ -120,6 +123,8 @@ export function usePurchaseRequisitionForm({
     setEditingId,
     editingStatus,
     setEditingStatus,
+    hasPendingUpdateRequest,
+    setHasPendingUpdateRequest,
     title,
     setTitle,
     departmentSurrogateId,

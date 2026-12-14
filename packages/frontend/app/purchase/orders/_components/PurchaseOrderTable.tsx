@@ -4,7 +4,10 @@ import { formatJstDate } from "shared/date/jst-date";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { PurchaseOrderRecord, PartnerLookup, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
-import { getDocumentLifecycleStatus } from "../../../_shared/status/document-lifecycle-status";
+import {
+  PENDING_UPDATE_REQUEST_BADGE,
+  getDocumentLifecycleStatus,
+} from "../../../_shared/status/document-lifecycle-status";
 
 interface PurchaseOrderTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
@@ -129,7 +132,13 @@ export function PurchaseOrderTable({
             ¥{Number(r.totalAmount || 0).toLocaleString()}
           </td>
           <td className="px-4 py-3">
-            <StatusBadge {...getDocumentLifecycleStatus(r.status, { approvalEnabled })} />
+            <div className="flex flex-col items-start gap-1">
+              <StatusBadge {...getDocumentLifecycleStatus(r.status, { approvalEnabled })} />
+              {/* BUG-158: 承認待ちの変更申請がある時は、承認済みの下に並べて出す */}
+              {approvalEnabled !== false && r.hasPendingUpdateRequest && (
+                <StatusBadge {...PENDING_UPDATE_REQUEST_BADGE} />
+              )}
+            </div>
           </td>
           <td className="px-4 py-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
             {/* BUG-105: 見積・受注・売上・仕入の一覧と同じ「確認」の文字のボタン */}

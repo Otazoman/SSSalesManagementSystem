@@ -97,6 +97,7 @@ export function SalesInvoiceForm({
     invoiceDate,
     setInvoiceDate,
     status,
+    hasPendingUpdateRequest,
     setStatus,
     documentType,
     setDocumentType,
@@ -275,6 +276,7 @@ export function SalesInvoiceForm({
           setMemo={setMemo}
           status={status}
           setStatus={setStatus}
+          hasPendingUpdateRequest={hasPendingUpdateRequest}
           isSalesInvoiceWfEnabled={isSalesInvoiceWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}

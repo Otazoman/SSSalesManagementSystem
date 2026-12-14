@@ -286,6 +286,8 @@ export const purchaseOrderRecordSchema = v.object({
 export const purchaseOrderListItemSchema = v.object({
   ...purchaseOrderRecordSchema.entries,
   attachments: v.array(purchaseOrderAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(order_items の行)
@@ -329,6 +331,8 @@ export const purchaseOrderDetailSchema = v.object({
   items: v.array(purchaseOrderItemRecordSchema),
   attachments: v.array(purchaseOrderDetailAttachmentSchema),
   advancePayment: v.nullable(purchaseOrderAdvancePaymentSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // ページ情報(platform/http/pagination.ts の PaginationMeta)

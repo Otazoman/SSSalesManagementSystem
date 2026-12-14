@@ -70,3 +70,37 @@ describe("PurchaseOrderFormHeader", () => {
     expect(screen.getByRole("button", { name: "📄 発注書PDFを発行" })).toBeDisabled();
   });
 });
+
+// BUG-158: 承認待ちの変更申請がある発注は、状態のバッジの横に「変更申請中」を出す(承認機能が無効の時は出さない)
+describe("PurchaseOrderFormHeader: 変更申請中の印(BUG-158)", () => {
+  it("承認待ちの変更申請がある発注は、承認済みの横に変更申請中を出す", () => {
+    render(
+      <PurchaseOrderFormHeader
+        editingId="PO-1"
+        editingStatus="APPROVED"
+        hasPendingUpdateRequest
+        isSubmitting={false}
+        onGeneratePdf={vi.fn()}
+        onOpenMailModal={vi.fn()}
+        approvalEnabled
+      />,
+    );
+    expect(screen.getByText("🟢 承認済み")).toBeInTheDocument();
+    expect(screen.getByText("🟡 変更申請中")).toBeInTheDocument();
+  });
+
+  it("承認機能が無効の時は、変更申請があっても出さない", () => {
+    render(
+      <PurchaseOrderFormHeader
+        editingId="PO-1"
+        editingStatus="APPROVED"
+        hasPendingUpdateRequest
+        isSubmitting={false}
+        onGeneratePdf={vi.fn()}
+        onOpenMailModal={vi.fn()}
+        approvalEnabled={false}
+      />,
+    );
+    expect(screen.queryByText("🟡 変更申請中")).not.toBeInTheDocument();
+  });
+});

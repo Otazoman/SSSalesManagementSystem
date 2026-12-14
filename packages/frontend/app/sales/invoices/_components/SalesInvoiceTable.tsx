@@ -2,7 +2,10 @@ import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
 import { SalesInvoiceRecord, PartnerMaster, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
-import { getDocumentLifecycleStatus } from "../../../_shared/status/document-lifecycle-status";
+import {
+  PENDING_UPDATE_REQUEST_BADGE,
+  getDocumentLifecycleStatus,
+} from "../../../_shared/status/document-lifecycle-status";
 
 interface SalesInvoiceTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
@@ -300,9 +303,15 @@ export function SalesInvoiceTable({
                       {(inv.totalAmount ?? 0).toLocaleString()}
                     </td>
                     <td className="px-3 py-3 text-center whitespace-nowrap">
-                      <StatusBadge
-                        {...getDocumentLifecycleStatus(inv.status, { approvalEnabled })}
-                      />
+                      <div className="flex flex-col items-center gap-1">
+                        <StatusBadge
+                          {...getDocumentLifecycleStatus(inv.status, { approvalEnabled })}
+                        />
+                        {/* BUG-158: 承認待ちの変更申請がある時は、承認済みの下に並べて出す */}
+                        {approvalEnabled !== false && inv.hasPendingUpdateRequest && (
+                          <StatusBadge {...PENDING_UPDATE_REQUEST_BADGE} />
+                        )}
+                      </div>
                     </td>
                     <td
                       className="px-3 py-3 text-center whitespace-nowrap"

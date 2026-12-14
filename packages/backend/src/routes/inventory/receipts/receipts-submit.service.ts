@@ -7,7 +7,7 @@ import { ReceiptInstructionsRepository } from "../receipt-instructions/receipt-i
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import {
   isReceivingWorkflowGloballyEnabled,
   isReceivingResultWorkflowGloballyEnabled,
@@ -31,7 +31,7 @@ export class ReceiptsSubmitService {
     private scope: RequestScope,
   ) {}
 
-  async createReceipt(rawInput: CreateReceiptInput) {
+  async createReceipt(rawInput: CreateReceiptInput, options: ApprovalSubmissionOptions = {}) {
     const db = this.scope.db;
     // REQ-006: 倉庫間移動の入荷指示の実績なら、明細に移動の明細を付ける(輸送中の残りの確認・消し込みに使う)
     const input: CreateReceiptInput = {
@@ -131,12 +131,12 @@ export class ReceiptsSubmitService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `入庫[${headerId}]の承認申請`,
       performedById: applicantUserId,
+      autoApprove: options.autoApprove,
     });
 
     this.scope.recordAudit("SUBMIT_STOCK_RECEIPT_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
@@ -238,10 +238,9 @@ export class ReceiptsSubmitService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `入庫[${headerId}]の再申請`,
       performedById: applicantUserId,
     });

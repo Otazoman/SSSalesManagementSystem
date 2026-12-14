@@ -225,6 +225,8 @@ export const quoteHeaderRecordSchema = v.object({
 export const quoteRecordSchema = v.object({
   ...quoteHeaderRecordSchema.entries,
   attachments: v.array(quoteAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(quote_items 行)
@@ -263,6 +265,8 @@ export const quoteDetailResponseSchema = v.object({
   ...quoteHeaderRecordSchema.entries,
   items: v.array(quoteItemRecordSchema),
   attachments: v.array(quoteAttachmentWithDownloadUrlSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 登録・更新・削除などの応答(登録は id を返す。更新は返さない)

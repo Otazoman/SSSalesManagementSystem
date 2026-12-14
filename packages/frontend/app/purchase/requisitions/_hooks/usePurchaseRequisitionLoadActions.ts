@@ -22,6 +22,7 @@ export function usePurchaseRequisitionLoadActions({
   const {
     setEditingId,
     setEditingStatus,
+    setHasPendingUpdateRequest,
     setTitle,
     setDepartmentSurrogateId,
     setRequestType,
@@ -75,6 +76,8 @@ export function usePurchaseRequisitionLoadActions({
 
     setEditingId(detail.id);
     setEditingStatus(detail.status);
+    // BUG-158: 承認待ちの変更申請があるか
+    setHasPendingUpdateRequest(detail.hasPendingUpdateRequest === true);
     setTitle(detail.title);
     setDepartmentSurrogateId(detail.departmentSurrogateId);
     setRequestType(detail.requestType);
@@ -95,6 +98,7 @@ export function usePurchaseRequisitionLoadActions({
     setError,
     setEditingId,
     setEditingStatus,
+    setHasPendingUpdateRequest,
     setTitle,
     setDepartmentSurrogateId,
     setRequestType,

@@ -14,7 +14,7 @@ import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import { isInventoryAdjustmentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
@@ -135,7 +135,7 @@ export class AuditsService {
         memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
       });
 
-      const result = await this.createAudit(input);
+      const result = await this.createAudit(input, { autoApprove: false });
       importedCount += 1;
       lastAuditId = result.auditId;
     }
@@ -208,7 +208,7 @@ export class AuditsService {
     };
   }
 
-  async createAudit(input: CreateAuditInput) {
+  async createAudit(input: CreateAuditInput, options: ApprovalSubmissionOptions = {}) {
     const { record } = await this.resolveAuditTarget(input);
 
     const operatorId = await this.scope.operatorId();
@@ -278,12 +278,12 @@ export class AuditsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `棚卸[${auditId}]の承認申請`,
       performedById: applicantUserId,
+      autoApprove: options.autoApprove,
     });
 
     this.scope.recordAudit("SUBMIT_STOCK_AUDIT_FOR_APPROVAL", RESOURCE_KEY, auditId, null, {
@@ -370,10 +370,9 @@ export class AuditsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `棚卸[${auditId}]の再申請`,
       performedById: applicantUserId,
     });

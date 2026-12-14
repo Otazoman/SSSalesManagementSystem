@@ -17,7 +17,7 @@ import { PartnersRepository } from "../../master/partners/partners.repository";
 import { PurchaseOrderRepository } from "../../purchase/orders/purchase-order.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isReceivingInstructionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
@@ -288,10 +288,9 @@ export class ReceiptInstructionsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `入荷指示[${headerId}]の承認申請`,
       performedById: applicantUserId,
     });
@@ -378,10 +377,9 @@ export class ReceiptInstructionsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `入荷指示[${headerId}]の再申請`,
       performedById: applicantUserId,
     });

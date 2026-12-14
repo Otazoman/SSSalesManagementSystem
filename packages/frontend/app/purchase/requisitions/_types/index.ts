@@ -54,6 +54,8 @@ export type PurchaseRequisitionRecord = Omit<
   status: PurchaseRequisitionStatus;
   requestType: PurchaseRequisitionCategory;
   partnerInputType?: "MASTER" | "DIRECT" | null;
+  // BUG-158: 承認待ちの変更申請があるか(一覧・詳細の応答)
+  hasPendingUpdateRequest?: boolean;
   items?: PurchaseRequisitionItemRecord[];
   attachments?: PurchaseRequisitionAttachment[];
 };

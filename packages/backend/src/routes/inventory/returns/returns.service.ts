@@ -11,7 +11,7 @@ import { AccountsRepository } from "../../master/accounts/accounts.repository";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import { isReturnWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
@@ -144,7 +144,7 @@ export class ReturnsService {
         memo: idxMemo !== -1 ? cols[idxMemo] || null : null,
       });
 
-      const result = await this.createReturn(input);
+      const result = await this.createReturn(input, { autoApprove: false });
       importedCount += 1;
       lastReturnId = result.returnId;
     }
@@ -211,7 +211,7 @@ export class ReturnsService {
     };
   }
 
-  async createReturn(input: CreateReturnInput) {
+  async createReturn(input: CreateReturnInput, options: ApprovalSubmissionOptions = {}) {
     const record = await this.resolveReturnRecord(input);
 
     const operatorId = await this.scope.operatorId();
@@ -268,12 +268,12 @@ export class ReturnsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `返品[${returnId}]の承認申請`,
       performedById: applicantUserId,
+      autoApprove: options.autoApprove,
     });
 
     this.scope.recordAudit("SUBMIT_STOCK_RETURN_FOR_APPROVAL", RESOURCE_KEY, returnId, null, {
@@ -348,10 +348,9 @@ export class ReturnsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `返品[${returnId}]の再申請`,
       performedById: applicantUserId,
     });

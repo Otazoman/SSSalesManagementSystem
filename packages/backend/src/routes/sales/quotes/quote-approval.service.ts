@@ -2,7 +2,7 @@ import { BadRequestError, NotFoundError } from "../../../platform/http/http-erro
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { createDb } from "../../../platform/db/create-db";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { QuoteRepository } from "./quote.repository";
 import { RESOURCE_KEY } from "./quote-constants";
@@ -77,10 +77,9 @@ export class QuoteApprovalService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `見積[${id}]の承認申請`,
       performedById: applicantUserId,
     });

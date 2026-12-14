@@ -502,3 +502,58 @@ describe("useQuoteForm 複写(editingId:null + initialData)", () => {
     expect(result.current.items[0]).toMatchObject({ itemId: "PROD-1", quantity: 3, unitPrice: 900 });
   });
 });
+
+// BUG-158: 複写は、複写元の変更申請中の印を引き継がない
+describe("useQuoteForm 複写の変更申請中の印(BUG-158)", () => {
+  it("複写元が変更申請中でも、複写した新しい見積は変更申請中にしない", async () => {
+    mockFetch();
+    const props = baseProps({
+      editingId: null,
+      quoteId: "",
+      initialData: asQuote({
+        id: "",
+        title: "既存見積(コピー)",
+        customerId: "CUST-1",
+        quoteDate: "2025-01-01T00:00:00.000Z",
+        validUntil: "2025-02-01T00:00:00.000Z",
+        status: "APPROVED",
+        hasPendingUpdateRequest: true,
+        salesPersonEmployeeNumber: "E001",
+        items: [DEFAULT_ITEM],
+        attachments: [],
+      }),
+    });
+    const { result } = renderHook((p: Parameters<typeof useQuoteForm>[0]) => useQuoteForm(p), {
+      initialProps: props,
+    });
+
+    await waitFor(() => expect(result.current.quoteTitle).toBe("既存見積(コピー)"));
+    expect(result.current.hasPendingUpdateRequest).toBe(false);
+  });
+
+  it("改定が保存されて新しい版に変わるまでは表示を保ち、変わったら外す", async () => {
+    mockFetch();
+    const props = baseProps({
+      editingId: "Q-1-1",
+      quoteId: "Q-1-1",
+      initialData: asQuote({
+        id: "Q-1-1",
+        title: "既存見積",
+        customerId: "CUST-1",
+        quoteDate: "2025-01-01T00:00:00.000Z",
+        validUntil: "2025-02-01T00:00:00.000Z",
+        status: "APPROVED",
+        hasPendingUpdateRequest: true,
+        items: [DEFAULT_ITEM],
+        attachments: [],
+      }),
+    });
+    const { result, rerender } = renderHook((p: Parameters<typeof useQuoteForm>[0]) => useQuoteForm(p), {
+      initialProps: props,
+    });
+    await waitFor(() => expect(result.current.hasPendingUpdateRequest).toBe(true));
+
+    rerender({ ...props, editingId: "Q-1-2", quoteId: "Q-1-2" });
+    expect(result.current.hasPendingUpdateRequest).toBe(false);
+  });
+});
