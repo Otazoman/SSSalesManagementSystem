@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
-import { sql, eq, and, asc, desc, inArray } from "drizzle-orm";
+import { sql, eq, and, asc, desc, inArray, or } from "drizzle-orm";
 import { count as sqlCount } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -15,6 +15,7 @@ import { containsText } from "../../../platform/repository/text-search";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { buildPurchaseOrderItemInsertRow, PurchaseOrderItemInput } from "./purchase-order-item-mapper";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
 
 type PurchaseOrderItemRow = ReturnType<typeof buildPurchaseOrderItemInsertRow>;
@@ -61,6 +62,11 @@ export class PurchaseOrderRepository {
   private buildOrderConditions(params: SearchOrdersQuery) {
     const conditions = [];
     if (params.id) conditions.push(containsText(schema.orders.id, params.id));
+    // BUG-162: 番号(id)または件名(title)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (params.keyword)
+      conditions.push(
+        or(containsText(schema.orders.id, params.keyword), containsText(schema.orders.title, params.keyword)),
+      );
     if (params.title) conditions.push(containsText(schema.orders.title, params.title));
     if (params.partnerId) conditions.push(eq(schema.orders.partnerId, params.partnerId));
     if (params.status && params.status !== "all")
@@ -176,7 +182,7 @@ export class PurchaseOrderRepository {
     return await this.db
       .select()
       .from(schema.orderAttachments)
-      .where(inArray(schema.orderAttachments.orderId, orderIds));
+      .where(inJsonList(schema.orderAttachments.orderId, orderIds));
   }
 
   async findOrderById(id: string) {

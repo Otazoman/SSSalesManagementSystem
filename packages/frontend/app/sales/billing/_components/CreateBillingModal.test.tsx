@@ -59,3 +59,11 @@ describe("CreateBillingModal: BUG-057 赤伝(返品・値引など)の表示と�
     expect(screen.getByText("¥29,700")).toBeInTheDocument();
   });
 });
+
+describe("CreateBillingModal: BUG-162 未請求売上の件名", () => {
+  it("件名を出し、無ければ「(件名なし)」と出す", () => {
+    renderModal({ candidateInvoices: [{ ...invoice, title: "9月分 保守" }, { ...invoice, id: "SI-2" }] });
+    expect(screen.getByText("9月分 保守")).toBeInTheDocument();
+    expect(screen.getByText("(件名なし)")).toBeInTheDocument();
+  });
+});

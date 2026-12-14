@@ -180,3 +180,19 @@ describe("ReceiptScanPanel", () => {
     expect(screen.getByRole("button", { name: "✏️ 修正して再申請する(1件)" })).toBeTruthy();
   });
 });
+
+describe("ReceiptScanPanel: BUG-163 選んだ発注の表示", () => {
+  it("選んだ発注の番号と件名を出し、解除で外す", () => {
+    h.form = makeForm({
+      orderId: "DOC-1",
+      orderRow: { id: "DOC-1", title: "製品X 一式", partnerId: "P-1" },
+      setOrderId: vi.fn(),
+    });
+    render(<ReceiptScanPanel onSuccess={() => {}} />);
+    expect(screen.getByText("DOC-1")).toBeTruthy();
+    expect(screen.getByText("製品X 一式")).toBeTruthy();
+    expect(screen.getByText("P-1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "解除" }));
+    expect(h.form.setOrderId).toHaveBeenCalledWith("");
+  });
+});

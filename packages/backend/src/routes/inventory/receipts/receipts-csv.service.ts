@@ -147,7 +147,7 @@ export class ReceiptsCsvService {
           idxReceiptInstructionId !== -1 ? rows[0][idxReceiptInstructionId] || null : null,
       });
 
-      const result = await this.submit.createReceipt(input);
+      const result = await this.submit.createReceipt(input, { autoApprove: false });
       importedCount += 1;
       lastHeaderId = result.headerId;
       headerIds.push(result.headerId);

@@ -73,6 +73,8 @@ export const SearchOrdersQuerySchema = v.object({
   // 追加要望: 注残(承認済みの売上計上がまだ受注数量に満たない明細を持つ)がある受注のみで
   // 絞り込む("true"のみ有効)
   hasUnrecognizedSales: v.optional(v.string()),
+  // BUG-162: 番号(id)または件名(title)の部分一致(伝票を一覧から選ぶ画面用。他の条件とは AND)
+  keyword: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });
@@ -272,6 +274,8 @@ export const salesOrderHeaderRecordSchema = v.object({
 export const salesOrderRecordSchema = v.object({
   ...salesOrderHeaderRecordSchema.entries,
   attachments: v.array(salesOrderAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(sales_order_items 行)
@@ -324,6 +328,8 @@ export const salesOrderDetailResponseSchema = v.object({
       reconciliationStatus: v.string(),
     }),
   ),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 export type SalesOrderDetailResponse = v.InferInput<typeof salesOrderDetailResponseSchema>;

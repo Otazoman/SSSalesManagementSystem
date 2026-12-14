@@ -441,6 +441,7 @@ export default function SalesOrdersPage() {
         <DocumentCopyPickerModal
           title="📋 過去の受注から作成"
           listPath="/api/sales-orders"
+          sortBy="orderDate"
           documentLabel="受注"
           onClose={() => setShowCopyPicker(false)}
           onSelect={(id) => void handleCopyToNewForm(id)}

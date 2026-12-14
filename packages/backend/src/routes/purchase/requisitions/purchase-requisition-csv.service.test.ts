@@ -577,3 +577,156 @@ describe("CSV取込: 部署・取引先が空の伝票は飛ばして報告す�
     expect(await findRequisition("PR-RPT-8")).not.toBeNull();
   });
 });
+
+// TSK-029: 購買区分(requestType)は ONE_TIME・PERIODIC・PREPAYMENT のどれか。空欄は ONE_TIME(都度)。
+// 誤りが1つでもあれば、状態の誤りと一緒に行番号つきで全部返し、1件も書き込まない
+describe("TSK-029: 購買申請の CSV の購買区分(requestType)", () => {
+  const csvHeader =
+    "id,title,departmentSurrogateId,applicantId,requestType,status,totalAmount,memo,itemId,quantity,estimatedUnitPrice,accountCode,itemMemo,partnerId,partnerName";
+
+  function requisitionRow(id: string, requestType: string, status = "DRAFT") {
+    return `${id},種類確認,dept-a,applicant-1,${requestType},${status},0,,ITEM-1,1,1000,ACC-1,,SUP-CSV-1,テスト仕入先`;
+  }
+
+  async function importCsv(lines: string[]) {
+    const formData = new FormData();
+    const csvText = [csvHeader, ...lines].join("\n") + "\n";
+    formData.append("file", new File([csvText], "purchase_requisitions.csv", { type: "text/csv" }));
+    const ctx = createExecutionContext();
+    const res = await purchaseRequisitionsRouter.request(
+      "/bulk-register",
+      {
+        method: "POST",
+        headers: { Cookie: await buildSessionCookieHeader("importer-1") },
+        body: formData,
+      },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  async function seedMasters() {
+    await seedUnit("PCS");
+    await seedAccount("ACC-1");
+    await seedItem("ITEM-1", "PCS");
+  }
+
+  it.each([
+    ["ONE_TIME", "都度"],
+    ["PERIODIC", "定期"],
+    ["PREPAYMENT", "前払"],
+  ])("購買区分 %s の行は、そのまま取り込まれる", async (requestType) => {
+    await seedMasters();
+
+    const res = await importCsv([requisitionRow(`PR-TYPE-${requestType}`, requestType)]);
+
+    expect(res.status).toBe(200);
+    expect((await findRequisition(`PR-TYPE-${requestType}`))?.requestType).toBe(requestType);
+  });
+
+  it("購買区分が空欄の行は、ONE_TIME(都度)で取り込まれる", async () => {
+    await seedMasters();
+
+    const res = await importCsv([requisitionRow("PR-TYPE-EMPTY", "")]);
+
+    expect(res.status).toBe(200);
+    expect((await findRequisition("PR-TYPE-EMPTY"))?.requestType).toBe("ONE_TIME");
+  });
+
+  it("許可されない購買区分は400・行番号つきの案内で、1件も書き込まない", async () => {
+    await seedMasters();
+
+    const res = await importCsv([
+      requisitionRow("PR-TYPE-OK", "PERIODIC"),
+      requisitionRow("PR-TYPE-BAD", "SPOT"),
+    ]);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message:
+        "3行目: 購買区分(requestType)は ONE_TIME(都度)・PERIODIC(定期)・PREPAYMENT(前払)のどれかで入力してください",
+    });
+    expect(await findRequisition("PR-TYPE-OK")).toBeNull();
+    expect(await findRequisition("PR-TYPE-BAD")).toBeNull();
+  });
+
+  it("購買区分の誤りは、状態の誤りと一緒に行番号つきで全部返す", async () => {
+    await seedMasters();
+
+    const res = await importCsv([
+      requisitionRow("PR-TYPE-A", "SPOT"),
+      requisitionRow("PR-TYPE-B", "ONE_TIME", "bogus"),
+      requisitionRow("PR-TYPE-C", "XXX", "bogus"),
+    ]);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: [
+        "2行目: 購買区分(requestType)は ONE_TIME(都度)・PERIODIC(定期)・PREPAYMENT(前払)のどれかで入力してください",
+        "3行目: 状態は DRAFT・APPROVED のいずれかを指定してください",
+        "4行目: 状態は DRAFT・APPROVED のいずれかを指定してください",
+        "4行目: 購買区分(requestType)は ONE_TIME(都度)・PERIODIC(定期)・PREPAYMENT(前払)のどれかで入力してください",
+      ].join("\n"),
+    });
+    expect(await findRequisition("PR-TYPE-A")).toBeNull();
+    expect(await findRequisition("PR-TYPE-B")).toBeNull();
+    expect(await findRequisition("PR-TYPE-C")).toBeNull();
+  });
+
+  it("承認機能が有効な間も、購買区分の誤りは400で1件も書き込まない", async () => {
+    await seedMasters();
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_purchase_requisition_approval_enabled: true }));
+
+    const res = await importCsv([requisitionRow("PR-TYPE-APV", "SPOT")]);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message:
+        "2行目: 購買区分(requestType)は ONE_TIME(都度)・PERIODIC(定期)・PREPAYMENT(前払)のどれかで入力してください",
+    });
+    expect(await findRequisition("PR-TYPE-APV")).toBeNull();
+    await env.COMPANY_SETTINGS.delete("config");
+  });
+
+  it("CSV ダウンロードで出力した購買区分を、そのまま再取込できる", async () => {
+    await seedMasters();
+    await callCreateRequisition("applicant-1", {
+      id: "PR-TYPE-RT",
+      title: "往復確認",
+      departmentSurrogateId: "dept-a",
+      requestType: "PREPAYMENT",
+      partnerId: "SUP-CSV-1",
+      partnerInputType: "MASTER",
+      items: [{ itemId: "ITEM-1", quantity: 1, estimatedUnitPrice: 1000 }],
+    });
+
+    const ctx = createExecutionContext();
+    const exported = await purchaseRequisitionsRouter.request(
+      "/csv-download",
+      { headers: { Cookie: await buildSessionCookieHeader("applicant-1") } },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    const csvText = await exported.text();
+
+    const formData = new FormData();
+    formData.append("file", new File([csvText], "purchase_requisitions.csv", { type: "text/csv" }));
+    const importCtx = createExecutionContext();
+    const res = await purchaseRequisitionsRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { Cookie: await buildSessionCookieHeader("importer-1") }, body: formData },
+      env,
+      importCtx,
+    );
+    await waitOnExecutionContext(importCtx);
+
+    expect(res.status).toBe(200);
+    expect((await findRequisition("PR-TYPE-RT"))?.requestType).toBe("PREPAYMENT");
+  });
+});

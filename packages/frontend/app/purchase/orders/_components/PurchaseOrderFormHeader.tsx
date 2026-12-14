@@ -1,10 +1,15 @@
 import React from "react";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
-import { getDocumentLifecycleStatus } from "../../../_shared/status/document-lifecycle-status";
+import {
+  PENDING_UPDATE_REQUEST_BADGE,
+  getDocumentLifecycleStatus,
+} from "../../../_shared/status/document-lifecycle-status";
 
 interface PurchaseOrderFormHeaderProps {
   editingId: string | null;
   editingStatus: string | null;
+  // BUG-158: 承認待ちの変更申請があるか
+  hasPendingUpdateRequest?: boolean;
   isSubmitting: boolean;
   onGeneratePdf: () => void;
   onOpenMailModal: (orderId: string) => void;
@@ -20,6 +25,7 @@ interface PurchaseOrderFormHeaderProps {
 export function PurchaseOrderFormHeader({
   editingId,
   editingStatus,
+  hasPendingUpdateRequest = false,
   isSubmitting,
   onGeneratePdf,
   onOpenMailModal,
@@ -36,6 +42,10 @@ export function PurchaseOrderFormHeader({
           {editingId ? `🛒 発注の詳細・編集 (管理番号: ${editingId})` : "➕ 新規発注の起票"}
         </h2>
         {badge && <StatusBadge {...badge} />}
+        {/* BUG-158: 承認待ちの変更申請がある時は、状態の横に出す */}
+        {approvalEnabled !== false && hasPendingUpdateRequest && (
+          <StatusBadge {...PENDING_UPDATE_REQUEST_BADGE} />
+        )}
       </div>
       {editingId && (
         <div className="flex items-center gap-2">

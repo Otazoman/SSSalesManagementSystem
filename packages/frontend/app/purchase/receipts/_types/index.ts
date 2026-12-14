@@ -42,10 +42,12 @@ export type PurchaseRecognitionDocumentType = "PURCHASE" | "RETURN" | "DISCOUNT"
 // 画面が絞って使う項目(状態・伝票種別・添付)だけ手で上書きする。
 export type PurchaseRecognitionRecord = Omit<
   v.InferInput<typeof purchaseRecognitionRecordSchema>,
-  "status" | "documentType" | "attachments"
+  "status" | "documentType" | "attachments" | "hasPendingUpdateRequest"
 > & {
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
   documentType: PurchaseRecognitionDocumentType;
+  // BUG-158: 承認待ちの変更申請があるか(一覧・詳細の応答)
+  hasPendingUpdateRequest?: boolean;
   attachments?: PurchaseRecognitionAttachment[];
   // 明細は詳細取得の応答にのみ付く(フォームの入力と共用の型)
   items?: PurchaseRecognitionItem[];
@@ -131,6 +133,8 @@ export interface OrderSummary {
   partnerId: string;
   status: string;
   totalAmount: number;
+  // BUG-162: 一覧に出す発注日(一覧は発注日の新しい順)
+  orderDate?: string | null;
   // 追加要望: プロジェクト。仕入計上へそのまま引き継ぐ
   projectId?: string | null;
 }

@@ -1,6 +1,14 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { SalesInvoiceBasicFields } from "./SalesInvoiceBasicFields";
+
+const EMPTY_PAGE = new Response(JSON.stringify({ data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }), {
+  headers: { "Content-Type": "application/json" },
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 // TSK-019: SalesInvoiceBasicFields のテスト(伝票種別で元の売上の欄を出し分ける・休止中の取引先の選択肢・受注からの選択の口・入力の通知)
 
@@ -30,6 +38,7 @@ function renderFields(overrides: Record<string, unknown> = {}) {
       invoiceDate="2026-09-01"
       documentType="SALE"
       originalInvoiceId=""
+      originalRow={null}
       salesOrderId=""
       salesPersonEmployeeNumber=""
       userMaster={[] as never}
@@ -55,14 +64,14 @@ describe("SalesInvoiceBasicFields: 伝票種別と元の売上", () => {
 
   it("返品の時は、元の売上を必須の欄として出す", () => {
     renderFields({ documentType: "RETURN" });
-    const input = screen.getByPlaceholderText("伝票番号を入力または候補から選択");
-    expect(input).toBeRequired();
+    expect(screen.getByText(/対象の元の売上/)).toHaveTextContent("対象の元の売上 *");
+    expect(screen.getByText("指定しない")).toBeInTheDocument();
   });
 
   it("赤伝(訂正)の時は、元の売上を任意にする", () => {
     renderFields({ documentType: "CORRECTION" });
     expect(screen.getByText(/対象の元の売上\s*\(任意/)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("伝票番号を入力または候補から選択")).not.toBeRequired();
+    expect(screen.getByText("指定しない")).toBeInTheDocument();
   });
 
   it("伝票種別を変えると、その種別を通知する", () => {
@@ -109,11 +118,22 @@ describe("SalesInvoiceBasicFields: 入力", () => {
     expect(setInvoiceDate).toHaveBeenCalledWith("2026-10-01");
   });
 
-  it("元の売上の番号を入力すると、通知する", () => {
-    const { setOriginalInvoiceId } = renderFields({ documentType: "RETURN" });
-    fireEvent.change(screen.getByPlaceholderText("伝票番号を入力または候補から選択"), {
-      target: { value: "SI-1" },
+  // BUG-162: 元の売上は一覧から選ぶ。選んでいる伝票は番号・件名を出し、解除で外す
+  it("選ぶを押すと、元の売上の一覧を開く", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => EMPTY_PAGE.clone()));
+    renderFields({ documentType: "RETURN" });
+    fireEvent.click(screen.getByRole("button", { name: "選ぶ" }));
+    expect(screen.getByText("対象の元の売上を選ぶ")).toBeInTheDocument();
+  });
+
+  it("選んでいる元の売上の番号・件名を出し、解除すると空にして通知する", () => {
+    const { setOriginalInvoiceId } = renderFields({
+      documentType: "RETURN",
+      originalRow: { id: "SI-1", title: "元の売上A" },
     });
-    expect(setOriginalInvoiceId).toHaveBeenCalledWith("SI-1");
+    expect(screen.getByText("SI-1")).toBeInTheDocument();
+    expect(screen.getByText("元の売上A")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "解除" }));
+    expect(setOriginalInvoiceId).toHaveBeenCalledWith("");
   });
 });

@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { sql, eq, and, asc, inArray, count } from "drizzle-orm";
+import { sql, eq, and, asc, inArray, count, or } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
@@ -11,6 +11,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
   buildPurchaseRequisitionItemInsertRow,
@@ -69,6 +70,11 @@ export class PurchaseRequisitionRepository {
     const conditions = [];
     if (params.id)
       conditions.push(containsText(schema.purchaseRequests.id, params.id));
+    // BUG-162: 番号(id)または件名(title)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (params.keyword)
+      conditions.push(
+        or(containsText(schema.purchaseRequests.id, params.keyword), containsText(schema.purchaseRequests.title, params.keyword)),
+      );
     if (params.title)
       conditions.push(
         containsText(schema.purchaseRequests.title, params.title),
@@ -164,7 +170,7 @@ export class PurchaseRequisitionRepository {
       .select()
       .from(schema.purchaseRequestAttachments)
       .where(
-        inArray(schema.purchaseRequestAttachments.requestId, requisitionIds),
+        inJsonList(schema.purchaseRequestAttachments.requestId, requisitionIds),
       );
   }
 

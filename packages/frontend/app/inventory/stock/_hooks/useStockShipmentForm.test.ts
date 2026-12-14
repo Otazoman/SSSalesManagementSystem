@@ -42,16 +42,15 @@ afterEach(() => {
 // Item9残課題: 手動スキャン出庫でも、出荷指示を経由せず直接「受注から選ぶ」で受注残と
 // 消込できることを確認する(useStockReceiptForm.tsの「発注から選ぶ」と対称の機能)
 describe("useStockShipmentForm: 受注から選ぶ(出荷指示を経由しない直接消込)", () => {
-  it("APPROVEDな受注一覧を取得し、選択すると残数量のある明細のみをorderItemsへ反映する", async () => {
+  it("選んだ受注を表示用の行にし、残数量のある明細のみをorderItemsへ反映する", async () => {
     mockFetch();
     const { result } = renderHook(() => useStockShipmentForm(vi.fn()));
-
-    await waitFor(() => expect(result.current.orders).toHaveLength(1));
-    expect(result.current.orders[0].id).toBe("SO-1");
 
     await act(async () => {
       result.current.setSalesOrderId("SO-1");
     });
+    // BUG-162: 受注は一覧ではなく選んだ番号の詳細で表示する(番号・件名・取引先)
+    expect(result.current.salesOrderRow?.id).toBe("SO-1");
 
     await waitFor(() => expect(result.current.orderItems).toHaveLength(1));
     // remainingQuantity=0のSOI-2は候補から除外される
@@ -239,5 +238,44 @@ describe("useStockShipmentForm: 1品目だけのロケーションは品目を�
     expect(result.current.selectedProduct?.id).toBe("ITEM-2");
     act(() => result.current.setSelectedLocation(location("LOC-A")));
     expect(result.current.selectedProduct?.id).toBe("ITEM-2");
+  });
+});
+
+// BUG-162: 出庫で選んだ受注の表示(番号・件名・取引先名)。件名・取引先名は詳細から引き、取れなければ番号だけ
+describe("useStockShipmentForm: BUG-162 選んだ受注の表示", () => {
+  it("詳細から件名と取引先を引いて表示し、解除すると表示も消える", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = url.toString();
+        if (u.includes("/api/sales-orders/SO-1") && !u.includes("shipment-progress")) {
+          return jsonResponse({ id: "SO-1", title: "製品X 納入", partnerId: "P-1" });
+        }
+        if (u.includes("/api/products")) return jsonResponse(PRODUCTS);
+        return jsonResponse([]);
+      }),
+    );
+    const { result } = renderHook(() => useStockShipmentForm(vi.fn()));
+
+    act(() => {
+      result.current.setSalesOrderId("SO-1");
+    });
+    await waitFor(() => expect(result.current.salesOrderRow?.title).toBe("製品X 納入"));
+    expect(result.current.salesOrderRow).toMatchObject({ id: "SO-1", partnerId: "P-1" });
+
+    act(() => {
+      result.current.setSalesOrderId("");
+    });
+    expect(result.current.salesOrderRow).toBeNull();
+  });
+
+  it("番号だけが分かっている受注(URLから来た場合など)は、詳細が取れなくても番号で表示する", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ message: "NG" }, 404)));
+    const { result } = renderHook(() => useStockShipmentForm(vi.fn()));
+
+    act(() => {
+      result.current.setSalesOrderId("SO-9");
+    });
+    expect(result.current.salesOrderRow).toMatchObject({ id: "SO-9", title: null, partnerId: null });
   });
 });

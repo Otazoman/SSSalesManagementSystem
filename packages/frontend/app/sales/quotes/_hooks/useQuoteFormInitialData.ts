@@ -52,6 +52,7 @@ export function useQuoteFormInitialData({
     setQuoteDate,
     setValidUntil,
     setStatus,
+    setHasPendingUpdateRequest,
     setMemo,
     setTerms,
     setProjectId,
@@ -109,6 +110,8 @@ export function useQuoteFormInitialData({
             : "",
       );
       setStatus(isCopy ? "DRAFT" : initialData.status);
+      // BUG-158: 複写は複写元の変更申請を引き継がない
+      setHasPendingUpdateRequest(isCopy ? false : !!initialData.hasPendingUpdateRequest);
       setMemo(initialData.memo || "");
       setTerms(initialData.terms || "");
       setProjectId(initialData.projectId || "");
@@ -227,6 +230,7 @@ export function useQuoteFormInitialData({
       setQuoteDate(todayJst());
       setValidUntil(addMonthsToDate(todayJst(), 1));
       setStatus("DRAFT");
+      setHasPendingUpdateRequest(false);
       setMemo("");
       setTerms("");
       setProjectId("");

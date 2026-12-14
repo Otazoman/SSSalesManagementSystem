@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { eq } from "drizzle-orm";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import * as dealsSchema from "../../../db/deals-schema";
 import { dealsRouter as dealsRouterBase } from "./index";
-import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES } from "../../../../test/support/screen-permission";
+import { DEALS_CSV_HEADERS } from "./deals-csv-import.service";
+import { asUserWithScreenPermissions, SALES_SCREEN_RESOURCES, seedUserWithScreenPermissions } from "../../../../test/support/screen-permission";
 
 // TSK-008: 書き込みの API は画面の権限を確かめるため、販売の画面の権限を持つユーザーとして呼ぶ
 const dealsRouter = asUserWithScreenPermissions(dealsRouterBase, SALES_SCREEN_RESOURCES);
@@ -20,6 +22,7 @@ beforeEach(async () => {
   await dealsDb.delete(dealsSchema.dealTasks);
   await dealsDb.delete(dealsSchema.dealAttendees);
   await dealsDb.delete(dealsSchema.deals);
+  await dealsDb.delete(dealsSchema.dealGroups);
   await dealsDb.delete(dealsSchema.prospectContacts);
   await db.delete(schema.partnerContacts);
   await db.delete(schema.quotes);
@@ -370,5 +373,152 @@ describe("追加要望M-1: 商談管理(専用DB)", () => {
 
     const all = (await (await call("/")).json()) as any[];
     expect(all).toHaveLength(3);
+  });
+});
+
+// REQ-034: 商談グループ。関連する商談を名前を付けて束ね、一覧・詳細で参照する
+describe("REQ-034: 商談グループ", () => {
+  async function createGroup(name: string) {
+    const res = await call("/groups", "POST", { name });
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { id: string }).id;
+  }
+
+  it("グループを登録でき、名前の前後の空白は除かれる。同じ名前は400、空の名前は400", async () => {
+    const id = await createGroup("  新規案件A  ");
+    const list = (await (await call("/groups")).json()) as { id: string; name: string; dealCount: number }[];
+    expect(list).toEqual([{ id, name: "新規案件A", dealCount: 0 }]);
+
+    const dup = await call("/groups", "POST", { name: "新規案件A" });
+    expect(dup.status).toBe(400);
+    expect(((await dup.json()) as { message: string }).message).toBe("同じ名前のグループがあります");
+    expect((await call("/groups", "POST", { name: "   " })).status).toBe(400);
+    expect((await call("/groups", "POST", { name: "あ".repeat(101) })).status).toBe(400);
+  });
+
+  it("一覧は名前順で、所属する商談の件数を数える", async () => {
+    const b = await createGroup("B案件");
+    await createGroup("A案件");
+    await register({ groupId: b });
+    await register({ groupId: b });
+    const list = (await (await call("/groups")).json()) as { name: string; dealCount: number }[];
+    expect(list.map((g) => [g.name, g.dealCount])).toEqual([
+      ["A案件", 0],
+      ["B案件", 2],
+    ]);
+  });
+
+  it("名前を変更でき、無ければ404、別のグループと同じ名前にすると400", async () => {
+    const a = await createGroup("旧名");
+    await createGroup("別のグループ");
+    const put = await call(`/groups/${a}`, "PUT", { name: "新名" });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ success: true, id: a });
+    expect((await call(`/groups/${a}`, "PUT", { name: "別のグループ" })).status).toBe(400);
+    expect((await call(`/groups/${a}`, "PUT", { name: "新名" })).status).toBe(200); // 自分と同じ名前は重複にしない
+    expect((await call("/groups/NOPE", "PUT", { name: "x" })).status).toBe(404);
+    const names = ((await (await call("/groups")).json()) as { name: string }[]).map((g) => g.name);
+    expect(names).toEqual(["別のグループ", "新名"]);
+  });
+
+  it("削除すると商談は残り、所属のグループだけ外れる。無ければ404", async () => {
+    const g = await createGroup("削除するグループ");
+    const dealId = await register({ groupId: g });
+    const del = await call(`/groups/${g}`, "DELETE");
+    expect(del.status).toBe(200);
+    expect(await del.json()).toMatchObject({ success: true });
+    const rows = await dealsDb.select().from(dealsSchema.deals);
+    expect(rows.map((r) => [r.id, r.groupId])).toEqual([[dealId, null]]);
+    expect(await dealsDb.select().from(dealsSchema.dealGroups)).toHaveLength(0);
+    expect((await call(`/groups/${g}`, "DELETE")).status).toBe(404);
+  });
+
+  it("グループの登録・変更・削除は権限が無いと403、一覧は権限が無くても読める(既存の GET と同じ)", async () => {
+    const cookie = await seedUserWithScreenPermissions("user-deals-viewer", ["sales_deals:read"]);
+    const headers = { "Content-Type": "application/json", Cookie: cookie };
+    const ctx = () => createExecutionContext();
+    const post = await dealsRouterBase.request("/groups", { method: "POST", headers, body: JSON.stringify({ name: "x" }) }, env, ctx());
+    expect(post.status).toBe(403);
+    const put = await dealsRouterBase.request("/groups/G-1", { method: "PUT", headers, body: JSON.stringify({ name: "x" }) }, env, ctx());
+    expect(put.status).toBe(403);
+    const del = await dealsRouterBase.request("/groups/G-1", { method: "DELETE", headers }, env, ctx());
+    expect(del.status).toBe(403);
+    const list = await dealsRouterBase.request("/groups", { headers: { Cookie: cookie } }, env, ctx());
+    expect(list.status).toBe(200);
+    // 後続のテストの初期化(users の削除)が外部キーで止まらないよう、このテストが作ったユーザーの役割を消す
+    await db.delete(schema.userRoles);
+  });
+
+  it("商談の登録で groupId を省略すると「なし」、存在しない groupId は400", async () => {
+    const plain = await register();
+    expect((await dealsDb.select().from(dealsSchema.deals).where(eq(dealsSchema.deals.id, plain)))[0].groupId).toBeNull();
+    const res = await call("/register", "POST", { partnerId: "PR-1", title: "x", dealDate: "2026-09-10", groupId: "NOPE" });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe("グループが見つかりません");
+  });
+
+  it("商談の更新で groupId を省略すると今の値を保ち、null で外し、別の値で付け替える", async () => {
+    const g1 = await createGroup("グループ1");
+    const g2 = await createGroup("グループ2");
+    const id = await register({ groupId: g1 });
+    const update = (extra: Record<string, unknown>) =>
+      call(`/${id}`, "PUT", { partnerId: "PR-1", title: "初回ヒアリング", dealDate: "2026-09-10", ...extra });
+    const groupOf = async () => (await dealsDb.select().from(dealsSchema.deals).where(eq(dealsSchema.deals.id, id)))[0].groupId;
+
+    expect((await update({})).status).toBe(200);
+    expect(await groupOf()).toBe(g1);
+    expect((await update({ groupId: g2 })).status).toBe(200);
+    expect(await groupOf()).toBe(g2);
+    expect((await update({ groupId: null })).status).toBe(200);
+    expect(await groupOf()).toBeNull();
+    expect((await update({ groupId: "NOPE" })).status).toBe(400);
+  });
+
+  it("一覧は groupId で絞り込め、1件ごとに groupId と groupName を返す", async () => {
+    const g = await createGroup("絞り込み用");
+    const inGroup = await register({ groupId: g, title: "グループ内" });
+    await register({ title: "グループなし" });
+    const filtered = (await (await call(`/?groupId=${g}`)).json()) as { id: string; groupId: string | null; groupName: string | null }[];
+    expect(filtered.map((d) => d.id)).toEqual([inGroup]);
+    expect(filtered[0]).toMatchObject({ groupId: g, groupName: "絞り込み用" });
+    const all = (await (await call("/")).json()) as { title: string; groupId: string | null; groupName: string | null }[];
+    expect(all.find((d) => d.title === "グループなし")).toMatchObject({ groupId: null, groupName: null });
+    const paged = (await (await call(`/?groupId=${g}&page=1&limit=10`)).json()) as { data: unknown[] };
+    expect(paged.data).toHaveLength(1);
+  });
+
+  it("詳細は group と groupDeals を返す。groupDeals は商談日・開始時刻・番号の昇順で、取引先が違う商談も含み、グループなしは空", async () => {
+    const g = await createGroup("比較する案件");
+    const d1 = await register({ groupId: g, title: "1回目", dealDate: "2026-09-12", startTime: "10:00" });
+    const d2 = await register({ groupId: g, title: "2回目(別取引先)", partnerId: "PR-2", dealDate: "2026-09-10", startTime: "15:00" });
+    const d3 = await register({ groupId: g, title: "0回目", dealDate: "2026-09-10", startTime: "09:00" });
+    const detail = (await (await call(`/${d1}`)).json()) as {
+      group: { id: string; name: string } | null;
+      groupDeals: { id: string; partnerName: string | null; partnerId: string }[];
+    };
+    expect(detail.group).toEqual({ id: g, name: "比較する案件" });
+    expect(detail.groupDeals.map((d) => d.id)).toEqual([d3, d2, d1]);
+    expect(detail.groupDeals[1]).toMatchObject({ partnerId: "PR-2", partnerName: "別の見込み社" });
+
+    const plain = (await (await call(`/${await register({ title: "単独" })}`)).json()) as { group: unknown; groupDeals: unknown[] };
+    expect(plain.group).toBeNull();
+    expect(plain.groupDeals).toEqual([]);
+  });
+
+  it("CSV の再取込では、更新した商談のグループが外れない(グループの列は CSV に無い)", async () => {
+    const g = await createGroup("取込で消えないグループ");
+    const id = await register({ groupId: g, title: "取込前" });
+    const quote = (s: string) => `"${s}"`;
+    const headers = DEALS_CSV_HEADERS.join(",");
+    const row = DEALS_CSV_HEADERS.map((h) => {
+      const values: Record<string, string> = { groupKey: "A", dealId: id, partnerId: "PR-1", title: "取込後", dealDate: "2026-09-10" };
+      return quote(values[h] ?? "");
+    }).join(",");
+    const form = new FormData();
+    form.append("file", new File([`${headers}\n${row}`], "deals.csv", { type: "text/csv" }));
+    const res = await call("/bulk-register", "POST", form);
+    expect(res.status).toBe(200);
+    const [after] = await dealsDb.select().from(dealsSchema.deals).where(eq(dealsSchema.deals.id, id));
+    expect(after).toMatchObject({ title: "取込後", groupId: g });
   });
 });

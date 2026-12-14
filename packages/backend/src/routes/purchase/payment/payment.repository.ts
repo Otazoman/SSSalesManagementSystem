@@ -10,6 +10,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { BatchItem } from "drizzle-orm/batch";
 import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -262,7 +263,7 @@ export class PaymentRepository {
     const rows = await this.db
       .select({ itemReceiptId: schema.paymentHeaderItems.itemReceiptId })
       .from(schema.paymentHeaderItems)
-      .where(inArray(schema.paymentHeaderItems.itemReceiptId, ids));
+      .where(inJsonList(schema.paymentHeaderItems.itemReceiptId, ids));
     return new Set(rows.map((r) => r.itemReceiptId).filter((id): id is string => !!id));
   }
 
@@ -283,7 +284,7 @@ export class PaymentRepository {
         schema.purchaseRecognitions,
         eq(schema.purchaseRecognitionReceipts.purchaseRecognitionId, schema.purchaseRecognitions.id),
       )
-      .where(inArray(schema.purchaseRecognitionReceipts.itemReceiptId, ids));
+      .where(inJsonList(schema.purchaseRecognitionReceipts.itemReceiptId, ids));
     return rows;
   }
 
@@ -298,7 +299,7 @@ export class PaymentRepository {
         itemReceiptId: schema.purchaseRecognitionReceipts.itemReceiptId,
       })
       .from(schema.purchaseRecognitionReceipts)
-      .where(inArray(schema.purchaseRecognitionReceipts.purchaseRecognitionId, ids));
+      .where(inJsonList(schema.purchaseRecognitionReceipts.purchaseRecognitionId, ids));
     return rows;
   }
 

@@ -1,6 +1,7 @@
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
+import { findPendingUpdateTargetIds } from "../../../platform/documents/pending-approval-request";
 import { QuoteRepository } from "./quote.repository";
 import { SearchQuotesQuery } from "./quote.schema";
 import { RESOURCE_KEY } from "./quote-constants";
@@ -55,10 +56,20 @@ export class QuoteQueryService {
     if (quoteIds.length === 0) return [];
 
     const allAttachments = await this.repo.findAttachmentsByQuoteIds(quoteIds);
+    // BUG-161: 伝票ごとに全添付を絞り込むと件数の2乗に比例するため、添付を伝票IDごとに1回で振り分ける
+    const attachmentsByDocId = new Map<string, typeof allAttachments>();
+    for (const att of allAttachments) {
+      const list = attachmentsByDocId.get(att.quoteId) ?? [];
+      list.push(att);
+      attachmentsByDocId.set(att.quoteId, list);
+    }
+    // BUG-158: 変更申請が承認待ちの見積を、一覧で「変更申請中」と表示するための印(問い合わせは1回)
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "sales_quotes", quoteIds);
     return quotes.map((q) => ({
       ...q,
       customerId: q.partnerId,
-      attachments: allAttachments.filter((att) => att.quoteId === q.id),
+      attachments: attachmentsByDocId.get(q.id) ?? [],
+      hasPendingUpdateRequest: pendingIds.has(q.id),
     }));
   }
 
@@ -79,6 +90,8 @@ export class QuoteQueryService {
       return { ...att, downloadUrl };
     });
 
-    return { ...header, customerId: header.partnerId, items, attachments };
+    // BUG-158: 変更申請が承認待ちか
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "sales_quotes", [id]);
+    return { ...header, customerId: header.partnerId, items, attachments, hasPendingUpdateRequest: pendingIds.has(id) };
   }
 }

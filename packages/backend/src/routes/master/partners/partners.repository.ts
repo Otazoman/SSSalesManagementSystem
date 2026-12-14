@@ -9,6 +9,7 @@ import {
   BankAccountInput,
 } from "./partners.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
@@ -67,13 +68,32 @@ export class PartnersRepository {
   }
 
   private async attachFiles<T extends { id: string }>(partners: T[]) {
-    return await Promise.all(
-      partners.map(async (partner) => {
-        const attachments = await this.findAttachmentsByPartnerId(partner.id);
-        const bankAccounts = await this.findBankAccountsByPartnerId(partner.id);
-        return { ...partner, attachments, bankAccounts };
-      }),
-    );
+    // BUG-161: 取引先ごとに添付・口座を1件ずつ読むと件数に比例して問い合わせが増えるため、
+    // 一覧の取引先分をまとめて読み、取引先IDごとに振り分ける
+    const ids = partners.map((partner) => partner.id);
+    const attachmentsByPartnerId = new Map<string, typeof schema.partnerAttachments.$inferSelect[]>();
+    const bankAccountsByPartnerId = new Map<string, typeof schema.partnerBankAccounts.$inferSelect[]>();
+    if (ids.length > 0) {
+      const [attachmentRows, bankAccountRows] = await Promise.all([
+        this.db.select().from(schema.partnerAttachments).where(inJsonList(schema.partnerAttachments.partnerId, ids)),
+        this.db.select().from(schema.partnerBankAccounts).where(inJsonList(schema.partnerBankAccounts.partnerId, ids)),
+      ]);
+      for (const row of attachmentRows) {
+        const list = attachmentsByPartnerId.get(row.partnerId) ?? [];
+        list.push(row);
+        attachmentsByPartnerId.set(row.partnerId, list);
+      }
+      for (const row of bankAccountRows) {
+        const list = bankAccountsByPartnerId.get(row.partnerId) ?? [];
+        list.push(row);
+        bankAccountsByPartnerId.set(row.partnerId, list);
+      }
+    }
+    return partners.map((partner) => ({
+      ...partner,
+      attachments: attachmentsByPartnerId.get(partner.id) ?? [],
+      bankAccounts: bankAccountsByPartnerId.get(partner.id) ?? [],
+    }));
   }
 
   async findMany(query: QueryInput, sort: SortQuery = {}) {

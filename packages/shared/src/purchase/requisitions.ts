@@ -46,6 +46,8 @@ export const SearchPurchaseRequisitionsQuerySchema = v.object({
   // 追加要望: 仕入先・含まれる商品での絞り込み検索
   partnerId: v.optional(v.string()),
   itemKeyword: v.optional(v.string()),
+  // BUG-162: 番号(id)または件名(title)の部分一致(伝票を一覧から選ぶ画面用。他の条件とは AND)
+  keyword: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });
@@ -188,6 +190,8 @@ export const purchaseRequisitionRecordSchema = v.object({
 export const purchaseRequisitionListItemSchema = v.object({
   ...purchaseRequisitionRecordSchema.entries,
   attachments: v.array(purchaseRequisitionAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(purchase_request_items の行)
@@ -218,6 +222,8 @@ export const purchaseRequisitionDetailSchema = v.object({
   ...purchaseRequisitionRecordSchema.entries,
   items: v.array(purchaseRequisitionItemRecordSchema),
   attachments: v.array(purchaseRequisitionDetailAttachmentSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // ページ情報(platform/http/pagination.ts の PaginationMeta)

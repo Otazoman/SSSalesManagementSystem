@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
-import { sql, eq, and, asc, desc, inArray, sum } from "drizzle-orm";
+import { sql, eq, and, asc, desc, inArray, sum, or } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -13,6 +13,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソートの許可カラム(sales-invoice.repository.tsと同じ方針)
@@ -60,6 +61,11 @@ export class PurchaseRecognitionRepository {
   private buildConditions(params: SearchPurchaseRecognitionsQuery) {
     const conditions = [];
     if (params.id) conditions.push(containsText(schema.purchaseRecognitions.id, params.id));
+    // BUG-162: 番号(id)または件名(title)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (params.keyword)
+      conditions.push(
+        or(containsText(schema.purchaseRecognitions.id, params.keyword), containsText(schema.purchaseRecognitions.title, params.keyword)),
+      );
     if (params.title)
       conditions.push(containsText(schema.purchaseRecognitions.title, params.title));
     if (params.partnerId)
@@ -139,7 +145,7 @@ export class PurchaseRecognitionRepository {
     return await this.db
       .select()
       .from(schema.purchaseRecognitionAttachments)
-      .where(inArray(schema.purchaseRecognitionAttachments.purchaseRecognitionId, recognitionIds));
+      .where(inJsonList(schema.purchaseRecognitionAttachments.purchaseRecognitionId, recognitionIds));
   }
 
   async findExportRecognitionsWithDetails() {
@@ -460,7 +466,7 @@ export class PurchaseRecognitionRepository {
       )
       .where(
         and(
-          inArray(schema.itemReceiptItems.orderItemId, orderItemIds),
+          inJsonList(schema.itemReceiptItems.orderItemId, orderItemIds),
           eq(schema.itemReceiptHeaders.status, "APPROVED"),
         ),
       )

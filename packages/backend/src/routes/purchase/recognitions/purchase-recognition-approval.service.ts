@@ -4,7 +4,7 @@ import { assertPurchaseRemainingQuantities } from "./purchase-recognition-remain
 import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isPurchaseRecognitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -87,10 +87,9 @@ export class PurchaseRecognitionApprovalService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `仕入[${id}]の承認申請`,
       performedById: applicantUserId,
     });

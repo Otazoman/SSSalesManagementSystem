@@ -5,6 +5,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "./direct-shipment-warehouse";
 import * as schema from "../../db/schema";
 import { roundQuantity, sumQuantities } from "../quantity/quantity";
+import { inJsonList } from "../repository/in-json-list";
 
 /**
  * Item7残課題2-5: 倉庫単位の受注在庫引当。
@@ -79,6 +80,55 @@ export class WarehouseStockReservationRepository {
         available: roundQuantity(Number(row.total || 0) - (reservedByWarehouse.get(row.warehouseId) || 0)),
       }))
       .sort((a, b) => b.available - a.available);
+  }
+
+  // BUG-161: 複数品目の倉庫ごとの利用可能数量をまとめて読む(getAvailableByWarehouseを品目ごとに呼ぶと
+  // 2クエリ×品目数になるため、在庫と引当をそれぞれ1回ずつ読む)。条件・丸めは getAvailableByWarehouse と同じ。
+  // 戻り値: 品目ID → (倉庫ID → 利用可能数量)。在庫行の無い品目・倉庫は含まれない
+  async getAvailableByWarehouseForItems(itemIds: string[]): Promise<Map<string, Map<string, number>>> {
+    const result = new Map<string, Map<string, number>>();
+    if (itemIds.length === 0) return result;
+
+    const stockRows = await this.db
+      .select({
+        itemId: schema.stocks.itemId,
+        warehouseId: schema.stocks.warehouseId,
+        total: sql<number>`SUM(${schema.stocks.quantity})`,
+      })
+      .from(schema.stocks)
+      .innerJoin(schema.warehouses, eq(schema.warehouses.id, schema.stocks.warehouseId))
+      .where(
+        and(
+          inJsonList(schema.stocks.itemId, itemIds),
+          eq(schema.stocks.qualityStatus, "NORMAL"),
+          // REQ-005: 直送用の倉庫からは引き当てない(getAvailableByWarehouseと同じ条件)
+          ne(schema.warehouses.warehouseType, DIRECT_SHIPMENT_WAREHOUSE_TYPE),
+        ),
+      )
+      .groupBy(schema.stocks.itemId, schema.stocks.warehouseId);
+
+    const reservedRows = await this.db
+      .select({
+        itemId: schema.warehouseStockReservations.itemId,
+        warehouseId: schema.warehouseStockReservations.warehouseId,
+        reservedQuantity: schema.warehouseStockReservations.reservedQuantity,
+      })
+      .from(schema.warehouseStockReservations)
+      .where(inJsonList(schema.warehouseStockReservations.itemId, itemIds));
+    const reservedByItemWarehouse = new Map<string, number>();
+    for (const r of reservedRows) {
+      reservedByItemWarehouse.set(`${r.itemId}\u0000${r.warehouseId}`, r.reservedQuantity);
+    }
+
+    for (const row of stockRows) {
+      const available = roundQuantity(
+        Number(row.total || 0) - (reservedByItemWarehouse.get(`${row.itemId}\u0000${row.warehouseId}`) || 0),
+      );
+      const byWarehouse = result.get(row.itemId) ?? new Map<string, number>();
+      byWarehouse.set(row.warehouseId, available);
+      result.set(row.itemId, byWarehouse);
+    }
+    return result;
   }
 
   // 指定倉庫の在庫を quantity 分だけ引き当てる(原子的、stock-reservation.repository.tsの

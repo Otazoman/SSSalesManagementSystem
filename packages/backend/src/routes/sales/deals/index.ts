@@ -4,6 +4,7 @@ import { Env } from "../../../types/env";
 import { DealsRepository } from "./deals.repository";
 import { DealsService } from "./deals.service";
 import {
+  DealGroupInputSchema,
   OpenTasksQuerySchema,
   ProspectContactInputSchema,
   QuoteCandidatesQuerySchema,
@@ -37,6 +38,7 @@ import {
   dealAttendeeCandidatesResponseSchema,
   prospectContactListResponseSchema,
   dealDetailResponseSchema,
+  dealGroupListResponseSchema,
 } from "shared/sales/deals";
 const dealsRouter = new Hono<{ Bindings: Env }>();
 
@@ -141,6 +143,64 @@ dealsRouter.get(
     if (!parsed.success) return respondValidationError(c, parsed.issues);
     return c.json(await getService(c).listAttendeeCandidates(parsed.output.partnerId));
   },
+);
+
+// ---------- 商談グループ(REQ-034: 関連する商談を名前を付けて束ねる。グループを消しても商談は残る) ----------
+dealsRouter.get(
+  "/groups",
+  describeApiRoute({
+    summary: "商談グループの一覧(名前順。所属する商談の件数つき)",
+    tags: TAGS,
+    responseSchema: dealGroupListResponseSchema,
+    responses: { 200: { description: "{id, name, dealCount}の配列" } },
+  }),
+  async (c) => c.json(await getService(c).listGroups()),
+);
+
+dealsRouter.post(
+  "/groups",
+  describeApiRoute({
+    responseSchema: dealIdMessageResponseSchema,
+    permission: permission.create,
+    summary: "商談グループの登録",
+    tags: TAGS,
+    json: DealGroupInputSchema,
+    responses: { 200: { description: "登録成功({success, id, message})" }, 400: { description: "入力不正・同じ名前のグループがある" } },
+  }),
+  async (c) => {
+    const parsed = v.safeParse(DealGroupInputSchema, await c.req.json().catch(() => null));
+    if (!parsed.success) return respondValidationError(c, parsed.issues);
+    return c.json(await getService(c).createGroup(parsed.output));
+  },
+);
+
+dealsRouter.put(
+  "/groups/:groupId",
+  describeApiRoute({
+    responseSchema: dealIdMessageResponseSchema,
+    permission: permission.update,
+    summary: "商談グループの名前の変更",
+    tags: TAGS,
+    json: DealGroupInputSchema,
+    responses: { 200: { description: "更新成功" }, 400: { description: "入力不正・同じ名前のグループがある" }, 404: { description: "存在しない" } },
+  }),
+  async (c) => {
+    const parsed = v.safeParse(DealGroupInputSchema, await c.req.json().catch(() => null));
+    if (!parsed.success) return respondValidationError(c, parsed.issues);
+    return c.json(await getService(c).updateGroup(c.req.param("groupId"), parsed.output));
+  },
+);
+
+dealsRouter.delete(
+  "/groups/:groupId",
+  describeApiRoute({
+    responseSchema: dealMessageResponseSchema,
+    permission: permission.delete,
+    summary: "商談グループの削除(所属する商談は残し、グループだけを外す)",
+    tags: TAGS,
+    responses: { 200: { description: "削除成功" }, 404: { description: "存在しない" } },
+  }),
+  async (c) => c.json(await getService(c).removeGroup(c.req.param("groupId"))),
 );
 
 // ---------- 見込客担当者(取引先担当者マスタに未登録の相手を、商談入力中にその場で登録できる) ----------

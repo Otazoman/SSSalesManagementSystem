@@ -160,7 +160,7 @@ describe("RolesRepository 経由: DELETE /:id(ロールの削除)", () => {
 });
 
 describe("ProductsService 経由: POST /bulk-register(品目のCSV取込)", () => {
-  const csvBody = { csvData: "id,name\nITEM-A,品目A" };
+  const csvBody = { csvData: "id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A,pcs,TAX_10" };
 
   beforeEach(async () => {
     // 品目の既定の基本単位(pcs)を登録しておく(無いと、参照先の確認で先に止まる)

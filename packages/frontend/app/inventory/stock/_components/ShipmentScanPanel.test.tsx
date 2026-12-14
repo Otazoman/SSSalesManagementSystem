@@ -193,3 +193,19 @@ describe("ShipmentScanPanel", () => {
     expect(h.form.applyInstructionItem).toHaveBeenCalledWith(item);
   });
 });
+
+describe("ShipmentScanPanel: BUG-163 選んだ受注の表示", () => {
+  it("選んだ受注の番号と件名を出し、解除で外す", () => {
+    h.form = makeForm({
+      salesOrderId: "DOC-1",
+      salesOrderRow: { id: "DOC-1", title: "製品X 一式", partnerId: "P-1" },
+      setSalesOrderId: vi.fn(),
+    });
+    render(<ShipmentScanPanel onSuccess={() => {}} />);
+    expect(screen.getByText("DOC-1")).toBeTruthy();
+    expect(screen.getByText("製品X 一式")).toBeTruthy();
+    expect(screen.getByText("P-1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "解除" }));
+    expect(h.form.setSalesOrderId).toHaveBeenCalledWith("");
+  });
+});

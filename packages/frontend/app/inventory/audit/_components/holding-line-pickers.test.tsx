@@ -31,7 +31,7 @@ describe("HoldingLinePickerModal", () => {
         });
       }
       if (url.includes("/api/purchase-orders")) {
-        return json([{ id: "PO-1", title: "特注の発注", partnerId: "SUP-1", totalAmount: 5000 }]);
+        return json({ data: [{ id: "PO-1", title: "特注の発注", partnerId: "SUP-1", totalAmount: 5000 }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } });
       }
       return json([]);
     });

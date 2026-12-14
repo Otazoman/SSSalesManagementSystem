@@ -14,7 +14,7 @@ import { BadRequestError, NotFoundError } from "../../../platform/http/http-erro
 import { getSession } from "../../../platform/auth/get-session";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isReceivingWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import type { DirectShipmentCompletionInput } from "./purchase-order.schema";
 import { confirmDirectShipmentOfReceipt } from "./purchase-order-direct-shipment-confirm";
@@ -208,10 +208,9 @@ export class PurchaseOrderDirectShipmentService {
     );
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment,
       performedById: applicantUserId,
     });

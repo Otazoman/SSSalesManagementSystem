@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
+import { DocumentPickerList } from "../../../_shared/ui/DocumentPickerList";
+import { useDocumentPicker } from "../../../_shared/hooks/use-document-picker";
 import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
-import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   SourceRequisitionSummary,
   SourceRequisitionItem,
   PurchaseOrderPrefillData,
 } from "../_types";
-import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { todayJst } from "shared/date/jst-date";
 import { fetchDirectShipmentPlace } from "../_hooks/direct-shipment-place";
 
@@ -31,19 +31,11 @@ export function PurchaseRequisitionPickerModal({
   onClose,
   onPrefill,
 }: PurchaseRequisitionPickerModalProps) {
-  const [search, setSearch] = useState("");
-  // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
-  const debouncedSearch = useDebouncedValue(search);
-  // 承認済みの購買申請の一覧。開くたび・検索語が変わるたびに読む
-  const list = useOnDemandData<SourceRequisitionSummary[] | ApiListResponse<SourceRequisitionSummary>>(
-    `/api/purchase-requisitions?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
-    {
-      onError: (err) => console.error("購買申請一覧の取得に失敗しました", err),
-    },
-  );
-  const requisitions: SourceRequisitionSummary[] =
-    list.data === undefined ? [] : Array.isArray(list.data) ? list.data : list.data.data;
-  const loading = list.loading;
+  // BUG-162: 承認済みの購買申請の一覧(番号または件名で探し、作成日時の新しい順に20件ずつ)
+  const picker = useDocumentPicker<SourceRequisitionSummary>({
+    listUrl: "/api/purchase-requisitions?status=APPROVED",
+    sortBy: "createdAt",
+  });
   // 選んだ購買申請。選ぶと、その明細を読む(明細が読めるまで1つ目のステップのまま)
   const [selectedRequisition, setSelectedRequisition] =
     useState<SourceRequisitionSummary | null>(null);
@@ -182,45 +174,25 @@ export function PurchaseRequisitionPickerModal({
 
       {step === "PICK_REQUISITION" && (
         <div className="flex-1 overflow-y-auto space-y-3">
-          <input
-            type="text"
-            placeholder="件名で絞り込み検索..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 placeholder-slate-500 focus:border-indigo-600 focus:outline-none"
+          <DocumentPickerList<SourceRequisitionSummary>
+            items={picker.items}
+            toRow={(requisition) => ({
+              id: requisition.id,
+              title: requisition.title,
+              partnerId: requisition.partnerId,
+              date: requisition.createdAt ?? null,
+              amount: requisition.totalAmount,
+            })}
+            onSelect={handleSelectRequisition}
+            keyword={picker.keyword}
+            onKeywordChange={picker.setKeyword}
+            loading={picker.loading}
+            error={picker.error}
+            page={picker.page}
+            totalPages={picker.totalPages}
+            total={picker.total}
+            onPageChange={picker.setPage}
           />
-          {loading ? (
-            <p className="text-xs text-slate-600 text-center py-6">
-              読み込み中...
-            </p>
-          ) : requisitions.length === 0 ? (
-            <p className="text-xs text-slate-600 text-center py-6">
-              承認済みの購買申請が見つかりません。
-            </p>
-          ) : (
-            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
-              {requisitions.map((requisition) => (
-                <button
-                  type="button"
-                  key={requisition.id}
-                  onClick={() => handleSelectRequisition(requisition)}
-                  className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
-                >
-                  <div>
-                    <span className="font-mono font-bold text-indigo-600">
-                      {requisition.id}
-                    </span>
-                    <span className="ml-2 font-semibold text-slate-700">
-                      {requisition.title || "(件名なし)"}
-                    </span>
-                  </div>
-                  <span className="font-mono font-bold text-slate-900">
-                    ¥{requisition.totalAmount.toLocaleString()}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
 

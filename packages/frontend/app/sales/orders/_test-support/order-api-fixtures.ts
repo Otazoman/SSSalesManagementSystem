@@ -38,6 +38,8 @@ const HEADER_DEFAULTS: Omit<OrderRecord, "id"> = {
   createdAt: "2026-11-01T00:00:00.000Z",
   updatedBy: "EMP001",
   updatedAt: "2026-11-01T00:00:00.000Z",
+  // BUG-158: 承認待ちの変更申請(一覧・詳細の応答の項目。テストの既定は無し)
+  hasPendingUpdateRequest: false,
   attachments: [],
 };
 

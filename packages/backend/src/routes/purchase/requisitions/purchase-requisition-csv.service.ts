@@ -19,6 +19,7 @@ import {
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
+import { PURCHASE_REQUISITION_CATEGORIES } from "shared/purchase/requisitions";
 import { isPurchaseRequisitionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -154,10 +155,19 @@ export class PurchaseRequisitionCsvService {
       })),
     );
     // 状態の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
+    // TSK-029: 購買区分(requestType)の値も同じく全行を確かめる。空欄は今までどおり ONE_TIME(都度)
     const statusErrors = allLines.slice(1).flatMap((cols, i) => {
       const id = readCsvCell(cols, idxId) ?? "";
       if (id === "" || id === "id") return [];
-      return csvDocumentHeaderErrors({ rowNo: lineNos[i + 1], status: readCsvCell(cols, idxStatus), dates: [] });
+      const rowNo = lineNos[i + 1];
+      const requestTypeErrors =
+        readCsvDocumentCode(readCsvCell(cols, idxRequestType), PURCHASE_REQUISITION_CATEGORIES) === null
+          ? [`${rowNo}行目: 購買区分(requestType)は ONE_TIME(都度)・PERIODIC(定期)・PREPAYMENT(前払)のどれかで入力してください`]
+          : [];
+      return [
+        ...csvDocumentHeaderErrors({ rowNo, status: readCsvCell(cols, idxStatus), dates: [] }),
+        ...requestTypeErrors,
+      ];
     });
     if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
 
@@ -237,7 +247,8 @@ export class PurchaseRequisitionCsvService {
           departmentSurrogateId: resolvedDept,
           applicantId,
           inputPersonEmployeeNumber: getCellVal(idxInputPerson) || opId,
-          requestType: rawRequestType || "ONE_TIME",
+          // TSK-029: 空欄は ONE_TIME(都度)。値は事前の確認で許可値に限られている(大文字小文字の違いは大文字にそろえる)
+          requestType: readCsvDocumentCode(rawRequestType, PURCHASE_REQUISITION_CATEGORIES)?.value ?? "ONE_TIME",
           // TSK-023: 承認機能が有効な間は、CSV の状態を使わず下書きで取り込む
           status: approvalEnabled ? "DRAFT" : (readCsvDocumentCode(rawStatus, CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT"),
           partnerId: getCellVal(idxPartnerId),

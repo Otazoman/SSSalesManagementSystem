@@ -6,6 +6,7 @@
  * 「新規作成」ではなく「既存DRAFT行のステータス確定」として扱う。
  */
 import { QuoteRepository } from "../../routes/sales/quotes/quote.repository";
+import { QUOTE_LOST_STATUS } from "../../routes/sales/quotes/quote-lost.service";
 import { QuoteService } from "../../routes/sales/quotes/quote.service";
 import { QuoteItemInput } from "../../routes/sales/quotes/quote-item-mapper";
 import { WorkflowTasksRepository } from "../../routes/workflow/workflow-tasks/workflow-tasks.repository";
@@ -181,6 +182,12 @@ async function applyRemanded({
   const repo = QuoteRepository.fromDb(db);
   const revertStatus =
     reqParent.requestType === "REGISTER" ? "DRAFT" : "APPROVED";
+
+  // BUG-160: 差し戻された変更申請を残したまま失注にした見積は、その申請を取り下げても失注のままにする
+  if (reqParent.requestType === "UPDATE") {
+    const quote = await repo.findQuoteById(reqParent.targetId);
+    if (quote?.status === QUOTE_LOST_STATUS) return;
+  }
 
   await repo.updateQuote(reqParent.targetId, {
     status: revertStatus,

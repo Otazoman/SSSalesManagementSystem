@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { useDeals } from "./_hooks/useDeals";
 import { useDealForm } from "./_hooks/useDealForm";
+import { useDealGroups } from "./_hooks/useDealGroups";
 import { DealFormModal } from "./_components/DealFormModal";
 import { DealPreview } from "./_components/DealPreview";
+import { DealGroupModal } from "./_components/DealGroupModal";
 import { DEAL_STATUS_LABELS, DealFilters, DealStatus } from "./_types";
 import { StatusBadge, StatusTone } from "../../_shared/ui/StatusBadge";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
@@ -40,6 +43,8 @@ export default function DealsPage() {
   } = usePagePermissions();
   const d = useDeals(canRead);
   const form = useDealForm(d.reload);
+  const groupApi = useDealGroups(canRead);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
 
   if (permsLoading) return <LoadingGate />;
   if (!canRead) {
@@ -89,6 +94,21 @@ export default function DealsPage() {
             {d.partners.map((p) => (
               <option key={p.id} value={p.id}>
                 [{p.id}] {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="block font-semibold text-slate-800">グループ</span>
+          <select
+            value={d.draft.groupId}
+            onChange={(e) => d.changeDraft("groupId", e.target.value)}
+            className={`${INPUT_CLASS} w-full sm:w-56`}
+          >
+            <option value="">すべて</option>
+            {groupApi.groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
               </option>
             ))}
           </select>
@@ -162,6 +182,16 @@ export default function DealsPage() {
         >
           CSVダウンロード
         </button>
+        {/* グループの名前の変更・削除の権限がある時のみ表示する(作成は商談の登録・編集の画面から) */}
+        {(canUpdate || canDelete) && (
+          <button onClick={() => {
+              // 件数は商談の保存・削除で変わるため、開くたびに読み直す
+              void groupApi.reload();
+              setGroupModalOpen(true);
+            }} className={SUB_BUTTON}>
+            グループの管理
+          </button>
+        )}
         {canCreate && (
           <button onClick={form.openNew} className={MAIN_BUTTON}>
             ➕ 商談を登録
@@ -251,6 +281,7 @@ export default function DealsPage() {
                   "時間",
                   "取引先",
                   "商談名",
+                  "グループ",
                   "状態",
                   "面談者",
                   "商談担当",
@@ -272,7 +303,7 @@ export default function DealsPage() {
               {d.rows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={12}
+                    colSpan={13}
                     className="px-3 py-8 text-center text-slate-700"
                   >
                     該当する商談がありません
@@ -304,6 +335,9 @@ export default function DealsPage() {
                     {r.partnerName ?? r.partnerId}
                   </td>
                   <td className="px-3 py-2 font-semibold">{r.title}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {r.groupName ?? <span className="text-slate-500">-</span>}
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <StatusBadge
                       label={DEAL_STATUS_LABELS[r.status]}
@@ -452,8 +486,21 @@ export default function DealsPage() {
         partners={d.partners}
         employees={d.employees}
         canEdit={canEditForm}
+        canCreateGroup={canCreate}
       />
-      <DealPreview previewDeal={d.previewDeal} onClose={d.closePreview} />
+      <DealPreview previewDeal={d.previewDeal} onClose={d.closePreview} onSelectDeal={d.openPreview} />
+      <DealGroupModal
+        open={groupModalOpen}
+        onClose={() => setGroupModalOpen(false)}
+        groupApi={groupApi}
+        canUpdate={canUpdate}
+        canDelete={canDelete}
+        onChanged={d.reload}
+        onRemoved={(id) => {
+          // 絞り込みに使っているグループを消した時は、絞り込みも外す
+          if (d.draft.groupId === id) d.changeDraft("groupId", "");
+        }}
+      />
     </div>
   );
 }

@@ -135,7 +135,7 @@ export function useSalesInvoiceForm({
   };
 
   return {
-    originalCandidates: correction.originalCandidates,
+    originalRow: correction.originalRow,
     invoiceTitle: header.invoiceTitle,
     setInvoiceTitle: header.setInvoiceTitle,
     partnerId: header.partnerId,
@@ -145,6 +145,7 @@ export function useSalesInvoiceForm({
     setInvoiceDate: header.setInvoiceDate,
     status: header.status,
     setStatus: header.setStatus,
+    hasPendingUpdateRequest: header.hasPendingUpdateRequest,
     documentType: header.documentType,
     setDocumentType: header.setDocumentType,
     originalInvoiceId: header.originalInvoiceId,

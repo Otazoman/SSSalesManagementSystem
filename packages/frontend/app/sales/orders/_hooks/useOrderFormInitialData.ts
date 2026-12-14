@@ -55,6 +55,7 @@ export function useOrderFormInitialData({
     setSourceQuoteId,
     setOrderDate,
     setStatus,
+    setHasPendingUpdateRequest,
     setMemo,
     setTerms,
     setProjectId,
@@ -102,6 +103,8 @@ export function useOrderFormInitialData({
       setSourceQuoteId(initialData.sourceQuoteId || null);
       setOrderDate(initialData.orderDate ? initialData.orderDate.split("T")[0] : "");
       setStatus(initialData.status || "DRAFT");
+      // BUG-158: 承認待ちの変更申請があるか
+      setHasPendingUpdateRequest(!!initialData.hasPendingUpdateRequest);
       setMemo(initialData.memo || "");
       setTerms(initialData.terms || "");
       setProjectId(initialData.projectId || "");
@@ -202,6 +205,7 @@ export function useOrderFormInitialData({
       setSourceQuoteId(null);
       setOrderDate(todayJst());
       setStatus("DRAFT");
+      setHasPendingUpdateRequest(false);
       setMemo("");
       setTerms("");
       setProjectId("");

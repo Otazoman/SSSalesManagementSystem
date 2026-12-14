@@ -2,6 +2,7 @@ import { PurchaseRequisitionRepository } from "./purchase-requisition.repository
 import { RESOURCE_KEY } from "./purchase-requisition-constants";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
+import { findPendingUpdateTargetIds } from "../../../platform/documents/pending-approval-request";
 import { SearchPurchaseRequisitionsQuery } from "./purchase-requisition.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -57,9 +58,19 @@ export class PurchaseRequisitionQueryService {
     if (ids.length === 0) return [];
 
     const allAttachments = await this.repo.findAttachmentsByRequisitionIds(ids);
+    // BUG-161: 伝票ごとに全添付を絞り込むと件数の2乗に比例するため、添付を伝票IDごとに1回で振り分ける
+    const attachmentsByDocId = new Map<string, typeof allAttachments>();
+    for (const att of allAttachments) {
+      const list = attachmentsByDocId.get(att.requestId) ?? [];
+      list.push(att);
+      attachmentsByDocId.set(att.requestId, list);
+    }
+    // BUG-158: 変更申請が承認待ちの購買申請を、一覧で「変更申請中」と表示するための印(問い合わせは1回)
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "purchase_requisitions", ids);
     return requisitions.map((r) => ({
       ...r,
-      attachments: allAttachments.filter((att) => att.requestId === r.id),
+      attachments: attachmentsByDocId.get(r.id) ?? [],
+      hasPendingUpdateRequest: pendingIds.has(r.id),
     }));
   }
 
@@ -80,6 +91,8 @@ export class PurchaseRequisitionQueryService {
           : null),
     }));
 
-    return { ...header, items, attachments };
+    // BUG-158: 変更申請が承認待ちか
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "purchase_requisitions", [id]);
+    return { ...header, items, attachments, hasPendingUpdateRequest: pendingIds.has(id) };
   }
 }

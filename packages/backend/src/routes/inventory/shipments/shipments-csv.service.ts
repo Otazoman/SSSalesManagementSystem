@@ -182,7 +182,7 @@ export class ShipmentsCsvService {
           idxShipmentInstructionId !== -1 ? rows[0][idxShipmentInstructionId] || null : null,
       });
 
-      const result = await this.submit.createShipment(input);
+      const result = await this.submit.createShipment(input, { autoApprove: false });
       importedCount += 1;
       lastHeaderId = result.headerId;
       headerIds.push(result.headerId);

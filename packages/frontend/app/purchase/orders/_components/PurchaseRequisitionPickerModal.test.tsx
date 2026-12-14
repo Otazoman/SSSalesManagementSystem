@@ -13,6 +13,11 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+// 一覧 API は {data, pagination} で返す(1ページ20件)
+function pagedJson(items: unknown[]) {
+  return jsonResponse({ data: items, pagination: { page: 1, limit: 20, total: items.length, totalPages: items.length ? 1 : 0 } });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -44,7 +49,7 @@ describe("PurchaseRequisitionPickerModal: 受注明細とのつながりを発�
         });
       }
       if (u.includes("/api/purchase-requisitions")) {
-        return jsonResponse([
+        return pagedJson([
           { id: "PR-1", title: "直送の申請", partnerId: "SUP-1", totalAmount: 5000, projectId: null },
         ]);
       }
@@ -95,7 +100,7 @@ describe("PurchaseRequisitionPickerModal: 取引区分", () => {
           });
         }
         if (u.includes("/api/purchase-requisitions")) {
-          return jsonResponse([{ id: "PR-1", title: "申請", partnerId: "SUP-1", totalAmount: 5000, projectId: null, requestType }]);
+          return pagedJson([{ id: "PR-1", title: "申請", partnerId: "SUP-1", totalAmount: 5000, projectId: null, requestType }]);
         }
         return jsonResponse([]);
       }),

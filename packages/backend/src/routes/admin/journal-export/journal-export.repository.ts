@@ -1,11 +1,12 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, inArray, sql, asc } from "drizzle-orm";
+import { eq, and, sql, asc } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as journalSchema from "../../../db/journal-schema";
 import { JournalExportQuery } from "./journal-export.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import type { AppContext } from "../../../platform/http/app-context";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 // Item11-1: 仕訳データ出力(CSV)専用のリポジトリ。K-6(journal-batches.repository.ts)と
 // 検索条件は同じだが、あちらはページング一覧・こちらは条件に一致する全件出力という
@@ -61,7 +62,7 @@ export class JournalExportRepository {
     return await this.journalDb
       .select()
       .from(journalSchema.journalLines)
-      .where(inArray(journalSchema.journalLines.batchId, batchIds))
+      .where(inJsonList(journalSchema.journalLines.batchId, batchIds))
       .orderBy(asc(journalSchema.journalLines.lineNo));
   }
 
@@ -109,7 +110,7 @@ export class JournalExportRepository {
           applicantDepartmentSurrogateId: schema.masterApprovalRequests.applicantDepartmentSurrogateId,
         })
         .from(schema.masterApprovalRequests)
-        .where(inArray(schema.masterApprovalRequests.targetId, allTargetIds));
+        .where(inJsonList(schema.masterApprovalRequests.targetId, allTargetIds));
 
       const targetTypeToSourceType: Record<string, string> = {
         sales_orders: "sales_order",
@@ -140,7 +141,7 @@ export class JournalExportRepository {
         const recognitionRows = await this.db
           .select({ id: schema.purchaseRecognitions.id, orderId: schema.purchaseRecognitions.orderId })
           .from(schema.purchaseRecognitions)
-          .where(inArray(schema.purchaseRecognitions.id, unresolvedPurchaseRecognitionIds));
+          .where(inJsonList(schema.purchaseRecognitions.id, unresolvedPurchaseRecognitionIds));
         recognitionOrderIdById = new Map(recognitionRows.map((r) => [r.id, r.orderId]));
       }
 
@@ -155,7 +156,7 @@ export class JournalExportRepository {
         const orderRows = await this.db
           .select({ id: schema.orders.id, requestId: schema.orders.requestId })
           .from(schema.orders)
-          .where(inArray(schema.orders.id, orderIdsNeedingRequestId));
+          .where(inJsonList(schema.orders.id, orderIdsNeedingRequestId));
         const requestIdByOrderId = new Map(orderRows.map((o) => [o.id, o.requestId]));
 
         const requestIds = [...new Set([...requestIdByOrderId.values()].filter((id): id is string => !!id))];
@@ -166,7 +167,7 @@ export class JournalExportRepository {
               departmentSurrogateId: schema.purchaseRequests.departmentSurrogateId,
             })
             .from(schema.purchaseRequests)
-            .where(inArray(schema.purchaseRequests.id, requestIds));
+            .where(inJsonList(schema.purchaseRequests.id, requestIds));
           const surrogateIdByRequestId = new Map(
             requestRows.map((r) => [r.id, r.departmentSurrogateId]),
           );
@@ -194,7 +195,7 @@ export class JournalExportRepository {
     const departmentRows = await this.db
       .select({ surrogateId: schema.departments.surrogateId, name: schema.departments.name })
       .from(schema.departments)
-      .where(inArray(schema.departments.surrogateId, surrogateIds));
+      .where(inJsonList(schema.departments.surrogateId, surrogateIds));
     const nameBySurrogateId = new Map(departmentRows.map((d) => [d.surrogateId, d.name]));
 
     for (const [key, surrogateId] of surrogateIdByKey) {

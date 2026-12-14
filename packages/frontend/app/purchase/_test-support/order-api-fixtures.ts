@@ -51,7 +51,9 @@ export function purchaseOrderHeaderFixture(
 ): PurchaseOrderRecord {
   const record: PurchaseOrderRecord = {
     ...HEADER_DEFAULTS,
-    attachments: [],
+    // BUG-158: 承認待ちの変更申請(一覧・詳細の応答の項目。テストの既定は無し)
+  hasPendingUpdateRequest: false,
+  attachments: [],
     ...fields,
   };
   v.parse(purchaseOrderRecordSchema, record);

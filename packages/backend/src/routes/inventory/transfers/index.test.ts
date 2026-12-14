@@ -248,3 +248,41 @@ describe("外部倉庫が絡む移動(REQ-006)", () => {
     expect((await itemsOf(id))[0]).toMatchObject({ quantity: 5, sourceLocationId: "LOC-X" });
   });
 });
+
+describe("BUG-161: 件数が多い時(120件)も一覧に明細が付く", () => {
+  it("120件の移動の一覧で、各移動に自分の明細だけが付く", async () => {
+    const N = 120;
+    const shippedDate = new Date("2026-11-15T00:00:00Z");
+    // D1 は1文のバインド変数が100個までのため、移動と明細は5件ずつに分けて登録する
+    const transferRows = Array.from({ length: N }, (_, i) => ({
+      id: `TR-${String(i + 1).padStart(3, "0")}`,
+      sourceWarehouseId: "WH-A",
+      destinationWarehouseId: "WH-B",
+      shippedDate,
+      status: "IN_TRANSIT",
+      ...audit,
+    }));
+    const itemRows = transferRows.map((t, i) => ({
+      id: `TRI-${String(i + 1).padStart(3, "0")}`,
+      transferId: t.id,
+      itemId: "ITEM1",
+      accountCode: "ACC1",
+      quantity: i + 1,
+      sortOrder: 0,
+    }));
+    for (let i = 0; i < N; i += 5) {
+      await db.insert(schema.stockTransfers).values(transferRows.slice(i, i + 5));
+      await db.insert(schema.stockTransferItems).values(itemRows.slice(i, i + 5));
+    }
+
+    const res = await call(stockTransfersRouter, "/");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<{ id: string; items: Array<{ transferId: string; quantity: number }> }>;
+    expect(body).toHaveLength(N);
+    for (const transfer of body) {
+      const n = Number(transfer.id.slice(3));
+      expect(transfer.items).toHaveLength(1);
+      expect(transfer.items[0]).toMatchObject({ transferId: transfer.id, quantity: n });
+    }
+  });
+});

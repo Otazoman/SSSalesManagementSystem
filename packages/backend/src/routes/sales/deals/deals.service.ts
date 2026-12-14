@@ -2,6 +2,7 @@ import { buildPaginationMeta, parsePaginationParams } from "../../../platform/ht
 import { DealsRepository, DealAttachmentRow, DealAttendeeRow, DealRow, DealTaskRow } from "./deals.repository";
 import type {
   AttendeeInput,
+  DealGroupInput,
   ProspectContactInput,
   RegisterDealPayload,
   OpenTasksQuery,
@@ -48,14 +49,16 @@ export class DealsService {
 
   private async toSummaries(deals: DealRow[]) {
     const ids = deals.map((d) => d.id);
-    const [attendees, tasks, attachments, quoteLinks, partnerNames, userNames] = await Promise.all([
+    const [attendees, tasks, attachments, quoteLinks, partnerNames, userNames, groups] = await Promise.all([
       this.repo.findAttendees(ids),
       this.repo.findTasks(ids),
       this.repo.findAttachments(ids),
       this.repo.findQuoteLinks(ids),
       this.repo.findPartnerNames(deals.map((d) => d.partnerId)),
       this.repo.findUserNames(deals.map((d) => d.ownerEmployeeNumber).filter((n): n is string => !!n)),
+      this.repo.findGroupsByIds(deals.map((d) => d.groupId).filter((n): n is string => !!n)),
     ]);
+    const groupNames = new Map(groups.map((g) => [g.id, g.name]));
     const by = <T extends { dealId: string }>(rows: T[]) => {
       const map = new Map<string, T[]>();
       for (const row of rows) map.set(row.dealId, [...(map.get(row.dealId) ?? []), row]);
@@ -85,6 +88,8 @@ export class DealsService {
         openTaskCount: dealTasks.filter((t) => !t.isDone).length,
         attachmentCount: (attachmentsBy.get(d.id) ?? []).length,
         quoteIds: (quotesBy.get(d.id) ?? []).map((q) => q.quoteId),
+        groupId: d.groupId,
+        groupName: d.groupId ? (groupNames.get(d.groupId) ?? null) : null,
       };
     });
   }
@@ -98,14 +103,17 @@ export class DealsService {
       this.repo.findAttachments([id]),
       this.repo.findQuoteLinks([id]),
     ]);
-    const [partnerNames, userNames, quotes] = await Promise.all([
+    const [partnerNames, userNames, quotes, group, groupDeals] = await Promise.all([
       this.repo.findPartnerNames([deal.partnerId]),
       this.repo.findUserNames(
         [deal.ownerEmployeeNumber, ...tasks.map((t) => t.assigneeEmployeeNumber)].filter((n): n is string => !!n),
       ),
       this.repo.findQuotesByIds(quoteLinks.map((q) => q.quoteId)),
+      deal.groupId ? this.repo.findGroupById(deal.groupId) : Promise.resolve(null),
+      deal.groupId ? this.repo.findDealsInGroup(deal.groupId) : Promise.resolve([]),
     ]);
     const nameOf = (n: string | null) => (n ? (userNames.get(n) ?? n) : null);
+    const groupPartnerNames = await this.repo.findPartnerNames(groupDeals.map((d) => d.partnerId));
     return {
       id: deal.id,
       partnerId: deal.partnerId,
@@ -133,6 +141,17 @@ export class DealsService {
         status: q.status,
         quoteDate: q.quoteDate ? jstDate(q.quoteDate) : null,
         totalAmount: q.totalAmount,
+      })),
+      group: group ? { id: group.id, name: group.name } : null,
+      // 同じグループの商談(自分を含む)。並びは repository の findDealsInGroup の順
+      groupDeals: groupDeals.map((d) => ({
+        id: d.id,
+        title: d.title,
+        dealDate: jstDate(d.dealDate),
+        startTime: d.startTime,
+        status: d.status,
+        partnerId: d.partnerId,
+        partnerName: groupPartnerNames.get(d.partnerId) ?? null,
       })),
       createdBy: deal.createdBy,
       createdAt: deal.createdAt.toISOString(),
@@ -209,6 +228,8 @@ export class DealsService {
       {
         id,
         ...prepared.deal,
+        // 登録で省略したグループは「なし」(null)
+        groupId: prepared.deal.groupId ?? null,
         createdBy: operator,
         createdAt: now,
         updatedBy: operator,
@@ -283,10 +304,16 @@ export class DealsService {
       }
     }
 
+    // 所属グループ(REQ-034): 指定した ID が存在しなければ 400。null は「なし」、省略(undefined)は更新時に今の値を保つ
+    if (body.groupId && !(await this.repo.findGroupById(body.groupId))) {
+      throw new BadRequestError("グループが見つかりません");
+    }
+
     const now = new Date();
     return {
       deal: {
         partnerId: body.partnerId,
+        groupId: body.groupId === undefined ? undefined : body.groupId || null,
         title: body.title.trim(),
         dealDate: parseJstDate(body.dealDate),
         startTime: body.startTime || null,
@@ -365,6 +392,42 @@ export class DealsService {
         }
       }
     });
+  }
+
+  // ---------- 商談グループ(REQ-034) ----------
+  // 名前の重複は完全一致で判定する(大文字と小文字は別の名前。DB の一意の index と同じ)
+  async listGroups() {
+    return this.repo.findGroupsWithCount();
+  }
+
+  async createGroup(body: DealGroupInput) {
+    if (await this.repo.findGroupByName(body.name)) throw new BadRequestError("同じ名前のグループがあります");
+    const operator = await this.scope.operatorId();
+    const now = new Date();
+    const id = crypto.randomUUID();
+    await this.repo.insertGroup({ id, name: body.name, createdBy: operator, createdAt: now, updatedBy: operator, updatedAt: now });
+    this.scope.recordAudit("CREATE_DEAL_GROUP", RESOURCE_KEY, id, null, { name: body.name });
+    return { success: true, id, message: "グループを登録しました" };
+  }
+
+  async updateGroup(id: string, body: DealGroupInput) {
+    const before = await this.repo.findGroupById(id);
+    if (!before) throw new NotFoundError("対象のグループが見つかりません");
+    const duplicate = await this.repo.findGroupByName(body.name);
+    if (duplicate && duplicate.id !== id) throw new BadRequestError("同じ名前のグループがあります");
+    const operator = await this.scope.operatorId();
+    await this.repo.updateGroupName(id, body.name, operator, new Date());
+    this.scope.recordAudit("UPDATE_DEAL_GROUP", RESOURCE_KEY, id, { name: before.name }, { name: body.name });
+    return { success: true, id, message: "グループを更新しました" };
+  }
+
+  // グループを消しても商談は消さない(所属する商談の groupId は、同じバッチで null に戻す)
+  async removeGroup(id: string) {
+    const before = await this.repo.findGroupById(id);
+    if (!before) throw new NotFoundError("対象のグループが見つかりません");
+    await this.repo.deleteGroup(id);
+    this.scope.recordAudit("DELETE_DEAL_GROUP", RESOURCE_KEY, id, { name: before.name }, null);
+    return { success: true, message: "グループを削除しました" };
   }
 
   // ---------- タスク ----------

@@ -31,13 +31,15 @@ export interface QuoteItem {
 // 画面だけが使う項目(明細・添付・旧形式の snake_case など)はこの型に手で足す。
 type QuoteListRow = Extract<QuoteListResponse, unknown[]>[number];
 
-export interface QuoteRecord extends Omit<KnownFields<QuoteListRow>, "status" | "attachments"> {
+export interface QuoteRecord extends Omit<KnownFields<QuoteListRow>, "status" | "attachments" | "hasPendingUpdateRequest"> {
   // REQ-015: LOST(失注)を足した
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION" | "LOST";
   // 添付は画面の添付欄で storageType を絞って使うため、フロント側の型を使う
   attachments?: QuoteAttachment[];
   items?: QuoteItem[];
   version?: number;
+  // BUG-158: 承認待ちの変更申請があるか(一覧・詳細の応答)
+  hasPendingUpdateRequest?: boolean;
   company_name?: string;
   company_zip?: string;
   companyZip?: string;

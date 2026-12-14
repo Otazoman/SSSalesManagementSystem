@@ -34,6 +34,27 @@ export interface DealSummary {
   openTaskCount: number;
   attachmentCount: number;
   quoteIds: string[];
+  // 所属する商談グループ(REQ-034。なしは null)
+  groupId: string | null;
+  groupName: string | null;
+}
+
+// 商談グループ(REQ-034): 関連する商談を名前を付けて束ねる。一覧は所属する商談の件数つき
+export interface DealGroup {
+  id: string;
+  name: string;
+  dealCount: number;
+}
+
+// 同じグループの商談1件(商談の詳細の groupDeals)
+export interface DealGroupMember {
+  id: string;
+  title: string;
+  dealDate: string;
+  startTime: string | null;
+  status: DealStatus;
+  partnerId: string;
+  partnerName: string | null;
 }
 
 export interface DealAttendee {
@@ -85,6 +106,8 @@ export interface DealDetail {
   tasks: DealTask[];
   attachments: DealAttachment[];
   quotes: DealQuoteRef[];
+  group: { id: string; name: string } | null;
+  groupDeals: DealGroupMember[];
 }
 
 // 未完了タスク一覧の1行(商談情報つき)
@@ -136,6 +159,8 @@ export interface DealFilters {
   startDate: string;
   endDate: string;
   openTasks: boolean;
+  // 商談グループで絞り込む(""は指定なし)
+  groupId: string;
 }
 
 export const EMPTY_FILTERS: DealFilters = {
@@ -145,6 +170,7 @@ export const EMPTY_FILTERS: DealFilters = {
   startDate: "",
   endDate: "",
   openTasks: false,
+  groupId: "",
 };
 
 // 商談の対象にできる取引先の種別(見込み客のほか、既存顧客への追加提案の商談も記録できる)

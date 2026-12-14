@@ -35,6 +35,20 @@ export const prospectContacts = sqliteTable(
   (table) => [index("idx_prospect_contacts_partner").on(table.partnerId)],
 );
 
+// 商談グループ(関連する商談A→商談Bを、名前を付けて束ねる)。REQ-034
+export const dealGroups = sqliteTable(
+  "deal_groups",
+  {
+    id: text("id").primaryKey(), // UUID
+    name: text("name").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [uniqueIndex("uq_deal_groups_name").on(table.name)],
+);
+
 // 商談。1見込み客(取引先)に対して複数
 export const deals = sqliteTable(
   "deals",
@@ -50,12 +64,18 @@ export const deals = sqliteTable(
     // OPEN=商談中 / WON=受注(成約) / LOST=失注
     status: text("status").notNull().default("OPEN"),
     ownerEmployeeNumber: text("owner_employee_number"), // 自社の商談担当者(社員番号)
+    // 所属する商談グループ(NULL=なし)。グループの削除はアプリ側で先に外すため、onDelete は付けない
+    groupId: text("group_id").references(() => dealGroups.id),
     createdBy: text("created_by").notNull(),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
     updatedBy: text("updated_by").notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   },
-  (table) => [index("idx_deals_partner").on(table.partnerId), index("idx_deals_date").on(table.dealDate)],
+  (table) => [
+    index("idx_deals_partner").on(table.partnerId),
+    index("idx_deals_date").on(table.dealDate),
+    index("idx_deals_group").on(table.groupId),
+  ],
 );
 
 // 面談者(誰と会ったか)。氏名はスナップショット。

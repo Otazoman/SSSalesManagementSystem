@@ -236,3 +236,55 @@ describe("全額の返金を行った単体入金は、請求へ紐づけでき�
     expect(after).toMatchObject({ status: "UNLINKED", billingHeaderId: null });
   });
 });
+
+describe("BUG-161: 一覧が120件でも返金額が正しい行に付く", () => {
+  it("120件の単体入金の一覧で、返金額(承認済・申請中の合計。差戻しは除く)が各行に正しく付く", async () => {
+    const N = 120;
+    const receiptRows = Array.from({ length: N }, (_, i) => ({
+      id: `RV-B161-${i + 1}`,
+      partnerId: "P-1",
+      receiptDate: now,
+      amount: (i + 1) * 100,
+      method: "BANK_TRANSFER",
+      status: "UNLINKED",
+      approvalStatus: "APPROVED",
+      ...audit,
+    }));
+    // 返金: 各入金に承認済みの返金(金額=番号×10)。10件ごとに申請中の返金(+1)、7件ごとに差戻しの返金(数えない)
+    const refundRows = [
+      ...Array.from({ length: N }, (_, i) => ({ id: `RF-B161-${i + 1}`, sourceId: `RV-B161-${i + 1}`, amount: (i + 1) * 10, approvalStatus: "APPROVED" })),
+      ...Array.from({ length: N }, (_, i) => i + 1)
+        .filter((n) => n % 10 === 0)
+        .map((n) => ({ id: `RF-B161-P${n}`, sourceId: `RV-B161-${n}`, amount: 1, approvalStatus: "PENDING" })),
+      ...Array.from({ length: N }, (_, i) => i + 1)
+        .filter((n) => n % 7 === 0)
+        .map((n) => ({ id: `RF-B161-R${n}`, sourceId: `RV-B161-${n}`, amount: 999, approvalStatus: "REMANDED" })),
+    ];
+    // D1 は1文のバインド変数が100個までのため、5件ずつに分けて登録する
+    for (let i = 0; i < receiptRows.length; i += 5) {
+      await db.insert(schema.cashReceipts).values(receiptRows.slice(i, i + 5));
+    }
+    for (let i = 0; i < refundRows.length; i += 5) {
+      await db.insert(schema.refunds).values(
+        refundRows.slice(i, i + 5).map((r) => ({
+          ...r,
+          direction: "TO_CUSTOMER",
+          partnerId: "P-1",
+          refundDate: now,
+          method: "BANK_TRANSFER",
+          sourceType: "CASH_RECEIPT",
+          ...audit,
+        })),
+      );
+    }
+
+    const res = await call("/");
+    expect(res.status).toBe(200);
+    const list = (await res.json()) as Array<{ id: string; refundedAmount: number }>;
+    expect(list).toHaveLength(N);
+    for (const row of list) {
+      const n = Number(row.id.replace("RV-B161-", ""));
+      expect(row.refundedAmount, row.id).toBe(n * 10 + (n % 10 === 0 ? 1 : 0));
+    }
+  });
+});

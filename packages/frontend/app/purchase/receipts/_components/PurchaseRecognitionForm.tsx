@@ -140,7 +140,8 @@ export function PurchaseRecognitionForm({
     calcTotal,
     handleFormSubmit,
     buildCurrentPayload,
-    originalCandidates,
+    originalRow,
+    hasPendingUpdateRequest,
   } = usePurchaseRecognitionForm({
     editingId,
     recognitionId,
@@ -201,7 +202,7 @@ export function PurchaseRecognitionForm({
             setDocumentType={setDocumentType}
             originalRecognitionId={originalRecognitionId}
             setOriginalRecognitionId={setOriginalRecognitionId}
-            originalCandidates={originalCandidates}
+            originalRow={originalRow}
             orderId={orderId}
             setOrderId={setOrderId}
             onOpenOrderPicker={openOrderPicker}
@@ -262,6 +263,7 @@ export function PurchaseRecognitionForm({
           setMemo={setMemo}
           status={status}
           setStatus={setStatus}
+          hasPendingUpdateRequest={hasPendingUpdateRequest}
           isPurchaseRecognitionWfEnabled={isPurchaseRecognitionWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}

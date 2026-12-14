@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import type { BatchItem } from "drizzle-orm/batch";
-import { eq, and, count, desc, gte, lte, sum } from "drizzle-orm";
+import { eq, and, count, desc, gte, lte, sum, or } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { GetShipmentInstructionsQuery } from "./shipment-instructions.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
@@ -250,6 +250,11 @@ export class ShipmentInstructionsRepository {
 
   private buildHeaderConditions(searchParams: GetShipmentInstructionsQuery) {
     const conditions = [];
+    // BUG-162: 番号(id)または元の受注番号(salesOrderId)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (searchParams.keyword)
+      conditions.push(
+        or(containsText(schema.itemShipmentInstructions.id, searchParams.keyword), containsText(schema.itemShipmentInstructions.salesOrderId, searchParams.keyword)),
+      );
     if (searchParams.status && searchParams.status !== "all")
       conditions.push(eq(schema.itemShipmentInstructions.status, searchParams.status));
     if (searchParams.startDate)

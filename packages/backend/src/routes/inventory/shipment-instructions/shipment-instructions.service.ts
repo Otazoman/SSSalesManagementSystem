@@ -18,7 +18,7 @@ import { SalesOrderRepository } from "../../sales/orders/sales-order.repository"
 import { SalesOrderShipmentService } from "../../sales/orders/sales-order-shipment.service";
 import { NotFoundError, BadRequestError } from "../../../platform/http/http-error";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import { isShippingInstructionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
@@ -215,7 +215,7 @@ export class ShipmentInstructionsService {
     return { resolvedItems, salesOrderId };
   }
 
-  async createInstruction(input: CreateShipmentInstructionInput) {
+  async createInstruction(input: CreateShipmentInstructionInput, options: ApprovalSubmissionOptions = {}) {
     const db = this.scope.db;
     const { resolvedItems, salesOrderId } = await this.validateAndResolveItems(input);
 
@@ -279,12 +279,12 @@ export class ShipmentInstructionsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx!.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `出荷指示[${headerId}]の承認申請`,
       performedById: applicantUserId,
+      autoApprove: options.autoApprove,
     });
 
     this.scope.recordAudit("SUBMIT_SHIPMENT_INSTRUCTION_FOR_APPROVAL", RESOURCE_KEY, headerId, null, {
@@ -371,10 +371,9 @@ export class ShipmentInstructionsService {
     if (!wfResult.success) throw new BadRequestError(wfResult.message);
     await workflowTx.commit();
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `出荷指示[${headerId}]の再申請`,
       performedById: applicantUserId,
     });

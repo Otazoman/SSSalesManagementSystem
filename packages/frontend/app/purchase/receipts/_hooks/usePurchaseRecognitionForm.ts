@@ -14,7 +14,7 @@ import { usePurchaseRecognitionItems } from "./usePurchaseRecognitionItems";
 import { usePurchaseRecognitionAttachments } from "./usePurchaseRecognitionAttachments";
 import { usePurchaseRecognitionOrderPicker } from "./usePurchaseRecognitionOrderPicker";
 import { usePurchaseRecognitionRedSlip } from "./usePurchaseRecognitionRedSlip";
-import { usePurchaseRecognitionOriginalCandidates } from "./usePurchaseRecognitionOriginalCandidates";
+import { usePurchaseRecognitionOriginalRow } from "./usePurchaseRecognitionOriginalRow";
 
 interface UsePurchaseRecognitionFormProps {
   editingId: string | null;
@@ -93,6 +93,7 @@ export function usePurchaseRecognitionForm({
     selectedFiles,
     showOrderPicker,
     setShowOrderPicker,
+    hasPendingUpdateRequest,
   } = state;
 
   const { handlePartnerChange, handlePurchasePersonChange } = usePurchaseRecognitionPartnerPerson({
@@ -139,10 +140,7 @@ export function usePurchaseRecognitionForm({
     handlePartnerChange,
   });
   usePurchaseRecognitionRedSlip({ state, editingId, redSlipSource, currentUserEmployeeNumber });
-  const { originalCandidates } = usePurchaseRecognitionOriginalCandidates({
-    partnerId,
-    documentType,
-  });
+  const { originalRow } = usePurchaseRecognitionOriginalRow({ originalRecognitionId });
 
   const buildCurrentPayload = () => ({
     recognitionId,
@@ -177,8 +175,9 @@ export function usePurchaseRecognitionForm({
   };
 
   return {
-    originalCandidates,
+    originalRow,
     recognitionTitle,
+    hasPendingUpdateRequest,
     setRecognitionTitle,
     partnerId,
     orderId,

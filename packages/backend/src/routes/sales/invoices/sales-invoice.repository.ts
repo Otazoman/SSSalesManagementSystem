@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
-import { sql, eq, and, asc, desc, inArray, sum, not, isNotNull } from "drizzle-orm";
+import { sql, eq, and, asc, desc, inArray, sum, not, isNotNull, or } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -14,6 +14,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
@@ -59,6 +60,11 @@ export class SalesInvoiceRepository {
   private buildConditions(params: SearchSalesInvoicesQuery) {
     const conditions = [];
     if (params.id) conditions.push(containsText(schema.salesInvoices.id, params.id));
+    // BUG-162: 番号(id)または件名(title)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (params.keyword)
+      conditions.push(
+        or(containsText(schema.salesInvoices.id, params.keyword), containsText(schema.salesInvoices.title, params.keyword)),
+      );
     if (params.title)
       conditions.push(containsText(schema.salesInvoices.title, params.title));
     if (params.partnerId)
@@ -156,7 +162,7 @@ export class SalesInvoiceRepository {
     return await this.db
       .select()
       .from(schema.salesInvoiceAttachments)
-      .where(inArray(schema.salesInvoiceAttachments.salesInvoiceId, invoiceIds));
+      .where(inJsonList(schema.salesInvoiceAttachments.salesInvoiceId, invoiceIds));
   }
 
   async findExportInvoicesWithDetails() {
@@ -405,7 +411,7 @@ export class SalesInvoiceRepository {
       )
       .where(
         and(
-          inArray(schema.itemShipmentItems.salesOrderItemId, orderItemIds),
+          inJsonList(schema.itemShipmentItems.salesOrderItemId, orderItemIds),
           eq(schema.itemShipmentHeaders.status, "APPROVED"),
         ),
       )

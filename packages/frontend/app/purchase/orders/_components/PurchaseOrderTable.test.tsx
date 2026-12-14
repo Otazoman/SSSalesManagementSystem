@@ -148,3 +148,22 @@ describe("PurchaseOrderTable: BUG-102 発注担当者・入力者", () => {
     expect(within(row).getByText("E999")).toBeInTheDocument();
   });
 });
+
+// BUG-158: 承認待ちの変更申請がある発注は、承認済みの下に「変更申請中」を出す(承認機能が無効の時は出さない)
+describe("PurchaseOrderTable: 変更申請中の印(BUG-158)", () => {
+  it("承認待ちの変更申請がある発注は、承認済みの下に変更申請中を出す", () => {
+    render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "APPROVED", hasPendingUpdateRequest: true })], approvalEnabled: true })} />);
+    expect(screen.getByText("🟢 承認済み")).toBeInTheDocument();
+    expect(screen.getByText("🟡 変更申請中")).toBeInTheDocument();
+  });
+
+  it("変更申請が無い発注には出さない", () => {
+    render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "APPROVED", hasPendingUpdateRequest: false })], approvalEnabled: true })} />);
+    expect(screen.queryByText("🟡 変更申請中")).not.toBeInTheDocument();
+  });
+
+  it("承認機能が無効の時は、変更申請があっても出さない", () => {
+    render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "APPROVED", hasPendingUpdateRequest: true })], approvalEnabled: false })} />);
+    expect(screen.queryByText("🟡 変更申請中")).not.toBeInTheDocument();
+  });
+});

@@ -144,6 +144,7 @@ export const TABLES = {
 
   // ---- 商談(DB_DEALS)
   deals: { domain: "deals", label: "商談", description: "見込み客・得意先との商談(日時・場所・内容・状態・担当者)" },
+  deal_groups: { domain: "deals", label: "商談グループ", description: "関連する商談を名前を付けて束ねたグループ(名前は一意)" },
   deal_attendees: { domain: "deals", label: "面談者", description: "商談で会った相手。氏名などはその時点の内容で保存する" },
   deal_tasks: { domain: "deals", label: "商談のタスク", description: "次回までに行うタスクと担当・期限・完了" },
   deal_attachments: { domain: "deals", label: "商談の添付ファイル", description: "商談の添付ファイル(実体は R2)" },
@@ -164,6 +165,7 @@ export const TABLES = {
 export const COLUMN_OVERRIDES = {
   "deals.start_time": "開始時刻(HH:MM)",
   "deals.end_time": "終了時刻(HH:MM)",
+  "deals.group_id": "所属する商談グループ(なしは空欄)",
   "partner_bank_accounts.branch_code": "支店コード(3桁)",
   "journal_posting_events.requested_by_id": "起票した人(従業員番号)",
   "journal_batches.posted_by_id": "仕訳にした人(従業員番号。別 DB のため外部キーは無い)",

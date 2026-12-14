@@ -108,6 +108,7 @@ export function OrderForm({
     orderDate,
     setOrderDate,
     status,
+    hasPendingUpdateRequest,
     setStatus,
     salesPersonEmployeeNumber,
     salesPersonDepartment,
@@ -348,6 +349,7 @@ export function OrderForm({
           setMemo={setMemo}
           status={status}
           setStatus={setStatus}
+          hasPendingUpdateRequest={hasPendingUpdateRequest}
           isSalesOrderWfEnabled={isSalesOrderWfEnabled}
           isSubmitting={isSubmitting}
           editingId={editingId}

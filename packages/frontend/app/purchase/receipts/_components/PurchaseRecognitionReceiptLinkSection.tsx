@@ -1,14 +1,6 @@
-import React, { useMemo } from "react";
-import useSWR from "swr";
-import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
-
-interface ReceiptCandidate {
-  id: string;
-  receivedDate: string | null;
-  supplierInvoiceNumber: string | null;
-  orderId: string | null;
-}
+import React, { useState } from "react";
+import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
+import { PurchaseRecognitionReceiptPickerModal } from "./PurchaseRecognitionReceiptPickerModal";
 
 interface PurchaseRecognitionReceiptLinkSectionProps {
   partnerId: string;
@@ -16,113 +8,80 @@ interface PurchaseRecognitionReceiptLinkSectionProps {
   onChange: (ids: string[]) => void;
 }
 
-const MAX_CANDIDATES = 200;
-
-interface ReceiptRow {
-  id: string;
-  receivedDate?: string | null;
-  supplierInvoiceNumber?: string | null;
-  orderId?: string | null;
-}
-
-type ReceiptListResponse = ReceiptRow[] | { data?: ReceiptRow[] };
-
 // L-1-b: この仕入の対象となる検収記録(入庫)を選ぶ。同じ納品を「検収から」「仕入から」の両方で
-// 支払って二重支払になるのを、支払作成時の警告で気づけるようにするための紐づけ(任意)
+// 支払って二重支払になるのを、支払作成時の警告で気づけるようにするための紐づけ(任意・複数可)
+// BUG-162: 候補の一覧は選ぶモーダルで出す。選んだ検収の番号・日付・発注番号を出す(この画面で選んでいない紐づけは番号だけを出す)
 export function PurchaseRecognitionReceiptLinkSection({
   partnerId,
   selectedReceiptIds,
   onChange,
 }: PurchaseRecognitionReceiptLinkSectionProps) {
-  // 読み込みは SWR(伝票の preset)。仕入先が変わると別の key になり、読み込み中の表示になる
-  const { data, error, isLoading: loading } = useSWR<ReceiptListResponse>(
-    partnerId
-      ? `/api/stock-receipts?partnerId=${encodeURIComponent(partnerId)}&status=APPROVED&limit=${MAX_CANDIDATES}`
-      : null,
-    (url: string) => apiFetch<ReceiptListResponse>(url),
-    DOCUMENT_SWR_OPTIONS,
-  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [rowsById, setRowsById] = useState<Record<string, PickerRow>>({});
 
-  const candidates = useMemo<ReceiptCandidate[]>(() => {
-    if (!data || error) return [];
-    const list = Array.isArray(data) ? data : data.data || [];
-    return list.map((x) => ({
-      id: x.id,
-      receivedDate: x.receivedDate ?? null,
-      supplierInvoiceNumber: x.supplierInvoiceNumber ?? null,
-      orderId: x.orderId ?? null,
-    }));
-  }, [data, error]);
-
-  const isLoading = !!partnerId && loading;
-  const loadError = error ? "検収記録の候補を取得できませんでした" : "";
-
-  const toggle = (id: string) => {
-    onChange(
-      selectedReceiptIds.includes(id)
-        ? selectedReceiptIds.filter((x) => x !== id)
-        : [...selectedReceiptIds, id],
-    );
+  const toggle = (row: PickerRow) => {
+    if (selectedReceiptIds.includes(row.id)) {
+      onChange(selectedReceiptIds.filter((x) => x !== row.id));
+      return;
+    }
+    setRowsById((prev) => ({ ...prev, [row.id]: row }));
+    onChange([...selectedReceiptIds, row.id]);
   };
 
-  // 保存済みの紐づけが候補(先頭200件・承認済み)に出てこない場合も、選択状態が見えるよう先頭に足す
-  const candidateIds = new Set(candidates.map((c) => c.id));
-  const extraSelected = selectedReceiptIds.filter((id) => !candidateIds.has(id));
+  const remove = (id: string) => onChange(selectedReceiptIds.filter((x) => x !== id));
 
   return (
     <div className="border border-slate-200 rounded-lg p-3 bg-white space-y-2">
       <div>
         <div className="text-xs font-bold text-slate-800">対象検収(任意)</div>
-        <p className="text-[11px] text-slate-600">
+        <p className="text-[11px] text-slate-700">
           この仕入の元になった検収記録(入庫)を選ぶと、支払作成時に同じ納品の二重支払を警告できます。
         </p>
       </div>
 
-      {!partnerId ? (
-        <p className="text-[11px] text-slate-600">仕入先を選択すると、検収記録の候補が表示されます。</p>
-      ) : isLoading ? (
-        <p className="text-[11px] text-slate-600">読み込み中...</p>
-      ) : loadError ? (
-        <p className="text-[11px] text-red-700">{loadError}</p>
-      ) : candidates.length === 0 && extraSelected.length === 0 ? (
-        <p className="text-[11px] text-slate-600">この仕入先の承認済みの検収記録はありません。</p>
-      ) : (
-        <ul className="max-h-40 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded">
-          {extraSelected.map((id) => (
-            <li key={id} className="px-2 py-1.5 text-xs bg-white text-slate-800">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked
-                  onChange={() => toggle(id)}
-                  className="accent-indigo-600"
-                />
-                <span className="font-mono">{id}</span>
-                <span className="text-slate-600">(紐づけ済み)</span>
-              </label>
+      {!partnerId && (
+        <p className="text-[11px] text-slate-700">仕入先を選択すると、検収記録を選べます。</p>
+      )}
+
+      <ul className="divide-y divide-slate-100 border border-slate-200 rounded">
+        {selectedReceiptIds.length === 0 && (
+          <li className="px-2 py-1.5 text-xs bg-white text-slate-700">指定しない</li>
+        )}
+        {selectedReceiptIds.map((id) => {
+          const row = rowsById[id] ?? { id };
+          return (
+            <li key={id} className="px-2 py-1.5 text-xs bg-white text-slate-900 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-mono font-bold text-indigo-600 break-all">{row.id}</span>
+              {row.date && <span className="text-slate-700">{row.date}</span>}
+              {row.note && <span className="text-slate-700">{row.note}</span>}
+              <button
+                type="button"
+                onClick={() => remove(id)}
+                className="ml-auto px-2 py-1 rounded border border-slate-300 bg-white text-slate-800 text-xs font-bold hover:bg-slate-50"
+              >
+                外す
+              </button>
             </li>
-          ))}
-          {candidates.map((c) => (
-            <li key={c.id} className="px-2 py-1.5 text-xs bg-white text-slate-800">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={selectedReceiptIds.includes(c.id)}
-                  onChange={() => toggle(c.id)}
-                  className="accent-indigo-600"
-                />
-                <span className="font-mono">{c.id}</span>
-                <span className="text-slate-700">
-                  {c.receivedDate ? String(c.receivedDate).split("T")[0] : ""}
-                </span>
-                {c.orderId && <span className="text-slate-700">発注: {c.orderId}</span>}
-                {c.supplierInvoiceNumber && (
-                  <span className="text-slate-700">請求書番号: {c.supplierInvoiceNumber}</span>
-                )}
-              </label>
-            </li>
-          ))}
-        </ul>
+          );
+        })}
+      </ul>
+
+      <button
+        type="button"
+        onClick={() => setPickerOpen(true)}
+        disabled={!partnerId}
+        className="px-3 py-2 rounded border border-slate-300 bg-white text-slate-800 text-xs font-bold enabled:hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        選ぶ
+      </button>
+
+      {pickerOpen && (
+        <PurchaseRecognitionReceiptPickerModal
+          partnerId={partnerId}
+          selectedIds={selectedReceiptIds}
+          onToggle={toggle}
+          onClose={() => setPickerOpen(false)}
+        />
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "../../../platform/inventory/dire
 import * as schema from "../../../db/schema";
 import { WarehouseUpsertInput } from "./warehouses.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
@@ -69,23 +70,40 @@ export class WarehousesRepository {
   }
 
   private async attachRelations(rawWarehouses: Array<typeof schema.warehouses.$inferSelect>) {
-    return await Promise.all(
-      rawWarehouses.map(async (w) => {
-        const days = await this.db
+    // BUG-161: 倉庫ごとに稼働曜日・添付を1回ずつ読むと件数に比例して問い合わせが増えるため、
+    // 一覧の倉庫分をまとめて読み、倉庫IDごとに振り分ける(読めなかった場合は従来どおり空配列)
+    const ids = rawWarehouses.map((w) => w.id);
+    const daysByWarehouseId = new Map<string, typeof schema.warehouseAvailableDays.$inferSelect[]>();
+    const attsByWarehouseId = new Map<string, typeof schema.warehouseAttachments.$inferSelect[]>();
+    if (ids.length > 0) {
+      const [dayRows, attRows] = await Promise.all([
+        this.db
           .select()
           .from(schema.warehouseAvailableDays)
-          .where(eq(schema.warehouseAvailableDays.warehouseId, w.id))
-          .catch(() => []);
-
-        const atts = await this.db
+          .where(inJsonList(schema.warehouseAvailableDays.warehouseId, ids))
+          .catch(() => []),
+        this.db
           .select()
           .from(schema.warehouseAttachments)
-          .where(eq(schema.warehouseAttachments.warehouseId, w.id))
-          .catch(() => []);
-
-        return { ...w, availableDays: days || [], attachments: atts || [] };
-      }),
-    );
+          .where(inJsonList(schema.warehouseAttachments.warehouseId, ids))
+          .catch(() => []),
+      ]);
+      for (const row of dayRows) {
+        const list = daysByWarehouseId.get(row.warehouseId) ?? [];
+        list.push(row);
+        daysByWarehouseId.set(row.warehouseId, list);
+      }
+      for (const row of attRows) {
+        const list = attsByWarehouseId.get(row.warehouseId) ?? [];
+        list.push(row);
+        attsByWarehouseId.set(row.warehouseId, list);
+      }
+    }
+    return rawWarehouses.map((w) => ({
+      ...w,
+      availableDays: daysByWarehouseId.get(w.id) ?? [],
+      attachments: attsByWarehouseId.get(w.id) ?? [],
+    }));
   }
 
   // 一覧取得

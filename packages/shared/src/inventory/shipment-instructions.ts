@@ -44,6 +44,8 @@ export const GetShipmentInstructionsQuerySchema = v.object({
   startDate: v.optional(v.string()),
   endDate: v.optional(v.string()),
   createdBy: v.optional(v.string()),
+  // BUG-162: 番号(id)または元の受注番号(salesOrderId)の部分一致(件名が無い指示のため。他の条件とは AND)
+  keyword: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });

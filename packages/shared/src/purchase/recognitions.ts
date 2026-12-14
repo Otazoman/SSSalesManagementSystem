@@ -30,6 +30,8 @@ export const SearchPurchaseRecognitionsQuerySchema = v.object({
   paymentStatus: v.optional(v.string()),
   itemName: v.optional(v.string()),
   purchasePerson: v.optional(v.string()),
+  // BUG-162: 番号(id)または件名(title)の部分一致(伝票を一覧から選ぶ画面用。他の条件とは AND)
+  keyword: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });
@@ -167,6 +169,8 @@ export const purchaseRecognitionHeaderRecordSchema = v.object({
 export const purchaseRecognitionRecordSchema = v.object({
   ...purchaseRecognitionHeaderRecordSchema.entries,
   attachments: v.array(purchaseRecognitionAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(purchase_recognition_items の全列)。詳細の応答に付く
@@ -207,6 +211,8 @@ export const purchaseRecognitionDetailResponseSchema = v.object({
     }),
   ),
   receiptIds: v.array(v.string()),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 登録・更新・削除の応答(成功時の形)

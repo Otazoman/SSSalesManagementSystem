@@ -18,6 +18,7 @@ import {
   dealAttendeeCandidatesResponseSchema,
   prospectContactListResponseSchema,
   dealDetailResponseSchema,
+  dealGroupListResponseSchema,
 } from "shared/sales/deals";
 
 // TSK-019 段階D(テスト時の検査): 商談・見込客担当者の書き込み(登録・更新・削除・タスク・添付・CSV取込)の応答が、
@@ -36,6 +37,7 @@ beforeEach(async () => {
   await dealsDb.delete(dealsSchema.dealTasks);
   await dealsDb.delete(dealsSchema.dealAttendees);
   await dealsDb.delete(dealsSchema.deals);
+  await dealsDb.delete(dealsSchema.dealGroups);
   await dealsDb.delete(dealsSchema.prospectContacts);
   await db.delete(schema.partnerContacts);
   await db.delete(schema.quotes);
@@ -255,6 +257,39 @@ describe("商談の参照系 GET の応答が shared の定義に合う(検査�
     expect(body.attendees).toHaveLength(1);
     expect(body.tasks).toHaveLength(1);
     expect(body.quotes).toHaveLength(1);
+    expect(v.safeParse(dealDetailResponseSchema, body).success).toBe(true);
+  });
+});
+
+// REQ-034: 商談グループの応答(登録・変更・削除・一覧)と、一覧・詳細に追加した項目が shared の定義に合う
+describe("商談グループの応答が shared の定義に合う(検査フラグ on・REQ-034)", () => {
+  it("POST・PUT(グループ)は dealIdMessageResponseSchema、DELETE(グループ)は dealMessageResponseSchema、GET /groups は dealGroupListResponseSchema に合う", async () => {
+    const post = await call("/groups", "POST", { name: "検査用グループ" });
+    expect(post.status).toBe(200);
+    const { id } = (await post.json()) as { id: string };
+    expect(v.safeParse(dealIdMessageResponseSchema, { success: true, id, message: "" }).success).toBe(true);
+
+    const list = await call("/groups");
+    expect(list.status).toBe(200);
+    expect(v.safeParse(dealGroupListResponseSchema, await list.json()).success).toBe(true);
+
+    const put = await call(`/groups/${id}`, "PUT", { name: "検査用グループ(更新)" });
+    expect(put.status).toBe(200);
+    expect(v.safeParse(dealIdMessageResponseSchema, await put.json()).success).toBe(true);
+
+    const del = await call(`/groups/${id}`, "DELETE");
+    expect(del.status).toBe(200);
+    expect(v.safeParse(dealMessageResponseSchema, await del.json()).success).toBe(true);
+  });
+
+  it("グループに所属する商談の一覧(groupId・groupName)と詳細(group・groupDeals)は、各スキーマに合う", async () => {
+    const created = (await (await call("/groups", "POST", { name: "一覧と詳細" })).json()) as { id: string };
+    const { id } = await register({ groupId: created.id });
+    const list = await call(`/?groupId=${created.id}`);
+    expect(v.safeParse(dealListResponseSchema, await list.json()).success).toBe(true);
+    const detail = await call(`/${id}`);
+    const body = await detail.json();
+    expect(body).toMatchObject({ group: { id: created.id, name: "一覧と詳細" } });
     expect(v.safeParse(dealDetailResponseSchema, body).success).toBe(true);
   });
 });

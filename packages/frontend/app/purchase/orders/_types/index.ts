@@ -53,6 +53,8 @@ export interface DeliveryDateReflection {
 // UI が読む狭い union(status/transactionType)だけここで絞る。
 export type PurchaseOrderRecord = Omit<PurchaseOrderRecordJson, "status" | "transactionType"> & {
   status: PurchaseOrderStatus;
+  // BUG-158: 承認待ちの変更申請があるか(一覧・詳細の応答)
+  hasPendingUpdateRequest?: boolean;
   transactionType?: "NORMAL" | "ADVANCE";
   // REQ-030 手順6: 前払の支払(作っていれば)。AdvanceDocumentSummary は shared の詳細応答と同じ形
   advancePayment?: import("../../../_shared/ui/AdvanceTransactionField").AdvanceDocumentSummary | null;
@@ -129,6 +131,8 @@ export interface SourceRequisitionSummary {
   totalAmount: number;
   partnerId?: string | null;
   projectId?: string | null;
+  // BUG-162: 一覧に出す日付(購買申請は作成日時の新しい順に並べる)
+  createdAt?: string | null;
   // REQ-030 手順5: 前払申請(PREPAYMENT)から作る発注は取引区分を前払にする
   requestType?: string;
 }

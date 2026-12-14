@@ -38,6 +38,8 @@ export function HoldingLinePickerModal({ kind, onClose, onPick }: Props) {
     <DocumentLinePickerModal<PickerDocument, DirectLine, { items: DirectLine[] }>
       docLabel={config.label}
       listUrl={`${config.api}?status=APPROVED`}
+      sortBy="orderDate"
+      dateOf={(doc) => (doc as PickerDocument & { orderDate?: string | null }).orderDate}
       linesUrl={(doc) => `${config.api}/${encodeURIComponent(doc.id)}`}
       toLines={(detail) => (detail.items ?? []).filter((i) => i.inputType === "DIRECT")}
       lineKey={(l) => l.id}

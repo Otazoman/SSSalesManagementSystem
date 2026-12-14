@@ -7,6 +7,7 @@ import { getCompanySettings } from "../../../platform/kv/company-settings-cache"
 import { SearchPurchaseRecognitionsQuery } from "./purchase-recognition.schema";
 import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import { findPendingUpdateTargetIds } from "../../../platform/documents/pending-approval-request";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 // 役割: 仕入の一覧・詳細・発注から選ぶ時の残数量の取得(読み取りのみ)
@@ -70,9 +71,19 @@ export class PurchaseRecognitionQueryService {
     if (recognitionIds.length === 0) return [];
 
     const allAttachments = await this.repo.findAttachmentsByRecognitionIds(recognitionIds);
+    // BUG-161: 伝票ごとに全添付を絞り込むと件数の2乗に比例するため、添付を伝票IDごとに1回で振り分ける
+    const attachmentsByDocId = new Map<string, typeof allAttachments>();
+    for (const att of allAttachments) {
+      const list = attachmentsByDocId.get(att.purchaseRecognitionId) ?? [];
+      list.push(att);
+      attachmentsByDocId.set(att.purchaseRecognitionId, list);
+    }
+    // BUG-158: 変更申請が承認待ちの仕入を、一覧で「変更申請中」と表示するための印(問い合わせは1回)
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "purchase_recognitions", recognitionIds);
     return recognitions.map((rec) => ({
       ...rec,
-      attachments: allAttachments.filter((att) => att.purchaseRecognitionId === rec.id),
+      attachments: attachmentsByDocId.get(rec.id) ?? [],
+      hasPendingUpdateRequest: pendingIds.has(rec.id),
     }));
   }
 
@@ -145,6 +156,8 @@ export class PurchaseRecognitionQueryService {
       return { ...att, downloadUrl };
     });
 
-    return { ...header, items, attachments, receiptIds };
+    // BUG-158: 変更申請が承認待ちか
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "purchase_recognitions", [id]);
+    return { ...header, items, attachments, receiptIds, hasPendingUpdateRequest: pendingIds.has(id) };
   }
 }

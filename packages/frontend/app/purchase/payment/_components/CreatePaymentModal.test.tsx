@@ -140,3 +140,11 @@ describe("CreatePaymentModal: BUG-063 取引停止の仕入先", () => {
     expect(screen.queryByRole("option", { name: /P-5/ })).not.toBeInTheDocument();
   });
 });
+
+describe("CreatePaymentModal: BUG-162 未払仕入の件名", () => {
+  it("件名を出し、無ければ「(件名なし)」と出す", () => {
+    renderModal({ candidateRecognitions: [{ ...recognition, title: "部品 仕入" }, { ...recognition, id: "SR-2" }] });
+    expect(screen.getByText("部品 仕入")).toBeInTheDocument();
+    expect(screen.getByText("(件名なし)")).toBeInTheDocument();
+  });
+});

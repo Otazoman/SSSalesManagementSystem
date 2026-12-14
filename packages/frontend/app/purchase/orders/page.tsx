@@ -66,6 +66,7 @@ export default function PurchaseOrdersPage() {
     setViewMode,
     editingId,
     editingStatus,
+    hasPendingUpdateRequest,
     title,
     setTitle,
     partnerId,
@@ -463,6 +464,7 @@ export default function PurchaseOrdersPage() {
           <PurchaseOrderForm
             editingId={editingId}
             editingStatus={editingStatus}
+            hasPendingUpdateRequest={hasPendingUpdateRequest}
             title={title}
             setTitle={setTitle}
             partnerId={partnerId}

@@ -7,6 +7,7 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(発行日時降順)を維持する。
 // partnerName/quoteTitleはページング後にJSで結合するため、整合性の取れるSQL実列のみに絞る
@@ -200,7 +201,7 @@ export class OtpLogsRepository {
         conditions.push(eq(otpSchema.otpChallenges.documentId, "__NO_MATCH__"));
       } else {
         conditions.push(
-          inArray(otpSchema.otpChallenges.documentId, matchedDocumentIds),
+          inJsonList(otpSchema.otpChallenges.documentId, matchedDocumentIds),
         );
       }
     }
@@ -266,7 +267,7 @@ export class OtpLogsRepository {
         })
         .from(schema.quotes)
         .leftJoin(schema.partners, eq(schema.quotes.partnerId, schema.partners.id))
-        .where(inArray(schema.quotes.id, documentIds));
+        .where(inJsonList(schema.quotes.id, documentIds));
       for (const q of quoteRows) {
         quoteMap.set(q.id, { title: q.title, partnerName: q.partnerName ?? null });
       }
@@ -281,7 +282,7 @@ export class OtpLogsRepository {
           schema.partners,
           eq(schema.itemShipmentInstructions.partnerId, schema.partners.id),
         )
-        .where(inArray(schema.itemShipmentInstructions.id, documentIds));
+        .where(inJsonList(schema.itemShipmentInstructions.id, documentIds));
       for (const s of shipmentRows) {
         shipmentMap.set(s.id, { partnerName: s.partnerName ?? null });
       }
@@ -296,7 +297,7 @@ export class OtpLogsRepository {
           schema.partners,
           eq(schema.itemReceiptInstructions.partnerId, schema.partners.id),
         )
-        .where(inArray(schema.itemReceiptInstructions.id, documentIds));
+        .where(inJsonList(schema.itemReceiptInstructions.id, documentIds));
       for (const r of receiptRows) {
         receiptMap.set(r.id, { partnerName: r.partnerName ?? null });
       }
@@ -309,7 +310,7 @@ export class OtpLogsRepository {
         })
         .from(schema.salesOrders)
         .leftJoin(schema.partners, eq(schema.salesOrders.partnerId, schema.partners.id))
-        .where(inArray(schema.salesOrders.id, documentIds));
+        .where(inJsonList(schema.salesOrders.id, documentIds));
       for (const o of orderRows) {
         orderMap.set(o.id, { title: o.title, partnerName: o.partnerName ?? null });
       }
@@ -322,7 +323,7 @@ export class OtpLogsRepository {
         })
         .from(schema.orders)
         .leftJoin(schema.partners, eq(schema.orders.partnerId, schema.partners.id))
-        .where(inArray(schema.orders.id, documentIds));
+        .where(inJsonList(schema.orders.id, documentIds));
       for (const po of purchaseOrderRows) {
         purchaseOrderMap.set(po.id, { title: po.title, partnerName: po.partnerName ?? null });
       }
@@ -334,7 +335,7 @@ export class OtpLogsRepository {
         })
         .from(schema.itemShipmentHeaders)
         .leftJoin(schema.partners, eq(schema.itemShipmentHeaders.partnerId, schema.partners.id))
-        .where(inArray(schema.itemShipmentHeaders.id, documentIds));
+        .where(inJsonList(schema.itemShipmentHeaders.id, documentIds));
       for (const dn of deliveryNoteRows) {
         deliveryNoteMap.set(dn.id, { partnerName: dn.partnerName ?? null });
       }
@@ -346,7 +347,7 @@ export class OtpLogsRepository {
         })
         .from(schema.itemReceiptHeaders)
         .leftJoin(schema.partners, eq(schema.itemReceiptHeaders.partnerId, schema.partners.id))
-        .where(inArray(schema.itemReceiptHeaders.id, documentIds));
+        .where(inJsonList(schema.itemReceiptHeaders.id, documentIds));
       for (const ai of acceptanceInspectionRows) {
         acceptanceInspectionMap.set(ai.id, { partnerName: ai.partnerName ?? null });
       }

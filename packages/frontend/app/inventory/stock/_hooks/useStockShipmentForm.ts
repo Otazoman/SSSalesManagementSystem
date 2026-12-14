@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { matchProductByScanCode } from "../../../_shared/product-scan-code";
+import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
 import {
   LocationRecord,
   PartnerRecord,
@@ -30,8 +31,6 @@ const NO_WAREHOUSES: WarehouseRecord[] = [];
 const NO_PRODUCTS: ProductRecord[] = [];
 const NO_PARTNERS: PartnerRecord[] = [];
 const NO_STOCKS: StockRecord[] = [];
-const NO_INSTRUCTIONS: ShipmentInstructionOption[] = [];
-const NO_ORDERS: SalesOrderOption[] = [];
 const NO_ORDER_ITEMS: SalesOrderItemOption[] = [];
 
 export interface ShipmentEditTarget {
@@ -42,10 +41,10 @@ export interface ShipmentEditTarget {
   destinationWarehouseId?: string | null;
 }
 
-interface ShipmentInstructionOption {
+// 選んだ出荷指示の詳細(表示と受注の判別に使う)
+interface ShipmentInstructionHeaderOption {
   id: string;
-  warehouseId: string;
-  status: string;
+  partnerId: string | null;
   // Item7残課題6: 受注から作成された場合のみ設定される(単独作成の場合はnull)。
   // 実績入力時に「どの受注の消込か」を判別できるようにするため
   salesOrderId: string | null;
@@ -63,9 +62,11 @@ interface ShipmentInstructionItemOption {
   salesOrderItemId: string | null;
 }
 
-interface SalesOrderOption {
+// 選んだ受注の詳細(表示に使う。件名・取引先名)
+interface SalesOrderDetailOption {
   id: string;
-  status: string;
+  title: string | null;
+  partnerId: string | null;
 }
 
 interface SalesOrderItemOption {
@@ -107,15 +108,6 @@ export function useStockShipmentForm(
   const { data: stockData, error: stockError, mutate: mutateStocks } = useDocumentRead<StockRecord[]>(
     "/api/stocks",
   );
-  // Item6 消込データ引渡し: 出荷指示の一覧は倉庫種別を問わず取得する(自社倉庫の出庫でも、
-  // 外部倉庫向けに発行済みの指示を消込対象として選べるようにするため)
-  const { data: instructionListData, error: instructionListError } = useDocumentRead<{
-    data: ShipmentInstructionOption[];
-  }>("/api/shipment-instructions?limit=200");
-  // Item9残課題: 消込対象の受注一覧は倉庫種別を問わず取得する(消込対象の出荷指示と同じ理由)
-  const { data: orderListData, error: orderListError } = useDocumentRead<{
-    data: SalesOrderOption[];
-  }>("/api/sales-orders?status=APPROVED&limit=200");
 
   // 自社倉庫スキャンUIには外部倉庫を選択肢に出さない(逆にEXTERNAL指定時は外部倉庫のみ選択肢にする)。
   // ロケーションはwarehouseId経由でしか倉庫区分を判定できないため、warehousesと同様に絞り込む
@@ -135,14 +127,6 @@ export function useStockShipmentForm(
     () => (partnerData ?? NO_PARTNERS).filter((p) => p.type === "CUSTOMER" || p.type === "BOTH"),
     [partnerData],
   );
-  const instructions = useMemo(
-    () =>
-      (instructionListData?.data ?? NO_INSTRUCTIONS).filter(
-        (i) => i.status === "APPROVED" || i.status === "PARTIALLY_FULFILLED",
-      ),
-    [instructionListData],
-  );
-  const orders = orderListData?.data ?? NO_ORDERS;
 
   const [selectedLocation, setSelectedLocationState] = useState<LocationRecord | null>(null);
   const [selectedProduct, setSelectedProductState] = useState<ProductRecord | null>(null);
@@ -171,6 +155,8 @@ export function useStockShipmentForm(
   // (useStockReceiptForm.tsの発注から選ぶ、と同じパターン)
   const [salesOrderId, setSalesOrderId] = useState("");
   const [pendingSalesOrderItemId, setPendingSalesOrderItemId] = useState<string | null>(null);
+  // BUG-162: 選んでいる出荷指示の詳細(取引先・元の受注の表示に使う)。選んだ時に読む(下の effect)
+  const [shipmentInstructionHeader, setShipmentInstructionHeader] = useState<ShipmentInstructionHeaderOption | null>(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -180,9 +166,7 @@ export function useStockShipmentForm(
       warehouseError ??
       productError ??
       partnerError ??
-      stockError ??
-      instructionListError ??
-      orderListError,
+      stockError,
     "マスタ情報の取得に失敗しました",
   );
   useReportLoadError(loadError, setError);
@@ -228,17 +212,24 @@ export function useStockShipmentForm(
     void (async () => {
       if (!shipmentInstructionId) {
         setInstructionItems([]);
+        setShipmentInstructionHeader(null);
         return;
       }
       try {
         const detail = await apiFetch<{
-          header: { partnerId: string | null };
+          header: { partnerId: string | null; salesOrderId?: string | null };
           items: ShipmentInstructionItemOption[];
         }>(`/api/shipment-instructions/${shipmentInstructionId}`);
         setInstructionItems(detail.items);
+        setShipmentInstructionHeader({
+          id: shipmentInstructionId,
+          partnerId: detail.header.partnerId,
+          salesOrderId: detail.header.salesOrderId ?? null,
+        });
         if (detail.header.partnerId) setPartnerId(detail.header.partnerId);
       } catch {
         setInstructionItems([]);
+        setShipmentInstructionHeader(null);
       }
     })();
   }, [shipmentInstructionId, setPartnerId]);
@@ -272,6 +263,30 @@ export function useStockShipmentForm(
       ),
     [shipmentProgress],
   );
+
+  // BUG-162: 選んでいる受注・出荷指示の表示(番号・件名・取引先名・元の受注)。件名・取引先名は詳細の API で補う。
+  // 取れなければ番号だけを出す
+  const { data: salesOrderDetail } = useDocumentRead<SalesOrderDetailOption>(
+    salesOrderId ? `/api/sales-orders/${encodeURIComponent(salesOrderId)}` : null,
+  );
+  const salesOrderRow: PickerRow | null = salesOrderId
+    ? {
+        id: salesOrderId,
+        title: salesOrderDetail?.id === salesOrderId ? salesOrderDetail.title : null,
+        partnerId: salesOrderDetail?.id === salesOrderId ? salesOrderDetail.partnerId : null,
+      }
+    : null;
+  const shipmentInstructionLoaded = shipmentInstructionHeader?.id === shipmentInstructionId;
+  const shipmentInstructionRow: PickerRow | null = shipmentInstructionId
+    ? {
+        id: shipmentInstructionId,
+        partnerId: shipmentInstructionLoaded ? shipmentInstructionHeader?.partnerId : null,
+        note:
+          shipmentInstructionLoaded && shipmentInstructionHeader?.salesOrderId
+            ? `受注 ${shipmentInstructionHeader.salesOrderId}`
+            : null,
+      }
+    : null;
 
   const applyOrderItem = useCallback(
     (item: SalesOrderItemOption) => {
@@ -440,7 +455,9 @@ export function useStockShipmentForm(
     allWarehouses,
     products,
     partners,
-    instructions,
+    shipmentInstructionHeader,
+    salesOrderRow,
+    shipmentInstructionRow,
     applicantDepartmentSurrogateId,
     setApplicantDepartmentSurrogateId,
     partnerId,
@@ -451,7 +468,6 @@ export function useStockShipmentForm(
     setShipmentInstructionId,
     instructionItems,
     applyInstructionItem,
-    orders,
     salesOrderId,
     setSalesOrderId,
     orderItems,

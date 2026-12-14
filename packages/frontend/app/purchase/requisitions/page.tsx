@@ -64,6 +64,7 @@ export default function PurchaseRequisitionsPage() {
     setViewMode,
     editingId,
     editingStatus,
+    hasPendingUpdateRequest,
     title,
     setTitle,
     departmentSurrogateId,
@@ -374,6 +375,7 @@ export default function PurchaseRequisitionsPage() {
           <PurchaseRequisitionForm
             editingId={editingId}
             editingStatus={editingStatus}
+            hasPendingUpdateRequest={hasPendingUpdateRequest}
             title={title}
             setTitle={setTitle}
             departmentSurrogateId={departmentSurrogateId}

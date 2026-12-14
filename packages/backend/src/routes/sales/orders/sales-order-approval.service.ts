@@ -14,7 +14,7 @@ import { createDb } from "../../../platform/db/create-db";
 import { WorkflowTasksRepository } from "../../workflow/workflow-tasks/workflow-tasks.repository";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { isEmptyPartnerId } from "../../workflow/approvals/approvals.service";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isSalesOrderWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { SalesOrderRepository } from "./sales-order.repository";
 import { RESOURCE_KEY } from "./sales-order-constants";
@@ -140,10 +140,9 @@ export class SalesOrderApprovalService {
       throw err;
     }
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: `受注[${id}]の承認申請`,
       performedById: applicantUserId,
     });
@@ -256,10 +255,9 @@ export class SalesOrderApprovalService {
       throw err;
     }
 
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope: this.scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment: body.comment || `受注[${id}]の変更申請`,
       performedById: applicantUserId,
     });

@@ -10,6 +10,11 @@ const render = (ui: ReactElement, options?: RenderOptions) =>
 
 // TSK-019: PurchaseOrderPickerModal のテスト(承認済みの発注だけを取得・件名検索の送信・空表示・選択時の通知)
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+// 一覧 API は {data, pagination} で返す(1ページ20件)
+function paged(items: unknown[]) {
+  return json({ data: items, pagination: { page: 1, limit: 20, total: items.length, totalPages: items.length ? 1 : 0 } });
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -28,37 +33,43 @@ const orders = [
 
 describe("PurchaseOrderPickerModal", () => {
   it("初期表示では承認済みの発注だけを取得し、件名なしは「(件名なし)」と出す", async () => {
-    const fetchMock = vi.fn<FetchFn>(async () => json({ data: orders }));
+    const fetchMock = vi.fn<FetchFn>(async () => paged(orders));
     vi.stubGlobal("fetch", fetchMock);
     render(<PurchaseOrderPickerModal onClose={() => {}} onSelect={() => {}} />);
     expect(await screen.findByText("春の補充")).toBeTruthy();
     expect(screen.getByText("(件名なし)")).toBeTruthy();
     expect(screen.getByText("¥12,000")).toBeTruthy();
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/purchase-orders?status=APPROVED");
+    // 取引先名の読み込みも同じ fetch を通るため、発注の一覧の呼び出しを探す
+    const listUrl = fetchMock.mock.calls.map((c) => String(c[0])).find((u) => u.includes("/api/purchase-orders"));
+    expect(listUrl).toContain("/api/purchase-orders?status=APPROVED");
+    expect(listUrl).toContain("page=1");
+    expect(listUrl).toContain("limit=20");
   });
 
-  it("件名で入力すると、待ってから title を付けて再取得する", async () => {
-    const fetchMock = vi.fn<FetchFn>(async () => json([orders[0]]));
+  it("検索語を入力すると、待ってから keyword を付けて再取得し、1ページ目に戻す", async () => {
+    const fetchMock = vi.fn<FetchFn>(async () => paged([orders[0]]));
     vi.stubGlobal("fetch", fetchMock);
     render(<PurchaseOrderPickerModal onClose={() => {}} onSelect={() => {}} />);
     await screen.findByText("春の補充");
 
-    fireEvent.change(screen.getByPlaceholderText("件名で絞り込み検索..."), { target: { value: "春 補充" } });
+    fireEvent.change(screen.getByPlaceholderText("番号または件名で検索"), { target: { value: "春 補充" } });
     await waitFor(() =>
-      expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain(
-        "/api/purchase-orders?status=APPROVED&title=%E6%98%A5%20%E8%A3%9C%E5%85%85",
-      ),
+      expect(
+        fetchMock.mock.calls
+          .map((c) => new URL(String(c[0]), "http://localhost").searchParams)
+          .some((params) => params.get("keyword") === "春 補充" && params.get("page") === "1"),
+      ).toBe(true),
     );
   });
 
   it("承認済みの発注が無ければ案内を出す", async () => {
-    vi.stubGlobal("fetch", vi.fn<FetchFn>(async () => json({ data: [] })));
+    vi.stubGlobal("fetch", vi.fn<FetchFn>(async () => paged([])));
     render(<PurchaseOrderPickerModal onClose={() => {}} onSelect={() => {}} />);
-    expect(await screen.findByText("承認済みの発注が見つかりません。")).toBeTruthy();
+    expect(await screen.findByText("該当するデータはありません")).toBeTruthy();
   });
 
   it("発注をクリックすると、その発注IDをonSelectに渡す", async () => {
-    vi.stubGlobal("fetch", vi.fn<FetchFn>(async () => json({ data: orders })));
+    vi.stubGlobal("fetch", vi.fn<FetchFn>(async () => paged(orders)));
     const onSelect = vi.fn();
     render(<PurchaseOrderPickerModal onClose={() => {}} onSelect={onSelect} />);
     fireEvent.click(await screen.findByRole("button", { name: /PO-2026-0002/ }));

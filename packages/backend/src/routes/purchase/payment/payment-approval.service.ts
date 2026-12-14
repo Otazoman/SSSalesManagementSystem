@@ -2,7 +2,7 @@ import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -82,10 +82,9 @@ export async function submitPaymentForApproval(
   if (!wfResult.success) throw new BadRequestError(wfResult.message);
   await workflowTx.commit();
 
-  await notifyApprovalRequestSubmitted({
+  await finishApprovalSubmission({
     scope,
-    requestId: wfResult.requestId!,
-    approverEmails: wfResult.approverEmails || [],
+    wfResult,
     comment: `支払[${id}]の承認申請`,
     performedById: applicantUserId,
   });

@@ -1057,3 +1057,156 @@ describe("TSK-017: 見積の承認の申請は、全部書けるか全部書け�
     expect(await findPendingRequestByTarget("Q-1")).toHaveLength(0);
   });
 });
+
+// BUG-157: 承認が1段だけで申請者自身がその承認者の時は、申請した時点で承認まで進め、見積にも反映する
+// (以前は申請だけが「承認済み」になり、変更が反映されない・見積が申請中のまま止まっていた)
+describe("BUG-157: 申請者自身が承認者の、1段だけの承認フロー", () => {
+  beforeEach(async () => {
+    await enableQuoteApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUserRole("applicant-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_quotes", [{ order: 1, roleId: "approver_role" }]);
+  });
+
+  async function expectRequestApproved(targetId: string) {
+    const requests = await findPendingRequestByTarget(targetId);
+    expect(requests.map((r) => r.status)).toEqual(["APPROVED"]);
+    expect(requests[0].approverId).toBe("applicant-1");
+    const logs = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.targetId, targetId));
+    expect(logs.map((l) => [l.status, l.approverId, l.comment])).toEqual([
+      ["APPROVED", "applicant-1", "申請に伴う自動通過"],
+    ]);
+  }
+
+  it("変更申請: 変更した内容が見積に反映される", async () => {
+    await seedQuote("Q-1", { status: "APPROVED", title: "旧タイトル" });
+    await seedQuoteItem("Q-1");
+
+    const res = await callRequestUpdateApproval("applicant-1", {
+      targetId: "Q-1",
+      requestType: "UPDATE",
+      payload: {
+        header: { title: "新タイトル", partnerId: "partner-1", quoteDate: "2026-02-01" },
+        items: [{ id: "Q-1-item-1", itemId: "ITEM-1", itemName: "変更後", quantity: 3, unitPrice: 2000 }],
+      },
+    });
+    expect(res.status).toBe(200);
+
+    await expectRequestApproved("Q-1");
+    const quote = await findQuote("Q-1");
+    expect(quote?.status).toBe("APPROVED");
+    expect(quote?.title).toBe("新タイトル");
+    const items = await db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, "Q-1"));
+    expect(items.map((i) => [i.id, i.itemName, i.quantity])).toEqual([["Q-1-item-1", "変更後", 3]]);
+  });
+
+  it("承認申請: 見積が承認済みになる(承認申請中のまま止まらない)", async () => {
+    await seedQuote("Q-1", { status: "DRAFT" });
+    expect((await callSubmitForApproval("Q-1", "applicant-1")).status).toBe(200);
+    await expectRequestApproved("Q-1");
+    expect((await findQuote("Q-1"))?.status).toBe("APPROVED");
+  });
+
+  it("削除申請: 見積が削除される(削除申請中のまま止まらない)", async () => {
+    await seedQuote("Q-1", { status: "APPROVED" });
+    expect((await callRequestDeletion("Q-1", "applicant-1")).status).toBe(200);
+    await expectRequestApproved("Q-1");
+    expect(await findQuote("Q-1")).toBeNull();
+  });
+
+  it("承認者の役割を持たない人の申請は、これまでどおり承認待ちになる", async () => {
+    await seedUser("applicant-2");
+    await seedQuote("Q-1", { status: "DRAFT" });
+    expect((await callSubmitForApproval("Q-1", "applicant-2")).status).toBe(200);
+    expect((await findPendingRequestByTarget("Q-1")).map((r) => r.status)).toEqual(["PENDING"]);
+    expect((await findQuote("Q-1"))?.status).toBe("PENDING_APPROVAL");
+  });
+});
+
+// BUG-159: 変更申請が承認待ちの間の、2回目の変更申請
+describe("BUG-159: 変更申請の二重の申請", () => {
+  const changeTo = (title: string) =>
+    callRequestUpdateApproval("applicant-1", {
+      targetId: "Q-1",
+      requestType: "UPDATE",
+      payload: { header: { title, partnerId: "partner-1", quoteDate: "2026-02-01" }, items: [] },
+    });
+
+  beforeEach(async () => {
+    await enableQuoteApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_quotes", [{ order: 1, roleId: "approver_role" }]);
+    await seedQuote("Q-1", { status: "APPROVED" });
+  });
+
+  it("承認待ちの変更申請があれば 400 で止め、前の申請を取り消さない", async () => {
+    expect((await changeTo("1回目")).status).toBe(200);
+    const res = await changeTo("2回目");
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("承認待ちの申請があるため");
+    expect((await findPendingRequestByTarget("Q-1")).map((r) => r.status)).toEqual(["PENDING"]);
+  });
+
+  it("差し戻された後は、もう一度申請できる", async () => {
+    expect((await changeTo("1回目")).status).toBe(200);
+    const [request] = await findPendingRequestByTarget("Q-1");
+    const [log] = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.targetId, "Q-1"));
+    expect((await callRemandTask({ logId: log.id, requestId: request.id, userId: "approver-1" })).status).toBe(200);
+
+    expect((await changeTo("2回目")).status).toBe(200);
+    expect((await findPendingRequestByTarget("Q-1")).map((r) => r.status).sort()).toEqual(["PENDING", "SUPERSEDED"]);
+  });
+});
+
+// BUG-160: 変更申請と失注
+describe("BUG-160: 変更申請がある見積の失注", () => {
+  async function callMarkLost(id: string) {
+    const ctx = createExecutionContext();
+    const res = await quotesRouter.request(
+      `/${id}/mark-lost`,
+      {
+        method: "POST",
+        headers: { Cookie: await buildSessionCookieHeader("applicant-1"), "Content-Type": "application/json" },
+        body: JSON.stringify({ lostDate: "2026-02-10", lostReason: "価格" }),
+      },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  beforeEach(async () => {
+    await enableQuoteApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "sales_quotes", [{ order: 1, roleId: "approver_role" }]);
+    await seedQuote("Q-1", { status: "APPROVED" });
+    const res = await callRequestUpdateApproval("applicant-1", {
+      targetId: "Q-1",
+      requestType: "UPDATE",
+      payload: { header: { title: "変更", partnerId: "partner-1", quoteDate: "2026-02-01" }, items: [] },
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("変更申請が承認待ちの見積は、失注にできない(400)", async () => {
+    const res = await callMarkLost("Q-1");
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("変更を申請中の見積は、失注にできません");
+    expect((await findQuote("Q-1"))?.status).toBe("APPROVED");
+  });
+
+  it("差し戻された後に失注にした見積は、その申請を取り下げても失注のまま", async () => {
+    const [request] = await findPendingRequestByTarget("Q-1");
+    const [log] = await db.select().from(schema.workflowLogs).where(eq(schema.workflowLogs.targetId, "Q-1"));
+    expect((await callRemandTask({ logId: log.id, requestId: request.id, userId: "approver-1" })).status).toBe(200);
+    expect((await callMarkLost("Q-1")).status).toBe(200);
+
+    expect((await callCancelTask({ targetId: "Q-1", logId: log.id, userId: "applicant-1" })).status).toBe(200);
+    expect((await findQuote("Q-1"))?.status).toBe("LOST");
+  });
+});

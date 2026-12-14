@@ -34,6 +34,8 @@ export const SearchSalesInvoicesQuerySchema = v.object({
   billable: v.optional(v.string()),
   itemName: v.optional(v.string()),
   salesPerson: v.optional(v.string()),
+  // BUG-162: 番号(id)または件名(title)の部分一致(伝票を一覧から選ぶ画面用。他の条件とは AND)
+  keyword: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });
@@ -211,6 +213,8 @@ export const salesInvoiceAttachmentRecordSchema = v.object({
 export const salesInvoiceRecordSchema = v.object({
   ...salesInvoiceHeaderRecordSchema.entries,
   attachments: v.array(salesInvoiceAttachmentRecordSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 // 明細1行(sales_invoice_items の全列)。詳細の応答に付く
@@ -256,6 +260,8 @@ export const salesInvoiceDetailSchema = v.object({
   ...salesInvoiceHeaderRecordSchema.entries,
   items: v.array(salesInvoiceLineRecordSchema),
   attachments: v.array(salesInvoiceDetailAttachmentSchema),
+  // BUG-158: 変更申請が承認待ちか
+  hasPendingUpdateRequest: v.boolean(),
 });
 
 /** JSON で受け取る売上1件(frontend が使う型) */

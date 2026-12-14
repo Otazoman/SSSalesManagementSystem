@@ -13,6 +13,7 @@ import {
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
 import { usePermissionContext } from "../../../_shared/app/permission-context";
+import { useDealGroups } from "./useDealGroups";
 
 const BASE = "/api/sales-deals";
 
@@ -27,6 +28,8 @@ export interface DealFormState {
   memo: string;
   status: DealStatus;
   ownerEmployeeNumber: string;
+  // 所属する商談グループ(REQ-034)。""=なし
+  groupId: string;
   attendees: DealAttendee[];
   tasks: DealTask[];
   quoteIds: string[];
@@ -45,6 +48,7 @@ export const emptyDealForm = (ownerEmployeeNumber = ""): DealFormState => ({
   memo: "",
   status: "OPEN",
   ownerEmployeeNumber,
+  groupId: "",
   attendees: [],
   tasks: [],
   quoteIds: [],
@@ -73,6 +77,8 @@ const nullIfEmpty = (value: string) => (value.trim() === "" ? null : value.trim(
 export function useDealForm(onSaved: () => Promise<void>) {
   const { user } = usePermissionContext();
   const [open, setOpen] = useState(false);
+  // 商談グループの選択肢は、入力のモーダルを開いている間だけ読む(作成・名前の変更は下のように同じキーを読み直す)
+  const groupApi = useDealGroups(open);
   const [form, setForm] = useState<DealFormState>(emptyDealForm());
   const [detail, setDetail] = useState<DealDetail | null>(null); // 保存済みの添付・紐づけ見積の表示用
   const [candidates, setCandidates] = useState<AttendeeCandidates>({ partnerContacts: [], prospectContacts: [] });
@@ -128,6 +134,7 @@ export function useDealForm(onSaved: () => Promise<void>) {
         memo: d.memo ?? "",
         status: d.status,
         ownerEmployeeNumber: d.ownerEmployeeNumber ?? "",
+        groupId: d.group?.id ?? "",
         attendees: d.attendees,
         tasks: d.tasks,
         quoteIds: d.quotes.map((q) => q.id),
@@ -227,6 +234,24 @@ export function useDealForm(onSaved: () => Promise<void>) {
       quoteIds: prev.quoteIds.includes(quoteId) ? prev.quoteIds.filter((id) => id !== quoteId) : [...prev.quoteIds, quoteId],
     }));
 
+  // ---- 商談グループ(REQ-034) ----
+  // 入力欄の「作成して選択」: 新しいグループを作り、そのまま商談の所属に選ぶ
+  const createGroup = async (name: string): Promise<boolean> => {
+    setError("");
+    if (!name.trim()) {
+      setError("グループ名を入力してください");
+      return false;
+    }
+    try {
+      const id = await groupApi.createGroup(name.trim());
+      change("groupId", id);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "グループの登録に失敗しました");
+      return false;
+    }
+  };
+
   // ---- 保存 ----
   const buildPayload = () => ({
     partnerId: form.partnerId,
@@ -238,6 +263,8 @@ export function useDealForm(onSaved: () => Promise<void>) {
     memo: nullIfEmpty(form.memo),
     status: form.status,
     ownerEmployeeNumber: nullIfEmpty(form.ownerEmployeeNumber),
+    // 保存のたびに送る(なしは null。省略すると更新で今の値を保つため、必ず送る)
+    groupId: form.groupId || null,
     attendees: form.attendees.map((a) => ({ kind: a.kind, refId: a.refId, name: a.name, note: a.note })),
     tasks: form.tasks
       .filter((t) => t.title.trim() !== "")
@@ -338,6 +365,8 @@ export function useDealForm(onSaved: () => Promise<void>) {
     savedVersion,
     candidates,
     quoteCandidates,
+    groups: groupApi.groups,
+    createGroup,
     saving,
     uploading,
     error,

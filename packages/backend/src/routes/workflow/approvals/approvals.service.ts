@@ -1,9 +1,10 @@
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { ApprovalRepository } from "./approvals.repository";
 import type { ApprovalInput } from "./approvals.schema";
-import { notifyApprovalRequestSubmitted } from "../../../workflow-engine/notifier";
+import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
 import { BadRequestError, isHttpError } from "../../../platform/http/http-error";
+import { findPendingApprovalTargetIds } from "../../../platform/csv/csv-approval-import";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
@@ -18,7 +19,7 @@ export function isEmptyPartnerId(header: unknown): boolean {
   return partnerId === null || (typeof partnerId === "string" && partnerId.trim() === "");
 }
 
-// 承認時の反映(quotes/sales-invoices の adapter)で取引先を空に書いてしまう変更申請を、申請の段階で 400 にする対象
+// 変更申請を出せる伝票。承認時の反映(quotes/sales-invoices の adapter)で取引先を空に書いてしまう変更申請を、申請の段階で 400 にする対象
 const PARTNER_REQUIRED_UPDATE_TARGETS = new Set([
   "sales_quotes",
   "sales_invoices",
@@ -54,6 +55,17 @@ export class ApprovalService {
       isEmptyPartnerId(payload.header)
     ) {
       throw new BadRequestError("取引先を選択してください");
+    }
+    // BUG-159: 伝票の変更申請が承認待ちの間に、もう一度申請すると前の申請が何も知らせずに取り消されていたため、止める(受注は
+    // sales-order-approval.service.ts で止めている)。差し戻された申請は承認待ちではないので、直して申請し直せる
+    if (
+      PARTNER_REQUIRED_UPDATE_TARGETS.has(targetType) &&
+      (requestType || "UPDATE") === "UPDATE" &&
+      (await findPendingApprovalTargetIds(db, targetType, [targetId])).size > 0
+    ) {
+      throw new BadRequestError(
+        "承認待ちの申請があるため、変更を申請できません。承認されるか、申請を取り下げてから申請してください",
+      );
     }
 
     const operatorId =
@@ -116,10 +128,9 @@ export class ApprovalService {
     }
 
     // --- 申請時のメール送信（第1承認者宛て） ---
-    await notifyApprovalRequestSubmitted({
+    await finishApprovalSubmission({
       scope,
-      requestId: wfResult.requestId!,
-      approverEmails: wfResult.approverEmails || [],
+      wfResult,
       comment,
       performedById: operatorId,
     });

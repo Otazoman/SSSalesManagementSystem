@@ -53,7 +53,9 @@ export type SalesInvoiceDocumentType = "SALE" | "RETURN" | "DISCOUNT" | "CORRECT
 
 // 応答の形は packages/shared/src/sales/invoices.ts の一覧の定義(salesInvoiceRecordSchema)から作る。
 // 画面だけが使う項目(明細・添付・旧形式の snake_case など)はこの型に手で足す。
-export interface SalesInvoiceRecord extends Omit<v.InferInput<typeof salesInvoiceRecordSchema>, "status" | "documentType" | "attachments"> {
+export interface SalesInvoiceRecord extends Omit<v.InferInput<typeof salesInvoiceRecordSchema>, "status" | "documentType" | "attachments" | "hasPendingUpdateRequest"> {
+  // BUG-158: 承認待ちの変更申請があるか(一覧・詳細の応答)
+  hasPendingUpdateRequest?: boolean;
   status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PENDING_DELETION";
   documentType: SalesInvoiceDocumentType;
   // 添付は画面の添付欄で storageType を絞って使うため、フロント側の型を使う
@@ -136,6 +138,8 @@ export interface SalesOrderSummary {
   partnerId: string;
   status: string;
   totalAmount: number;
+  // BUG-162: 一覧に出す受注日(一覧は受注日の新しい順)
+  orderDate?: string | null;
   // 追加要望: プロジェクト。売上計上へそのまま引き継ぐ
   projectId?: string | null;
 }

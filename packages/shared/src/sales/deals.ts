@@ -41,6 +41,15 @@ const dealPaginationSchema = v.object({
   totalPages: v.number(),
 });
 
+// 商談グループの一覧の1件(GET /api/sales-deals/groups。名前順・所属する商談の件数つき)
+export const dealGroupSummarySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  dealCount: v.number(),
+});
+
+export const dealGroupListResponseSchema = v.array(dealGroupSummarySchema);
+
 // 商談の一覧の1件(GET /api/sales-deals。面談者名・件数などの要約)
 export const dealSummarySchema = v.object({
   id: v.string(),
@@ -59,6 +68,8 @@ export const dealSummarySchema = v.object({
   openTaskCount: v.number(),
   attachmentCount: v.number(),
   quoteIds: v.array(v.string()),
+  groupId: v.nullable(v.string()),
+  groupName: v.nullable(v.string()),
 });
 
 // 一覧: 配列、または page/limit 指定時は {data, pagination}(GET /api/sales-deals)
@@ -166,6 +177,19 @@ export const dealDetailResponseSchema = v.object({
     }),
   ),
   quotes: v.array(dealQuoteCandidateSchema),
+  // 所属する商談グループ(なしは null)と、同じグループの全商談(自分を含む。なしは空配列)
+  group: v.nullable(v.object({ id: v.string(), name: v.string() })),
+  groupDeals: v.array(
+    v.object({
+      id: v.string(),
+      title: v.string(),
+      dealDate: v.string(),
+      startTime: v.nullable(v.string()),
+      status: v.string(),
+      partnerId: v.string(),
+      partnerName: v.nullable(v.string()),
+    }),
+  ),
   createdBy: v.string(),
   createdAt: v.string(),
   updatedBy: v.string(),

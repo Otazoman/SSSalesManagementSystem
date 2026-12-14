@@ -46,6 +46,8 @@ const dealFields = {
   tasks: v.optional(v.array(TaskInputSchema)),
   // 紐づける見積(同じ取引先の見積のみ)
   quoteIds: v.optional(v.array(v.string())),
+  // 所属する商談グループ(REQ-034)。登録で省略=なし。更新で省略=今の値を保つ、null=グループから外す
+  groupId: v.optional(v.nullable(v.string())),
 };
 
 export const RegisterDealSchema = v.object(dealFields);
@@ -64,11 +66,23 @@ export const SearchDealsQuerySchema = v.object({
   ownerEmployeeNumber: v.optional(v.string()),
   // "true"なら未完了タスクがある商談のみ
   openTasks: v.optional(v.string()),
+  // 指定すると、そのグループの商談のみ(REQ-034)
+  groupId: v.optional(v.string()),
   limit: v.optional(v.string()),
   // BUG-032: 指定すると、他の一覧と同じく {data, pagination} でページ単位に返す(未指定は従来どおり配列)
   page: v.optional(v.string()),
 });
 export type SearchDealsQuery = v.InferOutput<typeof SearchDealsQuerySchema>;
+
+// 商談グループ(REQ-034)。名前は前後の空白を除いて1〜100文字
+const groupName = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1, "グループ名は必須です"),
+  v.maxLength(100, "グループ名は100文字以内で入力してください"),
+);
+export const DealGroupInputSchema = v.object({ name: groupName });
+export type DealGroupInput = v.InferOutput<typeof DealGroupInputSchema>;
 
 export const SetTaskDoneSchema = v.object({ isDone: v.boolean() });
 

@@ -2,6 +2,7 @@ import { NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { findAdvanceBillingOfOrder } from "../../../platform/documents/advance-settlement";
+import { findPendingUpdateTargetIds } from "../../../platform/documents/pending-approval-request";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { assertQuoteNotLost } from "../quotes/quote-lost.service";
 import { SortQuery } from "../../../platform/http/sort";
@@ -70,9 +71,19 @@ export class SalesOrderQueryService {
     if (orderIds.length === 0) return [];
 
     const allAttachments = await this.repo.findAttachmentsByOrderIds(orderIds);
+    // BUG-161: 伝票ごとに全添付を絞り込むと件数の2乗に比例するため、添付を伝票IDごとに1回で振り分ける
+    const attachmentsByDocId = new Map<string, typeof allAttachments>();
+    for (const att of allAttachments) {
+      const list = attachmentsByDocId.get(att.salesOrderId) ?? [];
+      list.push(att);
+      attachmentsByDocId.set(att.salesOrderId, list);
+    }
+    // BUG-158: 変更申請が承認待ちの受注を、一覧で「変更申請中」と表示するための印(問い合わせは1回)
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "sales_orders", orderIds);
     return orders.map((o) => ({
       ...o,
-      attachments: allAttachments.filter((att) => att.salesOrderId === o.id),
+      attachments: attachmentsByDocId.get(o.id) ?? [],
+      hasPendingUpdateRequest: pendingIds.has(o.id),
     }));
   }
 
@@ -103,7 +114,9 @@ export class SalesOrderQueryService {
           reconciliationStatus: advance.reconciliationStatus,
         }
       : null;
-    return { ...header, items, attachments, advanceBilling };
+    // BUG-158: 変更申請が承認待ちか
+    const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "sales_orders", [id]);
+    return { ...header, items, attachments, advanceBilling, hasPendingUpdateRequest: pendingIds.has(id) };
   }
 
   // BUG-059: 見積から受注を作成する画面用。見積明細ごとの受注済み数量・残数量を返す

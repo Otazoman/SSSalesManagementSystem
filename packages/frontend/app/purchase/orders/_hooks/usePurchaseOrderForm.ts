@@ -24,6 +24,8 @@ export function usePurchaseOrderForm({
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
+  // BUG-158: 承認待ちの変更申請があるか(詳細の応答から。新規の時は false)
+  const [hasPendingUpdateRequest, setHasPendingUpdateRequest] = useState(false);
 
   const [showRequisitionPicker, setShowRequisitionPicker] = useState(false);
   // Item9設計確定: 承認機能が無効な場合、購買申請を経由せず受注欠品から直接発注を作成できるようにする
@@ -101,6 +103,7 @@ export function usePurchaseOrderForm({
   const handleClearForm = useCallback(() => {
     setEditingId(null);
     setEditingStatus(null);
+    setHasPendingUpdateRequest(false);
     setTitle("");
     setPartnerId("");
     setRequestId(null);
@@ -155,6 +158,8 @@ export function usePurchaseOrderForm({
 
     setEditingId(detail.id);
     setEditingStatus(detail.status);
+    // BUG-158: 承認待ちの変更申請があるか
+    setHasPendingUpdateRequest(detail.hasPendingUpdateRequest === true);
     setTitle(detail.title || "");
     setPartnerId(detail.partnerId || "");
     setRequestId(detail.requestId || null);
@@ -282,6 +287,8 @@ export function usePurchaseOrderForm({
     setEditingId,
     editingStatus,
     setEditingStatus,
+    hasPendingUpdateRequest,
+    setHasPendingUpdateRequest,
     showRequisitionPicker,
     setShowRequisitionPicker,
     showSalesOrderShortagePicker,

@@ -13,6 +13,11 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+// 一覧 API は {data, pagination} で返す(1ページ20件)
+function pagedJson(items: unknown[]) {
+  return jsonResponse({ data: items, pagination: { page: 1, limit: 20, total: items.length, totalPages: items.length ? 1 : 0 } });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -43,7 +48,7 @@ describe("SalesOrderShortagePickerModal: partnerId(得意先)を発注へ引き�
       }
       if (u.includes("/api/sales-orders")) {
         // 受注のpartnerIdは得意先(CUST-1)であり、これが発注側に漏れ出さないことを確認する
-        return jsonResponse([{ id: "SO-1", title: "テスト受注", partnerId: "CUST-1" }]);
+        return pagedJson([{ id: "SO-1", title: "テスト受注", partnerId: "CUST-1" }]);
       }
       return jsonResponse([]);
     });
@@ -98,7 +103,7 @@ describe("SalesOrderShortagePickerModal: 受注から発注を作成(すべて�
         });
       }
       if (u.includes("/api/sales-orders")) {
-        return jsonResponse([{ id: "SO-1", title: "テスト受注", partnerId: "CUST-1" }]);
+        return pagedJson([{ id: "SO-1", title: "テスト受注", partnerId: "CUST-1" }]);
       }
       if (u.includes("/api/partners")) {
         return jsonResponse([

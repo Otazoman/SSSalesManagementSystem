@@ -54,6 +54,8 @@ export type PurchaseRequisitionRecord = Omit<
   status: PurchaseRequisitionStatus;
   requestType: PurchaseRequisitionCategory;
   partnerInputType?: "MASTER" | "DIRECT" | null;
+  // BUG-158: 承認待ちの変更申請があるか(一覧・詳細の応答)
+  hasPendingUpdateRequest?: boolean;
   items?: PurchaseRequisitionItemRecord[];
   attachments?: PurchaseRequisitionAttachment[];
 };
@@ -108,6 +110,9 @@ export interface SourceSalesOrderSummary {
   id: string;
   title: string;
   partnerId?: string | null;
+  // BUG-162: 一覧に出す受注日・金額(一覧は受注日の新しい順)
+  orderDate?: string | null;
+  totalAmount?: number | null;
 }
 
 export interface SourceSalesOrderItem {
@@ -135,6 +140,8 @@ export interface SourcePurchaseOrderSummary {
   totalAmount: number;
   partnerId?: string | null;
   projectId?: string | null;
+  // BUG-162: 一覧に出す発注日(一覧は発注日の新しい順)
+  orderDate?: string | null;
 }
 
 export interface SourcePurchaseOrderItem {

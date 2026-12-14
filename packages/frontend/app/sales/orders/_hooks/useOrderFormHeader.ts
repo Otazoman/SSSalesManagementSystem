@@ -18,6 +18,8 @@ export function useOrderFormHeader({ departments, userMaster }: UseOrderFormHead
   const [sourceQuoteId, setSourceQuoteId] = useState<string | null>(null);
   const [orderDate, setOrderDate] = useState("");
   const [status, setStatus] = useState<OrderRecord["status"]>("DRAFT");
+  // BUG-158: 承認待ちの変更申請があるか(詳細の応答から。新規の時は false)
+  const [hasPendingUpdateRequest, setHasPendingUpdateRequest] = useState(false);
   const [salesPersonEmployeeNumber, setSalesPersonEmployeeNumber] = useState("");
   const [salesPersonDepartment, setSalesPersonDepartment] = useState("");
   // Item7残課題: 営業担当(見積から引き継ぐ)とは別の、実際にこの伝票を入力する担当者
@@ -88,6 +90,8 @@ export function useOrderFormHeader({ departments, userMaster }: UseOrderFormHead
     setOrderDate,
     status,
     setStatus,
+    hasPendingUpdateRequest,
+    setHasPendingUpdateRequest,
     salesPersonEmployeeNumber,
     setSalesPersonEmployeeNumber,
     salesPersonDepartment,

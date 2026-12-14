@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../../db/schema";
 import { productsRouter as productsRouterBase } from "./index";
@@ -272,23 +272,20 @@ describe("POST /bulk-register", () => {
     });
   });
 
-  it("存在しないbaseUnitCodeを指定した行はFK制約違反で400・マスタ同期エラーの案内文を返す", async () => {
-    // 元々は String(err) が Drizzle の .cause を見ないため案内文が出ない不具合があったが、
-    // 2-2でisForeignKeyConstraintError()へ統一し修正済み(accountsと同種の修正)。
+  it("存在しないbaseUnitCodeを指定した行は、行番号つきの案内で400・何も書かない(TSK-029: 書く前に確かめる)", async () => {
     const res = await postCsvJson(
-      "id,name,baseUnitCode\nITEM-X,品目X,NOPEUNIT",
+      "id,name,baseUnitCode,taxCategoryCode\nITEM-X,品目X,NOPEUNIT,TAX_10",
     );
     expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body).toEqual({
+    expect(await res.json()).toEqual({
       success: false,
-      message:
-        "【マスタ同期エラー】品目コード [ITEM-X] の登録でエラーが発生しました。DBスキーマの同期を確認するか、CSVで指定されている「基本単位(baseUnitCode)」「消費税区分(taxCategoryCode)」「勘定科目(accountCode)」または「仕入先コード(supplierId)」が登録されているか確認してください。",
+      message: "2行目: 基本単位「NOPEUNIT」は登録されていません",
     });
+    expect(await db.select().from(schema.items)).toHaveLength(0);
   });
 
   it("正常なCSVは200・件数入りメッセージを返す", async () => {
-    const res = await postCsvJson("id,name\nITEM-A,品目A");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A,pcs,TAX_10");
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({
@@ -332,7 +329,7 @@ describe("POST /bulk-register の状態の列(承認 OFF)", () => {
   }
 
   it("状態の列が不正な行があれば、行番号付きの誤りで400。ほかの行も書かない", async () => {
-    const res = await postCsvJson("id,name,status\nITEM-A,品目A,active\nITEM-B,品目B,bogus\nITEM-C,品目C,ACTIVE2");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode,status\nITEM-A,品目A,pcs,TAX_10,active\nITEM-B,品目B,pcs,TAX_10,bogus\nITEM-C,品目C,pcs,TAX_10,ACTIVE2");
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -348,7 +345,7 @@ describe("POST /bulk-register の状態の列(承認 OFF)", () => {
   it("状態の列の値(前後の空白・大文字小文字は無視)を、新規・既存の両方に反映する", async () => {
     await insertItem("ITEM-A", "品目A", "active");
 
-    const res = await postCsvJson("id,name,status\nITEM-N,新品目, Suspended \nITEM-A,品目A改,temporary");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode,status\nITEM-N,新品目,pcs,TAX_10, Suspended \nITEM-A,品目A改,pcs,TAX_10,temporary");
 
     expect(res.status).toBe(200);
     expect(await findItem("ITEM-N")).toMatchObject({ name: "新品目", status: "suspended" });
@@ -358,7 +355,7 @@ describe("POST /bulk-register の状態の列(承認 OFF)", () => {
   it("状態の列が空欄の行は、新規は有効(active)、既存は今の状態のまま", async () => {
     await insertItem("ITEM-S", "品目S", "suspended");
 
-    const res = await postCsvJson("id,name,status\nITEM-N,新品目,\nITEM-S,品目S改,");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode,status\nITEM-N,新品目,pcs,TAX_10,\nITEM-S,品目S改,pcs,TAX_10,");
 
     expect(res.status).toBe(200);
     expect(await findItem("ITEM-N")).toMatchObject({ status: "active" });
@@ -484,7 +481,7 @@ describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
   it("新規は CSV に状態の列が無くても仮登録で取り込み、仮登録の完了メッセージを返す", async () => {
     await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
 
-    const res = await postCsvJson("id,name\nITEM-N,新品目");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-N,新品目,pcs,TAX_10");
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -498,7 +495,7 @@ describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
     await insertItem("ITEM-A", "品目A", "temporary");
     await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
 
-    const res = await postCsvJson("id,name\nITEM-A,品目A改");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A改,pcs,TAX_10");
 
     expect(res.status).toBe(200);
     expect(await findItem("ITEM-A")).toMatchObject({ name: "品目A改", status: "temporary" });
@@ -508,7 +505,7 @@ describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
     await insertItem("ITEM-A", "品目A", "active");
     await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
 
-    const res = await postCsvJson("id,name\nITEM-N,新品目\nITEM-A,品目A改");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-N,新品目,pcs,TAX_10\nITEM-A,品目A改,pcs,TAX_10");
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -534,7 +531,7 @@ describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
     });
     await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
 
-    const res = await postCsvJson("id,name\nITEM-A,品目A改");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A改,pcs,TAX_10");
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -559,7 +556,7 @@ describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
     });
     await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
 
-    const res = await postCsvJson("id,name\nITEM-A,品目A改");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A改,pcs,TAX_10");
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -584,7 +581,7 @@ describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
     });
     await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
 
-    const res = await postCsvJson("id,name\nITEM-A,品目A改");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A改,pcs,TAX_10");
 
     expect(res.status).toBe(200);
     expect((await findItem("ITEM-A"))?.name).toBe("品目A改");
@@ -593,12 +590,296 @@ describe("TSK-023: POST /bulk-register (承認機能が有効な間)", () => {
   it("承認 ON の間は、CSV の状態の列が active・suspended でも新規は仮登録で書く(状態の列が不正なら400)", async () => {
     await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
 
-    const res = await postCsvJson("id,name,status\nITEM-N,新品目,active");
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode,status\nITEM-N,新品目,pcs,TAX_10,active");
     expect(res.status).toBe(200);
     expect((await findItem("ITEM-N"))?.status).toBe("temporary");
 
-    const bad = await postCsvJson("id,name,status\nITEM-M,新品目,bogus");
+    const bad = await postCsvJson("id,name,baseUnitCode,taxCategoryCode,status\nITEM-M,新品目,pcs,TAX_10,bogus");
     expect(bad.status).toBe(400);
     expect(await findItem("ITEM-M")).toBeUndefined();
+  });
+});
+
+// TSK-029: 税区分・基本単位は必須で登録済みのコードだけ。標準単価は空なら既存の単価を変えず、数字でなければ誤り。
+// 誤りが1つでもあれば、1件も書き込まない(行番号つきの誤りを全部返す)
+describe("TSK-029: POST /bulk-register の税区分・基本単位・標準単価", () => {
+  afterEach(async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({}));
+  });
+
+  async function postCsvJson(csvData: string) {
+    const ctx = createExecutionContext();
+    const res = await productsRouter.request(
+      "/bulk-register",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csvData }) },
+      env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+  async function insertItem(id: string, name: string, taxCategoryCode = "TAX_10", baseUnitCode = "pcs") {
+    const now = new Date();
+    await db.insert(schema.items).values({
+      id,
+      name,
+      isPurchased: true,
+      isSales: true,
+      isService: false,
+      baseUnitCode,
+      taxCategoryCode,
+      status: "active",
+      createdBy: "user-001",
+      createdAt: now,
+      updatedBy: "user-001",
+      updatedAt: now,
+    });
+  }
+  async function insertPrice(itemId: string, priceType: "SALES" | "PURCHASE", unitPrice: number) {
+    const now = new Date();
+    await db.insert(schema.itemPrices).values({
+      id: `${priceType === "SALES" ? "PRC-S" : "PRC-P"}-${itemId}`,
+      itemId,
+      priceType,
+      partnerId: null,
+      unitPrice,
+      unitCode: "pcs",
+      status: "active",
+      validFrom: now,
+      createdBy: "user-001",
+      createdAt: now,
+      updatedBy: "user-001",
+      updatedAt: now,
+    });
+  }
+  async function findItem(id: string) {
+    return (await db.select().from(schema.items)).find((r) => r.id === id);
+  }
+  async function findPrice(itemId: string, priceType: "SALES" | "PURCHASE") {
+    return (
+      await db
+        .select()
+        .from(schema.itemPrices)
+        .where(and(eq(schema.itemPrices.itemId, itemId), eq(schema.itemPrices.priceType, priceType)))
+    )[0];
+  }
+
+  it("税区分が空の行は400・行番号つきの案内で、何も書かない", async () => {
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A,pcs,");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "2行目: 消費税区分(taxCategoryCode)を入力してください",
+    });
+    expect(await findItem("ITEM-A")).toBeUndefined();
+  });
+
+  it("税区分の列が無いCSVは400(既定の TAX_10 は入れない)", async () => {
+    const res = await postCsvJson("id,name,baseUnitCode\nITEM-A,品目A,pcs");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "2行目: 消費税区分(taxCategoryCode)を入力してください",
+    });
+    expect(await findItem("ITEM-A")).toBeUndefined();
+  });
+
+  it("税区分マスタに無いコードは400・行番号つきの案内で、何も書かない", async () => {
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A,pcs,TAX_NOPE");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "2行目: 消費税区分「TAX_NOPE」は登録されていません",
+    });
+    expect(await findItem("ITEM-A")).toBeUndefined();
+  });
+
+  it("基本単位が空・列なしは400・行番号つきの案内を返す", async () => {
+    const empty = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A,,TAX_10");
+    expect(empty.status).toBe(400);
+    expect(await empty.json()).toEqual({
+      success: false,
+      message: "2行目: 基本単位(baseUnitCode)を入力してください",
+    });
+
+    const noColumn = await postCsvJson("id,name,taxCategoryCode\nITEM-A,品目A,TAX_10");
+    expect(noColumn.status).toBe(400);
+    expect(await noColumn.json()).toEqual({
+      success: false,
+      message: "2行目: 基本単位(baseUnitCode)を入力してください",
+    });
+    expect(await findItem("ITEM-A")).toBeUndefined();
+  });
+
+  it("基本単位マスタに無いコードは400・行番号つきの案内を返す", async () => {
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A,NOPEUNIT,TAX_10");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "2行目: 基本単位「NOPEUNIT」は登録されていません",
+    });
+  });
+
+  it("複数行の誤り(税区分・基本単位・標準単価)は、行番号つきで全部並び、1件も書かない", async () => {
+    const csv = [
+      "id,name,baseUnitCode,taxCategoryCode,standardSalesPrice,standardPurchasePrice",
+      "ITEM-A,品目A,,TAX_10,0,0",
+      "ITEM-B,品目B,pcs,TAX_NOPE,abc,0",
+      "ITEM-C,品目C,NOPEUNIT,TAX_10,0,-1",
+      'ITEM-D,品目D,pcs,TAX_10,"1,000",0',
+      "ITEM-E,品目E,pcs,TAX_10,100,200",
+    ].join("\n");
+
+    const res = await postCsvJson(csv);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: [
+        "2行目: 基本単位(baseUnitCode)を入力してください",
+        "3行目: 消費税区分「TAX_NOPE」は登録されていません",
+        "3行目: 標準販売単価(standardSalesPrice)は0以上の数字で入力してください",
+        "4行目: 基本単位「NOPEUNIT」は登録されていません",
+        "4行目: 標準仕入単価(standardPurchasePrice)は0以上の数字で入力してください",
+        "5行目: 標準販売単価(standardSalesPrice)は0以上の数字で入力してください",
+      ].join("\n"),
+    });
+    expect(await db.select().from(schema.items)).toHaveLength(0);
+  });
+
+  it("誤りがある時は、同じCSVの正しい行も、既存の品目・単価も変えない", async () => {
+    await insertItem("ITEM-A", "品目A");
+    await insertPrice("ITEM-A", "SALES", 500);
+
+    const res = await postCsvJson(
+      "id,name,baseUnitCode,taxCategoryCode,standardSalesPrice\nITEM-A,品目A改,pcs,TAX_10,900\nITEM-N,新品目,pcs,TAX_NOPE,0",
+    );
+
+    expect(res.status).toBe(400);
+    expect((await findItem("ITEM-A"))?.name).toBe("品目A");
+    expect((await findPrice("ITEM-A", "SALES"))?.unitPrice).toBe(500);
+    expect(await findItem("ITEM-N")).toBeUndefined();
+  });
+
+  it("標準単価の列が空欄の行は、既存の単価を変えない(新規は0円で作る)", async () => {
+    await insertItem("ITEM-A", "品目A");
+    await insertPrice("ITEM-A", "SALES", 500);
+    await insertPrice("ITEM-A", "PURCHASE", 300);
+
+    const res = await postCsvJson(
+      "id,name,baseUnitCode,taxCategoryCode,standardSalesPrice,standardPurchasePrice\nITEM-A,品目A改,pcs,TAX_10,,\nITEM-N,新品目,pcs,TAX_10,,",
+    );
+
+    expect(res.status).toBe(200);
+    expect((await findPrice("ITEM-A", "SALES"))?.unitPrice).toBe(500);
+    expect((await findPrice("ITEM-A", "PURCHASE"))?.unitPrice).toBe(300);
+    expect((await findPrice("ITEM-N", "SALES"))?.unitPrice).toBe(0);
+    expect((await findPrice("ITEM-N", "PURCHASE"))?.unitPrice).toBe(0);
+  });
+
+  it("標準単価の列が無いCSVでも、既存の単価は変えない", async () => {
+    await insertItem("ITEM-A", "品目A");
+    await insertPrice("ITEM-A", "SALES", 500);
+
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A改,pcs,TAX_10");
+
+    expect(res.status).toBe(200);
+    expect((await findPrice("ITEM-A", "SALES"))?.unitPrice).toBe(500);
+  });
+
+  it.each([
+    ["abc", "標準販売単価(standardSalesPrice)は0以上の数字で入力してください"],
+    ["-1", "標準販売単価(standardSalesPrice)は0以上の数字で入力してください"],
+    ["1,000", "標準販売単価(standardSalesPrice)は0以上の数字で入力してください"],
+  ])("標準販売単価が「%s」の行は400・行番号つきの案内", async (value, message) => {
+    // カンマを含む値は、CSV の引用符で囲んで渡す
+    const cell = value.includes(",") ? `"${value}"` : value;
+    const res = await postCsvJson(
+      ["id,name,baseUnitCode,taxCategoryCode,standardSalesPrice", `ITEM-A,品目A,pcs,TAX_10,${cell}`].join("\n"),
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ success: false, message: `2行目: ${message}` });
+    expect(await findItem("ITEM-A")).toBeUndefined();
+  });
+
+  it("標準仕入単価が負の数の行は400・標準仕入単価の案内", async () => {
+    const res = await postCsvJson(
+      "id,name,baseUnitCode,taxCategoryCode,standardPurchasePrice\nITEM-A,品目A,pcs,TAX_10,-5",
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "2行目: 標準仕入単価(standardPurchasePrice)は0以上の数字で入力してください",
+    });
+  });
+
+  it("軽減税率(TAX_8_REDUCED)の品目を再取込すると、税区分が更新される", async () => {
+    await insertItem("ITEM-A", "品目A", "TAX_10");
+
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-A,品目A,pcs,TAX_8_REDUCED");
+
+    expect(res.status).toBe(200);
+    expect((await findItem("ITEM-A"))?.taxCategoryCode).toBe("TAX_8_REDUCED");
+  });
+
+  it("基本単位だけを変えて標準単価を空にすると、単位だけ更新され、単価は残る", async () => {
+    const now = new Date();
+    await db.insert(schema.units).values({
+      code: "KG",
+      name: "キログラム",
+      createdBy: "user-001",
+      createdAt: now,
+      updatedBy: "user-001",
+      updatedAt: now,
+    });
+    await insertItem("ITEM-A", "品目A");
+    await insertPrice("ITEM-A", "SALES", 500);
+
+    const res = await postCsvJson(
+      "id,name,baseUnitCode,taxCategoryCode,standardSalesPrice\nITEM-A,品目A,KG,TAX_10,",
+    );
+
+    expect(res.status).toBe(200);
+    expect((await findItem("ITEM-A"))?.baseUnitCode).toBe("KG");
+    expect(await findPrice("ITEM-A", "SALES")).toMatchObject({ unitPrice: 500, unitCode: "KG" });
+  });
+
+  it("出力した CSV をそのまま再取込できる(値は変わらない)", async () => {
+    await insertItem("ITEM-A", "品目A", "TAX_8_REDUCED");
+    await insertPrice("ITEM-A", "SALES", 500);
+    await insertPrice("ITEM-A", "PURCHASE", 300);
+    await insertItem("ITEM-B", "品目B");
+
+    const ctx = createExecutionContext();
+    const exported = await productsRouter.request("/csv-download", {}, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(exported.status).toBe(200);
+
+    const res = await postCsvJson(await exported.text());
+
+    expect(res.status).toBe(200);
+    expect(await findItem("ITEM-A")).toMatchObject({ name: "品目A", taxCategoryCode: "TAX_8_REDUCED", baseUnitCode: "pcs" });
+    expect(await findPrice("ITEM-A", "SALES")).toMatchObject({ unitPrice: 500 });
+    expect(await findPrice("ITEM-A", "PURCHASE")).toMatchObject({ unitPrice: 300 });
+    expect(await findPrice("ITEM-B", "SALES")).toMatchObject({ unitPrice: 0 });
+  });
+
+  it("承認機能が有効な間も、税区分が空なら400・行番号つきの案内で、何も書かない", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_product_approval_enabled: true }));
+
+    const res = await postCsvJson("id,name,baseUnitCode,taxCategoryCode\nITEM-N,新品目,pcs,");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      message: "2行目: 消費税区分(taxCategoryCode)を入力してください",
+    });
+    expect(await findItem("ITEM-N")).toBeUndefined();
   });
 });

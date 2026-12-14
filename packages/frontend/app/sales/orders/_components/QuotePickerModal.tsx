@@ -1,23 +1,15 @@
 import React, { useState } from "react";
-import useSWR from "swr";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
+import { DocumentPickerList } from "../../../_shared/ui/DocumentPickerList";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
-import { ApiListResponse } from "../../../_shared/api/response-types";
+import { useDocumentPicker } from "../../../_shared/hooks/use-document-picker";
 import {
   SourceQuoteSummary,
   SourceQuoteItem,
   OrderPrefillData,
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
-
-const NO_QUOTES: SourceQuoteSummary[] = [];
-
-function fetchApprovedQuotes(url: string): Promise<SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>> {
-  return swrFetcher(url) as Promise<SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>>;
-}
 
 interface QuotePickerModalProps {
   onClose: () => void;
@@ -40,7 +32,6 @@ export function QuotePickerModal({
   onPrefill,
 }: QuotePickerModalProps) {
   const [step, setStep] = useState<"PICK_QUOTE" | "PICK_ITEMS">("PICK_QUOTE");
-  const [quoteSearch, setQuoteSearch] = useState("");
   const [selectedQuote, setSelectedQuote] = useState<SourceQuoteSummary | null>(
     null,
   );
@@ -54,26 +45,11 @@ export function QuotePickerModal({
     Record<string, number>
   >({});
 
-  // 承認済みの見積の一覧(検索語ごとに読む。DOCUMENT の preset)。結果が来るまでは前の一覧を残す
-  const { data: quoteData, error: quoteError, isValidating: loadingQuotes } = useSWR<
-    SourceQuoteSummary[] | ApiListResponse<SourceQuoteSummary>
-  >(
-    `/api/quotes?status=APPROVED${quoteSearch ? `&title=${encodeURIComponent(quoteSearch)}` : ""}`,
-    fetchApprovedQuotes,
-    {
-      ...DOCUMENT_SWR_OPTIONS,
-      keepPreviousData: true,
-      onError: (err) => console.error("見積一覧の取得に失敗しました", err),
-    },
-  );
-  // 取得に失敗した時は空の一覧にする(以前の実装と同じ)
-  const quotes: SourceQuoteSummary[] = quoteError
-    ? NO_QUOTES
-    : quoteData
-      ? Array.isArray(quoteData)
-        ? quoteData
-        : quoteData.data
-      : NO_QUOTES;
+  // 承認済みの見積の一覧(BUG-162: 番号または件名で探し、見積日の新しい順に20件ずつ読む)
+  const picker = useDocumentPicker<SourceQuoteSummary>({
+    listUrl: "/api/quotes?status=APPROVED",
+    sortBy: "quoteDate",
+  });
 
   const handleSelectQuote = async (quote: SourceQuoteSummary) => {
     setError("");
@@ -192,46 +168,26 @@ export function QuotePickerModal({
       )}
 
       {step === "PICK_QUOTE" && (
-        <div className="flex-1 overflow-y-auto space-y-3">
-          <input
-            type="text"
-            placeholder="件名で絞り込み検索..."
-            value={quoteSearch}
-            onChange={(e) => setQuoteSearch(e.target.value)}
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none"
+        <div className="flex-1 overflow-y-auto">
+          <DocumentPickerList<SourceQuoteSummary>
+            items={picker.items}
+            toRow={(quote) => ({
+              id: quote.id,
+              title: quote.title,
+              partnerId: quote.partnerId,
+              date: quote.quoteDate ?? null,
+              amount: quote.totalAmount,
+            })}
+            onSelect={(quote) => void handleSelectQuote(quote)}
+            keyword={picker.keyword}
+            onKeywordChange={picker.setKeyword}
+            loading={picker.loading}
+            error={picker.error}
+            page={picker.page}
+            totalPages={picker.totalPages}
+            total={picker.total}
+            onPageChange={picker.setPage}
           />
-          {loadingQuotes ? (
-            <p className="text-xs text-slate-700 text-center py-6">
-              読み込み中...
-            </p>
-          ) : quotes.length === 0 ? (
-            <p className="text-xs text-slate-700 text-center py-6">
-              承認済みの見積が見つかりません。
-            </p>
-          ) : (
-            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
-              {quotes.map((quote) => (
-                <button
-                  type="button"
-                  key={quote.id}
-                  onClick={() => void handleSelectQuote(quote)}
-                  className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
-                >
-                  <div>
-                    <span className="font-mono font-bold text-indigo-600">
-                      {quote.id}
-                    </span>
-                    <span className="ml-2 font-semibold text-slate-700">
-                      {quote.title || "(件名なし)"}
-                    </span>
-                  </div>
-                  <span className="font-mono font-bold text-slate-900">
-                    ¥{quote.totalAmount.toLocaleString()}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
