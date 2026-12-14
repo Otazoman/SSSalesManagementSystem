@@ -142,10 +142,10 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
     setCsvError(undefined);
   };
 
-  /** 表示中の結果を CSV にする(行数の上限を超える時は、ダウンロードせずにエラーを出す) */
+  /** 表示中の結果を CSV にする(行数の上限を超える時は、ダウンロードせずにエラーを出す)。2列目の見出しは、表示中の結果の集計の単位の名前 */
   const downloadCsv = (
     columnsOf: (compare: boolean) => AnalyticsColumn<Res["totals"]>[],
-    groupHeader: string,
+    groupLabels: Record<string, string>,
     fileBase: string,
   ) => {
     const result = query.result;
@@ -155,7 +155,7 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
       return;
     }
     const text = analyticsResultCsv({
-      groupHeader,
+      groupHeader: groupLabels[result.groupBy],
       columns: columnsOf(result.compare),
       rows: result.rows as Array<Res["totals"] & { key: string | null; name: string }>,
       totals: result.totals as Res["totals"],

@@ -3,6 +3,12 @@ import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { resetChartVisibilityForTest } from "../_shared/use-chart-visibility";
 
+const downloadCsvTextSpy = vi.hoisted(() => vi.fn());
+vi.mock("../_shared/analytics-csv", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../_shared/analytics-csv")>()),
+  downloadCsvText: downloadCsvTextSpy,
+}));
+
 const mockUsePagePermissions = vi.fn();
 vi.mock("../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
@@ -238,5 +244,27 @@ describe("受注の分析の画面: 集計の単位", () => {
     const Page = await importPage();
     render(<Page />, { wrapper: SwrTestWrapper });
     expect(await screen.findByRole("option", { name: "品目の分類" })).toBeInTheDocument();
+  });
+});
+
+describe("受注の分析の画面: CSV の見出し", () => {
+  it("CSV の2列目の見出しは、表示中の結果の集計の単位(取引先別)で、後から条件の単位を変えても変わらない", async () => {
+    mockFetch();
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
+    await waitFor(() => expect(screen.getByRole("option", { name: "得意先A" })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("集計の単位"), { target: { value: "partner" } });
+    fireEvent.click(screen.getByRole("button", { name: "集計" }));
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("集計の単位"), { target: { value: "month" } });
+    fireEvent.click(csvButton());
+
+    expect(downloadCsvTextSpy).toHaveBeenCalledTimes(1);
+    const [text, fileName] = downloadCsvTextSpy.mock.calls[0] as [string, string];
+    const header = text.split("\r\n")[0].replace(/^\uFEFF/, "");
+    expect(header).toBe("コード,取引先別,金額,数量,件数");
+    expect(fileName).toMatch(/^orders_analysis_partner_/);
   });
 });
