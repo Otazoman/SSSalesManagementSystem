@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import type { BatchItem } from "drizzle-orm/batch";
-import { eq, and, count, desc, gte, lte, inArray, sum } from "drizzle-orm";
+import { eq, and, count, desc, gte, lte, inArray, sum, or } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { findMailTemplate, findTaxCategoryRates, findUnitNames } from "../../../platform/repository/common-queries";
 import { CreateReceiptInput, GetReceiptsQuery } from "./receipts.schema";
@@ -8,6 +8,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const RECEIPTS_SORT_COLUMNS = {
@@ -186,6 +187,30 @@ export class ReceiptsRepository {
       .where(eq(schema.itemReceiptItems.receiptHeaderId, headerId));
   }
 
+  // BUG-161: findItemsWithPricingByHeaderIdの複数検収記録版。検収記録ごとに1回ずつ問い合わせると
+  // 件数に比例して増えるため、headerIdsをまとめて1回で読む(戻り値は receiptHeaderId を含む)
+  async findItemsWithPricingByHeaderIds(headerIds: string[]) {
+    if (headerIds.length === 0) return [];
+    return await this.db
+      .select({
+        id: schema.itemReceiptItems.id,
+        receiptHeaderId: schema.itemReceiptItems.receiptHeaderId,
+        itemId: schema.itemReceiptItems.itemId,
+        warehouseId: schema.itemReceiptItems.warehouseId,
+        locationId: schema.itemReceiptItems.locationId,
+        lotNumber: schema.itemReceiptItems.lotNumber,
+        receivedQuantity: schema.itemReceiptItems.receivedQuantity,
+        accountCode: schema.itemReceiptItems.accountCode,
+        orderItemId: schema.itemReceiptItems.orderItemId,
+        unitPrice: schema.orderItems.unitPrice,
+        unitCode: schema.orderItems.unitCode,
+        taxCategoryCode: schema.orderItems.taxCategoryCode,
+      })
+      .from(schema.itemReceiptItems)
+      .leftJoin(schema.orderItems, eq(schema.itemReceiptItems.orderItemId, schema.orderItems.id))
+      .where(inJsonList(schema.itemReceiptItems.receiptHeaderId, headerIds));
+  }
+
   // 発注→入荷の残数量チェック(purchase-order-receipt.service.tsから使用)。
   // sales-order.repository.tsのgetShippedQuantitiesByOrderItemIdsと同じ方針
   async getReceivedQuantitiesByOrderItemIds(
@@ -314,6 +339,11 @@ export class ReceiptsRepository {
 
   private buildHeaderConditions(searchParams: GetReceiptsQuery) {
     const conditions = [];
+    // BUG-162: 番号(id)または元の発注番号(orderId)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (searchParams.keyword)
+      conditions.push(
+        or(containsText(schema.itemReceiptHeaders.id, searchParams.keyword), containsText(schema.itemReceiptHeaders.orderId, searchParams.keyword)),
+      );
     if (searchParams.status && searchParams.status !== "all")
       conditions.push(eq(schema.itemReceiptHeaders.status, searchParams.status));
     if (searchParams.startDate)

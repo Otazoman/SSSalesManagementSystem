@@ -425,6 +425,7 @@ export default function QuotesPage() {
         <DocumentCopyPickerModal
           title="📋 過去の見積から作成"
           listPath="/api/quotes"
+          sortBy="quoteDate"
           documentLabel="見積"
           onClose={() => setShowCopyPicker(false)}
           onSelect={(id) => void handleCopyToNewForm(id)}

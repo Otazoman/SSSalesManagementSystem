@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
 import { matchProductByScanCode } from "../../../_shared/product-scan-code";
 import {
   LocationRecord,
@@ -29,9 +30,6 @@ const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 const NO_PRODUCTS: ProductRecord[] = [];
 const NO_PARTNERS: PartnerRecord[] = [];
-const NO_INSTRUCTIONS: ReceiptInstructionOption[] = [];
-const NO_ORDERS: PurchaseOrderOption[] = [];
-const NO_PARTNER_LIST: PartnerRecord[] = [];
 const NO_ORDER_ITEMS: PurchaseOrderItemOption[] = [];
 
 export interface ReceiptEditTarget {
@@ -45,10 +43,19 @@ export interface ReceiptEditTarget {
   partnerId?: string | null;
 }
 
-interface ReceiptInstructionOption {
+// 選んだ入荷指示の詳細(表示と発注の判別に使う)
+interface ReceiptInstructionHeaderOption {
   id: string;
-  warehouseId: string;
-  status: string;
+  partnerId: string | null;
+  // 発注から作られた指示の場合のみ設定される
+  orderId: string | null;
+}
+
+// 選んだ発注の詳細(表示と仕入先の引き継ぎに使う)
+interface PurchaseOrderDetailOption {
+  id: string;
+  title: string | null;
+  partnerId: string | null;
 }
 
 interface ReceiptInstructionItemOption {
@@ -59,14 +66,6 @@ interface ReceiptInstructionItemOption {
   accountCode: string;
   // BUG-071: 発注から作った入荷指示の明細の元の発注明細
   orderItemId?: string | null;
-}
-
-interface PurchaseOrderOption {
-  id: string;
-  status: string;
-  // BUG-062: 選択肢に件名・仕入先名を添えるため
-  title?: string | null;
-  partnerId?: string | null;
 }
 
 interface PurchaseOrderItemOption {
@@ -103,17 +102,6 @@ export function useStockReceiptForm(
   const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
   const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
   const { data: partnerData, error: partnerError } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
-  // 選択肢の表示用の取引先名(倉庫種別を問わず。取れなくても入庫の操作は続けられる)
-  const { data: partnerListData, error: partnerListError } = useMasterRead<PartnerRecord[]>("/api/partners");
-  // Item6 消込データ引渡し: 入荷指示の一覧は倉庫種別を問わず取得する(自社倉庫の入庫でも、
-  // 外部倉庫向けに発行済みの指示を消込対象として選べるようにするため)
-  const { data: instructionListData, error: instructionListError } = useDocumentRead<{
-    data: ReceiptInstructionOption[];
-  }>("/api/receipt-instructions?limit=200");
-  // Item9: 発注→入荷の消込連携。倉庫種別を問わず選べる(消込対象の入荷指示と同じ理由)
-  const { data: orderListData, error: orderListError } = useDocumentRead<{
-    data: PurchaseOrderOption[];
-  }>("/api/purchase-orders?status=APPROVED&limit=200");
 
   // 自社倉庫スキャンUIには外部倉庫を選択肢に出さない(逆にEXTERNAL指定時は外部倉庫のみ選択肢にする)。
   // ロケーションはwarehouseId経由でしか倉庫区分を判定できないため、warehousesと同様に絞り込む
@@ -131,19 +119,6 @@ export function useStockReceiptForm(
   const partners = useMemo(
     () => (partnerData ?? NO_PARTNERS).filter((p) => p.type === "SUPPLIER" || p.type === "BOTH"),
     [partnerData],
-  );
-  const instructions = useMemo(
-    () =>
-      (instructionListData?.data ?? NO_INSTRUCTIONS).filter(
-        (i) => i.status === "APPROVED" || i.status === "PARTIALLY_FULFILLED",
-      ),
-    [instructionListData],
-  );
-  const orders = orderListData?.data ?? NO_ORDERS;
-  // BUG-062: 「発注から選ぶ」の選択肢に仕入先名を添えるための取引先名(倉庫種別を問わず取得する)
-  const partnerNames = useMemo(
-    () => Object.fromEntries((partnerListData ?? NO_PARTNER_LIST).map((p) => [p.id, p.name])),
-    [partnerListData],
   );
 
   const [selectedLocation, setSelectedLocation] = useState<LocationRecord | null>(null);
@@ -170,17 +145,28 @@ export function useStockReceiptForm(
   // 自社倉庫の入庫でも選択可能(ユーザー要望により指示の発行元(外部倉庫)を問わず選べる)
   const [instructionItems, setInstructionItems] = useState<ReceiptInstructionItemOption[]>([]);
   const [receiptInstructionId, setReceiptInstructionId] = useState("");
+  // BUG-162: 選んでいる入荷指示の詳細(取引先・元の発注の表示に使う)。選んだ時に読む(下の effect)
+  const [receiptInstructionHeader, setReceiptInstructionHeader] = useState<ReceiptInstructionHeaderOption | null>(null);
   // Item9: 「発注から選ぶ」(発注→入荷の消込連携)。倉庫種別を問わず選べる(receiptInstructionIdと同じ方針)
   const [orderId, setOrderIdState] = useState("");
   const [selectedOrderItemId, setSelectedOrderItemId] = useState<string | null>(null);
-  // BUG-070: 発注を選んだら、仕入先を発注の仕入先にする(移動元倉庫は排他のためクリアされる)
+  // BUG-070: 発注を選んだら、仕入先を発注の仕入先にする(移動元倉庫は排他のためクリアされる)。
+  // 仕入先は発注の詳細から取る。選び直した後に前の発注の応答が届いても、仕入先を上書きしない
+  const latestPickedOrderId = useRef("");
   const setOrderId = useCallback(
     (value: string) => {
       setOrderIdState(value);
-      const order = orders.find((o) => o.id === value);
-      if (order?.partnerId) setPartnerId(order.partnerId);
+      latestPickedOrderId.current = value;
+      if (!value) return;
+      void apiFetch<PurchaseOrderDetailOption>(`/api/purchase-orders/${encodeURIComponent(value)}`)
+        .then((order) => {
+          if (latestPickedOrderId.current === value && order.partnerId) setPartnerId(order.partnerId);
+        })
+        .catch(() => {
+          // 仕入先が取れなくても、発注の選択は続けられる(仕入先は手で選べる)
+        });
     },
-    [orders, setPartnerId],
+    [setPartnerId],
   );
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -191,15 +177,10 @@ export function useStockReceiptForm(
     locationError ??
       warehouseError ??
       productError ??
-      partnerError ??
-      instructionListError ??
-      orderListError,
+      partnerError,
     "マスタ情報の取得に失敗しました",
   );
   useReportLoadError(loadError, setError);
-  useEffect(() => {
-    if (partnerListError) console.error("取引先名の取得に失敗しました", partnerListError);
-  }, [partnerListError]);
 
 
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の明細をlinesへ復元する
@@ -242,6 +223,7 @@ export function useStockReceiptForm(
     void (async () => {
       if (!receiptInstructionId) {
         setInstructionItems([]);
+        setReceiptInstructionHeader(null);
         return;
       }
       try {
@@ -250,14 +232,21 @@ export function useStockReceiptForm(
           items: ReceiptInstructionItemOption[];
         }>(`/api/receipt-instructions/${receiptInstructionId}`);
         setInstructionItems(detail.items);
+        setReceiptInstructionHeader({
+          id: receiptInstructionId,
+          partnerId: detail.header?.partnerId ?? null,
+          orderId: detail.header?.orderId ?? null,
+        });
         // BUG-071: 発注から作った入荷指示なら、発注を引き継ぐ(入庫を発注の入荷済数量に数えるため)。
         // 入荷指示の仕入先は発注の仕入先と同じ(作成時に検証している)
         if (detail.header?.orderId) {
+          latestPickedOrderId.current = detail.header.orderId;
           setOrderIdState(detail.header.orderId);
           setPartnerId(detail.header.partnerId);
         }
       } catch {
         setInstructionItems([]);
+        setReceiptInstructionHeader(null);
       }
     })();
   }, [receiptInstructionId, setPartnerId]);
@@ -283,6 +272,29 @@ export function useStockReceiptForm(
     () => (receiptProgress ?? NO_ORDER_ITEMS).filter((i) => i.remainingQuantity > 0),
     [receiptProgress],
   );
+  // BUG-162: 選んでいる発注・入荷指示の表示(番号・件名・取引先名・元の発注)。件名・取引先名は詳細の API で補う。
+  // 取れなければ番号だけを出す
+  const { data: orderDetail } = useDocumentRead<PurchaseOrderDetailOption>(
+    orderId ? `/api/purchase-orders/${encodeURIComponent(orderId)}` : null,
+  );
+  const orderRow: PickerRow | null = orderId
+    ? {
+        id: orderId,
+        title: orderDetail?.id === orderId ? orderDetail.title : null,
+        partnerId: orderDetail?.id === orderId ? orderDetail.partnerId : null,
+      }
+    : null;
+  const receiptInstructionLoaded = receiptInstructionHeader?.id === receiptInstructionId;
+  const receiptInstructionRow: PickerRow | null = receiptInstructionId
+    ? {
+        id: receiptInstructionId,
+        partnerId: receiptInstructionLoaded ? receiptInstructionHeader?.partnerId : null,
+        note:
+          receiptInstructionLoaded && receiptInstructionHeader?.orderId
+            ? `発注 ${receiptInstructionHeader.orderId}`
+            : null,
+      }
+    : null;
 
   const applyOrderItem = useCallback(
     (item: PurchaseOrderItemOption) => {
@@ -460,7 +472,8 @@ export function useStockReceiptForm(
     allWarehouses,
     products,
     partners,
-    instructions,
+    receiptInstructionHeader,
+    receiptInstructionRow,
     applicantDepartmentSurrogateId,
     setApplicantDepartmentSurrogateId,
     partnerId,
@@ -471,15 +484,7 @@ export function useStockReceiptForm(
     setReceiptInstructionId,
     instructionItems,
     applyInstructionItem,
-    orders,
-    // BUG-062: 「発注番号 件名(仕入先名)」の形の選択肢(件名・仕入先名が無ければ省く)
-    orderOptions: orders.map((o) => {
-      const partnerName = o.partnerId ? partnerNames[o.partnerId] : undefined;
-      return {
-        id: o.id,
-        label: `${o.id}${o.title ? ` ${o.title}` : ""}${partnerName ? `(${partnerName})` : ""}`,
-      };
-    }),
+    orderRow,
     orderId,
     setOrderId,
     orderItems,

@@ -13,6 +13,9 @@ import { ManualProductPicker } from "./ManualProductPicker";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
+import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
+import { PurchaseOrderPickerModal } from "./PurchaseOrderPickerModal";
+import { ReceiptInstructionPickerModal } from "./ReceiptInstructionPickerModal";
 
 interface ReceiptScanPanelProps {
   onSuccess: (message: string) => void;
@@ -41,6 +44,8 @@ export function ReceiptScanPanel({
   );
   const [scanTarget, setScanTarget] = useState<ScanTarget>("location");
   const [scanMessage, setScanMessage] = useState("");
+  // BUG-162: 消込対象の入荷指示・発注を一覧から選ぶモーダル(開いている方)
+  const [documentPicker, setDocumentPicker] = useState<"receiptInstruction" | "order" | null>(null);
 
   const handleDetect = (text: string) => {
     if (scanTarget === "location") {
@@ -93,30 +98,12 @@ export function ReceiptScanPanel({
       <MessageBanner message={scanMessage} error={form.error} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
-        <div>
-          <label className="text-sm text-slate-700 block mb-1">
-            消込対象の入荷指示(任意・指定すると指示の充足状況を更新します)
-          </label>
-          <select
-            value={form.receiptInstructionId}
-            onChange={(e) => form.setReceiptInstructionId(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
-          >
-            <option value="">指定しない</option>
-            {form.instructions
-              .filter(
-                (i) =>
-                  warehouseType !== "EXTERNAL" ||
-                  !form.selectedLocation ||
-                  i.warehouseId === form.selectedLocation.warehouseId,
-              )
-              .map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.id}
-                </option>
-              ))}
-          </select>
-        </div>
+        <DocumentSelectField
+          label="消込対象の入荷指示(任意・指定すると指示の充足状況を更新します)"
+          selected={form.receiptInstructionRow}
+          onPick={() => setDocumentPicker("receiptInstruction")}
+          onClear={() => form.setReceiptInstructionId("")}
+        />
         {form.receiptInstructionId && form.instructionItems.length > 0 && (
           <div className="space-y-1">
             <p className="text-xs text-slate-700">
@@ -139,23 +126,12 @@ export function ReceiptScanPanel({
       </div>
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
-        <div>
-          <label className="text-sm text-slate-700 block mb-1">
-            発注から選ぶ(任意・指定すると発注明細の残数量を消込します)
-          </label>
-          <select
-            value={form.orderId}
-            onChange={(e) => form.setOrderId(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
-          >
-            <option value="">指定しない</option>
-            {form.orderOptions.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <DocumentSelectField
+          label="発注から選ぶ(任意・指定すると発注明細の残数量を消込します)"
+          selected={form.orderRow}
+          onPick={() => setDocumentPicker("order")}
+          onClear={() => form.setOrderId("")}
+        />
         {form.orderId && form.orderItems.length > 0 && (
           <div className="space-y-1">
             <p className="text-xs text-slate-700">
@@ -435,6 +411,32 @@ export function ReceiptScanPanel({
         <p className="text-xs font-bold text-slate-700">
           {editTarget ? "入庫を変更する権限が無いため、修正して再申請できません。" : "入庫を登録する権限が無いため、登録できません。"}
         </p>
+      )}
+
+      {documentPicker === "receiptInstruction" && (
+        <ReceiptInstructionPickerModal
+          onClose={() => setDocumentPicker(null)}
+          onSelect={(instructionId) => {
+            form.setReceiptInstructionId(instructionId);
+            setDocumentPicker(null);
+          }}
+          validate={(instruction) =>
+            warehouseType === "EXTERNAL" &&
+            form.selectedLocation &&
+            instruction.warehouseId !== form.selectedLocation.warehouseId
+              ? "選んだロケーションの倉庫の入荷指示ではありません"
+              : null
+          }
+        />
+      )}
+      {documentPicker === "order" && (
+        <PurchaseOrderPickerModal
+          onClose={() => setDocumentPicker(null)}
+          onSelect={(orderId) => {
+            form.setOrderId(orderId);
+            setDocumentPicker(null);
+          }}
+        />
       )}
     </div>
   );

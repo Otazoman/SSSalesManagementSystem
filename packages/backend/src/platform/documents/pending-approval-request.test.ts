@@ -56,4 +56,17 @@ describe("findPendingUpdateTargetIds(BUG-158)", () => {
     const result = await findPendingUpdateTargetIds(db, "purchase_orders", ids);
     expect(result).toEqual(new Set([ids[0], ids[ids.length - 1]]));
   });
+
+  // BUG-161: 件数が100を超えても(D1 の変数の上限に当たらず)、承認待ちの伝票だけが返る
+  it("120件の ID を渡しても、承認待ちの変更申請がある伝票だけを返す", async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => `SQ-B161-${i}`);
+    const pendingIndexes = [0, 59, 119];
+    for (const i of pendingIndexes) {
+      await seedRequest(`AR-B161-P${i}`, "sales_quotes", ids[i], "UPDATE", "PENDING");
+    }
+    await seedRequest("AR-B161-R1", "sales_quotes", ids[1], "UPDATE", "REMANDED");
+    await seedRequest("AR-B161-R2", "sales_quotes", ids[2], "UPDATE", "REMANDED");
+    const result = await findPendingUpdateTargetIds(db, "sales_quotes", ids);
+    expect(result).toEqual(new Set(pendingIndexes.map((i) => ids[i])));
+  });
 });

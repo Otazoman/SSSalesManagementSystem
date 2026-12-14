@@ -57,11 +57,18 @@ export class SalesInvoiceQueryService {
     if (invoiceIds.length === 0) return [];
 
     const allAttachments = await this.repo.findAttachmentsByInvoiceIds(invoiceIds);
+    // BUG-161: 伝票ごとに全添付を絞り込むと件数の2乗に比例するため、添付を伝票IDごとに1回で振り分ける
+    const attachmentsByDocId = new Map<string, typeof allAttachments>();
+    for (const att of allAttachments) {
+      const list = attachmentsByDocId.get(att.salesInvoiceId) ?? [];
+      list.push(att);
+      attachmentsByDocId.set(att.salesInvoiceId, list);
+    }
     // BUG-158: 変更申請が承認待ちの売上を、一覧で「変更申請中」と表示するための印(問い合わせは1回)
     const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "sales_invoices", invoiceIds);
     return invoices.map((inv) => ({
       ...inv,
-      attachments: allAttachments.filter((att) => att.salesInvoiceId === inv.id),
+      attachments: attachmentsByDocId.get(inv.id) ?? [],
       hasPendingUpdateRequest: pendingIds.has(inv.id),
     }));
   }

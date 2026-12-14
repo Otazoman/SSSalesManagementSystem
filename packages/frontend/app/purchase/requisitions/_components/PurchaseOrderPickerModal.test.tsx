@@ -31,7 +31,11 @@ function routeFetch(orders: unknown = [order]) {
     "fetch",
     vi.fn(async (url: string) => {
       calls.push(String(url));
-      if (String(url).startsWith("/api/purchase-orders?")) return json(orders);
+      // 一覧 API は {data, pagination} で返す(1ページ20件)
+      if (String(url).startsWith("/api/purchase-orders?")) {
+        const items = Array.isArray(orders) ? orders : ((orders as { data?: unknown[] }).data ?? []);
+        return json({ data: items, pagination: { page: 1, limit: 20, total: items.length, totalPages: items.length ? 1 : 0 } });
+      }
       if (String(url) === "/api/purchase-orders/PO-1") return json(detail);
       return json({}, 404);
     }),
@@ -44,11 +48,14 @@ describe("PurchaseOrderPickerModal: 発注を選ぶ", () => {
     const calls = routeFetch();
     renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     expect(await screen.findByText("夏の備品")).toBeInTheDocument();
-    expect(calls[0]).toBe("/api/purchase-orders?status=APPROVED");
+    const listUrl = calls.find((u) => u.startsWith("/api/purchase-orders?")) ?? "";
+    expect(listUrl).toContain("/api/purchase-orders?status=APPROVED");
+    expect(listUrl).toContain("page=1");
+    expect(listUrl).toContain("limit=20");
     expect(screen.getByText("¥5,500")).toBeInTheDocument();
   });
 
-  it("一覧の形式(配列 / data を持つ応答)のどちらでも発注を出す", async () => {
+  it("一覧の応答(data と pagination)の発注を出す", async () => {
     routeFetch({ data: [order] });
     renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     expect(await screen.findByText("夏の備品")).toBeInTheDocument();
@@ -57,30 +64,35 @@ describe("PurchaseOrderPickerModal: 発注を選ぶ", () => {
   it("承認済みの発注が無ければ、その旨を出す", async () => {
     routeFetch([]);
     renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
-    expect(await screen.findByText("承認済みの発注が見つかりません。")).toBeInTheDocument();
+    expect(await screen.findByText("該当するデータはありません")).toBeInTheDocument();
   });
 
   it("一覧の応答が配列でも data でもない形のときは、画面を落とさず「見つかりません」を出す", async () => {
     routeFetch({});
     renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
-    expect(await screen.findByText("承認済みの発注が見つかりません。")).toBeInTheDocument();
+    expect(await screen.findByText("該当するデータはありません")).toBeInTheDocument();
   });
 
-  it("合計金額が無い発注は ¥0 と出す", async () => {
+  it("合計金額が無い発注は金額を出さない(値の無い項目は出さない)", async () => {
     routeFetch([{ ...order, totalAmount: undefined }]);
     renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     expect(await screen.findByText("夏の備品")).toBeInTheDocument();
-    expect(screen.getByText("¥0")).toBeInTheDocument();
+    expect(screen.queryByText(/¥/)).not.toBeInTheDocument();
   });
 
-  it("件名で絞り込むと、件名を title に入れて取り直す(入力の後で待ってから)", async () => {
+  it("検索語を入れると、keyword を付けて取り直す(入力の後で待ってから)", async () => {
     const calls = routeFetch();
     renderWithSwr(<PurchaseOrderPickerModal onClose={vi.fn()} onPrefill={vi.fn()} />);
     await screen.findByText("夏の備品");
 
-    fireEvent.change(screen.getByPlaceholderText("件名で絞り込み検索..."), { target: { value: "夏 備品" } });
+    fireEvent.change(screen.getByPlaceholderText("番号または件名で検索"), { target: { value: "夏 備品" } });
     await waitFor(() =>
-      expect(calls).toContain("/api/purchase-orders?status=APPROVED&title=%E5%A4%8F%20%E5%82%99%E5%93%81"),
+      expect(
+        calls
+          .filter((u) => u.startsWith("/api/purchase-orders?"))
+          .map((u) => new URL(u, "http://localhost").searchParams)
+          .some((params) => params.get("keyword") === "夏 備品" && params.get("page") === "1"),
+      ).toBe(true),
     );
   });
 });
@@ -143,7 +155,8 @@ describe("PurchaseOrderPickerModal: 明細を選ぶとフォームへ渡す", ()
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (String(url).startsWith("/api/purchase-orders?")) return json([order]);
+        if (String(url).startsWith("/api/purchase-orders?"))
+          return json({ data: [order], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } });
         if (String(url) === "/api/purchase-orders/PO-1")
           return json({ items: [{ ...detail.items[0], unitPrice: undefined }] });
         return json({}, 404);
@@ -158,7 +171,7 @@ describe("PurchaseOrderPickerModal: 明細を選ぶとフォームへ渡す", ()
   it("発注を選び直すと、発注の一覧へ戻る", async () => {
     await openItems();
     fireEvent.click(screen.getByRole("button", { name: "← 発注を選び直す" }));
-    expect(await screen.findByPlaceholderText("件名で絞り込み検索...")).toBeInTheDocument();
+    expect(await screen.findByPlaceholderText("番号または件名で検索")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "購買申請フォームへ内容をコピー" })).not.toBeInTheDocument();
   });
 });

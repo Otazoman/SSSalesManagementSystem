@@ -13,7 +13,7 @@
 | `DB_LOG` | `my-erp-log-db` | 監査ログ・メール送信ログ | 2 | `0004_fancy_red_hulk` |
 | `DB_OTP` | `my-erp-otp-db` | OTP | 2 | `0002_wonderful_jack_murdock` |
 | `DB_JOURNAL` | `my-erp-journal-db` | 仕訳データ | 2 | `0002_lame_piledriver` |
-| `DB_DEALS` | `my-erp-deals-db` | 商談 | 6 | `0000_greedy_dust` |
+| `DB_DEALS` | `my-erp-deals-db` | 商談 | 7 | `0001_chief_moira_mactaggert` |
 | `DB_UI` | `my-erp-ui-db` | お知らせ・画面説明・表示設定 | 3 | `0000_flashy_nebula` |
 
 > Staging では、`DB` 以外の5つを1つの物理 DB(`my-erp-shared-db-staging`)にまとめています。テーブル名は重複していません。
@@ -32,7 +32,7 @@
 | [在庫](inventory.md) | 在庫・入出庫・入出荷指示・棚卸・品質区分の変更・廃棄・返品・引当 | 26 |
 | [会計(仕訳)](accounting.md) | 仕訳ルール・仕訳の起票イベントと、仕訳データ(DB_JOURNAL) | 6 |
 | [進捗管理](progress.md) | 進捗確認の工程の担当と、完了/進行中の手動設定 | 4 |
-| [商談](deals.md) | 商談・面談者・タスク・見込み客の担当者(DB_DEALS) | 6 |
+| [商談](deals.md) | 商談・面談者・タスク・見込み客の担当者(DB_DEALS) | 7 |
 | [ログ・OTP・画面表示](logs-otp-ui.md) | 監査ログ・メール送信ログ(DB_LOG)、OTP(DB_OTP)、お知らせ・画面説明・表示設定(DB_UI) | 7 |
 
 ## テーブルの索引
@@ -55,6 +55,7 @@
 | [cash_receipts](sales.md#cash_receipts) | 入金(単体) | 販売 | `DB` |
 | [deal_attachments](deals.md#deal_attachments) | 商談の添付ファイル | 商談 | `DB_DEALS` |
 | [deal_attendees](deals.md#deal_attendees) | 面談者 | 商談 | `DB_DEALS` |
+| [deal_groups](deals.md#deal_groups) | 商談グループ | 商談 | `DB_DEALS` |
 | [deal_quotes](deals.md#deal_quotes) | 商談と見積の紐づけ | 商談 | `DB_DEALS` |
 | [deal_tasks](deals.md#deal_tasks) | 商談のタスク | 商談 | `DB_DEALS` |
 | [deals](deals.md#deals) | 商談 | 商談 | `DB_DEALS` |

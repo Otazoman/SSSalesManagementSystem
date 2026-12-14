@@ -27,12 +27,15 @@ function makeF(overrides: Overrides = {}) {
       location: "",
       ownerEmployeeNumber: "",
       memo: "",
+      groupId: "",
       attendees: [],
       tasks: [],
       quoteIds: [],
     },
     candidates: { prospectContacts: [], partnerContacts: [] },
     quoteCandidates: [],
+    groups: [{ id: "G-1", name: "新規案件A", dealCount: 2 }],
+    createGroup: vi.fn(async () => true),
     detail: null,
     close: vi.fn(),
     save: vi.fn(async () => {}),
@@ -55,13 +58,14 @@ function makeF(overrides: Overrides = {}) {
 const employees = [{ employeeNumber: "E-1", name: "営業太郎" }];
 const partners = [{ id: "P-1", name: "見込み客A", type: "PROSPECT" }];
 
-function renderModal(f: ReturnType<typeof makeF>, canEdit = true) {
+function renderModal(f: ReturnType<typeof makeF>, canEdit = true, canCreateGroup = true) {
   render(
     <DealFormModal
       f={f as never}
       partners={partners}
       employees={employees}
       canEdit={canEdit}
+      canCreateGroup={canCreateGroup}
     />,
   );
 }
@@ -319,7 +323,7 @@ describe("DealFormModal: 添付ファイル", () => {
       detail: { attachments: [{ id: "A-1", fileName: "議事録.pdf", fileType: "PDF", uploadedAt: "2026-09-03T10:00:00Z" }] },
     });
     const { container } = render(
-      <DealFormModal f={f as never} partners={partners} employees={employees} canEdit />,
+      <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup />,
     );
     fireEvent.click(screen.getByRole("button", { name: "削除" }));
     expect(f.removeAttachment).toHaveBeenCalledWith("A-1");
@@ -327,5 +331,40 @@ describe("DealFormModal: 添付ファイル", () => {
     const file = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(file, { target: { files: [new File(["x"], "a.pdf")] } });
     expect(f.uploadAttachment).toHaveBeenCalledTimes(1);
+  });
+});
+
+// REQ-034: 商談グループの選択と、その場での作成
+describe("DealFormModal: グループ(REQ-034)", () => {
+  it("グループは先頭が「なし」で、既存のグループを選ぶと groupId を変える", () => {
+    const f = makeF();
+    renderModal(f);
+    const select = screen.getByRole("option", { name: "なし" }).closest("select") as HTMLSelectElement;
+    expect(select).toBeEnabled();
+    fireEvent.change(select, { target: { value: "G-1" } });
+    expect(f.change).toHaveBeenCalledWith("groupId", "G-1");
+  });
+
+  it("名前を入れて「作成して選択」を押すと createGroup を呼ぶ(作成権限が無い時は作成欄を出さない)", () => {
+    const f = makeF();
+    renderModal(f);
+    const input = screen.getByPlaceholderText("グループ名を入力");
+    const button = screen.getByRole("button", { name: "作成して選択" });
+    expect(button).toBeDisabled();
+    fireEvent.change(input, { target: { value: " 新しい案件 " } });
+    fireEvent.click(button);
+    expect(f.createGroup).toHaveBeenCalledWith(" 新しい案件 ");
+  });
+
+  it("作成の権限が無い時は、作成欄を出さない", () => {
+    renderModal(makeF(), true, false);
+    expect(screen.queryByRole("button", { name: "作成して選択" })).toBeNull();
+    expect(screen.queryByPlaceholderText("グループ名を入力")).toBeNull();
+  });
+
+  it("閲覧だけの時はグループを変えられない", () => {
+    renderModal(makeF(), false, false);
+    const select = screen.getByRole("option", { name: "なし" }).closest("select");
+    expect(select).toBeDisabled();
   });
 });

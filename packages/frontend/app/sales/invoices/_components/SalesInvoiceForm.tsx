@@ -158,7 +158,7 @@ export function SalesInvoiceForm({
     calcTotal,
     handleFormSubmit,
     buildCurrentPayload,
-    originalCandidates,
+    originalRow,
   } = useSalesInvoiceForm({
     editingId,
     invoiceId,
@@ -223,7 +223,7 @@ export function SalesInvoiceForm({
             setDocumentType={setDocumentType}
             originalInvoiceId={originalInvoiceId}
             setOriginalInvoiceId={setOriginalInvoiceId}
-            originalCandidates={originalCandidates}
+            originalRow={originalRow}
             salesOrderId={salesOrderId}
             setSalesOrderId={setSalesOrderId}
             onOpenOrderPicker={openOrderPicker}

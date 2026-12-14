@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import type { BatchItem } from "drizzle-orm/batch";
-import { eq, and, count, desc, gte, lte, sum } from "drizzle-orm";
+import { eq, and, count, desc, gte, lte, sum, or } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { GetReceiptInstructionsQuery } from "./receipt-instructions.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
@@ -248,6 +248,11 @@ export class ReceiptInstructionsRepository {
 
   private buildHeaderConditions(searchParams: GetReceiptInstructionsQuery) {
     const conditions = [];
+    // BUG-162: 番号(id)または元の発注番号(orderId)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (searchParams.keyword)
+      conditions.push(
+        or(containsText(schema.itemReceiptInstructions.id, searchParams.keyword), containsText(schema.itemReceiptInstructions.orderId, searchParams.keyword)),
+      );
     if (searchParams.status && searchParams.status !== "all")
       conditions.push(eq(schema.itemReceiptInstructions.status, searchParams.status));
     if (searchParams.startDate)

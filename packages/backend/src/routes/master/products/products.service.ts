@@ -25,6 +25,7 @@ import { generateUniqueMasterCode } from "../../../platform/id/resolve-master-id
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
+import { readCsvNonNegativeAmount } from "../../../platform/csv/csv-amount";
 import type { AppContext } from "../../../platform/http/app-context";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import {
@@ -268,8 +269,9 @@ export class ProductsService {
     let count = 0;
     let currentProcessingId = "UNKNOWN";
     let missingReference = false;
-    // BUG-039 と同じ方針: 1行でも状態が不正なら何も書き込まない(行番号はファイル上の行)
-    const statusErrors: string[] = [];
+    // BUG-039 と同じ方針: 1行でも誤りがあれば何も書き込まない(行番号はファイル上の行)。
+    // TSK-029: 状態・税区分・基本単位・標準単価の誤りを、行ごとに全部まとめて返す
+    const rowErrors: string[] = [];
 
     try {
       // TSK-016: 仕入先の取引先はまとめて読み、書き込みは記録だけして最後に1回の batch で書き込む
@@ -277,25 +279,45 @@ export class ProductsService {
       const supplierIds =
         idxSupplier === -1 ? [] : allRows.slice(1).map((cols) => cols[idxSupplier]).filter((id): id is string => !!id);
       const existingPartnerIds = await this.repo.findExistingPartnerIds(supplierIds);
+      // TSK-029: 税区分・基本単位が登録されているかは、CSV に出てくるコードをまとめて1回ずつ読む(行ごとには読まない)
+      const csvDataRows = allRows.slice(1);
+      const existingTaxCodes = await this.repo.findExistingTaxCategoryCodes(
+        idxTax === -1 ? [] : csvDataRows.map((cols) => (cols[idxTax] ?? "").trim()).filter((code) => code !== ""),
+      );
+      const existingUnitCodes = await this.repo.findExistingUnitCodes(
+        idxUnit === -1 ? [] : csvDataRows.map((cols) => (cols[idxUnit] ?? "").trim()).filter((code) => code !== ""),
+      );
       const tx = recordWritesForBatch(this.repo, this.scope.db);
       const rowsToImport = [];
-      for (const [index, cols] of allRows.slice(1).entries()) {
+      for (const [index, cols] of csvDataRows.entries()) {
         const rawId = cols[idxId];
         const rawName = cols[idxName];
 
         if (!rawId || !rawName) continue;
         currentProcessingId = rawId;
+        const rowNo = index + 2;
 
         const parsedStatus = readCsvStatus(idxStatus !== -1 ? cols[idxStatus] : null, PRODUCT_CSV_STATUSES);
-        if (!parsedStatus) {
-          statusErrors.push(csvStatusErrorMessage(index + 2, PRODUCT_CSV_STATUSES));
-          continue;
-        }
+        if (!parsedStatus) rowErrors.push(csvStatusErrorMessage(rowNo, PRODUCT_CSV_STATUSES));
+
+        // TSK-029: 税区分・基本単位は必須(空なら既定値を入れず誤り)。登録されていないコードも誤り
+        const taxCategoryCode = idxTax !== -1 ? (cols[idxTax] ?? "").trim() : "";
+        if (!taxCategoryCode) rowErrors.push(`${rowNo}行目: 消費税区分(taxCategoryCode)を入力してください`);
+        else if (!existingTaxCodes.has(taxCategoryCode)) rowErrors.push(`${rowNo}行目: 消費税区分「${taxCategoryCode}」は登録されていません`);
+        const baseUnitCode = idxUnit !== -1 ? (cols[idxUnit] ?? "").trim() : "";
+        if (!baseUnitCode) rowErrors.push(`${rowNo}行目: 基本単位(baseUnitCode)を入力してください`);
+        else if (!existingUnitCodes.has(baseUnitCode)) rowErrors.push(`${rowNo}行目: 基本単位「${baseUnitCode}」は登録されていません`);
+
+        // TSK-029: 標準単価は空なら null(既存の単価は変えない。新規は0円)。数字でない・負の数は誤り
+        const salesPrice = readCsvNonNegativeAmount(idxSalesPrice !== -1 ? cols[idxSalesPrice] : null);
+        if (!salesPrice) rowErrors.push(`${rowNo}行目: 標準販売単価(standardSalesPrice)は0以上の数字で入力してください`);
+        const purchasePrice = readCsvNonNegativeAmount(idxPurchasePrice !== -1 ? cols[idxPurchasePrice] : null);
+        if (!purchasePrice) rowErrors.push(`${rowNo}行目: 標準仕入単価(standardPurchasePrice)は0以上の数字で入力してください`);
 
         const row = {
-          rowNo: index + 2,
+          rowNo,
           // 承認 ON の間は、CSV の状態によらず仮登録(temporary)で書く。空欄は null(新規は active、既存は今の状態のまま)
-          status: approvalOn ? "temporary" : parsedStatus.status,
+          status: approvalOn ? "temporary" : (parsedStatus?.status ?? null),
           id: rawId,
           name: rawName,
           isPurchased:
@@ -313,9 +335,8 @@ export class ProductsService {
               ? cols[idxService]?.toLowerCase() === "true" ||
                 cols[idxService] === "1"
               : false,
-          baseUnitCode: idxUnit !== -1 && cols[idxUnit] ? cols[idxUnit] : "pcs",
-          taxCategoryCode:
-            idxTax !== -1 && cols[idxTax] ? cols[idxTax] : "TAX_10", // ▼ 追加
+          baseUnitCode,
+          taxCategoryCode,
           productBarcode:
             idxBarcode !== -1 && cols[idxBarcode] ? cols[idxBarcode] : null,
           accountCode:
@@ -332,20 +353,15 @@ export class ProductsService {
               ? cols[idxSupplierPart]
               : null,
           memo: idxMemo !== -1 && cols[idxMemo] ? cols[idxMemo] : null,
-          salesPriceVal:
-            idxSalesPrice !== -1 && cols[idxSalesPrice]
-              ? Number(cols[idxSalesPrice]) || 0
-              : 0,
-          purchasePriceVal:
-            idxPurchasePrice !== -1 && cols[idxPurchasePrice]
-              ? Number(cols[idxPurchasePrice]) || 0
-              : 0,
+          // null は空欄(既存の単価は変えない。新規は0円で作る)
+          salesPriceVal: salesPrice?.value ?? null,
+          purchasePriceVal: purchasePrice?.value ?? null,
         };
 
         rowsToImport.push(row);
       }
 
-      if (statusErrors.length > 0) throw new BadRequestError(statusErrors.join("\n"));
+      if (rowErrors.length > 0) throw new BadRequestError(rowErrors.join("\n"));
 
       if (approvalOn) {
         // 承認機能が有効: 既存の品目が上書きできるかを確かめる(1件も書かない)
@@ -374,7 +390,6 @@ approvedHistoryKeys: approvedIds,
 
       // まとめて書き込むと、失敗してもどの行かは分からないため、基本単位・勘定科目が登録されているかを書き込む前に確かめ、
       // 登録されていない行は、以前(1行ずつ書き込んで外部キーの制約で失敗した時)と同じ案内文で止める
-      const existingUnitCodes = await this.repo.findExistingUnitCodes(rowsToImport.map((row) => row.baseUnitCode));
       const existingAccountCodes = await this.repo.findExistingAccountCodes(
         rowsToImport.map((row) => row.accountCode).filter((code): code is string => !!code),
       );

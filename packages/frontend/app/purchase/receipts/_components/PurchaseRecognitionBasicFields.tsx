@@ -6,6 +6,9 @@ import {
   ProjectLookup,
 } from "../_types";
 import { selectablePartners } from "../../../_shared/partner-options";
+import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
+import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
+import { PurchaseRecognitionOriginalPickerModal } from "./PurchaseRecognitionOriginalPickerModal";
 
 interface PurchaseRecognitionBasicFieldsProps {
   recognitionId: string;
@@ -20,8 +23,8 @@ interface PurchaseRecognitionBasicFieldsProps {
   setDocumentType: (v: PurchaseRecognitionDocumentType) => void;
   originalRecognitionId: string;
   setOriginalRecognitionId: (v: string) => void;
-  // 追加要望L-2-a: 元伝票の候補(同じ取引先の承認済みの通常仕入)
-  originalCandidates?: { id: string; label: string }[];
+  // BUG-162: 選んでいる元の仕入伝票の表示(番号・件名・取引先名・日付・金額)
+  originalRow: PickerRow | null;
   orderId: string;
   setOrderId: (v: string) => void;
   onOpenOrderPicker: () => void;
@@ -53,9 +56,8 @@ export function PurchaseRecognitionBasicFields({
   setRecognitionDate,
   documentType,
   setDocumentType,
-  originalRecognitionId,
   setOriginalRecognitionId,
-  originalCandidates = [],
+  originalRow,
   orderId,
   setOrderId,
   onOpenOrderPicker,
@@ -71,6 +73,7 @@ export function PurchaseRecognitionBasicFields({
   setProjectId,
   projects,
 }: PurchaseRecognitionBasicFieldsProps) {
+  const [originalPickerOpen, setOriginalPickerOpen] = React.useState(false);
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       <div>
@@ -149,28 +152,28 @@ export function PurchaseRecognitionBasicFields({
       </div>
       {documentType !== "PURCHASE" && (
         <div>
-          <label className="block text-[10px] font-bold text-slate-800 mb-1">
-            対象の元仕入伝票{" "}
-            {documentType === "CORRECTION"
-              ? "(任意。元伝票が無い自由入力の赤伝は空欄)"
-              : "*"}
-          </label>
-          <input
-            type="text"
-            list="purchase-recognition-original-candidates"
-            required={documentType !== "CORRECTION"}
-            className={inputClass}
-            placeholder="伝票番号を入力または候補から選択"
-            value={originalRecognitionId}
-            onChange={(e) => setOriginalRecognitionId(e.target.value)}
+          <DocumentSelectField
+            label={
+              documentType === "CORRECTION"
+                ? "対象の元仕入伝票(任意。元伝票が無い自由入力の赤伝は指定しない)"
+                : "対象の元仕入伝票 *"
+            }
+            selected={originalRow}
+            onPick={() => setOriginalPickerOpen(true)}
+            onClear={() => setOriginalRecognitionId("")}
+            disabled={!partnerId}
           />
-          <datalist id="purchase-recognition-original-candidates">
-            {originalCandidates.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </datalist>
+          {!partnerId && <p className="text-xs text-slate-700 mt-1">仕入先を選ぶと、元の仕入伝票を選べます</p>}
+          {originalPickerOpen && (
+            <PurchaseRecognitionOriginalPickerModal
+              partnerId={partnerId}
+              onClose={() => setOriginalPickerOpen(false)}
+              onSelect={(recognitionId) => {
+                setOriginalRecognitionId(recognitionId);
+                setOriginalPickerOpen(false);
+              }}
+            />
+          )}
         </div>
       )}
       <div className="lg:col-span-2">

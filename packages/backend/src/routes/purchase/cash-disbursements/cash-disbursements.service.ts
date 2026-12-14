@@ -22,6 +22,7 @@ import { RefundsRepository } from "../../../platform/refunds/refunds.repository"
 import * as schema from "../../../db/schema";
 import { and, eq, inArray, sum } from "drizzle-orm";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 export const RESOURCE_KEY = "purchase_cash_disbursements";
 
@@ -52,7 +53,7 @@ export class CashDisbursementsService {
       .where(
         and(
           eq(schema.refunds.sourceType, "CASH_DISBURSEMENT"),
-          inArray(schema.refunds.sourceId, rows.map((r) => r.id)),
+          inJsonList(schema.refunds.sourceId, rows.map((r) => r.id)),
           inArray(schema.refunds.approvalStatus, ["APPROVED", "PENDING"]),
         ),
       )

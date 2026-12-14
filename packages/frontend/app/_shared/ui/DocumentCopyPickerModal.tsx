@@ -1,14 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { Modal } from "./Modal";
-import { ApiListResponse } from "../api/response-types";
-import { useDebouncedValue } from "../hooks/use-debounced-value";
-import { useOnDemandData } from "../data/use-on-demand-data";
+import { DocumentPickerList } from "./DocumentPickerList";
+import { useDocumentPicker } from "../hooks/use-document-picker";
 
 interface CopySourceSummary {
   id: string;
   title?: string | null;
+  partnerId?: string | null;
   totalAmount: number;
 }
 
@@ -17,6 +16,8 @@ interface DocumentCopyPickerModalProps {
   title: string;
   /** 一覧取得APIのパス(例: "/api/sales-orders")。発注の再発注と同じく承認済みのみを対象にする */
   listPath: string;
+  /** 一覧の日付の列(例 "orderDate")。日付の新しい順に並べる */
+  sortBy: string;
   /** 伝票の呼び名(例: 「受注」)。空のときの文言に使う */
   documentLabel: string;
   onClose: () => void;
@@ -26,73 +27,51 @@ interface DocumentCopyPickerModalProps {
 
 // 新規要望(2026-10-19): 見積・受注のヘッダーから過去の伝票を選んで複写する1ステップのモーダル。
 // 伝票を選ぶと丸ごとコピーする(明細の選択はしない)。この時点ではDBに書き込まない
+// BUG-162: 一覧は日付の新しい順に20件ずつ読み、番号または件名で検索できる(useDocumentPicker・DocumentPickerList)
 export function DocumentCopyPickerModal({
   title,
   listPath,
+  sortBy,
   documentLabel,
   onClose,
   onSelect,
 }: DocumentCopyPickerModalProps) {
-  const [search, setSearch] = useState("");
-  // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
-  const debouncedSearch = useDebouncedValue(search);
-  // 候補の一覧。開くたび・検索語が変わるたびに読む(失敗時は空の一覧として扱い、console にだけ出す)
-  const { data, loading } = useOnDemandData<CopySourceSummary[] | ApiListResponse<CopySourceSummary>>(
-    `${listPath}?status=APPROVED${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
-    {
-      onError: (err) => console.error(`${documentLabel}一覧の取得に失敗しました`, err),
-    },
-  );
-  const records: CopySourceSummary[] = data === undefined ? [] : Array.isArray(data) ? data : data.data;
+  const picker = useDocumentPicker<CopySourceSummary>({ listUrl: `${listPath}?status=APPROVED`, sortBy });
+  const dateOf = (record: CopySourceSummary): string | null => {
+    const value = (record as unknown as Record<string, unknown>)[sortBy];
+    return typeof value === "string" ? value : null;
+  };
 
   return (
     <Modal title={title} size="2xl" onClose={onClose}>
-      <div className="flex-1 overflow-y-auto space-y-3">
-        <p className="text-[11px] text-slate-700">
-          選んだ{documentLabel}の内容を丸ごとコピーして、新規作成のフォームを開きます。まだ保存はされません。内容を確認・調整してから保存してください。
-        </p>
-        <input
-          type="text"
-          placeholder="件名で絞り込み検索..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 placeholder-slate-500 focus:border-indigo-600 focus:outline-none"
+      <div className="flex-1 overflow-y-auto">
+        <DocumentPickerList<CopySourceSummary>
+          description={
+            <p className="text-[11px] text-slate-700">
+              選んだ{documentLabel}の内容を丸ごとコピーして、新規作成のフォームを開きます。まだ保存はされません。内容を確認・調整してから保存してください。
+            </p>
+          }
+          items={picker.items}
+          toRow={(record) => ({
+            id: record.id,
+            title: record.title ?? null,
+            partnerId: record.partnerId,
+            date: dateOf(record),
+            amount: typeof record.totalAmount === "number" ? record.totalAmount : null,
+          })}
+          onSelect={(record) => {
+            onSelect(record.id);
+            onClose();
+          }}
+          keyword={picker.keyword}
+          onKeywordChange={picker.setKeyword}
+          loading={picker.loading}
+          error={picker.error}
+          page={picker.page}
+          totalPages={picker.totalPages}
+          total={picker.total}
+          onPageChange={picker.setPage}
         />
-        {loading ? (
-          <p className="text-xs text-slate-700 text-center py-6">
-            読み込み中...
-          </p>
-        ) : records.length === 0 ? (
-          <p className="text-xs text-slate-700 text-center py-6">
-            承認済みの{documentLabel}が見つかりません。
-          </p>
-        ) : (
-          <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
-            {records.map((record) => (
-              <button
-                type="button"
-                key={record.id}
-                onClick={() => {
-                  onSelect(record.id);
-                  onClose();
-                }}
-                className="w-full text-left px-3 py-2.5 bg-white hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
-              >
-                <div>
-                  <span className="font-mono font-bold text-indigo-600">
-                    {record.id}
-                  </span>
-                  <span className="ml-2 font-semibold text-slate-700">
-                    {record.title || "(件名なし)"}
-                  </span>
-                </div>
-                <span className="font-mono font-bold text-slate-900">
-                  ¥{Number(record.totalAmount || 0).toLocaleString()}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </Modal>
   );

@@ -7,6 +7,8 @@
 // 数値は変わり得るので、変更する際は上記ページを再確認すること。
 
 // 1文に詰める行数(バインド変数100個以内): 商談14列・面談者7列・タスク8列・見積紐づけ5列
+// 商談の group_id(REQ-034)は CSV 取込では値を入れない(省略)。drizzle は省略した列を null のリテラルにし、
+// バインド変数に数えないため、商談の行数は変えない(7行×14変数=98個)。group_id を値として入れる時はこの数を見直すこと
 export const DEALS_PER_STATEMENT = 7;
 export const ATTENDEES_PER_STATEMENT = 14;
 export const TASKS_PER_STATEMENT = 12;

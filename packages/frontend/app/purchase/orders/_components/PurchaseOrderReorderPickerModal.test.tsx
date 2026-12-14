@@ -13,6 +13,11 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+// 一覧 API は {data, pagination} で返す(1ページ20件)
+function pagedResponse(items: unknown[]) {
+  return jsonResponse({ data: items, pagination: { page: 1, limit: 20, total: items.length, totalPages: items.length ? 1 : 0 } });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -40,7 +45,7 @@ describe("PurchaseOrderReorderPickerModal: 過去の発注からpartnerId(仕入
         });
       }
       if (u.includes("/api/purchase-orders")) {
-        return jsonResponse([{ id: "PO-1", title: "テスト発注", totalAmount: 10000, partnerId: "PARTNER-1" }]);
+        return pagedResponse([{ id: "PO-1", title: "テスト発注", totalAmount: 10000, partnerId: "PARTNER-1" }]);
       }
       return jsonResponse([]);
     });
@@ -87,7 +92,7 @@ describe("PurchaseOrderReorderPickerModal: 過去の発注からpartnerId(仕入
         });
       }
       if (u.includes("/api/purchase-orders")) {
-        return jsonResponse([{ id: "PO-1", title: "テスト発注", totalAmount: 10000, partnerId: "PARTNER-1" }]);
+        return pagedResponse([{ id: "PO-1", title: "テスト発注", totalAmount: 10000, partnerId: "PARTNER-1" }]);
       }
       return jsonResponse([]);
     });

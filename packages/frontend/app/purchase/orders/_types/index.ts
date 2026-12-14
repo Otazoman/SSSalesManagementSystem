@@ -131,6 +131,8 @@ export interface SourceRequisitionSummary {
   totalAmount: number;
   partnerId?: string | null;
   projectId?: string | null;
+  // BUG-162: 一覧に出す日付(購買申請は作成日時の新しい順に並べる)
+  createdAt?: string | null;
   // REQ-030 手順5: 前払申請(PREPAYMENT)から作る発注は取引区分を前払にする
   requestType?: string;
 }

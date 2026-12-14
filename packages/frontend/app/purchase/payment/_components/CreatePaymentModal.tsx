@@ -312,6 +312,9 @@ export function CreatePaymentModal({
                         <span className="font-mono font-bold text-indigo-600">
                           {rec.id}
                         </span>
+                        <span className="font-semibold text-slate-800 break-all">
+                          {rec.title || "(件名なし)"}
+                        </span>
                         <span className="text-slate-700">
                           {rec.recognitionDate?.split("T")[0]}
                         </span>

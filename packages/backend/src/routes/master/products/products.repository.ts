@@ -9,6 +9,7 @@ import {
   AttachmentInput,
 } from "./products.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
@@ -57,8 +58,9 @@ export type ProductCsvImportRow = {
   supplierId: string | null;
   supplierPartNumber: string | null;
   memo: string | null;
-  salesPriceVal: number;
-  purchasePriceVal: number;
+  // 標準単価。null は空欄(既存の単価は変えない。新規は0円)(TSK-029)
+  salesPriceVal: number | null;
+  purchasePriceVal: number | null;
   // CSV の状態。null は空欄(新規は active、既存は今の状態のまま)。承認 ON の間は temporary
   status: string | null;
 };
@@ -119,15 +121,21 @@ export class ProductsRepository {
   }
 
   private async attachAttachments<T extends { id: string }>(rawItems: T[]) {
-    return await Promise.all(
-      rawItems.map(async (item) => {
-        const atts = await this.db
-          .select()
-          .from(schema.itemAttachments)
-          .where(eq(schema.itemAttachments.itemId, item.id));
-        return { ...item, attachments: atts || [] };
-      }),
-    );
+    // BUG-161: 品目ごとに添付を1回ずつ読むと件数に比例して問い合わせが増えるため、一覧の品目分を
+    // まとめて1回で読み、品目IDごとに振り分ける(品目の並びと添付の並びは従来どおり)
+    const attsByItemId = new Map<string, typeof schema.itemAttachments.$inferSelect[]>();
+    if (rawItems.length > 0) {
+      const rows = await this.db
+        .select()
+        .from(schema.itemAttachments)
+        .where(inJsonList(schema.itemAttachments.itemId, rawItems.map((item) => item.id)));
+      for (const row of rows) {
+        const list = attsByItemId.get(row.itemId) ?? [];
+        list.push(row);
+        attsByItemId.set(row.itemId, list);
+      }
+    }
+    return rawItems.map((item) => ({ ...item, attachments: attsByItemId.get(item.id) ?? [] }));
   }
 
   async searchProducts(query: SearchProductsQuery, sort: SortQuery = {}) {
@@ -399,6 +407,15 @@ export class ProductsRepository {
     return new Set(rows.map((r) => r.id));
   }
 
+  // TSK-029: CSV の取込で、消費税区分が登録されているかを1回の問い合わせでまとめて読む(件数が多くても変数は1個)
+  async findExistingTaxCategoryCodes(codes: string[]): Promise<Set<string>> {
+    const rows = await this.db
+      .select({ code: schema.taxCategories.code })
+      .from(schema.taxCategories)
+      .where(inJsonList(schema.taxCategories.code, codes));
+    return new Set(rows.map((r) => r.code));
+  }
+
   // TSK-016: CSV の取込で、基本単位・勘定科目が登録されているかをまとめて読む(IN 句は80件ずつ)
   async findExistingUnitCodes(codes: string[]): Promise<Set<string>> {
     const rows = await fetchInChunks(codes, (chunk) =>
@@ -458,7 +475,7 @@ export class ProductsRepository {
         isSales: row.isSales,
         isService: row.isService,
         baseUnitCode: row.baseUnitCode,
-        taxCategoryCode: row.taxCategoryCode || "TAX_10", // ▼ 追加
+        taxCategoryCode: row.taxCategoryCode,
         productBarcode: row.productBarcode,
         accountCode: row.accountCode,
         supplierId: resolvedSupplierId,
@@ -478,7 +495,7 @@ export class ProductsRepository {
           isSales: row.isSales,
           isService: row.isService,
           baseUnitCode: row.baseUnitCode,
-          taxCategoryCode: row.taxCategoryCode || "TAX_10", // ▼ 追加
+          taxCategoryCode: row.taxCategoryCode,
           productBarcode: row.productBarcode,
           accountCode: row.accountCode,
           supplierId: resolvedSupplierId,
@@ -492,6 +509,7 @@ export class ProductsRepository {
       }),
 
     // ▼ 不具合修正: 固定IDでUPSERTできるようにPRC-S-${row.id} に統一
+    // TSK-029: 標準単価が空(null)の時は、既存の単価を変えない(単位だけ更新する)。新規は0円
     this.db
       .insert(schema.itemPrices)
       .values({
@@ -499,7 +517,7 @@ export class ProductsRepository {
         itemId: row.id,
         priceType: "SALES",
         partnerId: null,
-        unitPrice: row.salesPriceVal,
+        unitPrice: row.salesPriceVal ?? 0,
         unitCode: row.baseUnitCode,
         status: "active",
         validFrom: now,
@@ -511,7 +529,7 @@ export class ProductsRepository {
       .onConflictDoUpdate({
         target: schema.itemPrices.id,
         set: {
-          unitPrice: row.salesPriceVal,
+          ...(row.salesPriceVal !== null ? { unitPrice: row.salesPriceVal } : {}),
           unitCode: row.baseUnitCode,
           updatedBy: opId,
           updatedAt: now,
@@ -525,7 +543,7 @@ export class ProductsRepository {
         itemId: row.id,
         priceType: "PURCHASE",
         partnerId: null,
-        unitPrice: row.purchasePriceVal,
+        unitPrice: row.purchasePriceVal ?? 0,
         unitCode: row.baseUnitCode,
         status: "active",
         validFrom: now,
@@ -537,7 +555,7 @@ export class ProductsRepository {
       .onConflictDoUpdate({
         target: schema.itemPrices.id,
         set: {
-          unitPrice: row.purchasePriceVal,
+          ...(row.purchasePriceVal !== null ? { unitPrice: row.purchasePriceVal } : {}),
           unitCode: row.baseUnitCode,
           updatedBy: opId,
           updatedAt: now,

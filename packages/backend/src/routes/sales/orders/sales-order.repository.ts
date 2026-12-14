@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { selectServiceItemIds } from "../../../platform/inventory/service-items";
-import { sql, eq, and, asc, desc, inArray, ne, gt, sum } from "drizzle-orm";
+import { sql, eq, and, asc, desc, inArray, ne, gt, sum, or } from "drizzle-orm";
 import { count as sqlCount } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -16,6 +16,7 @@ import { BadRequestError } from "../../../platform/http/http-error";
 import { buildSalesOrderItemInsertRow, SalesOrderItemInput } from "./sales-order-item-mapper";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
 
 type SalesOrderItemRow = ReturnType<typeof buildSalesOrderItemInsertRow> & { backorderedQuantity?: number };
@@ -63,6 +64,11 @@ export class SalesOrderRepository {
   private buildOrderConditions(params: SearchOrdersQuery) {
     const conditions = [];
     if (params.id) conditions.push(containsText(schema.salesOrders.id, params.id));
+    // BUG-162: 番号(id)または件名(title)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (params.keyword)
+      conditions.push(
+        or(containsText(schema.salesOrders.id, params.keyword), containsText(schema.salesOrders.title, params.keyword)),
+      );
     if (params.title)
       conditions.push(containsText(schema.salesOrders.title, params.title));
     if (params.partnerId)
@@ -179,7 +185,7 @@ export class SalesOrderRepository {
     return await this.db
       .select()
       .from(schema.salesOrderAttachments)
-      .where(inArray(schema.salesOrderAttachments.salesOrderId, orderIds));
+      .where(inJsonList(schema.salesOrderAttachments.salesOrderId, orderIds));
   }
 
   async findOrderById(id: string) {

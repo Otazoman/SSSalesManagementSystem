@@ -57,6 +57,8 @@ export const SearchQuotesQuerySchema = v.object({
   status: v.optional(v.string()),
   itemName: v.optional(v.string()),
   salesPerson: v.optional(v.string()),
+  // BUG-162: 番号(id)または件名(title)の部分一致(伝票を一覧から選ぶ画面用。他の条件とは AND)
+  keyword: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });

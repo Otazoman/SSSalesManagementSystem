@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render as rtlRender, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
 const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
@@ -37,7 +37,11 @@ const deal = {
   openTaskCount: 1,
   attachmentCount: 1,
   quoteIds: ["Q-1"],
+  groupId: "G-1",
+  groupName: "新規案件A",
 };
+
+const groupList = [{ id: "G-1", name: "新規案件A", dealCount: 2 }];
 
 const openTask = {
   id: "T-1",
@@ -83,6 +87,27 @@ const detail = {
       totalAmount: 1000,
     },
   ],
+  group: { id: "G-1", name: "新規案件A" },
+  groupDeals: [
+    {
+      id: "DL0001",
+      title: "初回ヒアリング",
+      dealDate: "2026-09-10",
+      startTime: "10:00",
+      status: "OPEN",
+      partnerId: "PR-1",
+      partnerName: "見込み商事",
+    },
+    {
+      id: "DL0002",
+      title: "別の商談",
+      dealDate: "2026-09-12",
+      startTime: null,
+      status: "WON",
+      partnerId: "PR-2",
+      partnerName: "別の見込み客",
+    },
+  ],
 };
 
 function mockFetch(deals: unknown[] = [deal], tasks: unknown[] = [openTask]) {
@@ -97,6 +122,19 @@ function mockFetch(deals: unknown[] = [deal], tasks: unknown[] = [openTask]) {
     }
     if (u.includes("/api/sales-deals/DL0001/tasks/T-1/done"))
       return jsonResponse({ success: true });
+    if (u.includes("/api/sales-deals/groups/G-1"))
+      return jsonResponse({ success: true, id: "G-1", message: "" });
+    if (u.includes("/api/sales-deals/groups")) return jsonResponse(groupList);
+    if (
+      u.includes("/api/sales-deals/DL0002") &&
+      (!init?.method || init.method === "GET")
+    )
+      return jsonResponse({
+        ...detail,
+        id: "DL0002",
+        title: "別の商談",
+        startTime: null,
+      });
     if (u.includes("/api/sales-deals/attendee-candidates")) {
       return jsonResponse({
         partnerContacts: [],
@@ -577,5 +615,121 @@ describe("DealsPage: 行の選択と右側プレビュー(見積と同じ操作)
 
     await screen.findByRole("dialog", { name: "商談プレビュー" });
     expect(screen.queryByText("🤝 商談 DL0001")).toBeNull();
+  });
+});
+
+// REQ-034: 商談グループ(一覧の列・絞り込み・管理モーダル・プレビューの切り替え)
+describe("DealsPage(商談グループ)", () => {
+  it("一覧にグループの列を出し、グループが無い商談は「-」にする", async () => {
+    mockFetch([deal, { ...deal, id: "DL0003", title: "単独の商談", groupId: null, groupName: null }]);
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect(screen.getByText("単独の商談")).toBeInTheDocument());
+    expect(screen.getByRole("columnheader", { name: "グループ" })).toBeInTheDocument();
+    const cells = screen.getAllByText("新規案件A", { selector: "td" });
+    expect(cells).toHaveLength(1);
+    expect(screen.getByText("-", { selector: "span" })).toBeInTheDocument();
+  });
+
+  it("グループで絞り込むと groupId を付けて取得し、条件をクリアで外れる", async () => {
+    const fetchSpy = mockFetch();
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect(screen.getByRole("option", { name: "新規案件A" })).toBeInTheDocument());
+    // 1つ目は取引先、2つ目がグループ
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "G-1" } });
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining("/api/sales-deals?groupId=G-1"), expect.anything()),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "条件をクリア" }));
+    await waitFor(() =>
+      expect((screen.getAllByRole("combobox")[1] as HTMLSelectElement).value).toBe(""),
+    );
+  });
+
+  it("グループの管理は、名前の変更と削除ができる(削除は確認のあと、商談は消さない)", async () => {
+    const fetchSpy = mockFetch();
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "グループの管理" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "グループの管理" }));
+    const table = (await waitFor(() => screen.getByText("商談の件数").closest("table"))) as HTMLElement;
+
+    fireEvent.click(within(table).getByRole("button", { name: "名前を変更" }));
+    fireEvent.change(within(table).getByLabelText("グループ名"), { target: { value: "改名後" } });
+    fireEvent.click(within(table).getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/sales-deals/groups/G-1",
+        expect.objectContaining({ method: "PUT", body: JSON.stringify({ name: "改名後" }) }),
+      ),
+    );
+
+    fireEvent.click(within(table).getByRole("button", { name: "削除" }));
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith("/api/sales-deals/groups/G-1", expect.objectContaining({ method: "DELETE" })),
+    );
+    expect(confirmSpy).toHaveBeenCalledWith("グループを削除します。グループ内の商談は削除されません。");
+  });
+
+  it("管理を開くと件数を読み直し、絞り込み中のグループを削除すると絞り込みも外れる", async () => {
+    const fetchSpy = mockFetch();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect(screen.getByRole("option", { name: "新規案件A" })).toBeInTheDocument());
+    const groupFilter = () => screen.getAllByRole("combobox")[1] as HTMLSelectElement;
+    fireEvent.change(groupFilter(), { target: { value: "G-1" } });
+    const groupReads = () =>
+      fetchSpy.mock.calls.filter(([u, init]) => String(u) === "/api/sales-deals/groups" && (init?.method ?? "GET") === "GET").length;
+    const before = groupReads();
+    fireEvent.click(screen.getByRole("button", { name: "グループの管理" }));
+    await waitFor(() => expect(groupReads()).toBeGreaterThan(before));
+
+    const table = (await waitFor(() => screen.getByText("商談の件数").closest("table"))) as HTMLElement;
+    fireEvent.click(within(table).getByRole("button", { name: "削除" }));
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith("/api/sales-deals/groups/G-1", expect.objectContaining({ method: "DELETE" })),
+    );
+    // mock の選択肢は残るため、値が空に戻ることで絞り込みが外れたと分かる
+    await waitFor(() => expect(groupFilter().value).toBe(""));
+  });
+
+  it("名前の変更の権限だけの時は、削除のボタンを出さない。両方無ければ管理ボタンも出さない", async () => {
+    mockUsePagePermissions.mockReturnValue({ canCreate: false, canRead: true, canUpdate: true, canDelete: false, loading: false });
+    mockFetch();
+    const Page = await importPage();
+    const { unmount } = render(<Page />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "グループの管理" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "グループの管理" }));
+    const table = (await waitFor(() => screen.getByText("商談の件数").closest("table"))) as HTMLElement;
+    expect(within(table).getByRole("button", { name: "名前を変更" })).toBeInTheDocument();
+    expect(within(table).queryByRole("button", { name: "削除" })).toBeNull();
+    unmount();
+
+    mockUsePagePermissions.mockReturnValue({ canCreate: true, canRead: true, canUpdate: false, canDelete: false, loading: false });
+    mockFetch();
+    const Page2 = await importPage();
+    render(<Page2 />);
+    await waitFor(() => expect(screen.getAllByText("初回ヒアリング").length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: "グループの管理" })).toBeNull();
+  });
+
+  it("プレビューにグループの商談を並べ、他の商談を押すとその商談の詳細に切り替わる", async () => {
+    const fetchSpy = mockFetch();
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "プレビュー" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "プレビュー" }));
+    await waitFor(() => expect(screen.getByText("グループ: 新規案件A(2件)")).toBeInTheDocument());
+    expect(screen.getByText("表示中")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("別の商談").closest("button") as HTMLButtonElement);
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith("/api/sales-deals/DL0002", expect.anything()),
+    );
+    // 切り替え後は、今の商談(別の商談)が「表示中」になる
+    await waitFor(() => expect(screen.getByText("表示中").closest("div")?.textContent).toContain("別の商談"));
   });
 });

@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import type { BatchItem } from "drizzle-orm/batch";
-import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import * as dealsSchema from "../../../db/deals-schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -27,6 +27,7 @@ export type DealAttendeeRow = typeof dealsSchema.dealAttendees.$inferSelect;
 export type DealTaskRow = typeof dealsSchema.dealTasks.$inferSelect;
 export type DealAttachmentRow = typeof dealsSchema.dealAttachments.$inferSelect;
 export type ProspectContactRow = typeof dealsSchema.prospectContacts.$inferSelect;
+export type DealGroupRow = typeof dealsSchema.dealGroups.$inferSelect;
 
 // CSV一括取込の1商談分。insert=新規、update=既存商談の全項目置き換え(面談者・タスク・見積紐づけを作り直す)。
 // dealは常に全項目の行(updateでも作成者・作成日時は既存の値を渡す。競合時に上書きされるのは下記の項目のみ)
@@ -64,6 +65,7 @@ export class DealsRepository {
     if (params.partnerId) conditions.push(eq(t.partnerId, params.partnerId));
     if (params.status && params.status !== "all") conditions.push(eq(t.status, params.status));
     if (params.ownerEmployeeNumber) conditions.push(eq(t.ownerEmployeeNumber, params.ownerEmployeeNumber));
+    if (params.groupId) conditions.push(eq(t.groupId, params.groupId));
     if (params.startDate) conditions.push(gte(t.dealDate, new Date(`${params.startDate}T00:00:00+09:00`)));
     if (params.endDate) {
       const end = new Date(`${params.endDate}T00:00:00+09:00`);
@@ -175,6 +177,8 @@ export class DealsRepository {
         this.db
           .insert(dealsSchema.deals)
           .values(ops.slice(i, i + DEALS_PER_STATEMENT).map((op) => op.deal))
+          // group_id は set に入れない: CSV の再取込で、商談のグループ(REQ-034)を外さないため。
+          // CSV にはグループの列が無く、insert の値も省略する(drizzle は省略した列を null のリテラルにし、バインド変数にしない)
           .onConflictDoUpdate({
             target: dealsSchema.deals.id,
             set: {
@@ -221,6 +225,67 @@ export class DealsRepository {
   // 従属テーブル(面談者・タスク・添付・見積紐づけ)はFKのカスケードで一緒に削除される
   async deleteDeal(id: string) {
     await this.db.delete(dealsSchema.deals).where(eq(dealsSchema.deals.id, id));
+  }
+
+  // ---------- 商談グループ(REQ-034) ----------
+  // 一覧: 名前順。所属する商談の件数も1クエリで取る(LEFT JOIN のため、商談が0件のグループも出る)
+  async findGroupsWithCount(): Promise<{ id: string; name: string; dealCount: number }[]> {
+    const g = dealsSchema.dealGroups;
+    const d = dealsSchema.deals;
+    return this.db
+      .select({ id: g.id, name: g.name, dealCount: count(d.id) })
+      .from(g)
+      .leftJoin(d, eq(d.groupId, g.id))
+      .groupBy(g.id, g.name)
+      .orderBy(g.name, g.id);
+  }
+
+  findGroupsByIds(ids: string[]): Promise<DealGroupRow[]> {
+    return this.inChunks(ids, (chunk) =>
+      this.db.select().from(dealsSchema.dealGroups).where(inArray(dealsSchema.dealGroups.id, chunk)),
+    );
+  }
+
+  async findGroupById(id: string): Promise<DealGroupRow | null> {
+    return (await this.findGroupsByIds([id]))[0] ?? null;
+  }
+
+  async findGroupByName(name: string): Promise<DealGroupRow | null> {
+    const rows = await this.db
+      .select()
+      .from(dealsSchema.dealGroups)
+      .where(eq(dealsSchema.dealGroups.name, name))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async insertGroup(row: typeof dealsSchema.dealGroups.$inferInsert) {
+    await this.db.insert(dealsSchema.dealGroups).values(row);
+  }
+
+  async updateGroupName(id: string, name: string, updatedBy: string, updatedAt: Date) {
+    await this.db
+      .update(dealsSchema.dealGroups)
+      .set({ name, updatedBy, updatedAt })
+      .where(eq(dealsSchema.dealGroups.id, id));
+  }
+
+  // 所属する商談の group_id を外してからグループを消す(1回のバッチで原子的。商談そのものは消さない)
+  async deleteGroup(id: string) {
+    await this.db.batch([
+      this.db.update(dealsSchema.deals).set({ groupId: null }).where(eq(dealsSchema.deals.groupId, id)),
+      this.db.delete(dealsSchema.dealGroups).where(eq(dealsSchema.dealGroups.id, id)),
+    ]);
+  }
+
+  // 同じグループの全商談(並び: 商談日・開始時刻・番号の昇順)
+  async findDealsInGroup(groupId: string): Promise<DealRow[]> {
+    const t = dealsSchema.deals;
+    return this.db
+      .select()
+      .from(t)
+      .where(eq(t.groupId, groupId))
+      .orderBy(t.dealDate, t.startTime, t.id);
   }
 
   // ---------- 従属データ ----------

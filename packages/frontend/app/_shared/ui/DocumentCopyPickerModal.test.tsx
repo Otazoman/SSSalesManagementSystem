@@ -17,7 +17,10 @@ let fetchSpy: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   fetchSpy = vi.fn(async () =>
-    jsonResponse([{ id: "SO-1", title: "過去の受注", totalAmount: 5500 }]),
+    jsonResponse({
+      data: [{ id: "SO-1", title: "過去の受注", totalAmount: 5500, orderDate: "2026-10-01" }],
+      pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    }),
   );
   vi.stubGlobal("fetch", fetchSpy);
 });
@@ -33,6 +36,7 @@ describe("DocumentCopyPickerModal", () => {
       <DocumentCopyPickerModal
         title="📋 過去の受注から作成"
         listPath="/api/sales-orders"
+        sortBy="orderDate"
         documentLabel="受注"
         onClose={vi.fn()}
         onSelect={vi.fn()}
@@ -40,8 +44,12 @@ describe("DocumentCopyPickerModal", () => {
     );
 
     expect(await screen.findByText("過去の受注")).toBeInTheDocument();
-    const url = fetchSpy.mock.calls[0][0].toString();
+    // 取引先名の読み込みも同じ fetch を通るため、一覧の呼び出しを探す
+    const url = fetchSpy.mock.calls.map(([u]) => u.toString()).find((u) => u.includes("/api/sales-orders")) ?? "";
     expect(url).toContain("/api/sales-orders?status=APPROVED");
+    // BUG-162: 一覧は1ページ20件で読む(ページ・件数・並び順を必ず付ける)
+    expect(url).toContain("page=1");
+    expect(url).toContain("limit=20");
   });
 
   it("伝票を選ぶとそのIDで onSelect を呼び、モーダルを閉じる", async () => {
@@ -51,6 +59,7 @@ describe("DocumentCopyPickerModal", () => {
       <DocumentCopyPickerModal
         title="📋 過去の受注から作成"
         listPath="/api/sales-orders"
+        sortBy="orderDate"
         documentLabel="受注"
         onClose={onClose}
         onSelect={onSelect}
@@ -64,11 +73,14 @@ describe("DocumentCopyPickerModal", () => {
   });
 
   it("該当がなければその旨を表示する", async () => {
-    fetchSpy.mockImplementation(async () => jsonResponse([]));
+    fetchSpy.mockImplementation(async () =>
+      jsonResponse({ data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }),
+    );
     renderWithSwr(
       <DocumentCopyPickerModal
         title="📋 過去の見積から作成"
         listPath="/api/quotes"
+        sortBy="quoteDate"
         documentLabel="見積"
         onClose={vi.fn()}
         onSelect={vi.fn()}
@@ -76,7 +88,7 @@ describe("DocumentCopyPickerModal", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByText("承認済みの見積が見つかりません。")).toBeInTheDocument(),
+      expect(screen.getByText("該当するデータはありません")).toBeInTheDocument(),
     );
   });
 });

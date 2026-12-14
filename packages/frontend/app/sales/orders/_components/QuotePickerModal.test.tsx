@@ -9,6 +9,11 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+// 一覧 API は {data, pagination} で返す(1ページ20件)
+function pagedJson(items: unknown[]) {
+  return jsonResponse({ data: items, pagination: { page: 1, limit: 20, total: items.length, totalPages: items.length ? 1 : 0 } });
+}
+
 const quote = { id: "QT-1", title: "テスト見積", partnerId: "CUST-1", status: "APPROVED", totalAmount: 33000 };
 const quoteItems = [
   { id: "QI-1", itemId: "ITEM-1", itemName: "製品X", inputType: "MASTER", quantity: 30, unitPrice: 1000 },
@@ -27,7 +32,7 @@ beforeEach(() => {
         ]);
       }
       if (u.includes("/api/quotes/QT-1")) return jsonResponse({ items: quoteItems });
-      if (u.includes("/api/quotes")) return jsonResponse([quote]);
+      if (u.includes("/api/quotes")) return pagedJson([quote]);
       return jsonResponse({});
     }),
   );
@@ -61,7 +66,7 @@ describe("QuotePickerModal: BUG-059 分割受注の受注済み数量・残数�
         const u = url.toString();
         if (u.includes("/api/sales-orders/quote-progress/")) return jsonResponse({ message: "error" }, 500);
         if (u.includes("/api/quotes/QT-1")) return jsonResponse({ items: quoteItems });
-        if (u.includes("/api/quotes")) return jsonResponse([quote]);
+        if (u.includes("/api/quotes")) return pagedJson([quote]);
         return jsonResponse({});
       }),
     );

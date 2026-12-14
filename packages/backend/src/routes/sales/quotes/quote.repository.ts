@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { sql, eq, and, asc, inArray, desc, count } from "drizzle-orm";
+import { sql, eq, and, asc, inArray, desc, count, or } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import type { BatchItem } from "drizzle-orm/batch";
 import { findActiveContactsByPartnerId, findMailTemplate, findTaxCategoryRates, findUnitNames, findUserByEmployeeNumber } from "../../../platform/repository/common-queries";
@@ -12,6 +12,7 @@ import { buildQuoteItemInsertRow, QuoteItemInput } from "./quote-item-mapper";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
@@ -54,6 +55,11 @@ export class QuoteRepository {
   private buildQuoteConditions(params: SearchQuotesQuery) {
     const conditions = [];
     if (params.id) conditions.push(containsText(schema.quotes.id, params.id));
+    // BUG-162: 番号(id)または件名(title)の部分一致(一覧から伝票を選ぶ画面用。他の条件とは AND)
+    if (params.keyword)
+      conditions.push(
+        or(containsText(schema.quotes.id, params.keyword), containsText(schema.quotes.title, params.keyword)),
+      );
     if (params.title)
       conditions.push(containsText(schema.quotes.title, params.title));
     // customerId -> partnerId
@@ -129,7 +135,7 @@ export class QuoteRepository {
     return await this.db
       .select()
       .from(schema.quoteAttachments)
-      .where(inArray(schema.quoteAttachments.quoteId, quoteIds));
+      .where(inJsonList(schema.quoteAttachments.quoteId, quoteIds));
   }
 
   // CSV用全件データ取得

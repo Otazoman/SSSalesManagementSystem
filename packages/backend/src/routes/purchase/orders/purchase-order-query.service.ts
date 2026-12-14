@@ -55,11 +55,18 @@ export class PurchaseOrderQueryService {
     if (ids.length === 0) return [];
 
     const allAttachments = await this.repo.findAttachmentsByOrderIds(ids);
+    // BUG-161: 伝票ごとに全添付を絞り込むと件数の2乗に比例するため、添付を伝票IDごとに1回で振り分ける
+    const attachmentsByDocId = new Map<string, typeof allAttachments>();
+    for (const att of allAttachments) {
+      const list = attachmentsByDocId.get(att.orderId) ?? [];
+      list.push(att);
+      attachmentsByDocId.set(att.orderId, list);
+    }
     // BUG-158: 変更申請が承認待ちの発注を、一覧で「変更申請中」と表示するための印(問い合わせは1回)
     const pendingIds = await findPendingUpdateTargetIds(this.scope.db, "purchase_orders", ids);
     return orders.map((o) => ({
       ...o,
-      attachments: allAttachments.filter((att) => att.orderId === o.id),
+      attachments: attachmentsByDocId.get(o.id) ?? [],
       hasPendingUpdateRequest: pendingIds.has(o.id),
     }));
   }

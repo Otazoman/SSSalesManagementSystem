@@ -27,6 +27,8 @@ export function OrderPickerModal({ initialOrderId, onClose, onApply }: OrderPick
     <DocumentLinePickerModal<OrderSummary, OrderItemProgress>
       docLabel="発注"
       listUrl="/api/purchase-orders?status=APPROVED"
+      sortBy="orderDate"
+      dateOf={(order) => order.orderDate}
       initialSearch={initialOrderId}
       linesUrl={(order) => `/api/purchase-recognitions/order-progress/${order.id}`}
       toLines={(lines) => lines}

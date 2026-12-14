@@ -249,6 +249,9 @@ export function CreateBillingModal({
                         <span className="font-mono font-bold text-indigo-600">
                           {inv.id}
                         </span>
+                        <span className="font-semibold text-slate-800 break-all">
+                          {inv.title || "(件名なし)"}
+                        </span>
                         <span className="text-slate-700">
                           {inv.invoiceDate?.split("T")[0]}
                         </span>

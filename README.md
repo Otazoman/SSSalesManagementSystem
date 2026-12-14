@@ -169,6 +169,7 @@ Staging と本番は**同じ Cloudflare アカウントの中に、別々のリ�
 | アカウントID | 4-3 | Terraform の設定ファイル |
 | ストアID(Secrets Store) | 4-5 | wrangler.jsonc、Secret の登録 |
 | ★ API_KEY / SESSION_SECRET / SETUP_TOKEN | 自分で決める(長いランダムな文字列) | Secret の登録、初期管理者の作成 |
+| Turnstile のサイトキー・★ 秘密の値 | 5-3 / 6-3 | Frontend のビルド、Secret の登録 |
 | Frontend の URL | Frontend のデプロイ時に表示される | URL の Secret の登録、ブラウザでのアクセス |
 
 ランダムな文字列は、次のコマンドで作れます。
@@ -519,7 +520,7 @@ node infra/scripts/sync-wrangler.mjs --store-id <ストアID> --write
 
 4章を先に済ませ、`CLOUDFLARE_API_TOKEN` を設定したターミナルで、リポジトリのルートから始めます。
 
-### 5-1. リソース(D1・R2・KV)を作る
+### 5-1. リソース(D1・R2・KV・Queues)を作る
 
 ```bash
 cd infra/terraform/environments/staging          # ← Staging のフォルダ
@@ -566,6 +567,27 @@ npx wrangler secrets-store secret create <ストアID> --name SESSION_SECRET_STA
 npx wrangler secrets-store secret create <ストアID> --name SETUP_TOKEN_STAGING --scopes workers --remote
 ```
 
+続けて、ログイン画面のボット対策(Turnstile)を設定します。**設定しないと、初期管理者の作成もログインもできません。**
+
+1. ウィジェットを作ります。`<サブドメイン>` は、ダッシュボードの Workers & Pages に表示される `〇〇.workers.dev` の〇〇の部分です。
+
+   ```bash
+   npx wrangler turnstile widget create my-erp-login-staging --domain my-erp-frontend-staging.<サブドメイン>.workers.dev --mode managed --json
+   ```
+
+   サイトキー(`sitekey`)と秘密の値(`secret`)が表示されます。秘密の値はチャットやログに残さないでください。
+2. 秘密の値を Secrets Store に登録します(値の入力を求められます)。
+
+   ```bash
+   npx wrangler secrets-store secret create <ストアID> --name TURNSTILE_SECRET_KEY_STAGING --scopes workers --remote
+   ```
+
+3. サイトキーを `packages/frontend/.env.staging.local` に書きます(Git 管理外。5-6 のビルドで使います)。
+
+   ```text
+   NEXT_PUBLIC_TURNSTILE_SITE_KEY=(サイトキー)
+   ```
+
 ### 5-4. DB のテーブルを作る
 
 ```bash
@@ -593,6 +615,7 @@ Backend は非公開のため、URL は表示されません(`Deployed my-erp-ba
 
 ```bash
 cd ../frontend
+export NEXT_PUBLIC_TURNSTILE_SITE_KEY="$(grep '^NEXT_PUBLIC_TURNSTILE_SITE_KEY=' .env.staging.local | cut -d= -f2-)"
 npm run build
 npx wrangler deploy --env staging
 ```
@@ -644,7 +667,7 @@ Staging と同じ流れです。
 
 4章を先に済ませ(Staging で済んでいれば不要)、`CLOUDFLARE_API_TOKEN` を設定したターミナルで、リポジトリのルートから始めます。
 
-### 6-1. リソース(D1・R2・KV)を作る
+### 6-1. リソース(D1・R2・KV・Queues)を作る
 
 ```bash
 cd infra/terraform/environments/production       # ← 本番のフォルダ
@@ -665,6 +688,9 @@ mise exec -- terraform plan     # 作成されるものの一覧を確認
 mise exec -- terraform apply    # 確認して yes と入力
 cd ../../../..
 ```
+
+監査ログの書き込みのやり直しに使うキュー(`my-erp-audit-log-retry`・`my-erp-audit-log-failed`)も、ここで作られます。
+`plan` の一覧に2つとも含まれることを確認してください(無いと 6-5 の Backend のデプロイが失敗します)。
 
 > **⚠ Terraform 用のトークンを外してから進めます。** wrangler は、環境変数 `CLOUDFLARE_API_TOKEN` があると `wrangler login` の代わりにそのトークンを使います。
 > Terraform 用のトークン(D1・R2・KV の権限のみ)のままだと、Worker のデプロイなどが権限不足で失敗します。
@@ -691,6 +717,27 @@ npx wrangler secrets-store secret create <ストアID> --name SESSION_SECRET --s
 npx wrangler secrets-store secret create <ストアID> --name SETUP_TOKEN --scopes workers --remote
 ```
 
+続けて、ログイン画面のボット対策(Turnstile)を設定します。**設定しないと、初期管理者の作成もログインもできません。**
+
+1. ウィジェットを作ります。`<サブドメイン>` は、ダッシュボードの Workers & Pages に表示される `〇〇.workers.dev` の〇〇の部分です。
+
+   ```bash
+   npx wrangler turnstile widget create my-erp-login --domain my-erp-frontend.<サブドメイン>.workers.dev --mode managed --json
+   ```
+
+   サイトキー(`sitekey`)と秘密の値(`secret`)が表示されます。秘密の値はチャットやログに残さないでください。
+2. 秘密の値を Secrets Store に登録します(値の入力を求められます)。
+
+   ```bash
+   npx wrangler secrets-store secret create <ストアID> --name TURNSTILE_SECRET_KEY --scopes workers --remote
+   ```
+
+3. サイトキーを `packages/frontend/.env.prod.local` に書きます(Git 管理外。6-6 のビルドで使います)。
+
+   ```text
+   NEXT_PUBLIC_TURNSTILE_SITE_KEY=(サイトキー)
+   ```
+
 ### 6-4. DB のテーブルを作る
 
 ```bash
@@ -716,9 +763,12 @@ Backend は非公開のため、URL は表示されません。
 
 ```bash
 cd ../frontend
+export NEXT_PUBLIC_TURNSTILE_SITE_KEY="$(grep '^NEXT_PUBLIC_TURNSTILE_SITE_KEY=' .env.prod.local | cut -d= -f2-)"
 npm run build
 npx wrangler deploy
 ```
+
+1行目の `export` は、Staging の値が残っているターミナルでも必ず実行してください(Staging のサイトキーのままビルドすると、本番でログインできません)。
 
 表示される URL(`https://my-erp-frontend.<サブドメイン>.workers.dev`)を控えます。
 表示の中に `env.BACKEND (my-erp-backend)` があれば、本番の Backend につながっています。
@@ -747,10 +797,18 @@ npx wrangler r2 object put system/company/company_seal.png --file=company/compan
    初期管理者は、**メールアドレスでだけ**ログインできます(従業員番号 `admin` は推測しやすいため、従業員番号ではログインできません)。
 2. 3-7 の手順3の順でマスタを登録します。
 
+### 6-10. 業務で使い始める前に決めること・確認すること
+
+| 項目 | 内容 | 参照 |
+|---|---|---|
+| ログインの回数の制限 | 同じ IP からのログインは 60 秒に10回までです。**同じ回線の事務所から大勢が同時にログインすると、上限に当たることがあります**。利用する人数に合わせて上限を決めます(`packages/frontend/wrangler.jsonc.example` の `ratelimits`。変えたら `wrangler.jsonc` を作り直して Frontend を反映) | [全体設計 4-4](docs/architecture/overview.md#4-4-ログイン前の回数の制限と-turnstile) |
+| バックアップ | 定期的に取る PC と、取った後の保存先(社内の NAS など)を決めて、定期実行を設定します。別の場所へのコピーは仕組みに入っていません | [バックアップと復元の手順 3-3](docs/development/backup-restore.md#3-3-自動で取る手元の-pc-で定期実行) |
+| 一覧のページネーション | 管理画面の「会社設定」で有効にします(初期値は無効)。無効のままだと一覧が全件を読むため、件数が増えると遅くなります | [会社設定](docs/manual/admin/company-settings.md) |
+
 **これで本番の構築は完了です。**
 
 独自ドメイン(例: `sms.example.com`)で公開したい場合は、ダッシュボードの Frontend Worker の「Settings」→「Domains & Routes」で追加し、
-そのURLで 6-7 の `FRONTEND_URL`・`FRONTEND_BASE_URL` を登録し直してください(Backend は非公開のままで構いません)。
+そのURLで 6-7 の `FRONTEND_URL`・`FRONTEND_BASE_URL` を登録し直し、Turnstile のウィジェットの許可するホスト名(ダッシュボードの Turnstile)にも追加してください(Backend は非公開のままで構いません)。
 
 ---
 
@@ -799,9 +857,12 @@ npx wrangler deploy --env staging
 
 ```bash
 cd ../frontend
+export NEXT_PUBLIC_TURNSTILE_SITE_KEY="$(grep '^NEXT_PUBLIC_TURNSTILE_SITE_KEY=' .env.staging.local | cut -d= -f2-)"
 npm run build
 npx wrangler deploy --env staging
 ```
+
+本番では、`--env staging` を外すほかに、サイトキーを `.env.prod.local` から読みます(6-6 と同じ)。
 
 ### 7-5. 動作を確認する
 
@@ -954,6 +1015,7 @@ git push origin v0.1.0
 | `API_KEY` | backend・frontend | Secrets Store | Frontend から Backend を呼ぶときの認証キー |
 | `SESSION_SECRET` | backend・frontend | Secrets Store | ログイン状態(cookie)の署名キー |
 | `SETUP_TOKEN` | backend | Secrets Store | 初期管理者を作成するときに入力するトークン |
+| `TURNSTILE_SECRET_KEY` | frontend | Secrets Store | ログイン画面のボット対策(Turnstile)の確認に使う値(無いとログインできない) |
 
 - **Worker の Secret** は、その Worker だけが使う値です(`wrangler secret put` で登録)。
 - Frontend から Backend への転送先は Secret ではなく、`wrangler.jsonc` の Service Binding(`services`)で決まります(以前の `BACKEND_URL` は不要になりました)。
@@ -977,6 +1039,7 @@ npx wrangler deploy --dry-run --env staging                    # Worker が設�
 | 画面を開くと 500 エラーになる | Secrets Store の値(5-3 / 6-3)が登録されているか、`wrangler.jsonc` にストアID(4-6)が埋め込まれているか |
 | ログイン画面のままで初期設定画面が出ない・API が 404 になる | Frontend の転送先の Backend がデプロイされているか(`npx wrangler deployments list --env staging` を `packages/backend` で実行)。Frontend のデプロイ時に `env.BACKEND (…)` が表示されたか |
 | ログインできない・API がエラーになる | Backend の `FRONTEND_URL` が Frontend の URL と一致しているか(末尾の `/` なし、`https://` 付き) |
+| ログインのボタンで 500 エラー、または「ボット対策の確認」で止まる | 500: Turnstile の秘密の値(5-3 / 6-3)を登録したか。403: サイトキーを読み込んでビルドしたか(5-6 / 6-6)、その環境のサイトキーか、ウィジェットのホスト名が合っているか |
 | 本番用の Worker(`my-erp-frontend` など)が意図せずできた | `--env staging` を付け忘れて `wrangler secret put` などを実行した。Staging 用は `--env staging` を付けてやり直す |
 | ローカルで API がエラーになる(`[not connected]`) | Backend(`packages/backend` の `npm run dev`)を先に起動したか |
 | 初期管理者を作成できない | `SETUP_TOKEN`(Staging は `SETUP_TOKEN_STAGING`)の値と入力が一致しているか |

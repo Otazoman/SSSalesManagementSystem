@@ -138,6 +138,8 @@ export interface SalesOrderSummary {
   partnerId: string;
   status: string;
   totalAmount: number;
+  // BUG-162: 一覧に出す受注日(一覧は受注日の新しい順)
+  orderDate?: string | null;
   // 追加要望: プロジェクト。売上計上へそのまま引き継ぐ
   projectId?: string | null;
 }

@@ -224,12 +224,9 @@ export class ItemReorderSettingsService {
     const settings = (await this.repo.findAll()).filter((s) => s.status === "active");
     if (settings.length === 0) return [];
 
-    const availabilityByItem = new Map<string, Map<string, number>>();
+    // BUG-161: 品目ごとに在庫を読むと品目数に比例して問い合わせが増えるため、まとめて読む
     const itemIds = [...new Set(settings.map((s) => s.itemId))];
-    for (const itemId of itemIds) {
-      const rows = await this.stockRepo.getAvailableByWarehouse(itemId);
-      availabilityByItem.set(itemId, new Map(rows.map((r) => [r.warehouseId, r.available])));
-    }
+    const availabilityByItem = await this.stockRepo.getAvailableByWarehouseForItems(itemIds);
 
     return settings
       .map((s) => {

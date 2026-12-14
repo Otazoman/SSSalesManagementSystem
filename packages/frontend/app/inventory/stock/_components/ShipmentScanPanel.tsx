@@ -13,6 +13,9 @@ import { ManualProductPicker } from "./ManualProductPicker";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
+import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
+import { SalesOrderPickerModal } from "./SalesOrderPickerModal";
+import { ShipmentInstructionPickerModal } from "./ShipmentInstructionPickerModal";
 
 interface ShipmentScanPanelProps {
   onSuccess: (message: string) => void;
@@ -41,6 +44,8 @@ export function ShipmentScanPanel({
   );
   const [scanTarget, setScanTarget] = useState<ScanTarget>("location");
   const [scanMessage, setScanMessage] = useState("");
+  // BUG-162: 消込対象の出荷指示・受注を一覧から選ぶモーダル(開いている方)
+  const [documentPicker, setDocumentPicker] = useState<"shipmentInstruction" | "salesOrder" | null>(null);
 
   const handleDetect = (text: string) => {
     if (scanTarget === "location") {
@@ -77,9 +82,6 @@ export function ShipmentScanPanel({
       ? form.matchedStock(form.selectedLocation.id, form.selectedProduct.id)
       : null;
 
-  const selectedInstruction =
-    form.instructions.find((i) => i.id === form.shipmentInstructionId) || null;
-
   return (
     <div className="space-y-4">
       {editTarget && (
@@ -101,41 +103,22 @@ export function ShipmentScanPanel({
       <MessageBanner message={scanMessage} error={form.error} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
-        <div>
-          <label className="text-sm text-slate-800 block mb-1">
-            消込対象の出荷指示(任意・指定すると指示の充足状況を更新します)
-          </label>
-          <select
-            value={form.shipmentInstructionId}
-            onChange={(e) => form.setShipmentInstructionId(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
-          >
-            <option value="">指定しない</option>
-            {form.instructions
-              .filter(
-                (i) =>
-                  warehouseType !== "EXTERNAL" ||
-                  !form.selectedLocation ||
-                  i.warehouseId === form.selectedLocation.warehouseId,
-              )
-              .map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.id} (
-                  {i.salesOrderId ? `受注: ${i.salesOrderId}` : "単独作成"})
-                </option>
-              ))}
-          </select>
-        </div>
-        {form.shipmentInstructionId && (
+        <DocumentSelectField
+          label="消込対象の出荷指示(任意・指定すると指示の充足状況を更新します)"
+          selected={form.shipmentInstructionRow}
+          onPick={() => setDocumentPicker("shipmentInstruction")}
+          onClear={() => form.setShipmentInstructionId("")}
+        />
+        {form.shipmentInstructionId && form.shipmentInstructionHeader && (
           <p
             className={`text-xs font-bold px-2.5 py-1.5 rounded border ${
-              selectedInstruction?.salesOrderId
+              form.shipmentInstructionHeader.salesOrderId
                 ? "bg-indigo-50 border-indigo-200 text-indigo-800"
                 : "bg-slate-100 border-slate-200 text-slate-700"
             }`}
           >
-            {selectedInstruction?.salesOrderId
-              ? `🔗 この出荷指示は受注[${selectedInstruction.salesOrderId}]から作成されています`
+            {form.shipmentInstructionHeader.salesOrderId
+              ? `🔗 この出荷指示は受注[${form.shipmentInstructionHeader.salesOrderId}]から作成されています`
               : "この出荷指示は受注に紐づかない単独作成です"}
           </p>
         )}
@@ -161,23 +144,12 @@ export function ShipmentScanPanel({
       </div>
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
-        <div>
-          <label className="text-sm text-slate-800 block mb-1">
-            受注から選ぶ(任意・出荷指示を経由せず受注残と直接消込します)
-          </label>
-          <select
-            value={form.salesOrderId}
-            onChange={(e) => form.setSalesOrderId(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
-          >
-            <option value="">指定しない</option>
-            {form.orders.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.id}
-              </option>
-            ))}
-          </select>
-        </div>
+        <DocumentSelectField
+          label="受注から選ぶ(任意・出荷指示を経由せず受注残と直接消込します)"
+          selected={form.salesOrderRow}
+          onPick={() => setDocumentPicker("salesOrder")}
+          onClear={() => form.setSalesOrderId("")}
+        />
         {form.salesOrderId && form.orderItems.length > 0 && (
           <div className="space-y-1">
             <p className="text-xs text-slate-700">
@@ -425,6 +397,32 @@ export function ShipmentScanPanel({
         <p className="text-xs font-bold text-slate-700">
           {editTarget ? "出庫を変更する権限が無いため、修正して再申請できません。" : "出庫を登録する権限が無いため、登録できません。"}
         </p>
+      )}
+
+      {documentPicker === "shipmentInstruction" && (
+        <ShipmentInstructionPickerModal
+          onClose={() => setDocumentPicker(null)}
+          onSelect={(instructionId) => {
+            form.setShipmentInstructionId(instructionId);
+            setDocumentPicker(null);
+          }}
+          validate={(instruction) =>
+            warehouseType === "EXTERNAL" &&
+            form.selectedLocation &&
+            instruction.warehouseId !== form.selectedLocation.warehouseId
+              ? "選んだロケーションの倉庫の出荷指示ではありません"
+              : null
+          }
+        />
+      )}
+      {documentPicker === "salesOrder" && (
+        <SalesOrderPickerModal
+          onClose={() => setDocumentPicker(null)}
+          onSelect={(orderId) => {
+            form.setSalesOrderId(orderId);
+            setDocumentPicker(null);
+          }}
+        />
       )}
     </div>
   );

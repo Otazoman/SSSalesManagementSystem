@@ -21,6 +21,7 @@ import { receivedByTransferItem, recalculateTransfer } from "./transfers.ledger"
 import { requireWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import type { RequestScope } from "../../../platform/http/request-scope";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 export const RESOURCE_KEY = "inventory_stock_transfers";
 
@@ -50,9 +51,16 @@ export class StockTransfersService {
       )
       .orderBy(desc(t.shippedDate), desc(t.id));
     const items = transfers.length
-      ? await db.select().from(schema.stockTransferItems).where(inArray(schema.stockTransferItems.transferId, transfers.map((x) => x.id)))
+      ? await db.select().from(schema.stockTransferItems).where(inJsonList(schema.stockTransferItems.transferId, transfers.map((x) => x.id)))
       : [];
-    return transfers.map((x) => ({ ...x, items: items.filter((i) => i.transferId === x.id) }));
+    // BUG-161: 移動ごとに全明細を絞り込むと件数の2乗に比例するため、明細を移動IDごとに1回で振り分ける
+    const itemsByTransferId = new Map<string, typeof items>();
+    for (const item of items) {
+      const list = itemsByTransferId.get(item.transferId) ?? [];
+      list.push(item);
+      itemsByTransferId.set(item.transferId, list);
+    }
+    return transfers.map((x) => ({ ...x, items: itemsByTransferId.get(x.id) ?? [] }));
   }
 
   async getDetail(id: string) {

@@ -315,3 +315,57 @@ describe("GET /csv-download", () => {
     expect(lines.length).toBe(2); // ヘッダー1行 + データ1行
   });
 });
+
+describe("BUG-161: 件数が多い時(120件)も件名・取引先名が付き、検索できる", () => {
+  it("120件(別々の見積番号)の一覧で件名・取引先名が各行に付き、取引先名での検索で120件とも一致する", async () => {
+    const N = 120;
+    await seedPartner("P-BUG161", "大規模取引先");
+    // D1 は1文のバインド変数が100個までのため、見積・確認の記録は5件ずつに分けて登録する
+    const quoteRows = Array.from({ length: N }, (_, i) => ({
+      id: `QT-B161-${i + 1}`,
+      title: `件名${i + 1}`,
+      partnerId: "P-BUG161",
+      quoteDate: now,
+      status: "APPROVED",
+      createdBy: "user-001",
+      createdAt: now,
+      updatedBy: "user-001",
+      updatedAt: now,
+    }));
+    for (let i = 0; i < N; i += 5) {
+      await db.insert(schema.quotes).values(quoteRows.slice(i, i + 5));
+    }
+    const challengeRows = Array.from({ length: N }, (_, i) => ({
+      id: `otp-B161-${i + 1}`,
+      documentType: "sales_quote",
+      documentId: `QT-B161-${i + 1}`,
+      attachmentId: "att-1",
+      email: `user${i + 1}@example.com`,
+      otpCode: "1234",
+      expiresAt: new Date(now.getTime() + 10 * 60_000),
+      attemptCount: 0,
+      createdAt: now,
+    }));
+    for (let i = 0; i < N; i += 5) {
+      await otpDb.insert(otpSchema.otpChallenges).values(challengeRows.slice(i, i + 5));
+    }
+
+    const expectNames = (body: Array<{ documentId: string; partnerName: string | null; quoteTitle: string | null }>) => {
+      expect(body).toHaveLength(N);
+      for (const row of body) {
+        const n = Number(row.documentId.replace("QT-B161-", ""));
+        expect(row.quoteTitle, row.documentId).toBe(`件名${n}`);
+        expect(row.partnerName, row.documentId).toBe("大規模取引先");
+      }
+    };
+
+    const all = await postSearch({});
+    expect(all.status).toBe(200);
+    expectNames((await all.json()) as Array<{ documentId: string; partnerName: string | null; quoteTitle: string | null }>);
+
+    // 取引先名での検索で、一致する見積が120件あっても成功する(一致する文書IDを1回の問い合わせで渡す)
+    const byPartner = await postSearch({ partnerId: "P-BUG161" });
+    expect(byPartner.status).toBe(200);
+    expectNames((await byPartner.json()) as Array<{ documentId: string; partnerName: string | null; quoteTitle: string | null }>);
+  });
+});

@@ -32,6 +32,67 @@ interface DealFormModalProps {
   partners: PartnerOption[];
   employees: EmployeeOption[];
   canEdit: boolean; // 登録(新規)または更新の権限がある
+  canCreateGroup: boolean; // 商談グループを作る権限がある(入力欄からその場で作れる)
+}
+
+// 商談グループ(REQ-034)の選択と、その場での作成。作成すると、そのまま商談の所属に選ばれる
+function GroupSection({
+  f,
+  canEdit,
+  canCreateGroup,
+}: {
+  f: DealForm;
+  canEdit: boolean;
+  canCreateGroup: boolean;
+}) {
+  const [name, setName] = useState("");
+  return (
+    <div className={SECTION}>
+      <h3 className="font-bold text-slate-900">🗂 グループ(関連する商談をまとめる)</h3>
+      <label className="flex flex-col gap-1 sm:flex-row sm:items-center">
+        <span className="sm:w-28 shrink-0 font-semibold text-slate-800">
+          グループ
+        </span>
+        <select
+          value={f.form.groupId}
+          disabled={!canEdit}
+          onChange={(e) => f.change("groupId", e.target.value)}
+          className={`${INPUT_CLASS} w-full sm:w-56 disabled:opacity-60`}
+        >
+          <option value="">なし</option>
+          {f.groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {canEdit && canCreateGroup && (
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+          <span className="sm:w-28 shrink-0 font-semibold text-slate-800">
+            新しく作る
+          </span>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="グループ名を入力"
+            className={`${INPUT_CLASS} w-full sm:w-56`}
+          />
+          <button
+            type="button"
+            disabled={name.trim() === ""}
+            onClick={async () => {
+              if (await f.createGroup(name)) setName("");
+            }}
+            className={SUB_BUTTON}
+          >
+            作成して選択
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // 面談者の追加(見込客担当者・取引先担当者・自社同席者・自由記入)と、見込客担当者のその場登録
@@ -264,6 +325,7 @@ export function DealFormModal({
   partners,
   employees,
   canEdit,
+  canCreateGroup,
 }: DealFormModalProps) {
   if (!f.open) return null;
   const isNew = f.form.id === null;
@@ -401,6 +463,8 @@ export function DealFormModal({
           </label>
         </FormGrid>
       </div>
+
+      <GroupSection f={f} canEdit={canEdit} canCreateGroup={canCreateGroup} />
 
       <AttendeeSection f={f} employees={employees} canEdit={canEdit} />
 

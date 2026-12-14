@@ -60,6 +60,8 @@ export const SearchOrdersQuerySchema = v.object({
   // 追加要望: 注残(発注数量に対して承認済みの仕入計上がまだ満たない明細を持つ)がある発注
   // のみで絞り込む("true"のみ有効)
   hasUnrecognizedPurchase: v.optional(v.string()),
+  // BUG-162: 番号(id)または件名(title)の部分一致(伝票を一覧から選ぶ画面用。他の条件とは AND)
+  keyword: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });

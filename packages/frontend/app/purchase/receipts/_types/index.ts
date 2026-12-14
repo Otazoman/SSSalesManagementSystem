@@ -133,6 +133,8 @@ export interface OrderSummary {
   partnerId: string;
   status: string;
   totalAmount: number;
+  // BUG-162: 一覧に出す発注日(一覧は発注日の新しい順)
+  orderDate?: string | null;
   // 追加要望: プロジェクト。仕入計上へそのまま引き継ぐ
   projectId?: string | null;
 }

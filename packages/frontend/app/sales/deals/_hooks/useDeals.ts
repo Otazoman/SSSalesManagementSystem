@@ -54,6 +54,7 @@ const buildQuery = (filters: DealFilters) => {
   if (filters.startDate) params.set("startDate", filters.startDate);
   if (filters.endDate) params.set("endDate", filters.endDate);
   if (filters.openTasks) params.set("openTasks", "true");
+  if (filters.groupId) params.set("groupId", filters.groupId);
   return params.toString();
 };
 

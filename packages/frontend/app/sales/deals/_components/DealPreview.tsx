@@ -17,12 +17,14 @@ const STATUS_TONE: Record<DealStatus, StatusTone> = {
 interface DealPreviewProps {
   previewDeal: DealDetail | null;
   onClose: () => void;
+  /** グループの他の商談を押した時に、その商談の詳細へ切り替える(一覧の openPreview) */
+  onSelectDeal?: (id: string) => void;
 }
 
 const LABEL = "text-slate-700 font-bold block text-[10px]";
 
 // 見積・仕入などの「プレビュー」と同じ、右側にスライドして表示する読み取り専用の確認パネル
-export function DealPreview({ previewDeal, onClose }: DealPreviewProps) {
+export function DealPreview({ previewDeal, onClose, onSelectDeal }: DealPreviewProps) {
   if (!previewDeal) return null;
   const time = previewDeal.startTime
     ? `${previewDeal.startTime}${previewDeal.endTime ? `〜${previewDeal.endTime}` : ""}`
@@ -78,6 +80,64 @@ export function DealPreview({ previewDeal, onClose }: DealPreviewProps) {
           </div>
         </div>
       </div>
+
+      {previewDeal.group && (
+        <div className="border-t border-slate-100 pt-3">
+          <label className={`${LABEL} mb-1`}>
+            グループ: {previewDeal.group.name}({previewDeal.groupDeals.length}件)
+          </label>
+          <div className="divide-y border border-slate-200 rounded-lg overflow-hidden">
+            {previewDeal.groupDeals.map((g) => {
+              const current = g.id === previewDeal.id;
+              const body = (
+                <>
+                  <div className="font-mono text-[10px] text-slate-700">
+                    {g.dealDate}
+                    {g.startTime && ` ${g.startTime}`}
+                  </div>
+                  <div className="font-bold text-slate-900">{g.title || "(無題の商談)"}</div>
+                  <div className="text-[10px] text-slate-700">{g.partnerName ?? g.partnerId}</div>
+                </>
+              );
+              const badge = (
+                <StatusBadge label={DEAL_STATUS_LABELS[g.status]} tone={STATUS_TONE[g.status]} />
+              );
+              if (current) {
+                return (
+                  <div key={g.id} className="p-2 flex justify-between items-start gap-2 bg-slate-50">
+                    <div>
+                      <span className="inline-block mb-1 px-1.5 py-0.5 rounded border border-slate-500 bg-white text-slate-900 font-semibold text-[10px]">
+                        表示中
+                      </span>
+                      {body}
+                    </div>
+                    {badge}
+                  </div>
+                );
+              }
+              if (!onSelectDeal) {
+                return (
+                  <div key={g.id} className="p-2 flex justify-between items-start gap-2 bg-white">
+                    <div>{body}</div>
+                    {badge}
+                  </div>
+                );
+              }
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => onSelectDeal(g.id)}
+                  className="w-full p-2 flex justify-between items-start gap-2 bg-white text-left hover:bg-slate-50"
+                >
+                  <div>{body}</div>
+                  {badge}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {previewDeal.memo && (
         <div className="border-t border-slate-100 pt-3">

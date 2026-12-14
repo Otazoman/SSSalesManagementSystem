@@ -140,7 +140,7 @@ export function PurchaseRecognitionForm({
     calcTotal,
     handleFormSubmit,
     buildCurrentPayload,
-    originalCandidates,
+    originalRow,
     hasPendingUpdateRequest,
   } = usePurchaseRecognitionForm({
     editingId,
@@ -202,7 +202,7 @@ export function PurchaseRecognitionForm({
             setDocumentType={setDocumentType}
             originalRecognitionId={originalRecognitionId}
             setOriginalRecognitionId={setOriginalRecognitionId}
-            originalCandidates={originalCandidates}
+            originalRow={originalRow}
             orderId={orderId}
             setOrderId={setOrderId}
             onOpenOrderPicker={openOrderPicker}

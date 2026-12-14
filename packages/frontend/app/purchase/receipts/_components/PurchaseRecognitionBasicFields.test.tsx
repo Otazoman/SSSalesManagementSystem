@@ -1,6 +1,14 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { PurchaseRecognitionBasicFields } from "./PurchaseRecognitionBasicFields";
+
+const EMPTY_PAGE = new Response(JSON.stringify({ data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }), {
+  headers: { "Content-Type": "application/json" },
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 // TSK-019: PurchaseRecognitionBasicFields のテスト(仕入の基本項目。伝票種別が「通常仕入」以外の時だけ元仕入伝票の欄を出し、赤伝(訂正)は任意にする)
 
@@ -32,6 +40,7 @@ function renderFields(overrides: Partial<React.ComponentProps<typeof PurchaseRec
       recognitionDate="2026-11-01"
       documentType="PURCHASE"
       originalRecognitionId=""
+      originalRow={null}
       orderId="PO-1"
       purchasePersonEmployeeNumber="E-1"
       userMaster={[{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never}
@@ -56,20 +65,32 @@ describe("PurchaseRecognitionBasicFields: 元仕入伝票の欄", () => {
   it("返品・値引の時は、元仕入伝票の欄を必須で出す", () => {
     renderFields({ documentType: "RETURN" });
     expect(screen.getByText(/対象の元仕入伝票/)).toHaveTextContent("対象の元仕入伝票 *");
-    const input = screen.getByPlaceholderText("伝票番号を入力または候補から選択");
-    expect(input).toBeRequired();
+    expect(screen.getByText("指定しない")).toBeInTheDocument();
   });
 
   it("赤伝(訂正)の時は、元仕入伝票の欄を任意にする", () => {
     renderFields({ documentType: "CORRECTION" });
-    expect(screen.getByText(/対象の元仕入伝票/)).toHaveTextContent("(任意。元伝票が無い自由入力の赤伝は空欄)");
-    expect(screen.getByPlaceholderText("伝票番号を入力または候補から選択")).not.toBeRequired();
+    expect(screen.getByText(/対象の元仕入伝票/)).toHaveTextContent("(任意。元伝票が無い自由入力の赤伝は指定しない)");
+    expect(screen.getByText("指定しない")).toBeInTheDocument();
   });
 
-  it("元仕入伝票の欄に入力すると、変更関数へ渡す", () => {
-    const handlers = renderFields({ documentType: "DISCOUNT" });
-    fireEvent.change(screen.getByPlaceholderText("伝票番号を入力または候補から選択"), { target: { value: "SR-9" } });
-    expect(handlers.setOriginalRecognitionId).toHaveBeenCalledWith("SR-9");
+  // BUG-162: 元仕入伝票は一覧から選ぶ。選んでいる伝票は番号・件名を出し、解除で外す
+  it("選ぶを押すと、元仕入伝票の一覧を開く", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => EMPTY_PAGE.clone()));
+    renderFields({ documentType: "DISCOUNT" });
+    fireEvent.click(screen.getByRole("button", { name: "選ぶ" }));
+    expect(screen.getByText("対象の元仕入伝票を選ぶ")).toBeInTheDocument();
+  });
+
+  it("選んでいる元仕入伝票の番号・件名を出し、解除すると空にして通知する", () => {
+    const handlers = renderFields({
+      documentType: "DISCOUNT",
+      originalRow: { id: "SR-9", title: "元の仕入B" },
+    });
+    expect(screen.getByText("SR-9")).toBeInTheDocument();
+    expect(screen.getByText("元の仕入B")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "解除" }));
+    expect(handlers.setOriginalRecognitionId).toHaveBeenCalledWith("");
   });
 });
 

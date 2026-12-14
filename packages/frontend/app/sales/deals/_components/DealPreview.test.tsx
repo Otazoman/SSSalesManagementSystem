@@ -137,3 +137,45 @@ describe("DealPreview: 閉じる", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+// REQ-034: グループの欄。今見ている商談は「表示中」、他の商談は押すと切り替わる
+describe("DealPreview: グループ(REQ-034)", () => {
+  const groupDeals = [
+    { id: "DL-1", title: "導入相談", dealDate: "2026-09-10", startTime: "10:00", status: "OPEN", partnerId: "P-1", partnerName: "見込み客A" },
+    { id: "DL-2", title: "見積の説明", dealDate: "2026-09-12", startTime: null, status: "WON", partnerId: "P-2", partnerName: "見込み客B" },
+  ];
+
+  it("グループが無い時はグループの欄を出さない", () => {
+    render(<DealPreview previewDeal={deal({ group: null, groupDeals: [] }) as never} onClose={vi.fn()} />);
+    expect(screen.queryByText(/^グループ:/)).toBeNull();
+  });
+
+  it("グループの名前・件数と、グループの商談を並べる。今の商談は表示中で、他は押すと切り替える", () => {
+    const onSelectDeal = vi.fn();
+    render(
+      <DealPreview
+        previewDeal={deal({ group: { id: "G-1", name: "新規案件A" }, groupDeals }) as never}
+        onClose={vi.fn()}
+        onSelectDeal={onSelectDeal}
+      />,
+    );
+    expect(screen.getByText("グループ: 新規案件A(2件)")).toBeInTheDocument();
+    expect(screen.getByText("表示中")).toBeInTheDocument();
+    expect(screen.getByText("見積の説明").closest("button")).not.toBeNull();
+    expect(screen.getByText("見込み客B")).toBeInTheDocument();
+    expect(screen.getByText("受注(成約)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("見積の説明").closest("button") as HTMLButtonElement);
+    expect(onSelectDeal).toHaveBeenCalledWith("DL-2");
+  });
+
+  it("切り替えの操作が無い時は、他の商談も押せない表示にする", () => {
+    render(
+      <DealPreview
+        previewDeal={deal({ group: { id: "G-1", name: "新規案件A" }, groupDeals }) as never}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("見積の説明").closest("button")).toBeNull();
+  });
+});

@@ -22,6 +22,7 @@ beforeEach(async () => {
   await dealsDb.delete(dealsSchema.dealTasks);
   await dealsDb.delete(dealsSchema.dealAttendees);
   await dealsDb.delete(dealsSchema.deals);
+  await dealsDb.delete(dealsSchema.dealGroups);
   await dealsDb.delete(dealsSchema.prospectContacts);
   await db.delete(schema.partnerContacts);
   await db.delete(schema.quotes);

@@ -1,8 +1,8 @@
 import React, { useState, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Modal } from "./Modal";
-import { useDebouncedValue } from "../hooks/use-debounced-value";
-import { fetchListByIdOrTitle } from "../api/search-by-id-or-title";
+import { DocumentPickerList } from "./DocumentPickerList";
+import { useDocumentPicker } from "../hooks/use-document-picker";
 import { useOnDemandData } from "../data/use-on-demand-data";
 
 /**
@@ -34,6 +34,10 @@ interface DocumentLinePickerModalProps<TDoc extends PickerDocument, TLine, TResp
   docLabel: string;
   /** 伝票の一覧の API(例: /api/purchase-orders?status=APPROVED)。番号・件名で絞り込む */
   listUrl: string;
+  /** 一覧の日付の列(例 "orderDate")。日付の新しい順に並べる */
+  sortBy: string;
+  /** 一覧の1行に出す日付 */
+  dateOf?: (doc: TDoc) => string | null | undefined;
   initialSearch?: string;
   /** 選んだ伝票の明細を読む API の URL(クエリを含む)。選んだ時に読む */
   linesUrl: (doc: TDoc) => string;
@@ -61,6 +65,8 @@ interface DocumentLinePickerModalProps<TDoc extends PickerDocument, TLine, TResp
 export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine, TResponse = TLine[]>({
   docLabel,
   listUrl,
+  sortBy,
+  dateOf,
   initialSearch,
   linesUrl,
   toLines,
@@ -76,20 +82,8 @@ export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine, TRes
   onClose,
   onApply,
 }: DocumentLinePickerModalProps<TDoc, TLine, TResponse>) {
-  const [search, setSearch] = useState(initialSearch || "");
-  // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
-  const debouncedSearch = useDebouncedValue(search);
-  // 伝票の一覧。番号・件名のどちらかに一致する伝票を探す(BUG-064)。検索語が変わるたびに読む
-  // 読み方は key から取る(SWR は前の描画の関数を使うことがあるため、画面の値を閉じ込めない)。key = "一覧のURL\n検索語"
-  const list = useOnDemandData<TDoc[]>(`${listUrl}\n${debouncedSearch}`, {
-    fetcher: (key) => {
-      const sep = key.indexOf("\n");
-      return fetchListByIdOrTitle<TDoc>(key.slice(0, sep), key.slice(sep + 1));
-    },
-    onError: (err) => console.error(`${docLabel}一覧の取得に失敗しました`, err),
-  });
-  const docs: TDoc[] = list.data ?? [];
-  const loading = list.loading;
+  // 伝票の一覧(BUG-162): 番号または件名で探し、日付の新しい順に20件ずつ読む(ページ送り・検索語の変更は useDocumentPicker)
+  const picker = useDocumentPicker<TDoc>({ listUrl, sortBy, initialKeyword: initialSearch || "" });
 
   // 選んだ伝票。選ぶと、その明細を読む(明細が読めるまで1つ目のステップのまま)
   const [selectedDoc, setSelectedDoc] = useState<TDoc | null>(null);
@@ -164,38 +158,26 @@ export function DocumentLinePickerModal<TDoc extends PickerDocument, TLine, TRes
       )}
 
       {step === "PICK_DOC" && (
-        <div className="flex-1 overflow-y-auto space-y-3">
-          <input
-            type="text"
-            placeholder={`${docLabel}コードまたは件名で絞り込み検索...`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 placeholder-slate-500 focus:border-indigo-600 focus:outline-none"
+        <div className="flex-1 overflow-y-auto">
+          <DocumentPickerList<TDoc>
+            items={picker.items}
+            toRow={(doc) => ({
+              id: doc.id,
+              title: doc.title ?? null,
+              partnerId: doc.partnerId,
+              date: dateOf?.(doc) ?? null,
+              amount: typeof doc.totalAmount === "number" ? doc.totalAmount : null,
+            })}
+            onSelect={handleSelectDoc}
+            keyword={picker.keyword}
+            onKeywordChange={picker.setKeyword}
+            loading={picker.loading}
+            error={picker.error}
+            page={picker.page}
+            totalPages={picker.totalPages}
+            total={picker.total}
+            onPageChange={picker.setPage}
           />
-          {loading ? (
-            <p className="text-xs text-slate-600 text-center py-6">読み込み中...</p>
-          ) : docs.length === 0 ? (
-            <p className="text-xs text-slate-600 text-center py-6">承認済みの{docLabel}が見つかりません。</p>
-          ) : (
-            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
-              {docs.map((doc) => (
-                <button
-                  type="button"
-                  key={doc.id}
-                  onClick={() => handleSelectDoc(doc)}
-                  className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
-                >
-                  <div>
-                    <span className="font-mono font-bold text-indigo-600">{doc.id}</span>
-                    <span className="ml-2 font-semibold text-slate-700">{doc.title || "(件名なし)"}</span>
-                  </div>
-                  {typeof doc.totalAmount === "number" && (
-                    <span className="font-mono font-bold text-slate-900">¥{doc.totalAmount.toLocaleString()}</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
 

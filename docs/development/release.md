@@ -159,9 +159,12 @@ npx wrangler d1 migrations apply DB --remote     # 未適用があった DB だ�
 npx wrangler deploy                              # Backend
 
 cd ../frontend
+export NEXT_PUBLIC_TURNSTILE_SITE_KEY="$(grep '^NEXT_PUBLIC_TURNSTILE_SITE_KEY=' .env.prod.local | cut -d= -f2-)"   # 本番のサイトキー(Staging の値が残っていても上書きする)
 npm run build
 npx wrangler deploy                              # Frontend(表示に env.BACKEND (my-erp-backend) があること)
 ```
+
+本番を初めて作る時は、この手順ではなく [README の6章](../../README.md#6-本番の構築)(Turnstile・キューの用意と、公開前に決めることを含む)を行います。
 
 反映後、本番でもログインと、変更した画面の主な操作を確認します。
 
@@ -176,8 +179,6 @@ npx wrangler deploy                              # Frontend(表示に env.BACKEN
 | Worker の Secret(`FRONTEND_URL` など)を変えた | `wrangler secret put <名前>`(Staging は `--env staging`) | README の5-7 / 6-7 |
 | 帳票のフォント・ロゴ・印影を変えた | R2 にアップロードし直す(または管理画面から) | README の5-8 / 6-8 |
 | 画面の定義(`screens.ts`)に画面を追加した | 反映後、管理画面の「画面・権限マスタ」で、必要なロールに権限を付ける | ― |
-| 回数の制限・Turnstile を本番で使う | 本番用の Turnstile のウィジェットと秘密の値を作る(3-6 と同じ手順)。本番の Frontend のビルドに `NEXT_PUBLIC_TURNSTILE_SITE_KEY` を付ける。サイトキーと秘密の値は必ず両方そろえる | 3-4・3-6 |
-| 監査ログの再試行用の Queues を作った(本番を作る時も) | `my-erp-audit-log-retry`・`my-erp-audit-log-failed` が本番の環境に無ければ、`infra/terraform` で作ってから Backend を反映する | [infra/README.md](../../infra/README.md) |
 
 ## 6. 反映した記録
 

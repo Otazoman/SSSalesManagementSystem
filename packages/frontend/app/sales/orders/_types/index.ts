@@ -208,6 +208,8 @@ export interface SourceQuoteSummary {
   partnerId: string;
   status: string;
   totalAmount: number;
+  // BUG-162: 一覧に出す見積日(一覧は見積日の新しい順)
+  quoteDate?: string | null;
   // Item7残課題: 見積詳細取得後に営業担当引き継ぎ用としてセットする(一覧取得時点では未設定)
   salesPersonEmployeeNumber?: string | null;
   // 追加要望: 見積詳細取得後にプロジェクト引き継ぎ用としてセットする(一覧取得時点では未設定)

@@ -1,7 +1,7 @@
-import { inArray } from "drizzle-orm";
 import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 /**
  * BUG-119: 申請履歴の一覧に出す、申請の対象の名前(件名・マスタの名前)。以前は行ごとにアダプターでプレビュー(申請の中身)を読み、
@@ -55,7 +55,7 @@ export async function resolveHistoryTargetNames(
       const rows = (await db
         .select({ id: source.id, name: source.name })
         .from(source.table)
-        .where(inArray(source.id, [...ids]))) as Array<{ id: string; name: string | null }>;
+        .where(inJsonList(source.id, [...ids]))) as Array<{ id: string; name: string | null }>;
       for (const row of rows) {
         if (row.name && String(row.name).trim() !== "") names.set(`${targetType}:${row.id}`, String(row.name));
       }

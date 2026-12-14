@@ -6,6 +6,9 @@ import {
   ProjectLookup,
 } from "../_types";
 import { selectablePartners } from "../../../_shared/partner-options";
+import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
+import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
+import { OriginalInvoicePickerModal } from "./OriginalInvoicePickerModal";
 
 interface SalesInvoiceBasicFieldsProps {
   invoiceId: string;
@@ -20,8 +23,8 @@ interface SalesInvoiceBasicFieldsProps {
   setDocumentType: (v: SalesInvoiceDocumentType) => void;
   originalInvoiceId: string;
   setOriginalInvoiceId: (v: string) => void;
-  // 追加要望L-2-a: 元伝票の候補(同じ取引先の承認済みの通常売上)
-  originalCandidates?: { id: string; label: string }[];
+  // BUG-162: 選んでいる元の売上の表示(番号・件名・取引先名・日付・金額)
+  originalRow: PickerRow | null;
   salesOrderId: string;
   setSalesOrderId: (v: string) => void;
   onOpenOrderPicker: () => void;
@@ -53,9 +56,8 @@ export function SalesInvoiceBasicFields({
   setInvoiceDate,
   documentType,
   setDocumentType,
-  originalInvoiceId,
   setOriginalInvoiceId,
-  originalCandidates = [],
+  originalRow,
   salesOrderId,
   setSalesOrderId,
   onOpenOrderPicker,
@@ -71,6 +73,7 @@ export function SalesInvoiceBasicFields({
   setProjectId,
   projects,
 }: SalesInvoiceBasicFieldsProps) {
+  const [originalPickerOpen, setOriginalPickerOpen] = React.useState(false);
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       <div>
@@ -149,28 +152,28 @@ export function SalesInvoiceBasicFields({
       </div>
       {documentType !== "SALE" && (
         <div>
-          <label className="block text-[10px] font-bold text-slate-700 mb-1">
-            対象の元の売上{" "}
-            {documentType === "CORRECTION"
-              ? "(任意。元伝票が無い自由入力の赤伝は空欄)"
-              : "*"}
-          </label>
-          <input
-            type="text"
-            list="sales-invoice-original-candidates"
-            required={documentType !== "CORRECTION"}
-            className={inputClass}
-            placeholder="伝票番号を入力または候補から選択"
-            value={originalInvoiceId}
-            onChange={(e) => setOriginalInvoiceId(e.target.value)}
+          <DocumentSelectField
+            label={
+              documentType === "CORRECTION"
+                ? "対象の元の売上(任意。元伝票が無い自由入力の赤伝は指定しない)"
+                : "対象の元の売上 *"
+            }
+            selected={originalRow}
+            onPick={() => setOriginalPickerOpen(true)}
+            onClear={() => setOriginalInvoiceId("")}
+            disabled={!partnerId}
           />
-          <datalist id="sales-invoice-original-candidates">
-            {originalCandidates.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </datalist>
+          {!partnerId && <p className="text-xs text-slate-600 mt-1">取引先を選ぶと、元の売上を選べます</p>}
+          {originalPickerOpen && (
+            <OriginalInvoicePickerModal
+              partnerId={partnerId}
+              onClose={() => setOriginalPickerOpen(false)}
+              onSelect={(invoiceId) => {
+                setOriginalInvoiceId(invoiceId);
+                setOriginalPickerOpen(false);
+              }}
+            />
+          )}
         </div>
       )}
       <div className="lg:col-span-2">

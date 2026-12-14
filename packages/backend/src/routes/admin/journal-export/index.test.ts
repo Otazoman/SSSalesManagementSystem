@@ -305,3 +305,46 @@ describe("Item11-3: 訂正チェーンの出力", () => {
     }
   });
 });
+
+describe("BUG-161: 件数が多い時(120件)も出力できる", () => {
+  it("120件の仕訳(各2明細)を出力でき、明細が全部入り、部署名も120件とも解決される", async () => {
+    const N = 120;
+    await db.insert(schema.departments).values({
+      surrogateId: "DEPT-SUR-BUG161",
+      id: "DEPT-BUG161",
+      name: "営業部",
+      validFrom: now,
+      createdBy: "EMP001",
+      createdAt: now,
+      updatedBy: "EMP001",
+      updatedAt: now,
+    });
+    // D1 は1文のバインド変数が100個までのため、承認申請は5件ずつに分けて登録する
+    const approvals = Array.from({ length: N }, (_, i) => ({
+      id: `MAR-B161-${i + 1}`,
+      targetType: "sales_invoices",
+      targetId: `SI-${i + 1}`,
+      requestType: "SALES_INVOICE",
+      status: "APPROVED",
+      applicantDepartmentSurrogateId: "DEPT-SUR-BUG161",
+      applicantId: "EMP001",
+      createdAt: now,
+      updatedAt: now,
+    }));
+    for (let i = 0; i < N; i += 5) {
+      await db.insert(schema.masterApprovalRequests).values(approvals.slice(i, i + 5));
+    }
+    for (let i = 1; i <= N; i++) {
+      await seedBatch(`B-161-${i}`, { sourceRefId: `SI-${i}` });
+    }
+
+    const res = await callCsv();
+    expect(res.status).toBe(200);
+    const lines = (await res.text()).split("\n").filter((l) => l.trim() !== "");
+    expect(lines).toHaveLength(1 + N * 2);
+    for (let i = 1; i <= N; i++) {
+      expect(lines.filter((l) => l.includes(`"SI-${i}"`))).toHaveLength(2);
+    }
+    expect(lines.filter((l) => l.includes("営業部"))).toHaveLength(N * 2);
+  });
+});

@@ -60,6 +60,8 @@ export const GetReceiptsQuerySchema = v.object({
   warehouseId: v.optional(v.string()),
   locationId: v.optional(v.string()),
   partnerId: v.optional(v.string()),
+  // BUG-162: 番号(id)または元の発注番号(orderId)の部分一致(件名が無い入庫のため。他の条件とは AND)
+  keyword: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });

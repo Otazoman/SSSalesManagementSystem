@@ -114,46 +114,53 @@ export class PaymentReceiptLinkService {
       linksByReceiptId.set(link.itemReceiptId, list);
     }
 
-    return await Promise.all(
-      unused.map(async (receipt) => {
-        const items = await receiptsRepo.findItemsWithPricingByHeaderId(receipt.id);
-        const allPriced = items.length > 0 && items.every((i) => i.unitPrice != null);
-        const linked = linksByReceiptId.get(receipt.id) ?? [];
-        const linkedInfo = {
-          linkedRecognitionIds: linked.map((l) => l.recognitionId),
-          linkedRecognitionPaid: linked.some((l) => l.paymentStatus === "PAID"),
-        };
+    // BUG-161: 検収記録ごとに明細を1回ずつ読むとN+1になるため、候補の明細をまとめて1回で読む
+    const itemsByReceiptId = new Map<string, Awaited<ReturnType<ReceiptsRepository["findItemsWithPricingByHeaderIds"]>>>();
+    for (const item of await receiptsRepo.findItemsWithPricingByHeaderIds(unused.map((r) => r.id))) {
+      if (!item.receiptHeaderId) continue;
+      const list = itemsByReceiptId.get(item.receiptHeaderId) ?? [];
+      list.push(item);
+      itemsByReceiptId.set(item.receiptHeaderId, list);
+    }
 
-        if (!allPriced) {
-          return {
-            id: receipt.id,
-            partnerId: receipt.partnerId,
-            receivedDate: receipt.receivedDate,
-            supplierInvoiceNumber: receipt.supplierInvoiceNumber,
-            computedAmount: null,
-            computedTaxAmount: null,
-            requiresManualAmount: true,
-            ...linkedInfo,
-          };
-        }
+    return unused.map((receipt) => {
+      const items = itemsByReceiptId.get(receipt.id) ?? [];
+      const allPriced = items.length > 0 && items.every((i) => i.unitPrice != null);
+      const linked = linksByReceiptId.get(receipt.id) ?? [];
+      const linkedInfo = {
+        linkedRecognitionIds: linked.map((l) => l.recognitionId),
+        linkedRecognitionPaid: linked.some((l) => l.paymentStatus === "PAID"),
+      };
 
-        const { amount: computedAmount, taxAmount: computedTaxAmount } = this.computeReceiptAmount(
-          items,
-          taxCategoryRates,
-          roundingMode,
-        );
-
+      if (!allPriced) {
         return {
           id: receipt.id,
           partnerId: receipt.partnerId,
           receivedDate: receipt.receivedDate,
           supplierInvoiceNumber: receipt.supplierInvoiceNumber,
-          computedAmount,
-          computedTaxAmount,
-          requiresManualAmount: false,
+          computedAmount: null,
+          computedTaxAmount: null,
+          requiresManualAmount: true,
           ...linkedInfo,
         };
-      }),
-    );
+      }
+
+      const { amount: computedAmount, taxAmount: computedTaxAmount } = this.computeReceiptAmount(
+        items,
+        taxCategoryRates,
+        roundingMode,
+      );
+
+      return {
+        id: receipt.id,
+        partnerId: receipt.partnerId,
+        receivedDate: receipt.receivedDate,
+        supplierInvoiceNumber: receipt.supplierInvoiceNumber,
+        computedAmount,
+        computedTaxAmount,
+        requiresManualAmount: false,
+        ...linkedInfo,
+      };
+    });
   }
 }

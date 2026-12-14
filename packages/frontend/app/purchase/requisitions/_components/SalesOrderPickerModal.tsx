@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
+import { DocumentPickerList } from "../../../_shared/ui/DocumentPickerList";
+import { useDocumentPicker } from "../../../_shared/hooks/use-document-picker";
 import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
-import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   SourceSalesOrderSummary,
   SourceSalesOrderItem,
   PurchaseRequisitionPrefillData,
 } from "../_types";
-import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 
 interface SalesOrderPickerModalProps {
   onClose: () => void;
@@ -28,23 +28,18 @@ export function SalesOrderPickerModal({
   onClose,
   onPrefill,
 }: SalesOrderPickerModalProps) {
-  const [search, setSearch] = useState("");
-  // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
-  const debouncedSearch = useDebouncedValue(search);
   // REQ-005: 欠品の明細だけを出すか、受注のすべての明細を出すか(直送など、欠品でなくても受注から作れるように)
   const [itemScope, setItemScope] = useState<"BACKORDER" | "ALL">("BACKORDER");
   // REQ-005: 直送(仕入先から得意先へ直接納品)。受注を1件選んだ時だけ指定できる
   const [isDirectShipment, setIsDirectShipment] = useState(false);
-  // 承認済みの受注の一覧。開くたび・検索語・欠品の絞り込みが変わるたびに読む
-  const list = useOnDemandData<SourceSalesOrderSummary[] | ApiListResponse<SourceSalesOrderSummary>>(
-    `/api/sales-orders?status=APPROVED${itemScope === "BACKORDER" ? "&hasBackorder=true" : ""}${debouncedSearch ? `&title=${encodeURIComponent(debouncedSearch)}` : ""}`,
-    {
-      onError: (err) => console.error("受注一覧の取得に失敗しました", err),
-    },
-  );
-  const orders: SourceSalesOrderSummary[] =
-    list.data === undefined ? [] : Array.isArray(list.data) ? list.data : list.data.data;
-  const loading = list.loading;
+  // BUG-162: 承認済みの受注の一覧(番号または件名で探し、受注日の新しい順に20件ずつ)。欠品のみの時は欠品のある受注だけ
+  const picker = useDocumentPicker<SourceSalesOrderSummary>({
+    listUrl:
+      itemScope === "BACKORDER"
+        ? "/api/sales-orders?status=APPROVED&hasBackorder=true"
+        : "/api/sales-orders?status=APPROVED",
+    sortBy: "orderDate",
+  });
   // Item9 Phase6: 受注を指定せず、承認済み受注を横断した欠品明細をそのままステップ2へ流し込む(trueの場合)
   const [isAggregateMode, setIsAggregateMode] = useState(false);
   // 選んだ受注。選ぶと、その明細を読む
@@ -265,44 +260,25 @@ export function SalesOrderPickerModal({
               : "受注を指定せず、欠品明細をすべてまとめて表示"}
           </button>
           )}
-          <input
-            type="text"
-            placeholder="件名で絞り込み検索..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900 placeholder-slate-500 focus:border-indigo-600 focus:outline-none"
+          <DocumentPickerList<SourceSalesOrderSummary>
+            items={picker.items}
+            toRow={(order) => ({
+              id: order.id,
+              title: order.title,
+              partnerId: order.partnerId,
+              date: order.orderDate ?? null,
+              amount: order.totalAmount ?? null,
+            })}
+            onSelect={handleSelectOrder}
+            keyword={picker.keyword}
+            onKeywordChange={picker.setKeyword}
+            loading={picker.loading}
+            error={picker.error}
+            page={picker.page}
+            totalPages={picker.totalPages}
+            total={picker.total}
+            onPageChange={picker.setPage}
           />
-          {loading ? (
-            <p className="text-xs text-slate-600 text-center py-6">
-              読み込み中...
-            </p>
-          ) : orders.length === 0 ? (
-            <p className="text-xs text-slate-600 text-center py-6">
-              {itemScope === "ALL"
-                ? "承認済みの受注が見つかりません。"
-                : "欠品(引当不足)のある承認済み受注が見つかりません。"}
-            </p>
-          ) : (
-            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
-              {orders.map((order) => (
-                <button
-                  type="button"
-                  key={order.id}
-                  onClick={() => handleSelectOrder(order)}
-                  className="w-full text-left px-3 py-2.5 hover:bg-indigo-50/50 transition-colors flex justify-between items-center text-xs"
-                >
-                  <div>
-                    <span className="font-mono font-bold text-indigo-600">
-                      {order.id}
-                    </span>
-                    <span className="ml-2 font-semibold text-slate-700">
-                      {order.title || "(件名なし)"}
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
