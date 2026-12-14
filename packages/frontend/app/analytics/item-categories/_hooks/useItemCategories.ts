@@ -1,5 +1,5 @@
 // 品目の分類(分析用)の画面の状態と通信。一覧・登録/更新/削除・紐づけの保存・CSV の出力と取込。
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
@@ -28,6 +28,12 @@ export function useItemCategories(enabled: boolean) {
   const [saved, setSaved] = useState<AssignmentDraft>([]);
   const [draft, setDraft] = useState<AssignmentDraft>([]);
   const [loadingItems, setLoadingItems] = useState(false);
+  // 選んだ分類の紐づけが読めたか(読めていない間・読み込みに失敗した後は、編集・保存をさせない)
+  const [itemsLoaded, setItemsLoaded] = useState(false);
+  // 選択の番号。分類を選ぶたびに進め、番号が違う時に届いた応答・エラーは捨てる(古い応答で新しい分類を上書きしない)
+  const requestSeqRef = useRef(0);
+  // 今選んでいる分類(非同期の処理の中から、後で選んだ分類を見るために使う)
+  const selectedRef = useRef<string | null>(null);
   const [message, setMessage] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -63,13 +69,18 @@ export function useItemCategories(enabled: boolean) {
     [productsData],
   );
 
-  /** 分類を選んだ時、その分類の紐づけを読む */
+  /** 分類を選んだ時、その分類の紐づけを読む。古い選択の応答は、今の選択に反映しない */
   const selectCategory = useCallback(
     async (code: string | null) => {
+      const seq = ++requestSeqRef.current;
+      selectedRef.current = code;
       setSelectedCode(code);
+      // 前の分類の品目を、新しい分類の見出しの下に出さない
+      setSaved([]);
+      setDraft([]);
+      setItemsLoaded(false);
       if (code === null) {
-        setSaved([]);
-        setDraft([]);
+        setLoadingItems(false);
         return;
       }
       setLoadingItems(true);
@@ -77,13 +88,18 @@ export function useItemCategories(enabled: boolean) {
         const res = await apiFetch<ItemCategoryItemsResponse>(`${BASE}/${encodeURIComponent(code)}/items`, {
           defaultErrorMessage: "紐づけの取得に失敗しました",
         });
+        if (seq !== requestSeqRef.current) return;
         const list = res.items.map((i) => ({ id: i.itemId, name: i.name }));
         setSaved(draftFrom(list));
         setDraft(draftFrom(list));
+        setItemsLoaded(true);
+        // 前の読み込みの失敗の表示を、読み直せた時に消す
+        setError(undefined);
       } catch (e) {
+        if (seq !== requestSeqRef.current) return;
         reportError(e);
       } finally {
-        setLoadingItems(false);
+        if (seq === requestSeqRef.current) setLoadingItems(false);
       }
     },
     [reportError],
@@ -140,16 +156,20 @@ export function useItemCategories(enabled: boolean) {
 
   /** 編集中の紐づけを保存する(一覧の全体を送って置き換える) */
   const saveItems = async (): Promise<boolean> => {
-    if (selectedCode === null) return false;
+    // 読み込みの最中・読み込みに失敗した後は保存しない(読めていない一覧を送らないため)
+    if (selectedCode === null || loadingItems || !itemsLoaded) return false;
+    const seq = requestSeqRef.current;
+    const sent = draft;
     setBusy(true);
     try {
       await apiFetch(`${BASE}/${encodeURIComponent(selectedCode)}/items`, {
         method: "PUT",
-        json: { itemIds: draft.map((d) => d.id) },
+        json: { itemIds: sent.map((d) => d.id) },
         defaultErrorMessage: "紐づけの保存に失敗しました",
       });
-      setSaved(draft);
-      setMessage(`紐づけを保存しました(${draft.length} 件)`);
+      // 保存の最中に分類を閉じた・選び直した時は、今の分類の保存済みの一覧に書き込まない
+      if (seq === requestSeqRef.current) setSaved(sent);
+      setMessage(`紐づけを保存しました(${sent.length} 件)`);
       setError(undefined);
       await mutateRows();
       return true;
@@ -177,7 +197,9 @@ export function useItemCategories(enabled: boolean) {
   const { importCsv: importAssignments, importing: importingAssignments } = useCsvImport({
     onSuccess: async () => {
       await mutateRows();
-      if (selectedCode !== null) await selectCategory(selectedCode);
+      // 取込の途中で選び直されても、今選んでいる分類を読み直す(取込の開始時の分類へ戻さない)
+      const current = selectedRef.current;
+      if (current !== null) await selectCategory(current);
     },
     onMessage: (m) => { setError(undefined); setMessage(m); },
     onError: (m) => { setMessage(undefined); setError(m); },
@@ -194,6 +216,7 @@ export function useItemCategories(enabled: boolean) {
     draft,
     setDraft,
     loadingItems,
+    itemsLoaded,
     dirty: isDraftChanged(saved, draft),
     message,
     error,

@@ -39,6 +39,11 @@ function buildWorkflowTestApp() {
     const result = await WorkflowTasksService.remandTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
     return c.json(result);
   });
+  app.post("/cancel", async (c) => {
+    const body = await c.req.json();
+    const result = await WorkflowTasksService.cancelTask(createRequestScope(c, () => resolveOperatorEmployeeNumber(c, createDb(c.env.DB))), db, body);
+    return c.json(result);
+  });
   return app;
 }
 
@@ -183,6 +188,26 @@ async function callApproveTask(params: { logId: string; requestId: string; userI
   const ctx = createExecutionContext();
   const res = await app.request(
     "/approve",
+    {
+      method: "POST",
+      headers: {
+        Cookie: await buildSessionCookieHeader(params.userId),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(params),
+    },
+    env,
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return res;
+}
+
+async function callCancelTask(params: { targetId: string; logId: string; userId: string }) {
+  const app = buildWorkflowTestApp();
+  const ctx = createExecutionContext();
+  const res = await app.request(
+    "/cancel",
     {
       method: "POST",
       headers: {
@@ -795,6 +820,60 @@ describe("差戻し確定(WorkflowTasksService.remandTask)によるpurchase-requ
       .where(eq(schema.workflowLogs.targetId, "PR-1"));
 
     const res = await callRemandTask({ logId: logs[0].id, requestId, userId: "approver-1" });
+    expect(res.status).toBe(200);
+    expect((await findRequisition("PR-1"))?.status).toBe("APPROVED");
+  });
+
+  // BUG-139: 承認済みの購買申請への変更申請(UPDATE)は、申請中も対象はAPPROVEDのまま。差戻し・取下げでもAPPROVEDへ戻す
+  it("UPDATE申請の差戻しで、purchase_requests.statusはAPPROVEDのまま(DRAFTへ落とさない)", async () => {
+    await enablePurchaseRequisitionApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "purchase_requisitions", [
+      { order: 1, roleId: "approver_role" },
+    ]);
+    await seedRequisition("PR-1", { status: "APPROVED" });
+
+    const submitRes = await callRequestUpdateApproval("applicant-1", {
+      targetId: "PR-1",
+      requestType: "UPDATE",
+      payload: { header: { title: "変更後" }, items: [] },
+    });
+    expect(submitRes.status).toBe(200);
+
+    const requests = await findPendingRequestByTarget("PR-1");
+    const logs = await db
+      .select()
+      .from(schema.workflowLogs)
+      .where(eq(schema.workflowLogs.targetId, "PR-1"));
+    const res = await callRemandTask({ logId: logs[0].id, requestId: requests[0].id, userId: "approver-1" });
+    expect(res.status).toBe(200);
+    expect((await findRequisition("PR-1"))?.status).toBe("APPROVED");
+  });
+
+  it("UPDATE申請の取下げで、purchase_requests.statusはAPPROVEDのまま", async () => {
+    await enablePurchaseRequisitionApprovalWorkflow();
+    await seedRole("approver_role");
+    await seedUser("approver-1");
+    await seedUserRole("approver-1", "approver_role");
+    await seedApprovalFlow("flow-1", "purchase_requisitions", [
+      { order: 1, roleId: "approver_role" },
+    ]);
+    await seedRequisition("PR-1", { status: "APPROVED" });
+
+    const submitRes = await callRequestUpdateApproval("applicant-1", {
+      targetId: "PR-1",
+      requestType: "UPDATE",
+      payload: { header: { title: "変更後" }, items: [] },
+    });
+    expect(submitRes.status).toBe(200);
+
+    const logs = await db
+      .select()
+      .from(schema.workflowLogs)
+      .where(eq(schema.workflowLogs.targetId, "PR-1"));
+    const res = await callCancelTask({ targetId: "PR-1", logId: logs[0].id, userId: "applicant-1" });
     expect(res.status).toBe(200);
     expect((await findRequisition("PR-1"))?.status).toBe("APPROVED");
   });

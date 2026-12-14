@@ -832,6 +832,26 @@ export class SalesOrderRepository {
       .orderBy(asc(schema.quoteItems.sortOrder));
   }
 
+  // BUG-148: 受注の作成で、見積の状態(失注・承認済みか)をまとめて確かめるための読み取り(IN 句は fetchInChunks で分割)
+  async findQuotesStatusByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.quotes.id, status: schema.quotes.status })
+        .from(schema.quotes)
+        .where(inArray(schema.quotes.id, chunk)),
+    );
+  }
+
+  // BUG-148: 見積明細 → 見積番号を、まとめて読む(明細IDから元の見積を引くため)
+  async findQuoteItemsQuoteIdsByIds(ids: string[]) {
+    return fetchInChunks(ids, (chunk) =>
+      this.db
+        .select({ id: schema.quoteItems.id, quoteId: schema.quoteItems.quoteId })
+        .from(schema.quoteItems)
+        .where(inArray(schema.quoteItems.id, chunk)),
+    );
+  }
+
   // BUG-059: 見積明細ごとの受注済み数量(その見積明細から作られた受注明細の数量の合計。受注の状態は問わない)
   async getOrderedQuantitiesByQuoteItemIds(quoteItemIds: string[]): Promise<Map<string, number>> {
     const result = new Map<string, number>();

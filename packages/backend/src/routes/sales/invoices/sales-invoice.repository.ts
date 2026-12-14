@@ -418,35 +418,43 @@ export class SalesInvoiceRepository {
 
   // Item8: 受注明細に対して既に売上計上済み(APPROVED)の数量。SALEは加算、RETURNは減算し、
   // DISCOUNT/CORRECTIONは数量を持たない前提のため対象外(sourceOrderItemIdが付与されないはず)
+  // BUG-141: excludeInvoiceIds の売上(自分自身・CSVで上書きする売上)の数量は数えない。
+  // 除外は読んだ後に行う(IN 句のバインド変数の上限を超えないように。売上番号ごとに集計する)
   async getInvoicedQuantitiesByOrderItemIds(
     orderItemIds: string[],
+    excludeInvoiceIds: readonly string[] = [],
   ): Promise<Map<string, number>> {
     if (orderItemIds.length === 0) return new Map();
-    const rows = await this.db
-      .select({
-        sourceOrderItemId: schema.salesInvoiceItems.sourceOrderItemId,
-        documentType: schema.salesInvoices.documentType,
-        quantity: sum(schema.salesInvoiceItems.quantity),
-      })
-      .from(schema.salesInvoiceItems)
-      .innerJoin(
-        schema.salesInvoices,
-        eq(schema.salesInvoices.id, schema.salesInvoiceItems.salesInvoiceId),
-      )
-      .where(
-        and(
-          inArray(schema.salesInvoiceItems.sourceOrderItemId, orderItemIds),
-          eq(schema.salesInvoices.status, "APPROVED"),
+    const excluded = new Set(excludeInvoiceIds);
+    const rows = await fetchInChunks(orderItemIds, (chunk) =>
+      this.db
+        .select({
+          sourceOrderItemId: schema.salesInvoiceItems.sourceOrderItemId,
+          salesInvoiceId: schema.salesInvoiceItems.salesInvoiceId,
+          documentType: schema.salesInvoices.documentType,
+          quantity: sum(schema.salesInvoiceItems.quantity),
+        })
+        .from(schema.salesInvoiceItems)
+        .innerJoin(
+          schema.salesInvoices,
+          eq(schema.salesInvoices.id, schema.salesInvoiceItems.salesInvoiceId),
+        )
+        .where(
+          and(
+            inArray(schema.salesInvoiceItems.sourceOrderItemId, chunk),
+            eq(schema.salesInvoices.status, "APPROVED"),
+          ),
+        )
+        .groupBy(
+          schema.salesInvoiceItems.sourceOrderItemId,
+          schema.salesInvoiceItems.salesInvoiceId,
+          schema.salesInvoices.documentType,
         ),
-      )
-      .groupBy(
-        schema.salesInvoiceItems.sourceOrderItemId,
-        schema.salesInvoices.documentType,
-      );
+    );
 
     const result = new Map<string, number>();
     for (const row of rows) {
-      if (!row.sourceOrderItemId) continue;
+      if (!row.sourceOrderItemId || excluded.has(row.salesInvoiceId)) continue;
       const qty = Number(row.quantity || 0);
       const signedQty = row.documentType === "RETURN" ? -qty : qty;
       // TSK-015: 合計は小数3桁に丸める

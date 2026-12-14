@@ -114,29 +114,22 @@ export class PaymentCreateService {
       itemReceiptLines.reduce((s, line) => s + line.taxAmount, 0) +
       manualLines.reduce((s, line) => s + line.taxAmount, 0);
 
-    await this.repo.insertHeader({
-      id: paymentId,
-      partnerId: body.partnerId,
-      title: body.title || null,
-      paymentDate: new Date(body.paymentDate),
-      mode: body.mode,
-      periodStart: body.periodStart ? new Date(body.periodStart) : null,
-      periodEnd: body.periodEnd ? new Date(body.periodEnd) : null,
-      status: "DRAFT",
-      totalAmount,
-      taxAmount,
-      reconciledAmount: 0,
-      reconciliationStatus: "UNRECONCILED",
-      memo: body.memo || null,
-      createdBy: opId,
-      updatedBy: opId,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    // BUG-142: 事前チェック後に別の支払が同じ仕入を確保していないか、確保(未払→支払済み)で確かめる
+    // (billing の claimUnbilledInvoices と同じ方針)。仕入が無い(手入力・検収記録のみ)なら空で何もしない
+    const claimedIds = await purchaseRecognitionRepo.claimUnpaidRecognitions(body.purchaseRecognitionIds);
+    if (claimedIds.length !== new Set(body.purchaseRecognitionIds).size) {
+      // 支払が作られなかったのに仕入だけPAIDで取り残されないよう、確保した仕入を未払へ戻す
+      await this.repo.markRecognitionsAsUnpaid(claimedIds);
+      throw new BadRequestError(
+        "対象の仕入の一部が、他の操作により既に支払済みになっています。画面を更新して再度お試しください",
+      );
+    }
 
+    // ヘッダと明細は1回のbatch(原子的)で登録する。失敗時にヘッダだけが残らない
+    const itemRows: Parameters<PaymentRepository["insertHeaderWithItems"]>[1] = [];
     let sortOrder = 0;
     for (const line of recognitionLines) {
-      await this.repo.insertItem({
+      itemRows.push({
         id: crypto.randomUUID(),
         paymentHeaderId: paymentId,
         purchaseRecognitionId: line.id,
@@ -148,7 +141,7 @@ export class PaymentCreateService {
       });
     }
     for (const line of itemReceiptLines) {
-      await this.repo.insertItem({
+      itemRows.push({
         id: crypto.randomUUID(),
         paymentHeaderId: paymentId,
         purchaseRecognitionId: null,
@@ -160,7 +153,7 @@ export class PaymentCreateService {
       });
     }
     for (const line of manualLines) {
-      await this.repo.insertItem({
+      itemRows.push({
         id: crypto.randomUUID(),
         paymentHeaderId: paymentId,
         purchaseRecognitionId: null,
@@ -172,7 +165,34 @@ export class PaymentCreateService {
       });
     }
 
-    await purchaseRecognitionRepo.markRecognitionsAsPaid(body.purchaseRecognitionIds);
+    try {
+      await this.repo.insertHeaderWithItems(
+        {
+          id: paymentId,
+          partnerId: body.partnerId,
+          title: body.title || null,
+          paymentDate: new Date(body.paymentDate),
+          mode: body.mode,
+          periodStart: body.periodStart ? new Date(body.periodStart) : null,
+          periodEnd: body.periodEnd ? new Date(body.periodEnd) : null,
+          status: "DRAFT",
+          totalAmount,
+          taxAmount,
+          reconciledAmount: 0,
+          reconciliationStatus: "UNRECONCILED",
+          memo: body.memo || null,
+          createdBy: opId,
+          updatedBy: opId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        itemRows,
+      );
+    } catch (err) {
+      // 支払が作られなかったのに仕入だけPAIDで取り残されないよう、確保した仕入を未払へ戻す
+      await this.repo.markRecognitionsAsUnpaid(claimedIds);
+      throw err;
+    }
 
     this.scope.recordAudit(
       "CREATE_PAYMENT", RESOURCE_KEY, paymentId, null, {

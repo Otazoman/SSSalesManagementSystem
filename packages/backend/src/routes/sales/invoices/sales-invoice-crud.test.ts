@@ -620,6 +620,46 @@ describe("SalesInvoiceCrudService: 請求済み(BILLED)の売上の編集", () =
   });
 });
 
+describe("BUG-140: 承認機能ON時、PUTのstatus指定で承認を飛ばせない", () => {
+  async function createDraftForStatus() {
+    const formData = new FormData();
+    const body = {
+      partnerId: "P-1",
+      invoiceDate: now.toISOString(),
+      totalAmount: 1000,
+      taxAmount: 100,
+      items: [],
+    };
+    formData.append("invoiceData", JSON.stringify(body));
+    const created = await withContext((c) => getService(c).createInvoice(formData, body as any));
+    return { id: (created as any).id as string, formData, body };
+  }
+
+  it("承認機能ONで下書きの売上をstatus=APPROVEDでPUTしても、下書きのまま", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_sales_approval_enabled: true }));
+    const { id, formData, body } = await createDraftForStatus();
+
+    await withContext((c) =>
+      getService(c).updateInvoice(id, formData, { ...body, status: "APPROVED" } as any),
+    );
+
+    const rows = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, id));
+    expect(rows[0].status).toBe("DRAFT");
+  });
+
+  it("承認機能OFFなら、PUTのstatus指定どおりに保存される(従来どおり)", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ is_sales_approval_enabled: false }));
+    const { id, formData, body } = await createDraftForStatus();
+
+    await withContext((c) =>
+      getService(c).updateInvoice(id, formData, { ...body, status: "APPROVED" } as any),
+    );
+
+    const rows = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, id));
+    expect(rows[0].status).toBe("APPROVED");
+  });
+});
+
 describe("SalesInvoiceCrudService: 受注から選択ピッカー用の残数量取得", () => {
   it("受注数量基準(is_sales_invoice_requires_shipment未設定)で残数量を返す", async () => {
     const orderItemId = await seedSalesOrder("SO-PROG-1", 10);

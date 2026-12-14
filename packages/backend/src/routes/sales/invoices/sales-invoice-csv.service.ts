@@ -25,6 +25,8 @@ import { recordWritesForBatch } from "../../../platform/repository/record-writes
 import { parseCsvQuantity } from "../../../platform/quantity/quantity";
 import { BadRequestError } from "../../../platform/http/http-error";
 import { isSalesInvoiceWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
+import { getCompanySettings } from "../../../platform/kv/company-settings-cache";
+import { findSalesRemainingViolations } from "./sales-invoice-remaining-quantity";
 import { collectCsvOverwriteErrors, csvApprovalImportMessage } from "../../../platform/csv/csv-approval-import";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
@@ -172,15 +174,6 @@ export class SalesInvoiceCsvService {
       allLines.slice(1).map((cols) => cellOf(cols, idxSalesOrderId)),
       allLines.slice(1).map((cols) => cellOf(cols, idxSourceOrderItemId)),
     );
-    // REQ-030 手順7: 前受の受注で入金が済んでいない受注の売上(SALE)は取り込めない(参照する受注はまとめて1回で読む)
-    await assertSalesOrdersAdvanceSettled(
-      this.scope.env.DB,
-      allLines
-        .slice(1)
-        .filter((cols) => documentTypeOf(cols) === "SALE")
-        .map((cols) => cellOf(cols, idxSalesOrderId)),
-      "売上を登録",
-    );
     // 取引先が空の行を含む売上は、その売上の行を全て飛ばして報告する(ファイルの行番号つき)
     const lineNos = csvImportLineNumbers(text);
     // 状態・伝票種別・日付の誤りは、書き込む前に全行をまとめて確かめる(1行でも誤りがあれば何も書かない。誤りは行番号つきで全部並べる)
@@ -217,6 +210,65 @@ export class SalesInvoiceCsvService {
       });
       if (overwriteErrors.length > 0) throw new BadRequestError(overwriteErrors.join("\n"));
     }
+    // 取り込む行(下の取込と同じ条件): 売上番号と取引先があり、取引先が空の売上でない。書く前に、その行の全部を確かめる
+    const isImportedRow = (cols: string[]) => {
+      const id = cellOf(cols, idxId) ?? "";
+      return id !== "" && id !== "id" && cellOf(cols, idxPartnerId) !== null && !blankPartnerDocs.has(id);
+    };
+    const importedRows = allLines.slice(1).filter(isImportedRow);
+
+    // REQ-030 手順7・BUG-147: 前受の受注で入金が済んでいない受注の売上(SALE)は取り込めない。
+    // 伝票のヘッダーの受注と、取り込む明細の受注明細が参照する受注を、まとめて読んだ分(prefetch)で確かめる
+    const advanceOrderIds: Array<string | null> = [];
+    for (const cols of importedRows.filter((row) => documentTypeOf(row) === "SALE")) {
+      advanceOrderIds.push(cellOf(cols, idxSalesOrderId));
+      const sourceOrderItemId = cellOf(cols, idxSourceOrderItemId);
+      if (sourceOrderItemId && cellOf(cols, idxItemId)) {
+        advanceOrderIds.push((await partnerLookups.findSalesOrderItemById(sourceOrderItemId))?.salesOrderId ?? null);
+      }
+    }
+    await assertSalesOrdersAdvanceSettled(this.scope.env.DB, advanceOrderIds, "売上を登録");
+
+    // BUG-141: 残数量の検証。伝票ごとに、取り込む明細(品目がある行)を数える。ファイルの売上番号は上書きされるため、
+    // その売上の既存の承認済みの数量は数えない。この取込で承認済みになる売上は、承認済みの合計として確かめる(承認済みの返品は引く)
+    const quantityDocs = new Map<
+      string,
+      { id: string; documentType: string; approvedByThisWrite: boolean; items: Array<{ sourceOrderItemId: string; quantity: number }> }
+    >();
+    for (const cols of importedRows) {
+      const id = cellOf(cols, idxId) ?? "";
+      let doc = quantityDocs.get(id);
+      if (!doc) {
+        // 伝票の内容は、取込で最初に読む行の値(下の upsertInvoiceFromCsv と同じ)
+        const statusValue = approvalEnabled
+          ? "DRAFT"
+          : (readCsvDocumentCode(readCsvCell(cols, idxStatus), CSV_DOCUMENT_STATUSES)?.value ?? "DRAFT");
+        doc = {
+          id,
+          documentType: readCsvDocumentCode(readCsvCell(cols, idxDocumentType), SALES_INVOICE_CSV_DOCUMENT_TYPES)?.value ?? "SALE",
+          approvedByThisWrite: !approvalEnabled && statusValue === "APPROVED",
+          items: [],
+        };
+        quantityDocs.set(id, doc);
+      }
+      if (cellOf(cols, idxItemId)) {
+        doc.items.push({
+          sourceOrderItemId: readCsvCell(cols, idxSourceOrderItemId) ?? "",
+          quantity: parseCsvQuantity(readCsvCell(cols, idxQuantity), 1),
+        });
+      }
+    }
+    const settings = (await getCompanySettings(this.scope.env.COMPANY_SETTINGS)) ?? {};
+    const quantityViolations = await findSalesRemainingViolations(this.repo, settings, [...quantityDocs.values()], {
+      excludeInvoiceIds: [...quantityDocs.keys()],
+      missingOrderItem: "skip",
+    });
+    if (quantityViolations.length > 0) {
+      throw new BadRequestError(
+        quantityViolations.map((v) => `CSVの売上[${v.invoiceIds.join(", ")}]: ${v.message}`).join("\n"),
+      );
+    }
+
     const tx = recordWritesForBatch(this.repo, this.scope.db);
     for (const cols of allLines.slice(1)) {
       if (cols.length <= idxId || !cols[idxId]) continue;

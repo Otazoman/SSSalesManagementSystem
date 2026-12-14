@@ -29,6 +29,11 @@ function formatAmount(value: number): string {
   return value.toLocaleString("ja-JP");
 }
 
+/** 残高を読む URL(基準日・種類)。「表示」で、読む URL が変わるかの判定にも使う */
+function balancesKey(asOf: string, kind: BalanceKind): string {
+  return `/api/analytics/balances?asOf=${encodeURIComponent(asOf)}&kind=${kind}`;
+}
+
 export default function AnalyticsBalancesPage() {
   const { canRead, loading: permsLoading } = usePagePermissions();
   const [kind, setKind] = useState<BalanceKind>("receivable");
@@ -39,8 +44,8 @@ export default function AnalyticsBalancesPage() {
   // 条件をクリアすると false になり、表示を止める。「表示」か種類の切替で再び true にして読む
   const [shown, setShown] = useState(true);
   // 読む URL(種類・基準日)。表示を止めている間・閲覧の権限が無い間は読まない(key を null にする)
-  const requestKey = canRead && shown ? `/api/analytics/balances?asOf=${encodeURIComponent(asOf)}&kind=${kind}` : null;
-  // 「表示」を押すたびに読む(従来の動作)。
+  const requestKey = canRead && shown ? balancesKey(asOf, kind) : null;
+  // 「表示」を押すたびに読む。基準日が変わった時は key が変わって SWR が読み、同じ時は applyAsOf で読み直す。
   const { data: balances, error: balancesError, isValidating, mutate: mutateBalances } = useSWR<BalancesResponse>(
     requestKey,
     (url: string) => apiFetch<BalancesResponse>(url, { defaultErrorMessage: "残高の取得に失敗しました" }),
@@ -64,7 +69,11 @@ export default function AnalyticsBalancesPage() {
   }
 
   const applyAsOf = () => {
-    if (draftAsOf) setAsOf(draftAsOf);
+    const nextAsOf = draftAsOf || asOf;
+    // 読む URL が今と同じなら key は変わらず SWR は読まないため、ここで読み直す。
+    // 違う時(基準日が変わった時・条件をクリアの後)は、下の setAsOf・setShown で key が変わり、SWR が1回だけ読む
+    if (requestKey !== null && balancesKey(nextAsOf, kind) === requestKey) void mutateBalances();
+    setAsOf(nextAsOf);
     setShown(true);
   };
 

@@ -127,6 +127,7 @@ export interface StockFilter {
 /**
  * 最終仕入原価法の評価単価(品目ごと)。
  * 承認済み(APPROVED)の通常仕入(PURCHASE)の明細のうち、仕入日が asOfEndSec より前のもので、
+ * 金額が 0 以上・数量が 0 より大きい明細(同じ伝票の値引の行は金額が負なので使わない・BUG-145)に限り、
  * 仕入日 → 作成日時 → 伝票の id → 明細の並び順 → 明細の id の降順で最初の1行の単価。
  * 返品・値引・訂正は単価の決め方に使わない。
  */
@@ -146,6 +147,7 @@ const LAST_PURCHASE_COST_SQL = (asOfEndSec: number) => sql`
       AND pr.status = 'APPROVED'
       AND pr.recognition_date < ${asOfEndSec}
       AND pri.item_id IS NOT NULL
+      AND pri.amount >= 0 AND pri.quantity > 0
   ) ranked
   WHERE ranked.rn = 1
 `;

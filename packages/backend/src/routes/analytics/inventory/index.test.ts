@@ -347,6 +347,32 @@ describe("GET /stock(評価単価・在庫金額)", () => {
     expect(body.unknownCostCount).toBe(1);
   });
 
+  it("最終仕入原価法: 通常の仕入の中の値引の行(金額が負)は、単価に使わない(BUG-145)", async () => {
+    // 同じ仕入の中で、値引の行が並び順の最後(sort_order が大きい)。値引の行の単価(50円)ではなく、仕入の単価(100円)を使う
+    await db.insert(schema.stocks).values({
+      id: "VST-N2", itemId: "ITEM-N", warehouseId: "WH1", locationId: "LOC1", accountCode: "ACC1", qualityStatus: "NORMAL", quantity: 6, updatedAt: now,
+    });
+    await db.insert(schema.purchaseRecognitions).values({
+      id: "PR-N1",
+      partnerId: "P-1",
+      recognitionDate: jst("2026-11-15"),
+      status: "APPROVED",
+      documentType: "PURCHASE",
+      totalAmount: 0,
+      taxAmount: 0,
+      createdBy: "EMP001",
+      createdAt: now,
+      updatedBy: "EMP001",
+      updatedAt: now,
+    });
+    await db.insert(schema.purchaseRecognitionItems).values([
+      { id: "PRI-N1", purchaseRecognitionId: "PR-N1", itemId: "ITEM-N", itemName: "ITEM-N", quantity: 6, unitPrice: 100, amount: 600, sortOrder: 0 },
+      { id: "PRI-N2", purchaseRecognitionId: "PR-N1", itemId: "ITEM-N", itemName: "ITEM-N", quantity: 1, unitPrice: 50, amount: -50, sortOrder: 5 },
+    ]);
+    const { body } = await getJson("/stock");
+    expect(body.rows.find((r: any) => r.itemId === "ITEM-N")).toMatchObject({ unitCost: 100, stockValue: 600 });
+  });
+
   it("valuation=lastPurchase の指定は既定と同じ結果", async () => {
     await seedValuation();
     const explicit = await getJson("/stock?valuation=lastPurchase");

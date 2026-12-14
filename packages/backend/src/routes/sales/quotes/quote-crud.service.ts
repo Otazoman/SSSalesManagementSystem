@@ -179,12 +179,12 @@ export class QuoteCrudService {
     // REQ-015: 失注の見積は、承認の有無にかかわらず編集できない
     assertQuoteNotLost(oldSnapshot, "編集");
 
+    // 承認機能が無効な場合はpartners(取引先マスタ)と同様、ステータスに関わらず直接編集できる
+    // (会社設定で無効化した時点で、審査待ち状態自体の意味が無くなるため)
+    const wfEnabled = await isQuoteWorkflowGloballyEnabled(
+      this.scope.env.COMPANY_SETTINGS,
+    );
     if (oldSnapshot) {
-      // 承認機能が無効な場合はpartners(取引先マスタ)と同様、ステータスに関わらず直接編集できる
-      // (会社設定で無効化した時点で、審査待ち状態自体の意味が無くなるため)
-      const wfEnabled = await isQuoteWorkflowGloballyEnabled(
-        this.scope.env.COMPANY_SETTINGS,
-      );
       if (wfEnabled) {
         if (
           oldSnapshot.status === "PENDING_APPROVAL" ||
@@ -199,6 +199,10 @@ export class QuoteCrudService {
         }
       }
     }
+    // 承認機能が有効な時は body.status を無視し、既存のステータスを保つ(PUTでAPPROVEDを指定して承認を飛ばさせないため)
+    const resolvedStatus = wfEnabled
+      ? oldSnapshot?.status || "DRAFT"
+      : body.status || oldSnapshot?.status || "DRAFT";
 
     const fallbackId = await this.scope.operatorId();
     const targetPartnerId = body.partnerId || body.customerId || "";
@@ -221,7 +225,7 @@ export class QuoteCrudService {
       partnerId: targetPartnerId, // customerId -> partnerId
       quoteDate: new Date(body.quoteDate),
       validUntil: body.validUntil ? new Date(body.validUntil) : null,
-      status: body.status || oldSnapshot?.status || "DRAFT",
+      status: resolvedStatus,
       totalAmount: body.totalAmount || 0,
       taxAmount: body.taxAmount || 0,
       memo: body.memo || null,

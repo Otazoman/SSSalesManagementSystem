@@ -13,6 +13,8 @@ interface ItemAssignmentPanelProps {
   products: ItemOption[];
   draft: AssignmentDraft;
   loading: boolean;
+  /** 紐づけが読めたか。読めていない間・失敗した後は、品目の追加・外す・保存をさせない */
+  loaded: boolean;
   dirty: boolean;
   busy: boolean;
   canUpdate: boolean;
@@ -28,6 +30,7 @@ export function ItemAssignmentPanel({
   products,
   draft,
   loading,
+  loaded,
   dirty,
   busy,
   canUpdate,
@@ -42,7 +45,8 @@ export function ItemAssignmentPanel({
     <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4" aria-label={`分類「${name}」の品目`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-slate-900">
-          分類「{name}」({code})の品目 <span className="text-xs font-normal text-slate-700">{draft.length} 件</span>
+          分類「{name}」({code})の品目{" "}
+          {loaded && !loading && <span className="text-xs font-normal text-slate-700">{draft.length} 件</span>}
         </h2>
         <Button size="sm" variant="secondary" onClick={onClose}>
           閉じる
@@ -50,6 +54,8 @@ export function ItemAssignmentPanel({
       </div>
       {loading ? (
         <p className="text-sm text-slate-700">読み込み中…</p>
+      ) : !loaded ? (
+        <p className="text-sm text-slate-700">紐づけを読み込めませんでした。もう一度読み込むには、分類の一覧のボタンを押してください。</p>
       ) : (
         <>
           <div className="space-y-2">
@@ -104,15 +110,16 @@ export function ItemAssignmentPanel({
             </ul>
           )}
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" disabled={!canUpdate || !dirty || busy} onClick={onSave}>
-              {busy ? "保存中..." : "紐づけを保存"}
-            </Button>
-            {dirty && <span className="text-xs text-slate-800">未保存の変更があります</span>}
-            {!canUpdate && <span className="text-xs text-slate-700">紐づけを変える権限がありません(参照のみ)</span>}
-          </div>
         </>
       )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="primary" disabled={!canUpdate || !loaded || loading || !dirty || busy} onClick={onSave}>
+          {busy ? "保存中..." : "紐づけを保存"}
+        </Button>
+        {loaded && dirty && <span className="text-xs text-slate-800">未保存の変更があります</span>}
+        {!canUpdate && <span className="text-xs text-slate-700">紐づけを変える権限がありません(参照のみ)</span>}
+      </div>
     </section>
   );
 }

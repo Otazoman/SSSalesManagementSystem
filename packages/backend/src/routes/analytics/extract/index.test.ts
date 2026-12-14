@@ -148,6 +148,16 @@ describe("伝票データの抽出(プレビュー): 売上", () => {
     expect((await get("/")).status).toBe(400);
   });
 
+  it("実在しない日付(2026-02-30・2026-13-01)と、開始日が終了日より後の時は 400。空の値は未指定として 200", async () => {
+    expect((await get("/?type=sales_invoices&from=2026-02-30")).status).toBe(400);
+    expect((await get("/?type=sales_invoices&to=2026-13-01")).status).toBe(400);
+    const reversed = await get("/?type=sales_invoices&from=2026-11-10&to=2026-11-01");
+    expect(reversed.status).toBe(400);
+    expect(((await reversed.json()) as { message: string }).message).toBe("開始日は終了日以前にしてください");
+    expect((await get("/?type=sales_invoices&from=&to=")).status).toBe(200);
+    expect((await get("/?type=sales_invoices&from=2026-11-10&to=2026-11-10")).status).toBe(200);
+  });
+
   it("プレビューは先頭100行まで。総件数は全体の数", async () => {
     for (let i = 0; i < 105; i++) {
       const id = `SIX-${String(i).padStart(3, "0")}`;
@@ -210,6 +220,12 @@ describe("伝票データの抽出(プレビュー): 受注・発注・請求", 
 
 describe("伝票データの抽出: CSV", () => {
   beforeEach(seedSalesInvoices);
+
+  it("CSV でも、実在しない日付と開始日が終了日より後の時は 400", async () => {
+    expect((await get("/csv-download?type=sales_invoices&from=2026-02-30")).status).toBe(400);
+    expect((await get("/csv-download?type=sales_invoices&from=2026-13-01")).status).toBe(400);
+    expect((await get("/csv-download?type=sales_invoices&from=2026-11-10&to=2026-11-01")).status).toBe(400);
+  });
 
   it("BOM 付きの CSV を、見出し付き・明細1行ごとで返し、ファイル名に種類と日付を入れる", async () => {
     const res = await get("/csv-download?type=sales_invoices&from=2026-11-01&to=2026-11-10", env);

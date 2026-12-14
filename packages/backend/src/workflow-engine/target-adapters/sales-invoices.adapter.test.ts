@@ -243,7 +243,7 @@ describe("salesInvoicesAdapter.applyApproved: UPDATE", () => {
 });
 
 describe("salesInvoicesAdapter.applyRemanded", () => {
-  it("REGISTER/UPDATEの差戻しはDRAFTへ戻す", async () => {
+  it("REGISTERの差戻しはDRAFTへ戻す", async () => {
     await seedInvoice("SI-REM-1", "PENDING_APPROVAL");
     await salesInvoicesAdapter.applyRemanded!({
       db,
@@ -259,6 +259,25 @@ describe("salesInvoicesAdapter.applyRemanded", () => {
     });
     const rows = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, "SI-REM-1"));
     expect(rows[0].status).toBe("DRAFT");
+  });
+
+  // BUG-139: 変更申請(UPDATE)中も対象はAPPROVEDのままなので、差戻し・取消でもAPPROVEDへ戻す(DRAFTへ落とさない)
+  it("UPDATEの差戻し・取消はAPPROVEDのまま(DRAFTへ落とさない)", async () => {
+    await seedInvoice("SI-REM-3", "APPROVED");
+    await salesInvoicesAdapter.applyRemanded!({
+      db,
+      reqParent: {
+        id: "REQ-7",
+        targetId: "SI-REM-3",
+        targetType: "sales_invoices",
+        requestType: "UPDATE",
+        applicantId: "user-001",
+      },
+      userId: "user-001",
+      now,
+    });
+    const rows = await db.select().from(schema.salesInvoices).where(eq(schema.salesInvoices.id, "SI-REM-3"));
+    expect(rows[0].status).toBe("APPROVED");
   });
 
   it("DELETEの差戻しはAPPROVEDへ戻す", async () => {

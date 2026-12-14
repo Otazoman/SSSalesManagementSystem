@@ -27,7 +27,7 @@ const PAYMENT_HEADERS_SORT_COLUMNS = {
 
 // Item10 Phase5: billing.repository.tsと同じ構成。payment_headers/payment_header_items/
 // payment_disbursementsを担当する。purchase_recognitions自体への書き込み(paymentStatus更新)は
-// 行わない(PurchaseRecognitionRepository.markRecognitionsAsPaid()を呼び出し元から使う方針)
+// 行わない(PurchaseRecognitionRepository.claimUnpaidRecognitions()を呼び出し元から使う方針)
 export class PaymentRepository {
   private db;
 
@@ -150,6 +150,17 @@ export class PaymentRepository {
     await this.db.insert(schema.paymentHeaderItems).values(data);
   }
 
+  // BUG-142: ヘッダと明細を1回のbatch(原子的)で登録する。明細の登録に失敗してもヘッダだけが残らない(billing.repository.ts insertHeaderWithItemsと同じ)
+  async insertHeaderWithItems(
+    header: typeof schema.paymentHeaders.$inferInsert,
+    items: (typeof schema.paymentHeaderItems.$inferInsert)[],
+  ) {
+    await this.db.batch([
+      this.db.insert(schema.paymentHeaders).values(header),
+      ...items.map((item) => this.db.insert(schema.paymentHeaderItems).values(item)),
+    ]);
+  }
+
   // 詳細画面用: payment_header_itemsに紐づくpurchase_recognitions/item_receipt_headersの明細まで
   // 展開する。K-5-1/K-5-3: purchaseRecognitionId/itemReceiptIdどちらもnull(完全手動入力行)の場合に
   // 行自体が消えないよう、billing.repository.tsのfindItemsWithInvoiceDetailと同じくleftJoinにする。
@@ -178,7 +189,7 @@ export class PaymentRepository {
   }
 
   // 支払確定の対象候補検証用: 指定id群のpurchase_recognitionsをそのまま取得する(読み取り専用。
-  // paymentStatusの更新自体はPurchaseRecognitionRepository.markRecognitionsAsPaid()で行う)
+  // paymentStatusの更新自体はPurchaseRecognitionRepository.claimUnpaidRecognitions()で行う)
   async findPurchaseRecognitionsByIds(ids: string[]) {
     if (ids.length === 0) return [];
     return await this.db
