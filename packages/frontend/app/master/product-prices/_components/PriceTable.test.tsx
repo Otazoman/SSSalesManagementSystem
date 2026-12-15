@@ -2,10 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PriceTable } from "./PriceTable";
-import { PriceRecord, MasterItem, MasterPartner } from "../_types";
+import { PriceRecord } from "../_types";
 
-const items: MasterItem[] = [{ id: "ITEM-1", name: "品目A", baseUnitCode: "KG" }];
-const partners: MasterPartner[] = [{ id: "CUST-1", name: "得意先A" }];
+// 画面では page が名前を引き当てて渡す(ここは引き当て済みの名前を返す関数で代える)
+const itemName = (id: string) => (id === "ITEM-1" ? "品目A" : id);
+const partnerName = (id: string) => (id === "CUST-1" ? "得意先A" : id);
 const prices: PriceRecord[] = [
   {
     id: "PRICE-1",
@@ -36,8 +37,8 @@ function setup(overrides: Partial<Parameters<typeof PriceTable>[0]> = {}) {
   render(
     <PriceTable
       prices={prices}
-      items={items}
-      partners={partners}
+      itemName={itemName}
+      partnerName={partnerName}
       editingId={null}
       canUpdate
       canDelete

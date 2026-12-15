@@ -140,7 +140,6 @@ export function StockTransferPanel({ mode, canCreate, canUpdate = false }: Props
       {showCreate && (
         <CreateStockTransferModal
           warehouses={list.warehouses}
-          products={list.products}
           onClose={() => setShowCreate(false)}
           onSaved={(msg) => {
             setMessage(msg);

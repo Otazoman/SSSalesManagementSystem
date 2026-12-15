@@ -40,13 +40,17 @@ afterEach(() => {
 });
 
 describe("usePayment: マスタの取得", () => {
-  it("仕入先は SUPPLIER と BOTH を区分ごとに取得する", async () => {
+  // PERF-13: 取引先の全件は読まない(支払先は候補検索で選ぶ)
+  it("取引先の全件の一覧は読まない", async () => {
     const spy = stubFetch();
 
-    renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
+    await act(async () => {
+      await result.current.syncPayments({});
+    });
 
-    await waitFor(() => expect(urlsCalled(spy)).toContain("/api/partners?type=BOTH"));
-    expect(urlsCalled(spy)).toContain("/api/partners?type=SUPPLIER");
+    expect(urlsCalled(spy).some((u) => u.startsWith("/api/purchase-payments"))).toBe(true);
+    expect(urlsCalled(spy).some((u) => u.startsWith("/api/partners"))).toBe(false);
   });
 
   it("閲覧権限が無いときは何も取りに行かない", async () => {

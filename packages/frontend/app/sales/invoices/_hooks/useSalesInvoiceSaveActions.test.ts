@@ -5,11 +5,8 @@ import type { SalesInvoiceDocumentType, SalesInvoiceFormPayload } from "../_type
 
 // TSK-019: useSalesInvoiceSaveActions のテスト(入力チェック・新規登録と更新の切り替え・変更申請の送信)
 
-const partners = [{ id: "P-1", name: "取引先1" }];
-
 function makeProps(overrides: Partial<Parameters<typeof useSalesInvoiceSaveActions>[0]> = {}) {
   return {
-    partners,
     editingId: null as string | null,
     setEditingId: vi.fn(),
     setInvoiceId: vi.fn(),
@@ -54,9 +51,12 @@ function payload(overrides: Partial<SalesInvoiceFormPayload> = {}): SalesInvoice
 }
 
 function stubFetch(body: unknown = { id: "SI-1" }) {
-  const fetchMock = vi.fn(
-    async () => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } }),
-  );
+  // 取引先名は保存後に by-ids で読む(PERF-13)。by-ids には取引先1件を返す
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const isByIds = String(input).startsWith("/api/partners/by-ids");
+    const json = isByIds ? [{ id: "P-1", name: "取引先1" }] : body;
+    return new Response(JSON.stringify(json), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
@@ -108,7 +108,8 @@ describe("useSalesInvoiceSaveActions: 入力チェック", () => {
     await act(async () => {
       await result.current.handleFormSubmitAction(payload({ documentType: "CORRECTION" }));
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const registerCalls = fetchMock.mock.calls.filter((c) => String(c[0]).startsWith("/api/sales-invoices"));
+    expect(registerCalls).toHaveLength(1);
   });
 });
 

@@ -1,7 +1,5 @@
 import React from "react";
 import {
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   UnitLookup,
   TaxCategoryLookup,
@@ -25,8 +23,6 @@ import type { ApplicantDepartmentOption } from "../../../types";
 interface PurchaseRecognitionFormProps {
   editingId: string | null;
   recognitionId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   userMaster: UserOption[];
   departments?: { id: string; name: string }[];
   applicantDepartments?: ApplicantDepartmentOption[];
@@ -55,8 +51,6 @@ interface PurchaseRecognitionFormProps {
 export function PurchaseRecognitionForm({
   editingId,
   recognitionId,
-  partners,
-  products,
   userMaster,
   departments = [],
   applicantDepartments = [],
@@ -122,6 +116,7 @@ export function PurchaseRecognitionForm({
     handlePartnerChange,
     handlePurchasePersonChange,
     handleItemChange,
+    handleItemMasterSelect,
     handleItemTypeChange,
     handleAddItemRow,
     handleRemoveItemRow,
@@ -145,8 +140,6 @@ export function PurchaseRecognitionForm({
   } = usePurchaseRecognitionForm({
     editingId,
     recognitionId,
-    partners,
-    products,
     userMaster,
     departments,
     taxCategories,
@@ -195,7 +188,6 @@ export function PurchaseRecognitionForm({
             setRecognitionTitle={setRecognitionTitle}
             partnerId={partnerId}
             onPartnerChange={handlePartnerChange}
-            partners={partners}
             recognitionDate={recognitionDate}
             setRecognitionDate={setRecognitionDate}
             documentType={documentType}
@@ -229,12 +221,12 @@ export function PurchaseRecognitionForm({
 
           <PurchaseRecognitionItemsTable
             items={items}
-            products={products}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
             onItemTypeChange={handleItemTypeChange}
             onItemChange={handleItemChange}
+            onItemMasterSelect={handleItemMasterSelect}
             onAddItemRow={handleAddItemRow}
             onRemoveItemRow={handleRemoveItemRow}
             onMoveItemUp={handleMoveItemUp}

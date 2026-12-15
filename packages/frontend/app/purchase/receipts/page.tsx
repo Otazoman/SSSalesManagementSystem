@@ -62,9 +62,7 @@ export default function PurchaseRecognitionsPage() {
     setLimit,
     total,
     totalPages,
-    partners,
     departments,
-    products,
     userMaster,
     units,
     taxCategories,
@@ -125,7 +123,6 @@ export default function PurchaseRecognitionsPage() {
     handleFormSubmitAction,
     handleSubmitApprovedEditAction,
   } = usePurchaseRecognitionSaveActions({
-    partners,
     editingId,
     setEditingId,
     setRecognitionId,
@@ -198,8 +195,6 @@ export default function PurchaseRecognitionsPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <PurchaseRecognitionSearchForm
-            partners={partners}
-            products={products}
             userMaster={userMaster}
             filters={filters}
             setFilters={setFilters}
@@ -269,7 +264,6 @@ export default function PurchaseRecognitionsPage() {
           <PurchaseRecognitionTable
             approvalEnabled={isPurchaseRecognitionWfEnabled}
             recognitions={recognitions}
-            partners={partners}
             userMaster={userMaster}
             onOpenEditForm={handleOpenEditForm}
             onIssueRedSlip={handleIssueRedSlip}
@@ -300,8 +294,6 @@ export default function PurchaseRecognitionsPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             recognitionId={recognitionId}
-            partners={partners}
-            products={products}
             userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}

@@ -3,6 +3,7 @@
 // ここは既存の読み込み先(routes・repository・service)を変えないための再公開。
 export {
   PARTNER_STATUSES,
+  PARTNER_SEARCH_TYPES,
   attachmentSchema,
   bankAccountSchema,
   querySchema,
@@ -10,6 +11,7 @@ export {
   updatePartnerSchema,
   partnerRecordSchema,
   partnerListResponseSchema,
+  partnerByIdsResponseSchema,
   registerPartnerResponseSchema,
 } from "shared/master/partners";
 export type {

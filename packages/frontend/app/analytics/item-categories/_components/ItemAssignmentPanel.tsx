@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { formFieldInputClass, formFieldLabelClass } from "../../../_shared/ui/FormField";
+import { productSearchUrl } from "../../../_shared/ui/ProductSearchSelect";
+import { useMasterSearch } from "../../../_shared/hooks/use-master-search";
+import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import type { ItemOption, AssignmentDraft } from "../_lib/assignment-draft";
 import { addToDraft, removeFromDraft, searchCandidates } from "../_lib/assignment-draft";
 
 interface ItemAssignmentPanelProps {
   code: string;
   name: string;
-  /** 品目マスタの品目(検索の候補) */
-  products: ItemOption[];
   draft: AssignmentDraft;
   loading: boolean;
   /** 紐づけが読めたか。読めていない間・失敗した後は、品目の追加・外す・保存をさせない */
@@ -27,7 +29,6 @@ interface ItemAssignmentPanelProps {
 export function ItemAssignmentPanel({
   code,
   name,
-  products,
   draft,
   loading,
   loaded,
@@ -39,7 +40,13 @@ export function ItemAssignmentPanel({
   onClose,
 }: ItemAssignmentPanelProps) {
   const [query, setQuery] = useState("");
-  const candidates = searchCandidates(products, draft, query);
+  // 品目は全件を読まず、入力した文字で品目マスタを検索して候補にする(PERF-13。入力が止まってから検索する)
+  const keyword = useDebouncedValue(query.trim(), 300);
+  const search = useMasterSearch<ProductListRow>(
+    canUpdate && loaded && !loading && keyword !== "" ? productSearchUrl(keyword, "all") : null,
+  );
+  const found: ItemOption[] = (search.page?.rows ?? []).map((row) => ({ id: row.id, name: row.name }));
+  const candidates = searchCandidates(found, draft, query);
 
   return (
     <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4" aria-label={`分類「${name}」の品目`}>
@@ -73,7 +80,8 @@ export function ItemAssignmentPanel({
             />
             {query.trim() !== "" && (
               <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded border border-slate-200">
-                {candidates.length === 0 && <li className="p-2 text-xs text-slate-700">該当する品目がありません</li>}
+                {search.loading && <li className="p-2 text-xs text-slate-700">検索中…</li>}
+                {!search.loading && candidates.length === 0 && <li className="p-2 text-xs text-slate-700">該当する品目がありません</li>}
                 {candidates.map((item) => (
                   <li key={item.id} className="flex items-center justify-between gap-2 p-2 text-sm text-slate-800">
                     <span>

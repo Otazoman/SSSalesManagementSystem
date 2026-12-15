@@ -100,9 +100,9 @@ describe("useSalesInvoices: マスタの取得", () => {
 
     await waitFor(() => expect(urlsCalled(spy)).toContain("/api/projects?status=active"));
     const urls = urlsCalled(spy);
-    expect(urls).toContain("/api/partners?type=CUSTOMER");
-    expect(urls).toContain("/api/partners?type=BOTH");
-    expect(urls).toContain("/api/products");
+    // PERF-13: 取引先・品目は全件を読まない(画面の候補検索と by-ids で読む)
+    expect(urls.some((u) => u.startsWith("/api/partners"))).toBe(false);
+    expect(urls.some((u) => u.startsWith("/api/products"))).toBe(false);
     expect(urls).toContain("/api/users");
     expect(urls).toContain("/api/units");
     expect(urls).toContain("/api/accounts");
@@ -119,15 +119,14 @@ describe("useSalesInvoices: マスタの取得", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it("品目の標準販売単価(standardSalesPrice)を price として持たせる", async () => {
-    stubFetch((url) =>
-      url === "/api/products" ? jsonResponse([{ id: "PROD-1", name: "品目A", standardSalesPrice: 800 }]) : undefined,
-    );
+  it("取引先・品目の一覧は返さない(PERF-13)", async () => {
+    const spy = stubFetch();
 
     const { result } = renderHook(() => useSalesInvoices({ canRead: true, permsLoading: false }));
 
-    await waitFor(() => expect(result.current.products).toHaveLength(1));
-    expect(result.current.products[0].price).toBe(800);
+    await waitFor(() => expect(urlsCalled(spy)).toContain("/api/users"));
+    expect(result.current).not.toHaveProperty("partners");
+    expect(result.current).not.toHaveProperty("products");
   });
 });
 

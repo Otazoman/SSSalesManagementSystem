@@ -31,7 +31,8 @@ describe("useAuditHistory", () => {
     expect(auditCalls(fetchMock)).toEqual([]);
     const urls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
     expect(urls).toContain("/api/users");
-    expect(urls).toContain("/api/products");
+    // 品目は全件を読まない(候補検索で選ぶ・PERF-13)
+    expect(urls.some((u) => u.startsWith("/api/products"))).toBe(false);
     expect(urls).toContain("/api/locations?status=active");
   });
 
@@ -103,7 +104,6 @@ describe("useAuditHistory", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "エラー" }, 500)));
     const { result } = renderHook(() => useAuditHistory(false));
     await waitFor(() => expect(result.current.users).toEqual([]));
-    expect(result.current.items).toEqual([]);
     expect(result.current.locations).toEqual([]);
   });
 });

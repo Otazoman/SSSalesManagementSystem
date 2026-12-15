@@ -11,8 +11,6 @@ import {
 } from "../../_shared/use-purchase-document-list";
 import {
   PurchaseRecognitionRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   UnitLookup,
   TaxCategoryLookup,
@@ -20,7 +18,6 @@ import {
   ProjectLookup,
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
-import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
 
 interface RawUserRelation {
   departmentId?: string;
@@ -66,20 +63,6 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
   const { requestList } = list;
   // マスタは MASTER の preset(5分)で読む。各マスタは独立した useSWR(1つの失敗が他に影響しない)
   const masterEnabled = !(permsLoading || !canRead);
-  const partnersSwr = useSWR<PartnerMaster[]>(
-    masterEnabled ? "/api/partners?type=SUPPLIER&type=BOTH" : null,
-    () =>
-      // BUG-067: 兼用(BOTH)の取引先も選べるようにする
-      fetchPartnersOfTypes<PartnerMaster>(["SUPPLIER", "BOTH"]).then((data) =>
-        data.filter((p) => !p.type || p.type === "SUPPLIER" || p.type === "BOTH"),
-      ),
-    masterSwrOptions("仕入先マスタ"),
-  );
-  const productsSwr = useSWR<ProductMaster[]>(
-    masterEnabled ? "/api/products" : null,
-    fetchMaster<ProductMaster[]>,
-    masterSwrOptions("品目マスタ"),
-  );
   // 利用者と部署は両方そろった時だけ使う(以前の Promise.all と同じ。片方の失敗は両方を空にする)
   const usersSwr = useSWR<RawUserRecord[]>(
     masterEnabled ? "/api/users" : null,
@@ -113,8 +96,6 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
     masterSwrOptions("プロジェクトマスタ"),
   );
 
-  const partners = partnersSwr.data ?? NONE;
-  const products = productsSwr.data ?? NONE;
   const units = unitsSwr.data ?? NONE;
   const taxCategories = taxCategoriesSwr.data ?? NONE;
   const accounts = accountsSwr.data ?? NONE;
@@ -255,8 +236,6 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
 
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "仕入先マスタ", error: partnersSwr.error, retry: partnersSwr.mutate },
-    { label: "品目マスタ", error: productsSwr.error, retry: productsSwr.mutate },
     { label: "ユーザーマスタ", error: usersSwr.error, retry: usersSwr.mutate },
     { label: "部署マスタ", error: departmentsSwr.error, retry: departmentsSwr.mutate },
     { label: "単位マスタ", error: unitsSwr.error, retry: unitsSwr.mutate },
@@ -278,8 +257,6 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
     setLimit: list.setLimit,
     total: list.total,
     totalPages: list.totalPages,
-    partners,
-    products,
     userMaster,
     departments,
     units,

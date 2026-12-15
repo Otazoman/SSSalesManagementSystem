@@ -1,23 +1,13 @@
 import type { ExtractDocumentType } from "shared/analytics/extract";
 import { Button } from "../../../_shared/ui/Button";
 import { FormActions } from "../../../_shared/ui/FormActions";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
 import { changeExtractType, EXTRACT_TYPE_OPTIONS, statusOptionsOf, type ExtractForm } from "../_lib/extract-query";
-
-export interface ExtractPartnerOption {
-  id: string;
-  name: string;
-}
-
-export interface ExtractItemOption {
-  id: string;
-  name: string;
-}
 
 interface ExtractSearchFormProps {
   form: ExtractForm;
   onChange: (next: ExtractForm) => void;
-  partners: ExtractPartnerOption[];
-  items: ExtractItemOption[];
   busy: boolean;
   /** CSV を出せるか(抽出の結果が 1 件以上あり、その条件のまま)。false の間は CSV ボタンを押せない */
   canDownloadCsv: boolean;
@@ -30,11 +20,11 @@ interface ExtractSearchFormProps {
 const INPUT_CLASS =
   "w-full border border-slate-300 p-2 text-sm rounded bg-white text-slate-900 focus:border-indigo-600 focus:outline-none placeholder-slate-500";
 const LABEL_CLASS = "text-xs font-bold text-slate-800";
+// 取引先は全種別・全状態から候補検索で選ぶ(以前の全件の一覧と同じ候補範囲)
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 export function ExtractSearchForm({
   form,
   onChange,
-  partners,
-  items,
   busy,
   canDownloadCsv,
   onExtract,
@@ -116,38 +106,28 @@ export function ExtractSearchForm({
           <label htmlFor="extract-partner" className={LABEL_CLASS}>
             取引先
           </label>
-          <select
+          {/* 候補は検索で選ぶ(全件を読まない。PERF-13) */}
+          <PartnerSearchSelect
             id="extract-partner"
-            className={INPUT_CLASS}
+            placeholder="すべての取引先(コード・名前で検索)"
+            types="all"
+            statuses={ALL_PARTNER_STATUSES}
             value={form.partnerId}
-            onChange={(e) => set({ partnerId: e.target.value })}
-          >
-            <option value="">すべての取引先</option>
-            {partners.map((partner) => (
-              <option key={partner.id} value={partner.id}>
-                [{partner.id}] {partner.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row) => set({ partnerId: row?.id ?? "" })}
+          />
         </div>
 
         <div className="flex flex-col space-y-1">
           <label htmlFor="extract-item" className={LABEL_CLASS}>
             品目
           </label>
-          <select
+          <ProductSearchSelect
             id="extract-item"
-            className={INPUT_CLASS}
+            placeholder="すべての品目(コード・名前で検索)"
+            status="all"
             value={form.itemId}
-            onChange={(e) => set({ itemId: e.target.value })}
-          >
-            <option value="">すべての品目</option>
-            {items.map((item) => (
-              <option key={item.id} value={item.id}>
-                [{item.id}] {item.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row) => set({ itemId: row?.id ?? "" })}
+          />
         </div>
       </div>
 

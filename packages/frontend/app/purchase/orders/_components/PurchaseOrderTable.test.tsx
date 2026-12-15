@@ -1,10 +1,34 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PurchaseOrderTable } from "./PurchaseOrderTable";
 import { PurchaseOrderPreview } from "./PurchaseOrderPreview";
 import { PurchaseOrderRecord } from "../_types";
 import { purchaseOrderHeaderFixture } from "../../_test-support/order-api-fixtures";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+/** PERF-13: プレビューの取引先名・品目名は by-ids で読む */
+function stubMasterByIds() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/partners/by-ids") return jsonResponse([{ id: "PARTNER-1", name: "部品商事" }]);
+      if (url.pathname === "/api/products/by-ids") return jsonResponse([{ id: "ITEM1", name: "ネジ" }]);
+      return jsonResponse([]);
+    }),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 function order(overrides: Partial<PurchaseOrderRecord> = {}): PurchaseOrderRecord {
   return purchaseOrderHeaderFixture({
@@ -22,7 +46,6 @@ function order(overrides: Partial<PurchaseOrderRecord> = {}): PurchaseOrderRecor
 function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderTable>[0]> = {}) {
   return {
     orders: [order()],
-    partners: [],
     selectedOrderIds: [],
     onTogglePage: vi.fn(),
     pageAllSelected: false,
@@ -107,8 +130,10 @@ describe("PurchaseOrderTable: BUG-095 発注日・BUG-101 内容確認", () => {
 });
 
 describe("PurchaseOrderPreview(BUG-101)", () => {
-  it("件名・仕入先・発注日・納期・元の購買申請・明細・添付・合計を出す", () => {
+  it("件名・仕入先・発注日・納期・元の購買申請・明細・添付・合計を出す", async () => {
+    stubMasterByIds();
     render(
+      <SwrTestWrapper>
       <PurchaseOrderPreview
         order={order({
           orderDate: "2026-11-01",
@@ -118,16 +143,15 @@ describe("PurchaseOrderPreview(BUG-101)", () => {
           items: [{ itemId: "ITEM1", quantity: 2, unitPrice: 1000 }],
           attachments: [{ id: "A1", fileName: "仕様書.pdf", storageType: "R2", downloadUrl: "https://example.com/s" }],
         })}
-        suppliers={[{ id: "PARTNER-1", name: "部品商事" }]}
-        allItems={[{ id: "ITEM1", name: "ネジ" }]}
         onClose={vi.fn()}
-      />,
+      />
+      </SwrTestWrapper>,
     );
     expect(screen.getByText("テスト発注")).toBeInTheDocument();
-    expect(screen.getByText("部品商事")).toBeInTheDocument();
+    expect(await screen.findByText("部品商事")).toBeInTheDocument();
     expect(screen.getByText("2026-11-01 / 2026-11-20")).toBeInTheDocument();
     expect(screen.getByText("PR-9")).toBeInTheDocument();
-    expect(screen.getByText("ネジ")).toBeInTheDocument();
+    expect(await screen.findByText("ネジ")).toBeInTheDocument();
     expect(screen.getByText("¥2,000")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /仕様書\.pdf/ })).toHaveAttribute("href", "https://example.com/s");
     expect(screen.getByText("¥2,200")).toBeInTheDocument();

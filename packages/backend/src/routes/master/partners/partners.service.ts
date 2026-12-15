@@ -46,6 +46,11 @@ export class PartnersService {
     return await this.repo.findMany(query, sort);
   }
 
+  /** 取引先コードの一括取得(一覧と同じ形)。件数の上限は route で検査する */
+  async getByIds(ids: string[]) {
+    return await this.repo.findRecordsByIds(ids);
+  }
+
   async getListPage(
     query: QueryInput,
     params: PaginationParams,

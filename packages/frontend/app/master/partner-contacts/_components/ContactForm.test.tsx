@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContactForm } from "./ContactForm";
-import { PartnerLookup, UserLookup } from "../_types";
+import { UserLookup } from "../_types";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -11,9 +11,8 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const partners: PartnerLookup[] = [
-  { id: "P1", name: "取引先1", status: "active" },
-];
+// 取引先は候補検索で選ぶ(keyword 付きの一覧を読む)。ここでは P1 だけを返す
+const partnerRows = [{ id: "P1", name: "取引先1", status: "active" }];
 const users: UserLookup[] = [];
 
 function baseProps(overrides: Record<string, unknown> = {}) {
@@ -21,7 +20,6 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     editingId: null,
     setEditingId: vi.fn(),
     initialValues: null,
-    partners,
     users,
     hasFormPermission: true,
     canCreate: true,
@@ -55,6 +53,12 @@ const editingContact = {
   status: "active",
 };
 
+/** 対象取引先の候補検索の欄に P1 と入れ、候補から選ぶ */
+async function pickPartner(input: HTMLElement) {
+  await userEvent.type(input, "P1");
+  await userEvent.click(await screen.findByRole("option", { name: /取引先1/ }));
+}
+
 describe("ContactForm: メールで送る帳票(V-5)", () => {
   type RequestBody = {
     documentTypes?: string[];
@@ -69,6 +73,7 @@ describe("ContactForm: メールで送る帳票(V-5)", () => {
           url: url.toString(),
           body: init?.body ? JSON.parse(init.body as string) : {},
         });
+        if (url.toString().includes("/api/partners")) return jsonResponse(partnerRows);
         return jsonResponse({ id: "CON-1" });
       }),
     );
@@ -76,7 +81,7 @@ describe("ContactForm: メールで送る帳票(V-5)", () => {
   }
 
   async function fillNewContact() {
-    await userEvent.selectOptions(screen.getAllByRole("combobox")[0], "P1");
+    await pickPartner(screen.getAllByRole("combobox")[0]);
     await userEvent.type(screen.getByPlaceholderText("山田 太郎"), "山田 太郎");
   }
 
@@ -159,6 +164,7 @@ describe("ContactForm", () => {
       if (url.toString().includes("/api/partner-contacts/register")) {
         return jsonResponse({ id: "CON-AUTO-1" });
       }
+      if (url.toString().includes("/api/partners")) return jsonResponse(partnerRows);
       return jsonResponse({});
     });
     vi.stubGlobal("fetch", fetchSpy);
@@ -169,8 +175,8 @@ describe("ContactForm", () => {
       />,
     );
 
-    // 担当者管理コードは未入力のまま(自動採番依頼)。「対象取引先」selectはDOM上で最初のcombobox。
-    await userEvent.selectOptions(screen.getAllByRole("combobox")[0], "P1");
+    // 担当者管理コードは未入力のまま(自動採番依頼)。「対象取引先」は DOM上で最初のcombobox。
+    await pickPartner(screen.getAllByRole("combobox")[0]);
     await userEvent.type(screen.getByPlaceholderText("山田 太郎"), "山田 太郎");
     await userEvent.click(
       screen.getByRole("button", { name: "✨ 承認を申請する" }),

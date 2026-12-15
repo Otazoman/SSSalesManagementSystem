@@ -1,10 +1,10 @@
 import { useState } from "react";
 import useSWR from "swr";
-import { OtpDownloadLogRecord, PartnerLookup, WarehouseLookup } from "../_types";
+import { OtpDownloadLogRecord, WarehouseLookup } from "../_types";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
-const NO_PARTNERS: PartnerLookup[] = [];
 const NO_WAREHOUSES: WarehouseLookup[] = [];
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
@@ -30,28 +30,23 @@ export function useOtpLogSearch() {
   const [documentType, setDocumentType] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
 
-  // 取引先・倉庫はリストボックス選択式にするため、各マスタから一覧を取得する
-  // (過去のOTPログが停止/廃止済みの取引先・倉庫を参照している場合にも検索できるよう全件取得)
-  // 取引先・倉庫の一覧(MASTER: 5分キャッシュ)
-  const { data: partnerData } = useSWR<PartnerLookup[]>(
-    "/api/partners?status=all",
-    (key: string) => swrFetcher(key) as Promise<PartnerLookup[]>,
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => console.error("取引先マスタの取得に失敗しました", err),
-    },
-  );
-  const partners = partnerData ?? NO_PARTNERS;
-
-  const { data: warehouseData } = useSWR<WarehouseLookup[]>(
+  // 倉庫はリストボックス選択式にするため、マスタから一覧を取得する
+  // (過去のOTPログが停止/廃止済みの倉庫を参照している場合にも検索できるよう全件取得)
+  // 倉庫の一覧(MASTER: 5分キャッシュ)。取引先は全件を読まず、検索欄の候補検索で選ぶ(PERF-13)
+  const {
+    data: warehouseData,
+    error: warehousesError,
+    mutate: mutateWarehouses,
+  } = useSWR<WarehouseLookup[]>(
     "/api/warehouses?status=all",
     (key: string) => swrFetcher(key) as Promise<WarehouseLookup[]>,
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => console.error("倉庫マスタの取得に失敗しました", err),
-    },
+    masterSwrOptions("倉庫マスタ"),
   );
   const warehouses = warehouseData ?? NO_WAREHOUSES;
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+  ]);
 
   const {
     items: logs,
@@ -118,6 +113,7 @@ export function useOtpLogSearch() {
   return {
     logs,
     loading,
+    masterLoadFailures,
     startDate,
     setStartDate,
     endDate,
@@ -126,7 +122,6 @@ export function useOtpLogSearch() {
     setEmail,
     partnerId,
     setPartnerId,
-    partners,
     subject,
     setSubject,
     documentType,

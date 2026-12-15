@@ -3,6 +3,7 @@ import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { bulkConfirmMessage, bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { PartnerContactOption } from "../_types";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 import type { PurchaseOrderForm } from "./usePurchaseOrderForm";
 import type { PurchaseOrderList } from "./usePurchaseOrderList";
@@ -18,6 +19,30 @@ export function usePurchaseOrderMail({ form, list }: { form: PurchaseOrderForm; 
   // J-2-a: 見積(useQuoteForm.ts)と同じ「連絡先マスタから選択」機能を発注にも揃える
   const [supplierContacts, setSupplierContacts] = useState<PartnerContactOption[]>([]);
   const [selectedContactId, setSelectedContactId] = useState("");
+  // 仕入先の連絡先(取引先担当者マスタ)が読めなかったか(モーダルの中の通知と「再読み込み」に使う)
+  const [contactsFailed, setContactsFailed] = useState(false);
+  const loadSupplierContacts = (targetPartnerId: string) => {
+    setContactsFailed(false);
+    return apiFetch<PartnerContactOption[] | { data: PartnerContactOption[] }>(
+      `/api/partner-contacts?partnerId=${targetPartnerId}`,
+    )
+      .then((data) => {
+        const contactsList = Array.isArray(data) ? data : data.data || [];
+        setSupplierContacts(contactsList);
+      })
+      .catch((err) => {
+        console.error("取引先担当者マスタの取得に失敗しました", err);
+        setSupplierContacts([]);
+        setContactsFailed(true);
+      });
+  };
+  const masterLoadFailures = useMasterLoadErrors([
+    {
+      label: "取引先担当者マスタ",
+      error: contactsFailed ? true : undefined,
+      retry: () => (partnerId ? loadSupplierContacts(partnerId) : undefined),
+    },
+  ]);
 
   const handleOpenMailModal = (orderId: string) => {
     setMailModalOrderId(orderId);
@@ -27,17 +52,7 @@ export function usePurchaseOrderMail({ form, list }: { form: PurchaseOrderForm; 
     // フォームの現在の仕入先(partnerId state)に紐づく連絡先マスタを取得する
     // (このモーダルはPurchaseOrderForm.tsx編集中のみ開けるため、partnerIdは常に対象発注の仕入先)
     if (partnerId) {
-      apiFetch<PartnerContactOption[] | { data: PartnerContactOption[] }>(
-        `/api/partner-contacts?partnerId=${partnerId}`,
-      )
-        .then((data) => {
-          const contactsList = Array.isArray(data) ? data : data.data || [];
-          setSupplierContacts(contactsList);
-        })
-        .catch((err) => {
-          console.error("取引先担当者マスタの取得に失敗しました", err);
-          setSupplierContacts([]);
-        });
+      void loadSupplierContacts(partnerId);
     }
   };
 
@@ -100,6 +115,7 @@ export function usePurchaseOrderMail({ form, list }: { form: PurchaseOrderForm; 
   };
 
   return {
+    masterLoadFailures,
     isMailSending,
     mailModalOrderId,
     setMailModalOrderId,

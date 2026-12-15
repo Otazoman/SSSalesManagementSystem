@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useStockAuditForm, type AuditEditTarget } from "./useStockAuditForm";
 import type { AuditRecord } from "../_types";
+import { byIdsBody, byScanCodeBody } from "../../_test-support/master-lookup-fixtures";
 
 // TSK-019: useStockAuditForm のテスト(ロケーション選択時の品目自動選択・理論数との差・未入力/未選択のエラー・新規登録と修正再申請の送信先・成功時のコールバック)
 function json(body: unknown, status = 200) {
@@ -75,7 +76,9 @@ function routeFetch(submitResponse?: Response) {
     if (init?.method === "POST" || init?.method === "PUT") return submitResponse ?? json({ message: "棚卸を登録しました" });
     if (url.startsWith("/api/locations")) return json(locations);
     if (url.startsWith("/api/warehouses")) return json([]);
-    if (url.startsWith("/api/products")) return json(products);
+    // 品目は全件を読まず、id(by-ids)と読み取りコード(by-scan-code)で1件ずつ引く(PERF-13)
+    if (url.startsWith("/api/products/by-ids")) return json(byIdsBody(products, url));
+    if (url.startsWith("/api/products/by-scan-code")) return json(byScanCodeBody(products, url));
     if (url.startsWith("/api/stocks")) return json(stocks);
     return json([]);
   });
@@ -83,7 +86,6 @@ function routeFetch(submitResponse?: Response) {
 
 async function renderLoaded(onSuccess = vi.fn(), editTarget?: AuditEditTarget | null) {
   const hook = renderHook(() => useStockAuditForm(onSuccess, editTarget ?? null));
-  await waitFor(() => expect(hook.result.current.products).toHaveLength(2));
   await waitFor(() => expect(hook.result.current.locations).toHaveLength(2));
   return { ...hook, onSuccess };
 }
@@ -95,7 +97,8 @@ describe("useStockAuditForm", () => {
     await waitFor(() => expect(result.current.findLocationById("LOC-1")).not.toBeNull());
 
     act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-1")));
-    expect(result.current.selectedProduct?.id).toBe("ITEM-1");
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     expect(result.current.theoreticalQuantity).toBe(10);
 
     act(() => result.current.setCountedQuantity("8"));
@@ -126,6 +129,7 @@ describe("useStockAuditForm", () => {
     vi.stubGlobal("fetch", routeFetch());
     const { result } = await renderLoaded();
     act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-1")));
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     act(() => result.current.setCountedQuantity("-1"));
     await act(async () => {
       await result.current.submit();
@@ -138,6 +142,7 @@ describe("useStockAuditForm", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { result, onSuccess } = await renderLoaded();
     act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-1")));
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     act(() => result.current.setCountedQuantity("9"));
     act(() => result.current.setMemo("  月次棚卸  "));
 
@@ -167,6 +172,7 @@ describe("useStockAuditForm", () => {
     vi.stubGlobal("fetch", routeFetch(json({ message: "承認ルートが見つかりません" }, 400)));
     const { result, onSuccess } = await renderLoaded();
     act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-1")));
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     act(() => result.current.setCountedQuantity("9"));
     await act(async () => {
       await result.current.submit();

@@ -1,8 +1,9 @@
 import React from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import {
-  ProductMaster,
   OrderItem,
   UnitLookup,
   TaxCategoryLookup,
@@ -12,7 +13,6 @@ import { OrderItemWarehouseAllocation } from "./OrderItemWarehouseAllocation";
 
 interface OrderItemsTableProps {
   items: OrderItem[];
-  products: ProductMaster[];
   units?: UnitLookup[];
   taxCategories?: TaxCategoryLookup[];
   accounts?: AccountLookup[];
@@ -21,6 +21,8 @@ interface OrderItemsTableProps {
     index: number,
     field: keyof OrderItem,
     value: OrderItem[keyof OrderItem],
+    /** 候補検索で選んだ品目の行(品目を選んだ時だけ渡す。解除は null) */
+    product?: ProductListRow | null,
   ) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;
@@ -43,7 +45,6 @@ const inputClass =
 
 export function OrderItemsTable({
   items,
-  products,
   units = [],
   taxCategories = [],
   accounts = [],
@@ -136,24 +137,16 @@ export function OrderItemsTable({
                     </td>
                     <td className="p-2">
                       {item.inputType === "MASTER" ? (
-                        <select
+                        <ProductSearchSelect
+                          id={`order-item-${idx}-product`}
+                          ariaLabel={`明細${idx + 1}の品目`}
+                          status="all"
                           required
-                          className={inputClass}
                           value={item.itemId}
-                          onChange={(e) =>
-                            onItemChange(idx, "itemId", e.target.value)
+                          onChange={(row) =>
+                            onItemChange(idx, "itemId", row?.id ?? "", row)
                           }
-                        >
-                          <option value="" disabled>
-                            -- 品目を選択 --
-                          </option>
-                          {products.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              [{p.id}] {p.name} (¥
-                              {(p.price ?? 0).toLocaleString()})
-                            </option>
-                          ))}
-                        </select>
+                        />
                       ) : (
                         <div className="flex gap-1">
                           <input

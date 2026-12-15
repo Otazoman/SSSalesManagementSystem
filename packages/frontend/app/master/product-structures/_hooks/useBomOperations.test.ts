@@ -26,7 +26,6 @@ function mockLookupsAndStructures(
 ) {
   fetchSpy.mockImplementation(async (url: string) => {
     const u = url.toString();
-    if (u.includes("/api/products")) return jsonResponse([{ id: "ITEM-PARENT", name: "完成品A", status: "active" }]);
     if (u.includes("/api/item-structures/active-parents"))
       return jsonResponse([{ id: "ITEM-PARENT", name: "完成品A" }]);
     if (u.includes("/api/item-structures")) return jsonResponse(opts.structures ?? []);
@@ -85,7 +84,7 @@ describe("formatToInputDate", () => {
 });
 
 describe("useBomOperations", () => {
-  it("初期ロードでallItems/bomParents/structuresを取得する", async () => {
+  it("初期ロードでbomParents/structuresを取得する(品目の全件は読まない)", async () => {
     const fetchSpy = vi.fn();
     mockLookupsAndStructures(fetchSpy, { structures: [makeStructure()] });
     vi.stubGlobal("fetch", fetchSpy);
@@ -93,9 +92,6 @@ describe("useBomOperations", () => {
     const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
 
     await waitFor(() => expect(result.current.structures).toHaveLength(1));
-    expect(result.current.allItems).toEqual([
-      { id: "ITEM-PARENT", name: "完成品A", status: "active" },
-    ]);
     expect(result.current.bomParents).toEqual([{ id: "ITEM-PARENT", name: "完成品A" }]);
   });
 
@@ -186,7 +182,7 @@ describe("useBomOperations", () => {
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
-    await waitFor(() => expect(result.current.allItems.length).toBe(1));
+    await waitFor(() => expect(result.current.bomParents.length).toBe(1));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.toString().includes("/api/item-structures/register")) {
@@ -215,7 +211,7 @@ describe("useBomOperations", () => {
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
-    await waitFor(() => expect(result.current.allItems.length).toBe(1));
+    await waitFor(() => expect(result.current.bomParents.length).toBe(1));
 
     fetchSpy.mockClear();
     act(() => {
@@ -240,7 +236,7 @@ describe("useBomOperations", () => {
     const { result } = renderHookWithSwr(() =>
       useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true }),
     );
-    await waitFor(() => expect(result.current.allItems.length).toBe(1));
+    await waitFor(() => expect(result.current.bomParents.length).toBe(1));
 
     const calledUrls: string[] = [];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -258,7 +254,6 @@ describe("useBomOperations", () => {
       }
       if (url.toString().includes("/api/item-structures?")) return jsonResponse([]);
       if (url.toString().includes("/api/item-structures/active-parents")) return jsonResponse([]);
-      if (url.toString().includes("/api/products")) return jsonResponse([]);
       return jsonResponse({});
     });
 
@@ -290,7 +285,7 @@ describe("useBomOperations", () => {
     const { result } = renderHookWithSwr(() =>
       useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true, departments }),
     );
-    await waitFor(() => expect(result.current.allItems.length).toBe(1));
+    await waitFor(() => expect(result.current.bomParents.length).toBe(1));
     expect(result.current.applicantDepartmentSurrogateId).toBe("dept-a");
     act(() => result.current.setApplicantDepartmentSurrogateId("dept-b"));
 
@@ -303,7 +298,6 @@ describe("useBomOperations", () => {
       }
       if (url.toString().includes("/api/item-structures?")) return jsonResponse([]);
       if (url.toString().includes("/api/item-structures/active-parents")) return jsonResponse([]);
-      if (url.toString().includes("/api/products")) return jsonResponse([]);
       return jsonResponse({});
     });
 
@@ -351,7 +345,6 @@ describe("useBomOperations", () => {
       calledUrls.push(url.toString());
       if (url.toString().includes("/api/item-structures?")) return jsonResponse([]);
       if (url.toString().includes("/api/item-structures/active-parents")) return jsonResponse([]);
-      if (url.toString().includes("/api/products")) return jsonResponse([]);
       return jsonResponse({});
     });
 
@@ -379,7 +372,6 @@ describe("useBomOperations", () => {
       if (u.includes("/api/approvals/request-update")) bodies.push(JSON.parse(init?.body as string));
       if (u.includes("/api/item-structures?")) return jsonResponse([]);
       if (u.includes("/api/item-structures/active-parents")) return jsonResponse([]);
-      if (u.includes("/api/products")) return jsonResponse([]);
       return jsonResponse({});
     });
     await act(async () => {
@@ -399,7 +391,7 @@ describe("useBomOperations", () => {
     const { result } = renderHookWithSwr(() =>
       useBomOperations({ ...defaultProps(), isItemStructureWfEnabled: true }),
     );
-    await waitFor(() => expect(result.current.allItems.length).toBe(1));
+    await waitFor(() => expect(result.current.bomParents.length).toBe(1));
 
     const bodies: { url: string; body: Record<string, unknown> }[] = [];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -411,7 +403,6 @@ describe("useBomOperations", () => {
       }
       if (u.includes("/api/item-structures?")) return jsonResponse([]);
       if (u.includes("/api/item-structures/active-parents")) return jsonResponse([]);
-      if (u.includes("/api/products")) return jsonResponse([]);
       return jsonResponse({});
     });
 
@@ -437,7 +428,7 @@ describe("useBomOperations", () => {
     mockLookupsAndStructures(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHookWithSwr(() => useBomOperations(defaultProps()));
-    await waitFor(() => expect(result.current.allItems.length).toBe(1));
+    await waitFor(() => expect(result.current.bomParents.length).toBe(1));
 
     act(() => {
       result.current.setSearchParentId("X");

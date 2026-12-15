@@ -102,7 +102,11 @@ app/_shared/app/*、PermissionGuard.tsx
 | `_shared/app/` | アプリ全体で1つだけの状態(ログインユーザー・メニュー・画面権限・テーマ・画面説明)と、アプリ全体の設定を読む hook(`use-tax-rounding-mode`(消費税の端数処理)・`use-password-policy-description`(パスワードの決まりの説明)) |
 | `_shared/status/` | 伝票・マスタ・承認・消込などの状態の表示名と色 |
 | `_shared/data/` | データの読み込み(SWR)の共通設定。`swr-provider.tsx`(読み込み関数・全体の設定)、`swr-presets.ts`(マスタ・伝票の設定と使い方の決まり)。5-2 参照 |
-| `_shared/api/`・`_shared/types/` | 一覧のレスポンス、添付ファイル、選択肢などの共通の型 |
+| `_shared/api/`・`_shared/types/` | 一覧のレスポンス、添付ファイル、選択肢などの共通の型。`types/master-rows.ts` は品目・取引先の1行の型。`api/product-scan.ts` は読み取りで品目を1件引く(`lookupProductByScanCode`) |
+| `_shared/ui/MasterSearchSelect.tsx` | マスタの候補検索の欄(PERF-13)。入力すると候補(最大20件)を API で探し、選んだ行を `onChange(row)` で返す。`ProductSearchSelect`(品目)・`PartnerSearchSelect`(取引先)が URL を組み立てる。選択中の名前は `selected`、無ければ `byIdsBaseUrl` の by-ids で読む(同じ tick の欄の読みは1回にまとめ、読んだ行はキャッシュする)。`required` は選んだ値で判定する: 文字を入力しただけで選んでいない時は入力欄に `setCustomValidity`(「候補から選んでください」)を立てて form を無効にする。入力中の文字は、欄から出る(blur)・Escape で選択中の名前に戻す。選んだ値は「選ぶ」「クリア」の時だけ変わる(入力だけでは変えない)。`PartnerSearchSelect` は `getLabel`(表示名)を渡せる(商談の「(見込み客)」表示)。`types` に `"all"` を渡すと種別を絞らない(types を送らない・履歴や検索の絞り込み用。入力欄の候補は種別を絞る) |
+| `_shared/hooks/master-row-batch.ts` | マスタの行を id で読む共通の口(`requestMasterRowById`・`requestMasterRowsByIds`)。同じ tick の id を1回の by-ids にまとめ(200件ずつ)、読んだ行は id 単位で5分キャッシュする。読み込み済みの id は読まない |
+| `_shared/hooks/use-master-search.ts`・`use-master-names.ts` | 候補の読み込み(`useMasterSearch`)・1件の行の読み込み(`useMasterRowById`)。`useProductNames(ids)`・`usePartnerNames(ids)` は、画面に出ている id のうち読んでいない分だけを読んで引く |
+| `_shared/ui/DocumentPickerList.tsx`・`DocumentSelectField.tsx` | 伝票の一覧・選んだ伝票の取引先名は、表示している行の取引先の id だけを `usePartnerNames` で引く(全件の取引先は読まない) |
 
 ### 5-1. API の呼び出し
 

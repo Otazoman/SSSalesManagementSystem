@@ -11,9 +11,12 @@ import {
   DEAL_STATUS_LABELS,
   DealStatus,
   EmployeeOption,
-  PartnerOption,
 } from "../_types";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { DEAL_PARTNER_STATUSES, DEAL_PARTNER_TYPES, dealPartnerLabel } from "../_lib/deal-partner";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Modal } from "../../../_shared/ui/Modal";
 import { FormActions } from "../../../_shared/ui/FormActions";
 import { FormGrid } from "../../../_shared/ui/FormGrid";
@@ -63,7 +66,6 @@ function PendingFileList({ f }: { f: DealForm }) {
 
 interface DealFormModalProps {
   f: DealForm;
-  partners: PartnerOption[];
   employees: EmployeeOption[];
   canEdit: boolean; // 登録(新規)または更新の権限がある
   canCreateGroup: boolean; // 商談グループを作る権限がある(入力欄からその場で作れる)
@@ -357,7 +359,6 @@ function AttendeeSection({
 // 追加要望M-1: 商談の登録・編集モーダル
 export function DealFormModal({
   f,
-  partners,
   employees,
   canEdit,
   canCreateGroup,
@@ -414,6 +415,7 @@ export function DealFormModal({
       }
     >
       <MessageBanner message={f.message} error={f.error} />
+      <MasterLoadErrorNotice failures={f.masterLoadFailures} />
 
       <div className={SECTION}>
         <FormGrid cols={3}>
@@ -421,20 +423,16 @@ export function DealFormModal({
             <span className="font-semibold text-slate-800">
               取引先(見込み客) *
             </span>
-            <select
+            <PartnerSearchSelect
+              id="deal-form-partner"
+              ariaLabel="取引先(見込み客)"
+              types={DEAL_PARTNER_TYPES}
+              statuses={DEAL_PARTNER_STATUSES}
+              getLabel={dealPartnerLabel}
               value={f.form.partnerId}
               disabled={!canEdit || !isNew}
-              onChange={(e) => f.changePartner(e.target.value)}
-              className={`${INPUT_CLASS} w-full disabled:opacity-60`}
-            >
-              <option value="">選択してください</option>
-              {partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.id}] {p.name}
-                  {p.type === "PROSPECT" ? "(見込み客)" : ""}
-                </option>
-              ))}
-            </select>
+              onChange={(row: PartnerListRow | null) => f.changePartner(row?.id ?? "")}
+            />
           </label>
           <label className="space-y-1">
             <span className="font-semibold text-slate-800">状態</span>

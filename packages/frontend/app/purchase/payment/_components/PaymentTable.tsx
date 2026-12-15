@@ -1,13 +1,13 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { PaymentRecord, PartnerMaster } from "../_types";
+import { PaymentRecord } from "../_types";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getReconciliationStatus } from "../../../_shared/status";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 
 interface PaymentTableProps {
   payments: PaymentRecord[];
-  partners: PartnerMaster[];
   onOpenDetail: (id: string) => void;
   sortBy?: string | null;
   sortDirection?: "asc" | "desc";
@@ -75,7 +75,6 @@ function SortableTh({
 // Item10 Phase5: sales/billing/_components/BillingTable.tsxと同じ構成
 export function PaymentTable({
   payments,
-  partners,
   onOpenDetail,
   sortBy,
   sortDirection,
@@ -87,6 +86,8 @@ export function PaymentTable({
   pageAllSelected = false,
   pageIndeterminate = false,
 }: PaymentTableProps) {
+  // 表示中の支払の取引先の名前だけ、by-ids で読む(PERF-13)
+  const partnerNameOf = usePartnerNames(payments.map((p) => p.partnerId));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -222,8 +223,7 @@ export function PaymentTable({
                       </span>
                     </td>
                     <td className="px-4 py-3 font-semibold font-mono text-slate-600 whitespace-nowrap">
-                      {partners.find((partner) => partner.id === p.partnerId)
-                        ?.name || p.partnerId}
+                      {partnerNameOf(p.partnerId) || p.partnerId}
                     </td>
                     <td className="px-4 py-3 font-mono font-medium text-slate-600 whitespace-nowrap">
                       {p.paymentDate ? p.paymentDate.split("T")[0] : ""}

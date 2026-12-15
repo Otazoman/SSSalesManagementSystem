@@ -41,7 +41,6 @@ function stubApi(routes: (url: string, init?: RequestInit) => Response | Promise
 }
 
 const defaultRoutes = (url: string) => {
-  if (url.startsWith("/api/partners")) return json([{ id: "P-1", name: "取引先1" }]);
   if (url.startsWith("/api/purchase-cash-disbursements?") || url === "/api/purchase-cash-disbursements") return json([row()]);
   return json({});
 };
@@ -52,15 +51,15 @@ afterEach(() => {
 });
 
 describe("useCashDisbursements: 一覧の読み込み・絞り込み", () => {
-  it("有効になったら一覧と取引先を取得し、条件が空なら検索の条件を付けない", async () => {
+  // PERF-13: 取引先の全件は読まない(名前は表示中の行の分だけ、コンポーネント側で by-ids で読む)
+  it("有効になったら一覧を取得し、取引先の全件は読まない", async () => {
     const calls = stubApi(defaultRoutes);
     const { result } = renderHook(() => useCashDisbursements(true));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.rows).toHaveLength(1);
-    expect(result.current.partners).toEqual([{ id: "P-1", name: "取引先1" }]);
     expect(calls.map((c) => c.url)).toContain("/api/purchase-cash-disbursements");
-    expect(calls.map((c) => c.url)).toContain("/api/partners?status=all");
+    expect(calls.some((c) => c.url.startsWith("/api/partners"))).toBe(false);
   });
 
   it("無効の間は一覧を取得しない", async () => {

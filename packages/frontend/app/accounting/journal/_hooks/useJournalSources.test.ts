@@ -22,7 +22,6 @@ const ROWS = [
 
 function routeFetch(overrides: Record<string, unknown> = {}) {
   mockApiFetch.mockImplementation(async (url: string) => {
-    if (url.startsWith("/api/partners")) return [{ id: "P-1", name: "取引先A" }];
     if (url.startsWith("/api/journal-sources?")) return ROWS;
     if (url.startsWith("/api/journal-sources/preview")) return { pairs: [{ debitAccountCode: "1101" }] };
     if (url.startsWith("/api/journal-sources/post")) return { success: true, message: "作成しました" };
@@ -53,7 +52,8 @@ describe("useJournalSources(一覧)", () => {
     expect(result.current.kind).toBe("sales_invoice");
     const listCall = mockApiFetch.mock.calls.find((c) => String(c[0]).startsWith("/api/journal-sources?"));
     expect(String(listCall?.[0])).toContain("kind=sales_invoice");
-    expect(result.current.partners).toEqual([{ id: "P-1", name: "取引先A" }]);
+    // 取引先は全件を読まない(検索欄の候補検索で選ぶ)
+    expect(mockApiFetch.mock.calls.some((c) => String(c[0]).startsWith("/api/partners"))).toBe(false);
   });
 
   it("種別を変えると選択と結果を消して、新しい種別で読み直す", async () => {

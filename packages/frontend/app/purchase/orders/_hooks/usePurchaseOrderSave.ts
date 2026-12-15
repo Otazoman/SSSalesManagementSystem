@@ -2,19 +2,19 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { PurchaseOrderRecord } from "../_types";
 import { buildDocumentFormData } from "../../../_shared/documents/build-document-form-data";
 import type { PurchaseOrderForm } from "./usePurchaseOrderForm";
-import type { PurchaseOrderMasters } from "./usePurchaseOrderMasters";
+import { requestMasterRowById } from "../../../_shared/hooks/master-row-batch";
+import { PARTNER_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 import type { PurchaseOrderList } from "./usePurchaseOrderList";
 import type { PurchaseOrderLineItems } from "./usePurchaseOrderItems";
 
 export function usePurchaseOrderSave({
   form,
-  masters,
   list,
   lineItems,
   isPurchaseOrderWfEnabled,
 }: {
   form: PurchaseOrderForm;
-  masters: PurchaseOrderMasters;
   list: PurchaseOrderList;
   lineItems: PurchaseOrderLineItems;
   isPurchaseOrderWfEnabled: boolean;
@@ -63,7 +63,6 @@ export function usePurchaseOrderSave({
     handleClearForm,
     setSavedSummary,
   } = form;
-  const { suppliers } = masters;
   const { syncOrders, filterStatus } = list;
   const { totalAmount, taxAmount } = lineItems;
 
@@ -254,10 +253,14 @@ export function usePurchaseOrderSave({
       // 「納期のみ保存」ができるよう保存後の明細(ID込み)を取り直す
       const savedId = editingId || data.id;
       if (savedId) {
+        // 保存した取引先の名前だけを by-ids で読む(PERF-13)
+        const savedPartner = partnerId
+          ? await requestMasterRowById<PartnerListRow>(PARTNER_BY_IDS_PATH, partnerId).catch(() => null)
+          : null;
         setSavedSummary({
           id: savedId,
           title: title || "(件名なし)",
-          partnerName: suppliers.find((s) => s.id === partnerId)?.name ?? partnerId ?? "(未設定)",
+          partnerName: savedPartner?.name ?? partnerId ?? "(未設定)",
           totalAmount: Number(totalAmount) || 0,
           // 新規登録はBackendで必ずDRAFT。更新は承認機能の有無に関わらず既存のステータスが保たれる(画面のステータス)
           status: editingId ? editingStatus : "DRAFT",

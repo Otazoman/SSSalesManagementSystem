@@ -7,6 +7,7 @@ import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError } from "../../../platform/http/error-handler";
 import { isForeignKeyConstraintError } from "../../../platform/http/http-error";
 import { parsePaginationParams } from "../../../platform/http/pagination";
+import { parseIdsParam } from "../../../platform/http/ids-param";
 import {
   describeApiRoute,
   describeListRoute,
@@ -19,6 +20,7 @@ import {
   createPartnerSchema,
   updatePartnerSchema,
   partnerListResponseSchema,
+  partnerByIdsResponseSchema,
   registerPartnerResponseSchema,
 } from "./partners.schema";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
@@ -56,6 +58,9 @@ partnersRouter.get(
       name: c.req.query("name"),
       nameMode: c.req.query("nameMode"),
       type: c.req.query("type"),
+      keyword: c.req.query("keyword"),
+      types: c.req.query("types"),
+      statuses: c.req.query("statuses"),
       status: c.req.query("status"),
       sortBy: c.req.query("sortBy"),
       sortOrder: c.req.query("sortOrder"),
@@ -76,6 +81,31 @@ partnersRouter.get(
     return respondError(c, err);
   }
 });
+
+// 1-b. 取引先コードの一括取得 (GET /by-ids?ids=A,B,C)。一覧と同じ形・状態は問わない。/:id より前に置く(同じ認可の一覧と同じ扱い)
+partnersRouter.get(
+  "/by-ids",
+  describeApiRoute({
+    summary: "取引先マスタ一括取得(取引先コード指定・状態は問わない)",
+    tags: ["partners"],
+    query: v.object({ ids: v.optional(v.string()) }),
+    responses: {
+      200: { description: "指定した取引先の配列(一覧と同じ形。存在しないコードは含まれない。ids 未指定・空は [])", schema: partnerByIdsResponseSchema },
+      400: { description: "ids が200件を超える" },
+    },
+    responseSchema: partnerByIdsResponseSchema,
+  }),
+  async (c) => {
+    try {
+      const ids = parseIdsParam(c.req.query("ids"));
+      const service = getService(c);
+      const result = await service.getByIds(ids);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err);
+    }
+  },
+);
 
 // 2. 個別登録
 partnersRouter.post(

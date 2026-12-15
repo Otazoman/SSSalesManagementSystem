@@ -1,14 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import useSWR from "swr";
-import { PriceRecord, MasterItem, MasterPartner, UnitLookup } from "../_types";
+import { PriceRecord, MasterItem, UnitLookup } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import {
   shouldUseRegisterRequest,
   useLatestRequest,
 } from "../../_shared/use-request-status";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import { useMasterSearch } from "../../../_shared/hooks/use-master-search";
+import { usePartnerNames, useProductNames } from "../../../_shared/hooks/use-master-names";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -36,9 +39,9 @@ interface UsePriceOperationsProps {
   onClose?: () => void;
 }
 
-const NO_ITEMS: MasterItem[] = [];
-const NO_PARTNERS: MasterPartner[] = [];
 const NO_UNITS: UnitLookup[] = [];
+// 既定の品目は、有効な品目の先頭を1件だけ読む(品目・取引先は全件を読まない。PERF-13)
+const DEFAULT_ITEM_URL = "/api/products?status=active&page=1&limit=1";
 
 export function usePriceOperations({
   canCreate,
@@ -64,29 +67,20 @@ export function usePriceOperations({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  // マスタデータ(単価の選択肢)。以前の Promise.all と同じ読み込み先。各マスタは独立して読む(MASTER: 5分キャッシュ)
-  const lookupOptions = {
-    ...MASTER_SWR_OPTIONS,
-    onError: (e: unknown) => console.error("マスタ取得エラー", e),
-  };
-  const { data: itemData } = useSWR<MasterItem[]>(
-    "/api/products?status=active",
-    (url: string) => swrFetcher(url) as Promise<MasterItem[]>,
-    lookupOptions,
-  );
-  const { data: partnerData } = useSWR<MasterPartner[]>(
-    "/api/partners?status=all",
-    (url: string) => swrFetcher(url) as Promise<MasterPartner[]>,
-    lookupOptions,
-  );
-  const { data: unitData } = useSWR<UnitLookup[]>(
+  // マスタデータ(単位の選択肢・既定の品目)。品目と取引先は全件を読まない(候補検索・名前の引き当てで読む。PERF-13)
+  const defaultItemSearch = useMasterSearch<MasterItem>(DEFAULT_ITEM_URL);
+  const defaultItem = defaultItemSearch.page?.rows[0] ?? null;
+  const defaultItemReady = defaultItemSearch.page !== undefined || defaultItemSearch.error !== undefined;
+  const { data: unitData, error: unitsError, mutate: mutateUnits } = useSWR<UnitLookup[]>(
     "/api/units",
     (url: string) => swrFetcher(url) as Promise<UnitLookup[]>,
-    lookupOptions,
+    masterSwrOptions("単位マスタ"),
   );
-  const items = itemData ?? NO_ITEMS;
-  const partners = partnerData ?? NO_PARTNERS;
   const units = unitData ?? NO_UNITS;
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "単位マスタ", error: unitsError, retry: mutateUnits },
+  ]);
   // 読み込んだ後、最初の1回だけ既定の品目・単位を入れる(以前の「マウント時の1回」と同じ)
   const defaultsAppliedRef = useRef(false);
 
@@ -122,23 +116,21 @@ export function usePriceOperations({
     wfStatus === "PENDING";
 
   // フィールド更新ハンドラー
-  // itemId変更時は、選択された商品の基本単位(baseUnitCode)へunitCodeを自動追従させる
-  // (商品単価マスタの単位を商品マスタの単位と連動させるため)
   const handleInputChange = (
     field: keyof typeof initialPriceFormState,
     value: string | number,
   ) => {
-    setFormData((prev) => {
-      if (field === "itemId") {
-        const matchedItem = items.find((i) => i.id === value);
-        return {
-          ...prev,
-          itemId: value as string,
-          unitCode: matchedItem?.baseUnitCode || prev.unitCode,
-        };
-      }
-      return { ...prev, [field]: value };
-    });
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  // 品目の候補から選んだ行を入れる。単位は選んだ品目の基本単位(baseUnitCode)へ自動追従させる
+  // (商品単価マスタの単位を商品マスタの単位と連動させるため)。解除は null
+  const handlePickItem = (row: MasterItem | null) => {
+    setFormData((prev) => ({
+      ...prev,
+      itemId: row?.id ?? "",
+      unitCode: row?.baseUnitCode || prev.unitCode,
+    }));
   };
 
   // フォーム閉じる＆初期化
@@ -146,7 +138,6 @@ export function usePriceOperations({
   // 単位を選ばせると商品マスタの単位と食い違うデータが登録できてしまっていたため、
   // 対象品目から自動的に導出する。
   const handleCloseForm = useCallback(() => {
-    const defaultItem = items.length > 0 ? items[0] : null;
     setFormData({
       ...initialPriceFormState,
       status: isProductPriceWfEnabled ? "temporary" : "active",
@@ -157,14 +148,13 @@ export function usePriceOperations({
     setEditingId(null);
     setEditingRecord(null);
     if (onClose) onClose();
-  }, [items, units, isProductPriceWfEnabled, onClose]);
+  }, [defaultItem, units, isProductPriceWfEnabled, onClose]);
 
-  // マスタが読めたら、最初の1回だけ既定の品目・単位を入れる(以前の loadLookups と同じ内容)
+  // 既定の品目と単位が読めたら、最初の1回だけ入れる(以前の loadLookups と同じ内容)
   useEffect(() => {
-    if (defaultsAppliedRef.current || !itemData || !unitData) return;
+    if (defaultsAppliedRef.current || !defaultItemReady || !unitData) return;
     defaultsAppliedRef.current = true;
-    if (itemData.length > 0) {
-      const defaultItem = itemData[0];
+    if (defaultItem) {
       setFormData((prev) => ({
         ...prev,
         itemId: defaultItem.id,
@@ -173,7 +163,7 @@ export function usePriceOperations({
     } else if (unitData.length > 0) {
       setFormData((prev) => ({ ...prev, unitCode: unitData[0].code }));
     }
-  }, [itemData, unitData]);
+  }, [defaultItemReady, defaultItem, unitData]);
 
   // 検索条件を反映した一覧取得
   const searchParams = new URLSearchParams();
@@ -201,6 +191,10 @@ export function usePriceOperations({
       cachePreset: "master",
     },
   );
+
+  // 一覧に出す品目名・取引先名(一覧の行の id だけを読む)
+  const itemName = useProductNames(prices.map((p) => p.itemId));
+  const partnerName = usePartnerNames(prices.map((p) => p.partnerId));
 
   const handleEditSelect = useCallback((p: PriceRecord) => {
     setEditingId(p.id);
@@ -422,9 +416,11 @@ export function usePriceOperations({
 
   return {
     prices,
-    items,
-    partners,
+    itemName,
+    partnerName,
+    handlePickItem,
     units,
+    masterLoadFailures,
     formData,
     editingId,
     isPriceCurrentlyLocked,

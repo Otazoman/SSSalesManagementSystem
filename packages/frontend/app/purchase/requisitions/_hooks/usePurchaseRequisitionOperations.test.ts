@@ -62,6 +62,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** PERF-13: 品目は候補検索で選ぶ。選んだ行(単位・税区分を含む)を渡す */
+const ITEM_ROW = { id: "ITEM-1", name: "品目A", baseUnitCode: "PCS", taxCategoryCode: "TAX_10" };
+
 describe("usePurchaseRequisitionOperations", () => {
   it("初期状態: マスタと一覧を取得する", async () => {
     const fetchSpy = vi.fn();
@@ -74,9 +77,22 @@ describe("usePurchaseRequisitionOperations", () => {
 
     const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
 
-    await waitFor(() => expect(result.current.allItems).toEqual([{ id: "ITEM-1", name: "テスト品目" }]));
-    expect(result.current.projects).toEqual([{ id: "PJ-1", name: "本社移転" }]);
+    await waitFor(() => expect(result.current.projects).toEqual([{ id: "PJ-1", name: "本社移転" }]));
     await waitFor(() => expect(result.current.requisitions).toHaveLength(1));
+  });
+
+  // PERF-13: 品目・仕入先の全件は読まない(候補検索と by-ids で、画面に出す分だけ読む)
+  it("品目・仕入先の全件の一覧は読まない", async () => {
+    const fetchSpy = vi.fn();
+    mockInitialFetches(fetchSpy, { projects: [{ id: "PJ-1", name: "本社移転" }] });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+
+    const urls = fetchSpy.mock.calls.map((c) => new URL(String(c[0]), "http://localhost"));
+    expect(urls.some((u) => u.pathname === "/api/products")).toBe(false);
+    expect(urls.some((u) => u.pathname === "/api/partners")).toBe(false);
   });
 
   it("新規登録: /api/purchase-requisitions/registerへFormDataでPOSTする", async () => {
@@ -423,11 +439,10 @@ describe("usePurchaseRequisitionOperations", () => {
 
     const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
 
-    await waitFor(() => expect(result.current.allItems).toEqual([{ id: "ITEM-1", name: "テスト品目" }]));
+    await waitFor(() => expect(result.current.projects).toEqual([{ id: "PJ-1", name: "本社移転" }]));
     // ユーザーマスタ以外は、ユーザーマスタの失敗に巻き込まれず正常に読み込まれる
     expect(result.current.projects).toEqual([{ id: "PJ-1", name: "本社移転" }]);
     expect(result.current.orgDepartments).toEqual([{ id: "D001", name: "資材部" }]);
-    expect(result.current.suppliers).toEqual([{ id: "PARTNER-1", name: "仕入先A" }]);
     expect(result.current.units).toEqual([{ code: "PCS", name: "個" }]);
     expect(result.current.taxCategories).toHaveLength(1);
     // 失敗したユーザーマスタだけ空のまま(クラッシュしない)
@@ -443,7 +458,6 @@ describe("usePurchaseRequisitionOperations", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
-    await waitFor(() => expect(result.current.allItems).toHaveLength(1));
 
     act(() => {
       result.current.setPartnerId("PARTNER-1");
@@ -462,7 +476,7 @@ describe("usePurchaseRequisitionOperations", () => {
     });
 
     await act(async () => {
-      await result.current.onItemMasterSelect(0, "ITEM-1");
+      await result.current.onItemMasterSelect(0, ITEM_ROW as never);
     });
 
     expect(result.current.items[0].itemId).toBe("ITEM-1");
@@ -480,7 +494,6 @@ describe("usePurchaseRequisitionOperations", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
-    await waitFor(() => expect(result.current.allItems).toHaveLength(1));
 
     act(() => {
       result.current.setPartnerId("PARTNER&1 #");
@@ -496,7 +509,7 @@ describe("usePurchaseRequisitionOperations", () => {
     });
 
     await act(async () => {
-      await result.current.onItemMasterSelect(0, "ITEM/1");
+      await result.current.onItemMasterSelect(0, { ...ITEM_ROW, id: "ITEM/1", name: "品目B" } as never);
     });
 
     const priceCall = fetchSpy.mock.calls.map((c) => String(c[0])).find((u) => u.includes("/api/product-prices"));
@@ -513,7 +526,6 @@ describe("usePurchaseRequisitionOperations", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
-    await waitFor(() => expect(result.current.allItems).toHaveLength(1));
 
     act(() => {
       result.current.setPartnerId("PARTNER-1");
@@ -523,7 +535,7 @@ describe("usePurchaseRequisitionOperations", () => {
       url.toString().includes("/api/product-prices") ? jsonResponse([{ unitPrice: 850 }]) : jsonResponse([]),
     );
     await act(async () => {
-      await result.current.onItemMasterSelect(0, "ITEM-1");
+      await result.current.onItemMasterSelect(0, ITEM_ROW as never);
     });
 
     fetchSpy.mockImplementation(async (url: string) => {
@@ -554,7 +566,6 @@ describe("usePurchaseRequisitionOperations", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
-    await waitFor(() => expect(result.current.allItems).toHaveLength(1));
 
     act(() => {
       result.current.setPartnerId("PARTNER-1");
@@ -564,7 +575,7 @@ describe("usePurchaseRequisitionOperations", () => {
       url.toString().includes("/api/product-prices") ? jsonResponse([{ unitPrice: 850 }]) : jsonResponse([]),
     );
     await act(async () => {
-      await result.current.onItemMasterSelect(0, "ITEM-1");
+      await result.current.onItemMasterSelect(0, ITEM_ROW as never);
     });
 
     fetchSpy.mockImplementation(async (url: string) => {
@@ -576,7 +587,7 @@ describe("usePurchaseRequisitionOperations", () => {
       return jsonResponse([]);
     });
     await act(async () => {
-      await result.current.onSupplierMasterSelect("PARTNER-2");
+      await result.current.onSupplierMasterSelect("PARTNER-2", "仕入先B");
     });
 
     expect(result.current.partnerId).toBe("PARTNER-2");
@@ -767,13 +778,12 @@ describe("usePurchaseRequisitionOperations: REQ-019 仕入先はマスタから�
     mockInitialFetches(fetchSpy, { suppliers: [{ id: "SUP-1", name: "文具商事", type: "SUPPLIER" }] });
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePurchaseRequisitionOperations(defaultProps()));
-    await waitFor(() => expect(result.current.suppliers.length).toBe(1));
 
     act(() => {
       result.current.setPartnerName("自由入力商店");
     });
     await act(async () => {
-      await result.current.onSupplierMasterSelect("SUP-1");
+      await result.current.onSupplierMasterSelect("SUP-1", "文具商事");
     });
     expect(result.current.partnerId).toBe("SUP-1");
     expect(result.current.partnerName).toBe("文具商事");

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render as rtlRender, screen, fireEvent, waitFor, type RenderOptions } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 import { CashDisbursementsPanel } from "./CashDisbursementsPanel";
 import type { CashDisbursement } from "../_types/cash-disbursements";
 
@@ -41,7 +42,9 @@ function stubFetch(rows: CashDisbursement[]) {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), method: init?.method ?? "GET" });
-      if (String(url).startsWith("/api/partners")) return json([{ id: "P-1", name: "取引先1", status: "active" }]);
+      // PERF-13: 取引先の名前は表示中の行の分だけ by-ids で読む(全件の一覧は読まない)
+      if (String(url).startsWith("/api/partners/by-ids")) return json([{ id: "P-1", name: "取引先1", status: "active" }]);
+      if (String(url).startsWith("/api/partners")) return json([]);
       if (String(url).includes("/unlink")) return json({ success: true, message: "支払の紐づけを解除しました" });
       return json(rows);
     }),
@@ -52,6 +55,8 @@ function stubFetch(rows: CashDisbursement[]) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  // 取引先の名前(by-ids)の読み込みは、テストの間で持ち越さない
+  resetMasterRowBatchForTests();
 });
 
 describe("CashDisbursementsPanel: 行の操作", () => {
@@ -99,6 +104,17 @@ describe("CashDisbursementsPanel: 行の操作", () => {
 });
 
 // REQ-030 手順4b: 単体支払の返金(返してもらっていない残りがある未紐づけの単体支払だけ。登録の権限)
+describe("CashDisbursementsPanel: 取引先の名前(PERF-13)", () => {
+  it("一覧の取引先の名前は by-ids で表示中の分だけ読み、取引先の全件は読まない", async () => {
+    const calls = stubFetch([disbursement({ partnerId: "P-1" })]);
+    render(<CashDisbursementsPanel canCreate canUpdate canDelete />);
+
+    expect(await screen.findByText("取引先1")).toBeInTheDocument();
+    expect(calls.some((c) => c.url === "/api/partners/by-ids?ids=P-1")).toBe(true);
+    expect(calls.some((c) => c.url.startsWith("/api/partners?"))).toBe(false);
+  });
+});
+
 describe("CashDisbursementsPanel: 返金", () => {
   it("返してもらっていない残りがある単体支払に「返金」を出し、返金してもらった額を表示する", async () => {
     stubFetch([disbursement({ id: "CR-1", refundedAmount: 1000 }), disbursement({ id: "CR-2", refundedAmount: 3000 })]);

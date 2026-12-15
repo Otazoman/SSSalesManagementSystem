@@ -304,6 +304,12 @@ workflow-engine/engine.ts(対象の種類を知らない)
 - **並び替え**: `sortBy`・`sortOrder` で指定します。並び替えに使える列は、各 repository で許可したものだけです。
 - **条件に合う全件の選択(select-all)**: 一括操作のために、主な一覧 API(承認タスク・受注・見積・売上・請求・発注・支払・出荷指示・入荷指示・出庫履歴・入庫履歴)には `GET <一覧のパス>/select-all` があります。一覧と同じ検索条件で絞り、`{ items }`(一覧と同じ項目)を返します。page・limit・sort は無視します。件数の上限は `BULK_SELECT_MAX`(1,000 件、`packages/shared/src/validation/bulk-select.ts`)で、超えると 400 と「条件を絞ってください」のメッセージを返します(CSV の上限と同じ考え方。上限+1 件まで読んで判定します)。参照は一覧と同じく、サーバーでは権限を確かめません。
 - **状態の絞り込み**: マスタは `status`(`active` など)で絞り込めます。
+- **候補検索・一括取得・読み取り照合(PERF-13。品目・取引先のマスタ)**: 件数が多いマスタを全件読まずに選ぶための API です。既存の項目・応答は変えず、以下を追加しました(一覧と同じ認可・`/:id` より前に登録)。
+  - `GET /api/products?keyword=` … 品目コード・品目名・商品バーコードのどれかに含まれる(他の条件と AND)。`GET /api/partners?keyword=` … 取引先コード・取引先名に含まれる。
+  - `GET /api/partners?types=CUSTOMER,BOTH` … 種別のカンマ区切り(IN)。`CUSTOMER`・`SUPPLIER`・`BOTH`・`PROSPECT` のみ(他は 400)。既存の `type` と併用すると AND。
+  - `GET /api/products/by-ids?ids=A,B`・`GET /api/partners/by-ids?ids=A,B` … 一覧と同じ形の配列を返す(状態は問わない。存在しないコードは含まない。空・未指定は `[]`)。200件を超えると 400。
+  - `GET /api/products/by-scan-code?code=X` … 商品バーコード → 品目コードの順で、有効(`active`)な品目1件を `{ product }` で返す。見つからない時は `{ product: null }`(200)。frontend の `matchProductByScanCode` と同じ順番。
+  - 検索語の一致は `containsText`(`instr`・大文字小文字は区別しない)。`LIKE` は使いません。id の一括は `inJsonList`(バインド変数1個)で読みます。
 
 ### 5-3. 複数の表への書き込み
 

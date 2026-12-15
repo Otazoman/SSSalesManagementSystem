@@ -169,8 +169,10 @@ describe("PurchaseRequisitionsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "➕ 購買申請を新規登録・申請する" }));
 
     expect(screen.getByText(/^仕入先/)).toBeInTheDocument();
+    // PERF-13: 仕入先は検索して選ぶ(全件は読まない)
+    await userEvent.type(screen.getByRole("combobox", { name: "仕入先" }), "仕入");
     await waitFor(() =>
-      expect(screen.getByRole("option", { name: "[PARTNER-1] 仕入先A" })).toBeInTheDocument(),
+      expect(screen.getByRole("option", { name: "PARTNER-1 仕入先A" })).toBeInTheDocument(),
     );
 
     await userEvent.click(screen.getByRole("button", { name: "🔗 共有リンク貼付" }));

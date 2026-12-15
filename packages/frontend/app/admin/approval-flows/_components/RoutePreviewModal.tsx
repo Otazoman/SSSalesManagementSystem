@@ -7,7 +7,9 @@ import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { ScreenRecord } from "../_types";
 
 interface PreviewUser {
@@ -48,13 +50,16 @@ const NO_USERS: PreviewUser[] = [];
 
 export function RoutePreviewModal({ screens, onClose }: RoutePreviewModalProps) {
   // ユーザーの一覧(MASTER: 5分キャッシュ)。読めた後、最初のユーザーを既定にする
-  const { data: userData, error: userError } = useSWR<PreviewUser[]>(
+  const { data: userData, error: userError, mutate: mutateUsers } = useSWR<PreviewUser[]>(
     "/api/users",
     (key: string) => swrFetcher(key) as Promise<PreviewUser[]>,
-    MASTER_SWR_OPTIONS,
+    masterSwrOptions("ユーザーマスタ"),
   );
   const users: PreviewUser[] =
     userError || !Array.isArray(userData) ? NO_USERS : userData;
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: userError, retry: mutateUsers },
+  ]);
   // 選んだユーザー。未選択の間は一覧の先頭を使う(読み込み後に既定にする)
   const [selectedUserId, setUserId] = useState("");
   const userId = selectedUserId || (users[0]?.id ?? "");
@@ -94,6 +99,7 @@ export function RoutePreviewModal({ screens, onClose }: RoutePreviewModalProps) 
 
   return (
     <Modal title="🔍 申請経路プレビュー" onClose={onClose} size="lg">
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
       <p className="text-xs text-slate-600">
         ユーザー・書類種別・仮の金額を指定すると、そのユーザーが実際に申請した場合に通る承認フロー(経路)をシミュレーションします。申請データは作成されません。
       </p>

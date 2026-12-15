@@ -1,15 +1,16 @@
 import React from "react";
 import { PartnerMaster, UserOption, ProjectLookup } from "../_types";
 import { SourceQuoteViewer } from "./SourceQuoteViewer";
-import { selectablePartners } from "../../../_shared/partner-options";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 
 interface OrderBasicFieldsProps {
   orderId: string;
   orderTitle: string;
   setOrderTitle: (v: string) => void;
   partnerId: string;
-  onPartnerChange: (id: string) => void;
-  partners: PartnerMaster[];
+  /** 得意先を選んだ時(解除は id が "" で row が null) */
+  onPartnerChange: (id: string, partner: PartnerMaster | null) => void;
   sourceQuoteId: string | null;
   orderDate: string;
   setOrderDate: (v: string) => void;
@@ -37,7 +38,6 @@ export function OrderBasicFields({
   setOrderTitle,
   partnerId,
   onPartnerChange,
-  partners,
   sourceQuoteId,
   orderDate,
   setOrderDate,
@@ -80,24 +80,15 @@ export function OrderBasicFields({
         />
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-800 mb-1">
+        <label htmlFor="order-partner" className="block text-[10px] font-bold text-slate-800 mb-1">
           得意先 *
         </label>
-        <select
+        <PartnerSearchSelect
+          id="order-partner"
           required
-          className={`${inputClass} cursor-pointer`}
           value={partnerId}
-          onChange={(e) => onPartnerChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 得意先を選択 --
-          </option>
-          {selectablePartners(partners, partnerId).map((p) => (
-            <option key={p.id} value={p.id}>
-              [{p.id}] {p.name}
-            </option>
-          ))}
-        </select>
+          onChange={(row: PartnerListRow | null) => onPartnerChange(row?.id ?? "", row)}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-800 mb-1">

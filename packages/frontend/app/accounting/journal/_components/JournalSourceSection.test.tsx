@@ -156,7 +156,8 @@ describe("JournalSourceSection: 伝票を選んで仕訳を作成", () => {
     await screen.findByText("SI-1");
     expect(screen.queryByRole("button", { name: "検索" })).toBeNull();
     await userEvent.type(screen.getByLabelText("日付(から)"), "2026-09-01");
-    await userEvent.selectOptions(screen.getByLabelText("取引先"), "P-1");
+    await userEvent.type(screen.getByLabelText("取引先"), "得意");
+    await userEvent.click(await screen.findByRole("option", { name: /得意先A/ }));
     await waitFor(() =>
       expect(
         calls.some(
@@ -174,7 +175,7 @@ describe("JournalSourceSection: 伝票を選んで仕訳を作成", () => {
     const { onPosted } = renderSection();
     await screen.findByText("SI-1");
 
-    await userEvent.click(screen.getByLabelText("すべて選択(2件)"));
+    await userEvent.click(screen.getByLabelText("このページを全選択"));
     expect(screen.getByText(/選択中: 2件 \/ 合計 ¥1,650/)).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "📝 選択した伝票の仕訳を作成(2件)" }),
@@ -215,7 +216,7 @@ describe("JournalSourceSection: 伝票を選んで仕訳を作成", () => {
     );
     renderSection();
     await screen.findByText("SI-1");
-    await userEvent.click(screen.getByLabelText("すべて選択(2件)"));
+    await userEvent.click(screen.getByLabelText("このページを全選択"));
     await userEvent.click(
       screen.getByRole("button", { name: "📝 選択した伝票の仕訳を作成(2件)" }),
     );

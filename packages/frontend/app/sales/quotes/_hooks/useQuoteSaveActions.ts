@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { loadPartnerName } from "../../_lib/master-lookups";
 import {
-  PartnerMaster,
   QuoteAttachment,
   QuoteFormPayload,
   QuoteItem,
@@ -20,7 +20,6 @@ interface SavedQuoteSummary {
 }
 
 interface UseQuoteSaveActionsProps {
-  partners: PartnerMaster[];
   editingId: string | null;
   setEditingId: (id: string) => void;
   setQuoteId: (id: string) => void;
@@ -38,7 +37,6 @@ interface UseQuoteSaveActionsProps {
 // 両方ともフロントの入力値からAPI送信用JSON payloadを組み立てる処理が中心で、
 // 一覧画面の操作(useQuoteListActions.ts)とは関心事が異なるため分離している
 export function useQuoteSaveActions({
-  partners,
   editingId,
   setEditingId,
   setQuoteId,
@@ -89,10 +87,7 @@ export function useQuoteSaveActions({
       return base;
     });
 
-    const currentPartner = partners.find((c) => c.id === payload.customerId);
-    const customerName = currentPartner
-      ? currentPartner.name
-      : payload.customerId;
+    const customerName = await loadPartnerName(payload.customerId);
     const targetDeptId = payload.companyDepartment?.trim() || null;
 
     const quoteJson = {

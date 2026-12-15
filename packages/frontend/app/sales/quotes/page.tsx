@@ -80,9 +80,7 @@ export default function QuotesPage() {
     setLimit,
     total,
     totalPages,
-    partners,
     departments,
-    products,
     userMaster,
     units,
     taxCategories,
@@ -155,7 +153,6 @@ export default function QuotesPage() {
     handleFormSubmitAction,
     handleSubmitApprovedEditAction,
   } = useQuoteSaveActions({
-    partners,
     editingId,
     setEditingId,
     setQuoteId,
@@ -231,8 +228,6 @@ export default function QuotesPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <QuoteSearchForm
-            partners={partners}
-            products={products}
             userMaster={userMaster}
             filters={filters}
             setFilters={setFilters}
@@ -327,7 +322,6 @@ export default function QuotesPage() {
           <QuoteTable
             approvalEnabled={isQuoteWfEnabled}
             quotes={quotes}
-            partners={partners}
             userMaster={userMaster}
             selectedQuoteIds={selectedQuoteIds}
             onSelectToggle={(id) => {
@@ -366,8 +360,6 @@ export default function QuotesPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             quoteId={quoteId}
-            partners={partners}
-            products={products}
             userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}

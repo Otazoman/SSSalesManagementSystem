@@ -10,11 +10,16 @@ import {
   registerProductSchema,
   updateProductSchema,
   productListResponseSchema,
+  productIdsQuerySchema,
+  productScanCodeQuerySchema,
+  productByIdsResponseSchema,
+  productScanLookupResponseSchema,
   registerProductResponseSchema,
   productMessageResponseSchema,
 } from "./products.schema";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
+import { parseIdsParam } from "../../../platform/http/ids-param";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
 import {
   describeApiRoute,
@@ -65,6 +70,56 @@ productsRouter.get(
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "検索内部エラー");
+    }
+  },
+);
+
+// 1-b. 品目コードの一括取得 (GET /by-ids?ids=A,B,C)。一覧と同じ形・状態は問わない。/:id より前に置く(同じ認可の一覧と同じ扱い)
+productsRouter.get(
+  "/by-ids",
+  describeApiRoute({
+    summary: "品目マスタ一括取得(品目コード指定・状態は問わない)",
+    tags: ["products"],
+    query: productIdsQuerySchema,
+    responses: {
+      200: { description: "指定した品目の配列(一覧と同じ形。存在しないコードは含まれない。ids 未指定・空は [])", schema: productByIdsResponseSchema },
+      400: { description: "ids が200件を超える" },
+    },
+    responseSchema: productByIdsResponseSchema,
+  }),
+  async (c) => {
+    try {
+      const ids = parseIdsParam(c.req.query("ids"));
+      const { service } = getService(c);
+      const result = await service.findProductsByIds(ids);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err, "一括取得内部エラー");
+    }
+  },
+);
+
+// 1-c. 読み取り(スキャン)の照合 (GET /by-scan-code?code=X)。有効(active)な品目だけ。見つからなければ product は null
+productsRouter.get(
+  "/by-scan-code",
+  describeApiRoute({
+    summary: "品目マスタ読み取り照合(商品バーコード優先、次に品目コード。有効な品目のみ)",
+    tags: ["products"],
+    query: productScanCodeQuerySchema,
+    responses: {
+      200: { description: "{ product }。見つからない時は product が null", schema: productScanLookupResponseSchema },
+    },
+    responseSchema: productScanLookupResponseSchema,
+  }),
+  async (c) => {
+    try {
+      const code = (c.req.query("code") ?? "").trim();
+      if (code === "") return c.json({ product: null });
+      const { service } = getService(c);
+      const product = await service.findActiveProductByScanCode(code);
+      return c.json({ product });
+    } catch (err) {
+      return respondError(c, err, "読み取り照合の内部エラー");
     }
   },
 );

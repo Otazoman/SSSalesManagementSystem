@@ -11,7 +11,6 @@ import {
   pageOverflowsHorizontally,
 } from "../../../../test-support/responsive";
 import type {
-  PartnerMaster,
   QuoteAttachment,
   QuoteRecord,
   UserOption,
@@ -81,7 +80,6 @@ function Form({ editing }: { editing: boolean }) {
         setQuoteTitle={noop}
         customerId="P1"
         onPartnerChange={noop}
-        partners={[{ id: "P1", name: long }] as PartnerMaster[]}
         quoteDate="2026-09-01"
         setQuoteDate={noop}
         validUntil="2026-09-30"

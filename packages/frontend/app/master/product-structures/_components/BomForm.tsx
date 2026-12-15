@@ -1,7 +1,10 @@
-import { ItemLookup } from "../_types";
 import { formatToInputDate } from "../_hooks/useBomOperations";
 import { formFieldInputClass, FormField } from "../../../_shared/ui/FormField";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
+import { ProductSearchSelect, productSearchUrl } from "../../../_shared/ui/ProductSearchSelect";
+import { MasterSearchSelect } from "../../../_shared/ui/MasterSearchSelect";
+import { PRODUCT_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import type { ApplicantDepartmentOption } from "../../../types";
 
 interface BomFormProps {
@@ -22,7 +25,6 @@ interface BomFormProps {
   setMemo: (val: string) => void;
   status: string;
   setStatus: (val: string) => void;
-  allItems: ItemLookup[];
   canCreate: boolean;
   canUpdate: boolean;
   isSubmitting?: boolean;
@@ -53,7 +55,6 @@ export function BomForm({
   setMemo,
   status,
   setStatus,
-  allItems,
   canCreate,
   canUpdate,
   isSubmitting = false,
@@ -102,41 +103,32 @@ export function BomForm({
             <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               親品目コード (上位アセンブリ) *
             </label>
-            <select
+            {/* 品目は候補検索で選ぶ(全件を読まない。PERF-13) */}
+            <ProductSearchSelect
+              ariaLabel="親品番"
+              status="all"
               required
               disabled={!!editingId}
-              className={`${inputClass} cursor-pointer`}
               value={parentItemId}
-              onChange={(e) => setParentItemId(e.target.value)}
-            >
-              <option value="">-- 親品番を選択 --</option>
-              {allItems.map((it) => (
-                <option key={it.id} value={it.id}>
-                  {it.id}: {it.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => setParentItemId(row?.id ?? "")}
+            />
           </div>
           <div>
             <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               構成部品コード (子品目パーツ) *
             </label>
-            <select
+            {/* 構成部品は停止中の品目を候補に出さない(検索の結果から外す) */}
+            <MasterSearchSelect<ProductListRow>
+              ariaLabel="構成部品"
               required
               disabled={!!editingId}
-              className={`${inputClass} cursor-pointer`}
               value={childItemId}
-              onChange={(e) => setChildItemId(e.target.value)}
-            >
-              <option value="">-- 子部品を選択 --</option>
-              {allItems
-                .filter((it) => it.status !== "suspended")
-                .map((it) => (
-                  <option key={it.id} value={it.id}>
-                    {it.id}: {it.name}
-                  </option>
-                ))}
-            </select>
+              onChange={(row) => setChildItemId(row?.id ?? "")}
+              searchUrl={(keyword) => productSearchUrl(keyword, "all")}
+              byIdsBaseUrl={PRODUCT_BY_IDS_PATH}
+              getId={(row) => row.id}
+              isCandidate={(row) => row.status !== "suspended"}
+            />
           </div>
         </div>
 

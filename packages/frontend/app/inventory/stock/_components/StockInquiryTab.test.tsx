@@ -46,8 +46,7 @@ function makeInquiry(overrides: Record<string, unknown> = {}) {
   return {
     warehouses: [],
     locations: [],
-    products: [],
-    masterError: "",
+    masterLoadFailures: [],
     warehouseId: "WH-1",
     setWarehouseId: vi.fn(),
     locationId: "",

@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { QuoteItem, ProductMaster } from "../_types";
+import { useRef, useState } from "react";
+import { QuoteItem } from "../_types";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
+import { loadProductRow } from "../../_lib/master-lookups";
 
 interface UseQuoteFormItemsProps {
   customerId: string;
-  products: ProductMaster[];
   fetchSpecialPrice: (
     custID: string,
     prodID: string,
@@ -17,30 +18,36 @@ interface UseQuoteFormItemsProps {
  */
 export function useQuoteFormItems({
   customerId,
-  products,
   fetchSpecialPrice,
 }: UseQuoteFormItemsProps) {
   const [items, setItems] = useState<QuoteItem[]>([]);
+  // 候補検索で選んだ品目の行(標準売価などを使うため)。選んだ時に覚え、それ以外は id で読む(findProductRow)
+  const pickedProductsRef = useRef(new Map<string, ProductListRow>());
+  const findProductRow = async (id: string): Promise<ProductListRow | null> => {
+    const picked = pickedProductsRef.current.get(id);
+    if (picked) return picked;
+    return loadProductRow(id);
+  };
 
   // BUG-054: 入力した品目・数量はその場で反映し(単価の取得を待たない)、単価の取得結果は、応答が返った時点で
   // その明細の品目・数量が変わっていない場合だけ反映する。以前は単価の取得を待ってから入力前の明細一覧を元に
   // 上書きしていたため、続けて入力すると、後から返った古い入力への応答で数量が戻ることがあった
+  // product: 候補検索で選んだ品目の行(品目を選んだ時だけ渡す。名前・単位・税区分・標準売価に使う)
   const handleItemChange = async (
     index: number,
     field: keyof QuoteItem,
     value: QuoteItem[keyof QuoteItem],
+    product?: ProductListRow | null,
   ) => {
     const currentItem = { ...items[index], [field]: value };
     const needsPrice =
       currentItem.inputType === "MASTER" && (field === "itemId" || field === "quantity");
     if (needsPrice && field === "quantity") currentItem.quantity = Number(value);
-    if (needsPrice && field === "itemId") {
-      const prod = products.find((p) => p.id === value);
-      if (prod) {
-        currentItem.itemName = prod.name;
-        currentItem.unitCode = prod.baseUnitCode || "";
-        currentItem.taxCategoryCode = prod.taxCategoryCode || "";
-      }
+    if (needsPrice && field === "itemId" && product && product.id === value) {
+      pickedProductsRef.current.set(product.id, product);
+      currentItem.itemName = product.name;
+      currentItem.unitCode = product.baseUnitCode || "";
+      currentItem.taxCategoryCode = product.taxCategoryCode || "";
     }
     setItems((prev) => prev.map((item, i) => (i === index ? currentItem : item)));
 
@@ -53,8 +60,8 @@ export function useQuoteFormItems({
     if (specialPriceVal !== null) {
       priceToApply = specialPriceVal;
     } else {
-      const originalProd = products.find((p) => p.id === targetItemId);
-      if (originalProd) priceToApply = originalProd.price ?? 0;
+      const originalProd = await findProductRow(targetItemId);
+      if (originalProd) priceToApply = originalProd.standardSalesPrice ?? 0;
     }
 
     setItems((prev) =>
@@ -123,6 +130,7 @@ export function useQuoteFormItems({
   return {
     items,
     setItems,
+    findProductRow,
     handleItemChange,
     handleItemTypeChange,
     handleAddItemRow,

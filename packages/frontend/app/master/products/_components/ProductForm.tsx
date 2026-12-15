@@ -5,14 +5,17 @@ import {
   ItemRecord,
   AccountLookup,
   UnitLookup,
-  SupplierLookup,
   TaxCategoryLookup,
 } from "../_types";
 import { useProductForm } from "../_hooks/useProductForm";
 import { useAttachmentUpload } from "../../../_shared/hooks/use-attachment-upload";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
 import type { ApplicantDepartmentOption } from "../../../types";
+
+// 仕入先の候補は有効な取引先だけ(以前の一覧と同じ)
+const SUPPLIER_CANDIDATE_STATUSES: PartnerSearchStatus[] = ["active"];
 
 interface ProductFormProps {
   editingId: string | null;
@@ -21,7 +24,6 @@ interface ProductFormProps {
   onError: (msg: string) => void;
   accounts: AccountLookup[];
   units: UnitLookup[];
-  suppliers: SupplierLookup[];
   taxCategories: TaxCategoryLookup[];
   canCreate: boolean;
   canUpdate: boolean;
@@ -37,7 +39,6 @@ export function ProductForm({
   onError,
   accounts,
   units,
-  suppliers,
   taxCategories,
   canCreate,
   canUpdate,
@@ -266,19 +267,16 @@ export function ProductForm({
             <label className="block text-[9px] font-bold text-slate-800 mb-0.5">
               🏢 主たる仕入先取引先
             </label>
-            <select
-              className={`${inputClass} cursor-pointer`}
+            {/* 仕入先は仕入先(SUPPLIER)の有効な取引先から候補検索で選ぶ(PERF-13。以前の一覧と同じ範囲) */}
+            <PartnerSearchSelect
+              ariaLabel="主たる仕入先"
+              placeholder="仕入先未選択(任意・コード・名前で検索)"
+              types={["SUPPLIER"]}
+              statuses={SUPPLIER_CANDIDATE_STATUSES}
               value={formState.supplierId}
-              onChange={(e) => formState.setSupplierId(e.target.value)}
+              onChange={(row) => formState.setSupplierId(row?.id ?? "")}
               disabled={editingId ? !canUpdate : !canCreate}
-            >
-              <option value="">-- 仕入先未選択 (任意) --</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           <div>
             <label className="block text-[9px] font-bold text-slate-800 mb-0.5">

@@ -41,7 +41,6 @@ const basePayload: OrderFormPayload = {
 function renderSaveActions(editingId: string | null) {
   return renderHook(() =>
     useOrderSaveActions({
-      partners: [],
       editingId,
       setEditingId: vi.fn(),
       setOrderId: vi.fn(),

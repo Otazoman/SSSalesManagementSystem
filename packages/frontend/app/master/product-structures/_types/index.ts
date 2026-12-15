@@ -14,12 +14,6 @@ export interface BomTreeNode extends StructureRecord {
   children: BomTreeNode[];
 }
 
-export interface ItemLookup {
-  id: string;
-  name: string;
-  status: string;
-}
-
 export interface BomParentLookup {
   id: string;
   name: string;

@@ -13,6 +13,7 @@ import { MatrixTable } from "./_components/MatrixTable";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 
 export default function MasterPermissionsPage() {
   // 認可ガードフック
@@ -55,6 +56,7 @@ export default function MasterPermissionsPage() {
 
       {/* 通知メッセージエリア */}
       <MessageBanner message={state.message} error={state.error} />
+      <MasterLoadErrorNotice failures={state.masterLoadFailures} />
       {!canUpdate && (
         <div className="p-3 bg-amber-50 text-amber-800 text-xs font-medium rounded border border-amber-200">
           ⚠️

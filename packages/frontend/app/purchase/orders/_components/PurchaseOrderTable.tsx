@@ -3,7 +3,8 @@
 import { formatJstDate } from "shared/date/jst-date";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
-import { PurchaseOrderRecord, PartnerLookup, UserOption } from "../_types";
+import { PurchaseOrderRecord, UserOption } from "../_types";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import {
   PENDING_UPDATE_REQUEST_BADGE,
@@ -14,7 +15,6 @@ interface PurchaseOrderTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   orders: PurchaseOrderRecord[];
-  partners: PartnerLookup[];
   selectedOrderIds: string[];
   /** このページの全選択・全解除 */
   onTogglePage: () => void;
@@ -42,7 +42,6 @@ interface PurchaseOrderTableProps {
 export function PurchaseOrderTable({
   approvalEnabled,
   orders,
-  partners,
   selectedOrderIds,
   onSelectToggle,
   onTogglePage,
@@ -64,8 +63,9 @@ export function PurchaseOrderTable({
 }: PurchaseOrderTableProps) {
   const userName = (employeeNumber?: string | null) =>
     (employeeNumber && userMaster.find((u) => u.employeeNumber === employeeNumber)?.name) || employeeNumber || "-";
-  const partnerName = (partnerId?: string | null) =>
-    partners.find((p) => p.id === partnerId)?.name || partnerId || "-";
+  // 表示中の発注の取引先だけ、名前を by-ids で読む(PERF-13)
+  const supplierName = usePartnerNames(orders.map((o) => o.partnerId));
+  const partnerName = (partnerId?: string | null) => supplierName(partnerId) || "-";
 
   return (
     <DataTable

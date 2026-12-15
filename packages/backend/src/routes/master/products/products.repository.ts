@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, sql, isNull, count, inArray } from "drizzle-orm";
+import { eq, and, or, sql, isNull, count, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { BadRequestError } from "../../../platform/http/http-error";
 import {
@@ -92,8 +92,18 @@ export class ProductsRepository {
     const statusParam = query.status?.trim();
     const filter = query.filter?.trim();
     const taxCategoryCode = query.taxCategoryCode?.trim();
+    const keyword = query.keyword?.trim();
 
     const conditions = [];
+    // 候補検索: 品目コード・品目名・商品バーコードのどれかに含まれる(他の条件と AND)
+    if (keyword)
+      conditions.push(
+        or(
+          containsText(schema.items.id, keyword),
+          containsText(schema.items.name, keyword),
+          containsText(schema.items.productBarcode, keyword),
+        ),
+      );
     if (id) conditions.push(containsText(schema.items.id, id));
     if (name) {
       if (nameMode === "forward")
@@ -179,6 +189,51 @@ export class ProductsRepository {
   // ▼ 不具合修正: エクスポート用の全件取得メソッドを実装
   async getAllProductsForExport(query: SearchProductsQuery) {
     return await this.searchProducts(query, {}, LIST_CSV_FETCH_LIMIT);
+  }
+
+  /** 品目コードの一覧で指定した品目を、一覧と同じ形(標準単価・添付込み)で取得する。状態は問わない(件数は route で上限を検査)。 */
+  async findByIds(ids: string[]) {
+    if (ids.length === 0) return [];
+    const rawItems = await this.db
+      .select(PRODUCT_SELECT_COLUMNS)
+      .from(schema.items)
+      .where(inJsonList(schema.items.id, ids))
+      .orderBy(schema.items.id);
+    return await this.attachAttachments(rawItems);
+  }
+
+  /**
+   * 読み取り(スキャン)の照合。frontend の matchProductByScanCode と同じ順で探す:
+   * (1) 商品バーコードが code と一致する品目(全件の中で最初の1件) (2) 無ければ、商品バーコードが未登録で品目コードが code と一致する品目。
+   * 有効(status=active)の品目だけを対象にする。見つからなければ null。code は trim 済みで空でないこと。
+   */
+  async findActiveByScanCode(code: string) {
+    // JS の trim() と同じ空白文字を取り除いてから比べる(列の値は登録時に trim 済みだが、念のため)
+    const barcodeTrimmed = sql`trim(${schema.items.productBarcode}, char(32, 9, 10, 11, 12, 13, 160, 65279, 12288))`;
+    const byBarcode = await this.db
+      .select(PRODUCT_SELECT_COLUMNS)
+      .from(schema.items)
+      .where(and(eq(schema.items.status, "active"), sql`${barcodeTrimmed} = ${code}`))
+      .orderBy(schema.items.id)
+      .limit(1);
+    let row = byBarcode[0];
+    if (!row) {
+      const byId = await this.db
+        .select(PRODUCT_SELECT_COLUMNS)
+        .from(schema.items)
+        .where(
+          and(
+            eq(schema.items.status, "active"),
+            eq(schema.items.id, code),
+            sql`(${schema.items.productBarcode} IS NULL OR ${barcodeTrimmed} = '')`,
+          ),
+        )
+        .limit(1);
+      row = byId[0];
+    }
+    if (!row) return null;
+    const [withAttachments] = await this.attachAttachments([row]);
+    return withAttachments;
   }
 
   async findProductById(id: string) {

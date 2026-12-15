@@ -1,5 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 import { PurchaseRecognitionTable } from "./PurchaseRecognitionTable";
 import { recognitionHeaderFixture } from "../../_test-support/recognition-api-fixtures";
 import type { PurchaseRecognitionRecord } from "../_types";
@@ -23,7 +25,6 @@ const rec = (overrides: Partial<PurchaseRecognitionRecord> = {}) =>
 
 const baseProps = {
   recognitions: [rec()] as never,
-  partners: [{ id: "P-1", name: "仕入先A" }] as never,
   userMaster: [{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never,
   onOpenEditForm: vi.fn(),
   onDeleteRecognition: vi.fn(),
@@ -40,9 +41,19 @@ function renderTable(extra: Record<string, unknown> = {}) {
     onOpenPreview: vi.fn(),
     ...extra,
   };
-  render(<PurchaseRecognitionTable {...(props as React.ComponentProps<typeof PurchaseRecognitionTable>)} />);
+  render(
+    <SwrTestWrapper>
+      <PurchaseRecognitionTable {...(props as React.ComponentProps<typeof PurchaseRecognitionTable>)} />
+    </SwrTestWrapper>,
+  );
   return props;
 }
+
+// PERF-13: 仕入先の名前は表示中の仕入の取引先だけ by-ids で読む(P-1 仕入先A)
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 describe("PurchaseRecognitionTable: 行の内容", () => {
   it("該当が無ければ、レコードが見つからないの文言を出す", () => {
@@ -51,9 +62,13 @@ describe("PurchaseRecognitionTable: 行の内容", () => {
     expect(screen.getByText("該当 0 件")).toBeInTheDocument();
   });
 
-  it("仕入先名・担当者名を引き、日付は時刻を除いて出し、未払の支払状況を表示する", () => {
+  it("仕入先名・担当者名を引き、日付は時刻を除いて出し、未払の支払状況を表示する", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify([{ id: "P-1", name: "仕入先A" }]), { headers: { "Content-Type": "application/json" } })),
+    );
     renderTable();
-    expect(screen.getByText("仕入先A")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("仕入先A")).toBeInTheDocument());
     expect(screen.getByText("山田")).toBeInTheDocument();
     expect(screen.getByText("2026-11-01")).toBeInTheDocument();
     expect(screen.getByText("未払")).toBeInTheDocument();

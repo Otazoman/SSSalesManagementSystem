@@ -115,8 +115,6 @@ function renderForm(props: Partial<React.ComponentProps<typeof PurchaseRecogniti
     <PurchaseRecognitionForm
       editingId={null}
       recognitionId=""
-      partners={[]}
-      products={[]}
       userMaster={[]}
       onBackToList={vi.fn()}
       onSubmit={vi.fn()}

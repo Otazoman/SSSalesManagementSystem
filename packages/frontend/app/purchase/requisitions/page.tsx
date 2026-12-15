@@ -52,7 +52,6 @@ export default function PurchaseRequisitionsPage() {
     sortDirection,
     sortKeys,
     setSort,
-    allItems,
     projects,
     orgDepartments,
     filterStatus,
@@ -82,7 +81,6 @@ export default function PurchaseRequisitionsPage() {
     removeItemRow,
     moveItemUp,
     moveItemDown,
-    suppliers,
     userMaster,
     units,
     taxCategories,
@@ -206,7 +204,6 @@ export default function PurchaseRequisitionsPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <PurchaseRequisitionSearchForm
-            suppliers={suppliers}
             userMaster={userMaster}
             filters={searchFilters}
             setFilters={setSearchFilters}
@@ -338,8 +335,6 @@ export default function PurchaseRequisitionsPage() {
           />
           <PurchaseRequisitionPreview
             requisition={previewRequisition}
-            suppliers={suppliers}
-            allItems={allItems}
             onClose={() => setPreviewRequisition(null)}
           />
           {/* BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止) */}
@@ -398,7 +393,6 @@ export default function PurchaseRequisitionsPage() {
             partnerName={partnerName}
             partnerInputType={partnerInputType}
             onSupplierMasterSelect={onSupplierMasterSelect}
-            suppliers={suppliers}
             projectId={projectId}
             setProjectId={setProjectId}
             isDirectShipment={isDirectShipment}
@@ -426,7 +420,6 @@ export default function PurchaseRequisitionsPage() {
             calcTax={calcTax}
             calcTaxBreakdown={calcTaxBreakdown}
             calcTotal={calcTotal}
-            allItems={allItems}
             projects={projects}
             orgDepartments={orgDepartments}
             isPurchaseRequisitionWfEnabled={isPurchaseRequisitionWfEnabled}

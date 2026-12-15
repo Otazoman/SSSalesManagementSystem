@@ -1,6 +1,7 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { BillingRecord, PartnerMaster } from "../_types";
+import { BillingRecord } from "../_types";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
@@ -10,7 +11,6 @@ import {
 
 interface BillingTableProps {
   billings: BillingRecord[];
-  partners: PartnerMaster[];
   onOpenDetail: (id: string) => void;
   sortBy?: string | null;
   sortDirection?: "asc" | "desc";
@@ -80,7 +80,6 @@ function SortableTh({
 // Item8 Phase4: sales/invoices/_components/SalesInvoiceTable.tsxと同じ構成
 export function BillingTable({
   billings,
-  partners,
   onOpenDetail,
   sortBy,
   sortDirection,
@@ -93,6 +92,8 @@ export function BillingTable({
   pageIndeterminate = false,
   onSendEmail,
 }: BillingTableProps) {
+  // 請求先の名前は、この一覧に出ている取引先の id だけを読む(PERF-13)
+  const partnerName = usePartnerNames(billings.map((b) => b.partnerId));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -233,8 +234,7 @@ export function BillingTable({
                       </span>
                     </td>
                     <td className="px-4 py-3 font-semibold font-mono text-slate-700 whitespace-nowrap">
-                      {partners.find((p) => p.id === b.partnerId)?.name ||
-                        b.partnerId}
+                      {partnerName(b.partnerId)}
                     </td>
                     <td className="px-4 py-3 font-mono font-medium text-slate-700 whitespace-nowrap">
                       {b.billingDate ? b.billingDate.split("T")[0] : ""}

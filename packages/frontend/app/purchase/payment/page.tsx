@@ -10,7 +10,6 @@ import { useDeepLinkId } from "../../_shared/hooks/use-deep-link-id";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
-import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { SelectionBar } from "../../_shared/ui/SelectionBar";
 import { usePayment } from "./_hooks/usePayment";
@@ -42,7 +41,6 @@ export default function PurchasePaymentPage() {
     setLimit,
     total,
     totalPages,
-    partners,
     message,
     setMessage,
     error,
@@ -51,7 +49,6 @@ export default function PurchasePaymentPage() {
     syncPayments,
     handleExportCSV,
     handleImportCSV,
-    masterLoadFailures,
     listUrl,
   } = usePayment({ canRead, permsLoading });
 
@@ -184,12 +181,10 @@ export default function PurchasePaymentPage() {
       )}
 
       <MessageBanner message={message} error={error} />
-      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {tab === "payments" && (
       <div className="space-y-6">
         <PaymentSearchForm
-          partners={partners}
           filters={filters}
           setFilters={setFilters}
           onClear={handleClearSearch}
@@ -313,7 +308,6 @@ export default function PurchasePaymentPage() {
 
         <PaymentTable
           payments={payments}
-          partners={partners}
           onOpenDetail={handleOpenDetail}
           sortBy={sortBy}
           sortDirection={sortDirection}
@@ -342,7 +336,6 @@ export default function PurchasePaymentPage() {
 
       <CreatePaymentModal
         isOpen={isCreateModalOpen}
-        partners={partners}
         createForm={createForm}
         setCreateForm={setCreateForm}
         candidateRecognitions={candidateRecognitions}

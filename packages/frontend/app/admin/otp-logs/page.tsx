@@ -7,6 +7,7 @@ import { OtpLogSearchForm } from "./_components/OtpLogSearchForm";
 import { OtpLogTable } from "./_components/OtpLogTable";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 
 export default function OtpDownloadLogsSearchPage() {
@@ -23,7 +24,6 @@ export default function OtpDownloadLogsSearchPage() {
     setEmail,
     partnerId,
     setPartnerId,
-    partners,
     subject,
     setSubject,
     documentType,
@@ -31,6 +31,7 @@ export default function OtpDownloadLogsSearchPage() {
     warehouseId,
     setWarehouseId,
     warehouses,
+    masterLoadFailures,
     handleSearch,
     handleClearFields,
     handleDownloadCsvFile,
@@ -84,6 +85,8 @@ export default function OtpDownloadLogsSearchPage() {
         }
       />
 
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
+
       {/* PERF-14: CSV の件数超過などの案内(サーバーの文言) */}
       {csvError && <p className="text-sm text-red-700 font-semibold">{csvError}</p>}
 
@@ -97,7 +100,6 @@ export default function OtpDownloadLogsSearchPage() {
         setEmail={setEmail}
         partnerId={partnerId}
         setPartnerId={setPartnerId}
-        partners={partners}
         subject={subject}
         setSubject={setSubject}
         documentType={documentType}

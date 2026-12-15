@@ -3,11 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
-import { matchProductByScanCode } from "../../../_shared/product-scan-code";
+import { useProductNames } from "../../../_shared/hooks/use-master-names";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import {
   LocationRecord,
-  PartnerRecord,
-  ProductRecord,
   ReceiptItemRecord,
   ReceiptLineDraft,
   WarehouseRecord,
@@ -17,18 +16,15 @@ import { todayJst } from "shared/date/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import {
   LOCATIONS_URL,
-  PARTNERS_URL,
-  PRODUCTS_URL,
   WAREHOUSES_URL,
   useDocumentRead,
   useMasterRead,
 } from "../../_data/inventory-swr";
+import { fetchActiveProductById } from "../../_data/master-lookups";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
-const NO_PRODUCTS: ProductRecord[] = [];
-const NO_PARTNERS: PartnerRecord[] = [];
 const NO_ORDER_ITEMS: PurchaseOrderItemOption[] = [];
 
 export interface ReceiptEditTarget {
@@ -99,8 +95,6 @@ export function useStockReceiptForm(
   // マスタ・消込対象の一覧は SWR で読む(マスタは5分・消込対象の一覧は短いキャッシュ)
   const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
   const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
-  const { data: productData, error: productError, mutate: mutateProduct } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
-  const { data: partnerData, error: partnerError, mutate: mutatePartner } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
 
   // 自社倉庫スキャンUIには外部倉庫を選択肢に出さない(逆にEXTERNAL指定時は外部倉庫のみ選択肢にする)。
   // ロケーションはwarehouseId経由でしか倉庫区分を判定できないため、warehousesと同様に絞り込む
@@ -113,15 +107,13 @@ export function useStockReceiptForm(
     const typedWarehouseIds = new Set(warehouses.map((w) => w.id));
     return (locationData ?? NO_LOCATIONS).filter((l) => typedWarehouseIds.has(l.warehouseId));
   }, [locationData, warehouses]);
-  const products = productData ?? NO_PRODUCTS;
-  // BUG-070: 仕入先は倉庫種別を問わず選べる(自社倉庫の入庫でも検収・仕入計上の対象にするため)
-  const partners = useMemo(
-    () => (partnerData ?? NO_PARTNERS).filter((p) => p.type === "SUPPLIER" || p.type === "BOTH"),
-    [partnerData],
-  );
+  // 修正して再提出の明細の品目名(品目は一覧で全件読まず、明細の品目の id だけ名前を引く)。
+  // 明細の品目名(itemName)が空の行は、この関数で表示名を引く(復元した明細は名前を持たない)
+  const productName = useProductNames(editTarget?.items.map((item) => item.itemId) ?? []);
+  const restoredEditTargetRef = useRef<unknown>(null);
 
   const [selectedLocation, setSelectedLocation] = useState<LocationRecord | null>(null);
-  const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<ProductListRow | null>(null);
   const [lotNumber, setLotNumber] = useState("");
   const [quantity, setQuantity] = useState("");
   const [inspectionStatus, setInspectionStatus] = useState("PASSED");
@@ -176,7 +168,10 @@ export function useStockReceiptForm(
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の明細をlinesへ復元する
   useEffect(() => {
     if (!editTarget) return;
-    if (locations.length === 0 || products.length === 0 || warehouses.length === 0) return;
+    if (locations.length === 0 || warehouses.length === 0) return;
+    // 一度だけ復元する(名前の読込などで再実行されても、利用者が編集した明細を作り直さない)
+    if (restoredEditTargetRef.current === editTarget) return;
+    restoredEditTargetRef.current = editTarget;
     void (async () => {
       setOrderIdState(editTarget.orderId || "");
       // 新規要望(2026-09-23): 倉庫間移動の移動元倉庫を復元する
@@ -186,12 +181,12 @@ export function useStockReceiptForm(
       setLines(
         editTarget.items.map((item) => {
           const location = locations.find((l) => l.id === item.locationId);
-          const product = products.find((p) => p.id === item.itemId);
           const warehouse = warehouses.find((w) => w.id === item.warehouseId);
           return {
             key: crypto.randomUUID(),
             itemId: item.itemId,
-            itemName: product?.name || item.itemId,
+            // 品目名は表示時に引く(明細には持たない。画面では品目の id から名前を引く)
+            itemName: "",
             warehouseId: item.warehouseId,
             warehouseName: warehouse?.name || item.warehouseId,
             locationId: item.locationId,
@@ -205,7 +200,7 @@ export function useStockReceiptForm(
         }),
       );
     })();
-  }, [editTarget, locations, products, warehouses]);
+  }, [editTarget, locations, warehouses]);
 
   // Item6 消込データ引渡し: 消込対象の入荷指示を選ぶと、その明細(品目・ロット・数量・勘定科目)を
   // 取得しておき、applyInstructionItemでワンクリック入力欄へ反映できるようにする
@@ -241,16 +236,26 @@ export function useStockReceiptForm(
     })();
   }, [receiptInstructionId, setPartnerId]);
 
+  // 品目を id で読んで選ぶ(有効な品目だけ。見つからなければ選択はそのまま)
+  const selectProductById = useCallback((itemId: string) => {
+    fetchActiveProductById(itemId)
+      .then((product) => {
+        if (product) setSelectedProduct(product);
+      })
+      .catch(() => {
+        setError("品目の取得に失敗しました");
+      });
+  }, []);
+
   const applyInstructionItem = useCallback(
     (item: ReceiptInstructionItemOption) => {
-      const product = products.find((p) => p.id === item.itemId);
-      if (product) setSelectedProduct(product);
+      selectProductById(item.itemId);
       setLotNumber(item.lotNumber === "NONE" ? "" : item.lotNumber);
       setQuantity(String(item.instructedQuantity));
       // BUG-071: 発注から作った明細なら、発注明細と紐づける
       setSelectedOrderItemId(item.orderItemId || null);
     },
-    [products],
+    [selectProductById],
   );
 
   // Item9: 消込対象の発注を選ぶと、その明細(品目・残数量)を取得しておき、applyOrderItemで
@@ -288,17 +293,11 @@ export function useStockReceiptForm(
 
   const applyOrderItem = useCallback(
     (item: PurchaseOrderItemOption) => {
-      const product = products.find((p) => p.id === item.itemId);
-      if (product) setSelectedProduct(product);
+      if (item.itemId) selectProductById(item.itemId);
       setQuantity(String(item.remainingQuantity));
       setSelectedOrderItemId(item.orderItemId);
     },
-    [products],
-  );
-
-  const findProductByBarcode = useCallback(
-    (code: string) => matchProductByScanCode(products, code),
-    [products],
+    [selectProductById],
   );
 
   const findLocationById = useCallback(
@@ -390,7 +389,7 @@ export function useStockReceiptForm(
     if (
       unlinked.length > 0 &&
       !(await confirm(
-        `発注[${orderId}]の明細と紐づかない明細があります(${unlinked.map((l) => l.itemName || l.itemId).join("・")})。` +
+        `発注[${orderId}]の明細と紐づかない明細があります(${unlinked.map((l) => l.itemName || productName(l.itemId) || l.itemId).join("・")})。` +
           "この明細は発注の入荷済数量に数えられず、仕入の「発注から選択」で計上できません。このまま確定しますか？" +
           "(紐づける場合は、明細を削除して、発注の明細のボタンから追加し直してください)",
         { confirmLabel: "このまま確定する" },
@@ -456,12 +455,10 @@ export function useStockReceiptForm(
     confirm,
   ]);
 
-  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧(品目・取引先は候補検索で読むため含めない)
   const masterLoadFailures = useMasterLoadErrors([
     { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
     { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
-    { label: "品目マスタ", error: productError, retry: mutateProduct },
-    { label: "取引先マスタ", error: partnerError, retry: mutatePartner },
   ]);
 
   return {
@@ -469,8 +466,6 @@ export function useStockReceiptForm(
     locations,
     warehouses,
     allWarehouses,
-    products,
-    partners,
     receiptInstructionHeader,
     receiptInstructionRow,
     applicantDepartmentSurrogateId,
@@ -508,7 +503,6 @@ export function useStockReceiptForm(
     submitting,
     error,
     setError,
-    findProductByBarcode,
     findLocationById,
   };
 }

@@ -1,58 +1,56 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 import { ManualProductPicker } from "./ManualProductPicker";
-import type { ProductRecord } from "../_types";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 
-// TSK-019: ManualProductPicker のテスト(品目名・品目コードでの絞り込み・50件までの表示・選択時の通知)
-const products: ProductRecord[] = [
-  { id: "ITEM-001", name: "ボルトA", productBarcode: null, accountCode: null, baseUnitCode: "PCS", status: "ACTIVE" },
-  { id: "ITEM-002", name: "ナットB", productBarcode: null, accountCode: null, baseUnitCode: "PCS", status: "ACTIVE" },
-];
+// PERF-13: 品目は全件を読まず、入力した文字で候補を検索して選ぶ(候補は一覧 API の keyword 検索)
+function product(id: string, name: string): ProductListRow {
+  return {
+    id, name, isPurchased: true, isSales: true, isService: false, baseUnitCode: "pcs", taxCategoryCode: "T10",
+    productBarcode: null, accountCode: null, supplierId: null, supplierPartNumber: null, memo: null,
+    status: "active", standardSalesPrice: 100, standardPurchasePrice: 50, attachments: [],
+  } as ProductListRow;
+}
 
-describe("ManualProductPicker", () => {
-  it("初期表示は全品目を品目コードと名称つきで表示する", () => {
-    render(<ManualProductPicker products={products} onSelect={() => {}} />);
-    expect(screen.getByRole("button", { name: /ITEM-001/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /ナットB/ })).toBeTruthy();
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
+
+describe("ManualProductPicker(品目の検索で選ぶ欄)", () => {
+  it("初期表示では品目の一覧を読まない(全件の取得をしない)", () => {
+    const fetchSpy = vi.fn(async () => jsonResponse({ data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }));
+    vi.stubGlobal("fetch", fetchSpy);
+    render(<ManualProductPicker onSelect={() => {}} />, { wrapper: SwrTestWrapper });
+    expect(screen.getByLabelText("品目をPC検索で選択")).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("品目名のキーワードで絞り込み、大文字小文字は区別しない", () => {
-    render(<ManualProductPicker products={products} onSelect={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText("品目名・品目コードで検索"), { target: { value: "ナット" } });
-    expect(screen.queryByRole("button", { name: /ボルトA/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /ナットB/ })).toBeTruthy();
-  });
-
-  it("品目コードでも絞り込める(英字は大文字小文字を区別しない)", () => {
-    render(<ManualProductPicker products={products} onSelect={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText("品目名・品目コードで検索"), { target: { value: "item-002" } });
-    expect(screen.queryByRole("button", { name: /ボルトA/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /ナットB/ })).toBeTruthy();
-  });
-
-  it("該当が無いときは案内を出す", () => {
-    render(<ManualProductPicker products={products} onSelect={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText("品目名・品目コードで検索"), { target: { value: "存在しない" } });
-    expect(screen.getByText("該当する品目がありません")).toBeTruthy();
-  });
-
-  it("候補をクリックするとその品目をonSelectに渡す", () => {
+  it("文字を入力すると keyword で候補を検索し、候補をクリックするとその品目を onSelect に渡す", async () => {
+    const rows = [product("ITEM-001", "ボルトA"), product("ITEM-002", "ナットB")];
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const keyword = url.searchParams.get("keyword");
+      const matched = rows.filter((r) => r.name.includes(keyword ?? "") || r.id.includes(keyword ?? ""));
+      return jsonResponse({ data: matched, pagination: { page: 1, limit: 20, total: matched.length, totalPages: 1 } });
+    });
+    vi.stubGlobal("fetch", fetchSpy);
     const onSelect = vi.fn();
-    render(<ManualProductPicker products={products} onSelect={onSelect} />);
-    fireEvent.click(screen.getByRole("button", { name: /ボルトA/ }));
-    expect(onSelect).toHaveBeenCalledWith(products[0]);
-  });
+    render(<ManualProductPicker onSelect={onSelect} />, { wrapper: SwrTestWrapper });
 
-  it("表示は先頭50件までに制限される", () => {
-    const many: ProductRecord[] = Array.from({ length: 60 }, (_, i) => ({
-      id: `M-${String(i).padStart(3, "0")}`,
-      name: `品目${i}`,
-      productBarcode: null,
-      accountCode: null,
-      baseUnitCode: "PCS",
-      status: "ACTIVE",
-    }));
-    render(<ManualProductPicker products={many} onSelect={() => {}} />);
-    expect(screen.getAllByRole("button")).toHaveLength(50);
+    fireEvent.focus(screen.getByLabelText("品目をPC検索で選択"));
+    fireEvent.change(screen.getByLabelText("品目をPC検索で選択"), { target: { value: "ナット" } });
+    const option = await screen.findByRole("option", { name: /ナットB/ }, { timeout: 2000 });
+    expect(screen.queryByRole("option", { name: /ボルトA/ })).toBeNull();
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes("keyword=%E3%83%8A%E3%83%83%E3%83%88") || String(u).includes("keyword=ナット"))).toBe(true);
+
+    fireEvent.click(option);
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith(rows[1]));
   });
 });

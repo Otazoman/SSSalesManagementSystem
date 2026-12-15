@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { ReturnRecord, LocationRecord, WarehouseRecord } from "../_types";
 import { UserOption } from "./useInventoryHistory";
-import { ItemOption } from "../../audit/_hooks/useAuditHistory";
 import {
   LOCATIONS_URL,
   USERS_URL,
@@ -13,7 +13,6 @@ import {
 } from "../../_data/inventory-swr";
 
 const NO_USERS: UserOption[] = [];
-const NO_ITEMS: ItemOption[] = [];
 const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 
@@ -33,12 +32,15 @@ export function useReturnHistory(enabled: boolean) {
   const [locationId, setLocationId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
-  const { data: itemData } = useMasterRead<ItemOption[]>("/api/products");
-  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const { data: warehouseData } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const { data: userData, error: usersError, mutate: mutateUsers } = useMasterRead<UserOption[]>(USERS_URL);
+  const { data: locationData, error: locationsError, mutate: mutateLocations } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const { data: warehouseData, error: warehousesError, mutate: mutateWarehouses } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
+    { label: "ロケーションマスタ", error: locationsError, retry: mutateLocations },
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+  ]);
   const users = userData ?? NO_USERS;
-  const items = itemData ?? NO_ITEMS;
   const locations = locationData ?? NO_LOCATIONS;
   const warehouses = warehouseData ?? NO_WAREHOUSES;
 
@@ -84,6 +86,7 @@ export function useReturnHistory(enabled: boolean) {
   };
 
   return {
+    masterLoadFailures,
     status,
     setStatus,
     direction,
@@ -100,7 +103,6 @@ export function useReturnHistory(enabled: boolean) {
     setLocationId,
     warehouseId,
     setWarehouseId,
-    items,
     locations,
     warehouses,
     users,

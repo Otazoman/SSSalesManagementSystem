@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
-import { LocationRecord, ProductRecord, WarehouseRecord } from "../_types";
+import { LocationRecord, WarehouseRecord } from "../_types";
 import { StockTransfer } from "../_types/stock-transfers";
+import { useProductNames } from "../../../_shared/hooks/use-master-names";
 import {
   LOCATIONS_URL,
-  PRODUCTS_URL,
   WAREHOUSES_URL,
   errorMessage,
   useDocumentRead,
@@ -12,7 +12,6 @@ import {
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const NO_LOCATIONS: LocationRecord[] = [];
-const NO_PRODUCTS: ProductRecord[] = [];
 const NO_TRANSFERS: StockTransfer[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 
@@ -21,27 +20,22 @@ export function useStockTransfers(enabled: boolean) {
   const [status, setStatus] = useState("open");
   const [warehouseId, setWarehouseId] = useState("");
 
-  // 倉庫・ロケーション・品目の名前(マスタ)。取れなくても一覧は表示する(失敗は MasterLoadErrorNotice で通知する)
+  // 倉庫・ロケーションの名前(マスタ)。取れなくても一覧は表示する(失敗は MasterLoadErrorNotice で通知する)
   const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(
     enabled ? WAREHOUSES_URL : null,
   );
   const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(
     enabled ? LOCATIONS_URL : null,
   );
-  const { data: productData, error: productError, mutate: mutateProduct } = useMasterRead<ProductRecord[]>(
-    enabled ? PRODUCTS_URL : null,
-  );
   const masterLoadFailures = useMasterLoadErrors([
     { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
     { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
-    { label: "品目マスタ", error: productError, retry: mutateProduct },
   ]);
   const warehouses = useMemo(
     () => (warehouseData ?? NO_WAREHOUSES).filter((x) => x.warehouseType !== "DIRECT"),
     [warehouseData],
   );
   const locations = locationData ?? NO_LOCATIONS;
-  const products = productData ?? NO_PRODUCTS;
 
   const params = new URLSearchParams();
   // 「進行中」は出庫の承認待ち・輸送中・一部入庫
@@ -65,6 +59,8 @@ export function useStockTransfers(enabled: boolean) {
       : rows;
   }, [rows, status]);
   const error = errorMessage(listError, "倉庫間移動の一覧の取得に失敗しました");
+  // 品目の名前は、一覧に出している移動の品目の id だけ読む(PERF-13)
+  const productName = useProductNames(transfers.flatMap((t) => t.items.map((i) => i.itemId)));
 
   const reload = useCallback(() => {
     void mutate();
@@ -78,12 +74,11 @@ export function useStockTransfers(enabled: boolean) {
     transfers,
     warehouses,
     locations,
-    products,
     loading: isValidating,
     error,
     reload,
     warehouseName: (id: string | null) => warehouses.find((w) => w.id === id)?.name ?? id ?? "",
-    productName: (id: string) => products.find((p) => p.id === id)?.name ?? id,
+    productName,
     locationName: (id: string | null) => (id ? (locations.find((l) => l.id === id)?.name ?? id) : ""),
   };
 }

@@ -1,7 +1,5 @@
 import {
   SalesInvoiceRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   TaxCategoryLookup,
   SalesInvoiceFormPayload,
@@ -24,8 +22,6 @@ export type { PartnerContactOption } from "./useSalesInvoicePartnerContacts";
 interface UseSalesInvoiceFormProps {
   editingId: string | null;
   invoiceId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
@@ -48,8 +44,6 @@ interface UseSalesInvoiceFormProps {
 export function useSalesInvoiceForm({
   editingId,
   invoiceId,
-  partners,
-  products,
   userMaster,
   departments,
   taxCategories = [],
@@ -64,11 +58,10 @@ export function useSalesInvoiceForm({
   const header = useSalesInvoiceFormHeader({ departments, userMaster });
   const items = useSalesInvoiceItems({
     partnerId: header.partnerId,
-    products,
     fetchSpecialPrice,
   });
   const attachments = useSalesInvoiceAttachments();
-  const orderPicker = useSalesInvoiceOrderPicker({ products, header, items });
+  const orderPicker = useSalesInvoiceOrderPicker({ header, items });
   const mail = useSalesInvoiceMail({ invoiceId, handleSingleMailSend, confirm });
   // 会社設定の取得・宛先制限フラグ(effect)。連絡先の取得より前に呼ぶ
   const company = useSalesInvoiceCompany({ editingId });
@@ -81,8 +74,6 @@ export function useSalesInvoiceForm({
   useSalesInvoiceInitialData({
     editingId,
     initialData,
-    partners,
-    products,
     userMaster,
     currentUserEmployeeNumber,
     header,
@@ -180,6 +171,7 @@ export function useSalesInvoiceForm({
     showMailModal: mail.showMailModal,
     setShowMailModal: mail.setShowMailModal,
     partnerContacts: partnerContacts.partnerContacts,
+    masterLoadFailures: partnerContacts.masterLoadFailures,
     selectedContactId: partnerContacts.selectedContactId,
     isEmailRestrictedToContacts: company.isEmailRestrictedToContacts,
     handleContactSelect: partnerContacts.handleContactSelect,

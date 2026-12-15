@@ -1,8 +1,9 @@
 import React from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import {
-  ProductMaster,
   PurchaseRecognitionItem,
   UnitLookup,
   TaxCategoryLookup,
@@ -11,7 +12,6 @@ import {
 
 interface PurchaseRecognitionItemsTableProps {
   items: PurchaseRecognitionItem[];
-  products: ProductMaster[];
   units?: UnitLookup[];
   taxCategories?: TaxCategoryLookup[];
   accounts?: AccountLookup[];
@@ -21,6 +21,8 @@ interface PurchaseRecognitionItemsTableProps {
     field: keyof PurchaseRecognitionItem,
     value: PurchaseRecognitionItem[keyof PurchaseRecognitionItem],
   ) => void;
+  /** マスタの品目を候補検索で選んだ時(解除は null) */
+  onItemMasterSelect: (index: number, row: ProductListRow | null) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;
   onMoveItemUp: (index: number) => void;
@@ -42,12 +44,12 @@ const inputClass =
 
 export function PurchaseRecognitionItemsTable({
   items,
-  products,
   units = [],
   taxCategories = [],
   accounts = [],
   onItemTypeChange,
   onItemChange,
+  onItemMasterSelect,
   onAddItemRow,
   onRemoveItemRow,
   onMoveItemUp,
@@ -139,23 +141,14 @@ export function PurchaseRecognitionItemsTable({
                         </span>
                       )}
                       {item.inputType === "MASTER" ? (
-                        <select
+                        <ProductSearchSelect
                           required
-                          className={inputClass}
+                          ariaLabel={`${idx + 1}行目の品目`}
+                          status="all"
+                          className="w-full"
                           value={item.itemId}
-                          onChange={(e) =>
-                            onItemChange(idx, "itemId", e.target.value)
-                          }
-                        >
-                          <option value="" disabled>
-                            -- 品目を選択 --
-                          </option>
-                          {products.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              [{p.id}] {p.name}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(row) => onItemMasterSelect(idx, row)}
+                        />
                       ) : (
                         <div className="flex gap-1">
                           <input

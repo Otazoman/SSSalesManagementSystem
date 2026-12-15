@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import {
   USERS_URL,
   useMasterRead,
@@ -18,7 +19,10 @@ export function useReceiptInstructionHistory(enabled: boolean) {
   const [dateTo, setDateTo] = useState("");
   const [createdBy, setCreatedBy] = useState("");
   // 作成者リストボックスの候補(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
+  const { data: userData, error: usersError, mutate: mutateUsers } = useMasterRead<UserOption[]>(USERS_URL);
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
+  ]);
   const users = userData ?? NO_USERS;
 
   const baseUrl = "/api/receipt-instructions";
@@ -56,6 +60,7 @@ export function useReceiptInstructionHistory(enabled: boolean) {
   };
 
   return {
+    masterLoadFailures,
     status,
     setStatus,
     dateFrom,

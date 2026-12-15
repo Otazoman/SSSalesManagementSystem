@@ -2,24 +2,26 @@
 
 import { SidePanel } from "../../../_shared/ui/SidePanel";
 import { formatJstDate } from "shared/date/jst-date";
-import { ItemMaster, PartnerLookup, PurchaseOrderRecord } from "../_types";
+import { PurchaseOrderRecord } from "../_types";
+import { usePartnerNames, useProductNames } from "../../../_shared/hooks/use-master-names";
 
 // BUG-101: 一覧の「内容確認」で開く、発注の参照用パネル(見積の QuotePreview・購買申請の PurchaseRequisitionPreview と同じ形)
 interface PurchaseOrderPreviewProps {
   order: PurchaseOrderRecord | null;
-  suppliers: PartnerLookup[];
-  allItems: ItemMaster[];
   onClose: () => void;
 }
 
 const dateOf = (value?: string | null) => (value ? formatJstDate(new Date(value)) : "-");
 
-export function PurchaseOrderPreview({ order, suppliers, allItems, onClose }: PurchaseOrderPreviewProps) {
+export function PurchaseOrderPreview({ order, onClose }: PurchaseOrderPreviewProps) {
+  // 表示する発注の取引先・品目だけ、名前を by-ids で読む(PERF-13)
+  const supplierNameOf = usePartnerNames([order?.partnerId]);
+  const productNameOf = useProductNames((order?.items ?? []).map((item) => item.itemId));
   if (!order) return null;
 
-  const supplierName = suppliers.find((s) => s.id === order.partnerId)?.name ?? order.partnerId;
+  const supplierName = supplierNameOf(order.partnerId);
   const itemNameOf = (itemId: string, itemName?: string | null) =>
-    itemName || allItems.find((i) => i.id === itemId)?.name || itemId || "品目項目";
+    itemName || productNameOf(itemId) || itemId || "品目項目";
 
   return (
     <SidePanel eyebrow={order.id} title="発注書プレビュー内容の最終確認" onClose={onClose}>

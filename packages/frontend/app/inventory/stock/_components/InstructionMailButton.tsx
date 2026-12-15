@@ -6,6 +6,7 @@ import { MailSendModal, type MailContactOption } from "../../../_shared/ui/MailS
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
 import { filterContactsByDocumentType } from "../../../_shared/contact-document-types";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 // REQ-012: 入荷指示書・出荷指示書の「メール送信」。以前は PDF の発行と同時に倉庫の連絡先へ自動で送っていた。
 // 納品書と同じく、宛先(倉庫の登録済み連絡先から選ぶか手入力)を確かめてから送る。BUG-113: 宛先の制限は見積・受注・発注と同じ会社設定に従う
@@ -28,6 +29,7 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
   const config = CONFIG[kind];
   const [open, setOpen] = useState(false);
   const [contacts, setContacts] = useState<MailContactOption[]>([]);
+  const [contactsFailed, setContactsFailed] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [selectedContactId, setSelectedContactId] = useState("");
   const [sending, setSending] = useState(false);
@@ -47,6 +49,12 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
     loadCompanySettings()
       .then((data) => setRestrictToRegisteredContacts(data?.is_otp_download_restricted_to_contacts === true))
       .catch(() => setRestrictToRegisteredContacts(false));
+    await loadContacts();
+  };
+
+  // 倉庫の連絡先(倉庫担当者)の読み込み。失敗したらモーダルの中で通知し、「再読み込み」で読み直す
+  const loadContacts = async () => {
+    setContactsFailed(false);
     try {
       const data = await apiFetch<
         Array<MailContactOption & { status?: string }> | { data: Array<MailContactOption & { status?: string }> }
@@ -81,8 +89,12 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
       );
     } catch (err) {
       console.error("倉庫の連絡先の取得に失敗しました", err);
+      setContactsFailed(true);
     }
   };
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫担当者マスタ", error: contactsFailed ? true : undefined, retry: loadContacts },
+  ]);
 
   const handleContactSelect = (contactId: string) => {
     setSelectedContactId(contactId);
@@ -124,6 +136,7 @@ export function InstructionMailButton({ kind, instructionId, warehouseId, onResu
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           contacts={contacts}
+          masterLoadFailures={masterLoadFailures}
           documentType={config.documentType}
           selectedContactId={selectedContactId}
           onContactSelect={handleContactSelect}

@@ -51,9 +51,7 @@ export default function PurchaseOrdersPage() {
     sortDirection,
     sortKeys,
     setSort,
-    allItems,
     projects,
-    suppliers,
     userMaster,
     units,
     taxCategories,
@@ -165,6 +163,7 @@ export default function PurchaseOrdersPage() {
     recipientEmail,
     setRecipientEmail,
     supplierContacts,
+    mailContactFailures,
     selectedContactId,
     handleContactSelect,
     isEmailRestrictedToContacts,
@@ -258,7 +257,6 @@ export default function PurchaseOrdersPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <PurchaseOrderSearchForm
-            suppliers={suppliers}
             userMaster={userMaster}
             filters={searchFilters}
             setFilters={setSearchFilters}
@@ -437,7 +435,6 @@ export default function PurchaseOrdersPage() {
           <PurchaseOrderTable
             approvalEnabled={isPurchaseOrderWfEnabled}
             orders={orders}
-            partners={suppliers}
             selectedOrderIds={selectedOrderIds}
             onSelectToggle={(id) => {
               const order = orders.find((o) => o.id === id);
@@ -462,8 +459,6 @@ export default function PurchaseOrdersPage() {
           />
           <PurchaseOrderPreview
             order={previewOrder}
-            suppliers={suppliers}
-            allItems={allItems}
             onClose={() => setPreviewOrder(null)}
           />
           {/* BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止) */}
@@ -486,7 +481,6 @@ export default function PurchaseOrdersPage() {
             setTitle={setTitle}
             partnerId={partnerId}
             onSupplierMasterSelect={onSupplierMasterSelect}
-            suppliers={suppliers}
             requestId={requestId}
             orderDate={orderDate}
             setOrderDate={setOrderDate}
@@ -561,7 +555,6 @@ export default function PurchaseOrdersPage() {
             calcTax={calcTax}
             calcTaxBreakdown={calcTaxBreakdown}
             calcTotal={calcTotal}
-            allItems={allItems}
             projects={projects}
             isPurchaseOrderWfEnabled={isPurchaseOrderWfEnabled}
             isApprovedEdit={isApprovedEdit}
@@ -622,6 +615,7 @@ export default function PurchaseOrdersPage() {
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           supplierContacts={supplierContacts}
+          masterLoadFailures={mailContactFailures}
           selectedContactId={selectedContactId}
           restrictToRegisteredContacts={isEmailRestrictedToContacts}
           onContactSelect={handleContactSelect}

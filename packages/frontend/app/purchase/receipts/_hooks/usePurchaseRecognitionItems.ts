@@ -1,4 +1,5 @@
-import type { PurchaseRecognitionItem, ProductMaster, TaxCategoryLookup } from "../_types";
+import type { PurchaseRecognitionItem, TaxCategoryLookup } from "../_types";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import { roundTaxAmount } from "../../../_shared/tax-amounts";
 import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
 import type { usePurchaseRecognitionFormState } from "./usePurchaseRecognitionFormState";
@@ -6,11 +7,9 @@ import type { usePurchaseRecognitionFormState } from "./usePurchaseRecognitionFo
 // 明細行の編集・並べ替え・金額計算(小計・値引・税・合計)
 export function usePurchaseRecognitionItems({
   state,
-  products,
   taxCategories,
 }: {
   state: ReturnType<typeof usePurchaseRecognitionFormState>;
-  products: ProductMaster[];
   taxCategories: TaxCategoryLookup[];
 }) {
   const { items, setItems } = state;
@@ -23,15 +22,19 @@ export function usePurchaseRecognitionItems({
     const updated = [...items];
     const currentItem = { ...updated[index], [field]: value };
 
-    if (currentItem.inputType === "MASTER" && field === "itemId") {
-      const prod = products.find((p) => p.id === value);
-      if (prod) {
-        currentItem.itemName = prod.name;
-        currentItem.unitCode = prod.baseUnitCode || "";
-        currentItem.taxCategoryCode = prod.taxCategoryCode || "";
-      }
-    }
+    updated[index] = currentItem;
+    setItems(updated);
+  };
 
+  // マスタの品目を候補検索で選んだ時(解除は null)。選んだ行の名前・単位・税区分を既定にする(PERF-13)
+  const handleItemMasterSelect = (index: number, row: ProductListRow | null) => {
+    const updated = [...items];
+    const currentItem = { ...updated[index], itemId: row?.id ?? "" };
+    if (row) {
+      currentItem.itemName = row.name;
+      currentItem.unitCode = row.baseUnitCode || "";
+      currentItem.taxCategoryCode = row.taxCategoryCode || "";
+    }
     updated[index] = currentItem;
     setItems(updated);
   };
@@ -130,6 +133,7 @@ export function usePurchaseRecognitionItems({
 
   return {
     handleItemChange,
+    handleItemMasterSelect,
     handleItemTypeChange,
     handleAddItemRow,
     handleRemoveItemRow,

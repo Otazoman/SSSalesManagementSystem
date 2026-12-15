@@ -1,7 +1,5 @@
 import type {
   PurchaseRecognitionRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   TaxCategoryLookup,
   PurchaseRecognitionFormPayload,
@@ -19,8 +17,6 @@ import { usePurchaseRecognitionOriginalRow } from "./usePurchaseRecognitionOrigi
 interface UsePurchaseRecognitionFormProps {
   editingId: string | null;
   recognitionId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
@@ -41,8 +37,6 @@ interface UsePurchaseRecognitionFormProps {
 export function usePurchaseRecognitionForm({
   editingId,
   recognitionId,
-  partners,
-  products,
   userMaster,
   departments,
   taxCategories = [],
@@ -105,15 +99,14 @@ export function usePurchaseRecognitionForm({
     state,
     editingId,
     initialData,
-    partners,
-    products,
     userMaster,
     departments,
     currentUserEmployeeNumber,
   });
-  const itemRows = usePurchaseRecognitionItems({ state, products, taxCategories });
+  const itemRows = usePurchaseRecognitionItems({ state, taxCategories });
   const {
     handleItemChange,
+    handleItemMasterSelect,
     handleItemTypeChange,
     handleAddItemRow,
     handleRemoveItemRow,
@@ -136,7 +129,6 @@ export function usePurchaseRecognitionForm({
   } = attachmentRows;
   const { openOrderPicker, applyOrderSelection } = usePurchaseRecognitionOrderPicker({
     state,
-    products,
     handlePartnerChange,
   });
   usePurchaseRecognitionRedSlip({ state, editingId, redSlipSource, currentUserEmployeeNumber });
@@ -220,6 +212,7 @@ export function usePurchaseRecognitionForm({
     handlePartnerChange,
     handlePurchasePersonChange,
     handleItemChange,
+    handleItemMasterSelect,
     handleItemTypeChange,
     handleAddItemRow,
     handleRemoveItemRow,

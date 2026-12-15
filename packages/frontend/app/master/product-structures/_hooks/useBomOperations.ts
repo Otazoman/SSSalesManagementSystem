@@ -59,7 +59,6 @@ export function useBomOperations({
 
   return {
     structures: list.structures,
-    allItems: list.allItems,
     bomParents: list.bomParents,
     displayedStructures: list.displayedStructures,
     bomTree: tree.bomTree,

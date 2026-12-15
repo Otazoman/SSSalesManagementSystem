@@ -26,6 +26,12 @@ const PRODUCTS = [
   { id: "ITEM-3", name: "部品3" },
 ];
 
+/** 品目の検索(keyword の部分一致)。品目は入力した文字で候補検索する */
+function searchProducts(url: string) {
+  const keyword = new URL(url, "http://localhost").searchParams.get("keyword") ?? "";
+  return PRODUCTS.filter((p) => p.id.includes(keyword) || p.name.includes(keyword));
+}
+
 interface MockOptions {
   categories?: unknown[];
   itemsOfA?: unknown[];
@@ -36,7 +42,7 @@ function mockFetch(options: MockOptions = {}) {
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     const method = init?.method ?? "GET";
-    if (u === "/api/products") return jsonResponse(PRODUCTS);
+    if (u.startsWith("/api/products?")) return jsonResponse(searchProducts(u));
     if (u.startsWith("/api/analytics/item-categories/CAT-A/items") && method === "GET") {
       return jsonResponse({ code: "CAT-A", name: "分類A", items: options.itemsOfA ?? [{ itemId: "ITEM-1", name: "品目1" }] });
     }
@@ -132,7 +138,7 @@ describe("品目の分類(分析用)の画面", () => {
     expect(save.disabled).toBe(true);
 
     fireEvent.change(within(panel).getByLabelText(/品目を探して追加/), { target: { value: "部品" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "追加" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "追加" }));
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
 
@@ -185,7 +191,7 @@ function fetchWithItems(getItems: (code: string, method: string) => Promise<Resp
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     const method = init?.method ?? "GET";
-    if (u === "/api/products") return jsonResponse(PRODUCTS);
+    if (u.startsWith("/api/products?")) return jsonResponse(searchProducts(u));
     const m = u.match(/^\/api\/analytics\/item-categories\/([^/?]+)\/items$/);
     if (m) return getItems(decodeURIComponent(m[1]), method);
     if (u.startsWith("/api/analytics/item-categories?")) return jsonResponse([CATEGORIES[0], { ...CATEGORIES[1], isActive: true }]);
@@ -230,7 +236,7 @@ describe("分類の選び直し・読み込みの失敗(BUG-146)", () => {
     expect(within(panel).queryByText("ITEM-1")).toBeNull();
 
     fireEvent.change(within(panel).getByLabelText(/品目を探して追加/), { target: { value: "部品" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "追加" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "追加" }));
     fireEvent.click(within(panel).getByRole("button", { name: "紐づけを保存" }));
 
     await waitFor(() => expect(callsTo(spy, "PUT", "/api/analytics/item-categories/CAT-B/items")).toHaveLength(1));

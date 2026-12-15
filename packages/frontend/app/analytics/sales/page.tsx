@@ -62,10 +62,9 @@ export default function AnalyticsSalesPage() {
         groupByOptions={GROUP_BY_OPTIONS}
         onGroupByChange={search.setGroupBy}
         partnerId={search.partnerId}
-        partners={search.partners}
+        partnerTypes={search.partnerTypes}
         onPartnerChange={search.setPartnerId}
         itemId={search.itemId}
-        items={search.items}
         onItemChange={search.setItemId}
         compare={search.compare}
         onCompareChange={search.setCompare}
@@ -75,6 +74,7 @@ export default function AnalyticsSalesPage() {
         canCsv={!!result && result.rows.length > 0}
         onCsv={downloadResultCsv}
         message={search.error ?? csvError}
+        masterLoadFailures={search.masterLoadFailures}
       />
 
       {result && (

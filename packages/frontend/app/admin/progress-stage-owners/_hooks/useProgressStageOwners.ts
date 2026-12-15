@@ -4,7 +4,8 @@ import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import { PROGRESS_STAGE_KEYS, ProgressStageKey } from "../../../progress/_types";
@@ -86,18 +87,15 @@ export function useProgressStageOwners(enabled: boolean) {
     onSuccess: (owners) => setSettings(toSettings(owners)),
     onError: onLoadError,
   });
-  const usersRes = useSWR(enabled ? USERS_KEY : null, fetchJson<(EmployeeOption & { isActive?: boolean })[]>, {
-    ...MASTER_SWR_OPTIONS,
-    onError: onLoadError,
-  });
-  const rolesRes = useSWR(enabled ? ROLES_KEY : null, fetchJson<RoleOption[]>, {
-    ...MASTER_SWR_OPTIONS,
-    onError: onLoadError,
-  });
-  const departmentsRes = useSWR(enabled ? DEPARTMENTS_KEY : null, fetchJson<DepartmentOption[]>, {
-    ...MASTER_SWR_OPTIONS,
-    onError: onLoadError,
-  });
+  // 選択肢のマスタは、失敗時に画面上部の通知(masterLoadFailures)で知らせる(エラー欄には出さない)
+  const usersRes = useSWR(enabled ? USERS_KEY : null, fetchJson<(EmployeeOption & { isActive?: boolean })[]>, masterSwrOptions("ユーザーマスタ"));
+  const rolesRes = useSWR(enabled ? ROLES_KEY : null, fetchJson<RoleOption[]>, masterSwrOptions("ロールマスタ"));
+  const departmentsRes = useSWR(enabled ? DEPARTMENTS_KEY : null, fetchJson<DepartmentOption[]>, masterSwrOptions("部署マスタ"));
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: usersRes.error, retry: usersRes.mutate },
+    { label: "ロールマスタ", error: rolesRes.error, retry: rolesRes.mutate },
+    { label: "部署マスタ", error: departmentsRes.error, retry: departmentsRes.mutate },
+  ]);
 
   const employees = (usersRes.data ?? [])
     .filter((u) => u.isActive !== false && !!u.employeeNumber)
@@ -171,6 +169,7 @@ export function useProgressStageOwners(enabled: boolean) {
     employees,
     roles,
     departments,
+    masterLoadFailures,
     loading,
     saving,
     error,

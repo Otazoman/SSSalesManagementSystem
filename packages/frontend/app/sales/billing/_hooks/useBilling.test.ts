@@ -41,14 +41,13 @@ afterEach(() => {
 });
 
 describe("useBilling: マスタの取得", () => {
-  it("取引先は CUSTOMER と BOTH を区分ごとに取得し、税区分も取得する", async () => {
+  it("取引先は全件を読まず、税区分を取得する(PERF-13)", async () => {
     const spy = stubFetch();
 
     renderHook(() => useBilling({ canRead: true, permsLoading: false }));
 
     await waitFor(() => expect(urlsCalled(spy)).toContain("/api/tax-categories"));
-    expect(urlsCalled(spy)).toContain("/api/partners?type=CUSTOMER");
-    expect(urlsCalled(spy)).toContain("/api/partners?type=BOTH");
+    expect(urlsCalled(spy).some((u) => u.startsWith("/api/partners"))).toBe(false);
   });
 
   it("権限の読み込み中や閲覧権限が無いときはマスタも一覧も取りに行かない", async () => {

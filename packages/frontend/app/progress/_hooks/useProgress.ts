@@ -4,7 +4,9 @@ import { useState, useCallback } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../_shared/data/swr-provider";
-import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
+import { DOCUMENT_SWR_OPTIONS } from "../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../_shared/hooks/use-master-load-errors";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { ProgressResponse, ProgressRootKind, ProgressRow, ProgressStageKey } from "../_types";
 
@@ -12,22 +14,16 @@ const DEFAULT_LIMIT = 30;
 
 const PROGRESS_LOOKUPS_KEY = "progress-lookups";
 const NO_ROWS: ProgressRow[] = [];
-const NO_PARTNERS: PartnerOption[] = [];
 const NO_EMPLOYEES: EmployeeOption[] = [];
 
 interface ProgressLookups {
-  partners: PartnerOption[];
   employees: EmployeeOption[];
 }
 
-// 取引先マスタと社員マスタを同時に読む(どちらかが失敗したら両方とも取得できなかった扱いにする)
+// 社員マスタを読む(取引先は全件を読まない。取引先名は名前の一部で入力して絞り込む・PERF-13)
 async function fetchProgressLookups(): Promise<ProgressLookups> {
-  const [partnerList, userList] = await Promise.all([
-    swrFetcher("/api/partners?status=all") as Promise<PartnerOption[]>,
-    swrFetcher("/api/users") as Promise<(EmployeeOption & { isActive?: boolean })[]>,
-  ]);
+  const userList = (await swrFetcher("/api/users")) as (EmployeeOption & { isActive?: boolean })[];
   return {
-    partners: partnerList,
     employees: userList
       .filter((u) => u.isActive !== false && !!u.employeeNumber)
       .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
@@ -73,11 +69,6 @@ interface UseProgressOptions {
   defaultLimit?: number;
   // 検索条件の選択肢(取引先・社員)を取得する(進捗確認画面のみtrue)
   withLookups?: boolean;
-}
-
-export interface PartnerOption {
-  id: string;
-  name: string;
 }
 
 export interface EmployeeOption {
@@ -189,16 +180,22 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
   };
 
 
-  // 検索条件の選択肢: 取引先マスタ・社員マスタ(取得できなくても検索自体は継続する)
-  // 取引先・社員は1つの key で同時に読む(以前の Promise.all と同じく、どちらかが失敗したら両方とも空にする)
-  // 選択肢が取れない場合も、取引先名の手入力(部分一致)で検索できる
-  const { data: lookups } = useSWR<ProgressLookups>(
+  // 検索条件の選択肢: 社員マスタ(取得できなくても検索自体は継続する)
+  // 取引先名は名前の一部の手入力で絞り込む(取引先の候補の一覧は読まない)
+  const {
+    data: lookups,
+    error: lookupsError,
+    mutate: mutateLookups,
+  } = useSWR<ProgressLookups>(
     enabled && withLookups ? PROGRESS_LOOKUPS_KEY : null,
     fetchProgressLookups,
-    MASTER_SWR_OPTIONS,
+    masterSwrOptions("ユーザーマスタ"),
   );
-  const partners = lookups?.partners ?? NO_PARTNERS;
   const employees = lookups?.employees ?? NO_EMPLOYEES;
+  // 担当者の選択肢(ユーザーマスタ)が読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: lookupsError, retry: mutateLookups },
+  ]);
 
   // 案件×工程の担当者の個別割当(employeeNumber=nullで解除)。保存後に一覧を再取得する
   const assign = async (
@@ -260,6 +257,7 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
   return {
     rows,
     total,
+    masterLoadFailures,
     totalPages: Math.max(1, Math.ceil((total ?? 0) / limit)),
     loading,
     loadingMore,
@@ -276,7 +274,6 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     limit,
     changeLimit,
     draft,
-    partners,
     employees,
     changeDraft,
     assign,

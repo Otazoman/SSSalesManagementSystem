@@ -2,6 +2,8 @@ import { Button } from "../../../_shared/ui/Button";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import { ManualProductPicker } from "./ManualProductPicker";
+import { useProductNames } from "../../../_shared/hooks/use-master-names";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 import { inputClass } from "./receipt-instruction-panel-shared";
 import type { ReceiptInstructionPanelState } from "../_hooks/useReceiptInstructionPanelState";
 
@@ -21,6 +23,9 @@ export function ReceiptInstructionForm({
   | "isReceivingInstructionWfEnabled"
   | "departments"
 >) {
+  // 明細の品目名は品目の id から表示時に引く(復元した明細は名前を持たないため)
+  const lineItemName = useProductNames(form.lines.map((l) => l.itemId));
+
   return (
     <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
       {editTarget && (
@@ -59,23 +64,20 @@ export function ReceiptInstructionForm({
           </div>
         )}
         <div>
-          <label className="text-sm text-slate-700 block mb-1">
+          <label htmlFor="receipt-instruction-partner" className="text-sm text-slate-700 block mb-1">
             {/* BUG-071: 発注から作った入荷指示は、仕入先を発注の仕入先に固定する */}
             {form.orderId ? `仕入先(発注 ${form.orderId} の仕入先)` : "仕入先"}
           </label>
-          <select
+          {/* 仕入先は候補検索で選ぶ(PERF-13)。有効な仕入先・仕入先と両方の取引先だけを候補にする */}
+          <PartnerSearchSelect
+            id="receipt-instruction-partner"
             value={form.partnerId}
-            onChange={(e) => form.setPartnerId(e.target.value)}
+            onChange={(row) => form.setPartnerId(row?.id ?? "")}
+            types={["SUPPLIER", "BOTH"]}
+            statuses={["active"]}
             disabled={!!form.orderId}
-            className={`${inputClass} cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
-          >
-            <option value="">選択してください</option>
-            {form.partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id} ({p.name})
-              </option>
-            ))}
-          </select>
+            placeholder="選択してください(コード・名前で検索)"
+          />
         </div>
         <div>
           <label className="text-sm text-slate-700 block mb-1">
@@ -119,10 +121,7 @@ export function ReceiptInstructionForm({
         />
       </div>
 
-      <ManualProductPicker
-        products={form.products}
-        onSelect={(p) => form.setSelectedProduct(p)}
-      />
+      <ManualProductPicker onSelect={(p) => form.setSelectedProduct(p)} />
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">
         <div className="text-sm">
@@ -182,7 +181,7 @@ export function ReceiptInstructionForm({
           renderRow={(l) => (
             <tr key={l.key} className="hover:bg-slate-50 text-sm">
               <td className="px-4 py-2 font-semibold">
-                {l.itemId} ({l.itemName})
+                {l.itemId} ({l.itemName || lineItemName(l.itemId)})
               </td>
               <td className="px-4 py-2">{l.lotNumber}</td>
               <td className="px-4 py-2 text-right">

@@ -43,7 +43,6 @@ export function usePurchaseRequisitionOperations({
   const saveActions = usePurchaseRequisitionSaveActions({
     form,
     items,
-    masters,
     list,
     isPurchaseRequisitionWfEnabled,
     setMessage,
@@ -70,10 +69,8 @@ export function usePurchaseRequisitionOperations({
     sortKeys: list.sortKeys,
     setSort: list.setSort,
     masterLoadFailures: masters.masterLoadFailures,
-    allItems: masters.allItems,
     projects: masters.projects,
     orgDepartments: masters.orgDepartments,
-    suppliers: masters.suppliers,
     userMaster: masters.userMaster,
     units: masters.units,
     taxCategories: masters.taxCategories,

@@ -67,12 +67,22 @@ export const bankAccountSchema = v.object({
   memo: v.optional(nullableString),
 });
 
+// 候補検索・一覧の絞り込み(types パラメータ)で指定できる種別。
+// WAREHOUSE(倉庫の取引先)は、履歴・検索の絞り込みで「全種別」を選んだ時に含まれるよう、許容値にも入れる(入力の欄の候補には frontend 側で出さない)。
+export const PARTNER_SEARCH_TYPES = ["CUSTOMER", "SUPPLIER", "BOTH", "PROSPECT", "WAREHOUSE"] as const;
+
 export const querySchema = v.object({
   id: v.optional(nullableString),
   name: v.optional(nullableString),
   nameMode: v.optional(nullableString), // "partial" | "exact"
   type: v.optional(nullableString), // "CUSTOMER" | "SUPPLIER" | "BOTH"
+  // 候補検索用: 取引先コード・取引先名に含まれる(他の条件と AND)
+  keyword: v.optional(nullableString),
+  // 候補検索用: カンマ区切りの種別(PARTNER_SEARCH_TYPES のいずれか)。type と併用時は AND
+  types: v.optional(nullableString),
   status: v.optional(nullableString), // "active" | "temporary" | "suspended" | "all"
+  // 候補検索用: カンマ区切りの状態(active・temporary・suspended のいずれか。status と併用時は AND)
+  statuses: v.optional(nullableString),
   sortBy: v.optional(nullableString),
   sortOrder: v.optional(nullableString),
   // page/limit は handler が c.req.query() で読む(OpenAPI の説明用。未指定なら配列、指定時は {data,pagination})
@@ -226,6 +236,9 @@ export const partnerListResponseSchema = v.union([
     pagination: paginationMetaSchema,
   }),
 ]);
+
+// 取引先の一括取得の応答(GET /api/partners/by-ids): 一覧と同じ形の配列
+export const partnerByIdsResponseSchema = v.array(partnerRecordSchema);
 
 // 新規登録の応答(POST /api/partners/register)
 export const registerPartnerResponseSchema = v.object({

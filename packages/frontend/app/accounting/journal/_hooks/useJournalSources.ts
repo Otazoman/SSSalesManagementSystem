@@ -4,9 +4,8 @@ import { useCallback, useMemo, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
-import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { useListSelection } from "../../../_shared/hooks/use-list-selection";
-import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import type { JournalPair } from "../../_components/JournalPairTable";
 import {
   JournalSourceCandidate,
@@ -46,11 +45,6 @@ export interface JournalSourceFilters {
 
 const EMPTY_FILTERS: JournalSourceFilters = { from: "", to: "", partnerId: "" };
 const NO_ROWS: JournalSourceCandidate[] = [];
-const NO_PARTNERS: { id: string; name: string }[] = [];
-
-function fetchPartners(url: string): Promise<{ id: string; name: string }[]> {
-  return swrFetcher(url) as Promise<{ id: string; name: string }[]>;
-}
 
 // 仕訳の確認(作成前のプレビュー)の状態
 export interface JournalPreviewState {
@@ -73,14 +67,7 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
   // 伝票ID→仕訳の確認(開いている行だけ持つ)
   const [previews, setPreviews] = useState<Record<string, JournalPreviewState>>({});
 
-  // 取引先マスタ(MASTER の preset・5分)。取得に失敗した時は空の一覧にする
-  const { data: partnerData } = useSWR<{ id: string; name: string }[]>(
-    enabled ? "/api/partners?status=active" : null,
-    fetchPartners,
-    MASTER_SWR_OPTIONS,
-  );
-  const partners = partnerData ?? NO_PARTNERS;
-
+  // 取引先は全件を読まず、検索欄の候補検索で選ぶ(PERF-13)
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const debouncedFilters = useDebouncedValue(filters);
   // 仕訳にする伝票の選択。種別・検索条件が変わったら解除する(全件表示で、ページ送りは無い)
@@ -224,7 +211,6 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     filters,
     setFilters,
     clearFilters: () => setFilters(EMPTY_FILTERS),
-    partners,
     rows,
     loading,
     error,

@@ -1,10 +1,21 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { OrderBasicFields } from "./OrderBasicFields";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
 
-// TSK-019: OrderBasicFields のテスト(対象見積の表示の出し分け・休止中の取引先・担当者とプロジェクトの選択・入力の通知)
+// TSK-019: OrderBasicFields のテスト(対象見積の表示の出し分け・取引先の候補検索・担当者とプロジェクトの選択・入力の通知)
+
+afterEach(() => resetMasterByIdsForTests());
+
+// 取引先は全件を読まず、候補検索と by-ids で読む(PERF-13)
+const PARTNERS = [
+  { id: "P-1", name: "取引先1", status: "active", type: "CUSTOMER" },
+  { id: "P-2", name: "休止先", status: "suspended", type: "CUSTOMER" },
+];
 
 function renderFields(overrides: Record<string, unknown> = {}) {
+  const spy = stubMasterByIds({ partners: PARTNERS });
   const handlers = {
     setOrderTitle: vi.fn(),
     onPartnerChange: vi.fn(),
@@ -19,10 +30,6 @@ function renderFields(overrides: Record<string, unknown> = {}) {
       orderId="SO-1"
       orderTitle="受注A"
       partnerId="P-1"
-      partners={[
-        { id: "P-1", name: "取引先1", status: "active" },
-        { id: "P-2", name: "休止先", status: "suspended" },
-      ] as never}
       sourceQuoteId={null}
       orderDate="2026-09-02"
       salesPersonEmployeeNumber=""
@@ -35,9 +42,10 @@ function renderFields(overrides: Record<string, unknown> = {}) {
       {...handlers}
       {...overrides}
     />,
+    { wrapper: SwrTestWrapper },
   );
   const fieldOf = (label: string | RegExp) => screen.getByText(label).parentElement!;
-  return { ...handlers, fieldOf };
+  return { ...handlers, fieldOf, spy };
 }
 
 describe("OrderBasicFields: 対象見積", () => {
@@ -59,22 +67,34 @@ describe("OrderBasicFields: 対象見積", () => {
 });
 
 describe("OrderBasicFields: 取引先", () => {
-  it("取引が停止中の取引先は選択肢に出さないが、選ばれている取引先は残す", () => {
-    renderFields({ partnerId: "P-2" });
-    expect(screen.getByRole("option", { name: "[P-2] 休止先" })).toBeInTheDocument();
-  });
-
-  it("取引が停止中で、選ばれていない取引先は選択肢に出さない", () => {
+  it("選ばれている取引先の名前を by-ids で読んで出す", async () => {
     renderFields({ partnerId: "P-1" });
-    expect(screen.queryByRole("option", { name: "[P-2] 休止先" })).not.toBeInTheDocument();
+    expect(await screen.findByDisplayValue("P-1 取引先1")).toBeInTheDocument();
   });
 
-  it("取引先を変えると、その取引先を通知する", () => {
+  it("取引が停止中の取引先も、選ばれていれば名前を出す", async () => {
+    renderFields({ partnerId: "P-2" });
+    expect(await screen.findByDisplayValue("P-2 休止先")).toBeInTheDocument();
+  });
+
+  it("候補は得意先(CUSTOMER・BOTH)で、有効・仮登録の取引先だけを検索する", async () => {
+    const { spy } = renderFields();
+    fireEvent.change(screen.getByLabelText("得意先 *"), { target: { value: "取" } });
+    await screen.findByRole("option", { name: "P-1 取引先1" });
+    const searchCall = spy.mock.calls.map((c) => decodeURIComponent(String(c[0]))).find((u) => u.includes("keyword="));
+    const url = searchCall ?? "";
+    expect(url).toContain("/api/partners?");
+    expect(url).toContain("keyword=取");
+    expect(url).toContain("types=CUSTOMER,BOTH");
+    expect(url).toContain("statuses=active,temporary");
+    expect(screen.queryByRole("option", { name: "P-2 休止先" })).not.toBeInTheDocument();
+  });
+
+  it("候補から取引先を選ぶと、その取引先の行を通知する", async () => {
     const { onPartnerChange } = renderFields();
-    fireEvent.change(screen.getByRole("option", { name: "[P-1] 取引先1" }).closest("select")!, {
-      target: { value: "P-1" },
-    });
-    expect(onPartnerChange).toHaveBeenCalledWith("P-1");
+    fireEvent.change(screen.getByLabelText("得意先 *"), { target: { value: "取" } });
+    fireEvent.click(await screen.findByRole("option", { name: "P-1 取引先1" }));
+    expect(onPartnerChange).toHaveBeenCalledWith("P-1", expect.objectContaining({ id: "P-1", name: "取引先1" }));
   });
 });
 
@@ -106,5 +126,13 @@ describe("OrderBasicFields: 担当者・プロジェクト・入力", () => {
     expect(setOrderTitle).toHaveBeenCalledWith("新しい件名");
     fireEvent.change(fieldOf("受注日 *").querySelector("input")!, { target: { value: "2026-10-05" } });
     expect(setOrderDate).toHaveBeenCalledWith("2026-10-05");
+  });
+});
+
+describe("OrderBasicFields: 新規の取引先", () => {
+  it("取引先が空の時は必須の欄として出し、既定では取引先を入れない", () => {
+    renderFields({ partnerId: "" });
+    expect(screen.getByLabelText("得意先 *")).toBeRequired();
+    expect(screen.getByLabelText("得意先 *")).toHaveValue("");
   });
 });

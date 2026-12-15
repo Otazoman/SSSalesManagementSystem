@@ -1,6 +1,7 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { SalesInvoiceRecord, PartnerMaster, UserOption } from "../_types";
+import { SalesInvoiceRecord, UserOption } from "../_types";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
@@ -12,7 +13,6 @@ interface SalesInvoiceTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   invoices: SalesInvoiceRecord[];
-  partners: PartnerMaster[];
   userMaster: UserOption[];
   onOpenEditForm: (id: string) => void;
   // 追加要望L-2-a: 元の売上から赤伝を起票する(承認済みの通常売上のみ)
@@ -111,7 +111,6 @@ function SortableTh({
 export function SalesInvoiceTable({
   approvalEnabled,
   invoices,
-  partners,
   userMaster,
   onOpenEditForm,
   onIssueRedSlip,
@@ -130,6 +129,8 @@ export function SalesInvoiceTable({
   pageAllSelected = false,
   pageIndeterminate = false,
 }: SalesInvoiceTableProps) {
+  // 取引先名は、この一覧に出ている取引先の id だけを読む(PERF-13)
+  const partnerName = usePartnerNames(invoices.map((inv) => inv.partnerId));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -294,8 +295,7 @@ export function SalesInvoiceTable({
                       )}
                     </td>
                     <td className="px-3 py-3 font-semibold font-mono text-slate-700 min-w-[8rem]">
-                      {partners.find((p) => p.id === inv.partnerId)?.name ||
-                        inv.partnerId}
+                      {partnerName(inv.partnerId)}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
                       {handlerUser ? handlerUser.name : "未設定"}

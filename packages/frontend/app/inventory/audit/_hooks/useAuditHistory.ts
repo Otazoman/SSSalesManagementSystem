@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { AuditRecord } from "../_types";
 import { UserOption } from "../../stock/_hooks/useInventoryHistory";
 import { LocationRecord } from "../../stock/_types";
@@ -11,14 +12,7 @@ import {
   useMasterRead,
 } from "../../_data/inventory-swr";
 
-// 品目検索用の選択肢(/api/productsの最小限のフィールドのみ使用)
-export interface ItemOption {
-  id: string;
-  name: string;
-}
-
 const NO_USERS: UserOption[] = [];
-const NO_ITEMS: ItemOption[] = [];
 const NO_LOCATIONS: LocationRecord[] = [];
 
 /**
@@ -35,12 +29,14 @@ export function useAuditHistory(enabled: boolean) {
   const [itemId, setItemId] = useState("");
   const [locationId, setLocationId] = useState("");
   // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
-  const { data: itemData } = useMasterRead<ItemOption[]>("/api/products");
-  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const { data: userData, error: usersError, mutate: mutateUsers } = useMasterRead<UserOption[]>(USERS_URL);
+  const { data: locationData, error: locationsError, mutate: mutateLocations } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
   const users = userData ?? NO_USERS;
-  const items = itemData ?? NO_ITEMS;
   const locations = locationData ?? NO_LOCATIONS;
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
+    { label: "ロケーションマスタ", error: locationsError, retry: mutateLocations },
+  ]);
 
   const baseUrl = "/api/stock-audits";
   const searchParams = new URLSearchParams();
@@ -82,6 +78,7 @@ export function useAuditHistory(enabled: boolean) {
   return {
     status,
     setStatus,
+    masterLoadFailures,
     dateFrom,
     setDateFrom,
     dateTo,
@@ -92,7 +89,6 @@ export function useAuditHistory(enabled: boolean) {
     setItemId,
     locationId,
     setLocationId,
-    items,
     locations,
     users,
     clearFilters,

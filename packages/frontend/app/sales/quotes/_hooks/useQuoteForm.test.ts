@@ -10,7 +10,9 @@ function asQuote(q: QuoteFixture): QuoteRecord {
 
 // 画面は「今日」を日本時間の日付で作る(BUG-043)。テストも同じ関数で作る(UTC の日付だと日本時間の 0時〜9時に1日ずれる)
 import { todayJst } from "shared/date/jst-date";
-import { PartnerMaster, ProductMaster, UserOption, QuoteItem } from "../_types";
+import { PartnerMaster, UserOption, QuoteItem } from "../_types";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -33,19 +35,15 @@ function mockFetch() {
   return fetchSpy;
 }
 
-const partners: PartnerMaster[] = [
-  { id: "CUST-1", name: "得意先A", address: "東京都千代田区1-1" },
-];
-
-// customers等はuseQuoteFormの初期化effectの依存配列に含まれるため、renderHookのレンダー
-// コールバック内でbaseProps()を呼ぶテストで`customers: []`のような配列リテラルを直接
-// 上書きすると、レンダーの度に新しい参照が生成されてeffectが無限に再発火してしまう。
-// 「customersがまだ空」を表す上書き値は、必ずこの安定した参照を使うこと。
-const EMPTY_CUSTOMERS: PartnerMaster[] = [];
-
-const products: ProductMaster[] = [
-  { id: "PROD-1", name: "品目A", price: 1000, baseUnitCode: "PCS", taxCategoryCode: "TAX10" },
-];
+// 候補検索で選んだ得意先・品目の行(PERF-13: 全件は読まず、選んだ行を handleCustomerChange・handleItemChange へ渡す)
+const CUST_1: PartnerMaster = { id: "CUST-1", name: "得意先A", address: "東京都千代田区1-1" };
+const PROD_1 = {
+  id: "PROD-1",
+  name: "品目A",
+  standardSalesPrice: 1000,
+  baseUnitCode: "PCS",
+  taxCategoryCode: "TAX10",
+} as unknown as ProductListRow;
 
 const userMaster: UserOption[] = [
   { id: "u1", name: "山田太郎", employeeNumber: "E001" },
@@ -55,8 +53,6 @@ function baseProps(overrides: Partial<Parameters<typeof useQuoteForm>[0]> = {}) 
   return {
     editingId: null,
     quoteId: "",
-    partners,
-    products,
     userMaster,
     departments: [{ id: "d1", name: "営業部" }],
     taxCategories: [
@@ -117,48 +113,25 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  resetMasterByIdsForTests();
 });
 
 describe("useQuoteForm", () => {
   describe("初期化(新規登録、editingId:null)", () => {
-    it("見積日を本日、有効期限を1ヶ月後、明細1行(空)で初期化する", async () => {
+    it("見積日を本日、有効期限を1ヶ月後、明細1行(空)で初期化する。得意先は空(候補から選ぶ)", async () => {
       mockFetch();
-      // customersは最初は空でマウント後に非同期で入ってくる想定(useQuotes.tsの実運用と同じ)
-      const { result, rerender } = renderHook(
-        (props: Parameters<typeof useQuoteForm>[0]) => useQuoteForm(props),
-        { initialProps: baseProps({ partners: EMPTY_CUSTOMERS }) },
-      );
+      const { result } = renderHook(() => useQuoteForm(baseProps()));
 
-      expect(result.current.items).toHaveLength(1);
-
-      rerender(baseProps({ partners }));
-
-      await waitFor(() => expect(result.current.customerId).toBe("CUST-1"));
-      expect(result.current.quoteDate).toBe(todayJst());
+      await waitFor(() => expect(result.current.quoteDate).toBe(todayJst()));
+      expect(result.current.customerId).toBe("");
       expect(result.current.status).toBe("DRAFT");
-      expect(result.current.items).toHaveLength(1);
-      expect(result.current.items[0]).toMatchObject({ itemId: "", quantity: 1, unitPrice: 0 });
-    });
-
-    it("回帰: partnersが最初から取得済みの状態でマウントしても、既定の明細1行が消えない", async () => {
-      // 修正前バグ: 新規作成時の初期化effect末尾で発火するhandleCustomerChange(fire-and-forget)が
-      // 呼び出し時点(customersが既にある=defaultCustomerIdが決まる)のitems stateをクロージャで
-      // 参照するため、直前にsetItemsした既定の明細1行が非同期解決後に古いitems(空配列)で
-      // 上書きされ消えてしまっていた。handleCustomerChangeにitemsを明示的に渡す修正で解消済み。
-      mockFetch();
-      const { result } = renderHook(() => useQuoteForm(baseProps({ partners })));
-
-      await waitFor(() => expect(result.current.customerId).toBe("CUST-1"));
       expect(result.current.items).toHaveLength(1);
       expect(result.current.items[0]).toMatchObject({ itemId: "", quantity: 1, unitPrice: 0 });
     });
 
     it("currentUserEmployeeNumber指定時はそれを営業担当・入力担当の既定値にする", async () => {
       mockFetch();
-      const { result } = renderHook(() =>
-        useQuoteForm(baseProps({ partners: EMPTY_CUSTOMERS, currentUserEmployeeNumber: "E001" })),
-      );
+      const { result } = renderHook(() => useQuoteForm(baseProps({ currentUserEmployeeNumber: "E001" })));
 
       await waitFor(() => expect(result.current.salesPersonEmployeeNumber).toBe("E001"));
       expect(result.current.inputPersonEmployeeNumber).toBe("E001");
@@ -167,7 +140,8 @@ describe("useQuoteForm", () => {
 
   describe("初期化(編集、editingId+initialData)", () => {
     it("initialDataの内容をフォームへ復元する", async () => {
-      mockFetch();
+      // 旧データ(inputType なし)の明細は、品目マスタにあるかを by-ids で確かめる(PROD-1 はマスタ・FREE-1 は手入力)
+      stubMasterByIds({ products: [{ id: "PROD-1", name: "品目A" }] });
       const initialData = asQuote({
         title: "見積タイトル",
         customerId: "CUST-1",
@@ -194,9 +168,9 @@ describe("useQuoteForm", () => {
       await waitFor(() => expect(result.current.items).toHaveLength(2));
       expect(result.current.status).toBe("APPROVED");
       expect(result.current.memo).toBe("社内メモ");
-      // マスタに存在するPROD-1はinputType:MASTER、存在しないFREE-1はDIRECTと推定される
+      // マスタに存在するPROD-1はinputType:MASTER、存在しないFREE-1はDIRECTと推定される(by-ids の応答の後)
+      await waitFor(() => expect(result.current.items[1].inputType).toBe("DIRECT"));
       expect(result.current.items[0].inputType).toBe("MASTER");
-      expect(result.current.items[1].inputType).toBe("DIRECT");
       expect(result.current.attachments).toEqual([
         {
           id: "A1",
@@ -237,7 +211,7 @@ describe("useQuoteForm", () => {
       await waitFor(() => expect(result.current.items).toHaveLength(1));
 
       await act(async () => {
-        await result.current.handleItemChange(0, "itemId", "PROD-1");
+        await result.current.handleItemChange(0, "itemId", "PROD-1", PROD_1);
       });
 
       act(() => result.current.handleItemTypeChange(0, "DIRECT"));
@@ -257,7 +231,7 @@ describe("useQuoteForm", () => {
 
       act(() => result.current.handleAddItemRow());
       await act(async () => {
-        await result.current.handleItemChange(0, "itemId", "PROD-1");
+        await result.current.handleItemChange(0, "itemId", "PROD-1", PROD_1);
       });
       await act(async () => {
         await result.current.handleItemChange(1, "itemId", "FREE-X");
@@ -278,7 +252,7 @@ describe("useQuoteForm", () => {
       await waitFor(() => expect(result.current.items).toHaveLength(1));
 
       await act(async () => {
-        await result.current.handleItemChange(0, "itemId", "PROD-1");
+        await result.current.handleItemChange(0, "itemId", "PROD-1", PROD_1);
       });
 
       expect(result.current.items[0].unitPrice).toBe(800);
@@ -293,10 +267,25 @@ describe("useQuoteForm", () => {
       await waitFor(() => expect(result.current.items).toHaveLength(1));
 
       await act(async () => {
-        await result.current.handleItemChange(0, "itemId", "PROD-1");
+        await result.current.handleItemChange(0, "itemId", "PROD-1", PROD_1);
       });
 
       expect(result.current.items[0].unitPrice).toBe(1000);
+    });
+  });
+
+  describe("得意先の候補検索(PERF-13)", () => {
+    it("得意先を候補から選ぶと、その得意先の住所を納品場所に入れる", async () => {
+      mockFetch();
+      const { result } = renderHook(() => useQuoteForm(baseProps()));
+      await waitFor(() => expect(result.current.quoteDate).toBe(todayJst()));
+
+      await act(async () => {
+        await result.current.handlePartnerChange("CUST-1", undefined, CUST_1);
+      });
+
+      expect(result.current.customerId).toBe("CUST-1");
+      expect(result.current.deliveryPlace).toBe("東京都千代田区1-1");
     });
   });
 
@@ -312,7 +301,7 @@ describe("useQuoteForm", () => {
       // 実際のUIでは各フィールド編集が個別のイベント(≒別レンダーサイクル)で発生するため
       // 問題にならないが、テストではその区切りを再現するため1呼び出し=1act()に分ける。
       await act(async () => {
-        await result.current.handleItemChange(0, "itemId", "PROD-1");
+        await result.current.handleItemChange(0, "itemId", "PROD-1", PROD_1);
       });
       await act(async () => {
         await result.current.handleItemChange(0, "quantity", 2); // 2 * 1000 = 2000
@@ -441,7 +430,7 @@ describe("useQuoteForm: BUG-054 数量の入力と単価の取得の順序", () 
 
     const pending: Promise<void>[] = [];
     act(() => {
-      pending.push(result.current.handleItemChange(0, "itemId", "PROD-1"));
+      pending.push(result.current.handleItemChange(0, "itemId", "PROD-1", PROD_1));
     });
     expect(result.current.items[0].itemId).toBe("PROD-1");
     act(() => {

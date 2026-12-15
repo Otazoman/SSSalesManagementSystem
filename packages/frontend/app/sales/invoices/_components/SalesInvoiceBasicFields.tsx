@@ -1,11 +1,11 @@
 import React from "react";
 import {
-  PartnerMaster,
   UserOption,
   SalesInvoiceDocumentType,
   ProjectLookup,
 } from "../_types";
-import { selectablePartners } from "../../../_shared/partner-options";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
 import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
 import { OriginalInvoicePickerModal } from "./OriginalInvoicePickerModal";
@@ -16,7 +16,6 @@ interface SalesInvoiceBasicFieldsProps {
   setInvoiceTitle: (v: string) => void;
   partnerId: string;
   onPartnerChange: (id: string) => void;
-  partners: PartnerMaster[];
   invoiceDate: string;
   setInvoiceDate: (v: string) => void;
   documentType: SalesInvoiceDocumentType;
@@ -51,7 +50,6 @@ export function SalesInvoiceBasicFields({
   setInvoiceTitle,
   partnerId,
   onPartnerChange,
-  partners,
   invoiceDate,
   setInvoiceDate,
   documentType,
@@ -119,24 +117,15 @@ export function SalesInvoiceBasicFields({
         </select>
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+        <label htmlFor="sales-invoice-partner" className="block text-[10px] font-bold text-slate-700 mb-1">
           取引先 *
         </label>
-        <select
+        <PartnerSearchSelect
+          id="sales-invoice-partner"
           required
-          className={`${inputClass} cursor-pointer`}
           value={partnerId}
-          onChange={(e) => onPartnerChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 取引先を選択 --
-          </option>
-          {selectablePartners(partners, partnerId).map((p) => (
-            <option key={p.id} value={p.id}>
-              [{p.id}] {p.name}
-            </option>
-          ))}
-        </select>
+          onChange={(row: PartnerListRow | null) => onPartnerChange(row?.id ?? "")}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-700 mb-1">

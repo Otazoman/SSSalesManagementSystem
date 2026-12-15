@@ -89,11 +89,11 @@ const instructions = [
 
 function makeForm(overrides: Record<string, unknown> = {}) {
   return {
+    masterLoadFailures: [],
     customId: "",
     setCustomId: vi.fn(),
     partnerId: "",
     setPartnerId: vi.fn(),
-    partners: [],
     warehouseId: "",
     setWarehouseId: vi.fn(),
     warehouses: [],
@@ -103,7 +103,6 @@ function makeForm(overrides: Record<string, unknown> = {}) {
     setMemo: vi.fn(),
     orderSuggestions: [],
     applyOrderSuggestion: vi.fn(),
-    products: [],
     selectedProduct: null,
     setSelectedProduct: vi.fn(),
     lotNumber: "",
@@ -128,6 +127,7 @@ function makeForm(overrides: Record<string, unknown> = {}) {
 
 function makeHistory(overrides: Record<string, unknown> = {}) {
   return {
+    masterLoadFailures: [],
     users: [],
     instructions,
     dateFrom: "",

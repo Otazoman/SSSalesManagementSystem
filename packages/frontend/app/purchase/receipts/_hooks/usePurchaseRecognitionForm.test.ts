@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { usePurchaseRecognitionForm } from "./usePurchaseRecognitionForm";
-import { PartnerMaster, ProductMaster, OrderItemProgress } from "../_types";
+import { OrderItemProgress } from "../_types";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -10,11 +10,6 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const partners: PartnerMaster[] = [
-  { id: "SUPP-1", name: "仕入先A" },
-  { id: "SUPP-2", name: "仕入先B" },
-];
-const products: ProductMaster[] = [{ id: "PROD-1", name: "品目A" }];
 const userMaster = [{ id: "u1", name: "山田太郎", employeeNumber: "E001" }];
 const departments = [{ id: "d1", name: "営業部" }];
 
@@ -22,8 +17,6 @@ const departments = [{ id: "d1", name: "営業部" }];
 const props = {
   editingId: null,
   recognitionId: "",
-  partners,
-  products,
   userMaster,
   departments,
   onSubmit: vi.fn(),
@@ -56,7 +49,8 @@ afterEach(() => {
 describe("usePurchaseRecognitionForm: BUG-050 発注から選択した時の取引先", () => {
   it("発注を選ぶと、取引先がその発注の仕入先に切り替わる", async () => {
     const { result } = renderHook(() => usePurchaseRecognitionForm(props));
-    await waitFor(() => expect(result.current.partnerId).toBe("SUPP-1"));
+    // PERF-13: 新規の仕入先は空で始める(取引先の全件を読まない)
+    await waitFor(() => expect(result.current.partnerId).toBe(""));
 
     let error: string | undefined;
     act(() => {
@@ -70,7 +64,8 @@ describe("usePurchaseRecognitionForm: BUG-050 発注から選択した時の取�
 
   it("別の仕入先の発注明細が入っている時は取り込まず、理由を返す", async () => {
     const { result } = renderHook(() => usePurchaseRecognitionForm(props));
-    await waitFor(() => expect(result.current.partnerId).toBe("SUPP-1"));
+    // PERF-13: 新規の仕入先は空で始める(取引先の全件を読まない)
+    await waitFor(() => expect(result.current.partnerId).toBe(""));
     act(() => {
       result.current.applyOrderSelection("PO-B", [{ progress: progress("POI-B1"), quantity: 2 }], null, "SUPP-2");
     });
@@ -87,7 +82,8 @@ describe("usePurchaseRecognitionForm: BUG-050 発注から選択した時の取�
 
   it("同じ仕入先の発注なら、続けて明細を追加できる", async () => {
     const { result } = renderHook(() => usePurchaseRecognitionForm(props));
-    await waitFor(() => expect(result.current.partnerId).toBe("SUPP-1"));
+    // PERF-13: 新規の仕入先は空で始める(取引先の全件を読まない)
+    await waitFor(() => expect(result.current.partnerId).toBe(""));
     act(() => {
       result.current.applyOrderSelection("PO-B", [{ progress: progress("POI-B1"), quantity: 2 }], null, "SUPP-2");
     });

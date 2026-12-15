@@ -2,7 +2,8 @@ import { useState, useMemo } from "react";
 import useSWR from "swr";
 import { AuditLogRecord, ResourceOption } from "../_types/index";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 
@@ -17,14 +18,19 @@ interface AuditLogSearchBody {
 export function useAuditLogs() {
 
   // 画面の選択肢(MASTER: 5分キャッシュ)
-  const { data: resourceData } = useSWR<ResourceOption[]>(
+  const {
+    data: resourceData,
+    error: resourcesError,
+    mutate: mutateResources,
+  } = useSWR<ResourceOption[]>(
     "/api/audit-logs/resources",
     (key: string) => swrFetcher(key) as Promise<ResourceOption[]>,
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => console.error("マスタ選択肢の取得に失敗:", err),
-    },
+    masterSwrOptions("画面一覧"),
   );
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "画面一覧", error: resourcesError, retry: mutateResources },
+  ]);
   const resourceOptions = useMemo<ResourceOption[]>(
     () =>
       resourceData
@@ -106,6 +112,7 @@ export function useAuditLogs() {
   return {
     logs,
     resourceOptions,
+    masterLoadFailures,
     loading,
     startDate,
     setStartDate,

@@ -51,6 +51,16 @@ export class ProductsService {
     return await this.repo.searchProducts(query, sort);
   }
 
+  /** 品目コードの一括取得(一覧と同じ形)。件数の上限は route で検査する */
+  async findProductsByIds(ids: string[]) {
+    return await this.repo.findByIds(ids);
+  }
+
+  /** 読み取り(スキャン)の照合。有効な品目だけ。見つからなければ null */
+  async findActiveProductByScanCode(code: string) {
+    return await this.repo.findActiveByScanCode(code);
+  }
+
   async searchProductsPage(
     query: SearchProductsQuery,
     params: PaginationParams,

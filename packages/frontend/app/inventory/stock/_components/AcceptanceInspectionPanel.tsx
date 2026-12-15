@@ -10,6 +10,8 @@ import { bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { DataTable, DataTableColumn } from "../../../_shared/ui/DataTable";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
@@ -23,6 +25,8 @@ import {
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 
 // 送信先メールアドレスの形式(_shared/ui/MailSendModal.tsx の判定と同じ。共通の定義は無いため複製している)
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+$/;
@@ -97,9 +101,33 @@ export function AcceptanceInspectionPanel() {
   const [partnerContacts, setPartnerContacts] = useState<
     AcceptanceInspectionContactOption[]
   >([]);
+  // 送信先の担当者マスタの読み込みに失敗したか(モーダルの中の通知と「再読み込み」に使う)
+  const [contactsFailed, setContactsFailed] = useState(false);
+  const loadMailContacts = async (header: ReceiptHeaderRecord) => {
+    setContactsFailed(false);
+    try {
+      const data = await apiFetch<
+        | AcceptanceInspectionContactOption[]
+        | { data: AcceptanceInspectionContactOption[] }
+      >(`/api/partner-contacts?customerId=${header.partnerId}`);
+      setPartnerContacts(Array.isArray(data) ? data : data.data || []);
+    } catch (err) {
+      console.error("取引先担当者マスタの取得に失敗しました", err);
+      setContactsFailed(true);
+    }
+  };
+  const mailContactFailures = useMasterLoadErrors([
+    {
+      label: "取引先担当者マスタ",
+      error: contactsFailed ? true : undefined,
+      retry: () => (mailModalTarget ? loadMailContacts(mailModalTarget) : undefined),
+    },
+  ]);
 
   // lockedType="receipt"相当の使い方のため、headers は常に ReceiptHeaderRecord[] で渡ってくる
   const receiptHeaders = history.headers as unknown as ReceiptHeaderRecord[];
+  // 取引先の名前は、一覧に出している伝票の取引先の id だけ読む(PERF-13)
+  const partnerName = usePartnerNames(receiptHeaders.map((h) => h.partnerId));
 
   const toggleSelect = (row: ReceiptHeaderRecord) => {
     selection.toggle(row);
@@ -170,15 +198,7 @@ export function AcceptanceInspectionPanel() {
     setPartnerContacts([]);
     setMailModalTarget(header);
     if (!header.partnerId) return;
-    try {
-      const data = await apiFetch<
-        | AcceptanceInspectionContactOption[]
-        | { data: AcceptanceInspectionContactOption[] }
-      >(`/api/partner-contacts?customerId=${header.partnerId}`);
-      setPartnerContacts(Array.isArray(data) ? data : data.data || []);
-    } catch (err) {
-      console.error("取引先担当者マスタの取得に失敗しました", err);
-    }
+    await loadMailContacts(header);
   };
 
   const handleContactSelect = (contactId: string) => {
@@ -264,6 +284,7 @@ export function AcceptanceInspectionPanel() {
   return (
     <div className="space-y-4">
       <MessageBanner message={message} error={error || history.detailError} />
+      <MasterLoadErrorNotice failures={history.masterLoadFailures} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -291,18 +312,16 @@ export function AcceptanceInspectionPanel() {
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">仕入先</label>
-            <select
+            {/* 取引先は候補検索で選ぶ(PERF-13) */}
+            <PartnerSearchSelect
+              ariaLabel="仕入先"
               value={history.partnerId}
-              onChange={(e) => history.setPartnerId(e.target.value)}
-              className={inputClass}
-            >
-              <option value="">🌐 すべて</option>
-              {history.partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => history.setPartnerId(row?.id ?? "")}
+              // 履歴の絞り込みは、古い伝票も探せるよう全種別・全状態を候補にする
+              types="all"
+              statuses={["active", "temporary", "suspended"]}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">
@@ -387,7 +406,6 @@ export function AcceptanceInspectionPanel() {
         onSortChange={history.setSort}
         renderRow={(h) => {
           const canIssue = h.status === "APPROVED";
-          const partner = history.partners.find((p) => p.id === h.partnerId);
           return (
             <tr
               key={h.id}
@@ -404,7 +422,7 @@ export function AcceptanceInspectionPanel() {
               </td>
               <td className="px-4 py-3 font-mono text-slate-700">{h.id}</td>
               <td className="px-4 py-3">{h.receivedDate?.slice(0, 10)}</td>
-              <td className="px-4 py-3">{partner?.name || "-"}</td>
+              <td className="px-4 py-3">{partnerName(h.partnerId) || "-"}</td>
               <td className="px-4 py-3 whitespace-nowrap">
                 {h.orderId ? <SourceDocumentLink kind="purchase_order" id={h.orderId} /> : <span className="text-slate-500">-</span>}
               </td>
@@ -459,6 +477,7 @@ export function AcceptanceInspectionPanel() {
       {mailModalTarget && (
         <AcceptanceInspectionMailModal
           receiptId={mailModalTarget.id}
+          masterLoadFailures={mailContactFailures}
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           partnerContacts={partnerContacts}

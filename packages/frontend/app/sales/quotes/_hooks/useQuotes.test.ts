@@ -64,64 +64,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("useQuotes: 取引先マスタ取得の失敗時(BUG-169)", () => {
-  it("取引先の取得に失敗したら、架空の取引先を出さず選択肢は空・エラーは console に出す(受注・売上と同じ)", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const fetchSpy = vi.fn(async (url: string) => {
-      const u = url.toString();
-      if (u.includes("/api/partners")) {
-        return jsonResponse({ message: "error" }, 500);
-      }
-      return jsonResponse([]);
-    });
+describe("useQuotes: 取引先・品目は全件を読まない(PERF-13)", () => {
+  it("取引先・品目の一覧(/api/partners・/api/products)は読まず、候補検索と by-ids で読む", async () => {
+    const fetchSpy = vi.fn(async () => jsonResponse([]));
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() => useQuotes({ canRead: true, permsLoading: false }));
 
-    await waitFor(() =>
-      expect(consoleSpy).toHaveBeenCalledWith("取引先マスタの取得に失敗しました", expect.anything()),
-    );
-    expect(result.current.partners).toEqual([]);
-    expect(result.current.partners.some((p) => p.id.startsWith("CUSTOMER-"))).toBe(false);
-    consoleSpy.mockRestore();
-  });
-});
-
-describe("useQuotes: 品目マスタ取得(fetchProducts)", () => {
-  it("GET /api/productsのstandardSalesPriceをProductMaster.priceへ変換する", async () => {
-    // products.repository.tsのPRODUCT_SELECT_COLUMNSはstandardSalesPrice/standardPurchasePriceで
-    // 返す。ProductMasterの`price`はbackendに存在しないキーのため、変換しないと常に0になる
-    const fetchSpy = vi.fn(async (url: string) => {
-      const u = url.toString();
-      if (u.includes("/api/products")) {
-        return jsonResponse([
-          { id: "PROD-1", name: "品目A", standardSalesPrice: 1200, baseUnitCode: "PCS" },
-        ]);
-      }
-      return jsonResponse([]);
-    });
-    vi.stubGlobal("fetch", fetchSpy);
-
-    const { result } = renderHook(() => useQuotes({ canRead: true, permsLoading: false }));
-
-    await waitFor(() => expect(result.current.products).toHaveLength(1));
-    expect(result.current.products[0].price).toBe(1200);
-  });
-
-  it("standardSalesPriceが未設定(標準価格未登録)の場合は0にフォールバックする", async () => {
-    const fetchSpy = vi.fn(async (url: string) => {
-      const u = url.toString();
-      if (u.includes("/api/products")) {
-        return jsonResponse([{ id: "PROD-2", name: "品目B" }]);
-      }
-      return jsonResponse([]);
-    });
-    vi.stubGlobal("fetch", fetchSpy);
-
-    const { result } = renderHook(() => useQuotes({ canRead: true, permsLoading: false }));
-
-    await waitFor(() => expect(result.current.products).toHaveLength(1));
-    expect(result.current.products[0].price).toBe(0);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const urls = fetchSpy.mock.calls.map((c) => String((c as unknown[])[0]));
+    expect(urls.some((u) => u.startsWith("/api/products") || u.startsWith("/api/partners"))).toBe(false);
+    expect(result.current).not.toHaveProperty("products");
+    expect(result.current).not.toHaveProperty("partners");
   });
 });
 

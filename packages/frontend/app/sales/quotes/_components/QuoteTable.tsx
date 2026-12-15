@@ -1,6 +1,7 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { QuoteRecord, PartnerMaster, UserOption } from "../_types";
+import { QuoteRecord, UserOption } from "../_types";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
@@ -12,7 +13,6 @@ interface QuoteTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   quotes: QuoteRecord[];
-  partners: PartnerMaster[];
   userMaster: UserOption[];
   selectedQuoteIds: string[];
   onSelectToggle: (id: string) => void;
@@ -106,7 +106,6 @@ function SortableTh({
 export function QuoteTable({
   approvalEnabled,
   quotes,
-  partners,
   userMaster,
   selectedQuoteIds,
   onSelectToggle,
@@ -125,6 +124,8 @@ export function QuoteTable({
   sortKeys,
   onSortChange,
 }: QuoteTableProps) {
+  // 取引先名は、この一覧に出ている得意先の id だけを読む(PERF-13)
+  const partnerName = usePartnerNames(quotes.map((q) => q.customerId));
   const groups: { [baseId: string]: QuoteRecord[] } = {};
   quotes.forEach((q) => {
     const lastHyphenIndex = q.id.lastIndexOf("-");
@@ -319,8 +320,7 @@ export function QuoteTable({
                       </div>
                     </td>
                     <td className="px-3 py-3 font-semibold font-mono text-slate-700 min-w-[8rem]">
-                      {partners.find((c) => c.id === mainQuote.customerId)
-                        ?.name || mainQuote.customerId}
+                      {partnerName(mainQuote.customerId)}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
                       {handlerUser ? handlerUser.name : "未設定"}

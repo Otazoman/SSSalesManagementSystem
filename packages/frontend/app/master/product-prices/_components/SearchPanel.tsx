@@ -1,8 +1,14 @@
 "use client";
 
-import { MasterPartner } from "../_types";
 import { SearchPanelShell } from "../../../_shared/ui/SearchPanelShell";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
+
+// 取引先は全種別・全状態から候補検索で選ぶ(以前の全件の一覧と同じ候補範囲)
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
+// 「標準単価設定(空欄)のみ」は、取引先の検索欄の値 STANDARD_PARTNER_VALUE で表す(backend の絞り込みの値と同じ)
+const STANDARD_PARTNER_VALUE = "standard";
 
 interface SearchPanelProps {
   searchItemId: string;
@@ -13,7 +19,6 @@ interface SearchPanelProps {
   setSearchPartnerId: (val: string) => void;
   searchStatus: string;
   setSearchStatus: (val: string) => void;
-  partners: MasterPartner[];
   onClear: () => void;
 }
 
@@ -26,9 +31,9 @@ export function SearchPanel({
   setSearchPartnerId,
   searchStatus,
   setSearchStatus,
-  partners,
   onClear,
 }: SearchPanelProps) {
+  const standardOnly = searchPartnerId === STANDARD_PARTNER_VALUE;
   return (
     <SearchPanelShell
       title="🔍 単価設定を絞り込み検索"
@@ -39,12 +44,11 @@ export function SearchPanel({
         <label className="text-[10px] font-bold text-slate-800">
           品目コード
         </label>
-        <input
-          type="text"
-          className={formFieldInputClass}
-          placeholder="品目コードで検索..."
+        <ProductSearchSelect
+          ariaLabel="品目で絞り込み"
+          placeholder="品目コード・名前で検索"
           value={searchItemId}
-          onChange={(e) => setSearchItemId(e.target.value)}
+          onChange={(row) => setSearchItemId(row?.id ?? "")}
         />
       </div>
       <div className="flex flex-col space-y-1">
@@ -65,19 +69,24 @@ export function SearchPanel({
         <label className="text-[10px] font-bold text-slate-800">
           適用取引先
         </label>
-        <select
-          className={`${formFieldInputClass} cursor-pointer`}
-          value={searchPartnerId}
-          onChange={(e) => setSearchPartnerId(e.target.value)}
-        >
-          <option value="">すべての適用取引先</option>
-          <option value="standard">🌐 標準単価設定(空欄)のみ</option>
-          {partners.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        <PartnerSearchSelect
+          ariaLabel="適用取引先で絞り込み"
+          placeholder="すべての適用取引先(コード・名前で検索)"
+          types="all"
+          statuses={ALL_PARTNER_STATUSES}
+          value={standardOnly ? "" : searchPartnerId}
+          disabled={standardOnly}
+          onChange={(row) => setSearchPartnerId(row?.id ?? "")}
+        />
+        <label className="mt-1 flex items-center gap-2 text-xs font-bold text-slate-800">
+          <input
+            type="checkbox"
+            className="h-4 w-4"
+            checked={standardOnly}
+            onChange={(e) => setSearchPartnerId(e.target.checked ? STANDARD_PARTNER_VALUE : "")}
+          />
+          🌐 標準単価設定(空欄)のみ
+        </label>
       </div>
       <div className="flex flex-col space-y-1">
         <label className="text-[10px] font-bold text-slate-800">

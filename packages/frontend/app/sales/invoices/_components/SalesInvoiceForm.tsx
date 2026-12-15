@@ -1,8 +1,6 @@
 import React from "react";
 import {
   SalesInvoiceRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   UnitLookup,
   TaxCategoryLookup,
@@ -26,8 +24,6 @@ import type { ApplicantDepartmentOption } from "../../../types";
 interface SalesInvoiceFormProps {
   editingId: string | null;
   invoiceId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   userMaster: UserOption[];
   departments?: { id: string; name: string }[];
   applicantDepartments?: ApplicantDepartmentOption[];
@@ -61,8 +57,6 @@ interface SalesInvoiceFormProps {
 export function SalesInvoiceForm({
   editingId,
   invoiceId,
-  partners,
-  products,
   userMaster,
   departments = [],
   applicantDepartments = [],
@@ -133,6 +127,7 @@ export function SalesInvoiceForm({
     showMailModal,
     setShowMailModal,
     partnerContacts,
+    masterLoadFailures,
     selectedContactId,
     isEmailRestrictedToContacts,
     handleContactSelect,
@@ -162,8 +157,6 @@ export function SalesInvoiceForm({
   } = useSalesInvoiceForm({
     editingId,
     invoiceId,
-    partners,
-    products,
     userMaster,
     departments,
     taxCategories,
@@ -216,7 +209,6 @@ export function SalesInvoiceForm({
             setInvoiceTitle={setInvoiceTitle}
             partnerId={partnerId}
             onPartnerChange={handlePartnerChange}
-            partners={partners}
             invoiceDate={invoiceDate}
             setInvoiceDate={setInvoiceDate}
             documentType={documentType}
@@ -242,7 +234,6 @@ export function SalesInvoiceForm({
 
           <SalesInvoiceItemsTable
             items={items}
-            products={products}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
@@ -304,6 +295,7 @@ export function SalesInvoiceForm({
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           partnerContacts={partnerContacts}
+          masterLoadFailures={masterLoadFailures}
           selectedContactId={selectedContactId}
           restrictToRegisteredContacts={isEmailRestrictedToContacts}
           onContactSelect={handleContactSelect}

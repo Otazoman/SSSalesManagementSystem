@@ -7,26 +7,16 @@ import { usePermissionContext } from "../../../_shared/app/permission-context";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   QuoteRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   UnitLookup,
   TaxCategoryLookup,
   ProjectLookup,
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
-import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { csvDownloadUrl } from "../../../_shared/api/csv-download-url";
 import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
-
-const DUMMY_PRODUCTS: ProductMaster[] = [
-  { id: "PROD-001", name: "スタンダードサーバープラン", price: 50000 },
-  { id: "PROD-002", name: "プレミアムデータベース", price: 120000 },
-  { id: "PROD-003", name: "クラウドストレージ 1TB", price: 15000 },
-  { id: "PROD-004", name: "導入保守サポートマニュアル", price: 30000 },
-];
 
 interface RawUserRelation {
   departmentId?: string;
@@ -51,25 +41,12 @@ interface UseQuotesProps {
   permsLoading: boolean;
 }
 
-const NO_PARTNERS: PartnerMaster[] = [];
-const NO_PRODUCTS: ProductMaster[] = [];
 const NO_USERS: UserOption[] = [];
 const NO_DEPARTMENTS: DepartmentOption[] = [];
 const NO_UNITS: UnitLookup[] = [];
 const NO_TAX_CATEGORIES: TaxCategoryLookup[] = [];
 const NO_PROJECTS: ProjectLookup[] = [];
 const NO_QUOTES: QuoteRecord[] = [];
-
-// 得意先・兼用・見込み客(商談管理の対象)。BUG-067: 兼用を含める
-const QUOTE_PARTNERS_KEY = "/api/partners?type=CUSTOMER&type=BOTH&type=PROSPECT";
-
-function fetchQuotePartners(): Promise<PartnerMaster[]> {
-  return fetchPartnersOfTypes<PartnerMaster>(["CUSTOMER", "BOTH", "PROSPECT"]).then((partnerList) =>
-    partnerList.filter(
-      (c) => !c.type || c.type === "CUSTOMER" || c.type === "BOTH" || c.type === "PROSPECT",
-    ),
-  );
-}
 
 function fetchSwr<T>(url: string): Promise<T> {
   return swrFetcher(url) as Promise<T>;
@@ -139,27 +116,8 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   }, []);
 
   // マスタ(MASTER の preset・5分)。権限の確認中・権限なしの間は読まない
+  // (得意先・品目は全件を読まず、候補検索(PartnerSearchSelect / ProductSearchSelect)と by-ids で読む)
   const masterEnabled = !(permsLoading || !canRead);
-  const { data: partnerData, error: partnerError, mutate: mutatePartners } = useSWR<PartnerMaster[]>(
-    masterEnabled ? QUOTE_PARTNERS_KEY : null,
-    fetchQuotePartners,
-    masterSwrOptions("取引先マスタ"),
-  );
-  // BUG-169: 取得に失敗した時は架空の取引先を出さず空の選択肢にする(受注・売上と同じ)
-  const partners = partnerData ?? NO_PARTNERS;
-
-  const { data: productData, error: productError, mutate: mutateProducts } = useSWR<
-    Array<Omit<ProductMaster, "price"> & { standardSalesPrice?: number }>
-  >(masterEnabled ? "/api/products" : null, fetchSwr, masterSwrOptions("品目マスタ"));
-  // GET /api/products はstandardSalesPrice/standardPurchasePriceで返す
-  // (products.repository.tsのPRODUCT_SELECT_COLUMNS参照。ProductMasterの`price`という
-  // キーはbackendに存在しないため、ここで得意先向けの標準売価へ変換する)
-  const products = useMemo<ProductMaster[]>(() => {
-    if (productData) {
-      return productData.map((p) => ({ ...p, price: p.standardSalesPrice ?? 0 }));
-    }
-    return productError ? DUMMY_PRODUCTS : NO_PRODUCTS;
-  }, [productData, productError]);
 
   // ユーザー一覧と部署マスタは、両方そろった時に「部署名一覧」を統合して使う(以前の Promise.all と同じ)
   const { data: fetchedUsers, error: usersError, mutate: mutateUsers } = useSWR<RawUserRecord[]>(
@@ -209,8 +167,6 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   );
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "取引先マスタ", error: partnerError, retry: mutatePartners },
-    { label: "品目マスタ", error: productError, retry: mutateProducts },
     { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
     { label: "部署マスタ", error: deptsError, retry: mutateDepts },
     { label: "単位マスタ", error: unitsError, retry: mutateUnits },
@@ -494,8 +450,6 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
     setLimit,
     total,
     totalPages,
-    partners,
-    products,
     userMaster,
     departments,
     units,

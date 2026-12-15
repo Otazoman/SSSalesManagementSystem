@@ -2,25 +2,22 @@ import { useEffect, useRef } from "react";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import {
   OrderRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   OrderItem,
   OrderAttachment,
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
+import { requestMasterRowsByIds } from "../../../_shared/hooks/master-row-batch";
+import { PRODUCT_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
 import { OrderFormCompany } from "./useOrderFormCompany";
 import { OrderFormHeader } from "./useOrderFormHeader";
 import { OrderFormItems, toItemDeliveryDate } from "./useOrderFormItems";
 import { OrderFormAttachments } from "./useOrderFormAttachments";
-import { OrderFormPartnerChange } from "./useOrderFormPartnerChange";
 import { OrderFormPartnerLinks } from "./useOrderFormPartnerLinks";
 
 interface UseOrderFormInitialDataProps {
   editingId: string | null;
   initialData?: Partial<OrderRecord> | null;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   userMaster: UserOption[];
   currentUserEmployeeNumber?: string;
   header: OrderFormHeader;
@@ -28,7 +25,6 @@ interface UseOrderFormInitialDataProps {
   attachments: OrderFormAttachments;
   company: OrderFormCompany;
   partnerLinks: OrderFormPartnerLinks;
-  partnerChange: OrderFormPartnerChange;
 }
 
 /**
@@ -38,8 +34,6 @@ interface UseOrderFormInitialDataProps {
 export function useOrderFormInitialData({
   editingId,
   initialData,
-  partners,
-  products,
   userMaster,
   currentUserEmployeeNumber,
   header,
@@ -47,7 +41,6 @@ export function useOrderFormInitialData({
   attachments,
   company,
   partnerLinks,
-  partnerChange,
 }: UseOrderFormInitialDataProps) {
   const {
     setOrderTitle,
@@ -80,7 +73,6 @@ export function useOrderFormInitialData({
     setCompanyFax,
   } = company;
   const { setDeliveryDestinationId } = partnerLinks;
-  const { handlePartnerChange } = partnerChange;
 
   // 既存の伝票で会社の情報が無い時は、会社設定を読めた時点で1回だけ反映する(下の effect)
   const { settings: companySettings, error: companyError } = useCompanySettingsData();
@@ -164,15 +156,16 @@ export function useOrderFormInitialData({
         setCompanyFax(dbCompFax);
       }
 
+      // 保存時に inputType を持たない旧データの明細は、品目マスタにあるかを by-ids で確かめて種別を決める
+      const legacyItemIds = (initialData.items ?? [])
+        .filter((item: OrderItem) => !item.inputType && item.itemId)
+        .map((item: OrderItem) => item.itemId);
       setItems(
         initialData.items && initialData.items.length > 0
-          ? initialData.items.map((item: OrderItem) => {
-              const isMasterProduct = products.some((p) => p.id === item.itemId);
-              return {
-                ...item,
-                inputType: item.inputType || (isMasterProduct ? "MASTER" : "DIRECT"),
-              };
-            })
+          ? initialData.items.map((item: OrderItem) => ({
+              ...item,
+              inputType: item.inputType || "MASTER",
+            }))
           : [
               {
                 itemId: "",
@@ -185,6 +178,20 @@ export function useOrderFormInitialData({
               },
             ],
       );
+      if (legacyItemIds.length > 0) {
+        void requestMasterRowsByIds<{ id: string }>(PRODUCT_BY_IDS_PATH, [...new Set(legacyItemIds)])
+          .then((rows) => {
+            const masterIds = new Set(rows.map((row) => row.id));
+            setItems((prev) =>
+              prev.map((item) =>
+                item.inputType === "MASTER" && legacyItemIds.includes(item.itemId) && !masterIds.has(item.itemId)
+                  ? { ...item, inputType: "DIRECT" }
+                  : item,
+              ),
+            );
+          })
+          .catch(() => undefined);
+      }
       setAttachments(
         initialData.attachments && Array.isArray(initialData.attachments)
           ? initialData.attachments.map((att: OrderAttachment) => ({
@@ -200,8 +207,8 @@ export function useOrderFormInitialData({
       setSelectedFiles({});
     } else {
       setOrderTitle("");
-      const defaultPartnerId = partners[0]?.id || "";
-      setPartnerId(defaultPartnerId);
+      // 新規作成時の既定の取引先: 以前は取引先マスタの先頭(全件の一覧の先頭)を選んでいたが、全件は読まないため空にする
+      setPartnerId("");
       setSourceQuoteId(null);
       setOrderDate(todayJst());
       setStatus("DRAFT");
@@ -232,12 +239,9 @@ export function useOrderFormInitialData({
       ]);
       setAttachments([]);
       setSelectedFiles({});
-      if (defaultPartnerId) {
-        handlePartnerChange(defaultPartnerId);
-      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, initialData, partners, userMaster, products, currentUserEmployeeNumber]);
+  }, [editingId, initialData, userMaster, currentUserEmployeeNumber]);
 
   useEffect(() => {
     if (companyError && companyFallbackPendingRef.current) console.error("会社設定の取得に失敗しました", companyError);

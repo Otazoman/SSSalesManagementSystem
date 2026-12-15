@@ -1,6 +1,7 @@
 "use client";
 
 import { useDocumentRead } from "../../../_data/inventory-swr";
+import { useProductNames } from "../../../../_shared/hooks/use-master-names";
 import { InTransitRow } from "../../_types/stock-transfers";
 import { TableScroll } from "../../../../_shared/ui/TableScroll";
 
@@ -8,7 +9,6 @@ import { TableScroll } from "../../../../_shared/ui/TableScroll";
 interface Props {
   enabled: boolean;
   warehouseName: (id: string) => string;
-  productName: (id: string) => string;
 }
 
 const NO_ROWS: InTransitRow[] = [];
@@ -16,11 +16,12 @@ const NO_ROWS: InTransitRow[] = [];
 export function InTransitStockSection({
   enabled,
   warehouseName,
-  productName,
 }: Props) {
   // 輸送中の在庫。取れなくても画面の他の部分は表示する(失敗時は何も出さない)
   const { data } = useDocumentRead<InTransitRow[]>(enabled ? "/api/stock-transfers/in-transit" : null);
   const rows = Array.isArray(data) ? data : NO_ROWS;
+  // 品目の名前は、表示する行の品目の id だけ読む(PERF-13)
+  const productName = useProductNames(rows.map((r) => r.itemId));
 
   if (rows.length === 0) return null;
   return (

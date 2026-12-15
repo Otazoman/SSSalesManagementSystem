@@ -114,9 +114,9 @@ describe("ItemReorderSettingsPage(CRUD)", () => {
 
     render(<Page />);
     await userEvent.click(screen.getByRole("button", { name: "➕ 新規個別登録・CSVインポート" }));
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "[ITEM-1] 品目A" })).toBeInTheDocument(),
-    );
+    // 品目は候補検索で選ぶ(全件の一覧は読まない)。入力して候補から選ぶ
+    await userEvent.type(screen.getByRole("combobox", { name: "品目" }), "IT");
+    await userEvent.click(await screen.findByRole("option", { name: /品目A/ }));
 
     const calledUrls: string[] = [];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -132,7 +132,6 @@ describe("ItemReorderSettingsPage(CRUD)", () => {
       return jsonResponse([]);
     });
 
-    await userEvent.selectOptions(screen.getByDisplayValue("-- 品目選択 --"), "ITEM-1");
     await userEvent.selectOptions(screen.getByDisplayValue("-- 倉庫選択 --"), "WH-1");
     await userEvent.clear(screen.getAllByRole("spinbutton")[0]);
     await userEvent.type(screen.getAllByRole("spinbutton")[0], "10");

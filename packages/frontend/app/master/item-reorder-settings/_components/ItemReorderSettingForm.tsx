@@ -1,12 +1,12 @@
-import { ItemReorderSettingRecord, ItemLookup, WarehouseLookup } from "../_types";
+import { ItemReorderSettingRecord, WarehouseLookup } from "../_types";
 import { useItemReorderSettingForm } from "../_hooks/useItemReorderSettingForm";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import type { ApplicantDepartmentOption } from "../../../types";
 
 interface Props {
   initialData: ItemReorderSettingRecord | null;
-  items: ItemLookup[];
   warehouses: WarehouseLookup[];
   canCreate: boolean;
   canUpdate: boolean;
@@ -22,7 +22,6 @@ interface Props {
 
 export function ItemReorderSettingForm({
   initialData,
-  items,
   warehouses,
   canCreate,
   canUpdate,
@@ -73,20 +72,15 @@ export function ItemReorderSettingForm({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-[10px] font-bold text-slate-800 mb-1">品目 *</label>
-            <select
+            {/* 品目は候補検索で選ぶ(全件を読まない。状態は絞らない・PERF-13) */}
+            <ProductSearchSelect
+              ariaLabel="品目"
+              status="all"
               required
               disabled={!!initialData}
-              className={`${inputClass} cursor-pointer`}
               value={itemId}
-              onChange={(e) => setItemId(e.target.value)}
-            >
-              <option value="">-- 品目選択 --</option>
-              {items.map((i) => (
-                <option key={i.id} value={i.id}>
-                  [{i.id}] {i.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => setItemId(row?.id ?? "")}
+            />
           </div>
           <div>
             <label className="block text-[10px] font-bold text-slate-800 mb-1">倉庫 *</label>

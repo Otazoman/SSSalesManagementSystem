@@ -9,6 +9,7 @@ import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
 import { DataTable } from "../../../_shared/ui/DataTable";
@@ -25,6 +26,7 @@ import {
   ShipmentHeaderRecord,
   ShipmentItemRecord,
 } from "../_types";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 
 const LOCKED_TYPE_LABELS: Record<HistoryType, string> = {
   receipt: "📥 入庫履歴",
@@ -210,6 +212,7 @@ export function InventoryHistoryPanel({
         message={message.message}
         error={message.error || history.detailError}
       />
+      <MasterLoadErrorNotice failures={history.masterLoadFailures} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -286,18 +289,16 @@ export function InventoryHistoryPanel({
             <label className="text-sm text-slate-800 block mb-1">
               {history.historyType === "receipt" ? "仕入先" : "得意先"}
             </label>
-            <select
+            {/* 取引先は候補検索で選ぶ(PERF-13)。履歴の絞り込みなので、種別・状態は制限しない */}
+            <PartnerSearchSelect
+              ariaLabel={history.historyType === "receipt" ? "仕入先" : "得意先"}
               value={history.partnerId}
-              onChange={(e) => history.setPartnerId(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => history.setPartnerId(row?.id ?? "")}
+              // 履歴の絞り込みは、古い伝票も探せるよう全種別・全状態を候補にする(入力欄の制限は使わない)
+              types="all"
+              statuses={["active", "temporary", "suspended"]}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
         </div>
         <div className="flex justify-end">

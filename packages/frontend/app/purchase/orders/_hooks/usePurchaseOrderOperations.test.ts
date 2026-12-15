@@ -165,7 +165,6 @@ describe("usePurchaseOrderOperations: REQ-008 保存した後の確認", () => {
       }),
     );
     const { result } = renderHook(() => usePurchaseOrderOperations({ canRead: true, isPurchaseOrderWfEnabled: false }));
-    await vi.waitFor(() => expect(result.current.suppliers.length).toBeGreaterThan(0));
     act(() => {
       result.current.setTitle("部品の発注");
       result.current.setPartnerId("SUP-1");
@@ -178,6 +177,32 @@ describe("usePurchaseOrderOperations: REQ-008 保存した後の確認", () => {
       await result.current.handleSubmit();
     });
     expect(result.current.savedSummary).toMatchObject({ id: "PO-NEW", title: "部品の発注", partnerName: "部品商事" });
+  });
+});
+
+// PERF-13: 発注で品目を選ぶと、選んだ行の単位・税区分を既定にし、仕入先の仕入単価を取り直す
+describe("usePurchaseOrderOperations: PERF-13 品目を選ぶと既定値を入れる", () => {
+  it("品目の行の単位・税区分を選んだ品目から入れ、仕入単価を仕入先について取り直す", async () => {
+    const fetchSpy = vi.fn(async (url: string) => {
+      if (url.toString().includes("/api/product-prices")) return json([{ unitPrice: 250 }]);
+      return json([]);
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => usePurchaseOrderOperations({ canRead: true, isPurchaseOrderWfEnabled: false }));
+
+    act(() => {
+      result.current.setPartnerId("SUP-1");
+      result.current.addItemRow();
+    });
+    await act(async () => {
+      await result.current.onItemMasterSelect(0, { id: "ITEM-1", name: "部品", baseUnitCode: "PCS", taxCategoryCode: "T10" } as never);
+    });
+
+    expect(result.current.items[0]).toMatchObject({ itemId: "ITEM-1", unitCode: "PCS", taxCategoryCode: "T10", unitPrice: 250 });
+    expect(fetchSpy.mock.calls.map((c) => String(c[0]))).toContain(
+      "/api/product-prices?partnerId=SUP-1&itemId=ITEM-1&quantity=1&priceType=PURCHASE",
+    );
+    vi.unstubAllGlobals();
   });
 });
 

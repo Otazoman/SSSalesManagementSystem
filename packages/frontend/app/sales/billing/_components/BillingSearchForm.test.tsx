@@ -1,7 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { BillingSearchForm } from "./BillingSearchForm";
 import type { BillingSearchFilters } from "../_types";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+afterEach(() => resetMasterByIdsForTests());
 
 const emptyFilters: BillingSearchFilters = { id: "", title: "", partnerId: "", startDate: "", endDate: "" };
 
@@ -10,15 +14,22 @@ const emptyFilters: BillingSearchFilters = { id: "", title: "", partnerId: "", s
 function renderForm(filters: Partial<BillingSearchFilters> = {}) {
   const setFilters = vi.fn();
   const onClear = vi.fn();
+  // 請求先は候補検索(PERF-13)。候補は by-ids・検索の応答で出す
+  const spy = stubMasterByIds({
+    partners: [
+      { id: "P-1", name: "取引先1" },
+      { id: "P-2", name: "休止先" },
+    ],
+  });
   render(
     <BillingSearchForm
-      partners={[{ id: "P-1", name: "取引先1" }] as never}
       filters={{ ...emptyFilters, ...filters }}
       setFilters={setFilters}
       onClear={onClear}
     />,
+    { wrapper: SwrTestWrapper },
   );
-  return { setFilters, onClear };
+  return { setFilters, onClear, spy };
 }
 
 // setFilters へ渡された更新関数を、前の条件に対して適用した結果を返す
@@ -34,9 +45,10 @@ describe("BillingSearchForm: 絞り込みの入力", () => {
     expect(appliedFilters(setFilters)).toEqual({ keep: "x", id: "BL-2026" });
   });
 
-  it("請求先を選ぶと、その取引先で絞り込む", () => {
+  it("請求先を選ぶと、その取引先で絞り込む", async () => {
     const { setFilters } = renderForm();
-    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "P-1" } });
+    fireEvent.change(screen.getByLabelText("請求先"), { target: { value: "取" } });
+    fireEvent.click(await screen.findByRole("option", { name: "P-1 取引先1" }));
     expect(appliedFilters(setFilters)).toEqual({ keep: "x", partnerId: "P-1" });
   });
 
@@ -47,10 +59,15 @@ describe("BillingSearchForm: 絞り込みの入力", () => {
     expect(appliedFilters(setFilters)).toEqual({ keep: "x", startDate: "2026-09-01" });
   });
 
-  it("取引先の選択肢に、全取引先と取引先一覧が並ぶ", () => {
-    renderForm();
-    expect(screen.getByRole("option", { name: "全取引先(すべて)" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "[P-1] 取引先1" })).toBeInTheDocument();
+  it("請求先の候補は、停止中を含む全ての状態の取引先を検索する(全件は読まない)", async () => {
+    const { spy } = renderForm();
+    fireEvent.change(screen.getByLabelText("請求先"), { target: { value: "先" } });
+    expect(await screen.findByRole("option", { name: "P-2 休止先" })).toBeInTheDocument();
+    const urls = spy.mock.calls.map((c) => decodeURIComponent(String(c[0])));
+    const searchUrl = urls.find((u) => u.includes("keyword=先")) ?? "";
+    expect(searchUrl).toContain("/api/partners?");
+    expect(searchUrl).toContain("types=CUSTOMER,BOTH");
+    expect(searchUrl).toContain("statuses=active,temporary,suspended");
   });
 });
 

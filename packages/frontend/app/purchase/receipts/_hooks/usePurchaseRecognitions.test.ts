@@ -43,16 +43,15 @@ afterEach(() => {
 });
 
 describe("usePurchaseRecognitions: マスタの取得", () => {
-  it("閲覧権限があれば仕入先(SUPPLIER・BOTH)と品目・ユーザー等のマスタを取得する", async () => {
+  it("閲覧権限があれば部署・ユーザー等のマスタを取得する。取引先と品目は全件を読まない(候補検索で選ぶ・PERF-13)", async () => {
     const spy = stubFetch();
 
     renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(urlsCalled(spy)).toContain("/api/projects?status=active"));
     const urls = urlsCalled(spy);
-    expect(urls).toContain("/api/partners?type=SUPPLIER");
-    expect(urls).toContain("/api/partners?type=BOTH");
-    expect(urls).toContain("/api/products");
+    expect(urls.some((u) => u.startsWith("/api/partners"))).toBe(false);
+    expect(urls.some((u) => u.startsWith("/api/products"))).toBe(false);
     expect(urls).toContain("/api/departments?status=active");
   });
 

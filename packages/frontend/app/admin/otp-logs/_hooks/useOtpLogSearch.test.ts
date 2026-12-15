@@ -67,13 +67,13 @@ afterEach(() => {
 });
 
 describe("useOtpLogSearch", () => {
-  it("取引先・倉庫を全件(status=all)で取得する", async () => {
+  it("倉庫を全件(status=all)で取得し、取引先の全件は読まない", async () => {
     const { result } = renderHook(() => useOtpLogSearch());
 
-    await waitFor(() => expect(result.current.partners).toHaveLength(1));
-    expect(result.current.warehouses).toEqual([{ id: "W-1", name: "第一倉庫" }]);
-    expect(fetch).toHaveBeenCalledWith("/api/partners?status=all", expect.anything());
+    await waitFor(() => expect(result.current.warehouses).toEqual([{ id: "W-1", name: "第一倉庫" }]));
     expect(fetch).toHaveBeenCalledWith("/api/warehouses?status=all", expect.anything());
+    // 取引先は全件を読まない(検索欄の候補検索で選ぶ)
+    expect(fetch).not.toHaveBeenCalledWith("/api/partners?status=all", expect.anything());
   });
 
   it("画面を開いた直後は自動検索せず、検索条件をリストの本体に渡す", () => {

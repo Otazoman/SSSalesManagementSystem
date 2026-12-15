@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
 const mockUsePagePermissions = vi.fn();
@@ -140,9 +141,10 @@ describe("注残・在庫の分析の画面", () => {
     mockFetch();
     const Page = await importPage();
     render(<Page />, { wrapper: SwrTestWrapper });
-    await waitFor(() => expect(calledUrls()).toContain("/api/partners?type=CUSTOMER"));
 
-    fireEvent.change(screen.getByLabelText("取引先"), { target: { value: "P-1" } });
+    // 取引先は候補検索で選ぶ(入力して、候補から選ぶ)
+    await userEvent.type(screen.getByRole("combobox", { name: "取引先" }), "P");
+    await userEvent.click(await screen.findByRole("option", { name: /テスト商事/ }));
     fireEvent.change(screen.getByLabelText("受注日(から)"), { target: { value: "2026-11-01" } });
     fireEvent.change(screen.getByLabelText("受注日(まで)"), { target: { value: "2026-11-30" } });
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
@@ -353,8 +355,9 @@ describe("注残・在庫の分析の画面", () => {
     mockFetch();
     const Page = await importPage();
     render(<Page />, { wrapper: SwrTestWrapper });
-    await waitFor(() => expect(calledUrls()).toContain("/api/partners?type=CUSTOMER"));
-    fireEvent.change(screen.getByLabelText("取引先"), { target: { value: "P-1" } });
+    // 取引先は候補検索で選ぶ(入力して、候補から選ぶ)
+    await userEvent.type(screen.getByRole("combobox", { name: "取引先" }), "P");
+    await userEvent.click(await screen.findByRole("option", { name: /テスト商事/ }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByRole("cell", { name: "テスト商事" })).toBeInTheDocument());
 

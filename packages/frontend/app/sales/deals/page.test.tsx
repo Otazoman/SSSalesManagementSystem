@@ -110,6 +110,11 @@ const detail = {
   ],
 };
 
+const PARTNER_ROWS = [
+  { id: "PR-1", name: "見込み商事", type: "PROSPECT", status: "active" },
+  { id: "SUP-1", name: "仕入先", type: "SUPPLIER", status: "active" },
+];
+
 function mockFetch(deals: unknown[] = [deal], tasks: unknown[] = [openTask]) {
   const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = url.toString();
@@ -158,11 +163,20 @@ function mockFetch(deals: unknown[] = [deal], tasks: unknown[] = [openTask]) {
     )
       return jsonResponse(detail);
     if (u.includes("/api/sales-deals")) return jsonResponse(deals);
-    if (u.includes("/api/partners"))
-      return jsonResponse([
-        { id: "PR-1", name: "見込み商事", type: "PROSPECT" },
-        { id: "SUP-1", name: "仕入先", type: "SUPPLIER" },
-      ]);
+    if (u.includes("/api/partners/by-ids")) {
+      const ids = (new URL(u, "http://localhost").searchParams.get("ids") ?? "").split(",");
+      return jsonResponse(PARTNER_ROWS.filter((p) => ids.includes(p.id)));
+    }
+    if (u.includes("/api/partners")) {
+      // 取引先の候補検索(PERF-13): 区分・状態・キーワードで絞り込んだ一覧を返す(サーバーの絞り込みを模擬)
+      const sp = new URL(u, "http://localhost").searchParams;
+      const types = (sp.get("types") ?? "").split(",").filter((t) => t !== "");
+      const keyword = (sp.get("keyword") ?? "").trim();
+      const rows = PARTNER_ROWS.filter(
+        (p) => (types.length === 0 || types.includes(p.type)) && (keyword === "" || `${p.id} ${p.name}`.includes(keyword)),
+      );
+      return jsonResponse({ data: rows, pagination: { total: rows.length, page: 1, limit: 20, totalPages: 1 } });
+    }
     if (u.includes("/api/users"))
       return jsonResponse([
         { employeeNumber: "EMP001", name: "営業太郎", isActive: true },
@@ -232,16 +246,18 @@ describe("DealsPage(商談管理)", () => {
     expect(screen.getByText("2026-09-17")).toBeInTheDocument();
   });
 
-  it("取引先の選択肢は見込み客・顧客のみ(仕入先は含まない)", async () => {
-    mockFetch();
+  it("取引先の候補は見込み客・顧客のみを検索する(仕入先は含まない)", async () => {
+    const fetchSpy = mockFetch();
     const Page = await importPage();
     render(<Page />);
-    await waitFor(() =>
-      expect(
-        screen.getByRole("option", { name: "[PR-1] 見込み商事" }),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByRole("option", { name: /仕入先/ })).toBeNull();
+    fireEvent.change(document.getElementById("deals-partner-filter") as HTMLElement, { target: { value: "見" } });
+    expect(await screen.findByRole("option", { name: "PR-1 見込み商事(見込み客)" })).toBeInTheDocument();
+    const searchUrl = fetchSpy.mock.calls.map(([u]) => decodeURIComponent(String(u))).find((u) => u.includes("keyword=見")) ?? "";
+    expect(searchUrl).toContain("types=PROSPECT,CUSTOMER,BOTH");
+    expect(searchUrl).toContain("statuses=active");
+
+    fireEvent.change(document.getElementById("deals-partner-filter") as HTMLElement, { target: { value: "仕" } });
+    await waitFor(() => expect(screen.queryByRole("option", { name: "SUP-1 仕入先" })).toBeNull());
   });
 
   it("取引先を選ぶと(検索ボタン無しで)、次回までのタスクもその取引先のタスクのみに絞り込み、条件をクリアで全件に戻す", async () => {
@@ -264,13 +280,10 @@ describe("DealsPage(商談管理)", () => {
     render(<Page />);
     await waitFor(() => expect(screen.getByText("資料送付")).toBeInTheDocument());
     expect(screen.getByText("見積提出")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "[PR-1] 見込み商事" })).toBeInTheDocument(),
-    );
-
     // BUG-031: 「検索」ボタンは無く、条件を変えると少し待ってから検索する
     expect(screen.queryByRole("button", { name: "検索" })).toBeNull();
-    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "PR-1" } });
+    fireEvent.change(document.getElementById("deals-partner-filter") as HTMLElement, { target: { value: "見" } });
+    fireEvent.click(await screen.findByRole("option", { name: "PR-1 見込み商事(見込み客)" }));
     await waitFor(() => expect(screen.queryByText("資料送付")).toBeNull());
     expect(fetchSpy).toHaveBeenCalledWith("/api/sales-deals/tasks?partnerId=PR-1", expect.anything());
     expect(screen.getByText("見積提出")).toBeInTheDocument();

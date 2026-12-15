@@ -2,16 +2,15 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
 import {
   LOCATIONS_URL,
-  PARTNERS_URL,
   USERS_URL,
   useMasterRead,
 } from "../../_data/inventory-swr";
 import {
   LocationRecord,
-  PartnerRecord,
   ReceiptHeaderRecord,
   ReceiptItemRecord,
   ShipmentHeaderRecord,
@@ -24,7 +23,6 @@ export type HistoryType = "receipt" | "shipment";
 const NO_USERS: UserOption[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 const NO_LOCATIONS: LocationRecord[] = [];
-const NO_PARTNERS: PartnerRecord[] = [];
 
 // 作成者検索をリストボックス選択にするためのユーザー一覧(created_byはemployeeNumberを保存する
 // 方式のため、選択肢のvalueもemployeeNumberに合わせる)
@@ -61,17 +59,21 @@ export function useInventoryHistory(
   const [partnerId, setPartnerId] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
+  const { data: userData, error: usersError, mutate: mutateUsers } = useMasterRead<UserOption[]>(USERS_URL);
   // REQ-005: 直送完了の入庫・出庫も履歴に出るため、直送用の倉庫も含める
-  const { data: warehouseData } = useMasterRead<WarehouseRecord[]>(
+  const { data: warehouseData, error: warehousesError, mutate: mutateWarehouses } = useMasterRead<WarehouseRecord[]>(
     "/api/warehouses?status=active&includeDirect=true",
   );
-  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const { data: partnerData } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
+  const { data: locationData, error: locationsError, mutate: mutateLocations } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
   const users = userData ?? NO_USERS;
   const warehouses = warehouseData ?? NO_WAREHOUSES;
   const locations = locationData ?? NO_LOCATIONS;
-  const partners = partnerData ?? NO_PARTNERS;
+  // 検索条件の選択肢が読めなかった時の通知(履歴の表示は続ける)
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+    { label: "ロケーションマスタ", error: locationsError, retry: mutateLocations },
+  ]);
 
   // 倉庫を選択している間は、その倉庫に属するロケーションのみへ選択肢を絞る
   const filteredLocations = warehouseId
@@ -165,6 +167,7 @@ export function useInventoryHistory(
   return {
     historyType,
     setHistoryType: changeHistoryType,
+    masterLoadFailures,
     status,
     setStatus,
     dateFrom,
@@ -182,7 +185,6 @@ export function useInventoryHistory(
     users,
     warehouses,
     locations: filteredLocations,
-    partners,
     clearFilters,
     baseUrl,
     /** 適用中の絞り込みの一覧URL(条件に合う全件の選択に使う。ページ・件数は付けない) */

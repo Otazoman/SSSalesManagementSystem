@@ -3,6 +3,7 @@ import { render as rtlRender, screen, fireEvent, waitFor, act, type RenderOption
 import type { ReactElement } from "react";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { AuditScanPanel } from "./AuditScanPanel";
+import { byIdsBody, byScanCodeBody } from "../../_test-support/master-lookup-fixtures";
 
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 const render = (ui: ReactElement, options?: RenderOptions) =>
@@ -67,7 +68,9 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   const url = String(input);
   if (url.startsWith("/api/locations")) return json(locations);
   if (url.startsWith("/api/warehouses")) return json([{ id: "WH-1", name: "本社倉庫", warehouseType: "NORMAL", status: "active" }]);
-  if (url.startsWith("/api/products")) return json(products);
+  // 品目は全件を読まず、読み取りコード(by-scan-code)と id(by-ids)で1件ずつ引く(PERF-13)
+  if (url.startsWith("/api/products/by-scan-code")) return json(byScanCodeBody(products, url));
+  if (url.startsWith("/api/products/by-ids")) return json(byIdsBody(products, url));
   if (url.startsWith("/api/stocks")) return json(stocks);
   return json([]);
 });
@@ -86,7 +89,7 @@ afterEach(() => {
 
 async function renderLoaded(onSuccess = vi.fn()) {
   render(<AuditScanPanel onSuccess={onSuccess} />);
-  // 品目・ロケーションのマスタ読込の完了を待つ(手動選択の候補が出るまで)
+  // ロケーションのマスタ読込の完了を待つ(スキャン欄が出るまで)
   await waitFor(() => expect(screen.getByRole("button", { name: "① ロケーションをスキャン" })).toBeTruthy());
   await waitFor(() => expect(h.detect.current).not.toBeNull());
   // 在庫(理論数量の元)はマスタの後に読むため、その取得完了まで待つ
@@ -131,6 +134,24 @@ describe("AuditScanPanel", () => {
       h.detect.current?.("4901234567890");
     });
     expect(await screen.findByText("✅ 品目を読み取りました: ITEM-1 (ボルトA)")).toBeTruthy();
+    // 読んだコードは by-scan-code で1件引く(全件は読まない)
+    const scanUrls = fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("by-scan-code"));
+    expect(scanUrls).toEqual([
+      "/api/products/by-scan-code?code=ITEM-1",
+      "/api/products/by-scan-code?code=4901234567890",
+    ]);
+    expect(fetchMock.mock.calls.map((c) => String(c[0])).some((u) => u === "/api/products" || u.startsWith("/api/products?"))).toBe(false);
+  });
+
+  it("品目の照合に失敗したら、その内容をエラーとして出す", async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "② 品目をスキャン(未登録在庫の場合のみ)" }));
+    fetchMock.mockImplementationOnce(async () => json({ message: "一時的に失敗しました" }, 500));
+
+    await act(async () => {
+      h.detect.current?.("4901234567890");
+    });
+    expect(await screen.findByText("一時的に失敗しました")).toBeTruthy();
   });
 
   it("実棚数量を入れると差異を表示し、差異理由の注記も出る", async () => {

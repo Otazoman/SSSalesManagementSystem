@@ -1,8 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { QuoteTable } from "./QuoteTable";
 import type { QuoteRecord } from "../_types";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+afterEach(() => resetMasterByIdsForTests());
 
 // TSK-019: QuoteTable のテスト(版のまとめ表示・権限による操作の出し分け・ソート・チェックボックスの制限)
 
@@ -25,6 +29,7 @@ function quote(overrides: Partial<QuoteRecord>): QuoteRecord {
   } as QuoteRecord;
 }
 
+// 取引先名は by-ids(PERF-13)で読む
 const partners = [{ id: "P-1", name: "取引先1" }];
 const userMaster = [
   { id: "U-1", name: "営業太郎", employeeNumber: "E-1" },
@@ -34,7 +39,6 @@ const userMaster = [
 function renderTable(overrides: Partial<ComponentProps<typeof QuoteTable>> = {}) {
   const props = {
     quotes: [quote({})],
-    partners,
     userMaster,
     selectedQuoteIds: [],
     onTogglePage: vi.fn(),
@@ -48,7 +52,8 @@ function renderTable(overrides: Partial<ComponentProps<typeof QuoteTable>> = {})
     canDelete: true,
     ...overrides,
   };
-  render(<QuoteTable {...props} />);
+  stubMasterByIds({ partners });
+  render(<QuoteTable {...props} />, { wrapper: SwrTestWrapper });
   return props;
 }
 
@@ -74,14 +79,14 @@ describe("QuoteTable: 表示", () => {
     expect(screen.getByText("🟢 確定")).toBeInTheDocument();
   });
 
-  it("版が -9 と -10 の時は、数値として新しい -10 を主の見積として出す", () => {
+  it("版が -9 と -10 の時は、数値として新しい -10 を主の見積として出す", async () => {
     const props = renderTable({
       quotes: [quote({ id: "QT-2026-0001-9" }), quote({ id: "QT-2026-0001-10" })],
     });
     expect(screen.getAllByRole("row")).toHaveLength(2); // ヘッダー行 + 1行
     const versionSelect = screen.getByRole("combobox") as HTMLSelectElement;
     expect(versionSelect.value).toBe("QT-2026-0001-10");
-    fireEvent.click(screen.getByText("取引先1"));
+    fireEvent.click(await screen.findByText("取引先1"));
     expect(props.onOpenEditForm).toHaveBeenCalledWith("QT-2026-0001-10");
   });
 
@@ -126,9 +131,9 @@ describe("QuoteTable: 権限による操作の出し分け", () => {
 });
 
 describe("QuoteTable: 操作", () => {
-  it("行をクリックすると編集画面を開く", () => {
+  it("行をクリックすると編集画面を開く", async () => {
     const props = renderTable();
-    fireEvent.click(screen.getByText("取引先1"));
+    fireEvent.click(await screen.findByText("取引先1"));
     expect(props.onOpenEditForm).toHaveBeenCalledWith("QT-2026-0001-1");
   });
 

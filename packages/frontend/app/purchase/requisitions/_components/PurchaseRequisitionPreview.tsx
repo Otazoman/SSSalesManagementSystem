@@ -2,13 +2,12 @@
 
 import { SidePanel } from "../../../_shared/ui/SidePanel";
 import { formatJstDate } from "shared/date/jst-date";
-import { ItemMaster, PartnerLookup, PurchaseRequisitionRecord } from "../_types";
+import { PurchaseRequisitionRecord } from "../_types";
+import { usePartnerNames, useProductNames } from "../../../_shared/hooks/use-master-names";
 
 // BUG-099: 一覧の「内容確認」で開く、購買申請の参照用パネル(見積の QuotePreview と同じ形)
 interface PurchaseRequisitionPreviewProps {
   requisition: PurchaseRequisitionRecord | null;
-  suppliers: PartnerLookup[];
-  allItems: ItemMaster[];
   onClose: () => void;
 }
 
@@ -18,20 +17,22 @@ const CATEGORY_LABEL: Record<string, string> = {
   PREPAYMENT: "前払",
 };
 
-export function PurchaseRequisitionPreview({
-  requisition,
-  suppliers,
-  allItems,
-  onClose,
-}: PurchaseRequisitionPreviewProps) {
+export function PurchaseRequisitionPreview({ requisition, onClose }: PurchaseRequisitionPreviewProps) {
+  // 表示する申請の取引先・品目だけ、名前を by-ids で読む(PERF-13)
+  const partnerNameOf = usePartnerNames([requisition?.partnerId]);
+  const productNameOf = useProductNames((requisition?.items ?? []).map((item) => item.itemId));
   if (!requisition) return null;
 
+  // 取引先の名前は、読めたマスタの名前。まだ読めない・見つからない時は保存されている名前を出す
+  const masterName = partnerNameOf(requisition.partnerId);
   const supplierName =
     requisition.partnerInputType === "DIRECT"
       ? requisition.partnerName
-      : (suppliers.find((s) => s.id === requisition.partnerId)?.name ?? requisition.partnerName ?? requisition.partnerId);
+      : masterName && masterName !== requisition.partnerId
+        ? masterName
+        : (requisition.partnerName ?? requisition.partnerId);
   const itemNameOf = (itemId: string, itemName?: string | null) =>
-    itemName || allItems.find((i) => i.id === itemId)?.name || itemId || "品目項目";
+    itemName || productNameOf(itemId) || itemId || "品目項目";
 
   return (
     <SidePanel eyebrow={requisition.id} title="購買申請プレビュー内容の最終確認" onClose={onClose}>

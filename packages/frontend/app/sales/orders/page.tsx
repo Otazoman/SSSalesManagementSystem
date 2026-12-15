@@ -72,9 +72,7 @@ export default function SalesOrdersPage() {
     setLimit,
     total,
     totalPages,
-    partners,
     departments,
-    products,
     userMaster,
     units,
     taxCategories,
@@ -156,7 +154,6 @@ export default function SalesOrdersPage() {
     handleFormSubmitAction,
     handleSubmitApprovedEditAction,
   } = useOrderSaveActions({
-    partners,
     editingId,
     setEditingId,
     setOrderId,
@@ -230,8 +227,6 @@ export default function SalesOrdersPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <OrderSearchForm
-            partners={partners}
-            products={products}
             userMaster={userMaster}
             filters={filters}
             setFilters={setFilters}
@@ -348,7 +343,6 @@ export default function SalesOrdersPage() {
           <OrderTable
             approvalEnabled={isSalesOrderWfEnabled}
             orders={orders}
-            partners={partners}
             userMaster={userMaster}
             selectedOrderIds={selectedOrderIds}
             onSelectToggle={(id) => {
@@ -387,8 +381,6 @@ export default function SalesOrdersPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             orderId={orderId}
-            partners={partners}
-            products={products}
             userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}

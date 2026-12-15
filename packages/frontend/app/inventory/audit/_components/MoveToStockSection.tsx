@@ -5,7 +5,8 @@ import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { LOCATIONS_URL, PRODUCTS_URL, useMasterRead } from "../../_data/inventory-swr";
+import { LOCATIONS_URL, useMasterRead } from "../../_data/inventory-swr";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
 import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -29,14 +30,11 @@ export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHol
   const [saving, setSaving] = useState(false);
   const confirm = useConfirm();
 
-  // 品目・ロケーションは SWR で読む(取れなくても入力欄は空のまま出す)
-  const { data: itemData, error: itemError, mutate: mutateItem } = useMasterRead<Option[]>(PRODUCTS_URL);
+  // ロケーションは SWR で読む(取れなくても入力欄は空のまま出す)。品目は候補検索で選ぶ(PERF-13)
   const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<Option[]>(LOCATIONS_URL);
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "品目マスタ", error: itemError, retry: mutateItem },
     { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
   ]);
-  const items = itemData ?? NO_OPTIONS;
   const locations = useMemo(
     () => (locationData ?? NO_OPTIONS).filter((l) => l.warehouseId === holding.warehouseId),
     [locationData, holding.warehouseId],
@@ -74,14 +72,13 @@ export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHol
       <MessageBanner error={error} />
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <FormField label="品目" required>
-          <select aria-label="品目" className={formFieldInputClass} value={itemId} onChange={(e) => setItemId(e.target.value)}>
-            <option value="">-- 選択 --</option>
-            {items.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name}({i.id})
-              </option>
-            ))}
-          </select>
+          <ProductSearchSelect
+            ariaLabel="品目"
+            value={itemId}
+            onChange={(row) => setItemId(row?.id ?? "")}
+            placeholder="-- 選択(コード・名前で検索)"
+            required
+          />
         </FormField>
         <FormField label="ロケーション" required>
           <select aria-label="ロケーション" className={formFieldInputClass} value={locationId} onChange={(e) => setLocationId(e.target.value)}>

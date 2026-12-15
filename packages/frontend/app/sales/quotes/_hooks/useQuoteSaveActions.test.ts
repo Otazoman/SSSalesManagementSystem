@@ -41,7 +41,6 @@ const payload = (status: string): QuoteFormPayload => ({
 function renderSaveActions(editingId: string | null) {
   return renderHook(() =>
     useQuoteSaveActions({
-      partners: [{ id: "CUST-1", name: "得意先A" }],
       editingId,
       setEditingId: vi.fn(),
       setQuoteId: vi.fn(),

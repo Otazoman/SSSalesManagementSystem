@@ -7,11 +7,14 @@ export interface AcceptanceInspectionContactOption {
   email?: string;
 }
 
+import type { MasterLoadFailure } from "../../../_shared/hooks/use-master-load-errors";
 interface AcceptanceInspectionMailModalProps {
   receiptId: string;
   recipientEmail: string;
   setRecipientEmail: (v: string) => void;
   partnerContacts: AcceptanceInspectionContactOption[];
+  /** 送信先の担当者マスタが読めなかった時の通知 */
+  masterLoadFailures?: MasterLoadFailure[];
   selectedContactId: string;
   onContactSelect: (contactId: string) => void;
   onClose: () => void;

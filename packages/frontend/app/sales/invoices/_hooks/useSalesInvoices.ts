@@ -10,8 +10,6 @@ import { usePermissionContext } from "../../../_shared/app/permission-context";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   SalesInvoiceRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   UnitLookup,
   TaxCategoryLookup,
@@ -19,7 +17,6 @@ import {
   ProjectLookup,
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
-import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
 import { sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 interface RawUserRelation {
@@ -46,8 +43,6 @@ interface UseSalesInvoicesProps {
 }
 
 // Item8: quotes/_hooks/useQuotes.tsと同じ構成(メール送信・特殊ダミーデータ生成は対象外)
-const NO_PARTNERS: PartnerMaster[] = [];
-const NO_PRODUCTS: ProductMaster[] = [];
 const NO_USERS: UserOption[] = [];
 const NO_DEPARTMENTS: DepartmentOption[] = [];
 const NO_UNITS: UnitLookup[] = [];
@@ -55,11 +50,6 @@ const NO_TAX_CATEGORIES: TaxCategoryLookup[] = [];
 const NO_ACCOUNTS: AccountLookup[] = [];
 const NO_PROJECTS: ProjectLookup[] = [];
 const NO_INVOICES: SalesInvoiceRecord[] = [];
-
-// 取引先(BUG-067: 兼用(BOTH)を含める)
-function fetchInvoicePartners(): Promise<PartnerMaster[]> {
-  return fetchPartnersOfTypes<PartnerMaster>(["CUSTOMER", "BOTH"]).then((data) => data.filter((p) => !p.type || p.type === "CUSTOMER" || p.type === "BOTH"));
-}
 
 function fetchSwr<T>(url: string): Promise<T> {
   return swrFetcher(url) as Promise<T>;
@@ -129,26 +119,8 @@ export function useSalesInvoices({ canRead, permsLoading }: UseSalesInvoicesProp
   }, []);
 
   // マスタ(MASTER の preset・5分)。権限の確認中・権限なしの間は読まない
+  // (取引先・品目は全件を読まず、候補検索(PartnerSearchSelect / ProductSearchSelect)と by-ids で読む)
   const masterEnabled = !(permsLoading || !canRead);
-  const { data: partnerData, error: partnerError, mutate: mutatePartners } = useSWR<PartnerMaster[]>(
-    masterEnabled ? "/api/partners?type=CUSTOMER&type=BOTH" : null,
-    fetchInvoicePartners,
-    masterSwrOptions("取引先マスタ"),
-  );
-  const partners = partnerData ?? NO_PARTNERS;
-
-  const { data: productData, error: productError, mutate: mutateProducts } = useSWR<
-    Array<Omit<ProductMaster, "price"> & { standardSalesPrice?: number }>
-  >(masterEnabled ? "/api/products" : null, fetchSwr, masterSwrOptions("品目マスタ"));
-  // GET /api/products はstandardSalesPrice/standardPurchasePriceで返す
-  // (products.repository.tsのPRODUCT_SELECT_COLUMNS参照。ProductMasterの`price`という
-  // キーはbackendに存在しないため、ここで得意先向けの標準売価へ変換する)
-  const products = useMemo<ProductMaster[]>(() => {
-    if (productData) {
-      return productData.map((p) => ({ ...p, price: p.standardSalesPrice ?? 0 }));
-    }
-    return productError ? NO_PRODUCTS : NO_PRODUCTS;
-  }, [productData, productError]);
 
   // ユーザー一覧と部署マスタは、両方そろった時に「部署名一覧」を統合して使う(以前の Promise.all と同じ)
   const { data: fetchedUsers, error: usersError, mutate: mutateUsers } = useSWR<RawUserRecord[]>(
@@ -203,8 +175,6 @@ export function useSalesInvoices({ canRead, permsLoading }: UseSalesInvoicesProp
   );
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "取引先マスタ", error: partnerError, retry: mutatePartners },
-    { label: "品目マスタ", error: productError, retry: mutateProducts },
     { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
     { label: "部署マスタ", error: deptsError, retry: mutateDepts },
     { label: "単位マスタ", error: unitsError, retry: mutateUnits },
@@ -465,8 +435,6 @@ export function useSalesInvoices({ canRead, permsLoading }: UseSalesInvoicesProp
     setLimit,
     total,
     totalPages,
-    partners,
-    products,
     userMaster,
     departments,
     units,

@@ -51,7 +51,6 @@ function setup(overrides: Partial<Parameters<typeof ProductTable>[0]> = {}) {
     <ProductTable
       items={items}
       accounts={[{ code: "ACC-1", name: "売上高" }]}
-      suppliers={[]}
       taxCategories={[{ code: "TAX_10", name: "10%課税", taxType: "STANDARD", taxRate: 0.1 }]}
       canUpdate
       canDelete

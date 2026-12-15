@@ -44,13 +44,14 @@ describe("useCashReceipts: 一覧の読み込み", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("有効になると入金の一覧を読み、取引先の選択肢も読む", async () => {
-    stubFetch((url) => (url.startsWith("/api/partners") ? [{ id: "P-1", name: "取引先1" }] : [receipt()]));
+  it("有効になると入金の一覧を読み、取引先の全件は読まない(PERF-13)", async () => {
+    const fetchMock = stubFetch((url) => (url.startsWith("/api/partners") ? [] : [receipt()]));
     const { result } = renderHook(() => useCashReceipts(true));
 
     await waitFor(() => expect(result.current.rows).toHaveLength(1));
-    await waitFor(() => expect(result.current.partners).toEqual([{ id: "P-1", name: "取引先1" }]));
     expect(result.current.loading).toBe(false);
+    expect(urls(fetchMock).some((u) => u.startsWith("/api/partners"))).toBe(false);
+    expect(result.current).not.toHaveProperty("partners");
   });
 
   it("絞り込みの状態が「すべて」の時は、状態の条件を付けずに読む", async () => {

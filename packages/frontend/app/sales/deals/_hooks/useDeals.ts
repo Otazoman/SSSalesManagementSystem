@@ -8,14 +8,12 @@ import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import {
-  DEAL_PARTNER_TYPES,
   DealDetail,
   DealFilters,
   DealSummary,
   EMPTY_FILTERS,
   EmployeeOption,
   OpenTask,
-  PartnerOption,
 } from "../_types";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
@@ -24,22 +22,16 @@ const BASE = "/api/sales-deals";
 const DEAL_LOOKUPS_KEY = "deals-lookups";
 const NO_ROWS: DealSummary[] = [];
 const NO_TASKS: OpenTask[] = [];
-const NO_PARTNERS: PartnerOption[] = [];
 const NO_EMPLOYEES: EmployeeOption[] = [];
 
 interface DealLookups {
-  partners: PartnerOption[];
   employees: EmployeeOption[];
 }
 
-// 取引先と社員を同時に読む(以前の Promise.all と同じく、どちらかが失敗したら両方とも取得できなかった扱い)
+// 社員の選択肢。取引先は全件を読まず、候補検索(PartnerSearchSelect)と by-ids で読む(PERF-13)
 async function fetchDealLookups(): Promise<DealLookups> {
-  const [partnerList, userList] = await Promise.all([
-    apiFetch<PartnerOption[]>("/api/partners?status=active"),
-    apiFetch<(EmployeeOption & { isActive?: boolean })[]>("/api/users"),
-  ]);
+  const userList = await apiFetch<(EmployeeOption & { isActive?: boolean })[]>("/api/users");
   return {
-    partners: partnerList.filter((p) => !p.type || DEAL_PARTNER_TYPES.includes(p.type)),
     employees: userList
       .filter((u) => u.isActive !== false && !!u.employeeNumber)
       .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
@@ -60,19 +52,15 @@ const buildQuery = (filters: DealFilters) => {
 
 // 商談一覧・検索・削除・CSV出力と、未完了タスク一覧(完了の切替)
 export function useDeals(enabled: boolean) {
-  // 取引先(見込み客・顧客)と社員の選択肢(MASTER の preset・5分)。1つの key で同時に読む
-  // (どちらかが失敗したら両方とも空。一覧の表示自体は継続する)
+  // 社員の選択肢(MASTER の preset・5分)。失敗しても一覧の表示は継続する
   const {
     data: lookups,
     error: lookupsError,
     mutate: mutateLookups,
   } = useSWR<DealLookups>(enabled ? DEAL_LOOKUPS_KEY : null, fetchDealLookups, MASTER_SWR_OPTIONS);
-  // 取引先と社員は1つの取得で読むため、失敗時は両方を通知する
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "取引先マスタ", error: lookupsError, retry: mutateLookups },
     { label: "ユーザーマスタ", error: lookupsError, retry: mutateLookups },
   ]);
-  const partners = lookups?.partners ?? NO_PARTNERS;
   const employees = lookups?.employees ?? NO_EMPLOYEES;
   const [draft, setDraft] = useState<DealFilters>(EMPTY_FILTERS);
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
@@ -246,7 +234,6 @@ export function useDeals(enabled: boolean) {
     totalPages,
     openTasks,
     isPartnerFiltered: !!applied.partnerId,
-    partners,
     employees,
     draft,
     changeDraft,

@@ -11,6 +11,8 @@ import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { DataTable, DataTableColumn } from "../../../_shared/ui/DataTable";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
@@ -24,6 +26,8 @@ import {
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 
 const STATUS_OPTIONS = [
   { value: "", label: "🌐 すべて" },
@@ -102,6 +106,27 @@ export function DeliveryNotePanel() {
   const [partnerContacts, setPartnerContacts] = useState<
     DeliveryNoteContactOption[]
   >([]);
+  // 送信先の担当者マスタの読み込みに失敗したか(モーダルの中の通知と「再読み込み」に使う)
+  const [contactsFailed, setContactsFailed] = useState(false);
+  const loadMailContacts = async (header: ShipmentHeaderRecord) => {
+    setContactsFailed(false);
+    try {
+      const data = await apiFetch<
+        DeliveryNoteContactOption[] | { data: DeliveryNoteContactOption[] }
+      >(`/api/partner-contacts?customerId=${header.partnerId}`);
+      setPartnerContacts(Array.isArray(data) ? data : data.data || []);
+    } catch (err) {
+      console.error("取引先担当者マスタの取得に失敗しました", err);
+      setContactsFailed(true);
+    }
+  };
+  const mailContactFailures = useMasterLoadErrors([
+    {
+      label: "取引先担当者マスタ",
+      error: contactsFailed ? true : undefined,
+      retry: () => (mailModalTarget ? loadMailContacts(mailModalTarget) : undefined),
+    },
+  ]);
 
   const toggleSelect = (row: ShipmentHeaderRecord) => {
     selection.toggle(row);
@@ -118,14 +143,7 @@ export function DeliveryNotePanel() {
     setPartnerContacts([]);
     setMailModalTarget(header);
     if (!header.partnerId) return;
-    try {
-      const data = await apiFetch<
-        DeliveryNoteContactOption[] | { data: DeliveryNoteContactOption[] }
-      >(`/api/partner-contacts?customerId=${header.partnerId}`);
-      setPartnerContacts(Array.isArray(data) ? data : data.data || []);
-    } catch (err) {
-      console.error("取引先担当者マスタの取得に失敗しました", err);
-    }
+    await loadMailContacts(header);
   };
 
   // BUG-030: 納品書PDFの作成(作り直し)。承認時の自動作成に失敗した場合や、内容を直した後に使う
@@ -232,6 +250,8 @@ export function DeliveryNotePanel() {
 
   // lockedType="shipment"相当の使い方のため、headers は常に ShipmentHeaderRecord[] で渡ってくる
   const shipmentHeaders = history.headers as unknown as ShipmentHeaderRecord[];
+  // 取引先の名前は、一覧に出している伝票の取引先の id だけ読む(PERF-13)
+  const partnerName = usePartnerNames(shipmentHeaders.map((h) => h.partnerId));
 
   return (
     <div className="space-y-4">
@@ -239,6 +259,7 @@ export function DeliveryNotePanel() {
         message={message}
         error={mailError || csvError || history.detailError}
       />
+      <MasterLoadErrorNotice failures={history.masterLoadFailures} />
 
       {/* BUG-076: 単価・金額が出るのは、受注とつながった出庫だけ(仕様) */}
       <p className="text-xs text-slate-700 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
@@ -272,18 +293,16 @@ export function DeliveryNotePanel() {
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">得意先</label>
-            <select
+            {/* 取引先は候補検索で選ぶ(PERF-13) */}
+            <PartnerSearchSelect
+              ariaLabel="得意先"
               value={history.partnerId}
-              onChange={(e) => history.setPartnerId(e.target.value)}
-              className={inputClass}
-            >
-              <option value="">🌐 すべて</option>
-              {history.partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => history.setPartnerId(row?.id ?? "")}
+              // 履歴の絞り込みは、古い伝票も探せるよう全種別・全状態を候補にする
+              types="all"
+              statuses={["active", "temporary", "suspended"]}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">
@@ -370,7 +389,6 @@ export function DeliveryNotePanel() {
           const canIssue = h.status === "APPROVED" && !!h.partnerId;
           // BUG-030: PDF が無くても、送信の時に作るため送信できる
           const canSendMail = canIssue;
-          const partner = history.partners.find((p) => p.id === h.partnerId);
           return (
             <tr
               key={h.id}
@@ -387,7 +405,7 @@ export function DeliveryNotePanel() {
               </td>
               <td className="px-4 py-3 font-mono text-slate-700">{h.id}</td>
               <td className="px-4 py-3">{h.shippedDate?.slice(0, 10)}</td>
-              <td className="px-4 py-3">{partner?.name || "-"}</td>
+              <td className="px-4 py-3">{partnerName(h.partnerId) || "-"}</td>
               <td className="px-4 py-3 whitespace-nowrap">
                 {h.salesOrderId ? <SourceDocumentLink kind="sales_order" id={h.salesOrderId} /> : <span className="text-slate-500">-</span>}
               </td>
@@ -461,6 +479,7 @@ export function DeliveryNotePanel() {
       {mailModalTarget && (
         <DeliveryNoteMailModal
           shipmentHeaderId={mailModalTarget.id}
+          masterLoadFailures={mailContactFailures}
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           partnerContacts={partnerContacts}

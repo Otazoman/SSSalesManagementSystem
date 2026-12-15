@@ -1,7 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { SalesInvoiceTable } from "./SalesInvoiceTable";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+afterEach(() => resetMasterByIdsForTests());
 
 // TSK-019: SalesInvoiceTable のテスト(赤伝の表示と金額の符号・赤伝の起票の出し分け・権限・選択)
 
@@ -22,13 +26,13 @@ function invoice(overrides: Record<string, unknown> = {}): never {
   } as never;
 }
 
+// 取引先名は by-ids(PERF-13)で読む
 const partners = [{ id: "P-1", name: "取引先1" }];
 const userMaster = [{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }];
 
 function renderTable(overrides: Partial<ComponentProps<typeof SalesInvoiceTable>> = {}) {
   const props = {
     invoices: [invoice()],
-    partners,
     userMaster,
     selectedInvoiceIds: [],
     onSelectToggle: vi.fn(),
@@ -39,7 +43,8 @@ function renderTable(overrides: Partial<ComponentProps<typeof SalesInvoiceTable>
     canDelete: true,
     ...overrides,
   } as ComponentProps<typeof SalesInvoiceTable>;
-  render(<SalesInvoiceTable {...props} />);
+  stubMasterByIds({ partners });
+  render(<SalesInvoiceTable {...props} />, { wrapper: SwrTestWrapper });
   return props;
 }
 
@@ -116,9 +121,9 @@ describe("SalesInvoiceTable: 権限と選択", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
-  it("行をクリックすると編集画面を開き、確認を押すとプレビューを開く", () => {
+  it("行をクリックすると編集画面を開き、確認を押すとプレビューを開く", async () => {
     const props = renderTable();
-    fireEvent.click(screen.getByText("取引先1"));
+    fireEvent.click(await screen.findByText("取引先1"));
     expect(props.onOpenEditForm).toHaveBeenCalledWith("SI-1");
     fireEvent.click(screen.getByRole("button", { name: "確認" }));
     expect(props.onOpenPreview).toHaveBeenCalledWith("SI-1");

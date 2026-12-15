@@ -1,7 +1,14 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { SalesInvoiceItemsTable } from "./SalesInvoiceItemsTable";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+afterEach(() => resetMasterByIdsForTests());
+
+// 品目は全件を読まず、候補検索と by-ids で読む(PERF-13)
+const PRODUCTS = [{ id: "PRD-1", name: "品目A", standardSalesPrice: 800, baseUnitCode: "PCS", taxCategoryCode: "TX10" }];
 
 // TSK-019: SalesInvoiceItemsTable のテスト(受注明細由来の印・小計と値引き・税の内訳・行の操作と入力の通知)
 
@@ -30,10 +37,10 @@ function renderTable(overrides: Partial<ComponentProps<typeof SalesInvoiceItemsT
     onMoveItemUp: vi.fn(),
     onMoveItemDown: vi.fn(),
   };
+  stubMasterByIds({ products: PRODUCTS });
   render(
     <SalesInvoiceItemsTable
       items={[item()] as never}
-      products={[{ id: "PRD-1", name: "品目A", price: 800 }] as never}
       {...handlers}
       calcSubTotal={() => 2000}
       calcGrossSubTotal={() => 2000}
@@ -42,6 +49,7 @@ function renderTable(overrides: Partial<ComponentProps<typeof SalesInvoiceItemsT
       calcTotal={() => 2200}
       {...overrides}
     />,
+    { wrapper: SwrTestWrapper },
   );
   return handlers;
 }
@@ -95,6 +103,18 @@ describe("SalesInvoiceItemsTable: 行の操作", () => {
     expect(onItemChange).toHaveBeenCalledWith(0, "unitPrice", 900);
   });
 
+  it("候補から品目を選ぶと、品目のIDと、その品目の行を通知する", async () => {
+    const { onItemChange } = renderTable({ items: [item({ itemId: "" })] as never });
+    fireEvent.change(screen.getByLabelText("明細1の品目"), { target: { value: "品" } });
+    fireEvent.click(await screen.findByRole("option", { name: "PRD-1 品目A" }));
+    expect(onItemChange).toHaveBeenCalledWith(
+      0,
+      "itemId",
+      "PRD-1",
+      expect.objectContaining({ id: "PRD-1", name: "品目A", standardSalesPrice: 800 }),
+    );
+  });
+
   it("形式を手入力に変えると、形式の変更を通知する", () => {
     const { onItemTypeChange } = renderTable();
     fireEvent.change(screen.getByRole("option", { name: "マスタ選択" }).closest("select")!, {
@@ -115,7 +135,6 @@ describe("SalesInvoiceItemsTable: 行の操作", () => {
     const { unmount } = render(
       <SalesInvoiceItemsTable
         items={[item()] as never}
-        products={[]}
         onItemTypeChange={vi.fn()}
         onItemChange={vi.fn()}
         onAddItemRow={vi.fn()}

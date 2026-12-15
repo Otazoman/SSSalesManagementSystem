@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
 import { QuoteItemsTable } from "./QuoteItemsTable";
 import type {
-  ProductMaster,
   QuoteItem,
   TaxCategoryLookup,
   UnitLookup,
@@ -15,9 +14,6 @@ import {
 
 // 実ブラウザ: 明細表のリストボックス(形式・品目・単位・税区分)が、潰れず切れずに表示される。
 // 従来は列幅が割合(w-1/12)指定で、スマホでは各列が数pxに潰れ、PCでも品目名が途中で切れた
-const products: ProductMaster[] = [
-  { id: "PROD-0001", name: "サンプル品目A(標準タイプ)", price: 12000 },
-];
 const units: UnitLookup[] = [{ code: "PCS", name: "個" }];
 const taxes: TaxCategoryLookup[] = [
   { code: "TAX10", name: "課税10%", taxType: "STANDARD", taxRate: 0.1 },
@@ -40,7 +36,6 @@ const renderTable = (containerWidth?: number) =>
     >
       <QuoteItemsTable
         items={[item]}
-        products={products}
         units={units}
         taxCategories={taxes}
         onItemTypeChange={() => {}}
@@ -58,6 +53,8 @@ const renderTable = (containerWidth?: number) =>
     </div>,
   );
 
+// 品目は候補検索(入力欄)で出す。入力欄の id は「quote-item-行番号-product」
+const productInput = (container: HTMLElement) => container.querySelector<HTMLElement>('input[id$="-product"]')!;
 const selectByValue = (container: HTMLElement, value: string) =>
   Array.from(container.querySelectorAll("select")).find(
     (s) => (s as HTMLSelectElement).value === value,
@@ -68,7 +65,7 @@ describe("QuoteItemsTable のリストボックス(実ブラウザ)", () => {
     await setWidth(WIDTHS.desktop, 800);
     const { container } = renderTable(990);
     expect(
-      selectByValue(container, "PROD-0001").getBoundingClientRect().width,
+      productInput(container).getBoundingClientRect().width,
     ).toBeGreaterThanOrEqual(220);
     expect(
       selectByValue(container, "TAX10").getBoundingClientRect().width,
@@ -83,7 +80,7 @@ describe("QuoteItemsTable のリストボックス(実ブラウザ)", () => {
     await setWidth(WIDTHS.phone, 700);
     const { container } = renderTable();
     expect(
-      selectByValue(container, "PROD-0001").getBoundingClientRect().width,
+      productInput(container).getBoundingClientRect().width,
     ).toBeGreaterThanOrEqual(220);
     expect(
       selectByValue(container, "TAX10").getBoundingClientRect().width,

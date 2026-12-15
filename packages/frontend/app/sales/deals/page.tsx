@@ -18,6 +18,9 @@ import { PageHeader } from "../../_shared/ui/PageHeader";
 import { TableScroll } from "../../_shared/ui/TableScroll";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { buttonClass } from "../../_shared/ui/Button";
+import { PartnerSearchSelect } from "../../_shared/ui/PartnerSearchSelect";
+import { DEAL_PARTNER_STATUSES, DEAL_PARTNER_TYPES, dealPartnerLabel } from "./_lib/deal-partner";
+import type { PartnerListRow } from "../../_shared/types/master-rows";
 import { downloadDealsImportTemplate } from "./_lib/import-template";
 import { useConfirm } from "../../_shared/hooks/use-confirm";
 
@@ -67,7 +70,7 @@ export default function DealsPage() {
       />
 
       <MessageBanner message={d.message} error={d.error} warning={d.warning} />
-      <MasterLoadErrorNotice failures={d.masterLoadFailures} />
+      <MasterLoadErrorNotice failures={[...d.masterLoadFailures, ...groupApi.masterLoadFailures]} />
       {d.importError && (
         <div
           role="alert"
@@ -87,18 +90,17 @@ export default function DealsPage() {
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3 text-xs">
         <label className="space-y-1">
           <span className="block font-semibold text-slate-800">取引先</span>
-          <select
+          <PartnerSearchSelect
+            id="deals-partner-filter"
+            ariaLabel="取引先で絞り込み"
+            types={DEAL_PARTNER_TYPES}
+            statuses={DEAL_PARTNER_STATUSES}
+            getLabel={dealPartnerLabel}
+            placeholder="コード・名前で検索(空欄はすべて)"
             value={d.draft.partnerId}
-            onChange={(e) => d.changeDraft("partnerId", e.target.value)}
-            className={`${INPUT_CLASS} w-full sm:w-56`}
-          >
-            <option value="">すべて</option>
-            {d.partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row: PartnerListRow | null) => d.changeDraft("partnerId", row?.id ?? "")}
+            className="w-full sm:w-56"
+          />
         </label>
         <label className="space-y-1">
           <span className="block font-semibold text-slate-800">商談グループ</span>
@@ -484,7 +486,6 @@ export default function DealsPage() {
 
       <DealFormModal
         f={form}
-        partners={d.partners}
         employees={d.employees}
         canEdit={canEditForm}
         canCreateGroup={canCreate}

@@ -1,23 +1,18 @@
 import { useState } from "react";
-import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import {
   buildCsvUrlOfFilters,
   buildFilterListUrlBuilder,
   usePurchaseDocumentList,
 } from "../../_shared/use-purchase-document-list";
-import { PaymentRecord, PartnerMaster } from "../_types";
+import { PaymentRecord } from "../_types";
 import { todayJst } from "shared/date/jst-date";
-import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
-import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 interface UsePaymentProps {
   canRead: boolean;
   permsLoading: boolean;
 }
 
-const NO_PARTNERS: never[] = [];
 
 const buildPaymentListUrl = buildFilterListUrlBuilder("/api/purchase-payments");
 
@@ -32,21 +27,6 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
     errorLabel: "支払一覧の取得に失敗しました",
   });
   const { requestList } = list;
-  // 仕入先の選択肢(マスタ。BUG-067: 兼用(BOTH)の取引先も選べるようにする)
-  const partnersSwr = useSWR<PartnerMaster[]>(
-    permsLoading || !canRead ? null : "/api/partners?type=SUPPLIER&type=BOTH",
-    () =>
-      fetchPartnersOfTypes<PartnerMaster>(["SUPPLIER", "BOTH"]).then((data) =>
-        data.filter((p) => !p.type || p.type === "SUPPLIER" || p.type === "BOTH"),
-      ),
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => console.error("取引先マスタの取得に失敗しました", err),
-    },
-  );
-  const partners = partnersSwr.data ?? NO_PARTNERS;
-  const masterLoadFailures = useMasterLoadErrors([{ label: "仕入先マスタ", error: partnersSwr.error, retry: partnersSwr.mutate }]);
-
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -112,7 +92,6 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
   return {
     /** 適用中の検索条件の一覧URL(条件に合う全件の選択に使う。ページ・並び順は付けない) */
     listUrl: permsLoading || !canRead ? null : buildCsvUrlOfFilters("/api/purchase-payments", buildPaymentListUrl, list.lastFilters),
-    masterLoadFailures,
     payments: list.records,
     sortBy: list.sortKeys[0]?.key ?? null,
     sortDirection: list.sortKeys[0]?.direction ?? "asc",
@@ -124,7 +103,6 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
     setLimit: list.setLimit,
     total: list.total,
     totalPages: list.totalPages,
-    partners,
     message,
     setMessage,
     error,

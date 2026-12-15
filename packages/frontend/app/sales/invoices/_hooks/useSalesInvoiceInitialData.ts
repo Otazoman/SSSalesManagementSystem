@@ -2,13 +2,12 @@ import { useEffect, useRef } from "react";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import {
   SalesInvoiceRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   SalesInvoiceItem,
   SalesInvoiceAttachment,
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
+import { settleMasterInputTypes } from "../../_lib/master-lookups";
 import { SalesInvoiceCompany } from "./useSalesInvoiceCompany";
 import { SalesInvoiceFormHeader } from "./useSalesInvoiceFormHeader";
 import { SalesInvoiceFormItems } from "./useSalesInvoiceItems";
@@ -17,8 +16,6 @@ import { SalesInvoiceFormAttachments } from "./useSalesInvoiceAttachments";
 interface UseSalesInvoiceInitialDataProps {
   editingId: string | null;
   initialData?: SalesInvoiceRecord | null;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   userMaster: UserOption[];
   currentUserEmployeeNumber?: string;
   header: SalesInvoiceFormHeader;
@@ -34,8 +31,6 @@ interface UseSalesInvoiceInitialDataProps {
 export function useSalesInvoiceInitialData({
   editingId,
   initialData,
-  partners,
-  products,
   userMaster,
   currentUserEmployeeNumber,
   header,
@@ -123,15 +118,16 @@ export function useSalesInvoiceInitialData({
         setCompanyFax(dbCompFax);
       }
 
+      // 保存時に inputType を持たない旧データの明細は、品目マスタにあるかを by-ids で確かめて種別を決める
+      const legacyItemIds = (initialData.items ?? [])
+        .filter((item: SalesInvoiceItem) => !item.inputType)
+        .map((item: SalesInvoiceItem) => item.itemId);
       setItems(
         initialData.items && initialData.items.length > 0
-          ? initialData.items.map((item: SalesInvoiceItem) => {
-              const isMasterProduct = products.some((p) => p.id === item.itemId);
-              return {
-                ...item,
-                inputType: item.inputType || (isMasterProduct ? "MASTER" : "DIRECT"),
-              };
-            })
+          ? initialData.items.map((item: SalesInvoiceItem) => ({
+              ...item,
+              inputType: item.inputType || "MASTER",
+            }))
           : [
               {
                 itemId: "",
@@ -145,6 +141,7 @@ export function useSalesInvoiceInitialData({
               },
             ],
       );
+      settleMasterInputTypes(setItems, legacyItemIds);
       setAttachments(
         initialData.attachments && Array.isArray(initialData.attachments)
           ? initialData.attachments.map((att: SalesInvoiceAttachment) => ({
@@ -160,8 +157,8 @@ export function useSalesInvoiceInitialData({
       setSelectedFiles({});
     } else {
       setInvoiceTitle("");
-      const defaultPartnerId = partners[0]?.id || "";
-      setPartnerId(defaultPartnerId);
+      // 新規作成時の既定の得意先: 以前は取引先マスタの先頭を選んでいたが、全件は読まないため空にする
+      setPartnerId("");
       setSalesOrderId("");
       setInvoiceDate(todayJst());
       setStatus("DRAFT");
@@ -194,7 +191,7 @@ export function useSalesInvoiceInitialData({
       setSelectedFiles({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, initialData, partners, userMaster, products, currentUserEmployeeNumber]);
+  }, [editingId, initialData, userMaster, currentUserEmployeeNumber]);
 
   useEffect(() => {
     if (companyError && companyFallbackPendingRef.current) console.error("会社設定の取得に失敗しました", companyError);

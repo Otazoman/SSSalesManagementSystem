@@ -3,14 +3,8 @@ import type { ComponentProps } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BomForm } from "./BomForm";
-import { ItemLookup } from "../_types";
 
 type BomFormProps = ComponentProps<typeof BomForm>;
-
-const allItems: ItemLookup[] = [
-  { id: "TOP", name: "完成品A", status: "active" },
-  { id: "CHILD", name: "部品B", status: "active" },
-];
 
 function baseProps(overrides: Record<string, unknown> = {}) {
   return {
@@ -31,7 +25,6 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     setMemo: vi.fn(),
     status: "active",
     setStatus: vi.fn(),
-    allItems,
     canCreate: true,
     canUpdate: true,
     onSubmit: vi.fn((e: React.SyntheticEvent) => e.preventDefault()),

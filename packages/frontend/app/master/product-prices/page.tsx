@@ -15,6 +15,7 @@ import CsvImportPanel from "./_components/CsvImportPanel";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 
@@ -115,6 +116,7 @@ export default function AdminProductPricesPage() {
 
       {/* 2. アラートメッセージ */}
       <MessageBanner message={form.message} error={form.error} />
+      <MasterLoadErrorNotice failures={form.masterLoadFailures} />
 
       {/* 3. 検索パネル (Propsバインドを修正) */}
       <SearchPanel
@@ -126,7 +128,6 @@ export default function AdminProductPricesPage() {
         setSearchPartnerId={form.setSearchPartnerId}
         searchStatus={form.searchStatus}
         setSearchStatus={form.setSearchStatus}
-        partners={form.partners}
         onClear={form.handleClearFilters}
       />
 
@@ -199,8 +200,8 @@ export default function AdminProductPricesPage() {
       {/* 6. 一覧テーブル */}
       <PriceTable
         prices={form.prices}
-        items={form.items}
-        partners={form.partners}
+        itemName={form.itemName}
+        partnerName={form.partnerName}
         editingId={form.editingId}
         canUpdate={canUpdate}
         canDelete={canDelete}

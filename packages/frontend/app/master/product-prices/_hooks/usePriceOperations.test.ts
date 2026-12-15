@@ -2,6 +2,8 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { usePriceOperations } from "./usePriceOperations";
 import type { PriceRecord } from "../_types";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -25,15 +27,23 @@ const suspendTarget: PriceRecord = {
   status: "active",
 };
 
+// 品目・取引先は全件を読まない(PERF-13)。既定の品目は先頭の1件(page/limit 付きの応答)だけを読む。
+// 名前の引き当て(by-ids)は、画面に出ている id の分だけ読む
 function mockLookups(fetchSpy: ReturnType<typeof vi.fn>, opts: { prices?: unknown[] } = {}) {
   fetchSpy.mockImplementation(async (url: string) => {
     const u = url.toString();
     if (u.includes("/api/company-settings")) return jsonResponse({});
-    if (u.includes("/api/products")) {
+    if (u.includes("/api/products/by-ids")) {
       return jsonResponse([{ id: "ITEM-1", name: "品目A", baseUnitCode: "KG" }]);
     }
-    if (u.includes("/api/partners")) {
+    if (u.includes("/api/partners/by-ids")) {
       return jsonResponse([{ id: "CUST-1", name: "得意先A" }]);
+    }
+    if (u.includes("/api/products")) {
+      return jsonResponse({
+        data: [{ id: "ITEM-1", name: "品目A", baseUnitCode: "KG" }],
+        pagination: { page: 1, limit: 1, total: 1, totalPages: 1 },
+      });
     }
     if (u.includes("/api/units")) return jsonResponse([{ code: "PCS", name: "個" }]);
     if (u.includes("/api/product-prices")) return jsonResponse(opts.prices ?? []);
@@ -47,35 +57,61 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
 });
 
 describe("usePriceOperations", () => {
-  it("初期ロードでitems/partners/unitsを取得し、formDataのitemId/unitCodeを先頭品目に合わせる", async () => {
+  it("初期ロードでは有効な品目の先頭1件だけを読み、formDataのitemId/unitCodeをその品目に合わせる", async () => {
     const fetchSpy = vi.fn();
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
 
-    await waitFor(() => expect(result.current.items).toEqual([
-      { id: "ITEM-1", name: "品目A", baseUnitCode: "KG" },
-    ]));
-    expect(result.current.formData.itemId).toBe("ITEM-1");
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
     expect(result.current.formData.unitCode).toBe("KG");
+    // 品目・取引先の全件は読まない(page/limit 付きで1件だけ)
+    const urls = fetchSpy.mock.calls.map(([url]) => String(url));
+    expect(urls.some((u) => u.includes("/api/products?status=active&page=1&limit=1"))).toBe(true);
+    expect(urls.some((u) => u.includes("/api/partners"))).toBe(false);
   });
 
-  it("itemId変更時は選択品目のbaseUnitCodeへunitCodeを自動追従する", async () => {
+  it("handlePickItemで選んだ品目の基本単位へunitCodeを自動追従し、解除すると品目を空にする", async () => {
     const fetchSpy = vi.fn();
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     act(() => {
-      result.current.handleInputChange("itemId", "ITEM-1");
+      result.current.handlePickItem({ id: "ITEM-2", name: "品目B", baseUnitCode: "PCS" } as never);
     });
+    expect(result.current.formData.itemId).toBe("ITEM-2");
+    expect(result.current.formData.unitCode).toBe("PCS");
 
-    expect(result.current.formData.unitCode).toBe("KG");
+    act(() => {
+      result.current.handlePickItem(null);
+    });
+    expect(result.current.formData.itemId).toBe("");
+    expect(result.current.formData.unitCode).toBe("PCS");
+  });
+
+  it("一覧に出す品目名・取引先名は、一覧の id だけを by-ids で読んで引き当てる", async () => {
+    const fetchSpy = vi.fn();
+    mockLookups(fetchSpy, {
+      prices: [
+        { id: "PRICE-1", itemId: "ITEM-1", priceType: "SALES", partnerId: "CUST-1", minQuantity: 1, unitPrice: 1, unitCode: "KG", status: "active" },
+      ],
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    // 画面をまたぐ SWR のキャッシュを使わないよう、このテストだけ別のキャッシュで読む
+    const { result } = renderHook(() => usePriceOperations(defaultProps()), { wrapper: SwrTestWrapper });
+
+    await waitFor(() => expect(result.current.itemName("ITEM-1")).toBe("品目A"));
+    expect(result.current.partnerName("CUST-1")).toBe("得意先A");
+    const urls = fetchSpy.mock.calls.map(([url]) => String(url));
+    expect(urls.some((u) => u.includes("/api/products/by-ids"))).toBe(true);
+    expect(urls.some((u) => u.includes("/api/partners/by-ids"))).toBe(true);
   });
 
   it("承認ワークフロー無効の新規登録: /api/product-prices/registerへPOSTする", async () => {
@@ -83,7 +119,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.toString().includes("/api/product-prices/register")) {
@@ -115,7 +151,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     act(() => {
       result.current.handleInputChange("itemId", "");
@@ -141,7 +177,7 @@ describe("usePriceOperations", () => {
     const { result } = renderHook(() =>
       usePriceOperations({ ...defaultProps(), isProductPriceWfEnabled: true }),
     );
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     const calledUrls: string[] = [];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -186,7 +222,7 @@ describe("usePriceOperations", () => {
         departments,
       }),
     );
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
     expect(result.current.applicantDepartmentSurrogateId).toBe("dept-a");
     act(() => result.current.setApplicantDepartmentSurrogateId("dept-b"));
 
@@ -214,7 +250,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     await act(async () => {
       await result.current.handleDeletePrice("PRICE-1");
@@ -231,7 +267,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を無効化しました" }));
@@ -256,7 +292,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canCreate: false }));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を無効化しました" }));
@@ -277,7 +313,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canDelete: false }));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     await act(async () => {
@@ -294,7 +330,7 @@ describe("usePriceOperations", () => {
     const { result } = renderHook(() =>
       usePriceOperations({ ...defaultProps(), canUpdate: false, isProductPriceWfEnabled: true }),
     );
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     await act(async () => {
@@ -309,7 +345,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), isProductPriceWfEnabled: true }));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を更新しました" }));
@@ -332,7 +368,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), isProductPriceWfEnabled: true }));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     fetchSpy.mockImplementation(async () => jsonResponse({ success: true, message: "単価設定を更新しました" }));
@@ -352,7 +388,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     act(() => {
       result.current.setSearchItemId("X");
@@ -377,7 +413,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     act(() => result.current.handleEditSelect(suspendTarget));
     fetchSpy.mockClear();
@@ -406,7 +442,7 @@ describe("usePriceOperations", () => {
     const { result } = renderHook(() =>
       usePriceOperations({ ...defaultProps(), isProductPriceWfEnabled: true }),
     );
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     act(() => result.current.handleEditSelect(suspendTarget));
     fetchSpy.mockClear();
@@ -433,7 +469,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations(defaultProps()));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     fetchSpy.mockImplementation(async () => jsonResponse({ id: "PRICE-NEW" }));
@@ -459,7 +495,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canCreate: false }));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     act(() => result.current.handleEditSelect(suspendTarget));
     fetchSpy.mockClear();
@@ -480,7 +516,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canUpdate: false }));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     act(() => result.current.handleEditSelect(suspendTarget));
     fetchSpy.mockClear();
@@ -499,7 +535,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canUpdate: false }));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     fetchSpy.mockImplementation(async () => jsonResponse({ message: "取込が完了しました" }));
@@ -520,7 +556,7 @@ describe("usePriceOperations", () => {
     mockLookups(fetchSpy);
     vi.stubGlobal("fetch", fetchSpy);
     const { result } = renderHook(() => usePriceOperations({ ...defaultProps(), canCreate: false }));
-    await waitFor(() => expect(result.current.items.length).toBe(1));
+    await waitFor(() => expect(result.current.formData.itemId).toBe("ITEM-1"));
 
     fetchSpy.mockClear();
     await act(async () => {

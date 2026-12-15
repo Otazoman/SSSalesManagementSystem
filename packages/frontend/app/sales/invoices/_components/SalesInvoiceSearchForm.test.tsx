@@ -1,7 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { SalesInvoiceSearchForm } from "./SalesInvoiceSearchForm";
 import type { SalesInvoiceSearchFilters } from "../_types";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+afterEach(() => resetMasterByIdsForTests());
 
 const emptyFilters: SalesInvoiceSearchFilters = {
   id: "",
@@ -19,17 +23,21 @@ const emptyFilters: SalesInvoiceSearchFilters = {
 function renderForm(filters: Partial<SalesInvoiceSearchFilters> = {}) {
   const setFilters = vi.fn();
   const onClear = vi.fn();
+  // 取引先・品目は全件を読まず、候補検索で選ぶ(PERF-13)
+  const spy = stubMasterByIds({
+    partners: [{ id: "P-1", name: "取引先1", status: "active", type: "CUSTOMER" }],
+    products: [{ id: "PRD-1", name: "品目A" }],
+  });
   render(
     <SalesInvoiceSearchForm
-      partners={[{ id: "P-1", name: "取引先1" }] as never}
-      products={[{ id: "PRD-1", name: "品目A" }] as never}
       userMaster={[{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }] as never}
       filters={{ ...emptyFilters, ...filters }}
       setFilters={setFilters}
       onClear={onClear}
     />,
+    { wrapper: SwrTestWrapper },
   );
-  return { setFilters, onClear };
+  return { setFilters, onClear, spy };
 }
 
 function appliedFilters(setFilters: ReturnType<typeof vi.fn>) {
@@ -67,5 +75,21 @@ describe("SalesInvoiceSearchForm: 条件のクリア", () => {
     expect(screen.getByPlaceholderText("UR-から始まる番号")).toHaveValue("UR-1");
     fireEvent.click(screen.getByRole("button", { name: "🧹 条件をクリア" }));
     expect(onClear).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SalesInvoiceSearchForm: 取引先と品目の候補検索(PERF-13)", () => {
+  it("取引先を候補から選ぶと、そのIDで絞り込む", async () => {
+    const { setFilters } = renderForm();
+    fireEvent.change(screen.getByLabelText("取引先"), { target: { value: "取" } });
+    fireEvent.click(await screen.findByRole("option", { name: "P-1 取引先1" }));
+    expect(appliedFilters(setFilters)).toEqual({ keep: "x", partnerId: "P-1" });
+  });
+
+  it("含まれる品目は名前の一部を入力でき、候補は出さず、入力した文字で品目名を絞り込む", () => {
+    const { setFilters } = renderForm();
+    fireEvent.change(screen.getByLabelText("含まれる品目"), { target: { value: "品目" } });
+    expect(appliedFilters(setFilters)).toEqual({ keep: "x", itemName: "品目" });
+    expect(screen.queryByRole("option", { name: "PRD-1 品目A" })).toBeNull();
   });
 });

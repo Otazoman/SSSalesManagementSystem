@@ -1,26 +1,16 @@
 import { useState, useCallback, useRef } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { ApiListResponse } from "../../../_shared/api/response-types";
-import { BillingRecord, PartnerMaster, TaxCategoryLookup } from "../_types";
+import { BillingRecord, TaxCategoryLookup } from "../_types";
 import { todayJst } from "shared/date/jst-date";
-import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
 import useSWR, { useSWRConfig } from "swr";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { csvDownloadUrl } from "../../../_shared/api/csv-download-url";
 import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
-// 取引先(兼用を含む)は受注・売上と同じキーにして、キャッシュを共有する
-const BILLING_PARTNERS_KEY = "/api/partners?type=CUSTOMER&type=BOTH";
 const NO_BILLINGS: BillingRecord[] = [];
-const NO_PARTNERS: PartnerMaster[] = [];
 const NO_TAX_CATEGORIES: TaxCategoryLookup[] = [];
-
-// BUG-067: 兼用(BOTH)の取引先も選べるようにする
-async function fetchBillingPartners(): Promise<PartnerMaster[]> {
-  const data = await fetchPartnersOfTypes<PartnerMaster>(["CUSTOMER", "BOTH"]);
-  return data.filter((p) => !p.type || p.type === "CUSTOMER" || p.type === "BOTH");
-}
 
 function fetchTaxCategoryLookups(url: string): Promise<TaxCategoryLookup[]> {
   return swrFetcher(url) as Promise<TaxCategoryLookup[]>;
@@ -90,17 +80,9 @@ export function useBilling({ canRead, permsLoading }: UseBillingProps) {
     });
   }, []);
 
-  // 取引先・税区分のマスタ(MASTER の preset・5分)。失敗した時は console に出し、空のまま
+  // 税区分のマスタ(MASTER の preset・5分)。失敗した時は console に出し、空のまま
+  // (取引先は全件を読まず、候補検索(PartnerSearchSelect)と by-ids で読む(PERF-13))
   const lookupsEnabled = !(permsLoading || !canRead);
-  const { data: partnerData, error: partnerError, mutate: mutatePartners } = useSWR<PartnerMaster[]>(
-    lookupsEnabled ? BILLING_PARTNERS_KEY : null,
-    fetchBillingPartners,
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err) => console.error("取引先マスタの取得に失敗しました", err),
-    },
-  );
-  const partners = partnerData ?? NO_PARTNERS;
   // K-4-3: 完全手動入力の明細行の税区分選択肢用
   const { data: taxCategoryData, error: taxCategoryError, mutate: mutateTaxCategories } = useSWR<TaxCategoryLookup[]>(
     lookupsEnabled ? "/api/tax-categories" : null,
@@ -112,7 +94,6 @@ export function useBilling({ canRead, permsLoading }: UseBillingProps) {
   );
   const taxCategories = taxCategoryData ?? NO_TAX_CATEGORIES;
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "取引先マスタ", error: partnerError, retry: mutatePartners },
     { label: "税区分マスタ", error: taxCategoryError, retry: mutateTaxCategories },
   ]);
 
@@ -239,7 +220,6 @@ export function useBilling({ canRead, permsLoading }: UseBillingProps) {
     setLimit,
     total,
     totalPages,
-    partners,
     taxCategories,
     message,
     setMessage,

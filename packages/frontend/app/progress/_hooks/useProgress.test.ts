@@ -189,7 +189,6 @@ describe("useProgress(担当者割当・エラー)", () => {
 describe("useProgress(検索条件の選択肢)", () => {
   it("withLookupsのときは有効な社員だけを社員番号順に並べて返す", async () => {
     mockApiFetch.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/partners")) return [{ id: "P-1", name: "取引先A" }];
       if (url.startsWith("/api/users")) {
         return [
           { employeeNumber: "EMP003", name: "C", isActive: true },
@@ -206,7 +205,8 @@ describe("useProgress(検索条件の選択肢)", () => {
 
     await waitFor(() => expect(result.current.employees.length).toBe(2));
     expect(result.current.employees.map((e) => e.employeeNumber)).toEqual(["EMP001", "EMP003"]);
-    expect(result.current.partners).toEqual([{ id: "P-1", name: "取引先A" }]);
+    // 取引先の全件は読まない(取引先名は名前の一部の手入力で絞り込む)
+    expect(mockApiFetch.mock.calls.some(([u]) => String(u).startsWith("/api/partners"))).toBe(false);
   });
 
   it("withLookupsがfalseなら選択肢は取得しない", async () => {

@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../hooks/use-api-fetch";
-import { MASTER_SWR_OPTIONS } from "../data/swr-presets";
+import { masterSwrOptions } from "../hooks/master-swr-options";
+import { useMasterLoadErrors } from "../hooks/use-master-load-errors";
+import { MasterLoadErrorNotice } from "./MasterLoadErrorNotice";
 import { useCompanySettingsData } from "../data/use-company-settings-data";
 
 // REQ-003: 見積・受注・売上の「発行元・自社情報」に、営業拠点マスタの住所などを展開する選択欄。
@@ -70,15 +72,19 @@ export function BusinessLocationSelect({
   className?: string;
 }) {
   // 営業拠点はマスタ(MASTER の preset)。会社設定は共通の hook で読む
-  const { data: locationData } = useSWR<BusinessLocationOption[]>(
+  const {
+    data: locationData,
+    error: locationsError,
+    mutate: mutateLocations,
+  } = useSWR<BusinessLocationOption[]>(
     "/api/business-locations?status=active",
     (url: string) => apiFetch<BusinessLocationOption[]>(url),
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => console.error("営業拠点マスタの取得に失敗しました", err),
-    },
+    masterSwrOptions("営業拠点マスタ"),
   );
   const locations: BusinessLocationOption[] = locationData ?? NO_LOCATIONS;
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "営業拠点マスタ", error: locationsError, retry: mutateLocations },
+  ]);
   const { settings, error: companyError } = useCompanySettingsData();
   const company: CompanySettings | null = settings ?? null;
   const [selectedId, setSelectedId] = useState("");
@@ -95,6 +101,7 @@ export function BusinessLocationSelect({
 
   return (
     <div>
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
       <label className="block text-[10px] font-bold text-slate-700 mb-0.5">営業拠点</label>
       <select
         aria-label="営業拠点"

@@ -1,7 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { OrderTable } from "./OrderTable";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+afterEach(() => resetMasterByIdsForTests());
 
 // TSK-019: OrderTable のテスト(前受の印・承認済みだけ選択できる・権限による操作の出し分け・行クリック)
 
@@ -24,13 +28,13 @@ function order(overrides: Record<string, unknown> = {}): never {
   } as never;
 }
 
+// 取引先名は by-ids(PERF-13)で読む。一覧に出ている受注の取引先の id だけが読まれる
 const partners = [{ id: "P-1", name: "取引先1" }];
 const userMaster = [{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }];
 
 function renderTable(overrides: Partial<ComponentProps<typeof OrderTable>> = {}) {
   const props = {
     orders: [order()],
-    partners,
     userMaster,
     selectedOrderIds: [],
     onSelectToggle: vi.fn(),
@@ -44,14 +48,15 @@ function renderTable(overrides: Partial<ComponentProps<typeof OrderTable>> = {})
     canDelete: true,
     ...overrides,
   } as ComponentProps<typeof OrderTable>;
-  render(<OrderTable {...props} />);
+  stubMasterByIds({ partners });
+  render(<OrderTable {...props} />, { wrapper: SwrTestWrapper });
   return props;
 }
 
 describe("OrderTable: 表示", () => {
-  it("取引先名・営業担当の名前・合計金額を出し、担当が無ければ未設定と出す", () => {
+  it("取引先名・営業担当の名前・合計金額を出し、担当が無ければ未設定と出す", async () => {
     renderTable({ orders: [order({ salesPersonEmployeeNumber: "E-9" })] });
-    expect(screen.getByText("取引先1")).toBeInTheDocument();
+    expect(await screen.findByText("取引先1")).toBeInTheDocument();
     // 営業担当・入力担当とも一覧に無いため、どちらも未設定と出す
     expect(screen.getAllByText("未設定")).toHaveLength(2);
     expect(screen.getByText("¥8,800")).toBeInTheDocument();
@@ -100,9 +105,9 @@ describe("OrderTable: 権限による操作の出し分け", () => {
 });
 
 describe("OrderTable: 操作", () => {
-  it("行をクリックすると編集画面を開く", () => {
+  it("行をクリックすると編集画面を開く", async () => {
     const props = renderTable();
-    fireEvent.click(screen.getByText("取引先1"));
+    fireEvent.click(await screen.findByText("取引先1"));
     expect(props.onOpenEditForm).toHaveBeenCalledWith("SO-1");
   });
 

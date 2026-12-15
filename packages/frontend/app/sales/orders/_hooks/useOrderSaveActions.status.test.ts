@@ -43,7 +43,6 @@ function makePayload(status: string): OrderFormPayload {
 function renderSaveActions(editingId: string | null) {
   return renderHook(() =>
     useOrderSaveActions({
-      partners: [{ id: "P-1", name: "得意先A" }] as never,
       editingId,
       setEditingId: vi.fn(),
       setOrderId: vi.fn(),

@@ -1,13 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { matchProductByScanCode } from "../../../_shared/product-scan-code";
 import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import {
   LocationRecord,
-  PartnerRecord,
-  ProductRecord,
   ShipmentItemRecord,
   ShipmentLineDraft,
   StockRecord,
@@ -15,10 +13,9 @@ import {
 } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { todayJst } from "shared/date/jst-date";
+import { fetchActiveProductById } from "../../_data/master-lookups";
 import {
   LOCATIONS_URL,
-  PARTNERS_URL,
-  PRODUCTS_URL,
   WAREHOUSES_URL,
   errorMessage,
   useDocumentRead,
@@ -29,8 +26,6 @@ import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-erro
 
 const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
-const NO_PRODUCTS: ProductRecord[] = [];
-const NO_PARTNERS: PartnerRecord[] = [];
 const NO_STOCKS: StockRecord[] = [];
 const NO_ORDER_ITEMS: SalesOrderItemOption[] = [];
 
@@ -103,8 +98,6 @@ export function useStockShipmentForm(
   // マスタ・在庫・消込対象の一覧は SWR で読む(マスタは5分・在庫と消込対象の一覧は短いキャッシュ)
   const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
   const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
-  const { data: productData, error: productError, mutate: mutateProduct } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
-  const { data: partnerData, error: partnerError, mutate: mutatePartner } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
   // 在庫は出庫の登録・修正の後に読み直す(reloadStocks)
   const { data: stockData, error: stockError, mutate: mutateStocks } = useDocumentRead<StockRecord[]>(
     "/api/stocks",
@@ -121,16 +114,11 @@ export function useStockShipmentForm(
     const typedWarehouseIds = new Set(warehouses.map((w) => w.id));
     return (locationData ?? NO_LOCATIONS).filter((l) => typedWarehouseIds.has(l.warehouseId));
   }, [locationData, warehouses]);
-  const products = productData ?? NO_PRODUCTS;
   const stocks = stockData ?? NO_STOCKS;
-  // 得意先(納品書の宛先)のみを選択肢にする
-  const partners = useMemo(
-    () => (partnerData ?? NO_PARTNERS).filter((p) => p.type === "CUSTOMER" || p.type === "BOTH"),
-    [partnerData],
-  );
+  const restoredEditTargetRef = useRef<unknown>(null);
 
   const [selectedLocation, setSelectedLocationState] = useState<LocationRecord | null>(null);
-  const [selectedProduct, setSelectedProductState] = useState<ProductRecord | null>(null);
+  const [selectedProduct, setSelectedProductState] = useState<ProductListRow | null>(null);
   // ロケーションに商品が1つだけのため自動で選んだ場合のみtrue(ユーザーが商品を選び直すとfalse)
   const [productAutoSelected, setProductAutoSelected] = useState(false);
   const [quantity, setQuantity] = useState("");
@@ -175,18 +163,21 @@ export function useStockShipmentForm(
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の明細をlinesへ復元する
   useEffect(() => {
     if (!editTarget) return;
-    if (locations.length === 0 || products.length === 0) return;
+    if (locations.length === 0) return;
+    // 一度だけ復元する(名前の読込などで再実行されても、利用者が編集した明細を作り直さない)
+    if (restoredEditTargetRef.current === editTarget) return;
+    restoredEditTargetRef.current = editTarget;
     void (async () => {
       setLines(
         editTarget.items.map((item) => {
           const location = locations.find((l) => l.id === item.locationId);
-          const product = products.find((p) => p.id === item.itemId);
           return {
             key: crypto.randomUUID(),
             locationId: item.locationId,
             locationName: location?.name || item.locationId,
             itemId: item.itemId,
-            itemName: product?.name || item.itemId,
+            // 品目名は表示時に引く(明細には持たない。画面では品目の id から名前を引く)
+            itemName: "",
             quantity: item.shippedQuantity,
             lotNumber: item.lotNumber,
             qualityStatus: item.qualityStatus,
@@ -196,7 +187,7 @@ export function useStockShipmentForm(
       setPartnerIdState(editTarget.partnerId || "");
       setDestinationWarehouseIdState(editTarget.destinationWarehouseId || "");
     })();
-  }, [editTarget, locations, products]);
+  }, [editTarget, locations]);
 
   // Item6 消込データ引渡し: 消込対象の出荷指示を選ぶと、その明細(品目・ロット・数量・勘定科目)を
   // 取得しておき、applyInstructionItemでワンクリック入力欄へ反映できるようにする。あわせて
@@ -229,19 +220,32 @@ export function useStockShipmentForm(
   }, [shipmentInstructionId, setPartnerId]);
 
   // 商品を選ぶ(スキャン・手動選択・出荷指示/受注の明細)。ユーザーが選んだ商品は自動選択とは区別する
-  const setSelectedProduct = useCallback((product: ProductRecord | null) => {
+  const setSelectedProduct = useCallback((product: ProductListRow | null) => {
     setSelectedProductState(product);
     setProductAutoSelected(false);
   }, []);
 
+  // 品目を id で読んで選ぶ(有効な品目だけ。見つからなければ選択はそのまま)
+  const selectProductById = useCallback(
+    (itemId: string) => {
+      fetchActiveProductById(itemId)
+        .then((product) => {
+          if (product) setSelectedProduct(product);
+        })
+        .catch(() => {
+          setError("品目の取得に失敗しました");
+        });
+    },
+    [setSelectedProduct],
+  );
+
   const applyInstructionItem = useCallback(
     (item: ShipmentInstructionItemOption) => {
-      const product = products.find((p) => p.id === item.itemId);
-      if (product) setSelectedProduct(product);
+      selectProductById(item.itemId);
       setQuantity(String(item.instructedQuantity));
       setPendingSalesOrderItemId(item.salesOrderItemId);
     },
-    [products, setSelectedProduct],
+    [selectProductById],
   );
 
   // Item9残課題: 消込対象の受注を選ぶと、その明細(品目・残数量)を取得しておき、applyOrderItemで
@@ -284,12 +288,11 @@ export function useStockShipmentForm(
 
   const applyOrderItem = useCallback(
     (item: SalesOrderItemOption) => {
-      const product = products.find((p) => p.id === item.itemId);
-      if (product) setSelectedProduct(product);
+      if (item.itemId) selectProductById(item.itemId);
       setQuantity(String(item.remainingQuantity));
       setPendingSalesOrderItemId(item.salesOrderItemId);
     },
-    [products, setSelectedProduct],
+    [selectProductById],
   );
 
   const findLocationById = useCallback(
@@ -297,10 +300,6 @@ export function useStockShipmentForm(
     [locations],
   );
 
-  const findProductByBarcode = useCallback(
-    (code: string) => matchProductByScanCode(products, code),
-    [products],
-  );
 
   const stocksAtLocation = useCallback(
     (locationId: string) => stocks.filter((s) => s.locationId === locationId && s.quantity > 0),
@@ -319,23 +318,32 @@ export function useStockShipmentForm(
   // 商品スキャンを省いて数量の入力だけで出庫できるよう、その商品を自動で選ぶ。
   // 同じ商品でもロット・品質区分が違う行が複数ある場合は、従来どおり選ばせる(1行に限る)。
   // ユーザーが既に商品を選んでいる場合はその選択を尊重し、自動で選んだ商品だけを入れ替える/外す
+  // 自動で選ぶ品目は id で読む。読んでいる間に別のロケーションを選んだ時は、その結果を使わない
+  const latestLocationIdRef = useRef<string | null>(null);
   const setSelectedLocation = useCallback(
     (location: LocationRecord | null) => {
       setSelectedLocationState(location);
+      latestLocationIdRef.current = location?.id ?? null;
       if (!location) return;
       const rows = stocksAtLocation(location.id);
       if (rows.length === 1) {
-        const product = products.find((p) => p.id === rows[0].itemId);
-        if (product && (!selectedProduct || productAutoSelected)) {
-          setSelectedProductState(product);
-          setProductAutoSelected(true);
-        }
+        fetchActiveProductById(rows[0].itemId)
+          .then((product) => {
+            if (!product || latestLocationIdRef.current !== location.id) return;
+            if (!selectedProduct || productAutoSelected) {
+              setSelectedProductState(product);
+              setProductAutoSelected(true);
+            }
+          })
+          .catch(() => {
+            setError("品目の取得に失敗しました");
+          });
       } else if (productAutoSelected) {
         setSelectedProductState(null);
         setProductAutoSelected(false);
       }
     },
-    [stocksAtLocation, products, selectedProduct, productAutoSelected],
+    [stocksAtLocation, selectedProduct, productAutoSelected],
   );
 
   const addLine = useCallback(() => {
@@ -443,12 +451,10 @@ export function useStockShipmentForm(
     setDestinationWarehouseId,
   ]);
 
-  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧(品目・取引先は候補検索で読むため含めない)
   const masterLoadFailures = useMasterLoadErrors([
     { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
     { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
-    { label: "品目マスタ", error: productError, retry: mutateProduct },
-    { label: "取引先マスタ", error: partnerError, retry: mutatePartner },
   ]);
 
   return {
@@ -456,8 +462,6 @@ export function useStockShipmentForm(
     locations,
     warehouses,
     allWarehouses,
-    products,
-    partners,
     shipmentInstructionHeader,
     salesOrderRow,
     shipmentInstructionRow,
@@ -491,7 +495,6 @@ export function useStockShipmentForm(
     error,
     setError,
     findLocationById,
-    findProductByBarcode,
     stocksAtLocation,
     matchedStock,
   };

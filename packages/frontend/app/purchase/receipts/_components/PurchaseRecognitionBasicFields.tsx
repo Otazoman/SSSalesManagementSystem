@@ -1,11 +1,10 @@
 import React from "react";
 import {
-  PartnerMaster,
   UserOption,
   PurchaseRecognitionDocumentType,
   ProjectLookup,
 } from "../_types";
-import { selectablePartners } from "../../../_shared/partner-options";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
 import type { PickerRow } from "../../../_shared/ui/DocumentPickerList";
 import { PurchaseRecognitionOriginalPickerModal } from "./PurchaseRecognitionOriginalPickerModal";
@@ -16,7 +15,6 @@ interface PurchaseRecognitionBasicFieldsProps {
   setRecognitionTitle: (v: string) => void;
   partnerId: string;
   onPartnerChange: (id: string) => void;
-  partners: PartnerMaster[];
   recognitionDate: string;
   setRecognitionDate: (v: string) => void;
   documentType: PurchaseRecognitionDocumentType;
@@ -51,7 +49,6 @@ export function PurchaseRecognitionBasicFields({
   setRecognitionTitle,
   partnerId,
   onPartnerChange,
-  partners,
   recognitionDate,
   setRecognitionDate,
   documentType,
@@ -122,21 +119,14 @@ export function PurchaseRecognitionBasicFields({
         <label className="block text-[10px] font-bold text-slate-800 mb-1">
           仕入先 *
         </label>
-        <select
+        {/* 候補は検索で絞る(PERF-13)。取引停止の取引先は候補に出さない */}
+        <PartnerSearchSelect
           required
-          className={`${inputClass} cursor-pointer`}
+          ariaLabel="仕入先"
+          types={["SUPPLIER", "BOTH"]}
           value={partnerId}
-          onChange={(e) => onPartnerChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 仕入先を選択 --
-          </option>
-          {selectablePartners(partners, partnerId).map((p) => (
-            <option key={p.id} value={p.id}>
-              [{p.id}] {p.name}
-            </option>
-          ))}
-        </select>
+          onChange={(row) => onPartnerChange(row?.id ?? "")}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-800 mb-1">

@@ -45,9 +45,8 @@ function json(body: unknown, status = 200) {
 
 function makeForm(overrides: Record<string, unknown> = {}) {
   return {
+    masterLoadFailures: [],
     warehouses: [],
-    partners: [],
-    products: [],
     applicantDepartmentSurrogateId: null,
     setApplicantDepartmentSurrogateId: vi.fn(),
     customId: "",

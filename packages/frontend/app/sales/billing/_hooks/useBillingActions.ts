@@ -91,6 +91,7 @@ export function useBillingActions({
     recipientEmail: detailMail.recipientEmail,
     setRecipientEmail: detailMail.setRecipientEmail,
     partnerContacts: detailMail.partnerContacts,
+    contactMasterLoadFailures: detailMail.masterLoadFailures,
     selectedContactId: detailMail.selectedContactId,
     handleContactSelect: detailMail.handleContactSelect,
     isMailSending: detailMail.isMailSending,

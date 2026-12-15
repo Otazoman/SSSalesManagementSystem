@@ -10,6 +10,7 @@ import { Pagination } from "../_shared/ui/Pagination";
 import { LoadingGate } from "../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../_shared/ui/MasterLoadErrorNotice";
 
 const ROOT_KIND_OPTIONS = Object.entries(ROOT_KIND_LABELS) as [
   ProgressRootKind,
@@ -42,8 +43,8 @@ export default function ProgressPage() {
     limit,
     changeLimit,
     draft,
-    partners,
     employees,
+    masterLoadFailures,
     assign,
     changeDraft,
     handleSearch,
@@ -167,24 +168,16 @@ export default function ProgressPage() {
         </label>
         <label className="space-y-1">
           <span className="block font-semibold text-slate-800">
-            取引先(入力で絞り込み・選択)
+            取引先(名前の一部で絞り込み)
           </span>
           <input
             type="text"
-            list="progress-partner-options"
             value={draft.partnerName}
             onChange={(e) => changeDraft("partnerName", e.target.value)}
             onKeyDown={onEnter}
             className={`${INPUT_CLASS} w-56`}
-            placeholder="取引先名を入力または選択"
+            placeholder="取引先名の一部を入力"
           />
-          <datalist id="progress-partner-options">
-            {partners.map((p) => (
-              <option key={p.id} value={p.name}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </datalist>
         </label>
         <label className="space-y-1">
           <span className="block font-semibold text-slate-800">
@@ -264,6 +257,7 @@ export default function ProgressPage() {
       </div>
 
       <MessageBanner error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* PERF-14: CSV の件数超過などの案内(サーバーの文言) */}
       {csvError && <p className="text-sm text-red-700 font-semibold">{csvError}</p>}

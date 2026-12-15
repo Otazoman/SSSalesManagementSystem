@@ -6,10 +6,11 @@ import { JournalPostingRuleSection } from "./_components/JournalPostingRuleSecti
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 
 export default function JournalPostingRulesPage() {
   const { canRead, canUpdate, loading: permsLoading } = usePagePermissions();
-  const { eventTypes, rules, accounts, taxCategories, loading, savingEventType, message, errors, updateRule, updatePattern, saveRule } =
+  const { eventTypes, rules, accounts, taxCategories, masterLoadFailures, loading, savingEventType, message, errors, updateRule, updatePattern, saveRule } =
     useJournalPostingRules(!permsLoading && canRead);
 
   if (permsLoading) return <LoadingGate />;
@@ -38,6 +39,7 @@ export default function JournalPostingRulesPage() {
       </div>
 
       <MessageBanner message={message} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {loading || !rules ? (
         <p className="text-xs text-slate-600">読み込み中...</p>

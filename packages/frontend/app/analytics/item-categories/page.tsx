@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { Button } from "../../_shared/ui/Button";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
@@ -53,6 +54,7 @@ export default function AnalyticsItemCategoriesPage() {
       />
 
       <MessageBanner message={vm.message} error={vm.error} />
+      <MasterLoadErrorNotice failures={vm.masterLoadFailures} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
         <label className="flex items-center gap-2 text-sm text-slate-800">
@@ -82,7 +84,6 @@ export default function AnalyticsItemCategoriesPage() {
         <ItemAssignmentPanel
           code={selected.code}
           name={selected.name}
-          products={vm.products}
           draft={vm.draft}
           loading={vm.loadingItems}
           loaded={vm.itemsLoaded}

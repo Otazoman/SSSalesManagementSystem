@@ -9,6 +9,7 @@ import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletio
 import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
 import { eligibleForPdf } from "./receipt-instruction-panel-shared";
 import type { ReceiptInstructionPanelState } from "../_hooks/useReceiptInstructionPanelState";
+import { usePartnerNames, useProductNames } from "../../../_shared/hooks/use-master-names";
 
 export function ReceiptInstructionTable({
   history,
@@ -58,6 +59,9 @@ export function ReceiptInstructionTable({
   | "downloadInstructionCsv"
   | "setMessageState"
 >) {
+  // 取引先・品目の名前は、表示する行の取引先と、消込状況に出す品目の id だけ読む(PERF-13)
+  const partnerName = usePartnerNames(history.instructions.map((i) => i.partnerId));
+  const itemName = useProductNames(expandedItems.map((item) => item.itemId));
   return (
     <>
       {(selectedIds.size > 0 || selectAll) && (
@@ -121,7 +125,7 @@ export function ReceiptInstructionTable({
                 )}
               </td>
               <td className="px-4 py-2 font-mono font-semibold">{i.id}</td>
-              <td className="px-4 py-2">{i.partnerId}</td>
+              <td className="px-4 py-2">{partnerName(i.partnerId) || "-"}</td>
               <td className="px-4 py-2">{i.warehouseId}</td>
               <td className="px-4 py-2">
                 {i.instructedReceiveDate?.slice(0, 10)}
@@ -246,7 +250,7 @@ export function ReceiptInstructionTable({
                                 : "text-slate-700"
                             }
                           >
-                            <td className="py-1">{item.itemId}</td>
+                            <td className="py-1">{itemName(item.itemId)}</td>
                             <td className="py-1">{item.lotNumber}</td>
                             <td className="py-1 text-right">
                               {item.instructedQuantity}

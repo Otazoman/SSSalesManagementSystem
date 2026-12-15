@@ -2,6 +2,8 @@ import { Button } from "../../../_shared/ui/Button";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import { ManualProductPicker } from "./ManualProductPicker";
+import { useProductNames } from "../../../_shared/hooks/use-master-names";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 import { inputClass } from "./shipment-instruction-panel-shared";
 import type { ShipmentInstructionPanelState } from "../_hooks/useShipmentInstructionPanelState";
 
@@ -21,6 +23,9 @@ export function ShipmentInstructionForm({
   | "isShippingInstructionWfEnabled"
   | "departments"
 >) {
+  // 明細の品目名は品目の id から表示時に引く(復元した明細は名前を持たないため)
+  const lineItemName = useProductNames(form.lines.map((l) => l.itemId));
+
   return (
     <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
       {editTarget && (
@@ -59,19 +64,16 @@ export function ShipmentInstructionForm({
           </div>
         )}
         <div>
-          <label className="text-sm text-slate-800 block mb-1">得意先</label>
-          <select
+          <label htmlFor="shipment-instruction-partner" className="text-sm text-slate-800 block mb-1">得意先</label>
+          {/* 得意先は候補検索で選ぶ(PERF-13)。有効な得意先・得意先と両方の取引先だけを候補にする */}
+          <PartnerSearchSelect
+            id="shipment-instruction-partner"
             value={form.partnerId}
-            onChange={(e) => form.setPartnerId(e.target.value)}
-            className={`${inputClass} cursor-pointer`}
-          >
-            <option value="">選択してください</option>
-            {form.partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id} ({p.name})
-              </option>
-            ))}
-          </select>
+            onChange={(row) => form.setPartnerId(row?.id ?? "")}
+            types={["CUSTOMER", "BOTH"]}
+            statuses={["active"]}
+            placeholder="選択してください(コード・名前で検索)"
+          />
         </div>
         <div>
           <label className="text-sm text-slate-800 block mb-1">倉庫</label>
@@ -133,10 +135,7 @@ export function ShipmentInstructionForm({
         </div>
       )}
 
-      <ManualProductPicker
-        products={form.products}
-        onSelect={(p) => form.setSelectedProduct(p)}
-      />
+      <ManualProductPicker onSelect={(p) => form.setSelectedProduct(p)} />
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">
         <div className="text-sm">
@@ -196,7 +195,7 @@ export function ShipmentInstructionForm({
           renderRow={(l) => (
             <tr key={l.key} className="hover:bg-slate-50 text-sm">
               <td className="px-4 py-2 font-semibold">
-                {l.itemId} ({l.itemName})
+                {l.itemId} ({l.itemName || lineItemName(l.itemId)})
               </td>
               <td className="px-4 py-2">{l.lotNumber}</td>
               <td className="px-4 py-2 text-right">

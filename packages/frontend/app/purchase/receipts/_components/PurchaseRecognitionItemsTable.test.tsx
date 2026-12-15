@@ -1,6 +1,30 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { PurchaseRecognitionItemsTable } from "./PurchaseRecognitionItemsTable";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { PRODUCT_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+
+// PERF-13: 品目は候補検索(/api/products)と by-ids で読む(I-1 部品A)
+const product = { id: "I-1", name: "部品A", baseUnitCode: "PCS", taxCategoryCode: "TAX_10" };
+function stubProductApi() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+      if (url.pathname === PRODUCT_BY_IDS_PATH) return json([product]);
+      if (url.pathname === "/api/products") return json({ data: [product], pagination: { total: 1 } });
+      return json([]);
+    }),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 // TSK-019: PurchaseRecognitionItemsTable のテスト(仕入の明細表。行の追加・削除(最後の1行は消せない)・並べ替え・形式の切替・値引きの表示・税区分ごとの合計を確かめる)
 
@@ -22,25 +46,27 @@ function renderTable(items: unknown[], extra: Partial<React.ComponentProps<typeo
   const handlers = {
     onItemTypeChange: vi.fn(),
     onItemChange: vi.fn(),
+    onItemMasterSelect: vi.fn(),
     onAddItemRow: vi.fn(),
     onRemoveItemRow: vi.fn(),
     onMoveItemUp: vi.fn(),
     onMoveItemDown: vi.fn(),
   };
   render(
-    <PurchaseRecognitionItemsTable
-      items={items as never}
-      products={[{ id: "I-1", name: "部品A" }] as never}
-      units={[]}
-      taxCategories={[]}
-      calcSubTotal={() => 1000}
-      calcGrossSubTotal={() => 1000}
-      calcDiscountTotal={() => 0}
-      calcTax={() => 100}
-      calcTotal={() => 1100}
-      {...handlers}
-      {...extra}
-    />,
+    <SwrTestWrapper>
+      <PurchaseRecognitionItemsTable
+        items={items as never}
+        units={[]}
+        taxCategories={[]}
+        calcSubTotal={() => 1000}
+        calcGrossSubTotal={() => 1000}
+        calcDiscountTotal={() => 0}
+        calcTax={() => 100}
+        calcTotal={() => 1100}
+        {...handlers}
+        {...extra}
+      />
+    </SwrTestWrapper>,
   );
   return handlers;
 }
@@ -56,7 +82,6 @@ describe("PurchaseRecognitionItemsTable: 行の操作", () => {
     const { unmount } = render(
       <PurchaseRecognitionItemsTable
         items={[item()] as never}
-        products={[]}
         calcSubTotal={() => 0}
         calcGrossSubTotal={() => 0}
         calcDiscountTotal={() => 0}
@@ -64,6 +89,7 @@ describe("PurchaseRecognitionItemsTable: 行の操作", () => {
         calcTotal={() => 0}
         onItemTypeChange={vi.fn()}
         onItemChange={vi.fn()}
+        onItemMasterSelect={vi.fn()}
         onAddItemRow={vi.fn()}
         onRemoveItemRow={vi.fn()}
         onMoveItemUp={vi.fn()}
@@ -107,10 +133,14 @@ describe("PurchaseRecognitionItemsTable: 入力欄", () => {
     expect(handlers.onItemChange).toHaveBeenCalledWith(0, "itemName", "自由品");
   });
 
-  it("マスタ選択の行は品目を選び直すと itemId を渡す。数量は数値にして渡す", () => {
+  it("マスタ選択の行は品目を候補検索で選び直すと、選んだ品目を渡す。数量は数値にして渡す", async () => {
+    stubProductApi();
+    const user = userEvent.setup();
     const handlers = renderTable([item()]);
-    fireEvent.change(screen.getByDisplayValue("[I-1] 部品A"), { target: { value: "I-1" } });
-    expect(handlers.onItemChange).toHaveBeenCalledWith(0, "itemId", "I-1");
+    await waitFor(() => expect(screen.getByDisplayValue("I-1 部品A")).toBeInTheDocument());
+    await user.type(screen.getByRole("combobox", { name: "1行目の品目" }), "部品");
+    await user.click(await screen.findByRole("option", { name: "I-1 部品A" }));
+    expect(handlers.onItemMasterSelect).toHaveBeenCalledWith(0, expect.objectContaining({ id: "I-1", baseUnitCode: "PCS" }));
 
     fireEvent.change(screen.getByDisplayValue("2"), { target: { value: "3" } });
     expect(handlers.onItemChange).toHaveBeenCalledWith(0, "quantity", 3);
@@ -132,7 +162,6 @@ describe("PurchaseRecognitionItemsTable: 金額と合計", () => {
     const { unmount } = render(
       <PurchaseRecognitionItemsTable
         items={[item()] as never}
-        products={[]}
         calcSubTotal={() => 0}
         calcGrossSubTotal={() => 1000}
         calcDiscountTotal={() => -200}
@@ -140,6 +169,7 @@ describe("PurchaseRecognitionItemsTable: 金額と合計", () => {
         calcTotal={() => 800}
         onItemTypeChange={vi.fn()}
         onItemChange={vi.fn()}
+        onItemMasterSelect={vi.fn()}
         onAddItemRow={vi.fn()}
         onRemoveItemRow={vi.fn()}
         onMoveItemUp={vi.fn()}

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { StructureRecord, ItemLookup, BomParentLookup } from "../_types";
+import { StructureRecord, BomParentLookup } from "../_types";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
@@ -18,7 +18,6 @@ function fetchJson<T>(url: string): Promise<T> {
 }
 
 const NO_STRUCTURES: StructureRecord[] = [];
-const NO_ITEMS: ItemLookup[] = [];
 const NO_BOM_PARENTS: BomParentLookup[] = [];
 
 // 品目構成の一覧(検索・状態/期間フィルタ・並び順)と、画面で使う品目・親品番のマスタ候補の読み込み
@@ -35,30 +34,24 @@ export function useBomStructureList({ canRead, page }: UseBomStructureListProps)
 
   const { mutate } = useSWRConfig();
 
-  // 品目・親品番のマスタ候補(MASTER: 5分キャッシュ。保存の後は loadLookups で読み直す)
+  // 親品番のマスタ候補(MASTER: 5分キャッシュ。保存の後は loadLookups で読み直す)。
+  // 品目は全件を読まず、フォームの候補検索(ProductSearchSelect)で選ぶ(PERF-13)
   const lookupsOptions = {
     ...MASTER_SWR_OPTIONS,
     onError: (e: unknown) => console.error("マスタデータの取得失敗", e),
   };
-  const itemsKey = canRead ? "/api/products" : null;
   const bomParentsKey = canRead ? "/api/item-structures/active-parents" : null;
-  const { data: allItemsData } = useSWR<ItemLookup[]>(
-    itemsKey,
-    fetchJson<ItemLookup[]>,
-    lookupsOptions,
-  );
   const { data: bomParentsData } = useSWR<BomParentLookup[]>(
     bomParentsKey,
     fetchJson<BomParentLookup[]>,
     lookupsOptions,
   );
-  const allItems = allItemsData ?? NO_ITEMS;
   const bomParents = bomParentsData ?? NO_BOM_PARENTS;
 
   const loadLookups = useCallback(async () => {
     if (!canRead) return;
-    await Promise.all([mutate(itemsKey), mutate(bomParentsKey)]);
-  }, [canRead, mutate, itemsKey, bomParentsKey]);
+    await mutate(bomParentsKey);
+  }, [canRead, mutate, bomParentsKey]);
 
   // statusはあえてサーバー側フィルタに含めない。structuresは商品構成ツリー(孫部品以下の
   // 再帰展開)の元データとしても使われており、ここでステータス絞り込みをかけると
@@ -113,7 +106,6 @@ export function useBomStructureList({ canRead, page }: UseBomStructureListProps)
 
   return {
     structures,
-    allItems,
     bomParents,
     displayedStructures,
     totalCount,

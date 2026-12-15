@@ -4,15 +4,16 @@ import {
   formFieldLabelClass,
 } from "../../../_shared/ui/FormField";
 import { PartnerMaster, UserOption, ProjectLookup } from "../_types";
-import { selectablePartners } from "../../../_shared/partner-options";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 
 interface QuoteBasicFieldsProps {
   quoteId: string;
   quoteTitle: string;
   setQuoteTitle: (v: string) => void;
   customerId: string;
-  onPartnerChange: (id: string) => void;
-  partners: PartnerMaster[];
+  /** 得意先を選んだ時(解除は id が "" で partner が null) */
+  onPartnerChange: (id: string, partner: PartnerMaster | null) => void;
   quoteDate: string;
   setQuoteDate: (v: string) => void;
   validUntil: string;
@@ -40,7 +41,6 @@ export function QuoteBasicFields({
   setQuoteTitle,
   customerId,
   onPartnerChange,
-  partners,
   quoteDate,
   setQuoteDate,
   validUntil,
@@ -82,22 +82,15 @@ export function QuoteBasicFields({
         />
       </div>
       <div>
-        <label className={`${formFieldLabelClass} mb-1`}>得意先 *</label>
-        <select
+        <label htmlFor="quote-customer" className={`${formFieldLabelClass} mb-1`}>得意先 *</label>
+        {/* 見込み客(PROSPECT)も候補に出す(見積は商談管理の対象。以前の一覧と同じ) */}
+        <PartnerSearchSelect
+          id="quote-customer"
           required
-          className={`${inputClass} cursor-pointer`}
+          types={["CUSTOMER", "BOTH", "PROSPECT"]}
           value={customerId}
-          onChange={(e) => onPartnerChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 得意先を選択 --
-          </option>
-          {selectablePartners(partners, customerId).map((cust) => (
-            <option key={cust.id} value={cust.id}>
-              [{cust.id}] {cust.name}
-            </option>
-          ))}
-        </select>
+          onChange={(row: PartnerListRow | null) => onPartnerChange(row?.id ?? "", row)}
+        />
       </div>
       <div>
         <label className={`${formFieldLabelClass} mb-1`}>見積作成日 *</label>

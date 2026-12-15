@@ -8,6 +8,10 @@ export {
   updateProductSchema,
   productRecordSchema,
   productListResponseSchema,
+  productIdsQuerySchema,
+  productScanCodeQuerySchema,
+  productByIdsResponseSchema,
+  productScanLookupResponseSchema,
   registerProductResponseSchema,
   productMessageResponseSchema,
 } from "shared/master/products";

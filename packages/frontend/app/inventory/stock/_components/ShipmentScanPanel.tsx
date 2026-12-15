@@ -17,6 +17,9 @@ import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartme
 import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
 import { SalesOrderPickerModal } from "./SalesOrderPickerModal";
 import { ShipmentInstructionPickerModal } from "./ShipmentInstructionPickerModal";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { useProductScanLookup } from "../../_data/use-product-scan-lookup";
+import { useProductNames } from "../../../_shared/hooks/use-master-names";
 
 interface ShipmentScanPanelProps {
   onSuccess: (message: string) => void;
@@ -45,6 +48,8 @@ export function ShipmentScanPanel({
   );
   const [scanTarget, setScanTarget] = useState<ScanTarget>("location");
   const [scanMessage, setScanMessage] = useState("");
+  // 品目のスキャンは backend で1件引く(PERF-13)。照合の途中に読んだ同じコードは捨てる
+  const lookupProductByScanCode = useProductScanLookup();
   // BUG-162: 消込対象の出荷指示・受注を一覧から選ぶモーダル(開いている方)
   const [documentPicker, setDocumentPicker] = useState<"shipmentInstruction" | "salesOrder" | null>(null);
 
@@ -64,17 +69,25 @@ export function ShipmentScanPanel({
         );
       }
     } else {
-      const product = form.findProductByBarcode(text.trim());
-      if (product) {
-        form.setSelectedProduct(product);
-        form.setError("");
-        setScanMessage(
-          `✅ 品目を読み取りました: ${product.id} (${product.name})`,
-        );
-      } else {
-        setScanMessage("");
-        form.setError(`バーコード「${text}」に該当する品目が見つかりません`);
-      }
+      lookupProductByScanCode(
+        text,
+        (product) => {
+          if (product) {
+            form.setSelectedProduct(product);
+            form.setError("");
+            setScanMessage(
+              `✅ 品目を読み取りました: ${product.id} (${product.name})`,
+            );
+          } else {
+            setScanMessage("");
+            form.setError(`バーコード「${text}」に該当する品目が見つかりません`);
+          }
+        },
+        (message) => {
+          setScanMessage("");
+          form.setError(message);
+        },
+      );
     }
   };
 
@@ -82,6 +95,9 @@ export function ShipmentScanPanel({
     form.selectedLocation && form.selectedProduct
       ? form.matchedStock(form.selectedLocation.id, form.selectedProduct.id)
       : null;
+
+  // 明細の品目名は品目の id から表示時に引く(復元した明細は名前を持たないため)
+  const lineItemName = useProductNames(form.lines.map((l) => l.itemId));
 
   return (
     <div className="space-y-4">
@@ -175,21 +191,18 @@ export function ShipmentScanPanel({
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div>
-          <label className="text-sm text-slate-800 block mb-1">
+          <label htmlFor="shipment-partner" className="text-sm text-slate-800 block mb-1">
             得意先(任意・設定すると出庫確定時に納品書を発行します)
           </label>
-          <select
+          {/* 得意先は候補検索で選ぶ(PERF-13)。有効な得意先・得意先と両方の取引先だけを候補にする */}
+          <PartnerSearchSelect
+            id="shipment-partner"
             value={form.partnerId}
-            onChange={(e) => form.setPartnerId(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold"
-          >
-            <option value="">指定しない</option>
-            {form.partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id} ({p.name})
-              </option>
-            ))}
-          </select>
+            onChange={(row) => form.setPartnerId(row?.id ?? "")}
+            types={["CUSTOMER", "BOTH"]}
+            statuses={["active"]}
+            placeholder="指定しない(コード・名前で検索)"
+          />
         </div>
 
         {/* 新規要望(2026-09-23): 倉庫間移動。得意先の代わりに移動先倉庫を選べる(排他) */}
@@ -270,10 +283,7 @@ export function ShipmentScanPanel({
           warehouses={form.warehouses}
           onSelect={(l) => form.setSelectedLocation(l)}
         />
-        <ManualProductPicker
-          products={form.products}
-          onSelect={(p) => form.setSelectedProduct(p)}
-        />
+        <ManualProductPicker onSelect={(p) => form.setSelectedProduct(p)} />
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">
@@ -337,7 +347,7 @@ export function ShipmentScanPanel({
                 {l.locationId} ({l.locationName})
               </td>
               <td className="px-4 py-2 font-semibold">
-                {l.itemId} ({l.itemName})
+                {l.itemId} ({l.itemName || lineItemName(l.itemId)})
               </td>
               <td className="px-4 py-2 text-right">
                 <input

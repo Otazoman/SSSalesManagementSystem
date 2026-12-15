@@ -3,6 +3,7 @@ import { PartnerContactOption } from "../_hooks/useSalesInvoiceForm";
 import { MailSendModal } from "../../../_shared/ui/MailSendModal";
 import { salesInvoiceContactDocumentType } from "../../../_shared/contact-document-types";
 
+import type { MasterLoadFailure } from "../../../_shared/hooks/use-master-load-errors";
 interface SalesInvoiceMailModalProps {
   invoiceId: string;
   /** 売上関連書類の内訳(SALE/RETURN/DISCOUNT/CORRECTION)。送る担当者の絞り込みに使う */
@@ -10,6 +11,8 @@ interface SalesInvoiceMailModalProps {
   recipientEmail: string;
   setRecipientEmail: (v: string) => void;
   partnerContacts: PartnerContactOption[];
+  /** 送信先の担当者マスタが読めなかった時の通知 */
+  masterLoadFailures?: MasterLoadFailure[];
   selectedContactId: string;
   restrictToRegisteredContacts?: boolean;
   onContactSelect: (contactId: string) => void;

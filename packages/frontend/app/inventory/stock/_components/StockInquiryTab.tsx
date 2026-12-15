@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
 import { StockSearchPanel } from "./StockSearchPanel";
@@ -81,11 +82,11 @@ export function StockInquiryTab({
 
   return (
     <div className="space-y-3">
-      <MessageBanner message={message} error={inquiry.masterError} />
+      <MessageBanner message={message} />
+      <MasterLoadErrorNotice failures={inquiry.masterLoadFailures} />
       <StockSearchPanel
         warehouses={inquiry.warehouses}
         locations={inquiry.locations}
-        products={inquiry.products}
         warehouseId={inquiry.warehouseId}
         setWarehouseId={inquiry.setWarehouseId}
         locationId={inquiry.locationId}
@@ -157,7 +158,6 @@ export function StockInquiryTab({
       <InTransitStockSection
         enabled={enabled}
         warehouseName={(id) => inquiry.warehouses.find((w) => w.id === id)?.name ?? id}
-        productName={(id) => inquiry.products.find((p) => p.id === id)?.name ?? id}
       />
 
       {reclassifyModal && (

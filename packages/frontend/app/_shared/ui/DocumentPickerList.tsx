@@ -2,12 +2,12 @@
 
 import type { ReactNode } from "react";
 import { formatJstDate } from "shared/date/jst-date";
-import { usePartnerNameLookup } from "../data/use-partner-names";
+import { usePartnerNames } from "../hooks/use-master-names";
 
 // BUG-162: 伝票を一覧から選ぶ画面の表示部品。検索欄・一覧・件数とページ送りを出す。
 // 件数とページ送りは会社設定のページネーションの有無に関係なく出す(Pagination.tsx は設定がオフだと描かないため使わない)。
 // 1行は 番号・件名(空なら「(件名なし)」、件名の無い種類の伝票なら出さない)・取引先名・日付・金額。値の無い項目は出さない。
-// 取引先名は取引先の ID から引く(見つからない時は ID を出す)。
+// 取引先名は、今の頁に出している行の取引先の ID だけを by-ids で読む(見つからない時は ID を出す・PERF-13)。
 
 /** 一覧の1行に出す値。値が無い項目は null/undefined にする */
 export interface PickerRow {
@@ -57,7 +57,7 @@ export function DocumentPickerList<T>({
   emptyMessage = "該当するデータはありません",
   description,
 }: DocumentPickerListProps<T>) {
-  const partnerName = usePartnerNameLookup();
+  const partnerName = usePartnerNames(items.map((item) => toRow(item).partnerId));
   const pageCount = Math.max(totalPages, 1);
 
   return (

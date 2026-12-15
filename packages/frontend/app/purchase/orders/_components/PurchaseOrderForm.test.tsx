@@ -1,7 +1,13 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PurchaseOrderForm } from "./PurchaseOrderForm";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
 
 function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderForm>[0]> = {}) {
   return {
@@ -11,7 +17,6 @@ function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderForm>[0]> =
     setTitle: vi.fn(),
     partnerId: "",
     onSupplierMasterSelect: vi.fn(),
-    suppliers: [],
     requestId: null,
     orderDate: "2026-01-01",
     setOrderDate: vi.fn(),
@@ -84,7 +89,6 @@ function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderForm>[0]> =
       rate0: { excl: 0, tax: 0 },
     }),
     calcTotal: () => 0,
-    allItems: [],
     projects: [],
     isPurchaseOrderWfEnabled: false,
     isApprovedEdit: false,
@@ -169,23 +173,76 @@ describe("PurchaseOrderForm: 納品場所(拠点/倉庫)選択", () => {
   });
 });
 
+// PERF-13: 仕入先は候補検索(PartnerSearchSelect)で選ぶ。候補の取得は有効・仮登録だけ(取引停止は候補に出さない)
 describe("PurchaseOrderForm: BUG-063 取引停止の仕入先", () => {
-  const suppliers = [
-    { id: "SUPP-1", name: "仕入先A", status: "active" },
-    { id: "SUPP-5", name: "仕入先E(取引停止)", status: "suspended" },
-  ];
-
-  it("新規登録では、取引停止の仕入先を選択肢に出さない", () => {
-    render(<PurchaseOrderForm {...baseProps({ suppliers, partnerId: "" })} />);
-
-    expect(screen.getByRole("option", { name: "[SUPP-1] 仕入先A" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /SUPP-5/ })).not.toBeInTheDocument();
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetMasterRowBatchForTests();
   });
 
-  it("既に取引停止の仕入先が選ばれている伝票では、その仕入先を表示に残す", () => {
-    render(<PurchaseOrderForm {...baseProps({ suppliers, partnerId: "SUPP-5", editingId: "PO-1" })} />);
+  it("新規登録では、候補を有効・仮登録の仕入先だけで検索する(取引停止の仕入先は候補に出さない)", async () => {
+    const spy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/partners") {
+        return jsonResponse([{ id: "SUPP-1", name: "仕入先A", type: "SUPPLIER", status: "active" }]);
+      }
+      return jsonResponse([]);
+    });
+    vi.stubGlobal("fetch", spy);
+    const user = userEvent.setup();
+    render(<PurchaseOrderForm {...baseProps({ partnerId: "" })} />);
 
-    expect(screen.getByRole("option", { name: /SUPP-5/ })).toBeInTheDocument();
+    await user.type(screen.getByRole("combobox", { name: "仕入先" }), "仕入");
+
+    expect(await screen.findByRole("option", { name: "SUPP-1 仕入先A" })).toBeInTheDocument();
+    const searchUrls = spy.mock.calls
+      .map((c) => new URL(String(c[0]), "http://localhost"))
+      .filter((u) => u.pathname === "/api/partners");
+    expect(searchUrls.length).toBeGreaterThan(0);
+    for (const u of searchUrls) {
+      expect(u.searchParams.get("types")).toBe("SUPPLIER,BOTH");
+      expect(u.searchParams.get("statuses")).toBe("active,temporary");
+    }
+    // 全件の一覧は読まない(取引先の一覧の要求は、検索(keyword 付き)だけ)
+    expect(searchUrls.every((u) => u.searchParams.has("keyword"))).toBe(true);
+  });
+
+  it("仕入先を候補から選ぶと、選んだ仕入先の ID を渡す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/partners") {
+          return jsonResponse({ data: [{ id: "SUP-1", name: "仕入先A", type: "SUPPLIER", status: "active" }], pagination: { total: 1 } });
+        }
+        return jsonResponse([]);
+      }),
+    );
+    const user = userEvent.setup();
+    const onSupplierMasterSelect = vi.fn();
+    render(
+      <SwrTestWrapper>
+        <PurchaseOrderForm {...baseProps({ partnerId: "", onSupplierMasterSelect })} />
+      </SwrTestWrapper>,
+    );
+
+    await user.type(screen.getByRole("combobox", { name: "仕入先" }), "仕入");
+    await user.click(await screen.findByRole("option", { name: "SUP-1 仕入先A" }));
+    expect(onSupplierMasterSelect).toHaveBeenCalledWith("SUP-1");
+  });
+
+  it("既に取引停止の仕入先が選ばれている伝票では、その仕入先の名前を表示に残す", async () => {
+    const spy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/partners/by-ids") {
+        return jsonResponse([{ id: "SUPP-5", name: "仕入先E(取引停止)", type: "SUPPLIER", status: "suspended" }]);
+      }
+      return jsonResponse([]);
+    });
+    vi.stubGlobal("fetch", spy);
+    render(<PurchaseOrderForm {...baseProps({ partnerId: "SUPP-5", editingId: "PO-1" })} />);
+
+    await waitFor(() => expect(screen.getByDisplayValue("SUPP-5 仕入先E(取引停止)")).toBeInTheDocument());
   });
 });
 

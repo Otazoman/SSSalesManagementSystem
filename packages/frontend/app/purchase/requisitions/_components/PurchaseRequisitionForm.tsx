@@ -4,6 +4,7 @@ import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import { PurchaseRequisitionItemsTable } from "./PurchaseRequisitionItemsTable";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 import { PurchaseRequisitionAttachmentsSection } from "./PurchaseRequisitionAttachmentsSection";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletionControl";
@@ -19,13 +20,11 @@ import {
   ItemMaster,
   ProjectLookup,
   DepartmentOption,
-  PartnerLookup,
   UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
 } from "../_types";
-import { selectablePartners } from "../../../_shared/partner-options";
 
 const CATEGORY_OPTIONS: {
   value: PurchaseRequisitionCategory;
@@ -65,7 +64,7 @@ interface PurchaseRequisitionFormProps {
     patch: Partial<PurchaseRequisitionItemRecord>,
   ) => void;
   onItemTypeChange: (index: number, type: "MASTER" | "DIRECT") => void;
-  onItemMasterSelect: (index: number, itemId: string) => void;
+  onItemMasterSelect: (index: number, item: ItemMaster | null) => void;
   onItemQuantityChange: (index: number, quantity: number) => void;
   removeItemRow: (index: number) => void;
   moveItemUp: (index: number) => void;
@@ -73,8 +72,7 @@ interface PurchaseRequisitionFormProps {
   partnerId: string;
   partnerName: string;
   partnerInputType: "MASTER" | "DIRECT";
-  onSupplierMasterSelect: (partnerId: string) => void;
-  suppliers: PartnerLookup[];
+  onSupplierMasterSelect: (partnerId: string, partnerName: string) => void;
   projectId: string;
   setProjectId: (v: string) => void;
   // REQ-005: 直送の指定(受注から作成した時だけ設定される。外すことはできる)
@@ -110,7 +108,6 @@ interface PurchaseRequisitionFormProps {
     rate0: { excl: number; tax: number };
   };
   calcTotal: () => number;
-  allItems: ItemMaster[];
   projects: ProjectLookup[];
   orgDepartments: DepartmentOption[];
   isPurchaseRequisitionWfEnabled: boolean;
@@ -152,7 +149,6 @@ export function PurchaseRequisitionForm({
   partnerName,
   partnerInputType,
   onSupplierMasterSelect,
-  suppliers,
   projectId,
   setProjectId,
   isDirectShipment = false,
@@ -180,7 +176,6 @@ export function PurchaseRequisitionForm({
   calcTax,
   calcTaxBreakdown,
   calcTotal,
-  allItems,
   projects,
   orgDepartments,
   isPurchaseRequisitionWfEnabled,
@@ -292,23 +287,15 @@ export function PurchaseRequisitionForm({
           </FormField>
 
           <FormField label="仕入先" required>
-            {/* REQ-019: 仕入先はマスタからの選択だけ(自由入力の欄をやめた) */}
-            <select
+            {/* REQ-019: 仕入先はマスタからの選択だけ(自由入力の欄をやめた)。候補は検索で絞る(PERF-13) */}
+            <PartnerSearchSelect
               required
-              className={`${formFieldInputClass} cursor-pointer`}
+              ariaLabel="仕入先"
+              types={["SUPPLIER", "BOTH"]}
               value={partnerId}
-              onChange={(e) => onSupplierMasterSelect(e.target.value)}
+              onChange={(row) => onSupplierMasterSelect(row?.id ?? "", row?.name ?? "")}
               disabled={isLocked}
-            >
-              <option value="" disabled>
-                -- 仕入先を選択 --
-              </option>
-              {selectablePartners(suppliers, partnerId).map((s) => (
-                <option key={s.id} value={s.id}>
-                  [{s.id}] {s.name}
-                </option>
-              ))}
-            </select>
+            />
             {partnerInputType === "DIRECT" && !partnerId && partnerName && (
               <p className="mt-1 text-[11px] font-bold text-amber-800">
                 以前は自由入力の仕入先「{partnerName}」で保存されています。保存する時は、仕入先マスタから選び直してください。
@@ -394,7 +381,6 @@ export function PurchaseRequisitionForm({
 
         <PurchaseRequisitionItemsTable
           items={items}
-          allItems={allItems}
           units={units}
           taxCategories={taxCategories}
           accounts={accounts}

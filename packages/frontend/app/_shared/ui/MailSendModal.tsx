@@ -3,6 +3,8 @@ import { Modal } from "./Modal";
 import { FormActions } from "./FormActions";
 import { FormField, formFieldInputClass } from "./FormField";
 import { filterContactsByDocumentType } from "../contact-document-types";
+import { MasterLoadErrorNotice } from "./MasterLoadErrorNotice";
+import type { MasterLoadFailure } from "../hooks/use-master-load-errors";
 
 export interface MailContactOption {
   id: string;
@@ -39,6 +41,8 @@ interface MailSendModalProps {
   onClose: () => void;
   onSend: () => void;
   isMailSending: boolean;
+  /** 送信先の担当者マスタが読めなかった時の通知(画面の hook の masterLoadFailures) */
+  masterLoadFailures?: MasterLoadFailure[];
   /** 送信のエラー(BUG-120: 呼び出し元の画面の裏に出ると見えないため、モーダルの中にも出す)。省略可 */
   error?: string;
 }
@@ -65,6 +69,7 @@ export function MailSendModal({
   onSend,
   isMailSending,
   error = "",
+  masterLoadFailures,
 }: MailSendModalProps) {
   const contacts = documentType
     ? filterContactsByDocumentType(allContacts, documentType)
@@ -92,6 +97,7 @@ export function MailSendModal({
           ⚠️ {error}
         </div>
       )}
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       <FormField label={targetLabel}>
         <input

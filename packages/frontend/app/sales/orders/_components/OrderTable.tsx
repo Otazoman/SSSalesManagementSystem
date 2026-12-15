@@ -1,6 +1,7 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { OrderRecord, PartnerMaster, UserOption } from "../_types";
+import { OrderRecord, UserOption } from "../_types";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
@@ -12,7 +13,6 @@ interface OrderTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   orders: OrderRecord[];
-  partners: PartnerMaster[];
   userMaster: UserOption[];
   selectedOrderIds: string[];
   onSelectToggle: (id: string) => void;
@@ -107,7 +107,6 @@ function SortableTh({
 export function OrderTable({
   approvalEnabled,
   orders,
-  partners,
   userMaster,
   selectedOrderIds,
   onSelectToggle,
@@ -126,6 +125,8 @@ export function OrderTable({
   sortKeys,
   onSortChange,
 }: OrderTableProps) {
+  // 取引先名は、この一覧に出ている取引先の id だけを読む(PERF-13)
+  const partnerName = usePartnerNames(orders.map((o) => o.partnerId));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -290,8 +291,7 @@ export function OrderTable({
                       )}
                     </td>
                     <td className="px-3 py-3 font-semibold font-mono text-slate-700 min-w-[8rem]">
-                      {partners.find((p) => p.id === order.partnerId)?.name ||
-                        order.partnerId}
+                      {partnerName(order.partnerId)}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
                       {handlerUser ? handlerUser.name : "未設定"}

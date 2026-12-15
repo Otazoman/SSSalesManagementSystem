@@ -1,14 +1,14 @@
 import React from "react";
 import {
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   PurchaseRecognitionSearchFilters,
 } from "../_types";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
+
+/** 検索条件の取引先は、取引停止の取引先でも選べる(過去の仕入を探すため) */
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 interface PurchaseRecognitionSearchFormProps {
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   userMaster: UserOption[];
   filters: PurchaseRecognitionSearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<PurchaseRecognitionSearchFilters>>;
@@ -16,8 +16,6 @@ interface PurchaseRecognitionSearchFormProps {
 }
 
 export function PurchaseRecognitionSearchForm({
-  partners,
-  products,
   userMaster,
   filters,
   setFilters,
@@ -62,18 +60,15 @@ export function PurchaseRecognitionSearchForm({
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">仕入先</label>
-          <select
-            className={inputClass}
+          {/* 空欄は「全仕入先」(絞り込まない)。候補は検索で絞る(PERF-13) */}
+          <PartnerSearchSelect
+            ariaLabel="仕入先で絞り込み"
+            placeholder="全仕入先(コード・名前で検索)"
+            types={["SUPPLIER", "BOTH"]}
+            statuses={ALL_PARTNER_STATUSES}
             value={filters.partnerId || ""}
-            onChange={(e) => handleChange("partnerId", e.target.value)}
-          >
-            <option value="">全仕入先(すべて)</option>
-            {partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row) => setFilters((prev) => ({ ...prev, partnerId: row?.id ?? "" }))}
+          />
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">
@@ -97,19 +92,11 @@ export function PurchaseRecognitionSearchForm({
           </label>
           <input
             type="text"
-            list="search-product-options"
-            placeholder="品目名を入力または選択"
             className={inputClass}
+            placeholder="品目名の一部で検索"
             value={filters.itemName || ""}
             onChange={(e) => handleChange("itemName", e.target.value)}
           />
-          <datalist id="search-product-options">
-            {products.map((prod) => (
-              <option key={prod.id} value={prod.name}>
-                [{prod.id}] {prod.name}
-              </option>
-            ))}
-          </datalist>
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">

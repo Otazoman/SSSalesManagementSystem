@@ -1,7 +1,5 @@
 import {
   OrderRecord,
-  PartnerMaster,
-  ProductMaster,
   UserOption,
   TaxCategoryLookup,
   OrderFormPayload,
@@ -24,8 +22,6 @@ export { toItemDeliveryDate } from "./useOrderFormItems";
 interface UseOrderFormProps {
   editingId: string | null;
   orderId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
@@ -46,8 +42,6 @@ interface UseOrderFormProps {
 export function useOrderForm({
   editingId,
   orderId,
-  partners,
-  products,
   userMaster,
   departments,
   taxCategories = [],
@@ -61,7 +55,6 @@ export function useOrderForm({
   const header = useOrderFormHeader({ departments, userMaster });
   const items = useOrderFormItems({
     partnerId: header.partnerId,
-    products,
     fetchSpecialPrice,
     deliveryDate: header.deliveryDate,
   });
@@ -70,12 +63,9 @@ export function useOrderForm({
   // 取引先の連絡先・納品先の取得(effect)を含むため、company より前に呼ぶ
   const partnerLinks = useOrderFormPartnerLinks({
     partnerId: header.partnerId,
-    partners,
     setRecipientEmail: mail.setRecipientEmail,
   });
   const partnerChange = useOrderFormPartnerChange({
-    partners,
-    products,
     fetchSpecialPrice,
     header,
     items,
@@ -86,8 +76,6 @@ export function useOrderForm({
   useOrderFormInitialData({
     editingId,
     initialData,
-    partners,
-    products,
     userMaster,
     currentUserEmployeeNumber,
     header,
@@ -95,7 +83,6 @@ export function useOrderForm({
     attachments,
     company,
     partnerLinks,
-    partnerChange,
   });
   const amounts = useOrderFormAmounts({
     items: items.items,
@@ -199,6 +186,7 @@ export function useOrderForm({
     showMailModal: mail.showMailModal,
     setShowMailModal: mail.setShowMailModal,
     partnerContacts: partnerLinks.partnerContacts,
+    masterLoadFailures: partnerLinks.masterLoadFailures,
     selectedContactId: partnerLinks.selectedContactId,
     isEmailRestrictedToContacts: company.isEmailRestrictedToContacts,
     handleContactSelect: partnerLinks.handleContactSelect,

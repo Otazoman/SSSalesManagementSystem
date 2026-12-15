@@ -1,5 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { TemporaryHolding } from "../_types/temporary-holdings";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import {
   WAREHOUSES_URL,
   errorMessage,
@@ -37,16 +39,12 @@ const NO_NAMED: NamedOption[] = [];
 export function useTemporaryHoldings(enabled: boolean) {
   const [filters, setFilters] = useState<HoldingFilters>(EMPTY_HOLDING_FILTERS);
 
-  // 倉庫・取引先の名前(マスタ)。取れなくても一覧は表示する(エラーは表示しない)
-  const { data: warehouseData } = useMasterRead<NamedOption[]>(enabled ? WAREHOUSES_URL : null);
-  const { data: partnerData } = useMasterRead<NamedOption[] | { data: NamedOption[] }>(
-    enabled ? "/api/partners" : null,
-  );
+  // 倉庫の名前(マスタ)。取れなくても一覧は表示する(エラーは表示しない)
+  const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<NamedOption[]>(enabled ? WAREHOUSES_URL : null);
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
+  ]);
   const warehouses = warehouseData ?? NO_NAMED;
-  const partners = useMemo(() => {
-    if (!partnerData) return NO_NAMED;
-    return Array.isArray(partnerData) ? partnerData : partnerData.data || NO_NAMED;
-  }, [partnerData]);
 
   const query = holdingsQuery(filters);
   const listKey = enabled ? `/api/temporary-holdings${query ? `?${query}` : ""}` : null;
@@ -66,18 +64,20 @@ export function useTemporaryHoldings(enabled: boolean) {
     void mutate();
   }, [mutate]);
   const nameOf = (list: NamedOption[], id: string | null) => (id ? (list.find((o) => o.id === id)?.name ?? id) : "");
+  // 取引先の名前は、一覧に出している一時保管の取引先の id だけ読む(PERF-13)
+  const partnerNameOf = usePartnerNames(holdings.map((h) => h.partnerId));
 
   return {
+    masterLoadFailures,
     filters,
     setFilters,
     holdings,
     warehouses,
-    partners,
     loading: isValidating,
     error,
     reload,
     query,
     warehouseName: (id: string | null) => nameOf(warehouses, id),
-    partnerName: (id: string | null) => nameOf(partners, id),
+    partnerName: (id: string | null) => partnerNameOf(id),
   };
 }

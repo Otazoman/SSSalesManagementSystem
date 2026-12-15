@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
@@ -46,6 +47,7 @@ export function TemporaryHoldingsPanel({ canCreate, canUpdate, canDelete, initia
         承認フロー(対象申請種別「一時保管」)があれば、受入・払出・調整は承認されてから数量に入ります。
       </p>
       <MessageBanner message={message} error={list.error || csvError} />
+      <MasterLoadErrorNotice failures={list.masterLoadFailures} />
       {releaseTarget && (
         <p className="rounded-lg border border-indigo-200 bg-indigo-50 p-2 text-xs font-bold text-indigo-900">
           受注[{releaseTarget.salesOrderId}]の直接入力の明細に払い出す一時保管を、一覧の「詳細」から選んでください。
@@ -138,7 +140,7 @@ export function TemporaryHoldingsPanel({ canCreate, canUpdate, canDelete, initia
                 {h.locationId ? ` / ${h.locationId}` : ""}
               </td>
               <td className="px-3 py-2 font-mono whitespace-nowrap">{h.sourceId ? `発注 ${h.sourceId}` : ""}</td>
-              <td className="px-3 py-2">{list.partnerName(h.partnerId)}</td>
+              <td className="px-3 py-2">{list.partnerName(h.partnerId) || "-"}</td>
               <td className="px-3 py-2 font-mono whitespace-nowrap">{h.receivedDate.slice(0, 10)}</td>
               <td className={`px-3 py-2 font-mono whitespace-nowrap ${overdue ? "font-bold text-red-700" : ""}`}>
                 {h.plannedReleaseDate ? h.plannedReleaseDate.slice(0, 10) : ""}
@@ -160,7 +162,6 @@ export function TemporaryHoldingsPanel({ canCreate, canUpdate, canDelete, initia
       {showReceive && (
         <TemporaryHoldingReceiveModal
           warehouses={list.warehouses}
-          partners={list.partners}
           source={receiveSource}
           onClose={() => setShowReceive(false)}
           onSaved={(msg) => {

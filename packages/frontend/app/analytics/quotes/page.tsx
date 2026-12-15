@@ -59,10 +59,9 @@ export default function AnalyticsQuotesPage() {
         groupByOptions={GROUP_BY_OPTIONS}
         onGroupByChange={search.setGroupBy}
         partnerId={search.partnerId}
-        partners={search.partners}
+        partnerTypes={search.partnerTypes}
         onPartnerChange={search.setPartnerId}
         itemId={search.itemId}
-        items={search.items}
         onItemChange={search.setItemId}
         compare={search.compare}
         onCompareChange={search.setCompare}
@@ -72,6 +71,7 @@ export default function AnalyticsQuotesPage() {
         canCsv={!!result && result.rows.length > 0}
         onCsv={() => search.downloadCsv(columnsFor, QUOTES_GROUP_BY_LABELS, "quotes_analysis")}
         message={search.error ?? search.csvError}
+        masterLoadFailures={search.masterLoadFailures}
       />
       {result && (
         <AnalyticsResultSection

@@ -15,6 +15,7 @@ import {
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 
 const INPUT_CLASS =
   "border border-slate-400 rounded px-2 py-1.5 bg-white text-slate-900";
@@ -28,6 +29,7 @@ export default function ProgressStageOwnersPage() {
     employees,
     roles,
     departments,
+    masterLoadFailures,
     loading,
     saving,
     error,
@@ -70,6 +72,7 @@ export default function ProgressStageOwnersPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
       {importError && (
         <div
           role="alert"

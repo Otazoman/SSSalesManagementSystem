@@ -1,22 +1,17 @@
 "use client";
 
 import { useRef, useState } from "react";
-import useSWR from "swr";
 import type { ExtractPreviewResponse } from "shared/analytics/extract";
 import { todayJst } from "shared/date/jst-date";
-import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
-import { ExtractSearchForm, type ExtractItemOption, type ExtractPartnerOption } from "./_components/ExtractSearchForm";
+import { ExtractSearchForm } from "./_components/ExtractSearchForm";
 import { ExtractPreviewTable } from "./_components/ExtractPreviewTable";
 import { buildExtractQuery, INITIAL_EXTRACT_FORM, type ExtractForm } from "./_lib/extract-query";
-
-const NO_PARTNERS: ExtractPartnerOption[] = [];
-const NO_ITEMS: ExtractItemOption[] = [];
 
 export default function AnalyticsExtractPage() {
   const { canRead, loading: permsLoading } = usePagePermissions();
@@ -43,27 +38,6 @@ export default function AnalyticsExtractPage() {
     setMessage("");
     setError("");
   };
-
-  // 取引先・品目の選択肢(権限の確認が終わり、閲覧できる時だけ読む)。読み込みに失敗したら、画面のエラーに出す
-  const optionsEnabled = !permsLoading && canRead;
-  const { data: partnerData } = useSWR<ExtractPartnerOption[]>(
-    optionsEnabled ? "/api/partners" : null,
-    (url: string) => apiFetch<ExtractPartnerOption[]>(url, { defaultErrorMessage: "取引先の一覧を読み込めませんでした" }),
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => setError(err instanceof Error ? err.message : "取引先の一覧を読み込めませんでした"),
-    },
-  );
-  const { data: itemData } = useSWR<ExtractItemOption[]>(
-    optionsEnabled ? "/api/products" : null,
-    (url: string) => apiFetch<ExtractItemOption[]>(url, { defaultErrorMessage: "品目の一覧を読み込めませんでした" }),
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => setError(err instanceof Error ? err.message : "品目の一覧を読み込めませんでした"),
-    },
-  );
-  const partners = partnerData ?? NO_PARTNERS;
-  const items = itemData ?? NO_ITEMS;
 
   if (permsLoading) return <LoadingGate />;
   if (!canRead) {
@@ -133,8 +107,6 @@ export default function AnalyticsExtractPage() {
       <ExtractSearchForm
         form={form}
         onChange={changeForm}
-        partners={partners}
-        items={items}
         busy={busy}
         canDownloadCsv={canDownloadCsv}
         onExtract={handleExtract}

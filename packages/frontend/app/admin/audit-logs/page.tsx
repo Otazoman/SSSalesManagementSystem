@@ -2,6 +2,7 @@
 
 import { useAuditLogs } from "./_hooks/useAuditLogs";
 import { PageHeader } from "../../_shared/ui/PageHeader";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { FilterForm } from "./_components/FilterForm";
 import { ResultSummary } from "./_components/ResultSummary";
 import { LogTable } from "./_components/LogTable";
@@ -11,6 +12,7 @@ export default function AuditLogsSearchPage() {
   const {
     logs,
     resourceOptions,
+    masterLoadFailures,
     loading,
     startDate,
     setStartDate,
@@ -61,6 +63,8 @@ export default function AuditLogsSearchPage() {
           </>
         }
       />
+
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* PERF-14: CSV の件数超過などの案内(サーバーの文言) */}
       {csvError && <p className="text-sm text-red-700 font-semibold">{csvError}</p>}

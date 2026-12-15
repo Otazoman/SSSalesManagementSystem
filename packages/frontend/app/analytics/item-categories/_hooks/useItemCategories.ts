@@ -1,8 +1,9 @@
 // 品目の分類(分析用)の画面の状態と通信。一覧・登録/更新/削除・紐づけの保存・CSV の出力と取込。
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -12,14 +13,13 @@ import type {
   ItemCategoryRecord,
   UpdateItemCategoryInput,
 } from "shared/analytics/item-categories";
-import { draftFrom, isDraftChanged, type AssignmentDraft, type ItemOption } from "../_lib/assignment-draft";
+import { draftFrom, isDraftChanged, type AssignmentDraft } from "../_lib/assignment-draft";
 
 const BASE = "/api/analytics/item-categories";
 const CATEGORY_CSV_PREFIX = "item_categories_export";
 const ASSIGNMENT_CSV_PREFIX = "item_category_items_export";
 
 const NO_ROWS: ItemCategoryRecord[] = [];
-const NO_ITEM_OPTIONS: ItemOption[] = [];
 
 /** enabled が false の間は、API を呼ばない(参照の権限が無い時)。 */
 export function useItemCategories(enabled: boolean) {
@@ -45,29 +45,20 @@ export function useItemCategories(enabled: boolean) {
   }, []);
 
   // 分類の一覧(SWR)。無効の分類の表示が変わったら、新しい key で読む。結果が届くまで前の一覧を表示する。
-  // 読み込みに失敗したら画面のエラーに出す(従来の取り直しと同じ)。書き込みの後は mutateRows で読み直す
+  // 読み込みに失敗したら画面上部の通知に出す(品目の割り当ての選択肢になるマスタ)。書き込みの後は mutateRows で読み直す
   const rowsKey = enabled ? `${BASE}?includeInactive=${includeInactive ? "true" : "false"}` : null;
-  const { data: rowsData, mutate: mutateRows } = useSWR<ItemCategoryRecord[]>(
+  const { data: rowsData, error: rowsError, mutate: mutateRows } = useSWR<ItemCategoryRecord[]>(
     rowsKey,
     (url: string) => apiFetch<ItemCategoryRecord[]>(url, { defaultErrorMessage: "分類の一覧の取得に失敗しました" }),
     {
-      ...MASTER_SWR_OPTIONS,
+      ...masterSwrOptions("品目分類マスタ"),
       keepPreviousData: true,
-      onError: (e: unknown) => reportError(e),
     },
   );
   const rows = rowsData ?? NO_ROWS;
-
-  // 品目の選択肢(参照の権限がある時だけ読む)。読めなかった時は空の一覧にする
-  const { data: productsData } = useSWR<ItemOption[]>(
-    enabled ? "/api/products" : null,
-    (url: string) => apiFetch<ItemOption[]>(url),
-    MASTER_SWR_OPTIONS,
-  );
-  const products = useMemo(
-    () => (Array.isArray(productsData) ? productsData.map((p) => ({ id: p.id, name: p.name })) : NO_ITEM_OPTIONS),
-    [productsData],
-  );
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "品目分類マスタ", error: rowsError, retry: mutateRows },
+  ]);
 
   /** 分類を選んだ時、その分類の紐づけを読む。古い選択の応答は、今の選択に反映しない */
   const selectCategory = useCallback(
@@ -207,9 +198,9 @@ export function useItemCategories(enabled: boolean) {
 
   return {
     rows,
+    masterLoadFailures,
     includeInactive,
     setIncludeInactive,
-    products,
     selectedCode,
     selectCategory,
     saved,

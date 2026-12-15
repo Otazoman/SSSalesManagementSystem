@@ -11,12 +11,13 @@ import { MessageBanner } from "../../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../../_shared/hooks/use-api-fetch";
 import { todayJst } from "shared/date/jst-date";
 import { errorMessage, useDocumentRead, useReportLoadError } from "../../../_data/inventory-swr";
-import { ProductRecord, StockRecord, WarehouseRecord } from "../../_types";
+import { StockRecord, WarehouseRecord } from "../../_types";
+import { ProductSearchSelect } from "../../../../_shared/ui/ProductSearchSelect";
+import { useProductNames } from "../../../../_shared/hooks/use-master-names";
 
 // REQ-006: 倉庫間移動を作る。移動元が自社倉庫なら在庫(ロケーション・ロット)から選んで出庫し、外部倉庫なら品目と数量で出荷指示を作る
 interface Props {
   warehouses: WarehouseRecord[];
-  products: ProductRecord[];
   onClose: () => void;
   onSaved: (message: string) => void;
 }
@@ -34,7 +35,6 @@ interface Line {
 const NO_STOCKS: StockRecord[] = [];
 export function CreateStockTransferModal({
   warehouses,
-  products,
   onClose,
   onSaved,
 }: Props) {
@@ -139,8 +139,9 @@ export function CreateStockTransferModal({
     }
   };
 
-  const productName = (id: string) =>
-    products.find((p) => p.id === id)?.name ?? id;
+  // 明細の品目の名前は、明細の品目の id だけ読む(PERF-13)
+  const productNameOf = useProductNames(lines.map((l) => l.itemId));
+  const productName = (id: string) => productNameOf(id) || id;
   const valid =
     !!sourceWarehouseId &&
     !!destinationWarehouseId &&
@@ -257,19 +258,12 @@ export function CreateStockTransferModal({
         {sourceExternal && (
           <div className="flex gap-2 items-end">
             <FormField label="品目">
-              <select
-                aria-label="品目"
-                className={formFieldInputClass}
+              <ProductSearchSelect
+                ariaLabel="品目"
                 value={externalItemId}
-                onChange={(e) => setExternalItemId(e.target.value)}
-              >
-                <option value="">-- 選択 --</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}({p.id})
-                  </option>
-                ))}
-              </select>
+                onChange={(row) => setExternalItemId(row?.id ?? "")}
+                placeholder="-- 選択(コード・名前で検索)"
+              />
             </FormField>
             <Button
               variant="secondary"

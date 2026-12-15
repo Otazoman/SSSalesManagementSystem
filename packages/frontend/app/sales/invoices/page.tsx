@@ -61,9 +61,7 @@ export default function SalesInvoicesPage() {
     setLimit,
     total,
     totalPages,
-    partners,
     departments,
-    products,
     userMaster,
     units,
     taxCategories,
@@ -135,7 +133,6 @@ export default function SalesInvoicesPage() {
     handleFormSubmitAction,
     handleSubmitApprovedEditAction,
   } = useSalesInvoiceSaveActions({
-    partners,
     editingId,
     setEditingId,
     setInvoiceId,
@@ -208,8 +205,6 @@ export default function SalesInvoicesPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <SalesInvoiceSearchForm
-            partners={partners}
-            products={products}
             userMaster={userMaster}
             filters={filters}
             setFilters={setFilters}
@@ -302,7 +297,6 @@ export default function SalesInvoicesPage() {
           <SalesInvoiceTable
             approvalEnabled={isSalesInvoiceWfEnabled}
             invoices={invoices}
-            partners={partners}
             userMaster={userMaster}
             selectedInvoiceIds={selectedInvoiceIds}
             onSelectToggle={(id) => {
@@ -341,8 +335,6 @@ export default function SalesInvoicesPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             invoiceId={invoiceId}
-            partners={partners}
-            products={products}
             userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}

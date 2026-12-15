@@ -11,6 +11,7 @@ import { BacklogTab } from "./_components/BacklogTab";
 import { PurchaseBacklogTab } from "./_components/PurchaseBacklogTab";
 import { StockTab } from "./_components/StockTab";
 import { AbcTab } from "./_components/AbcTab";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 
 type InventoryTab = "backlog" | "purchaseBacklog" | "stock" | "abc";
 
@@ -39,13 +40,14 @@ export default function AnalyticsInventoryPage() {
   return (
     <div className="w-full space-y-6">
       <PageHeader title="🏭 注残・在庫の分析" description="受注残・発注残、在庫の動きの停滞、品目ごとの売上・仕入の構成(ABC分析)を確認します。" />
+      <MasterLoadErrorNotice failures={masters.masterLoadFailures} />
 
       <div className="max-w-md">
         <StatusTabs options={TAB_OPTIONS} value={tab} onChange={setTab} />
       </div>
 
-      {tab === "backlog" && <BacklogTab partners={masters.partners} items={masters.items} />}
-      {tab === "purchaseBacklog" && <PurchaseBacklogTab suppliers={masters.suppliers} items={masters.items} />}
+      {tab === "backlog" && <BacklogTab />}
+      {tab === "purchaseBacklog" && <PurchaseBacklogTab />}
       {tab === "stock" && <StockTab warehouses={masters.warehouses} />}
       {tab === "abc" && <AbcTab />}
     </div>

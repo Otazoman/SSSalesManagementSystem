@@ -48,7 +48,6 @@ export default function SalesBillingPage() {
     setLimit,
     total,
     totalPages,
-    partners,
     taxCategories,
     message,
     setMessage,
@@ -99,6 +98,7 @@ export default function SalesBillingPage() {
     recipientEmail,
     setRecipientEmail,
     partnerContacts,
+    contactMasterLoadFailures,
     selectedContactId,
     handleContactSelect,
     isMailSending,
@@ -200,7 +200,6 @@ export default function SalesBillingPage() {
       {tab === "billing" && (
         <div className="space-y-6">
           <BillingSearchForm
-            partners={partners}
             filters={filters}
             setFilters={setFilters}
             onClear={handleClearSearch}
@@ -325,7 +324,6 @@ export default function SalesBillingPage() {
 
           <BillingTable
             billings={billings}
-            partners={partners}
             onOpenDetail={handleOpenDetail}
             sortBy={sortBy}
             sortDirection={sortDirection}
@@ -355,7 +353,6 @@ export default function SalesBillingPage() {
 
       <CreateBillingModal
         isOpen={isCreateModalOpen}
-        partners={partners}
         taxCategories={taxCategories}
         createForm={createForm}
         setCreateForm={setCreateForm}
@@ -390,6 +387,7 @@ export default function SalesBillingPage() {
         recipientEmail={recipientEmail}
         setRecipientEmail={setRecipientEmail}
         partnerContacts={partnerContacts}
+        masterLoadFailures={contactMasterLoadFailures}
         selectedContactId={selectedContactId}
         restrictToRegisteredContacts={isEmailRestrictedToContacts}
         onContactSelect={handleContactSelect}

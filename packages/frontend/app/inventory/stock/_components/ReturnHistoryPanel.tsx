@@ -8,6 +8,7 @@ import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
 import { DataTable } from "../../../_shared/ui/DataTable";
@@ -15,6 +16,7 @@ import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getApprovalResultStatus } from "../../../_shared/status/approval-result-status";
 import { useReturnHistory } from "../_hooks/useReturnHistory";
 import { ReturnRecord } from "../_types";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
 
 const STATUS_OPTIONS = [
   { value: "", label: "🌐 すべて" },
@@ -98,6 +100,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
   return (
     <div className="space-y-4">
       <MessageBanner message={message.message} error={message.error} />
+      <MasterLoadErrorNotice failures={history.masterLoadFailures} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -152,18 +155,14 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">品目</label>
-            <select
+            {/* 品目は候補検索で選ぶ(PERF-13)。全件は読まない。状態は問わない(従来の一覧と同じ範囲) */}
+            <ProductSearchSelect
+              ariaLabel="品目"
+              status="all"
               value={history.itemId}
-              onChange={(e) => history.setItemId(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.items.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.id} ({i.name})
-                </option>
-              ))}
-            </select>
+              onChange={(row) => history.setItemId(row?.id ?? "")}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">倉庫</label>

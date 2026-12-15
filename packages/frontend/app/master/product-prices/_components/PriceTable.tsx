@@ -1,12 +1,14 @@
 "use client";
 
-import { PriceRecord, MasterItem, MasterPartner } from "../_types";
+import { PriceRecord } from "../_types";
 import { DataTable } from "../../../_shared/ui/DataTable";
 
 interface PriceTableProps {
   prices: PriceRecord[];
-  items: MasterItem[];
-  partners: MasterPartner[];
+  /** 品目の id → 品目名(一覧に出す分だけ読む。page で引き当てる) */
+  itemName: (id: string) => string;
+  /** 取引先の id → 取引先名 */
+  partnerName: (id: string) => string;
   editingId: string | null;
   canUpdate: boolean;
   canDelete: boolean;
@@ -24,8 +26,8 @@ interface PriceTableProps {
 
 export function PriceTable({
   prices,
-  items,
-  partners,
+  itemName,
+  partnerName,
   editingId,
   canUpdate,
   canDelete,
@@ -57,8 +59,6 @@ export function PriceTable({
       sortKeys={sortKeys}
       onSortChange={onSortChange}
       renderRow={(p) => {
-        const item = items.find((i) => i.id === p.itemId);
-        const cust = partners.find((c) => c.id === p.partnerId);
         const isEditing = editingId === p.id;
         return (
           <tr
@@ -71,7 +71,7 @@ export function PriceTable({
             <td className="px-4 py-3 font-mono">
               <div className="font-bold whitespace-nowrap">{p.itemId}</div>
               <div className="text-[10px] text-slate-600 truncate max-w-[150px]">
-                {item?.name || "(他ステータスの品目)"}
+                {itemName(p.itemId)}
               </div>
             </td>
             <td className="px-4 py-3 whitespace-nowrap">
@@ -86,7 +86,7 @@ export function PriceTable({
               </span>
             </td>
             <td className="px-4 py-3 font-bold text-slate-900 whitespace-nowrap">
-              {p.partnerId ? cust?.name || p.partnerId : "🌐 標準単価設定"}
+              {p.partnerId ? partnerName(p.partnerId) : "🌐 標準単価設定"}
             </td>
             <td className="px-4 py-3 font-mono whitespace-nowrap">
               {p.minQuantity.toLocaleString()} {p.unitCode}〜

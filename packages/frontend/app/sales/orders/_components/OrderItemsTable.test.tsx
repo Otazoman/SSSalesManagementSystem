@@ -1,7 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { OrderItemsTable } from "./OrderItemsTable";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+afterEach(() => resetMasterByIdsForTests());
 
 // TSK-019: OrderItemsTable のテスト(明細の小計・値引きの表示・税の内訳の出し分け・行の操作と入力の通知・既定の行の制限)
 
@@ -21,7 +25,8 @@ function item(overrides: Record<string, unknown> = {}) {
   };
 }
 
-const products = [{ id: "PRD-1", name: "品目A", price: 800 }];
+// 品目は全件を読まず、候補検索と by-ids で読む(PERF-13)
+const PRODUCTS = [{ id: "PRD-1", name: "品目A", standardSalesPrice: 800, baseUnitCode: "PCS", taxCategoryCode: "TX10" }];
 
 function renderTable(overrides: Partial<ComponentProps<typeof OrderItemsTable>> = {}) {
   const handlers = {
@@ -39,14 +44,15 @@ function renderTable(overrides: Partial<ComponentProps<typeof OrderItemsTable>> 
     calcTax: () => 200,
     calcTotal: () => 2200,
   };
+  stubMasterByIds({ products: PRODUCTS });
   render(
     <OrderItemsTable
       items={[item()] as never}
-      products={products as never}
       {...handlers}
       {...totals}
       {...overrides}
     />,
+    { wrapper: SwrTestWrapper },
   );
   return handlers;
 }
@@ -110,12 +116,21 @@ describe("OrderItemsTable: 行の操作", () => {
     expect(onItemChange).toHaveBeenCalledWith(0, "unitPrice", 750);
   });
 
-  it("品目を選ぶと、その品目のIDを通知する", () => {
-    const { onItemChange } = renderTable();
-    fireEvent.change(screen.getByRole("option", { name: "[PRD-1] 品目A (¥800)" }).closest("select")!, {
-      target: { value: "PRD-1" },
-    });
-    expect(onItemChange).toHaveBeenCalledWith(0, "itemId", "PRD-1");
+  it("選ばれている品目の名前は by-ids で読んで出す", async () => {
+    renderTable();
+    expect(await screen.findByDisplayValue("PRD-1 品目A")).toBeInTheDocument();
+  });
+
+  it("候補から品目を選ぶと、品目のIDと、その品目の行を通知する", async () => {
+    const { onItemChange } = renderTable({ items: [item({ itemId: "" })] as never });
+    fireEvent.change(screen.getByLabelText("明細1の品目"), { target: { value: "品" } });
+    fireEvent.click(await screen.findByRole("option", { name: "PRD-1 品目A" }));
+    expect(onItemChange).toHaveBeenCalledWith(
+      0,
+      "itemId",
+      "PRD-1",
+      expect.objectContaining({ id: "PRD-1", name: "品目A", standardSalesPrice: 800, baseUnitCode: "PCS" }),
+    );
   });
 
   it("形式を手入力に変えると、形式の変更を通知する", () => {

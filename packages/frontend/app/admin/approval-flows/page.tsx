@@ -13,6 +13,7 @@ import { ApprovalFlowRecord } from "./_types";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 
 export default function MasterApprovalFlowsPage() {
@@ -31,6 +32,7 @@ export default function MasterApprovalFlowsPage() {
     roles,
     screens,
     departmentOptions,
+    masterLoadFailures,
     filterStatus,
     setFilterStatus,
     sortBy,
@@ -139,6 +141,7 @@ export default function MasterApprovalFlowsPage() {
 
       {/* アラート通知 */}
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* サブバー */}
       <div className="flex flex-wrap justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200 gap-4">

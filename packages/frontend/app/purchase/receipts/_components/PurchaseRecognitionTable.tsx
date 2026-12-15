@@ -2,10 +2,10 @@ import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
 import {
   PurchaseRecognitionRecord,
-  PartnerMaster,
   UserOption,
 } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 import {
   PENDING_UPDATE_REQUEST_BADGE,
   getDocumentLifecycleStatus,
@@ -15,7 +15,6 @@ interface PurchaseRecognitionTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   recognitions: PurchaseRecognitionRecord[];
-  partners: PartnerMaster[];
   userMaster: UserOption[];
   onOpenEditForm: (id: string) => void;
   // 追加要望L-2-a: 元の仕入から赤伝を起票する(承認済みの通常仕入のみ)
@@ -107,7 +106,6 @@ function SortableTh({
 export function PurchaseRecognitionTable({
   approvalEnabled,
   recognitions,
-  partners,
   userMaster,
   onOpenEditForm,
   onIssueRedSlip,
@@ -121,6 +119,8 @@ export function PurchaseRecognitionTable({
   sortKeys,
   onSortChange,
 }: PurchaseRecognitionTableProps) {
+  // 表示中の仕入の取引先の名前だけ、by-ids で読む(PERF-13)
+  const partnerNameOf = usePartnerNames(recognitions.map((rec) => rec.partnerId));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -256,8 +256,7 @@ export function PurchaseRecognitionTable({
                         )}
                     </td>
                     <td className="px-3 py-3 font-semibold font-mono text-slate-600 min-w-[8rem]">
-                      {partners.find((p) => p.id === rec.partnerId)?.name ||
-                        rec.partnerId}
+                      {partnerNameOf(rec.partnerId) || rec.partnerId}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
                       {handlerUser ? handlerUser.name : "未設定"}

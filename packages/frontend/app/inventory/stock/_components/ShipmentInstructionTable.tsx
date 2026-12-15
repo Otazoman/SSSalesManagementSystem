@@ -9,6 +9,7 @@ import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletio
 import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
 import { eligibleForPdf } from "./shipment-instruction-panel-shared";
 import type { ShipmentInstructionPanelState } from "../_hooks/useShipmentInstructionPanelState";
+import { usePartnerNames, useProductNames } from "../../../_shared/hooks/use-master-names";
 
 export function ShipmentInstructionTable({
   history,
@@ -58,6 +59,9 @@ export function ShipmentInstructionTable({
   | "downloadInstructionCsv"
   | "setMessageState"
 >) {
+  // 取引先・品目の名前は、表示する行の取引先と、消込状況に出す品目の id だけ読む(PERF-13)
+  const partnerName = usePartnerNames(history.instructions.map((i) => i.partnerId));
+  const itemName = useProductNames(expandedItems.map((item) => item.itemId));
   return (
     <>
       {(selectedIds.size > 0 || selectAll) && (
@@ -121,7 +125,7 @@ export function ShipmentInstructionTable({
                 )}
               </td>
               <td className="px-4 py-2 font-mono font-semibold">{i.id}</td>
-              <td className="px-4 py-2">{i.partnerId}</td>
+              <td className="px-4 py-2">{partnerName(i.partnerId) || "-"}</td>
               <td className="px-4 py-2">{i.warehouseId}</td>
               <td className="px-4 py-2">
                 {i.instructedShipDate?.slice(0, 10)}
@@ -246,7 +250,7 @@ export function ShipmentInstructionTable({
                                 : "text-slate-700"
                             }
                           >
-                            <td className="py-1">{item.itemId}</td>
+                            <td className="py-1">{itemName(item.itemId)}</td>
                             <td className="py-1">{item.lotNumber}</td>
                             <td className="py-1 text-right">
                               {item.instructedQuantity}

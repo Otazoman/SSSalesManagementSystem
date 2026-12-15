@@ -1,8 +1,12 @@
 "use client";
 
-import { PartnerLookup, WarehouseLookup } from "../_types";
+import { WarehouseLookup } from "../_types";
 import { Button } from "../../../_shared/ui/Button";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
+
+// 取引先は全種別・全状態から候補検索で選ぶ(過去のログの取引先も選べるように、以前の全件の一覧と同じ候補範囲)
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 const DOCUMENT_TYPE_OPTIONS = [
   { value: "", label: "すべての種別" },
@@ -24,7 +28,6 @@ interface OtpLogSearchFormProps {
   setEmail: (v: string) => void;
   partnerId: string;
   setPartnerId: (v: string) => void;
-  partners: PartnerLookup[];
   subject: string;
   setSubject: (v: string) => void;
   documentType: string;
@@ -46,7 +49,6 @@ export function OtpLogSearchForm({
   setEmail,
   partnerId,
   setPartnerId,
-  partners,
   subject,
   setSubject,
   documentType,
@@ -109,18 +111,14 @@ export function OtpLogSearchForm({
             <label className="text-[10px] font-bold text-slate-800">
               取引先
             </label>
-            <select
-              className={`${inputClass} cursor-pointer`}
+            <PartnerSearchSelect
+              ariaLabel="取引先"
+              placeholder="すべての取引先(コード・名前で検索)"
+              types="all"
+              statuses={ALL_PARTNER_STATUSES}
               value={partnerId}
-              onChange={(e) => setPartnerId(e.target.value)}
-            >
-              <option value="">すべての取引先</option>
-              {partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => setPartnerId(row?.id ?? "")}
+            />
           </div>
 
           {/* 4. メールアドレス */}

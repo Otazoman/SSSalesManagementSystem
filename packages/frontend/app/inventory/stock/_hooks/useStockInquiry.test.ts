@@ -34,7 +34,6 @@ function routeFetch(extra?: Record<string, unknown>) {
     const url = String(input);
     if (url.startsWith("/api/warehouses")) return json(warehouses);
     if (url.startsWith("/api/locations")) return json(locations);
-    if (url.startsWith("/api/products")) return json([]);
     if (url.startsWith("/api/stocks")) return json(extra?.stocks ?? []);
     return json([]);
   });
@@ -105,9 +104,11 @@ describe("useStockInquiry", () => {
     expect(result.current.qualityStatus).toBe("");
   });
 
-  it("マスタの取得に失敗するとエラーメッセージを masterError に入れる", async () => {
+  it("マスタの取得に失敗すると masterLoadFailures に倉庫マスタを入れる(画面の通知に出す)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "マスタ取得エラー" }, 500)));
     const { result } = renderHook(() => useStockInquiry(true));
-    await waitFor(() => expect(result.current.masterError).toBe("マスタ取得エラー"));
+    await waitFor(() =>
+      expect(result.current.masterLoadFailures.map((f) => f.label)).toContain("倉庫マスタ"),
+    );
   });
 });

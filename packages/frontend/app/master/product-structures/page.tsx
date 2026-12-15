@@ -30,7 +30,6 @@ export default function AdminProductStructuresPage() {
 
   const {
     structures,
-    allItems,
     bomParents,
     displayedStructures,
     bomTree,
@@ -255,7 +254,6 @@ export default function AdminProductStructuresPage() {
               setMemo={setMemo}
               status={status}
               setStatus={setStatus}
-              allItems={allItems}
               canCreate={canCreate}
               canUpdate={canUpdate}
               isSubmitting={isSubmitting}
