@@ -12,6 +12,8 @@ interface SavedOrderSummary {
   title: string;
   partnerName: string;
   totalAmount: number;
+  // 保存されたステータス(新規は必ずDRAFT。更新は画面のステータス=既存のステータス)
+  status: string;
 }
 
 interface UseOrderSaveActionsProps {
@@ -151,6 +153,8 @@ export function useOrderSaveActions({
         title: payload.orderTitle || "(件名なし)",
         partnerName,
         totalAmount: payload.totalAmount,
+        // 新規登録はBackendで必ずDRAFTになる。更新は承認機能の有無に関わらず画面のステータスが保存される
+        status: editingId ? payload.status : "DRAFT",
       });
 
       void syncOrders({ ...filters, status: filterStatus });

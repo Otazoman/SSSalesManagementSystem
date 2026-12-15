@@ -59,7 +59,7 @@ export function usePurchaseRequisitionSaveActions({
   const { syncRequisitions, filterStatus } = list;
 
   // REQ-008: 保存に成功した時の要約(仕入の画面と同じ SavedSummaryModal で出す)。閉じると null
-  const [savedSummary, setSavedSummary] = useState<{ id: string; title: string; partnerName: string; totalAmount: number } | null>(null);
+  const [savedSummary, setSavedSummary] = useState<{ id: string; title: string; partnerName: string; totalAmount: number; status: string | null } | null>(null);
 
   const isApprovedEdit = editingStatus === "APPROVED" && isPurchaseRequisitionWfEnabled;
   const isLocked =
@@ -217,6 +217,8 @@ export function usePurchaseRequisitionSaveActions({
           title: title || "(件名なし)",
           partnerName: supplierName || "(未設定)",
           totalAmount: Number(totalAmount) || 0,
+          // 新規登録はBackendで必ずDRAFT。更新は承認機能の有無に関わらず既存のステータスが保たれる(画面のステータス)
+          status: editingId ? editingStatus : "DRAFT",
         });
         try {
           const saved = await apiFetch<{ items?: PurchaseRequisitionItemRecord[] }>(

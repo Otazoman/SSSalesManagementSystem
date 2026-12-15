@@ -231,6 +231,15 @@ export class SalesOrderRepository {
     return res[0] || null;
   }
 
+  // BUG-166: 直送完了の検証で明細ごとに読まないよう、受注明細を ID でまとめて読む(findOrderItemById と同じ列)
+  async findOrderItemsByIds(ids: string[]) {
+    if (ids.length === 0) return [];
+    return await this.db
+      .select()
+      .from(schema.salesOrderItems)
+      .where(inJsonList(schema.salesOrderItems.id, ids));
+  }
+
   // Item9 Phase6: 欠品自動提案①(受注紐付け方式)。承認済み受注を横断して欠品(引当不足)明細を
   // フラットに一覧する。buildOrderConditions()のhasBackorderと同じgt(backorderedQuantity, 0)条件を
   // JOINして使う(受注単位の絞り込みではなく明細単位でそのままフラット化する点のみ異なる)

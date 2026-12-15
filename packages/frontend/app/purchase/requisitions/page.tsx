@@ -456,17 +456,28 @@ export default function PurchaseRequisitionsPage() {
           partnerLabel="仕入先名"
           summary={savedSummary}
           previewLabel="👁️ 保存した購買申請を内容確認で見る"
-          approveLabel={isPurchaseRequisitionWfEnabled ? "🚀 このまま承認を申請する" : "✅ このまま確定する"}
+          // 下書きのときだけ承認申請/確定のボタンを出す(承認・確定済みは申請できないため)
+          approveLabel={
+            savedSummary.status === "DRAFT"
+              ? isPurchaseRequisitionWfEnabled
+                ? "🚀 このまま承認を申請する"
+                : "✅ このまま確定する"
+              : undefined
+          }
           onPreview={() => {
             const targetId = savedSummary.id;
             setSavedSummary(null);
             void handleOpenPreview({ id: targetId } as PurchaseRequisitionRecord);
           }}
           // BUG-108: 承認機能が無効の時も、保存の後にそのまま確定できる(発注と同じ)
-          onApprove={() => {
-            setSavedSummary(null);
-            void handleSubmitForApproval();
-          }}
+          onApprove={
+            savedSummary.status === "DRAFT"
+              ? () => {
+                  setSavedSummary(null);
+                  void handleSubmitForApproval();
+                }
+              : undefined
+          }
           onContinue={() => setSavedSummary(null)}
           onBackToList={() => {
             setSavedSummary(null);

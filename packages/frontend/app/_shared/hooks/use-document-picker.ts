@@ -20,12 +20,14 @@ export interface UseDocumentPickerOptions {
   sortBy: string;
   /** 初期の検索語 */
   initialKeyword?: string;
+  /** 状態の絞り込み(カンマ区切り。例 "APPROVED,PARTIALLY_FULFILLED")。未指定なら status を付けない(BUG-165) */
+  status?: string;
 }
 
 /** 一覧 API の URL を組み立てる(page・limit・並び順・検索語を付ける) */
 export function buildDocumentPickerUrl(
   listUrl: string,
-  options: { page: number; keyword: string; sortBy: string },
+  options: { page: number; keyword: string; sortBy: string; status?: string },
 ): string {
   const params = new URLSearchParams({
     page: String(options.page),
@@ -34,11 +36,13 @@ export function buildDocumentPickerUrl(
     sortOrder: "desc,desc",
   });
   if (options.keyword) params.set("keyword", options.keyword);
+  // BUG-165: 状態の絞り込みは指定された時だけ付ける(既存の呼び出しの URL は変わらない)
+  if (options.status) params.set("status", options.status);
   const separator = listUrl.includes("?") ? "&" : "?";
   return `${listUrl}${separator}${params.toString()}`;
 }
 
-export function useDocumentPicker<T>({ listUrl, sortBy, initialKeyword = "" }: UseDocumentPickerOptions) {
+export function useDocumentPicker<T>({ listUrl, sortBy, initialKeyword = "", status }: UseDocumentPickerOptions) {
   const [search, setSearch] = useState(initialKeyword);
   // BUG-031: 入力のたびに読まないよう、少し待ってから検索語を反映する
   const keyword = useDebouncedValue(search.trim());
@@ -52,7 +56,7 @@ export function useDocumentPicker<T>({ listUrl, sortBy, initialKeyword = "" }: U
     setPage(1);
   }
 
-  const url = listUrl === null ? null : buildDocumentPickerUrl(listUrl, { page, keyword, sortBy });
+  const url = listUrl === null ? null : buildDocumentPickerUrl(listUrl, { page, keyword, sortBy, status });
   // 読み込み中は前の一覧を出す(keepPreviousData)。読み込みの決まりは DOCUMENT_SWR_OPTIONS(useDocumentRead と同じ)
   const { data, error, isValidating } = useSWR<ApiListResponse<T>>(
     url,

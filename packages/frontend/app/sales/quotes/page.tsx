@@ -396,8 +396,11 @@ export default function QuotesPage() {
             totalAmount: savedQuoteSummary.totalAmount,
           }}
           previewLabel="👁️ 保存した見積書をプレビューで確認"
+          // 下書きのときだけ承認申請/確定のボタンを出す(改定・確定済みは従来どおり出さない)
           approveLabel={
-            savedQuoteSummary.isRevisionUp || savedQuoteSummary.isConfirmed
+            savedQuoteSummary.status !== "DRAFT" ||
+            savedQuoteSummary.isRevisionUp ||
+            savedQuoteSummary.isConfirmed
               ? undefined
               : isQuoteWfEnabled
                 ? "🚀 このまま承認を申請する"
@@ -408,11 +411,15 @@ export default function QuotesPage() {
             setSavedQuoteSummary(null);
             void handleOpenPreview(targetId);
           }}
-          onApprove={() => {
-            const targetId = savedQuoteSummary.id;
-            setSavedQuoteSummary(null);
-            void handleSubmitForApprovalAction(targetId);
-          }}
+          onApprove={
+            savedQuoteSummary.status === "DRAFT" && !savedQuoteSummary.isRevisionUp && !savedQuoteSummary.isConfirmed
+              ? () => {
+                  const targetId = savedQuoteSummary.id;
+                  setSavedQuoteSummary(null);
+                  void handleSubmitForApprovalAction(targetId);
+                }
+              : undefined
+          }
           onContinue={() => setSavedQuoteSummary(null)}
           onBackToList={() => {
             setSavedQuoteSummary(null);

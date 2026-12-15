@@ -23,6 +23,7 @@ export function usePurchaseOrderSave({
     items,
     setItems,
     editingId,
+    editingStatus,
     setEditingId,
     setEditingStatus,
     isApprovedEdit,
@@ -258,6 +259,8 @@ export function usePurchaseOrderSave({
           title: title || "(件名なし)",
           partnerName: suppliers.find((s) => s.id === partnerId)?.name ?? partnerId ?? "(未設定)",
           totalAmount: Number(totalAmount) || 0,
+          // 新規登録はBackendで必ずDRAFT。更新は承認機能の有無に関わらず既存のステータスが保たれる(画面のステータス)
+          status: editingId ? editingStatus : "DRAFT",
         });
         try {
           const saved = await apiFetch<PurchaseOrderRecord>(`/api/purchase-orders/${savedId}`);

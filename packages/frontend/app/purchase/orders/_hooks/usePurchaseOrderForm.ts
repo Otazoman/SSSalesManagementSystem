@@ -138,7 +138,7 @@ export function usePurchaseOrderForm({
   }, [currentUserEmployeeNumber, setAttachments, setSelectedFiles]);
 
   // REQ-008: 保存に成功した時の要約(仕入の画面と同じ SavedSummaryModal で出す)。閉じると null
-  const [savedSummary, setSavedSummary] = useState<{ id: string; title: string; partnerName: string; totalAmount: number } | null>(null);
+  const [savedSummary, setSavedSummary] = useState<{ id: string; title: string; partnerName: string; totalAmount: number; status: string | null } | null>(null);
 
   // 一覧の検索結果(searchOrders)は明細を含まないため、必ず詳細取得(GET /api/purchase-orders/:id)
   // でヘッダー・明細・添付を取り直してからフォームへ反映する(sales/quotesのhandleOpenEditFormと同じ方針)。

@@ -10,6 +10,7 @@ import { StocksService } from "../../inventory/stocks/stocks.service";
 import { SalesOrderRepository } from "../../sales/orders/sales-order.repository";
 import { SalesOrderShipmentService } from "../../sales/orders/sales-order-shipment.service";
 import { ensureDirectShipmentWarehouse } from "../../../platform/inventory/direct-shipment-warehouse";
+import { findItemAccountCodes } from "../../../platform/repository/common-queries";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { getSession } from "../../../platform/auth/get-session";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
@@ -68,6 +69,28 @@ export class PurchaseOrderDirectShipmentService {
     const poItemById = new Map(poItems.map((item) => [item.id, item]));
     const receiptService = new PurchaseOrderReceiptService(poRepo, receiptsRepo);
     const shipmentService = new SalesOrderShipmentService(salesOrderRepo);
+    // BUG-166: 検証で読む値を、明細ごとに読まずにここでまとめて読む(以前は1明細あたり約8回読んでいた)。
+    // 判定の順番と文言は明細ごとの検証と同じ。明細の順に判定するので、最初に失敗した明細の文言になる
+    const linkedPoItems = lines.flatMap((line) => {
+      const poItem = poItemById.get(line.orderItemId);
+      return poItem && poItem.itemId && poItem.salesOrderItemId ? [poItem] : [];
+    });
+    const salesOrderItemIds = linkedPoItems.flatMap((poItem) => (poItem.salesOrderItemId ? [poItem.salesOrderItemId] : []));
+    const salesOrderItemById = new Map(
+      (await salesOrderRepo.findOrderItemsByIds(salesOrderItemIds)).map((item) => [item.id, item]),
+    );
+    const [serviceItemIds, receivedRows, shippedRows, accountCodeByItemId] = await Promise.all([
+      poRepo.findServiceItemIds([
+        ...linkedPoItems.map((poItem) => poItem.itemId),
+        ...[...salesOrderItemById.values()].map((item) => item.itemId),
+      ]),
+      receiptsRepo.getReceivedQuantitiesByOrderItemIds(linkedPoItems.map((poItem) => poItem.id)),
+      salesOrderRepo.getShippedQuantitiesByOrderItemIds(salesOrderItemIds),
+      findItemAccountCodes(db, linkedPoItems.flatMap((poItem) => (poItem.itemId ? [poItem.itemId] : []))),
+    ]);
+    const receivedByPoItemId = new Map(receivedRows.map((r) => [r.orderItemId, r.receivedQuantity]));
+    const shippedBySalesOrderItemId = new Map(shippedRows.map((r) => [r.salesOrderItemId, r.shippedQuantity]));
+
     const resolved: Array<{ poItemId: string; salesOrderItemId: string; itemId: string; quantity: number; accountCode: string }> = [];
     for (const line of lines) {
       const poItem = poItemById.get(line.orderItemId);
@@ -75,20 +98,24 @@ export class PurchaseOrderDirectShipmentService {
       if (!poItem.itemId || !poItem.salesOrderItemId) {
         throw new BadRequestError(`発注明細[${line.orderItemId}]は受注明細とつながっていないため、直送完了にできません`);
       }
-      const salesOrderItem = await salesOrderRepo.findOrderItemById(poItem.salesOrderItemId);
+      const salesOrderItem = salesOrderItemById.get(poItem.salesOrderItemId);
       if (!salesOrderItem || salesOrderItem.salesOrderId !== salesOrder.id) {
         throw new BadRequestError(`発注明細[${line.orderItemId}]は直送する受注[${salesOrder.id}]の明細とつながっていません`);
       }
       // 発注の残数量(入荷済数量を除く)・受注の残数量(出荷済数量を除く)を超えないこと
-      await receiptService.validateRemainingQuantity(poItem.id, line.quantity);
-      await shipmentService.validateRemainingQuantity(salesOrderItem.id, line.quantity, { allowDirectShipment: true });
-      const [product] = await db
-        .select({ accountCode: schema.items.accountCode })
-        .from(schema.items)
-        .where(eq(schema.items.id, poItem.itemId))
-        .limit(1);
-      if (!product) throw new NotFoundError(`品目が見つかりません: ${poItem.itemId}`);
-      if (!product.accountCode) {
+      await receiptService.validateRemainingQuantity(poItem.id, line.quantity, {
+        orderItem: poItem,
+        isServiceItem: serviceItemIds.has(poItem.itemId),
+        receivedQuantity: receivedByPoItemId.get(poItem.id) || 0,
+      });
+      await shipmentService.validateRemainingQuantity(salesOrderItem.id, line.quantity, { allowDirectShipment: true }, {
+        orderItem: salesOrderItem,
+        isServiceItem: !!salesOrderItem.itemId && serviceItemIds.has(salesOrderItem.itemId),
+        shippedQuantity: shippedBySalesOrderItemId.get(salesOrderItem.id) || 0,
+      });
+      if (!accountCodeByItemId.has(poItem.itemId)) throw new NotFoundError(`品目が見つかりません: ${poItem.itemId}`);
+      const accountCode = accountCodeByItemId.get(poItem.itemId);
+      if (!accountCode) {
         throw new BadRequestError(`品目[${poItem.itemId}]に勘定科目が設定されていないため、直送完了にできません`);
       }
       resolved.push({
@@ -96,7 +123,7 @@ export class PurchaseOrderDirectShipmentService {
         salesOrderItemId: salesOrderItem.id,
         itemId: poItem.itemId,
         quantity: line.quantity,
-        accountCode: product.accountCode,
+        accountCode,
       });
     }
 

@@ -147,6 +147,8 @@ describe("usePurchaseRecognitionSaveActions: 新規・更新の保存", () => {
       title: "定期仕入",
       partnerName: "仕入先A",
       totalAmount: 1100,
+      // BUG-167: 新規は必ず下書きとして保存される
+      status: "DRAFT",
     });
     expect(props.setIsSubmitting).toHaveBeenLastCalledWith(false);
   });

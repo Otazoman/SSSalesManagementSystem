@@ -20,6 +20,8 @@ export interface DocumentSinglePickerModalProps<T> {
   /** 選べない時は理由を返す(モーダルに出す)。null なら選べる */
   validate?: (item: T) => string | null;
   description?: ReactNode;
+  /** 状態の絞り込み(カンマ区切り)。未指定なら絞らない(BUG-165) */
+  status?: string;
 }
 
 export function DocumentSinglePickerModal<T extends { id: string }>({
@@ -31,8 +33,9 @@ export function DocumentSinglePickerModal<T extends { id: string }>({
   onClose,
   validate,
   description,
+  status,
 }: DocumentSinglePickerModalProps<T>) {
-  const picker = useDocumentPicker<T>({ listUrl, sortBy });
+  const picker = useDocumentPicker<T>({ listUrl, sortBy, status });
   const [error, setError] = useState("");
 
   return (

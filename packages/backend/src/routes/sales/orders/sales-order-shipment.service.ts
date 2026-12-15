@@ -99,8 +99,14 @@ export class SalesOrderShipmentService {
     salesOrderItemId: string,
     requestedQuantity: number,
     options: { allowDirectShipment?: boolean } = {},
+    // BUG-166: preloaded を渡すと、呼び出し元がまとめて読んだ値を使い(明細ごとに読まない)、判定の順番と文言は同じ。省略時は従来どおり読む
+    preloaded?: {
+      orderItem: { itemId: string | null; inputType: string | null; quantity: number };
+      isServiceItem: boolean;
+      shippedQuantity: number;
+    },
   ): Promise<void> {
-    const orderItem = await this.repo.findOrderItemById(salesOrderItemId);
+    const orderItem = preloaded?.orderItem ?? (await this.repo.findOrderItemById(salesOrderItemId));
     if (!orderItem) {
       throw new NotFoundError(`受注明細が見つかりません: ${salesOrderItemId}`);
     }
@@ -109,7 +115,10 @@ export class SalesOrderShipmentService {
     if (orderItem.inputType === "DIRECT") {
       throw new BadRequestError(`受注明細[${salesOrderItemId}]は品目マスタに無いため、出荷の対象外です(一時保管で管理できます)`);
     }
-    if ((await this.repo.findServiceItemIds([orderItem.itemId])).size > 0) {
+    const isServiceItem = preloaded
+      ? preloaded.isServiceItem
+      : (await this.repo.findServiceItemIds([orderItem.itemId])).size > 0;
+    if (isServiceItem) {
       throw new BadRequestError(`受注明細[${salesOrderItemId}]はサービス品目(役務)のため、出荷の対象外です`);
     }
     if (!options.allowDirectShipment && (await this.repo.findDirectShipmentOrderItemIds([salesOrderItemId])).size > 0) {
@@ -117,8 +126,9 @@ export class SalesOrderShipmentService {
         `受注明細[${salesOrderItemId}]は直送の発注とつながっているため、出荷指示・出庫の対象外です(発注の「直送完了」で出荷します)`,
       );
     }
-    const shippedRows = await this.repo.getShippedQuantitiesByOrderItemIds([salesOrderItemId]);
-    const shippedQuantity = shippedRows[0]?.shippedQuantity || 0;
+    const shippedQuantity = preloaded
+      ? preloaded.shippedQuantity
+      : ((await this.repo.getShippedQuantitiesByOrderItemIds([salesOrderItemId]))[0]?.shippedQuantity || 0);
     // TSK-015: 残数量は小数3桁に丸めて比べる
     const remaining = roundQuantity(orderItem.quantity - shippedQuantity);
     if (requestedQuantity > remaining) {

@@ -20,7 +20,8 @@ interface ShipmentInstructionPickerModalProps {
 }
 
 // BUG-162: 出庫の「消込対象の出荷指示」を一覧から選ぶ。一覧は番号で探し、日付の新しい順に20件ずつ。
-// 行には元の受注番号と取引先名を出す。一覧は状態で絞れないため、状態は行の補足に出し、消込に使えない指示は選ばせない。
+// 行には元の受注番号と取引先名を出す。状態は行の補足にも出す。
+// BUG-165: 一覧は使える状態(USABLE_STATUSES)だけを API に指定して絞る。選択後の validate は、開いている間に状態が変わった時のために残す。
 const USABLE_STATUSES = ["APPROVED", "PARTIALLY_FULFILLED"];
 
 export function ShipmentInstructionPickerModal({ onClose, onSelect, validate }: ShipmentInstructionPickerModalProps) {
@@ -29,6 +30,7 @@ export function ShipmentInstructionPickerModal({ onClose, onSelect, validate }: 
       title="📋 消込対象の出荷指示を選ぶ"
       listUrl="/api/shipment-instructions"
       sortBy="instructedShipDate"
+      status={USABLE_STATUSES.join(",")}
       toRow={(instruction) => ({
         id: instruction.id,
         partnerId: instruction.partnerId,

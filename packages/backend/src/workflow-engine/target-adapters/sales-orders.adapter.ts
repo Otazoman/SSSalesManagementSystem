@@ -17,7 +17,6 @@ import { NotFoundError } from "../../platform/http/http-error";
 import { resolveEmployeeNumberByUserId } from "../../platform/repository/fallback-operator";
 import {
   WarehouseStockReservationRepository,
-  releaseOrderItemsWarehouseAware,
   revertPendingUpdateReservationOutcome,
   PendingUpdateReservationOutcome,
 } from "../../platform/inventory/warehouse-stock-reservation.repository";
@@ -223,7 +222,9 @@ async function applyRemanded({ db, reqParent, now }: ApplyApprovedParams): Promi
   if (reqParent.requestType === "REGISTER") {
     const items = await repo.findOrderItems(reqParent.targetId);
     const warehouseReservationRepo = WarehouseStockReservationRepository.fromDb(db);
-    await releaseOrderItemsWarehouseAware(warehouseReservationRepo, items, now);
+    // BUG-168: 引当の記録(ledger)も消し、バックオーダーも0に戻す(残ると、次のPUTで引当が二重に解放される)。
+    // このアダプターは requiresImmediateWrites のため db を直接使い、1回の batch で書く(差戻し・取下げ・一括差戻しの共通)
+    await warehouseReservationRepo.releaseAndClearOrderReservations(items, now);
 
     await repo.updateOrder(reqParent.targetId, {
       status: "DRAFT",

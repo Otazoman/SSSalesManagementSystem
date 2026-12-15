@@ -360,21 +360,28 @@ export default function SalesInvoicesPage() {
           partnerLabel="取引先名"
           summary={savedInvoiceSummary}
           previewLabel="👁️ 保存した売上をプレビューで確認"
+          // 下書きのときだけ承認申請/確定のボタンを出す(承認・確定済みは申請できないため)
           approveLabel={
-            isSalesInvoiceWfEnabled
-              ? "🚀 このまま承認を申請する"
-              : "✅ このまま確定する"
+            savedInvoiceSummary.status === "DRAFT"
+              ? isSalesInvoiceWfEnabled
+                ? "🚀 このまま承認を申請する"
+                : "✅ このまま確定する"
+              : undefined
           }
           onPreview={() => {
             const targetId = savedInvoiceSummary.id;
             setSavedInvoiceSummary(null);
             void handleOpenPreview(targetId);
           }}
-          onApprove={() => {
-            const targetId = savedInvoiceSummary.id;
-            setSavedInvoiceSummary(null);
-            void handleSubmitForApprovalAction(targetId);
-          }}
+          onApprove={
+            savedInvoiceSummary.status === "DRAFT"
+              ? () => {
+                  const targetId = savedInvoiceSummary.id;
+                  setSavedInvoiceSummary(null);
+                  void handleSubmitForApprovalAction(targetId);
+                }
+              : undefined
+          }
           onContinue={() => setSavedInvoiceSummary(null)}
           onBackToList={() => {
             setSavedInvoiceSummary(null);

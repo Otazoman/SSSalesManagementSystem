@@ -130,6 +130,8 @@ describe("useSalesInvoiceSaveActions: 保存", () => {
       title: "売上A",
       partnerName: "取引先1",
       totalAmount: 1100,
+      // BUG-167: 新規は必ず下書きとして保存される
+      status: "DRAFT",
     });
     expect(p.setIsSubmitting).toHaveBeenLastCalledWith(false);
   });

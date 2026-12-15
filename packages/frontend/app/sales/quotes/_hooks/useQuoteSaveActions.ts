@@ -15,6 +15,8 @@ interface SavedQuoteSummary {
   isRevisionUp: boolean;
   // BUG-058: 編集で確定(APPROVED)にして保存した場合はtrue。保存後の画面に「このまま確定する」を出さない
   isConfirmed: boolean;
+  // 保存されたステータス(新規・改定はBackendで必ずDRAFT。編集は選んだステータスまたは既存のステータス)
+  status: string;
 }
 
 interface UseQuoteSaveActionsProps {
@@ -174,6 +176,7 @@ export function useQuoteSaveActions({
         isRevisionUp,
         // 新規登録・改定はBackendで必ず下書きになる。編集の保存だけが選んだステータスのまま保存される
         isConfirmed: !!editingId && !isRevisionUp && payload.status === "APPROVED",
+        status: editingId && !isRevisionUp ? payload.status : "DRAFT",
       });
 
       // 改定（新バージョン作成）だった場合はフォームを最新IDに追従させる

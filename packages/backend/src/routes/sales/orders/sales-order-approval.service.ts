@@ -4,7 +4,6 @@ import { recalculateDocumentTotals } from "../../../platform/tax/recalculate-doc
 import {
   WarehouseStockReservationRepository,
   reserveOrderItemsWarehouseAware,
-  releaseOrderItemsWarehouseAware,
   adjustReservationForUpdateSubmission,
   revertPendingUpdateReservationOutcome,
   PendingUpdateReservationOutcome,
@@ -135,8 +134,9 @@ export class SalesOrderApprovalService {
       if (!wfResult.success) throw new BadRequestError(wfResult.message);
       await workflowTx.commit();
     } catch (err) {
-      // 申請中への変更は書いていないため、受注は DRAFT のまま。直前に確保した引当だけを解放する
-      await releaseOrderItemsWarehouseAware(warehouseReservationRepo, orderItems, new Date());
+      // 申請中への変更は書いていないため、受注は DRAFT のまま。直前に確保した引当(と、記録したバックオーダー)を解放する
+      // BUG-168: 記録(ledger)も消し、バックオーダーも0に戻す(残ると、次の保存や再申請で二重に解放・記録される)
+      await warehouseReservationRepo.releaseAndClearOrderReservations(orderItems, new Date());
       throw err;
     }
 

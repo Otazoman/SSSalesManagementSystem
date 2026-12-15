@@ -52,8 +52,17 @@ export class PurchaseOrderReceiptService {
 
   // 入庫明細作成時、対応する発注明細の残数量(発注数量-既入荷数量)を超えていないか検証する
   // (超過時はエラーでブロックする、受注→出荷指示/出庫と同じ方針)
-  async validateRemainingQuantity(orderItemId: string, requestedQuantity: number): Promise<void> {
-    const orderItems = await this.repo.findOrderItemById(orderItemId);
+  // BUG-166: preloaded を渡すと、呼び出し元がまとめて読んだ値を使い(明細ごとに読まない)、判定の順番と文言は同じ。省略時は従来どおり読む
+  async validateRemainingQuantity(
+    orderItemId: string,
+    requestedQuantity: number,
+    preloaded?: {
+      orderItem: { itemId: string | null; inputType: string | null; quantity: number };
+      isServiceItem: boolean;
+      receivedQuantity: number;
+    },
+  ): Promise<void> {
+    const orderItems = preloaded?.orderItem ?? (await this.repo.findOrderItemById(orderItemId));
     if (!orderItems) {
       throw new NotFoundError(`発注明細が見つかりません: ${orderItemId}`);
     }
@@ -62,11 +71,15 @@ export class PurchaseOrderReceiptService {
     if (orderItems.inputType === "DIRECT") {
       throw new BadRequestError(`発注明細[${orderItemId}]は品目マスタに無いため、入荷の対象外です(一時保管で管理できます)`);
     }
-    if ((await this.repo.findServiceItemIds([orderItems.itemId])).size > 0) {
+    const isServiceItem = preloaded
+      ? preloaded.isServiceItem
+      : (await this.repo.findServiceItemIds([orderItems.itemId])).size > 0;
+    if (isServiceItem) {
       throw new BadRequestError(`発注明細[${orderItemId}]はサービス品目(役務)のため、入荷の対象外です`);
     }
-    const receivedRows = await this.receiptsRepo.getReceivedQuantitiesByOrderItemIds([orderItemId]);
-    const receivedQuantity = receivedRows[0]?.receivedQuantity || 0;
+    const receivedQuantity = preloaded
+      ? preloaded.receivedQuantity
+      : ((await this.receiptsRepo.getReceivedQuantitiesByOrderItemIds([orderItemId]))[0]?.receivedQuantity || 0);
     // TSK-015: 残数量は小数3桁に丸めて比べる
     const remaining = roundQuantity(orderItems.quantity - receivedQuantity);
     if (requestedQuantity > remaining) {

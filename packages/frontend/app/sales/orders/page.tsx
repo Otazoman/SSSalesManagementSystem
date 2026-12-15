@@ -407,21 +407,28 @@ export default function SalesOrdersPage() {
           partnerLabel="得意先名"
           summary={savedOrderSummary}
           previewLabel="👁️ 保存した受注をプレビューで確認"
+          // 下書きのときだけ承認申請/確定のボタンを出す(承認・確定済みは申請できないため)
           approveLabel={
-            isSalesOrderWfEnabled
-              ? "🚀 このまま承認を申請する"
-              : "✅ このまま確定する"
+            savedOrderSummary.status === "DRAFT"
+              ? isSalesOrderWfEnabled
+                ? "🚀 このまま承認を申請する"
+                : "✅ このまま確定する"
+              : undefined
           }
           onPreview={() => {
             const targetId = savedOrderSummary.id;
             setSavedOrderSummary(null);
             void handleOpenPreview(targetId);
           }}
-          onApprove={() => {
-            const targetId = savedOrderSummary.id;
-            setSavedOrderSummary(null);
-            void handleSubmitForApprovalAction(targetId);
-          }}
+          onApprove={
+            savedOrderSummary.status === "DRAFT"
+              ? () => {
+                  const targetId = savedOrderSummary.id;
+                  setSavedOrderSummary(null);
+                  void handleSubmitForApprovalAction(targetId);
+                }
+              : undefined
+          }
           onContinue={() => setSavedOrderSummary(null)}
           onBackToList={() => {
             setSavedOrderSummary(null);

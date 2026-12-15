@@ -7,6 +7,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import { statusFilterCondition } from "../../../platform/repository/status-filter";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const SHIPMENT_INSTRUCTIONS_SORT_COLUMNS = {
@@ -255,8 +256,9 @@ export class ShipmentInstructionsRepository {
       conditions.push(
         or(containsText(schema.itemShipmentInstructions.id, searchParams.keyword), containsText(schema.itemShipmentInstructions.salesOrderId, searchParams.keyword)),
       );
-    if (searchParams.status && searchParams.status !== "all")
-      conditions.push(eq(schema.itemShipmentInstructions.status, searchParams.status));
+    // BUG-165: status はカンマ区切りで複数指定できる(例: APPROVED,PARTIALLY_FULFILLED)。未指定・all は絞り込まない
+    const statusCondition = statusFilterCondition(schema.itemShipmentInstructions.status, searchParams.status);
+    if (statusCondition) conditions.push(statusCondition);
     if (searchParams.startDate)
       conditions.push(
         gte(schema.itemShipmentInstructions.instructedShipDate, new Date(searchParams.startDate)),

@@ -333,21 +333,28 @@ export default function PurchaseRecognitionsPage() {
           partnerLabel="仕入先名"
           summary={savedRecognitionSummary}
           previewLabel="👁️ 保存した仕入をプレビューで確認"
+          // 下書きのときだけ承認申請/確定のボタンを出す(承認・確定済みは申請できないため)
           approveLabel={
-            isPurchaseRecognitionWfEnabled
-              ? "🚀 このまま承認を申請する"
-              : "✅ このまま確定する"
+            savedRecognitionSummary.status === "DRAFT"
+              ? isPurchaseRecognitionWfEnabled
+                ? "🚀 このまま承認を申請する"
+                : "✅ このまま確定する"
+              : undefined
           }
           onPreview={() => {
             const targetId = savedRecognitionSummary.id;
             setSavedRecognitionSummary(null);
             void handleOpenPreview(targetId);
           }}
-          onApprove={() => {
-            const targetId = savedRecognitionSummary.id;
-            setSavedRecognitionSummary(null);
-            void handleSubmitForApprovalAction(targetId);
-          }}
+          onApprove={
+            savedRecognitionSummary.status === "DRAFT"
+              ? () => {
+                  const targetId = savedRecognitionSummary.id;
+                  setSavedRecognitionSummary(null);
+                  void handleSubmitForApprovalAction(targetId);
+                }
+              : undefined
+          }
           onContinue={() => setSavedRecognitionSummary(null)}
           onBackToList={() => {
             setSavedRecognitionSummary(null);

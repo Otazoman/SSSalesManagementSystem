@@ -296,6 +296,64 @@ export class WarehouseStockReservationRepository {
     if (statements.length > 0) await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
     return consumed;
   }
+
+  // BUG-168: 受注が下書き(DRAFT)に戻る時(申請の開始失敗・差戻し・取下げ・一括差戻し)に使う。
+  // 受注の明細が持つ引当の記録(ledger)を実績として、倉庫ごとの引当カウンタを減らし、ledgerを消し、
+  // 明細のバックオーダーを0に戻す。カウンタ・ledger・バックオーダーは1回の batch で書き込む
+  // (途中で失敗して一部だけ残らないように)。カウンタの減算は行ごとの MAX(ROUND(...,3),0) と同じ丸め方
+  async releaseAndClearOrderReservations(
+    items: Array<{ id: string; itemId: string | null }>,
+    now: Date,
+  ): Promise<void> {
+    const orderItemIds = items.map((i) => i.id);
+    if (orderItemIds.length === 0) return;
+    const reservations = await this.findReservationsByOrderItemIds(orderItemIds);
+    const itemIdByOrderItemId = new Map(items.map((i) => [i.id, i.itemId]));
+
+    // 品目×倉庫ごとに数量を合算し、カウンタは1回だけ減らす
+    const releaseByItemWarehouse = new Map<string, { itemId: string; warehouseId: string; quantity: number }>();
+    for (const r of reservations) {
+      const itemId = itemIdByOrderItemId.get(r.salesOrderItemId);
+      if (!itemId) continue;
+      const key = `${itemId}\u0000${r.warehouseId}`;
+      const current = releaseByItemWarehouse.get(key) ?? { itemId, warehouseId: r.warehouseId, quantity: 0 };
+      current.quantity = roundQuantity(current.quantity + r.reservedQuantity);
+      releaseByItemWarehouse.set(key, current);
+    }
+
+    const statements: BatchItem<"sqlite">[] = [];
+    for (const { itemId, warehouseId, quantity } of releaseByItemWarehouse.values()) {
+      if (quantity <= 0) continue;
+      statements.push(
+        this.db
+          .update(schema.warehouseStockReservations)
+          .set({
+            reservedQuantity: sql`MAX(ROUND(${schema.warehouseStockReservations.reservedQuantity} - ${quantity}, 3), 0)`,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(schema.warehouseStockReservations.itemId, itemId),
+              eq(schema.warehouseStockReservations.warehouseId, warehouseId),
+            ),
+          ),
+      );
+    }
+    if (reservations.length > 0) {
+      statements.push(
+        this.db
+          .delete(schema.salesOrderItemReservations)
+          .where(inJsonList(schema.salesOrderItemReservations.salesOrderItemId, orderItemIds)),
+      );
+    }
+    statements.push(
+      this.db
+        .update(schema.salesOrderItems)
+        .set({ backorderedQuantity: 0 })
+        .where(inJsonList(schema.salesOrderItems.id, orderItemIds)),
+    );
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+  }
 }
 
 export interface WarehouseAllocationRequestLine {
@@ -630,9 +688,14 @@ export async function previewStockShortage(
     byItem.set(item.itemId, existing);
   }
 
+  // BUG-166: 品目ごとに倉庫の利用可能数量を読むと2クエリ×品目数になるため、対象の品目の分をまとめて読む
+  const availabilityByItem = await repo.getAvailableByWarehouseForItems([...byItem.keys()]);
   const shortages: StockShortagePreviewItem[] = [];
   for (const [itemId, { quantity, allocationRequest }] of byItem) {
-    const availability = await repo.getAvailableByWarehouse(itemId);
+    // getAvailableByWarehouse と同じ並び(利用可能数量の多い順)にする
+    const availability = [...(availabilityByItem.get(itemId) ?? new Map<string, number>())]
+      .map(([warehouseId, available]) => ({ warehouseId, available }))
+      .sort((a, b) => b.available - a.available);
     // 1段階目: まず全体(全倉庫合算)で足りるか
     const totalAvailable = sumQuantities(availability.map((a) => Math.max(a.available, 0)));
 
