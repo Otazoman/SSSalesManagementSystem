@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import * as schema from "../../../db/schema";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppDb } from "../../../platform/db/create-db";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 // #14-2⑤: index.tsで直接drizzle()を生成していたのをRepository層へ移す(ロジック変更なし)
 export function createWorkflowTasksDb(d1: D1Database) {
@@ -208,7 +209,7 @@ export class WorkflowTasksRepository {
     const users = await db
       .select({ email: schema.users.email })
       .from(schema.users)
-      .where(and(inArray(schema.users.id, userIds), eq(schema.users.isActive, true)));
+      .where(and(inJsonList(schema.users.id, userIds), eq(schema.users.isActive, true)));
     return users
       .map((u: { email: string | null }) => u.email)
       .filter((e: string | null): e is string => Boolean(e && e.trim() !== ""));
@@ -501,7 +502,7 @@ export class WorkflowTasksRepository {
     const users = await db
       .select({ name: schema.users.name })
       .from(schema.users)
-      .where(inArray(schema.users.id, userIds));
+      .where(inJsonList(schema.users.id, userIds));
     return users.map((u: { name: string }) => u.name);
   }
 

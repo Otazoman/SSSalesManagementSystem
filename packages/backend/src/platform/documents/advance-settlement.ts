@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../db/schema";
 import { BadRequestError } from "../http/http-error";
 import { RECONCILIATION_COUNTED_STATUSES } from "../../workflow-engine/reconciliation-statuses";
+import { inJsonList } from "../repository/in-json-list";
 
 // REQ-030 手順6・7: 前受請求(受注から作る請求)・前払の支払(発注から作る支払)と、受注・発注の前受済・前払済。
 // 前受済・前払済の印(sales_orders.is_prepaid / orders.is_paid)は、前受請求・前払の支払の消込がすべて終わった時に付け、
@@ -192,7 +193,7 @@ export async function assertSalesOrdersAdvanceSettled(d1: D1Database, salesOrder
   const [unsettled] = await createDb(d1)
     .select({ id: schema.salesOrders.id })
     .from(schema.salesOrders)
-    .where(and(inArray(schema.salesOrders.id, ids), eq(schema.salesOrders.transactionType, ADVANCE), eq(schema.salesOrders.isPrepaid, false)))
+    .where(and(inJsonList(schema.salesOrders.id, ids), eq(schema.salesOrders.transactionType, ADVANCE), eq(schema.salesOrders.isPrepaid, false)))
     .limit(1);
   if (unsettled) await assertSalesOrderAdvanceSettled(d1, unsettled.id, action);
 }
@@ -204,7 +205,7 @@ export async function assertPurchaseOrdersAdvanceSettled(d1: D1Database, orderId
   const [unsettled] = await createDb(d1)
     .select({ id: schema.orders.id })
     .from(schema.orders)
-    .where(and(inArray(schema.orders.id, ids), eq(schema.orders.transactionType, ADVANCE), eq(schema.orders.isPaid, false)))
+    .where(and(inJsonList(schema.orders.id, ids), eq(schema.orders.transactionType, ADVANCE), eq(schema.orders.isPaid, false)))
     .limit(1);
   if (unsettled) await assertPurchaseOrderAdvanceSettled(d1, unsettled.id, action);
 }

@@ -120,7 +120,7 @@ export class PaymentRepository {
     return await this.db
       .select()
       .from(schema.paymentHeaders)
-      .where(inArray(schema.paymentHeaders.id, ids));
+      .where(inJsonList(schema.paymentHeaders.id, ids));
   }
 
   async existsHeader(id: string) {
@@ -253,7 +253,7 @@ export class PaymentRepository {
         totalAmount: schema.orders.totalAmount,
       })
       .from(schema.orders)
-      .where(inArray(schema.orders.id, ids));
+      .where(inJsonList(schema.orders.id, ids));
   }
 
   // K-5-1: 指定した検収記録id群のうち、既にいずれかの支払(payment_header_items.itemReceiptId)から

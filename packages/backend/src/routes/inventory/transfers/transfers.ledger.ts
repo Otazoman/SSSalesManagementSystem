@@ -3,6 +3,7 @@ import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { roundQuantity, sumQuantities } from "../../../platform/quantity/quantity";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 /**
  * REQ-006: 倉庫間移動の状態と入庫済み数を、出庫・入庫の状態から計算し直す(移動の画面と、出庫・入庫の承認(アダプター)から使う)。
@@ -63,7 +64,7 @@ export async function receivedByTransferItem(db: Db, transferItemIds: string[], 
     .innerJoin(schema.itemReceiptHeaders, eq(schema.itemReceiptHeaders.id, schema.itemReceiptItems.receiptHeaderId))
     .where(
       and(
-        inArray(schema.itemReceiptItems.stockTransferItemId, transferItemIds),
+        inJsonList(schema.itemReceiptItems.stockTransferItemId, transferItemIds),
         inArray(schema.itemReceiptHeaders.status, statuses),
       ),
     );
@@ -129,7 +130,7 @@ export async function recalculateTransfersOfReceipt(db: Db, receiptId: string, n
   const items = await db
     .select({ transferId: schema.stockTransferItems.transferId })
     .from(schema.stockTransferItems)
-    .where(inArray(schema.stockTransferItems.id, ids));
+    .where(inJsonList(schema.stockTransferItems.id, ids));
   for (const transferId of new Set(items.map((i: { transferId: string }) => i.transferId))) {
     await recalculateTransfer(db, transferId as string, now);
   }

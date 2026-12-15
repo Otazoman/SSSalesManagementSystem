@@ -1,8 +1,9 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import * as journalSchema from "../../db/journal-schema";
 import { BadRequestError, NotFoundError } from "../http/http-error";
+import { inJsonList } from "../repository/in-json-list";
 
 // K-6-1/K-6-2: 仕訳編集機能。journal-schema.tsのreversalOfBatchId列(既存・未配線)と
 // 新規correctionOfBatchId列を使い、対象バッチを「反対仕訳(貸借反転)」+「訂正仕訳(勘定科目・摘要
@@ -92,7 +93,7 @@ export async function correctJournalBatch(
       externalMappingCode: schema.accounts.externalMappingCode,
     })
     .from(schema.accounts)
-    .where(inArray(schema.accounts.code, newAccountCodes));
+    .where(inJsonList(schema.accounts.code, newAccountCodes));
   const accountByCode = new Map(accountRows.map((a) => [a.code, a]));
   for (const code of newAccountCodes) {
     if (!accountByCode.has(code)) {

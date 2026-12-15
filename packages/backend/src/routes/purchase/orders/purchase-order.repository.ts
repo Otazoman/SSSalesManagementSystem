@@ -311,17 +311,17 @@ export class PurchaseOrderRepository {
       this.db
         .select({ id: schema.purchaseRecognitionItems.id })
         .from(schema.purchaseRecognitionItems)
-        .where(inArray(schema.purchaseRecognitionItems.sourceOrderItemId, orderItemIds))
+        .where(inJsonList(schema.purchaseRecognitionItems.sourceOrderItemId, orderItemIds))
         .limit(1),
       this.db
         .select({ id: schema.itemReceiptItems.id })
         .from(schema.itemReceiptItems)
-        .where(inArray(schema.itemReceiptItems.orderItemId, orderItemIds))
+        .where(inJsonList(schema.itemReceiptItems.orderItemId, orderItemIds))
         .limit(1),
       this.db
         .select({ id: schema.orderAttachments.id })
         .from(schema.orderAttachments)
-        .where(inArray(schema.orderAttachments.orderItemId, orderItemIds))
+        .where(inJsonList(schema.orderAttachments.orderItemId, orderItemIds))
         .limit(1),
     ]);
     return recognitionRows.length > 0 || receiptRows.length > 0 || attachmentRows.length > 0;
@@ -351,7 +351,7 @@ export class PurchaseOrderRepository {
       table: typeof schema.itemReceiptItems | typeof schema.purchaseRecognitionItems | typeof schema.orderAttachments,
       column: SQLiteColumn,
     ) =>
-      (await this.db.select({ id: table.id }).from(table).where(inArray(column, orderItemIds)).limit(1)).length > 0;
+      (await this.db.select({ id: table.id }).from(table).where(inJsonList(column, orderItemIds)).limit(1)).length > 0;
     const checks: Array<[string, Promise<boolean>]> = [
       ["入庫", exists(schema.itemReceiptItems, schema.itemReceiptItems.orderItemId)],
       ["仕入", exists(schema.purchaseRecognitionItems, schema.purchaseRecognitionItems.sourceOrderItemId)],
@@ -378,7 +378,7 @@ export class PurchaseOrderRepository {
 
     const writes: BatchItem<"sqlite">[] = [];
     if (removedIds.length > 0) {
-      writes.push(this.db.delete(schema.orderItems).where(inArray(schema.orderItems.id, removedIds)));
+      writes.push(this.db.delete(schema.orderItems).where(inJsonList(schema.orderItems.id, removedIds)));
     }
     for (const row of rows) {
       if (keptIds.has(row.id)) {
@@ -434,7 +434,7 @@ export class PurchaseOrderRepository {
 
   async deleteOrderAttachmentsByIds(attachmentIds: string[]) {
     if (attachmentIds.length === 0) return;
-    await this.db.delete(schema.orderAttachments).where(inArray(schema.orderAttachments.id, attachmentIds));
+    await this.db.delete(schema.orderAttachments).where(inJsonList(schema.orderAttachments.id, attachmentIds));
   }
 
   async deleteOrderAttachments(orderId: string) {
@@ -503,7 +503,7 @@ export class PurchaseOrderRepository {
     return await this.db
       .select()
       .from(schema.orders)
-      .where(and(inArray(schema.orders.id, orderIds), eq(schema.orders.status, "APPROVED")));
+      .where(and(inJsonList(schema.orders.id, orderIds), eq(schema.orders.status, "APPROVED")));
   }
 
   async findLatestPdfAttachment(orderId: string) {

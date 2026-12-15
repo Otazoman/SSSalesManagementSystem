@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, or, isNull, lte, inArray, sql } from "drizzle-orm";
+import { eq, and, or, isNull, lte, sql } from "drizzle-orm";
 import * as auditSchema from "../db/audit-schema";
 import * as mainSchema from "../db/schema";
 import { Env } from "../types/env";
@@ -7,6 +7,7 @@ import { getCompanySettings, type StoredCompanySettings } from "../platform/kv/c
 import { sendEmail } from "../platform/mail/mailer";
 import { sendSlackDirectMessage } from "../platform/notifications/slack";
 import { redactSentBody } from "../platform/notifications/redact-sent-body";
+import { inJsonList } from "../platform/repository/in-json-list";
 
 const MAX_RETRY = 3;
 const DEFAULT_BATCH_SIZE = 5;
@@ -89,7 +90,7 @@ async function claimPendingRows(
     .set({ status: "PROCESSING", nextAttemptAt: now })
     .where(
       and(
-        inArray(auditSchema.mailDeliveryLogs.id, ids),
+        inJsonList(auditSchema.mailDeliveryLogs.id, ids),
         eq(auditSchema.mailDeliveryLogs.status, "PENDING"),
       ),
     )

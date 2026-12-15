@@ -1,4 +1,4 @@
-import { and, eq, or, gte, isNull, lte, inArray, type SQL } from "drizzle-orm";
+import { and, eq, or, gte, isNull, lte, type SQL } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { resolveEmployeeNumberByUserId } from "../platform/repository/fallback-operator";
 import { resolveConfiguredDocumentId } from "../platform/id/resolve-document-id";
@@ -6,6 +6,7 @@ import { resolveFlowTarget, type FlowTarget } from "./target-adapters/registry";
 import type { RequestScope } from "../platform/http/request-scope";
 import type { AppDb } from "../platform/db/create-db";
 import type { BatchItem } from "drizzle-orm/batch";
+import { inJsonList } from "../platform/repository/in-json-list";
 
 interface StartWorkflowParams {
   targetType: string;
@@ -223,7 +224,7 @@ export const WorkflowEngine = {
             comment: `[システム自動クローズ] 新しい再申請が起票されたため終了。`,
             updatedAt: now,
           })
-          .where(inArray(schema.masterApprovalRequests.id, oldRequests.map((r) => r.id))),
+          .where(inJsonList(schema.masterApprovalRequests.id, oldRequests.map((r) => r.id))),
       );
       writes.push(
         db
@@ -307,7 +308,7 @@ export const WorkflowEngine = {
           .from(schema.users)
           .where(
             and(
-              inArray(schema.users.id, approverUserIds),
+              inJsonList(schema.users.id, approverUserIds),
               eq(schema.users.isActive, true),
             ),
           );
@@ -419,13 +420,13 @@ export const WorkflowEngine = {
     await db
       .update(schema.masterApprovalRequests)
       .set({ status: "CANCELED", comment, updatedAt: now })
-      .where(inArray(schema.masterApprovalRequests.id, requestIds));
+      .where(inJsonList(schema.masterApprovalRequests.id, requestIds));
     await db
       .update(schema.workflowLogs)
       .set({ status: "CANCELED", comment, performedAt: now })
       .where(
         and(
-          inArray(schema.workflowLogs.requestId, requestIds),
+          inJsonList(schema.workflowLogs.requestId, requestIds),
           eq(schema.workflowLogs.status, "REMANDED"),
         ),
       );

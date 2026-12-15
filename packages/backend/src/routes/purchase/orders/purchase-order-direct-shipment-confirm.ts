@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+
 import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
 import { ShipmentsRepository } from "../../inventory/shipments/shipments.repository";
@@ -9,6 +9,7 @@ import {
   WarehouseStockReservationRepository,
   adjustReservationForDirectShipment,
 } from "../../../platform/inventory/warehouse-stock-reservation.repository";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 // REQ-005 第2段階: 直送完了の入庫の確定・差戻し・取下げに、対になる出庫を合わせる処理。
 // 承認の確定(workflow-engine/target-adapters/inventory-stock.adapter.ts)からも呼ぶため、承認エンジンを
@@ -52,7 +53,7 @@ export async function confirmDirectShipmentOfReceipt(
   const orderItemIds = items.map((item) => item.salesOrderItemId).filter((id): id is string => !!id);
   const orderItems =
     orderItemIds.length > 0
-      ? await db.select().from(schema.salesOrderItems).where(inArray(schema.salesOrderItems.id, orderItemIds))
+      ? await db.select().from(schema.salesOrderItems).where(inJsonList(schema.salesOrderItems.id, orderItemIds))
       : [];
   const orderItemById = new Map(orderItems.map((item) => [item.id, item]));
   for (const item of items) {

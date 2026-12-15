@@ -7,6 +7,7 @@ import type { AppDb } from "../db/create-db";
 import { partnerContactReceivesDocument } from "./contact-document-conditions";
 import type { PartnerContactDocumentType } from "../../constants/contact-document-types";
 import { fetchInChunks } from "./chunked-fetch";
+import { inJsonList } from "./in-json-list";
 
 export async function findTaxCategoryRates(db: AppDb): Promise<Map<string, number>> {
   const rows = await db
@@ -76,7 +77,7 @@ export async function findItemAccountCodes(db: AppDb, itemIds: string[]): Promis
   const rows = await db
     .select({ id: schema.items.id, accountCode: schema.items.accountCode })
     .from(schema.items)
-    .where(inArray(schema.items.id, validIds));
+    .where(inJsonList(schema.items.id, validIds));
   return new Map(rows.map((r) => [r.id, r.accountCode]));
 }
 

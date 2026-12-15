@@ -266,7 +266,7 @@ export class PurchaseRecognitionRepository {
     return await this.db
       .select()
       .from(schema.itemReceiptHeaders)
-      .where(inArray(schema.itemReceiptHeaders.id, ids));
+      .where(inJsonList(schema.itemReceiptHeaders.id, ids));
   }
 
   // 仕入計上の紐づけを丸ごと置き換える(空配列なら紐づけ解除)
@@ -326,7 +326,7 @@ export class PurchaseRecognitionRepository {
 
   async deleteRecognitionAttachmentsByIds(attachmentIds: string[]) {
     if (attachmentIds.length === 0) return;
-    await this.db.delete(schema.purchaseRecognitionAttachments).where(inArray(schema.purchaseRecognitionAttachments.id, attachmentIds));
+    await this.db.delete(schema.purchaseRecognitionAttachments).where(inJsonList(schema.purchaseRecognitionAttachments.id, attachmentIds));
   }
 
   async deleteRecognitionAttachments(purchaseRecognitionId: string) {

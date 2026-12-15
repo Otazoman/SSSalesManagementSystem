@@ -229,7 +229,7 @@ export class ReceiptsRepository {
       )
       .where(
         and(
-          inArray(schema.itemReceiptItems.orderItemId, orderItemIds),
+          inJsonList(schema.itemReceiptItems.orderItemId, orderItemIds),
           eq(schema.itemReceiptHeaders.status, "APPROVED"),
         ),
       )
@@ -269,7 +269,7 @@ export class ReceiptsRepository {
     return await this.db
       .select()
       .from(schema.itemReceiptHeaders)
-      .where(and(inArray(schema.itemReceiptHeaders.id, ids), eq(schema.itemReceiptHeaders.status, "APPROVED")));
+      .where(and(inJsonList(schema.itemReceiptHeaders.id, ids), eq(schema.itemReceiptHeaders.status, "APPROVED")));
   }
 
   // K-5-1: 支払確定時の対象検証用(ステータス不問でそのまま取得し、呼び出し元で個別に検証する。
@@ -280,7 +280,7 @@ export class ReceiptsRepository {
     return await this.db
       .select()
       .from(schema.itemReceiptHeaders)
-      .where(inArray(schema.itemReceiptHeaders.id, ids));
+      .where(inJsonList(schema.itemReceiptHeaders.id, ids));
   }
 
   // K-5-1: 承認済み(APPROVED)かつ指定取引先の検収記録一覧(支払候補の取得用)

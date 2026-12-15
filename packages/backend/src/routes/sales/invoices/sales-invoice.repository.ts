@@ -304,7 +304,7 @@ export class SalesInvoiceRepository {
 
   async deleteInvoiceAttachmentsByIds(attachmentIds: string[]) {
     if (attachmentIds.length === 0) return;
-    await this.db.delete(schema.salesInvoiceAttachments).where(inArray(schema.salesInvoiceAttachments.id, attachmentIds));
+    await this.db.delete(schema.salesInvoiceAttachments).where(inJsonList(schema.salesInvoiceAttachments.id, attachmentIds));
   }
 
   async deleteInvoiceAttachments(salesInvoiceId: string) {
@@ -497,7 +497,7 @@ export class SalesInvoiceRepository {
       .from(schema.salesInvoices)
       .where(
         and(
-          inArray(schema.salesInvoices.id, ids),
+          inJsonList(schema.salesInvoices.id, ids),
           eq(schema.salesInvoices.status, "APPROVED"),
         ),
       );
@@ -533,7 +533,7 @@ export class SalesInvoiceRepository {
     await this.db
       .update(schema.salesInvoices)
       .set({ billingStatus: "BILLED" })
-      .where(inArray(schema.salesInvoices.id, ids));
+      .where(inJsonList(schema.salesInvoices.id, ids));
   }
 
   // 請求作成時の二重請求防止: 「未請求(UNBILLED)のものだけ」を原子的にBILLEDへ更新し、更新できたidを返す。

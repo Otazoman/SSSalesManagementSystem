@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "./service-items";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "./direct-shipment-warehouse";
 import * as schema from "../../db/schema";
@@ -210,7 +210,7 @@ export class WarehouseStockReservationRepository {
     return await this.db
       .select()
       .from(schema.salesOrderItemReservations)
-      .where(inArray(schema.salesOrderItemReservations.salesOrderItemId, orderItemIds));
+      .where(inJsonList(schema.salesOrderItemReservations.salesOrderItemId, orderItemIds));
   }
 
   // Item7残課題6: 出庫実績確定により実際に出荷された分だけ、ledgerを古い順に消費する

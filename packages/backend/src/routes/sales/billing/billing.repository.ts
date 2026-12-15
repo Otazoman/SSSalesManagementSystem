@@ -12,6 +12,7 @@ import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 import type { AppContext } from "../../../platform/http/app-context";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 const BILLING_HEADERS_SORT_COLUMNS = {
   id: schema.billingHeaders.id,
@@ -118,7 +119,7 @@ export class BillingRepository {
     return await this.db
       .select()
       .from(schema.billingHeaders)
-      .where(inArray(schema.billingHeaders.id, ids));
+      .where(inJsonList(schema.billingHeaders.id, ids));
   }
 
   async existsHeader(id: string) {
@@ -207,7 +208,7 @@ export class BillingRepository {
     return await this.db
       .select()
       .from(schema.salesInvoices)
-      .where(inArray(schema.salesInvoices.id, ids));
+      .where(inJsonList(schema.salesInvoices.id, ids));
   }
 
   // BUG-127: 指定した受注のうち、前受済みのものの id
@@ -216,7 +217,7 @@ export class BillingRepository {
     const rows = await this.db
       .select({ id: schema.salesOrders.id })
       .from(schema.salesOrders)
-      .where(and(inArray(schema.salesOrders.id, orderIds), eq(schema.salesOrders.isPrepaid, true)));
+      .where(and(inJsonList(schema.salesOrders.id, orderIds), eq(schema.salesOrders.isPrepaid, true)));
     return new Set(rows.map((r) => r.id));
   }
 
@@ -225,7 +226,7 @@ export class BillingRepository {
     return await this.db
       .select()
       .from(schema.salesInvoiceItems)
-      .where(inArray(schema.salesInvoiceItems.salesInvoiceId, invoiceIds))
+      .where(inJsonList(schema.salesInvoiceItems.salesInvoiceId, invoiceIds))
       .orderBy(asc(schema.salesInvoiceItems.sortOrder));
   }
 

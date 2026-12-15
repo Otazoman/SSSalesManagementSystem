@@ -239,7 +239,7 @@ export class QuoteRepository {
     const rows = await this.db
       .select({ id: schema.salesOrderItems.id })
       .from(schema.salesOrderItems)
-      .where(inArray(schema.salesOrderItems.sourceQuoteItemId, quoteItemIds))
+      .where(inJsonList(schema.salesOrderItems.sourceQuoteItemId, quoteItemIds))
       .limit(1);
     return rows.length > 0;
   }
@@ -266,7 +266,7 @@ export class QuoteRepository {
       await this.db
         .update(schema.salesOrderItems)
         .set({ sourceQuoteItemId: null })
-        .where(inArray(schema.salesOrderItems.sourceQuoteItemId, targetIds));
+        .where(inJsonList(schema.salesOrderItems.sourceQuoteItemId, targetIds));
     }
 
     await this.db
@@ -292,7 +292,7 @@ export class QuoteRepository {
       const referencing = await this.db
         .select({ salesOrderId: schema.salesOrderItems.salesOrderId })
         .from(schema.salesOrderItems)
-        .where(inArray(schema.salesOrderItems.sourceQuoteItemId, removedIds));
+        .where(inJsonList(schema.salesOrderItems.sourceQuoteItemId, removedIds));
       if (referencing.length > 0) {
         const orderIds = [...new Set(referencing.map((row) => row.salesOrderId))].join(", ");
         throw new BadRequestError(
@@ -303,7 +303,7 @@ export class QuoteRepository {
 
     const writes: BatchItem<"sqlite">[] = [];
     if (removedIds.length > 0) {
-      writes.push(this.db.delete(schema.quoteItems).where(inArray(schema.quoteItems.id, removedIds)));
+      writes.push(this.db.delete(schema.quoteItems).where(inJsonList(schema.quoteItems.id, removedIds)));
     }
     items.forEach((item, index) => {
       const isKept = !!item.id && keptIds.has(item.id);
@@ -403,7 +403,7 @@ export class QuoteRepository {
 
   async deleteQuoteAttachmentsByIds(attachmentIds: string[]) {
     if (attachmentIds.length === 0) return;
-    await this.db.delete(schema.quoteAttachments).where(inArray(schema.quoteAttachments.id, attachmentIds));
+    await this.db.delete(schema.quoteAttachments).where(inJsonList(schema.quoteAttachments.id, attachmentIds));
   }
 
   async deleteQuoteAttachments(quoteId: string) {
@@ -504,7 +504,7 @@ export class QuoteRepository {
       .from(schema.quotes)
       .where(
         and(
-          inArray(schema.quotes.id, quoteIds),
+          inJsonList(schema.quotes.id, quoteIds),
           eq(schema.quotes.status, "APPROVED"),
         ),
       );

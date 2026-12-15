@@ -7,6 +7,7 @@ import { GetShipmentsQuery } from "./shipments.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const SHIPMENTS_SORT_COLUMNS = {
@@ -195,7 +196,7 @@ export class ShipmentsRepository {
       .select()
       .from(schema.itemShipmentHeaders)
       .where(
-        and(inArray(schema.itemShipmentHeaders.id, ids), eq(schema.itemShipmentHeaders.status, "APPROVED")),
+        and(inJsonList(schema.itemShipmentHeaders.id, ids), eq(schema.itemShipmentHeaders.status, "APPROVED")),
       );
   }
 

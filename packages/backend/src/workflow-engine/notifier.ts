@@ -1,9 +1,9 @@
 import { drizzle } from "drizzle-orm/d1";
-import { inArray } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { enqueueNotification } from "../platform/notifications/enqueue-notification";
 import { getCompanySettings } from "../platform/kv/company-settings-cache";
 import type { RequestScope } from "../platform/http/request-scope";
+import { inJsonList } from "../platform/repository/in-json-list";
 
 interface WorkflowMailOptions {
   scope: RequestScope;
@@ -127,7 +127,7 @@ async function splitBySlackPreference(
         notificationChannel: schema.users.notificationChannel,
       })
       .from(schema.users)
-      .where(inArray(schema.users.email, emails));
+      .where(inJsonList(schema.users.email, emails));
 
     const slackEmails = new Set<string>();
     const slackUserIds: string[] = [];

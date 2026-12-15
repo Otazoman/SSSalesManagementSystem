@@ -215,7 +215,7 @@ export class SalesOrderRepository {
       .innerJoin(schema.orders, eq(schema.orders.id, schema.orderItems.orderId))
       .where(
         and(
-          inArray(schema.orderItems.salesOrderItemId, salesOrderItemIds),
+          inJsonList(schema.orderItems.salesOrderItemId, salesOrderItemIds),
           eq(schema.orders.isDirectShipment, true),
         ),
       );
@@ -281,7 +281,7 @@ export class SalesOrderRepository {
       )
       .where(
         and(
-          inArray(schema.itemShipmentItems.salesOrderItemId, orderItemIds),
+          inJsonList(schema.itemShipmentItems.salesOrderItemId, orderItemIds),
           eq(schema.itemShipmentHeaders.status, "APPROVED"),
         ),
       )
@@ -439,17 +439,17 @@ export class SalesOrderRepository {
       this.db
         .select({ id: schema.itemShipmentItems.id })
         .from(schema.itemShipmentItems)
-        .where(inArray(schema.itemShipmentItems.salesOrderItemId, salesOrderItemIds))
+        .where(inJsonList(schema.itemShipmentItems.salesOrderItemId, salesOrderItemIds))
         .limit(1),
       this.db
         .select({ id: schema.itemShipmentInstructionItems.id })
         .from(schema.itemShipmentInstructionItems)
-        .where(inArray(schema.itemShipmentInstructionItems.salesOrderItemId, salesOrderItemIds))
+        .where(inJsonList(schema.itemShipmentInstructionItems.salesOrderItemId, salesOrderItemIds))
         .limit(1),
       this.db
         .select({ id: schema.salesInvoiceItems.id })
         .from(schema.salesInvoiceItems)
-        .where(inArray(schema.salesInvoiceItems.sourceOrderItemId, salesOrderItemIds))
+        .where(inJsonList(schema.salesInvoiceItems.sourceOrderItemId, salesOrderItemIds))
         .limit(1),
     ]);
     return shipmentRows.length > 0 || instructionRows.length > 0 || invoiceRows.length > 0;
@@ -485,7 +485,7 @@ export class SalesOrderRepository {
             reservedQuantity: schema.salesOrderItemReservations.reservedQuantity,
           })
           .from(schema.salesOrderItemReservations)
-          .where(inArray(schema.salesOrderItemReservations.salesOrderItemId, targetIds)));
+          .where(inJsonList(schema.salesOrderItemReservations.salesOrderItemId, targetIds)));
 
       const now = new Date();
       for (const r of reservations) {
@@ -539,7 +539,7 @@ export class SalesOrderRepository {
       table: typeof schema.orderItems | typeof schema.purchaseRequestItems | typeof schema.itemShipmentInstructionItems | typeof schema.itemShipmentItems | typeof schema.salesInvoiceItems,
       column: SQLiteColumn,
     ) =>
-      (await this.db.select({ id: table.id }).from(table).where(inArray(column, salesOrderItemIds)).limit(1)).length > 0;
+      (await this.db.select({ id: table.id }).from(table).where(inJsonList(column, salesOrderItemIds)).limit(1)).length > 0;
     const checks: Array<[string, Promise<boolean>]> = [
       ["発注", exists(schema.orderItems, schema.orderItems.salesOrderItemId)],
       ["購買申請", exists(schema.purchaseRequestItems, schema.purchaseRequestItems.salesOrderItemId)],
@@ -587,7 +587,7 @@ export class SalesOrderRepository {
             reservedQuantity: schema.salesOrderItemReservations.reservedQuantity,
           })
           .from(schema.salesOrderItemReservations)
-          .where(inArray(schema.salesOrderItemReservations.salesOrderItemId, existingIds));
+          .where(inJsonList(schema.salesOrderItemReservations.salesOrderItemId, existingIds));
         const now = new Date();
         for (const r of reservations) {
           const itemId = itemIdByOrderItemId.get(r.salesOrderItemId);
@@ -611,11 +611,11 @@ export class SalesOrderRepository {
       writes.push(
         this.db
           .delete(schema.salesOrderItemReservations)
-          .where(inArray(schema.salesOrderItemReservations.salesOrderItemId, existingIds)),
+          .where(inJsonList(schema.salesOrderItemReservations.salesOrderItemId, existingIds)),
       );
     }
     if (removedIds.length > 0) {
-      writes.push(this.db.delete(schema.salesOrderItems).where(inArray(schema.salesOrderItems.id, removedIds)));
+      writes.push(this.db.delete(schema.salesOrderItems).where(inJsonList(schema.salesOrderItems.id, removedIds)));
     }
     for (const row of rows) {
       if (keptIds.has(row.id)) {
@@ -666,7 +666,7 @@ export class SalesOrderRepository {
 
   async deleteOrderAttachmentsByIds(attachmentIds: string[]) {
     if (attachmentIds.length === 0) return;
-    await this.db.delete(schema.salesOrderAttachments).where(inArray(schema.salesOrderAttachments.id, attachmentIds));
+    await this.db.delete(schema.salesOrderAttachments).where(inJsonList(schema.salesOrderAttachments.id, attachmentIds));
   }
 
   async deleteOrderAttachments(salesOrderId: string) {
@@ -772,7 +772,7 @@ export class SalesOrderRepository {
     return await this.db
       .select()
       .from(schema.salesOrders)
-      .where(and(inArray(schema.salesOrders.id, orderIds), eq(schema.salesOrders.status, "APPROVED")));
+      .where(and(inJsonList(schema.salesOrders.id, orderIds), eq(schema.salesOrders.status, "APPROVED")));
   }
 
   async findLatestPdfAttachment(salesOrderId: string) {
@@ -879,7 +879,7 @@ export class SalesOrderRepository {
         orderedQuantity: sum(schema.salesOrderItems.quantity),
       })
       .from(schema.salesOrderItems)
-      .where(inArray(schema.salesOrderItems.sourceQuoteItemId, quoteItemIds))
+      .where(inJsonList(schema.salesOrderItems.sourceQuoteItemId, quoteItemIds))
       .groupBy(schema.salesOrderItems.sourceQuoteItemId);
     for (const r of rows) {
       if (r.quoteItemId) result.set(r.quoteItemId, roundQuantity(r.orderedQuantity));
