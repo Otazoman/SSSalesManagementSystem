@@ -11,6 +11,7 @@ import { BarcodeScanner } from "./BarcodeScanner";
 import { ManualLocationPicker } from "./ManualLocationPicker";
 import { ManualProductPicker } from "./ManualProductPicker";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
@@ -96,6 +97,7 @@ export function ReceiptScanPanel({
       )}
 
       <MessageBanner message={scanMessage} error={form.error} />
+      <MasterLoadErrorNotice failures={form.masterLoadFailures} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
         <DocumentSelectField

@@ -70,7 +70,8 @@ describe("PaymentTable: 行の操作", () => {
         onToggleSelectPayment={onToggleSelectPayment}
       />,
     );
-    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    // 先頭は見出しの全選択欄。行の選択欄だけを見る
+    const boxes = screen.getAllByRole("checkbox").slice(1) as HTMLInputElement[];
     expect(boxes[0]).toBeChecked();
     expect(boxes[0]).toBeEnabled();
     expect(boxes[1]).toBeDisabled();

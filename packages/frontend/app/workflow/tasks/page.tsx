@@ -19,12 +19,12 @@ export default function WorkflowTasksPage() {
     commentMap,
     expandedTaskId,
     selectedLogIds,
+    clearSelection,
     bulkComment,
     message,
     error,
     getTargetTypeJapanese,
     getEligibleApprovers,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -38,6 +38,7 @@ export default function WorkflowTasksPage() {
     handleBulkAction,
     handleAction,
     toggleExpandTask,
+    selectAll,
   } = useWorkflowTasks();
 
   if (loading) {
@@ -61,10 +62,17 @@ export default function WorkflowTasksPage() {
       {canUpdate && tasks.length > 0 && (
         <BulkActionPanel
           selectedCount={selectedLogIds.length}
+          onClearSelection={clearSelection}
           bulkComment={bulkComment}
           isProcessing={processingId !== null}
           onCommentChange={setBulkComment}
           onBulkAction={handleBulkAction}
+          selectAll={{
+            onSelectAll: () => void selectAll.selectAllMatching(),
+            loading: selectAll.loading,
+            disabled: !selectAll.available,
+            notice: selectAll.notice,
+          }}
         />
       )}
 
@@ -86,7 +94,6 @@ export default function WorkflowTasksPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

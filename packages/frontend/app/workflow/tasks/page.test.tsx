@@ -32,7 +32,7 @@ function jsonResponse(body: unknown, status = 200) {
 function mockFetch(handler: (url: string, init?: RequestInit) => Response) {
   const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.toString().includes("/api/company-settings")) {
-      return jsonResponse({ is_pagination_enabled: false });
+      return jsonResponse({});
     }
     if (url.toString().includes("/api/permissions/screens")) {
       return jsonResponse([]);
@@ -126,5 +126,76 @@ describe("WorkflowTasksPage", () => {
       fetchSpy.mock.calls.filter((c) => c[0].toString().includes("/api/workflow-tasks/my-pending"))
         .length,
     ).toBe(2);
+  });
+
+  // PERF-12: 選択はページをまたいで保持される(2ページ目で選んだ行と1ページ目の行を、まとめて一括承認する)
+  it("ページをまたいで選択し、一括承認は両ページの行をまとめて送る", async () => {
+    const page1 = [
+      { logId: "L1", targetName: "行1", createdAt: "2026-01-01" },
+      { logId: "L2", targetName: "行2", createdAt: "2026-01-01" },
+    ];
+    const page2 = [{ logId: "L3", targetName: "行3", createdAt: "2026-01-01" }];
+    const fetchSpy = mockFetch((url) => {
+      if (url.includes("/api/workflow-tasks/bulk-approve")) {
+        return jsonResponse({ success: true, message: "ok", completedCount: 1, nextStepCount: 0, nextStepRoles: [] });
+      }
+      const page = Number(new URL(url, "http://localhost").searchParams.get("page") ?? "1");
+      return jsonResponse({
+        data: page === 2 ? page2 : page1,
+        pagination: { page, limit: 2, total: 3, totalPages: 2 },
+      });
+    });
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    mockUsePagePermissions.mockReturnValue({ canRead: true, canUpdate: true, loading: false });
+    const Page = await importPage();
+
+    render(<Page />);
+    await waitFor(() => expect(screen.getByText("行1")).toBeInTheDocument());
+
+    const rowBoxes = () => screen.getAllByRole("checkbox", { name: "この申請を選択" });
+    await userEvent.click(rowBoxes()[0]); // L1
+    expect(screen.getByText("1件選択中")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "次へ" }));
+    await waitFor(() => expect(screen.getByText("行3")).toBeInTheDocument());
+    // 2ページ目に移っても1ページ目の選択は残っている
+    expect(screen.getByText("1件選択中")).toBeInTheDocument();
+
+    await userEvent.click(rowBoxes()[0]); // L3
+    expect(screen.getByText("2件選択中")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "🚀 一括承認する" }));
+    await waitFor(() => {
+      const sent = fetchSpy.mock.calls
+        .filter((c) => c[0].toString().includes("/api/workflow-tasks/bulk-approve"))
+        .flatMap((c) => (JSON.parse(String(c[1]?.body)) as { logIds: string[] }).logIds);
+      expect(sent.sort()).toEqual(["L1", "L3"]);
+    });
+  });
+
+  it("このページを全選択は、今のページの行だけを選ぶ", async () => {
+    const page1 = [
+      { logId: "L1", targetName: "行1", createdAt: "2026-01-01" },
+      { logId: "L2", targetName: "行2", createdAt: "2026-01-01" },
+    ];
+    mockFetch((url) => {
+      const page = Number(new URL(url, "http://localhost").searchParams.get("page") ?? "1");
+      return jsonResponse({
+        data: page === 2 ? [{ logId: "L3", targetName: "行3", createdAt: "2026-01-01" }] : page1,
+        pagination: { page, limit: 2, total: 3, totalPages: 2 },
+      });
+    });
+    mockUsePagePermissions.mockReturnValue({ canRead: true, canUpdate: true, loading: false });
+    const Page = await importPage();
+
+    render(<Page />);
+    await waitFor(() => expect(screen.getByText("行1")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "このページを全選択" }));
+    expect(screen.getByText("2件選択中")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "このページを全選択" })).toBeChecked();
+
+    await userEvent.click(screen.getByRole("button", { name: "選択を解除" }));
+    expect(screen.queryByText(/件選択中/)).not.toBeInTheDocument();
   });
 });

@@ -8,6 +8,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { WorkflowTasksRepository } from "../../workflow/workflow-tasks/workflow-tasks.repository";
 import type { BatchItem } from "drizzle-orm/batch";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const APPROVAL_FLOWS_SORT_COLUMNS = {
@@ -26,10 +27,12 @@ export class ApprovalFlowsRepository {
   }
 
   // 全承認フロー取得
-  async findAllFlows(sort: SortQuery = {}) {
+  async findAllFlows(sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, APPROVAL_FLOWS_SORT_COLUMNS);
     const base = this.db.select().from(schema.approvalFlows);
-    return await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async findFlowsPage(params: PaginationParams, sort: SortQuery = {}) {
@@ -47,8 +50,8 @@ export class ApprovalFlowsRepository {
   }
 
   // 全ステップ（ロール・部署結合）取得
-  async findAllStepsWithDetails() {
-    return await this.db
+  async findAllStepsWithDetails(limit?: number) {
+    const stepsQuery = this.db
       .select({
         id: schema.approvalFlowSteps.id,
         flowId: schema.approvalFlowSteps.flowId,
@@ -75,6 +78,8 @@ export class ApprovalFlowsRepository {
         ),
       )
       .orderBy(asc(schema.approvalFlowSteps.stepOrder));
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? stepsQuery : stepsQuery.limit(limit));
   }
 
   // ID指定でフロー単体取得

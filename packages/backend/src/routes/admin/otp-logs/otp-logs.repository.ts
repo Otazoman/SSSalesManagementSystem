@@ -390,6 +390,7 @@ export class OtpLogsRepository {
   async searchLogs(
     params: OtpLogSearchParams,
     sort: SortQuery = {},
+    limit?: number,
   ): Promise<OtpDownloadLogRecord[]> {
     const matchedDocumentIds = await this.resolveMatchingDocumentIds(
       params.partnerId,
@@ -401,11 +402,13 @@ export class OtpLogsRepository {
       buildOrderBy(sort, OTP_LOGS_SORT_COLUMNS) ??
       [desc(otpSchema.otpChallenges.createdAt)];
 
-    const rows = await this.otpDb
+    const query = this.otpDb
       .select(OTP_LOG_SELECT)
       .from(otpSchema.otpChallenges)
       .where(combineConditions(conditions))
       .orderBy(...orderBy);
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    const rows = await (limit === undefined ? query : query.limit(limit));
 
     return await this.attachDocumentInfo(rows);
   }

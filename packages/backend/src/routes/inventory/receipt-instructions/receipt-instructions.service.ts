@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import { formatJstDate } from "shared/date/jst-date";
 import { purchaseOrderAdvanceWarning } from "../../../platform/documents/advance-settlement";
 import {
@@ -18,7 +19,7 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { finishApprovalSubmission } from "../../../workflow-engine/finish-approval-submission";
 import { isReceivingInstructionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
@@ -45,6 +46,12 @@ export class ReceiptInstructionsService {
       this.repo.countHeaders(searchParams),
     ]);
     return buildListResponse(data, buildPaginationMeta(params, total));
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async listAllInstructions(searchParams: GetReceiptInstructionsQuery) {
+    const data = assertBulkSelectLimit(await this.repo.findHeadersPage(searchParams, BULK_SELECT_FETCH));
+    return { items: data };
   }
 
   async getInstructionDetail(id: string) {
@@ -114,7 +121,8 @@ export class ReceiptInstructionsService {
   }
 
   async generateCsv(searchParams: GetReceiptInstructionsQuery) {
-    const rows = await this.repo.findAllForCsv(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findAllForCsv(searchParams));
     const headers = [
       "headerId",
       "partnerId",

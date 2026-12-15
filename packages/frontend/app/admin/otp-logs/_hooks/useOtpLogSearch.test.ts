@@ -14,9 +14,6 @@ const mockPaginated = vi.hoisted(() => ({
 }));
 const mockDownload = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>(async () => {}));
 
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: true }),
-}));
 
 vi.mock("../../../_shared/hooks/use-paginated-list", () => ({
   usePaginatedList: (...args: unknown[]) => {

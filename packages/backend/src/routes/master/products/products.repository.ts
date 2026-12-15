@@ -17,6 +17,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText, endsWithText, startsWithText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PRODUCTS_SORT_COLUMNS = {
@@ -138,13 +139,15 @@ export class ProductsRepository {
     return rawItems.map((item) => ({ ...item, attachments: attsByItemId.get(item.id) ?? [] }));
   }
 
-  async searchProducts(query: SearchProductsQuery, sort: SortQuery = {}) {
+  async searchProducts(query: SearchProductsQuery, sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, PRODUCTS_SORT_COLUMNS);
     const base = this.db
       .select(PRODUCT_SELECT_COLUMNS)
       .from(schema.items)
       .where(combineConditions(this.buildSearchConditions(query)));
-    const rawItems = await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    const rawItems = await (limit === undefined ? listQuery : listQuery.limit(limit));
 
     return await this.attachAttachments(rawItems);
   }
@@ -175,7 +178,7 @@ export class ProductsRepository {
 
   // ▼ 不具合修正: エクスポート用の全件取得メソッドを実装
   async getAllProductsForExport(query: SearchProductsQuery) {
-    return await this.searchProducts(query);
+    return await this.searchProducts(query, {}, LIST_CSV_FETCH_LIMIT);
   }
 
   async findProductById(id: string) {

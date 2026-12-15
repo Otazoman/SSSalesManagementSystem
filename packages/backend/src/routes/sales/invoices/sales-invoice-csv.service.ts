@@ -3,8 +3,10 @@ import { assertSalesOrdersAdvanceSettled } from "../../../platform/documents/adv
 import { SalesInvoiceRepository } from "./sales-invoice.repository";
 import { assertSalesOrderPartnerMatches, prefetchSalesOrderPartnerLookups } from "./sales-invoice-source-partner";
 import { RESOURCE_KEY } from "./sales-invoice-constants";
+import type { SearchSalesInvoicesQuery } from "./sales-invoice.schema"; // PERF-14: 一覧と同じ検索条件の型
+import { csvSearchConditions } from "../../../platform/csv/csv-search-conditions"; // PERF-14: 監査ログの検索条件
 import { buildSalesInvoiceItemInsertRow } from "./sales-invoice-item-mapper";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import {
   parseCsvImportLines,
   createCsvColumnFinder,
@@ -43,11 +45,15 @@ export class SalesInvoiceCsvService {
     this.scope = scope;
   }
 
-  async exportCsv() {
-    const rawData = await this.repo.findExportInvoicesWithDetails();
+  // PERF-14: 一覧と同じ検索条件(query)で絞る。条件が無ければ全件(従来どおり)
+  async exportCsv(query: SearchSalesInvoicesQuery = {}) {
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rawData = assertCsvRowLimit(await this.repo.findExportInvoicesWithDetails(query));
 
     this.scope.recordAudit("EXPORT_SALES_INVOICES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rawData.length,
+      // PERF-14: 検索条件を監査ログに残す(一覧の searchConditions と同じ形)
+      searchConditions: csvSearchConditions(query),
     });
 
     const headers = [

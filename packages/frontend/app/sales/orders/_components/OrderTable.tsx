@@ -2,6 +2,7 @@ import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
 import { OrderRecord, PartnerMaster, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
   PENDING_UPDATE_REQUEST_BADGE,
   getDocumentLifecycleStatus,
@@ -15,6 +16,10 @@ interface OrderTableProps {
   userMaster: UserOption[];
   selectedOrderIds: string[];
   onSelectToggle: (id: string) => void;
+  /** このページの全選択・全解除 */
+  onTogglePage: () => void;
+  pageAllSelected: boolean;
+  pageIndeterminate: boolean;
   onOpenEditForm: (id: string) => void;
   onDeleteOrder: (id: string) => void;
   onOpenPreview: (id: string) => void;
@@ -106,6 +111,9 @@ export function OrderTable({
   userMaster,
   selectedOrderIds,
   onSelectToggle,
+  onTogglePage,
+  pageAllSelected,
+  pageIndeterminate,
   onOpenEditForm,
   onDeleteOrder,
   onOpenPreview,
@@ -146,7 +154,14 @@ export function OrderTable({
           <thead className="bg-slate-100 text-slate-700 font-bold select-none sticky top-0 z-10">
             <tr>
               <th className="px-3 py-3 w-12 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
-                選択
+                <div className="flex flex-col items-center gap-1">
+                  <PageSelectCheckbox
+                    checked={pageAllSelected}
+                    indeterminate={pageIndeterminate}
+                    onChange={onTogglePage}
+                  />
+                  <span className="text-[10px] text-slate-700">選択</span>
+                </div>
               </th>
               <SortableTh
                 label="受注コード"

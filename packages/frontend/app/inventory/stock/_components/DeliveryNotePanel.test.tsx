@@ -48,9 +48,6 @@ vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => mockUsePagePermissions(),
 }));
 
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
-}));
 
 function header(overrides: Partial<ShipmentHeaderRecord>): ShipmentHeaderRecord {
   return shipmentHeaderFixture({

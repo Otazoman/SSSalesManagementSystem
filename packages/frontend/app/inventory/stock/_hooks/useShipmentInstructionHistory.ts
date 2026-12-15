@@ -13,7 +13,7 @@ const NO_USERS: UserOption[] = [];
 
 // Item6 Phase6-4: 出荷指示一覧タブ。ステータス・日付・作成者での絞り込み、ページネーションを管理する。
 // 廃棄履歴(useDisposalHistory)と同様のパターン
-export function useShipmentInstructionHistory(paginationEnabled: boolean, enabled: boolean) {
+export function useShipmentInstructionHistory(enabled: boolean) {
   const [status, setStatus] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -46,7 +46,7 @@ export function useShipmentInstructionHistory(paginationEnabled: boolean, enable
     setSort,
   } = usePaginatedList<ShipmentInstructionHeaderRecord>(
     `${baseUrl}${queryString ? `?${queryString}` : ""}`,
-    { paginationEnabled, enabled },
+    { enabled },
   );
 
   const clearFilters = () => {
@@ -68,6 +68,8 @@ export function useShipmentInstructionHistory(paginationEnabled: boolean, enable
     users,
     clearFilters,
     baseUrl,
+    /** 適用中の絞り込みの一覧URL(条件に合う全件の選択に使う。ページ・件数は付けない) */
+    listUrl: `${baseUrl}${queryString ? `?${queryString}` : ""}`,
     csvDownloadUrl: `${baseUrl}/csv-download${queryString ? `?${queryString}` : ""}`,
     instructions,
     page,

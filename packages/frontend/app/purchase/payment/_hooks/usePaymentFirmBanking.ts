@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { todayJst } from "shared/date/jst-date";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { bulkConfirmMessage, zenginLimitError } from "../../../_shared/hooks/bulk-select-guard";
+import type { PaymentRecord } from "../_types";
 
 // ファームバンキング: 振込データ作成前の確認結果
 export interface FirmBankingPreviewResult {
@@ -13,11 +18,34 @@ interface UsePaymentFirmBankingProps {
   setMessage: (msg: string) => void;
   setError: (msg: string) => void;
   refreshPayments: () => Promise<void>;
+  /** 一覧の適用中の検索条件(変わると選択を解除する) */
+  resetKey?: string;
+  /** 適用中の検索条件の一覧URL(条件に合う全件の選択に使う) */
+  listUrl?: string | null;
 }
 
 // ファームバンキング: 一覧での選択+振込データ作成モーダルの状態と、確認・ダウンロード
-export function usePaymentFirmBanking({ setMessage, setError, refreshPayments }: UsePaymentFirmBankingProps) {
-  const [selectedPaymentIds, setSelectedPaymentIds] = useState<string[]>([]);
+export function usePaymentFirmBanking({
+  setMessage,
+  setError,
+  refreshPayments,
+  resetKey = "",
+  listUrl = null,
+}: UsePaymentFirmBankingProps) {
+  const confirm = useConfirm();
+  // 一覧の選択(ページをまたいで保持)。消込済み(RECONCILED)の支払は選択できない(従来どおり)
+  const paymentSelection = useListSelection<PaymentRecord>({
+    getId: (p) => p.id,
+    resetKey,
+    isSelectable: (p) => p.reconciliationStatus !== "RECONCILED",
+  });
+  const selectedPaymentIds = paymentSelection.selectedIds;
+  // PERF-12: 条件に合う全件を選択(上限超過は 400 の案内をそのまま表示する)
+  const paymentSelectAll = useSelectAllMatching<PaymentRecord>({
+    selectAllPath: "/api/purchase-payments/select-all",
+    listUrl,
+    addRows: paymentSelection.addRows,
+  });
   const [isFirmBankingModalOpen, setIsFirmBankingModalOpen] = useState(false);
   const [firmBankingTransferDate, setFirmBankingTransferDate] = useState(
     todayJst(),
@@ -26,11 +54,17 @@ export function usePaymentFirmBanking({ setMessage, setError, refreshPayments }:
   const [isFirmBankingLoading, setIsFirmBankingLoading] = useState(false);
 
   // ファームバンキング: 一覧での選択トグル
-  const handleToggleSelectPayment = (id: string) => {
-    setSelectedPaymentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const handleToggleSelectPayment = (row: PaymentRecord) => {
+    paymentSelection.toggle(row);
   };
 
   const handleOpenFirmBankingModal = () => {
+    // 全銀振込データは一度に ZENGIN_BULK_MAX 件まで。超えたら開かず案内する
+    const limitError = zenginLimitError(selectedPaymentIds.length);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
     // BUG-120: エラーはモーダルの中にも出すため、前の操作のエラーを残さない
     setError("");
     setFirmBankingPreview(null);
@@ -69,6 +103,12 @@ export function usePaymentFirmBanking({ setMessage, setError, refreshPayments }:
   const handleDownloadFirmBanking = async () => {
     setError("");
     setMessage("");
+    const limitError = zenginLimitError(selectedPaymentIds.length);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
+    if (!(await confirm(bulkConfirmMessage(selectedPaymentIds.length)))) return;
     setIsFirmBankingLoading(true);
     try {
       const res = await fetch("/api/purchase-payments/firm-banking-export", {
@@ -96,7 +136,7 @@ export function usePaymentFirmBanking({ setMessage, setError, refreshPayments }:
 
       setMessage("ファームバンキング振込データファイルをダウンロードしました");
       setIsFirmBankingModalOpen(false);
-      setSelectedPaymentIds([]);
+      paymentSelection.clear();
       void refreshPayments();
     } catch (err) {
       if (err instanceof Error) setError(err.message);
@@ -107,6 +147,8 @@ export function usePaymentFirmBanking({ setMessage, setError, refreshPayments }:
 
   return {
     selectedPaymentIds,
+    paymentSelection,
+    paymentSelectAll,
     handleToggleSelectPayment,
     isFirmBankingModalOpen,
     firmBankingTransferDate,

@@ -15,6 +15,7 @@ import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
 import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソートの許可カラム(sales-invoice.repository.tsと同じ方針)
 const PURCHASE_RECOGNITIONS_SORT_COLUMNS = {
@@ -148,7 +149,8 @@ export class PurchaseRecognitionRepository {
       .where(inJsonList(schema.purchaseRecognitionAttachments.purchaseRecognitionId, recognitionIds));
   }
 
-  async findExportRecognitionsWithDetails() {
+  // PERF-14: 一覧と同じ検索条件で仕入を絞る(明細は絞らず、仕入の全行を出す)
+  async findExportRecognitionsWithDetails(params: SearchPurchaseRecognitionsQuery = {}) {
     return await this.db
       .select()
       .from(schema.purchaseRecognitions)
@@ -156,10 +158,12 @@ export class PurchaseRecognitionRepository {
         schema.purchaseRecognitionItems,
         eq(schema.purchaseRecognitions.id, schema.purchaseRecognitionItems.purchaseRecognitionId),
       )
+      .where(combineConditions(this.buildConditions(params)))
       .orderBy(
         asc(schema.purchaseRecognitions.id),
         asc(schema.purchaseRecognitionItems.sortOrder),
-      );
+      ) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async findUserByEmployeeNumber(empNo: string) {

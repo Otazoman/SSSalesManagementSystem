@@ -20,6 +20,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PARTNER_CONTACTS_SORT_COLUMNS = {
@@ -83,13 +84,15 @@ export class PartnerContactsRepository {
     return conditions;
   }
 
-  async findMany(query: QueryInput, sort: SortQuery = {}) {
+  async findMany(query: QueryInput, sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, PARTNER_CONTACTS_SORT_COLUMNS);
     const base = this.db
       .select({ ...getTableColumns(schema.partnerContacts), documentTypesCsv })
       .from(schema.partnerContacts)
       .where(combineConditions(this.buildConditions(query)));
-    return (await (orderBy ? base.orderBy(...orderBy) : base)).map(attachDocumentTypes);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return (await (limit === undefined ? listQuery : listQuery.limit(limit))).map(attachDocumentTypes);
   }
 
   async findManyPage(

@@ -5,6 +5,7 @@ import { GetDisposalsQuery } from "./disposals.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const DISPOSALS_SORT_COLUMNS = {
@@ -153,6 +154,7 @@ export class DisposalsRepository {
       .select()
       .from(schema.stockDisposals)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(schema.stockDisposals.createdAt));
+      .orderBy(desc(schema.stockDisposals.createdAt)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 }

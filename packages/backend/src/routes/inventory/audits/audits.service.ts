@@ -16,7 +16,7 @@ import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import { isInventoryAdjustmentWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
@@ -50,7 +50,8 @@ export class AuditsService {
   // そのまま再インポート可能な形にする。id/status/createdBy/createdAt/理論値/差異は
   // インポートでは使われない参照専用の列として末尾に付け足す
   async generateCsv(searchParams: GetAuditsQuery) {
-    const rows = await this.repo.findAllForCsv(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findAllForCsv(searchParams));
     const headers = [
       "itemId",
       "warehouseId",

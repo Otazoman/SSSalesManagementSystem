@@ -19,9 +19,6 @@ const h = vi.hoisted(() => ({
 vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => h.perms,
 }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
-}));
 vi.mock("../../../_shared/hooks/use-csv-download", () => ({
   useCsvDownload: () => ({ download: vi.fn(async () => {}) }),
 }));
@@ -165,11 +162,12 @@ describe("ReceiptInstructionPanel", () => {
   it("発行済みの指示にチェックを入れると件数が出て、一括発行の文言に件数が入る", async () => {
     render(<ReceiptInstructionPanel />);
     await screen.findByText("RI-1");
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(screen.getByText("1件を選択中")).toBeTruthy();
+    // 行の選択欄(見出しの全選択欄を除く)
+    fireEvent.click(screen.getAllByRole("checkbox").filter((el) => el.closest("tbody"))[0]);
+    expect(screen.getByText("1件選択中")).toBeTruthy();
     expect(screen.getByRole("button", { name: "📄 選択した指示書を一括発行・送信(1件)" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "選択解除" }));
-    expect(screen.queryByText("1件を選択中")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "選択を解除" }));
+    expect(screen.queryByText("1件選択中")).toBeNull();
   });
 
   it("明細が無い間は発行できず、件数入りの文言を出す", async () => {

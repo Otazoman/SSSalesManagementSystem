@@ -17,6 +17,7 @@ import {
   findPendingApprovalTargetIds,
 } from "../../../platform/csv/csv-approval-import";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 type WarehouseSearchParams = { id?: string; name?: string; status?: string; includeDirect?: string };
 
@@ -373,7 +374,8 @@ export class WarehousesRepository {
     return await this.db
       .select()
       .from(schema.warehouses)
-      .where(combineConditions(this.buildConditions(searchParams)));
+      .where(combineConditions(this.buildConditions(searchParams))) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   // TSK-016: CSV の取込で、倉庫と同じ番号の取引先をまとめて読む(IN 句は80件ずつ)

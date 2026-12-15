@@ -34,6 +34,9 @@ function renderTable(overrides: Partial<ComponentProps<typeof OrderTable>> = {})
     userMaster,
     selectedOrderIds: [],
     onSelectToggle: vi.fn(),
+    onTogglePage: vi.fn(),
+    pageAllSelected: false,
+    pageIndeterminate: false,
     onOpenEditForm: vi.fn(),
     onDeleteOrder: vi.fn(),
     onOpenPreview: vi.fn(),
@@ -66,7 +69,8 @@ describe("OrderTable: 表示", () => {
 
   it("承認済みの受注だけ、選択のチェックボックスを押せる", () => {
     renderTable({ orders: [order({ id: "SO-1", status: "APPROVED" }), order({ id: "SO-2", status: "DRAFT" })] });
-    const boxes = screen.getAllByRole("checkbox");
+    // 先頭は見出しの全選択欄。行の選択欄だけを見る
+    const boxes = screen.getAllByRole("checkbox").slice(1);
     expect(boxes[0]).toBeEnabled();
     expect(boxes[1]).toBeDisabled();
   });

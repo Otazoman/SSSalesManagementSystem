@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { SortQuery } from "../../../platform/http/sort";
@@ -49,6 +50,19 @@ export class QuoteQueryService {
     const data = await this.attachFilesToQuotes(result);
 
     return buildListResponse(data, buildPaginationMeta(params, total));
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async searchQuotesAll(query: SearchQuotesQuery) {
+    const result = assertBulkSelectLimit(await this.repo.findQuotesPage(query, BULK_SELECT_FETCH));
+
+    this.scope.recordAudit("SEARCH_QUOTES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+      matchedQuoteIds: result.map((q) => q.id),
+    });
+
+    return { items: await this.attachFilesToQuotes(result) };
   }
 
   private async attachFilesToQuotes(quotes: Awaited<ReturnType<QuoteRepository["findQuotes"]>>) {

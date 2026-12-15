@@ -55,10 +55,6 @@ describe("useSalesInvoices: 一括メール送信の操作者", () => {
   });
 });
 
-const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: paginationState.enabled, loading: false }),
-}));
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -88,7 +84,6 @@ function lastListParams(spy: ReturnType<typeof vi.fn>) {
 }
 
 beforeEach(() => {
-  paginationState.enabled = true;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -153,8 +148,8 @@ describe("useSalesInvoices: 一覧の検索・ページング", () => {
     expect(params.get("limit")).toBe("50");
   });
 
-  it("ページングが無効の会社では page / limit を付けない", async () => {
-    paginationState.enabled = false;
+  // PERF-12: ページ送りは常時ON(会社設定による切り替えは廃止)。検索の URL に page=1 と limit を付ける
+  it("検索の URL に page=1 と limit を付ける(ページ送りは常時ON)", async () => {
     const spy = stubFetch();
     const { result } = renderHook(() => useSalesInvoices({ canRead: true, permsLoading: false }));
 
@@ -162,7 +157,7 @@ describe("useSalesInvoices: 一覧の検索・ページング", () => {
       await result.current.syncInvoices({ keyword: "A" });
     });
 
-    expect(urlsCalled(spy)).toContain("/api/sales-invoices?keyword=A");
+    expect(urlsCalled(spy)).toContain("/api/sales-invoices?keyword=A&page=1&limit=50");
   });
 
   it("ページ形式の応答は件数とページ数を反映し、setPage / setLimit の動きを確かめる", async () => {

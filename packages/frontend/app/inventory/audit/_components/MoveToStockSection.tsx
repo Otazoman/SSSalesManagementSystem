@@ -6,6 +6,8 @@ import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { LOCATIONS_URL, PRODUCTS_URL, useMasterRead } from "../../_data/inventory-swr";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { todayJst } from "shared/date/jst-date";
 import { TemporaryHolding } from "../_types/temporary-holdings";
@@ -28,8 +30,12 @@ export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHol
   const confirm = useConfirm();
 
   // 品目・ロケーションは SWR で読む(取れなくても入力欄は空のまま出す)
-  const { data: itemData } = useMasterRead<Option[]>(PRODUCTS_URL);
-  const { data: locationData } = useMasterRead<Option[]>(LOCATIONS_URL);
+  const { data: itemData, error: itemError, mutate: mutateItem } = useMasterRead<Option[]>(PRODUCTS_URL);
+  const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<Option[]>(LOCATIONS_URL);
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "品目マスタ", error: itemError, retry: mutateItem },
+    { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
+  ]);
   const items = itemData ?? NO_OPTIONS;
   const locations = useMemo(
     () => (locationData ?? NO_OPTIONS).filter((l) => l.warehouseId === holding.warehouseId),
@@ -55,6 +61,7 @@ export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHol
 
   return (
     <div className="border border-slate-200 rounded-lg p-3 space-y-3">
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
       <p className="font-bold text-slate-800">品目マスタに登録して在庫へ移す</p>
       <p className="text-slate-700">
         残りの数量({holding.quantity})で、同じ倉庫への入庫を作ります。入庫が確定すると「在庫へ移行済」になります。

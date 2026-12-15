@@ -16,6 +16,7 @@ import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
 import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
 const SALES_INVOICES_SORT_COLUMNS = {
@@ -165,7 +166,8 @@ export class SalesInvoiceRepository {
       .where(inJsonList(schema.salesInvoiceAttachments.salesInvoiceId, invoiceIds));
   }
 
-  async findExportInvoicesWithDetails() {
+  // PERF-14: 一覧と同じ検索条件で売上を絞る(明細は絞らず、売上の全行を出す)
+  async findExportInvoicesWithDetails(params: SearchSalesInvoicesQuery = {}) {
     return await this.db
       .select()
       .from(schema.salesInvoices)
@@ -173,7 +175,9 @@ export class SalesInvoiceRepository {
         schema.salesInvoiceItems,
         eq(schema.salesInvoices.id, schema.salesInvoiceItems.salesInvoiceId),
       )
-      .orderBy(asc(schema.salesInvoices.id), asc(schema.salesInvoiceItems.sortOrder));
+      .where(combineConditions(this.buildConditions(params)))
+      .orderBy(asc(schema.salesInvoices.id), asc(schema.salesInvoiceItems.sortOrder)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async findUserByEmployeeNumber(empNo: string) {

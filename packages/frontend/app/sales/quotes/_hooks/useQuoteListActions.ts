@@ -2,6 +2,9 @@ import { useState, useEffect } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { QuoteRecord, QuoteSearchFilters } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
@@ -19,6 +22,8 @@ interface UseQuoteListActionsProps {
   setMessage: (msg: string) => void;
   setError: (msg: string) => void;
   applicantDepartmentSurrogateId?: string | null;
+  /** 適用中の検索条件の一覧URL(条件に合う全件の選択に使う) */
+  listUrl?: string | null;
 }
 
 // Item4-f: page.tsxから分割。一覧画面の表示状態(絞り込み・選択・プレビュー・編集対象)と
@@ -34,11 +39,11 @@ export function useQuoteListActions({
   setMessage,
   setError,
   applicantDepartmentSurrogateId,
+  listUrl = null,
 }: UseQuoteListActionsProps) {
   const confirm = useConfirm();
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [selectedQuoteIds, setSelectedQuoteIds] = useState<string[]>([]);
   const [previewQuote, setPreviewQuote] = useState<QuoteRecord | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -60,6 +65,21 @@ export function useQuoteListActions({
   useEffect(() => {
     void syncQuotes({ ...debouncedFilters, status: filterStatus });
   }, [debouncedFilters, filterStatus, syncQuotes]);
+
+  // 一括操作の選択(ページをまたいで保持)。検索条件(適用中)が変わったら解除する。承認済みの見積のみ選択可
+  const appliedFilterKey = JSON.stringify({ ...debouncedFilters, status: filterStatus });
+  const quoteSelection = useListSelection<QuoteRecord>({
+    getId: (q) => q.id,
+    resetKey: appliedFilterKey,
+    isSelectable: (q) => q.status === "APPROVED",
+  });
+  const selectedQuoteIds = quoteSelection.selectedIds;
+  // PERF-12: 条件に合う全件を選択(上限超過は 400 の案内をそのまま表示する)
+  const quoteSelectAll = useSelectAllMatching<QuoteRecord>({
+    selectAllPath: "/api/quotes/select-all",
+    listUrl,
+    addRows: quoteSelection.addRows,
+  });
 
   const handleClearSearch = () => {
     setFilters({
@@ -228,6 +248,11 @@ export function useQuoteListActions({
 
   const handleBulkMailSendAction = async () => {
     if (selectedQuoteIds.length === 0) return;
+    const limitError = bulkSelectLimitError(selectedQuoteIds.length);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
     if (
       !(await confirm(
         `選択された ${selectedQuoteIds.length} 件の承認済み見積書を一括メール送信してよろしいですか？`,
@@ -236,7 +261,7 @@ export function useQuoteListActions({
       return;
     const success = await handleBulkMailSend(selectedQuoteIds);
     if (success) {
-      setSelectedQuoteIds([]);
+      quoteSelection.clear();
       void syncQuotes({ ...filters, status: filterStatus });
     }
   };
@@ -269,7 +294,8 @@ export function useQuoteListActions({
     filterStatus,
     setFilterStatus,
     selectedQuoteIds,
-    setSelectedQuoteIds,
+    quoteSelection,
+    quoteSelectAll,
     previewQuote,
     setPreviewQuote,
     editingId,

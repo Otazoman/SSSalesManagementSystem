@@ -8,6 +8,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { inJsonList } from "../../../platform/repository/in-json-list";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const SHIPMENTS_SORT_COLUMNS = {
@@ -319,7 +320,8 @@ export class ShipmentsRepository {
         eq(schema.itemShipmentItems.shipmentHeaderId, schema.itemShipmentHeaders.id),
       )
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(schema.itemShipmentHeaders.createdAt));
+      .orderBy(desc(schema.itemShipmentHeaders.createdAt)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   // REQ-006: 倉庫間移動(stock_transfers)の出庫か

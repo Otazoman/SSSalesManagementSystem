@@ -13,6 +13,7 @@ import { StatusBadge, StatusTone } from "../../_shared/ui/StatusBadge";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { PageHeader } from "../../_shared/ui/PageHeader";
 import { TableScroll } from "../../_shared/ui/TableScroll";
 import { Pagination } from "../../_shared/ui/Pagination";
@@ -66,6 +67,7 @@ export default function DealsPage() {
       />
 
       <MessageBanner message={d.message} error={d.error} warning={d.warning} />
+      <MasterLoadErrorNotice failures={d.masterLoadFailures} />
       {d.importError && (
         <div
           role="alert"
@@ -408,9 +410,8 @@ export default function DealsPage() {
           </table>
         </TableScroll>
       )}
-      {/* BUG-032: 会社設定の「一覧のページ分割」に従う */}
+      {/* BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止) */}
       <Pagination
-        paginationEnabled={d.paginationEnabled}
         page={d.page}
         totalPages={d.totalPages}
         total={d.total}

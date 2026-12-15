@@ -1,3 +1,5 @@
+import { BadRequestError } from "../http/http-error";
+
 // BUG-028: Excel で開いた時に数式として動く値の先頭文字(=・+・-・@・タブ・改行(CR))
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 // 数値(-100・-12.5・+3・-1,000 など)は数式として動かないため対象外にする(Excel で数値のまま計算に使えるように)
@@ -48,4 +50,26 @@ export function toCsvBytes(content: string): Uint8Array<ArrayBuffer> {
   out.set(bom, 0);
   out.set(body, bom.length);
   return out;
+}
+
+// PERF-14: 一覧 CSV の上限(CSV のデータ行数)。超える時は 400 にして、条件を絞るよう求める(伝票の抽出と同じ文言)
+export const LIST_CSV_MAX_ROWS = 10000;
+
+// PERF-14: 出力の検索で LIMIT に使う行数(上限+1)。上限+1 行返れば超過と分かるので、全件は読まない
+export const LIST_CSV_FETCH_LIMIT = LIST_CSV_MAX_ROWS + 1;
+
+/** 件数超過時のメッセージ(伝票の抽出 extract.service.ts の extractTooManyRowsMessage と同じ文言) */
+export function listCsvTooManyRowsMessage(maxRows: number = LIST_CSV_MAX_ROWS): string {
+  return `件数が多すぎます。条件を絞ってください(上限 ${maxRows.toLocaleString("en-US")} 行)`;
+}
+
+/**
+ * PERF-14: LIMIT LIST_CSV_FETCH_LIMIT で取得した行が上限を超えていたら 400 を投げる。
+ * 超えていなければ、そのまま返す。
+ */
+export function assertCsvRowLimit<T>(rows: T[], maxRows: number = LIST_CSV_MAX_ROWS): T[] {
+  if (rows.length > maxRows) {
+    throw new BadRequestError(listCsvTooManyRowsMessage(maxRows));
+  }
+  return rows;
 }

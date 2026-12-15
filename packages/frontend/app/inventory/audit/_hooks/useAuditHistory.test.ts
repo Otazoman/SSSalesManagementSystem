@@ -26,7 +26,7 @@ describe("useAuditHistory", () => {
   it("enabled=false の間は棚卸一覧を取得しない(マスタは読む)", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    renderHook(() => useAuditHistory(false, false));
+    renderHook(() => useAuditHistory(false));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(auditCalls(fetchMock)).toEqual([]);
     const urls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
@@ -59,7 +59,7 @@ describe("useAuditHistory", () => {
         return json([]);
       }),
     );
-    const { result } = renderHook(() => useAuditHistory(false, true));
+    const { result } = renderHook(() => useAuditHistory(true));
     await waitFor(() => expect(result.current.audits.map((a) => a.id)).toEqual(["A1"]));
     expect(result.current.csvDownloadUrl).toBe("/api/stock-audits/csv-download");
   });
@@ -67,7 +67,7 @@ describe("useAuditHistory", () => {
   it("絞り込み条件はクエリに載り、CSV の URL にも同じ条件が付く", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useAuditHistory(false, true));
+    const { result } = renderHook(() => useAuditHistory(true));
     await waitFor(() => expect(auditCalls(fetchMock).length).toBeGreaterThan(0));
 
     act(() => {
@@ -77,7 +77,7 @@ describe("useAuditHistory", () => {
     });
     await waitFor(() =>
       expect(auditCalls(fetchMock)).toContain(
-        "/api/stock-audits?status=CONFIRMED&startDate=2026-11-01&itemId=ITEM-1",
+        "/api/stock-audits?status=CONFIRMED&startDate=2026-11-01&itemId=ITEM-1&page=1&limit=50",
       ),
     );
     expect(result.current.csvDownloadUrl).toBe(
@@ -87,7 +87,7 @@ describe("useAuditHistory", () => {
 
   it("clearFilters で全ての検索条件を空に戻す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json([])));
-    const { result } = renderHook(() => useAuditHistory(false, false));
+    const { result } = renderHook(() => useAuditHistory(false));
     act(() => {
       result.current.setStatus("CONFIRMED");
       result.current.setCreatedBy("E001");
@@ -101,7 +101,7 @@ describe("useAuditHistory", () => {
 
   it("マスタの取得に失敗しても例外にならず、選択肢が空のまま", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "エラー" }, 500)));
-    const { result } = renderHook(() => useAuditHistory(false, false));
+    const { result } = renderHook(() => useAuditHistory(false));
     await waitFor(() => expect(result.current.users).toEqual([]));
     expect(result.current.items).toEqual([]);
     expect(result.current.locations).toEqual([]);

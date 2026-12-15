@@ -37,7 +37,7 @@ export default function TaxCategoriesPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // この画面には画面上のページネーションUIが無いため常にpaginationEnabled:falseで全件取得する
+  // PERF-12: この画面には画面上のページネーションUIが無く、Backendも page を無視して全件を返すため withPaging:false で全件取得する
   // (ヘッダクリックソートの横展開のみが目的、一覧の取得方式自体は変更しない)
   const {
     items: categories,
@@ -47,7 +47,7 @@ export default function TaxCategoriesPage() {
     sortKeys,
     setSort,
   } = usePaginatedList<TaxCategoryRecord>("/api/tax-categories", {
-    paginationEnabled: false,
+    withPaging: false,
     enabled: canRead && !loading,
     cachePreset: "master",
   });

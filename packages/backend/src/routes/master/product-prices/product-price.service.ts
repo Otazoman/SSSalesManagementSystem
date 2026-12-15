@@ -3,7 +3,7 @@ import {
   RegisterProductPriceInput,
   ItemPriceStatus,
 } from "./product-price.schema";
-import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
@@ -312,7 +312,8 @@ export class ProductPriceService {
       status?: string;
     },
   ) {
-    const data = await this.repo.getPricesForMaster(this.toMasterParams(query));
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.getPricesForMaster(this.toMasterParams(query), {}, LIST_CSV_FETCH_LIMIT));
 
     this.scope.recordAudit("EXPORT_PRODUCT_PRICES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,

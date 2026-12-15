@@ -38,7 +38,7 @@ function basePermissions() {
 function mockRoutes(fetchSpy: ReturnType<typeof vi.fn>, warehouses: unknown[] = []) {
   fetchSpy.mockImplementation(async (url: string) => {
     const u = url.toString();
-    if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+    if (u.includes("/api/company-settings")) return jsonResponse({});
     if (u.includes("/api/warehouses")) return jsonResponse(warehouses);
     return jsonResponse({});
   });

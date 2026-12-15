@@ -9,7 +9,7 @@ import { respondError, respondValidationError } from "../../../platform/http/err
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
-import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
+import { describeApiRoute, describeBulkSelectRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import {
   SearchBillingQuerySchema,
   CreateBillingPayloadSchema,
@@ -79,13 +79,40 @@ billingRouter.get(
 );
 
 // ==========================================
+// PERF-12: 条件に合う全件(一括選択用)。上限を超えたら 400
+// ==========================================
+billingRouter.get(
+  "/select-all",
+  describeBulkSelectRoute({
+    summary: "請求の全件取得(一括選択用)",
+    tags: ["sales-billing"],
+    query: SearchBillingQuerySchema,
+    itemDescription: "請求",
+  }),
+  async (c) => {
+    const parsed = v.safeParse(SearchBillingQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const result = await getService(c).searchHeadersAll(parsed.output);
+    return c.json(result);
+  },
+);
+
+// ==========================================
 // 2. CSVエクスポート(請求)
 // ==========================================
 billingRouter.get(
   "/csv-download",
-  describeCsvDownloadRoute({ summary: "請求CSVダウンロード", tags: ["sales-billing"] }),
+  // PERF-14: 一覧と同じ検索条件を OpenAPI に載せる
+  describeCsvDownloadRoute({ summary: "請求CSVダウンロード", tags: ["sales-billing"], query: SearchBillingQuerySchema }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv();
+    // PERF-14: 一覧と同じ検索条件(page/limit/sort は無視される)。条件が無ければ全件
+    const parsed = v.safeParse(SearchBillingQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const csvContent = await getService(c).exportCsv(parsed.output);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="billing_export_${todayJst()}.csv"`,

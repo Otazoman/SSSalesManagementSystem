@@ -6,6 +6,7 @@ import { Button } from "../../../_shared/ui/Button";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
 import { JournalPairTable } from "../../_components/JournalPairTable";
 import {
   JOURNAL_SOURCE_KIND_OPTIONS,
@@ -43,7 +44,6 @@ export function JournalSourceSection({
 }: JournalSourceSectionProps) {
   const s = useJournalSources(enabled, onPosted);
 
-  const allSelected = s.rows.length > 0 && s.selected.size === s.rows.length;
   // 展開行(仕訳の確認)で表の全列にまたがるための列数
   const columnCount = 6;
 
@@ -132,9 +132,9 @@ export function JournalSourceSection({
             <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
               <input
                 type="checkbox"
-                checked={allSelected}
+                checked={s.allSelected}
                 disabled={s.rows.length === 0 || s.posting}
-                onChange={(e) => s.toggleAll(e.target.checked)}
+                onChange={() => s.togglePage()}
                 className="w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
               />
               すべて選択({s.rows.length}件)
@@ -146,7 +146,17 @@ export function JournalSourceSection({
 
           <DataTable
             columns={[
-              { key: "select", label: "選択" },
+              {
+                key: "select",
+                label: (
+                  <PageSelectCheckbox
+                    checked={s.allSelected}
+                    indeterminate={s.indeterminate}
+                    disabled={s.rows.length === 0 || s.posting}
+                    onChange={() => s.togglePage()}
+                  />
+                ),
+              },
               { key: "date", label: "計上日" },
               { key: "partner", label: "取引先" },
               { key: "doc", label: "伝票" },
@@ -165,7 +175,7 @@ export function JournalSourceSection({
                         aria-label={`${r.sourceRefId}を選択`}
                         checked={s.selected.has(r.sourceRefId)}
                         disabled={s.posting}
-                        onChange={() => s.toggle(r.sourceRefId)}
+                        onChange={() => s.toggle(r)}
                         className="w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                       />
                     </td>
@@ -230,6 +240,7 @@ export function JournalSourceSection({
             作成中... {s.progress.done} / {s.progress.total}件
           </p>
         )}
+        <SelectionBar count={s.selectedCount} onClear={s.clearSelection} />
         <Button
           onClick={() => void s.createSelected()}
           disabled={!canUpdate || s.posting || s.selected.size === 0}

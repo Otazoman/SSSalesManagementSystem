@@ -73,7 +73,8 @@ describe("BillingTable: 選択と送信の出し分け", () => {
   it("選択済みの請求はチェックが入り、押すと選択の切り替えを呼ぶ", () => {
     const onSelectToggle = vi.fn();
     renderTable({ onSelectToggle, selectedBillingIds: ["BL-1"] });
-    const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
+    // 先頭は見出しの全選択欄。行の選択欄を見る
+    const checkbox = screen.getAllByRole("checkbox")[1] as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
     fireEvent.click(checkbox);
     expect(onSelectToggle).toHaveBeenCalledWith("BL-1");

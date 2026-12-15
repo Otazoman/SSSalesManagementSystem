@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import type { PurchaseRequisitionRecord } from "../_types";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import {
+  buildCsvUrlOfFilters,
   buildStatusListUrlBuilder,
   usePurchaseDocumentList,
 } from "../../_shared/use-purchase-document-list";
@@ -23,15 +23,13 @@ export function usePurchaseRequisitionList({
   const [searchFilters, setSearchFilters] = useState<Record<string, string>>({});
   const handleClearSearchFilters = useCallback(() => setSearchFilters({}), []);
 
-  // BUG-032: 会社設定の「一覧のページ分割」に従う(仕入計上など他の一覧と同じ作り)
-  const { paginationEnabled } = usePaginationSetting();
+  // BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止)(仕入計上など他の一覧と同じ作り)
   // 一覧の読み込み(SWR)。ヘッダクリックソート(追加要望D・J-1-a)もこの中で持つ
   const list = usePurchaseDocumentList<
     { status: string; filters: Record<string, string> },
     PurchaseRequisitionRecord
   >({
     enabled: !permsLoading && canRead,
-    paginationEnabled,
     initialFilters: { status: "all", filters: {} },
     buildUrl: buildPurchaseRequisitionListUrl,
     sortResetsPage: true,
@@ -60,9 +58,12 @@ export function usePurchaseRequisitionList({
   const setLimit = (nextLimit: number) =>
     void syncRequisitions(filterStatus, searchFilters, { limit: nextLimit, page: 1 });
 
+  // PERF-14: CSV は適用中の検索条件(lastFilters)で絞る(ページ・件数・並び順は付けない)
+  const csvUrl = buildCsvUrlOfFilters("/api/purchase-requisitions/csv-download", buildPurchaseRequisitionListUrl, list.lastFilters);
+
   return {
+    csvUrl,
     requisitions: list.records,
-    paginationEnabled,
     page: list.page,
     setPage,
     limit: list.limit,

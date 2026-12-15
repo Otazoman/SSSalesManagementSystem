@@ -14,6 +14,7 @@ import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const QUOTES_SORT_COLUMNS = {
@@ -142,7 +143,8 @@ export class QuoteRepository {
   // Item4-d: 自社担当者はquotes.salesPersonEmployeeNumberに直接employeeNumberで
   // 保存されているため(以前はupdatedByを兼用しUUIDが混入していた不具合の修正)、
   // usersテーブルへのJOINは不要
-  async findExportQuotesWithDetails() {
+  // PERF-14: 一覧と同じ検索条件で見積を絞る(明細は絞らず、見積の全行を出す)
+  async findExportQuotesWithDetails(params: SearchQuotesQuery = {}) {
     return await this.db
       .select()
       .from(schema.quotes)
@@ -150,7 +152,9 @@ export class QuoteRepository {
         schema.quoteItems,
         eq(schema.quotes.id, schema.quoteItems.quoteId),
       )
-      .orderBy(asc(schema.quotes.id), asc(schema.quoteItems.sortOrder));
+      .where(combineConditions(this.buildQuoteConditions(params)))
+      .orderBy(asc(schema.quotes.id), asc(schema.quoteItems.sortOrder)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   // 従業員番号でユーザー検索

@@ -36,7 +36,7 @@ function mockFetches(
 ) {
   fetchSpy.mockImplementation(async (url: string) => {
     const u = url.toString();
-    if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+    if (u.includes("/api/company-settings")) return jsonResponse({});
     if (u.includes("/api/departments")) return jsonResponse(departments);
     if (u.includes("/api/roles")) return jsonResponse(roles);
     if (u.includes("/api/users")) return jsonResponse(users);

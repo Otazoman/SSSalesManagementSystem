@@ -5,7 +5,6 @@ import {
 import { useState, useCallback, useEffect } from "react";
 import { UnitRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import type { ApplicantDepartmentOption } from "../../../types";
@@ -32,7 +31,6 @@ export function useUnitApi({
   departments = [],
 }: UseUnitApiProps) {
   const confirm = useConfirm();
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
@@ -59,7 +57,6 @@ export function useUnitApi({
     }
   }, [isUnitWfEnabled]);
 
-  // 一覧は会社設定(ページ単位の有無)が分かってから読む。分かる前に読むと、同じ一覧を2回取得していた
   const {
     items: units,
     page,
@@ -74,8 +71,7 @@ export function useUnitApi({
     sortKeys,
     setSort,
   } = usePaginatedList<UnitRecord>(`/api/units?${new URLSearchParams({ status: filterStatus }).toString()}`, {
-    paginationEnabled,
-    enabled: canRead && !permsLoading && !paginationSettingLoading,
+    enabled: canRead && !permsLoading,
     cachePreset: "master",
   });
 
@@ -372,7 +368,6 @@ export function useUnitApi({
     handleStartEdit,
     handleCancelEdit,
     // ページネーション関連（3-0/3-3/3-4）
-    paginationEnabled,
     page,
     setPage,
     limit,

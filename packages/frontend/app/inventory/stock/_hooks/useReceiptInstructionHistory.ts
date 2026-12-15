@@ -12,7 +12,7 @@ import { UserOption } from "./useInventoryHistory";
 const NO_USERS: UserOption[] = [];
 
 // Item6 Phase6-4: 入荷指示一覧タブ。useShipmentInstructionHistoryと対称
-export function useReceiptInstructionHistory(paginationEnabled: boolean, enabled: boolean) {
+export function useReceiptInstructionHistory(enabled: boolean) {
   const [status, setStatus] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -45,7 +45,7 @@ export function useReceiptInstructionHistory(paginationEnabled: boolean, enabled
     setSort,
   } = usePaginatedList<ReceiptInstructionHeaderRecord>(
     `${baseUrl}${queryString ? `?${queryString}` : ""}`,
-    { paginationEnabled, enabled },
+    { enabled },
   );
 
   const clearFilters = () => {
@@ -67,6 +67,8 @@ export function useReceiptInstructionHistory(paginationEnabled: boolean, enabled
     users,
     clearFilters,
     baseUrl,
+    /** 適用中の絞り込みの一覧URL(条件に合う全件の選択に使う。ページ・件数は付けない) */
+    listUrl: `${baseUrl}${queryString ? `?${queryString}` : ""}`,
     csvDownloadUrl: `${baseUrl}/csv-download${queryString ? `?${queryString}` : ""}`,
     instructions,
     page,

@@ -12,6 +12,7 @@ import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { usePurchaseRecognitions } from "./_hooks/usePurchaseRecognitions";
 import { usePurchaseRecognitionListActions } from "./_hooks/usePurchaseRecognitionListActions";
@@ -55,7 +56,6 @@ export default function PurchaseRecognitionsPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -81,6 +81,7 @@ export default function PurchaseRecognitionsPage() {
     handleExportCSV,
     handleDeleteRecognition,
     handleSubmitForApproval,
+    masterLoadFailures,
   } = usePurchaseRecognitions({ canRead, permsLoading });
 
   const {
@@ -192,6 +193,7 @@ export default function PurchaseRecognitionsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
@@ -283,7 +285,6 @@ export default function PurchaseRecognitionsPage() {
           />
 
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}

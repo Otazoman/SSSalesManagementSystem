@@ -72,15 +72,17 @@ export class AuditLogsRepository {
   }
 
   // 検索条件に基づいた監査ログの取得
-  async searchLogs(params: AuditLogSearchParams, sort: SortQuery = {}) {
+  async searchLogs(params: AuditLogSearchParams, sort: SortQuery = {}, limit?: number) {
     const orderBy =
       buildOrderBy(sort, AUDIT_LOGS_SORT_COLUMNS) ??
       [desc(logSchema.auditLogs.performedAt)];
-    return await this.logDb
+    const query = this.logDb
       .select()
       .from(logSchema.auditLogs)
       .where(combineConditions(this.buildConditions(params)))
       .orderBy(...orderBy);
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? query : query.limit(limit));
   }
 
   async searchLogsPage(

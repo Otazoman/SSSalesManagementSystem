@@ -9,6 +9,7 @@ import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { Button } from "../../_shared/ui/Button";
 import { PageHeader } from "../../_shared/ui/PageHeader";
@@ -22,6 +23,7 @@ import { QuoteTable } from "./_components/QuoteTable";
 import { QuoteForm } from "./_components/QuoteForm";
 import { QuotePreview } from "./_components/QuotePreview";
 import { DocumentCopyPickerModal } from "../../_shared/ui/DocumentCopyPickerModal";
+import { SelectionBar } from "../../_shared/ui/SelectionBar";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "🌐 すべて" },
@@ -72,7 +74,6 @@ export default function QuotesPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -101,6 +102,8 @@ export default function QuotesPage() {
     handleSingleMailSend,
     handleBulkMailSend,
     fetchSpecialPrice,
+    masterLoadFailures,
+    listUrl,
   } = useQuotes({ canRead, permsLoading });
 
   const {
@@ -109,7 +112,7 @@ export default function QuotesPage() {
     filterStatus,
     setFilterStatus,
     selectedQuoteIds,
-    setSelectedQuoteIds,
+    quoteSelection,
     previewQuote,
     setPreviewQuote,
     editingId,
@@ -131,8 +134,10 @@ export default function QuotesPage() {
     handleDeleteAction,
     handleBulkMailSendAction,
     getSiblingVersions,
+    quoteSelectAll,
   } = useQuoteListActions({
     quotes,
+    listUrl,
     canDelete,
     syncQuotes,
     handleImportCSV,
@@ -221,6 +226,7 @@ export default function QuotesPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
@@ -276,6 +282,20 @@ export default function QuotesPage() {
                   disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
+                <SelectionBar
+                  count={selectedQuoteIds.length}
+                  onClear={quoteSelection.clear}
+                  selectAll={
+                    quotes.length > 0
+                      ? {
+                          onSelectAll: () => void quoteSelectAll.selectAllMatching(),
+                          loading: quoteSelectAll.loading,
+                          disabled: !quoteSelectAll.available,
+                          notice: quoteSelectAll.notice,
+                        }
+                      : undefined
+                  }
+                />
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
@@ -310,13 +330,13 @@ export default function QuotesPage() {
             partners={partners}
             userMaster={userMaster}
             selectedQuoteIds={selectedQuoteIds}
-            onSelectToggle={(id) =>
-              setSelectedQuoteIds((prev) =>
-                prev.includes(id)
-                  ? prev.filter((item) => item !== id)
-                  : [...prev, id],
-              )
-            }
+            onSelectToggle={(id) => {
+              const quote = quotes.find((q) => q.id === id);
+              if (quote) quoteSelection.toggle(quote);
+            }}
+            onTogglePage={() => quoteSelection.togglePage(quotes)}
+            pageAllSelected={quoteSelection.isPageAllSelected(quotes)}
+            pageIndeterminate={quoteSelection.isPageIndeterminate(quotes)}
             onOpenEditForm={handleOpenEditForm}
             onDeleteQuote={handleDeleteAction}
             onOpenPreview={handleOpenPreview}
@@ -331,7 +351,6 @@ export default function QuotesPage() {
           />
 
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}

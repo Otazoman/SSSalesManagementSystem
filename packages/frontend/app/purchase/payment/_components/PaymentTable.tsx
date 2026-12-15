@@ -3,6 +3,7 @@ import { TableScroll } from "../../../_shared/ui/TableScroll";
 import { PaymentRecord, PartnerMaster } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getReconciliationStatus } from "../../../_shared/status";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 
 interface PaymentTableProps {
   payments: PaymentRecord[];
@@ -15,6 +16,10 @@ interface PaymentTableProps {
   // ファームバンキング: 一覧からの振込データ作成対象選択(未指定なら選択列自体を表示しない)
   selectedPaymentIds?: string[];
   onToggleSelectPayment?: (id: string) => void;
+  /** このページの全選択・全解除(onToggleSelectPayment と一緒に渡す) */
+  onTogglePageSelection?: () => void;
+  pageAllSelected?: boolean;
+  pageIndeterminate?: boolean;
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -78,6 +83,9 @@ export function PaymentTable({
   onSortChange,
   selectedPaymentIds,
   onToggleSelectPayment,
+  onTogglePageSelection,
+  pageAllSelected = false,
+  pageIndeterminate = false,
 }: PaymentTableProps) {
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
@@ -107,7 +115,15 @@ export function PaymentTable({
             <tr>
               {onToggleSelectPayment && (
                 <th className="px-4 py-3 w-10 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
-                  選択
+                  <div className="flex flex-col items-center gap-1">
+                    <PageSelectCheckbox
+                      checked={pageAllSelected}
+                      indeterminate={pageIndeterminate}
+                      disabled={!onTogglePageSelection}
+                      onChange={() => onTogglePageSelection?.()}
+                    />
+                    <span className="text-[10px] text-slate-700">選択</span>
+                  </div>
                 </th>
               )}
               <SortableTh

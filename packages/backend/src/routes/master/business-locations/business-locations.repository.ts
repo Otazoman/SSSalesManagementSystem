@@ -13,6 +13,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 type BusinessLocationSearchParams = { id?: string; name?: string; status?: string };
 
@@ -176,7 +177,8 @@ export class BusinessLocationsRepository {
     return await this.db
       .select()
       .from(schema.businessLocations)
-      .where(combineConditions(this.buildConditions(searchParams)));
+      .where(combineConditions(this.buildConditions(searchParams))) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   // TSK-023: CSV 取込(承認 ON)の事前確認。既存の営業拠点の状態(id → status)を、IN 句を分けて読む

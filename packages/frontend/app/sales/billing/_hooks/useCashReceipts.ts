@@ -12,6 +12,7 @@ import { todayJst } from "shared/date/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { registerRefund } from "./refund-api";
 import type { RefundPayload } from "../_types";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const NO_PARTNERS: PartnerLookup[] = [];
 const NO_ROWS: CashReceipt[] = [];
@@ -50,12 +51,13 @@ const buildQuery = (filters: CashReceiptFilters) => {
 export function useCashReceipts(enabled: boolean) {
   const confirm = useConfirm();
   // 取引先の選択肢(MASTER の preset・5分)。取れなくても一覧自体は表示できるため、失敗時は空にする
-  const { data: partnerData } = useSWR<PartnerLookup[]>(
+  const { data: partnerData, error: partnerError, mutate: mutatePartners } = useSWR<PartnerLookup[]>(
     enabled ? "/api/partners?status=all" : null,
     fetchPartnerLookups,
     MASTER_SWR_OPTIONS,
   );
   const partners = partnerData ?? NO_PARTNERS;
+  const masterLoadFailures = useMasterLoadErrors([{ label: "取引先マスタ", error: partnerError, retry: mutatePartners }]);
   const [draft, setDraft] = useState<CashReceiptFilters>(INITIAL_FILTERS);
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const applied = useDebouncedValue(draft);
@@ -223,6 +225,7 @@ export function useCashReceipts(enabled: boolean) {
   };
 
   return {
+    masterLoadFailures,
     refundTarget,
     setRefundTarget,
     submitRefund,

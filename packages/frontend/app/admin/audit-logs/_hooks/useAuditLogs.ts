@@ -4,7 +4,6 @@ import { AuditLogRecord, ResourceOption } from "../_types/index";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 
 interface AuditLogSearchBody {
@@ -16,7 +15,6 @@ interface AuditLogSearchBody {
 }
 
 export function useAuditLogs() {
-  const { paginationEnabled } = usePaginationSetting();
 
   // 画面の選択肢(MASTER: 5分キャッシュ)
   const { data: resourceData } = useSWR<ResourceOption[]>(
@@ -62,7 +60,6 @@ export function useAuditLogs() {
   } = usePaginatedList<AuditLogRecord, AuditLogSearchBody>(
     "/api/audit-logs/search",
     {
-      paginationEnabled,
       method: "POST",
       autoFetch: false, // 画面を開いた直後には検索しない（明示的な検索ボタン押下時のみ）
       body: { startDate, endDate, userId, resourceKey, action },
@@ -86,12 +83,16 @@ export function useAuditLogs() {
   };
 
   // CSVダウンロード(検索条件に一致する全件をBackendから直接取得。ページ制限の影響を受けない)
+  // PERF-14: CSV のエラー(件数超過などのサーバーの案内文)を画面に出す
+  const [csvError, setCsvError] = useState("");
   const { download: downloadCsv, downloading: csvDownloading } = useCsvDownload({
     fileNamePrefix: "audit_log",
+    onError: setCsvError,
   });
   const handleDownloadCsvFile = async () => {
     // 0件の時は画面のボタンが押せない(BUG-037: 念のための確認のため、alert は出さない)
     if (total === 0) return;
+    setCsvError("");
     const params = new URLSearchParams({
       startDate,
       endDate,
@@ -120,7 +121,7 @@ export function useAuditLogs() {
     handleClearFields,
     handleDownloadCsvFile,
     csvDownloading,
-    paginationEnabled,
+    csvError,
     page,
     setPage,
     limit,

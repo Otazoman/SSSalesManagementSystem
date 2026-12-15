@@ -14,6 +14,7 @@ import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { BatchItem } from "drizzle-orm/batch";
 import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 const PAYMENT_HEADERS_SORT_COLUMNS = {
   id: schema.paymentHeaders.id,
@@ -455,7 +456,8 @@ export class PaymentRepository {
 
   // --- CSVエクスポート用 ---
 
-  async findExportHeadersWithItems() {
+  // PERF-14: 一覧と同じ検索条件で支払を絞る(明細は絞らず、支払の全行を出す)
+  async findExportHeadersWithItems(params: SearchPaymentQuery = {}) {
     return await this.db
       .select()
       .from(schema.paymentHeaders)
@@ -463,14 +465,17 @@ export class PaymentRepository {
         schema.paymentHeaderItems,
         eq(schema.paymentHeaders.id, schema.paymentHeaderItems.paymentHeaderId),
       )
-      .orderBy(asc(schema.paymentHeaders.id), asc(schema.paymentHeaderItems.sortOrder));
+      .where(combineConditions(this.buildConditions(params)))
+      .orderBy(asc(schema.paymentHeaders.id), asc(schema.paymentHeaderItems.sortOrder)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async findExportDisbursements() {
     return await this.db
       .select()
       .from(schema.paymentDisbursements)
-      .orderBy(asc(schema.paymentDisbursements.paymentHeaderId));
+      .orderBy(asc(schema.paymentDisbursements.paymentHeaderId)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async upsertHeaderFromCsv(data: typeof schema.paymentHeaders.$inferInsert) {

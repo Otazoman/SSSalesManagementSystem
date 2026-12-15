@@ -26,7 +26,7 @@ const NO_LOCATIONS: LocationRecord[] = [];
  * 入出庫履歴(useInventoryHistory)と異なり、棚卸はヘッダー+明細ではなく単一行のレコードのため、
  * 行クリックでの明細展開フェッチ(detailCache等)は不要(一覧の行自体が全項目を持つ)
  */
-export function useAuditHistory(paginationEnabled: boolean, enabled: boolean) {
+export function useAuditHistory(enabled: boolean) {
   const [status, setStatus] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -67,7 +67,6 @@ export function useAuditHistory(paginationEnabled: boolean, enabled: boolean) {
     sortKeys,
     setSort,
   } = usePaginatedList<AuditRecord>(`${baseUrl}${queryString ? `?${queryString}` : ""}`, {
-    paginationEnabled,
     enabled,
   });
 

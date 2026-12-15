@@ -30,7 +30,7 @@ describe("useShipmentInstructionHistory", () => {
   it("enabled=false の間は出荷指示の一覧を取得しない", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    renderHook(() => useShipmentInstructionHistory(false, false));
+    renderHook(() => useShipmentInstructionHistory(false));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(instructionCalls(fetchMock)).toEqual([]);
   });
@@ -38,12 +38,12 @@ describe("useShipmentInstructionHistory", () => {
   it("状態の条件をクエリとCSVのURLに載せる", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useShipmentInstructionHistory(false, true));
-    await waitFor(() => expect(instructionCalls(fetchMock)).toContain("/api/shipment-instructions"));
+    const { result } = renderHook(() => useShipmentInstructionHistory(true));
+    await waitFor(() => expect(instructionCalls(fetchMock)).toContain("/api/shipment-instructions?page=1&limit=50"));
 
     act(() => result.current.setStatus("PENDING"));
     await waitFor(() =>
-      expect(instructionCalls(fetchMock)).toContain("/api/shipment-instructions?status=PENDING"),
+      expect(instructionCalls(fetchMock)).toContain("/api/shipment-instructions?status=PENDING&page=1&limit=50"),
     );
     expect(result.current.csvDownloadUrl).toBe("/api/shipment-instructions/csv-download?status=PENDING");
   });
@@ -60,13 +60,13 @@ describe("useShipmentInstructionHistory", () => {
         String(input).startsWith("/api/shipment-instructions") ? json(shipmentInstructionListFixture([record])) : json([]),
       ),
     );
-    const { result } = renderHook(() => useShipmentInstructionHistory(false, true));
+    const { result } = renderHook(() => useShipmentInstructionHistory(true));
     await waitFor(() => expect(result.current.instructions.map((i) => i.id)).toEqual(["SI-1"]));
   });
 
   it("作成者候補の取得に失敗しても例外にならず、一覧は空のまま続行する", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "エラー" }, 500)));
-    const { result } = renderHook(() => useShipmentInstructionHistory(false, false));
+    const { result } = renderHook(() => useShipmentInstructionHistory(false));
     await waitFor(() => expect(result.current.users).toEqual([]));
     expect(result.current.instructions).toEqual([]);
   });

@@ -24,6 +24,9 @@ function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderTable>[0]> 
     orders: [order()],
     partners: [],
     selectedOrderIds: [],
+    onTogglePage: vi.fn(),
+    pageAllSelected: false,
+    pageIndeterminate: false,
     onSelectToggle: vi.fn(),
     canUpdate: true,
     canDelete: true,
@@ -42,17 +45,17 @@ function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderTable>[0]> 
 describe("PurchaseOrderTable: メール送信対象の選択チェックボックス", () => {
   it("DRAFT行のチェックボックスは無効化されている", () => {
     render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "DRAFT" })] })} />);
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(screen.getAllByRole("checkbox")[1]).toBeDisabled();
   });
 
   it("PENDING_APPROVAL行のチェックボックスは無効化されている", () => {
     render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "PENDING_APPROVAL" })] })} />);
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(screen.getAllByRole("checkbox")[1]).toBeDisabled();
   });
 
   it("APPROVED行のチェックボックスは選択できる", () => {
     render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "APPROVED" })] })} />);
-    expect(screen.getByRole("checkbox")).not.toBeDisabled();
+    expect(screen.getAllByRole("checkbox")[1]).not.toBeDisabled();
   });
 });
 

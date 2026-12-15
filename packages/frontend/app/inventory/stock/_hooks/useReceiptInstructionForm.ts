@@ -14,10 +14,9 @@ import {
   PARTNERS_URL,
   PRODUCTS_URL,
   WAREHOUSES_URL,
-  errorMessage,
   useMasterRead,
-  useReportLoadError,
 } from "../../_data/inventory-swr";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 const NO_PARTNERS: PartnerRecord[] = [];
@@ -82,9 +81,9 @@ export function useReceiptInstructionForm(
   }, [departments]);
 
   // マスタは SWR で読む(5分のキャッシュ)
-  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
-  const { data: partnerData, error: partnerError } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
-  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const { data: partnerData, error: partnerError, mutate: mutatePartner } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
+  const { data: productData, error: productError, mutate: mutateProduct } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
   // REQ-010: 入荷指示は自社倉庫・外部倉庫のどちらにも作れる(出荷指示と同じ)。直送用の倉庫だけ除く
   const warehouses = useMemo(
     () => (warehouseData ?? NO_WAREHOUSES).filter((w) => w.warehouseType !== "DIRECT"),
@@ -115,12 +114,6 @@ export function useReceiptInstructionForm(
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
-  const loadError = errorMessage(
-    warehouseError ?? partnerError ?? productError,
-    "マスタ情報の取得に失敗しました",
-  );
-  useReportLoadError(loadError, setError);
 
 
   useEffect(() => {
@@ -284,7 +277,15 @@ export function useReceiptInstructionForm(
     }
   };
 
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
+    { label: "取引先マスタ", error: partnerError, retry: mutatePartner },
+    { label: "品目マスタ", error: productError, retry: mutateProduct },
+  ]);
+
   return {
+    masterLoadFailures,
     warehouses,
     partners,
     products,

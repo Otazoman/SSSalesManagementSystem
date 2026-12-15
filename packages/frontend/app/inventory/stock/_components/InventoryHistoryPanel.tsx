@@ -5,7 +5,6 @@ import { SourceDocumentLink } from "./SourceDocumentLink";
 import { displayUserName } from "../../../_shared/user-name";
 import { Button } from "../../../_shared/ui/Button";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
@@ -87,9 +86,7 @@ export function InventoryHistoryPanel({
     canCreate,
     canUpdate,
   } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
   const history = useInventoryHistory(
-    paginationEnabled,
     true,
     lockedType ?? "receipt",
   );
@@ -578,7 +575,6 @@ export function InventoryHistoryPanel({
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

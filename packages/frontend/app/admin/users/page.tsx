@@ -14,7 +14,6 @@ import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../_shared/data/swr-provider";
 import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../_shared/hooks/use-csv-import";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -35,8 +34,6 @@ export default function AdminUsersPage() {
     canUpdate: hasUpdate,
     canDelete: hasDelete,
   } = usePagePermissions();
-
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   // 部署・ロールの選択肢マスタ(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
   const lookupsEnabled = hasMenu && hasRead;
@@ -120,8 +117,7 @@ export default function AdminUsersPage() {
     sortKeys,
     setSort,
   } = usePaginatedList<UserRecord>(`/api/users?${queryParams.toString()}`, {
-    paginationEnabled,
-    enabled: hasMenu && hasRead && !paginationSettingLoading,
+    enabled: hasMenu && hasRead,
     cachePreset: "master",
   });
 
@@ -338,7 +334,6 @@ export default function AdminUsersPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

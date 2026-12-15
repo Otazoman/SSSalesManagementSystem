@@ -30,7 +30,7 @@ function mockFetch(roleId: string, permissions: string[] = []) {
       const u = url.toString();
       if (u.includes("/api/auth/profile")) return jsonResponse({ id: "u1", roleId, permissions });
       if (u.endsWith("/api/mail-settings")) return jsonResponse([TEMPLATE]);
-      if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+      if (u.includes("/api/company-settings")) return jsonResponse({});
       return jsonResponse({});
     }),
   );

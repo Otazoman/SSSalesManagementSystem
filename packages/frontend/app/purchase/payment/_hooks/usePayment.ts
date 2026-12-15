@@ -2,14 +2,15 @@ import { useState } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import {
+  buildCsvUrlOfFilters,
   buildFilterListUrlBuilder,
   usePurchaseDocumentList,
 } from "../../_shared/use-purchase-document-list";
 import { PaymentRecord, PartnerMaster } from "../_types";
 import { todayJst } from "shared/date/jst-date";
 import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 interface UsePaymentProps {
   canRead: boolean;
@@ -22,11 +23,9 @@ const buildPaymentListUrl = buildFilterListUrlBuilder("/api/purchase-payments");
 
 // Item10 Phase5: sales/billing/_hooks/useBilling.tsと同じ構成(一覧+マスタ取得+CSV入出力)
 export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
-  const { paginationEnabled } = usePaginationSetting();
   // 一覧の読み込み(SWR)。ヘッダクリックソート(追加要望D・J-1-a)もこの中で持つ
   const list = usePurchaseDocumentList<Record<string, string>, PaymentRecord>({
     enabled: !(permsLoading || !canRead),
-    paginationEnabled,
     initialFilters: {},
     buildUrl: buildPaymentListUrl,
     sortResetsPage: false,
@@ -46,6 +45,7 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
     },
   );
   const partners = partnersSwr.data ?? NO_PARTNERS;
+  const masterLoadFailures = useMasterLoadErrors([{ label: "仕入先マスタ", error: partnersSwr.error, retry: partnersSwr.mutate }]);
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -57,11 +57,16 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
   const handleExportCSV = async () => {
     setMessage("⌛ CSVファイルを生成中...");
     try {
-      const res = await fetch("/api/purchase-payments/csv-download", {
+      // PERF-14: 適用中の検索条件で絞る。ページ・件数・並び順は付けない
+      const res = await fetch(buildCsvUrlOfFilters("/api/purchase-payments/csv-download", buildPaymentListUrl, list.lastFilters), {
         method: "GET",
         credentials: "include",
       });
-      if (!res.ok) throw new Error("サーバー側でのCSV生成に失敗しました");
+      if (!res.ok) {
+        // PERF-14: サーバーの案内文(件数超過など)をそのまま表示する
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message ?? "サーバー側でのCSV生成に失敗しました");
+      }
 
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -105,12 +110,14 @@ export function usePayment({ canRead, permsLoading }: UsePaymentProps) {
   };
 
   return {
+    /** 適用中の検索条件の一覧URL(条件に合う全件の選択に使う。ページ・並び順は付けない) */
+    listUrl: permsLoading || !canRead ? null : buildCsvUrlOfFilters("/api/purchase-payments", buildPaymentListUrl, list.lastFilters),
+    masterLoadFailures,
     payments: list.records,
     sortBy: list.sortKeys[0]?.key ?? null,
     sortDirection: list.sortKeys[0]?.direction ?? "asc",
     sortKeys: list.sortKeys,
     setSort: list.setSort,
-    paginationEnabled,
     page: list.page,
     setPage: list.setPage,
     limit: list.limit,

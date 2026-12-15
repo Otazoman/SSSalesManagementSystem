@@ -72,7 +72,7 @@ describe("PartnersPage(partners)", () => {
       "fetch",
       vi.fn(async (url: string) => {
         if (url.toString().includes("/api/company-settings")) {
-          return jsonResponse({ is_pagination_enabled: false });
+          return jsonResponse({});
         }
         if (url.toString().includes("/api/partners")) {
           return jsonResponse(

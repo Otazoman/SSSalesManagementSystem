@@ -13,6 +13,7 @@ import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { RECONCILIATION_COUNTED_STATUSES } from "../../../workflow-engine/reconciliation-statuses";
 import type { AppContext } from "../../../platform/http/app-context";
 import { inJsonList } from "../../../platform/repository/in-json-list";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 const BILLING_HEADERS_SORT_COLUMNS = {
   id: schema.billingHeaders.id,
@@ -369,7 +370,8 @@ export class BillingRepository {
 
   // --- CSVエクスポート用 ---
 
-  async findExportHeadersWithItems() {
+  // PERF-14: 一覧と同じ検索条件で請求を絞る(明細は絞らず、請求の全行を出す)
+  async findExportHeadersWithItems(params: SearchBillingQuery = {}) {
     return await this.db
       .select()
       .from(schema.billingHeaders)
@@ -377,14 +379,17 @@ export class BillingRepository {
         schema.billingItems,
         eq(schema.billingHeaders.id, schema.billingItems.billingHeaderId),
       )
-      .orderBy(asc(schema.billingHeaders.id), asc(schema.billingItems.sortOrder));
+      .where(combineConditions(this.buildConditions(params)))
+      .orderBy(asc(schema.billingHeaders.id), asc(schema.billingItems.sortOrder)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async findExportPaymentReceipts() {
     return await this.db
       .select()
       .from(schema.paymentReceipts)
-      .orderBy(asc(schema.paymentReceipts.billingHeaderId));
+      .orderBy(asc(schema.paymentReceipts.billingHeaderId)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async upsertHeaderFromCsv(data: typeof schema.billingHeaders.$inferInsert) {

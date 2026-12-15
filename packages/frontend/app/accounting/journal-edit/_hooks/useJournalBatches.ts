@@ -4,7 +4,6 @@ import { useState, useCallback, useRef } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import { JournalBatchRecord } from "../_types";
 
@@ -13,7 +12,6 @@ const NO_BATCHES: JournalBatchRecord[] = [];
 /** 仕訳バッチ一覧の URL(検索条件・ページ・件数・並び順)。SWR のキーを兼ねる */
 function buildJournalBatchesUrl(
   filters: Record<string, string>,
-  paginationEnabled: boolean,
   page: number,
   limit: number,
   sortKeys: { key: string; direction: "asc" | "desc" }[],
@@ -24,10 +22,8 @@ function buildJournalBatchesUrl(
       params.append(key, value);
     }
   });
-  if (paginationEnabled) {
-    params.append("page", String(page));
-    params.append("limit", String(limit));
-  }
+  params.append("page", String(page));
+  params.append("limit", String(limit));
   if (sortKeys.length > 0) {
     params.append("sortBy", sortKeys.map((s) => s.key).join(","));
     params.append("sortOrder", sortKeys.map((s) => s.direction).join(","));
@@ -37,7 +33,6 @@ function buildJournalBatchesUrl(
 
 // K-6-3: purchase/payment/_hooks/usePayment.tsと同じ構成(一覧+ページング+ヘッダクリックソート)
 export function useJournalBatches() {
-  const { paginationEnabled } = usePaginationSetting();
   // 一覧の検索条件・ページ・件数。syncBatches で更新し、その値の URL を SWR で読む(最初の syncBatches まで読まない)
   const [listQuery, setListQuery] = useState<{
     filters: Record<string, string>;
@@ -72,7 +67,7 @@ export function useJournalBatches() {
 
   // 一覧の読み込み(SWR)。キーは一覧の URL(検索条件・ページ・件数・並び順を含む)
   const listUrl = listQuery
-    ? buildJournalBatchesUrl(listQuery.filters, paginationEnabled, listQuery.page, listQuery.limit, sortKeys)
+    ? buildJournalBatchesUrl(listQuery.filters, listQuery.page, listQuery.limit, sortKeys)
     : null;
   const { data: listData, isValidating: loading } = useSWR<
     JournalBatchRecord[] | ApiListResponse<JournalBatchRecord>
@@ -96,14 +91,14 @@ export function useJournalBatches() {
       const nextLimit = overrides?.limit ?? pageLimitRef.current.limit;
 
       pageLimitRef.current = { page: nextPage, limit: nextLimit };
-      const nextUrl = buildJournalBatchesUrl(filters, paginationEnabled, nextPage, nextLimit, sortKeys);
+      const nextUrl = buildJournalBatchesUrl(filters, nextPage, nextLimit, sortKeys);
       // 前回と同じ読み込み(同じ条件の読み直し)なら mutate で読み直す。条件が変わった時は描画で新しいキーが読まれる
       const isReread = nextUrl === lastSyncedUrlRef.current;
       lastSyncedUrlRef.current = nextUrl;
       setListQuery({ filters, page: nextPage, limit: nextLimit });
       if (isReread) await mutateList(nextUrl, undefined, { revalidate: true });
     },
-    [paginationEnabled, sortKeys, mutateList],
+    [sortKeys, mutateList],
   );
 
   const setPage = useCallback(
@@ -127,7 +122,6 @@ export function useJournalBatches() {
     sortDirection: sortKeys[0]?.direction ?? "asc",
     sortKeys,
     setSort,
-    paginationEnabled,
     page: listQuery?.page ?? 1,
     setPage,
     limit: listQuery?.limit ?? 50,

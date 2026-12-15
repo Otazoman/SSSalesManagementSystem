@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Pagination } from "../../../_shared/ui/Pagination";
@@ -62,7 +61,6 @@ export function StockInquiryTab({
   initialReturnEditTarget,
   onEditConsumed,
 }: StockInquiryTabProps) {
-  const { paginationEnabled } = usePaginationSetting();
   const [message, setMessage] = useState("");
   const [reclassifyModal, setReclassifyModal] = useState<ReclassifyModalState | null>(
     initialReclassifyEditTarget ? { mode: "edit", target: initialReclassifyEditTarget } : null,
@@ -75,7 +73,7 @@ export function StockInquiryTab({
   );
   const [reservationsStock, setReservationsStock] = useState<StockRecord | null>(null);
 
-  const inquiry = useStockInquiry(paginationEnabled, enabled);
+  const inquiry = useStockInquiry(enabled);
   const { download: downloadStocksCsv } = useCsvDownload({
     fileNamePrefix: "stocks_export",
     onError: setMessage,
@@ -148,7 +146,6 @@ export function StockInquiryTab({
         onSortChange={inquiry.setSort}
       />
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={inquiry.page}
         totalPages={inquiry.totalPages}
         total={inquiry.total}

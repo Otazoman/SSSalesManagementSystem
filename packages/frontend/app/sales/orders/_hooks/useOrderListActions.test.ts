@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useOrderListActions } from "./useOrderListActions";
-import type { OrderItem } from "../_types";
+import type { OrderItem, OrderRecord } from "../_types";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
   issueReportPdf: vi.fn(async () => ({ success: true })),
 }));
+
+// PERF-12: 一括操作の選択は行データ単位で持つ(承認済みの受注だけ選択可)
+const approvedOrder = (id: string) => ({ id, status: "APPROVED" }) as OrderRecord;
 
 // TSK-019: useOrderListActions のテスト(削除・一括メール送信・一括出荷計画の開閉・複写・新規作成の初期化)
 
@@ -88,7 +91,10 @@ describe("useOrderListActions: 一括操作", () => {
     const p = props();
     const { result } = renderHook(() => useOrderListActions(p));
 
-    act(() => result.current.setSelectedOrderIds(["SO-1", "SO-2"]));
+    act(() => {
+      result.current.orderSelection.toggle(approvedOrder("SO-1"));
+      result.current.orderSelection.toggle(approvedOrder("SO-2"));
+    });
     await act(async () => {
       await result.current.handleBulkMailSendAction();
     });
@@ -102,7 +108,7 @@ describe("useOrderListActions: 一括操作", () => {
     act(() => result.current.handleOpenBulkShipmentModal());
     expect(result.current.showBulkShipmentModal).toBe(false);
 
-    act(() => result.current.setSelectedOrderIds(["SO-1"]));
+    act(() => result.current.orderSelection.toggle(approvedOrder("SO-1")));
     act(() => result.current.handleOpenBulkShipmentModal());
     expect(result.current.showBulkShipmentModal).toBe(true);
   });
@@ -236,5 +242,51 @@ describe("useOrderListActions: PDF生成", () => {
     });
     expect(issueReportPdf).toHaveBeenCalled();
     expect(p.setMessage).toHaveBeenLastCalledWith("✅ 注文請書PDFの生成に成功しました。添付ファイル欄をご確認ください。");
+  });
+});
+
+// PERF-12: 条件に合う全件の選択(受注)
+describe("useOrderListActions: 条件に合う全件の選択(PERF-12)", () => {
+  const LIST_URL = "/api/sales-orders?status=APPROVED&page=1&limit=50";
+  const respondWith = (items: OrderRecord[]) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ items }), { status: 200, headers: { "Content-Type": "application/json" } })),
+    );
+
+  it("条件に合う全件を取得して選択し、選択できる件数の確認(キャンセル)では一括送信しない", async () => {
+    respondWith([approvedOrder("SO-1"), approvedOrder("SO-2")]);
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const p = props({ listUrl: LIST_URL });
+    const { result } = renderHook(() => useOrderListActions(p));
+
+    await act(async () => {
+      await result.current.orderSelectAll.selectAllMatching();
+    });
+    expect(result.current.selectedOrderIds.sort()).toEqual(["SO-1", "SO-2"]);
+
+    await act(async () => {
+      await result.current.handleBulkMailSendAction();
+    });
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("2 件"));
+    expect(p.handleBulkMailSend).not.toHaveBeenCalled();
+    expect(result.current.selectedOrderIds.length).toBe(2);
+  });
+
+  it("選択が上限(1,000 件)を超えたら、一括送信を止めて案内を出す", async () => {
+    respondWith(Array.from({ length: 1001 }, (_, i) => approvedOrder(`SO-${i}`)));
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const p = props({ listUrl: LIST_URL });
+    const { result } = renderHook(() => useOrderListActions(p));
+
+    await act(async () => {
+      await result.current.orderSelectAll.selectAllMatching();
+    });
+    await act(async () => {
+      await result.current.handleBulkMailSendAction();
+    });
+    expect(p.setError).toHaveBeenCalledWith("一度に処理できるのは 1,000 件までです。選択を減らしてください");
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(p.handleBulkMailSend).not.toHaveBeenCalled();
   });
 });

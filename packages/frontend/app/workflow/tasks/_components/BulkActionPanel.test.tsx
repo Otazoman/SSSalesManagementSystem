@@ -8,19 +8,21 @@ describe("BulkActionPanel", () => {
     render(
       <BulkActionPanel
         selectedCount={3}
+        onClearSelection={vi.fn()}
         bulkComment=""
         isProcessing={false}
         onCommentChange={vi.fn()}
         onBulkAction={vi.fn()}
       />,
     );
-    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getByText("3件選択中")).toBeInTheDocument();
   });
 
   it("selectedCount:0の場合は一括操作ボタンが無効になる", () => {
     render(
       <BulkActionPanel
         selectedCount={0}
+        onClearSelection={vi.fn()}
         bulkComment=""
         isProcessing={false}
         onCommentChange={vi.fn()}
@@ -36,6 +38,7 @@ describe("BulkActionPanel", () => {
     render(
       <BulkActionPanel
         selectedCount={2}
+        onClearSelection={vi.fn()}
         bulkComment=""
         isProcessing={false}
         onCommentChange={vi.fn()}
@@ -50,6 +53,7 @@ describe("BulkActionPanel", () => {
     render(
       <BulkActionPanel
         selectedCount={2}
+        onClearSelection={vi.fn()}
         bulkComment=""
         isProcessing
         onCommentChange={vi.fn()}

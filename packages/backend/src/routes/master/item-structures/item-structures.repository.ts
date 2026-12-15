@@ -13,6 +13,7 @@ import {
   findPendingApprovalTargetIds,
 } from "../../../platform/csv/csv-approval-import";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const ITEM_STRUCTURES_SORT_COLUMNS = {
@@ -275,7 +276,8 @@ export class ItemStructuresRepository {
         childUnitPrice: sql<number>`COALESCE((SELECT unit_price FROM item_prices WHERE item_id = "item_structures"."child_item_id" AND price_type = 'PURCHASE' AND partner_id IS NULL LIMIT 1), 0)`,
       })
       .from(schema.itemStructures)
-      .where(combineConditions(this.buildConditions(query)));
+      .where(combineConditions(this.buildConditions(query))) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async findActiveParents() {

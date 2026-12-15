@@ -132,9 +132,8 @@ export default function WorkflowHistoryPage() {
         />
       </div>
 
-      {/* PERF-02: 申請履歴は会社設定のページングの有無にかかわらず、常にページ送りを出す(API の上限は50件) */}
+      {/* PERF-02: 申請履歴は、常にページ送りを出す(API の上限は50件) */}
       <Pagination
-        paginationEnabled
         limitOptions={[20, 50]}
         page={page}
         totalPages={totalPages}

@@ -76,15 +76,17 @@ export class MailLogsRepository {
   }
 
   // 条件に基づいたメール配信ログの検索
-  async searchLogs(params: MailLogSearchParams, sort: SortQuery = {}) {
+  async searchLogs(params: MailLogSearchParams, sort: SortQuery = {}, limit?: number) {
     const orderBy =
       buildOrderBy(sort, MAIL_LOGS_SORT_COLUMNS) ??
       [desc(logSchema.mailDeliveryLogs.performedAt)];
-    return await this.logDb
+    const query = this.logDb
       .select()
       .from(logSchema.mailDeliveryLogs)
       .where(combineConditions(this.buildConditions(params)))
       .orderBy(...orderBy);
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? query : query.limit(limit));
   }
 
   async searchLogsPage(

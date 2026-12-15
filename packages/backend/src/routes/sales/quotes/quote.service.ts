@@ -48,6 +48,10 @@ export class QuoteService {
     return this.query.searchQuotes(query, sort);
   }
 
+  searchQuotesAll(query: SearchQuotesQuery) {
+    return this.query.searchQuotesAll(query);
+  }
+
   searchQuotesPage(
     query: SearchQuotesQuery,
     params: PaginationParams,
@@ -97,8 +101,9 @@ export class QuoteService {
   }
 
   // --- CSV入出力 (quote-csv.service.ts) ---
-  exportCsv() {
-    return this.csv.exportCsv();
+  // PERF-14: 一覧と同じ検索条件で絞る(条件が無ければ全件)
+  exportCsv(query?: SearchQuotesQuery) {
+    return this.csv.exportCsv(query);
   }
 
   bulkImportCsv(file: File) {

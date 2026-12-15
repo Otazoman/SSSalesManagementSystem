@@ -8,7 +8,7 @@ import {
 import { PaymentRepository } from "../payment/payment.repository";
 import { PaymentReconciliationService } from "../payment/payment-reconciliation.service";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
 import { assertPartnerNotSuspended } from "../../../platform/partners/suspended-partner";
 import { isPaymentDisbursementWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
@@ -255,7 +255,8 @@ export class CashDisbursementsService {
   }
 
   async exportCsv(query: SearchCashDisbursementsQuery) {
-    const rows = await this.repo.findMany(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findMany(query, LIST_CSV_FETCH_LIMIT));
     this.scope.recordAudit("EXPORT_CASH_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length });
     const headers = ["id", "partnerId", "disbursementDate", "amount", "method", "status", "paymentHeaderId", "memo"];
     const lines = rows.map((r) =>

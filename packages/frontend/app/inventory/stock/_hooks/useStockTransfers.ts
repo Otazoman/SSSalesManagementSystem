@@ -9,6 +9,7 @@ import {
   useDocumentRead,
   useMasterRead,
 } from "../../_data/inventory-swr";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const NO_LOCATIONS: LocationRecord[] = [];
 const NO_PRODUCTS: ProductRecord[] = [];
@@ -20,16 +21,21 @@ export function useStockTransfers(enabled: boolean) {
   const [status, setStatus] = useState("open");
   const [warehouseId, setWarehouseId] = useState("");
 
-  // 倉庫・ロケーション・品目の名前(マスタ)。取れなくても一覧は表示する(エラーは表示しない)
-  const { data: warehouseData } = useMasterRead<WarehouseRecord[]>(
+  // 倉庫・ロケーション・品目の名前(マスタ)。取れなくても一覧は表示する(失敗は MasterLoadErrorNotice で通知する)
+  const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(
     enabled ? WAREHOUSES_URL : null,
   );
-  const { data: locationData } = useMasterRead<LocationRecord[]>(
+  const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(
     enabled ? LOCATIONS_URL : null,
   );
-  const { data: productData } = useMasterRead<ProductRecord[]>(
+  const { data: productData, error: productError, mutate: mutateProduct } = useMasterRead<ProductRecord[]>(
     enabled ? PRODUCTS_URL : null,
   );
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
+    { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
+    { label: "品目マスタ", error: productError, retry: mutateProduct },
+  ]);
   const warehouses = useMemo(
     () => (warehouseData ?? NO_WAREHOUSES).filter((x) => x.warehouseType !== "DIRECT"),
     [warehouseData],
@@ -64,6 +70,7 @@ export function useStockTransfers(enabled: boolean) {
     void mutate();
   }, [mutate]);
   return {
+    masterLoadFailures,
     status,
     setStatus,
     warehouseId,

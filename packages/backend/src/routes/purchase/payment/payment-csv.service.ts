@@ -5,7 +5,9 @@ import { isPaymentWorkflowGloballyEnabled } from "../../../workflow-engine/setti
 import { PaymentRepository } from "./payment.repository";
 import { PurchaseRecognitionRepository } from "../recognitions/purchase-recognition.repository";
 import { RESOURCE_KEY } from "./payment-constants";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import type { SearchPaymentQuery } from "./payment.schema"; // PERF-14: 一覧と同じ検索条件の型
+import { csvSearchConditions } from "../../../platform/csv/csv-search-conditions"; // PERF-14: 監査ログの検索条件
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { parseCsvImportLines, createCsvColumnFinder, readCsvCell, csvImportLineNumbers } from "../../../platform/csv/csv-import-table";
 import {
   CSV_BILLING_PAYMENT_STATUSES,
@@ -35,12 +37,16 @@ export class PaymentCsvService {
     this.scope = scope;
   }
 
-  async exportCsv() {
-    const rawData = await this.repo.findExportHeadersWithItems();
+  // PERF-14: 一覧と同じ検索条件(query)で絞る。条件が無ければ全件(従来どおり)
+  async exportCsv(query: SearchPaymentQuery = {}) {
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rawData = assertCsvRowLimit(await this.repo.findExportHeadersWithItems(query));
 
     this.scope.recordAudit(
       "EXPORT_PAYMENT_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rawData.length,
+      // PERF-14: 検索条件を監査ログに残す(一覧の searchConditions と同じ形)
+      searchConditions: csvSearchConditions(query),
     },
     );
 
@@ -336,7 +342,8 @@ export class PaymentCsvService {
   }
 
   async exportDisbursementsCsv() {
-    const rows = await this.repo.findExportDisbursements();
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findExportDisbursements());
 
     this.scope.recordAudit(
       "EXPORT_PAYMENT_DISBURSEMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {

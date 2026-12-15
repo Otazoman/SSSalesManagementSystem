@@ -1,6 +1,6 @@
 import type { UnitsRepository } from "./units.repository";
 import type { CreateUnitInput, UpdateUnitInput, UnitRecordRow, UnitPageRow } from "./units.schema";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
@@ -148,7 +148,8 @@ export class UnitsService {
   }
 
   async exportCsv() {
-    const data = await this.repo.getAllUnits();
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.getAllUnits(undefined, {}, LIST_CSV_FETCH_LIMIT));
     const headers = ["code", "name"];
 
     const rows = data.map((u: UnitRecordRow) => {

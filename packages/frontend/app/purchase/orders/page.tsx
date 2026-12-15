@@ -21,8 +21,10 @@ import { PurchaseOrderRecord } from "./_types";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
+import { SelectionBar } from "../../_shared/ui/SelectionBar";
 
 export default function PurchaseOrdersPage() {
   const {
@@ -39,7 +41,6 @@ export default function PurchaseOrdersPage() {
 
   const {
     orders,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -148,7 +149,8 @@ export default function PurchaseOrdersPage() {
     isSubmitting,
     isMailSending,
     selectedOrderIds,
-    setSelectedOrderIds,
+    orderSelection,
+    orderSelectAll,
     showRequisitionPicker,
     setShowRequisitionPicker,
     showSalesOrderShortagePicker,
@@ -188,6 +190,7 @@ export default function PurchaseOrdersPage() {
     handleOpenMailModal,
     handleSendSingleMail,
     handleBulkMailSend,
+    masterLoadFailures,
   } = usePurchaseOrderOperations({
     canRead,
     isPurchaseOrderWfEnabled,
@@ -250,6 +253,7 @@ export default function PurchaseOrdersPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
@@ -323,6 +327,20 @@ export default function PurchaseOrdersPage() {
                     if (file) void handleImportCsv(file);
                     e.target.value = "";
                   }}
+                />
+                <SelectionBar
+                  count={selectedOrderIds.length}
+                  onClear={orderSelection.clear}
+                  selectAll={
+                    orders.length > 0
+                      ? {
+                          onSelectAll: () => void orderSelectAll.selectAllMatching(),
+                          loading: orderSelectAll.loading,
+                          disabled: !orderSelectAll.available,
+                          notice: orderSelectAll.notice,
+                        }
+                      : undefined
+                  }
                 />
                 <Button
                   size="sm"
@@ -421,13 +439,13 @@ export default function PurchaseOrdersPage() {
             orders={orders}
             partners={suppliers}
             selectedOrderIds={selectedOrderIds}
-            onSelectToggle={(id) =>
-              setSelectedOrderIds((prev) =>
-                prev.includes(id)
-                  ? prev.filter((item) => item !== id)
-                  : [...prev, id],
-              )
-            }
+            onSelectToggle={(id) => {
+              const order = orders.find((o) => o.id === id);
+              if (order) orderSelection.toggle(order);
+            }}
+            onTogglePage={() => orderSelection.togglePage(orders)}
+            pageAllSelected={orderSelection.isPageAllSelected(orders)}
+            pageIndeterminate={orderSelection.isPageIndeterminate(orders)}
             canUpdate={canUpdate}
             canDelete={canDelete}
             isSubmitting={isSubmitting}
@@ -448,9 +466,8 @@ export default function PurchaseOrdersPage() {
             allItems={allItems}
             onClose={() => setPreviewOrder(null)}
           />
-          {/* BUG-032: 会社設定の「一覧のページ分割」に従う */}
+          {/* BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止) */}
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}

@@ -16,9 +16,6 @@ vi.mock("../_hooks/useStockInquiry", () => ({
 vi.mock("../../../_shared/hooks/use-csv-download", () => ({
   useCsvDownload: () => ({ download: h.download }),
 }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
-}));
 vi.mock("./StockSearchPanel", () => ({ StockSearchPanel: () => null }));
 vi.mock("./transfers/InTransitStockSection", () => ({ InTransitStockSection: () => null }));
 
@@ -99,7 +96,8 @@ describe("StockInquiryTab", () => {
   it("該当件数を表示する", () => {
     h.inquiry = makeInquiry({ total: 42 });
     render(<StockInquiryTab {...baseProps} />);
-    expect(screen.getByText("42")).toBeTruthy();
+    // PERF-12: ページ送りの件数(全42件)と同じ数字が並ぶため、どちらかに出ていることを確かめる
+    expect(screen.getAllByText("42").length).toBeGreaterThan(0);
   });
 
   it("作成権限が無い時は品質区分変更・返品・廃棄のボタンを出さず、引当確認だけ出す", () => {

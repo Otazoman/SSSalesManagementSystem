@@ -62,7 +62,7 @@ describe("useJournalSources(一覧)", () => {
 
     const { result } = renderHook(() => useJournalSources(true));
     await waitFor(() => expect(result.current.rows).toHaveLength(2));
-    act(() => result.current.toggle("SI-1"));
+    act(() => result.current.toggle(pickRow(result.current.rows, "SI-1")));
 
     act(() => result.current.changeKind("purchase_recognition"));
 
@@ -90,6 +90,12 @@ describe("useJournalSources(一覧)", () => {
   });
 });
 
+function pickRow<T extends { sourceRefId: string }>(rows: T[], id: string): T {
+  const row = rows.find((r) => r.sourceRefId === id);
+  if (!row) throw new Error(`row ${id} not found`);
+  return row;
+}
+
 describe("useJournalSources(選択と合計)", () => {
   it("toggleで選択・解除し、選択行の金額合計を求める", async () => {
     routeFetch();
@@ -98,26 +104,26 @@ describe("useJournalSources(選択と合計)", () => {
     const { result } = renderHook(() => useJournalSources(true));
     await waitFor(() => expect(result.current.rows).toHaveLength(2));
 
-    act(() => result.current.toggle("SI-1"));
-    act(() => result.current.toggle("SI-2"));
+    act(() => result.current.toggle(pickRow(result.current.rows, "SI-1")));
+    act(() => result.current.toggle(pickRow(result.current.rows, "SI-2")));
     expect(result.current.selectedTotal).toBe(3500);
 
-    act(() => result.current.toggle("SI-1"));
+    act(() => result.current.toggle(pickRow(result.current.rows, "SI-1")));
     expect(result.current.selectedRows.map((r) => r.sourceRefId)).toEqual(["SI-2"]);
     expect(result.current.selectedTotal).toBe(2500);
   });
 
-  it("toggleAllは全行の選択と全解除を行う", async () => {
+  it("togglePageは全行の選択と全解除を行う", async () => {
     routeFetch();
     const useJournalSources = await importHook();
 
     const { result } = renderHook(() => useJournalSources(true));
     await waitFor(() => expect(result.current.rows).toHaveLength(2));
 
-    act(() => result.current.toggleAll(true));
+    act(() => result.current.togglePage());
     expect(result.current.selected.size).toBe(2);
 
-    act(() => result.current.toggleAll(false));
+    act(() => result.current.togglePage());
     expect(result.current.selected.size).toBe(0);
   });
 });
@@ -184,7 +190,7 @@ describe("useJournalSources(まとめて仕訳を作る)", () => {
 
     const { result } = renderHook(() => useJournalSources(true, onPosted));
     await waitFor(() => expect(result.current.rows).toHaveLength(2));
-    act(() => result.current.toggleAll(true));
+    act(() => result.current.togglePage());
 
     await act(async () => {
       await result.current.createSelected();

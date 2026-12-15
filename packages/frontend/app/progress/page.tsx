@@ -35,6 +35,7 @@ export default function ProgressPage() {
     changeShowCompleted,
     exportCsv,
     csvDownloading,
+    csvError,
     error,
     page,
     setPage,
@@ -264,6 +265,9 @@ export default function ProgressPage() {
 
       <MessageBanner error={error} />
 
+      {/* PERF-14: CSV の件数超過などの案内(サーバーの文言) */}
+      {csvError && <p className="text-sm text-red-700 font-semibold">{csvError}</p>}
+
       {loading ? (
         <LoadingGate label="読み込み中..." />
       ) : (
@@ -282,7 +286,6 @@ export default function ProgressPage() {
 
       {showCompleted ? (
         <Pagination
-          paginationEnabled
           page={page}
           totalPages={totalPages}
           total={total ?? 0}

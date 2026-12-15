@@ -5,6 +5,7 @@ import { METHOD_LABELS, CashReceiptFilters } from "../_types/cash-receipts";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { LoadingGate } from "../../../_shared/ui/LoadingGate";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Modal } from "../../../_shared/ui/Modal";
 import { FormActions } from "../../../_shared/ui/FormActions";
 import { buttonClass } from "../../../_shared/ui/Button";
@@ -41,6 +42,7 @@ export function CashReceiptsPanel({
 
   return (
     <div className="w-full space-y-4">
+      <MasterLoadErrorNotice failures={c.masterLoadFailures} />
       <div className="border-b pb-3 border-slate-200">
         <h2 className="text-lg font-black text-slate-900">💰 入金(単体入金)</h2>
         <p className="text-xs text-slate-700 mt-1">

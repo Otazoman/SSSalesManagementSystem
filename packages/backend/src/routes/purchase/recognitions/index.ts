@@ -76,9 +76,15 @@ purchaseRecognitionsRouter.get(
 // ==========================================
 purchaseRecognitionsRouter.get(
   "/csv-download",
-  describeCsvDownloadRoute({ summary: "仕入CSVダウンロード", tags: ["purchase-recognitions"] }),
+  // PERF-14: 一覧と同じ検索条件を OpenAPI に載せる
+  describeCsvDownloadRoute({ summary: "仕入CSVダウンロード", tags: ["purchase-recognitions"], query: SearchPurchaseRecognitionsQuerySchema }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv();
+    // PERF-14: 一覧と同じ検索条件(page/limit/sort は無視される)。条件が無ければ全件
+    const parsed = v.safeParse(SearchPurchaseRecognitionsQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const csvContent = await getService(c).exportCsv(parsed.output);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="purchase_recognitions_export_${todayJst()}.csv"`,

@@ -33,6 +33,7 @@ import {
   findApprovalHistoryBlockedTargetIds,
   findPendingApprovalTargetIds,
 } from "../../../platform/csv/csv-approval-import";
+import { assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 
 const RESOURCE_KEY = "master_products";
 
@@ -169,7 +170,8 @@ export class ProductsService {
   }
 
   async exportCsv(query: SearchProductsQuery) {
-    const items = await this.repo.getAllProductsForExport(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const items = assertCsvRowLimit(await this.repo.getAllProductsForExport(query));
     const header = [
       "id",
       "name",

@@ -33,7 +33,7 @@ describe("useInventoryHistory", () => {
   it("enabled=false の間は入庫の一覧を取得しない", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    renderHook(() => useInventoryHistory(false, false));
+    renderHook(() => useInventoryHistory(false));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(historyCalls(fetchMock, "/api/stock-receipts")).toEqual([]);
   });
@@ -41,11 +41,11 @@ describe("useInventoryHistory", () => {
   it("出庫に切り替えると出庫の一覧URLを使い、ページは1に戻す", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useInventoryHistory(false, true, "receipt"));
-    await waitFor(() => expect(historyCalls(fetchMock, "/api/stock-receipts")).toContain("/api/stock-receipts"));
+    const { result } = renderHook(() => useInventoryHistory(true, "receipt"));
+    await waitFor(() => expect(historyCalls(fetchMock, "/api/stock-receipts")).toContain("/api/stock-receipts?page=1&limit=50"));
 
     act(() => result.current.setHistoryType("shipment"));
-    await waitFor(() => expect(historyCalls(fetchMock, "/api/stock-shipments")).toContain("/api/stock-shipments"));
+    await waitFor(() => expect(historyCalls(fetchMock, "/api/stock-shipments")).toContain("/api/stock-shipments?page=1&limit=50"));
     expect(result.current.historyType).toBe("shipment");
     expect(result.current.csvDownloadUrl).toBe("/api/stock-shipments/csv-download");
   });
@@ -60,7 +60,7 @@ describe("useInventoryHistory", () => {
         return json([]);
       }),
     );
-    const { result } = renderHook(() => useInventoryHistory(false, false));
+    const { result } = renderHook(() => useInventoryHistory(false));
     await waitFor(() => expect(result.current.locations).toHaveLength(2));
 
     act(() => result.current.setLocationId("LOC-1"));
@@ -75,7 +75,7 @@ describe("useInventoryHistory", () => {
       String(input) === "/api/stock-receipts/R1" ? json(detail) : json([]),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useInventoryHistory(false, false));
+    const { result } = renderHook(() => useInventoryHistory(false));
 
     await act(async () => {
       await result.current.toggleExpand("R1");
@@ -92,7 +92,7 @@ describe("useInventoryHistory", () => {
 
   it("明細の取得に失敗すると detailError にメッセージを入れる", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "明細が見つかりません" }, 404)));
-    const { result } = renderHook(() => useInventoryHistory(false, false));
+    const { result } = renderHook(() => useInventoryHistory(false));
     await act(async () => {
       await result.current.toggleExpand("R9");
     });
@@ -102,7 +102,7 @@ describe("useInventoryHistory", () => {
 
   it("clearFilters で倉庫・ロケーション・取引先などの条件を空に戻す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json([])));
-    const { result } = renderHook(() => useInventoryHistory(false, false));
+    const { result } = renderHook(() => useInventoryHistory(false));
     act(() => {
       result.current.setStatus("CONFIRMED");
       result.current.setWarehouseId("WH-1");

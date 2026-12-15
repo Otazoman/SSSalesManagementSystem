@@ -16,6 +16,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PARTNERS_SORT_COLUMNS = {
@@ -96,13 +97,15 @@ export class PartnersRepository {
     }));
   }
 
-  async findMany(query: QueryInput, sort: SortQuery = {}) {
+  async findMany(query: QueryInput, sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, PARTNERS_SORT_COLUMNS);
     const base = this.db
       .select()
       .from(schema.partners)
       .where(combineConditions(this.buildConditions(query)));
-    const partners = await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    const partners = await (limit === undefined ? listQuery : listQuery.limit(limit));
 
     return await this.attachFiles(partners);
   }

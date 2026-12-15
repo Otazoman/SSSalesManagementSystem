@@ -2,6 +2,7 @@ import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
 import { SalesInvoiceRecord, PartnerMaster, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
   PENDING_UPDATE_REQUEST_BADGE,
   getDocumentLifecycleStatus,
@@ -28,6 +29,10 @@ interface SalesInvoiceTableProps {
   // K-4-1: 一覧からの一括メール送信用チェックボックス選択(QuoteTable.tsxと同型)
   selectedInvoiceIds?: string[];
   onSelectToggle?: (id: string) => void;
+  /** このページの全選択・全解除(onSelectToggle と一緒に渡す) */
+  onTogglePage?: () => void;
+  pageAllSelected?: boolean;
+  pageIndeterminate?: boolean;
 }
 
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
@@ -121,6 +126,9 @@ export function SalesInvoiceTable({
   onSortChange,
   selectedInvoiceIds = [],
   onSelectToggle,
+  onTogglePage,
+  pageAllSelected = false,
+  pageIndeterminate = false,
 }: SalesInvoiceTableProps) {
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
@@ -151,7 +159,15 @@ export function SalesInvoiceTable({
             <tr>
               {onSelectToggle && (
                 <th className="px-3 py-3 w-12 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
-                  選択
+                  <div className="flex flex-col items-center gap-1">
+                    <PageSelectCheckbox
+                      checked={pageAllSelected}
+                      indeterminate={pageIndeterminate}
+                      disabled={!onTogglePage}
+                      onChange={() => onTogglePage?.()}
+                    />
+                    <span className="text-[10px] text-slate-700">選択</span>
+                  </div>
                 </th>
               )}
               <SortableTh

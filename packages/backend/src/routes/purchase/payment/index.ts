@@ -7,7 +7,7 @@ import { submitPaymentForApproval } from "./payment-approval.service";
 import { respondError, respondValidationError } from "../../../platform/http/error-handler";
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { parsePaginationParams } from "../../../platform/http/pagination";
-import { describeApiRoute, describeListRoute, describeCsvDownloadRoute, describeMutationRoute } from "../../../platform/openapi/describe-route";
+import { describeApiRoute, describeBulkSelectRoute, describeListRoute, describeCsvDownloadRoute, describeMutationRoute } from "../../../platform/openapi/describe-route";
 import {
   SearchPaymentQuerySchema,
   CreatePaymentPayloadSchema,
@@ -72,13 +72,40 @@ paymentRouter.get(
 );
 
 // ==========================================
+// PERF-12: 条件に合う全件(一括選択用)。上限を超えたら 400
+// ==========================================
+paymentRouter.get(
+  "/select-all",
+  describeBulkSelectRoute({
+    summary: "支払の全件取得(一括選択用)",
+    tags: ["purchase-payment"],
+    query: SearchPaymentQuerySchema,
+    itemDescription: "支払",
+  }),
+  async (c) => {
+    const parsed = v.safeParse(SearchPaymentQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const result = await getService(c).searchHeadersAll(parsed.output);
+    return c.json(result);
+  },
+);
+
+// ==========================================
 // 2. CSVエクスポート(支払)
 // ==========================================
 paymentRouter.get(
   "/csv-download",
-  describeCsvDownloadRoute({ summary: "支払CSVダウンロード", tags: ["purchase-payment"] }),
+  // PERF-14: 一覧と同じ検索条件を OpenAPI に載せる
+  describeCsvDownloadRoute({ summary: "支払CSVダウンロード", tags: ["purchase-payment"], query: SearchPaymentQuerySchema }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv();
+    // PERF-14: 一覧と同じ検索条件(page/limit/sort は無視される)。条件が無ければ全件
+    const parsed = v.safeParse(SearchPaymentQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const csvContent = await getService(c).exportCsv(parsed.output);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="payment_export_${todayJst()}.csv"`,

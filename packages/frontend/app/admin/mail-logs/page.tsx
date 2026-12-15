@@ -24,7 +24,7 @@ export default function MailDeliveryLogsSearchPage() {
     handleClearFields,
     handleDownloadCsvFile,
     csvDownloading,
-    paginationEnabled,
+    csvError,
     page,
     setPage,
     limit,
@@ -59,6 +59,9 @@ export default function MailDeliveryLogsSearchPage() {
           </>
         }
       />
+
+      {/* PERF-14: CSV の件数超過などの案内(サーバーの文言) */}
+      {csvError && <p className="text-sm text-red-700 font-semibold">{csvError}</p>}
 
       {/* 検索パネル */}
       <MailLogSearchForm
@@ -98,7 +101,6 @@ export default function MailDeliveryLogsSearchPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

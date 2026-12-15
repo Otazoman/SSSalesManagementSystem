@@ -2,6 +2,7 @@ import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
 import { BillingRecord, PartnerMaster } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
   getReconciliationStatus,
   getBillingPaymentHeaderStatus,
@@ -18,6 +19,10 @@ interface BillingTableProps {
   // 追加要望: 一覧からの一括メール送信用チェックボックス選択(sales/invoices/SalesInvoiceTable.tsxと同型)
   selectedBillingIds?: string[];
   onSelectToggle?: (id: string) => void;
+  /** このページの全選択・全解除(onSelectToggle と一緒に渡す) */
+  onTogglePage?: () => void;
+  pageAllSelected?: boolean;
+  pageIndeterminate?: boolean;
   // 追加要望: 詳細画面を経由せず、一覧から直接1件だけ送信する(初回送信・再送付とも)
   onSendEmail?: (id: string) => void;
 }
@@ -83,6 +88,9 @@ export function BillingTable({
   onSortChange,
   selectedBillingIds = [],
   onSelectToggle,
+  onTogglePage,
+  pageAllSelected = false,
+  pageIndeterminate = false,
   onSendEmail,
 }: BillingTableProps) {
   return (
@@ -113,7 +121,15 @@ export function BillingTable({
             <tr>
               {onSelectToggle && (
                 <th className="px-4 py-3 w-12 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
-                  選択
+                  <div className="flex flex-col items-center gap-1">
+                    <PageSelectCheckbox
+                      checked={pageAllSelected}
+                      indeterminate={pageIndeterminate}
+                      disabled={!onTogglePage}
+                      onChange={() => onTogglePage?.()}
+                    />
+                    <span className="text-[10px] text-slate-700">選択</span>
+                  </div>
                 </th>
               )}
               <SortableTh

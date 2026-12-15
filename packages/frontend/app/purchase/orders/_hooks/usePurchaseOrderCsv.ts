@@ -19,8 +19,13 @@ export function usePurchaseOrderCsv({
   const handleDownloadCsv = async () => {
     setMessage("⌛ CSVファイルを生成中...");
     try {
-      const res = await fetch("/api/purchase-orders/csv-download", { method: "GET", credentials: "include" });
-      if (!res.ok) throw new Error("サーバー側でのCSV生成に失敗しました");
+      // PERF-14: 適用中の検索条件で絞った URL(usePurchaseOrderList の csvUrl)
+      const res = await fetch(list.csvUrl, { method: "GET", credentials: "include" });
+      if (!res.ok) {
+        // PERF-14: サーバーの案内文(件数超過など)をそのまま表示する
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message ?? "サーバー側でのCSV生成に失敗しました");
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");

@@ -22,7 +22,7 @@ const NO_WAREHOUSES: WarehouseRecord[] = [];
  * ページネーションを管理する。棚卸(useAuditHistory)と同様、返品も単一行のレコードのため
  * 明細展開フェッチは不要
  */
-export function useReturnHistory(paginationEnabled: boolean, enabled: boolean) {
+export function useReturnHistory(enabled: boolean) {
   const [status, setStatus] = useState("");
   const [direction, setDirection] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -69,7 +69,6 @@ export function useReturnHistory(paginationEnabled: boolean, enabled: boolean) {
     sortKeys,
     setSort,
   } = usePaginatedList<ReturnRecord>(`${baseUrl}${queryString ? `?${queryString}` : ""}`, {
-    paginationEnabled,
     enabled,
   });
 

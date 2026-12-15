@@ -430,7 +430,7 @@ describe("DealsPage: CSVインポート", () => {
       expect(screen.getByText("CSVインポート")).toBeInTheDocument(),
     );
     const listCallsBefore = spy.mock.calls.filter(
-      ([u]) => String(u) === "/api/sales-deals",
+      ([u]) => String(u).startsWith("/api/sales-deals?"),
     ).length;
 
     chooseFile(container);
@@ -446,7 +446,7 @@ describe("DealsPage: CSVインポート", () => {
     expect(importCall[1]).toMatchObject({ method: "POST" });
     expect((importCall[1]!.body as FormData).get("file")).toBeInstanceOf(File);
     const listCallsAfter = spy.mock.calls.filter(
-      ([u]) => String(u) === "/api/sales-deals",
+      ([u]) => String(u).startsWith("/api/sales-deals?"),
     ).length;
     expect(listCallsAfter).toBeGreaterThan(listCallsBefore);
   });

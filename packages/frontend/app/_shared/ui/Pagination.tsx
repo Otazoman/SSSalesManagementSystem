@@ -1,8 +1,6 @@
 "use client";
 
 interface PaginationProps {
-  /** 会社設定`is_pagination_enabled`がfalseの間は何も描画しない */
-  paginationEnabled: boolean;
   page: number;
   totalPages: number;
   total: number;
@@ -17,7 +15,6 @@ interface PaginationProps {
  * ここで機能ごとに選択可能にする（`use-paginated-list.ts`とセットで使う）。
  */
 export function Pagination({
-  paginationEnabled,
   page,
   totalPages,
   total,
@@ -26,8 +23,7 @@ export function Pagination({
   onLimitChange,
   limitOptions = [20, 50, 100],
 }: PaginationProps) {
-  if (!paginationEnabled) return null;
-
+  // PERF-12: 一覧のページ送りは常時ON(会社設定による切り替えは廃止)
   return (
     <div className="flex flex-col sm:flex-row justify-between items-center gap-3 px-1 py-2 text-xs text-slate-700">
       <div className="flex items-center gap-2">

@@ -4,7 +4,7 @@ import { companySettingsRouter } from "./index";
 import { isQuoteWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 
 /**
- * Frontendリファクタ3-0（ページネーション有効/無効フラグ）の追加に伴う最小限のテスト。
+ * ページネーション有効/無効フラグ(is_pagination_enabled)は PERF-12 で廃止した。その扱い(返さない・保存しない)を確かめる最小限のテスト。
  * company-settings機能自体の既存テストは元々存在しないため、新規追加分のみを対象とする。
  */
 
@@ -13,16 +13,25 @@ beforeEach(async () => {
 });
 
 describe("GET /", () => {
-  it("KV未設定時、is_pagination_enabledはデフォルトでfalseを返す", async () => {
+  // PERF-12: 一覧のページネーションは常時ON。is_pagination_enabled(会社設定)は廃止したため返さない
+  it("KV未設定時、is_pagination_enabledは返さない(設定項目として存在しない)", async () => {
     const res = await companySettingsRouter.request("/", {}, env);
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.is_pagination_enabled).toBe(false);
+    expect("is_pagination_enabled" in body).toBe(false);
+  });
+
+  it("廃止前に保存されたKVの is_pagination_enabled は、GETで取り除いて返す", async () => {
+    await env.COMPANY_SETTINGS.put("config", JSON.stringify({ company_name: "旧", is_pagination_enabled: true }));
+    const body = await (await companySettingsRouter.request("/", {}, env)).json();
+    expect(body.company_name).toBe("旧");
+    expect("is_pagination_enabled" in body).toBe(false);
   });
 });
 
 describe("PUT /", () => {
-  it("is_pagination_enabledをtrueで保存すると、以後のGETに反映される", async () => {
+  // PERF-12: 旧クライアントが is_pagination_enabled を送ってきても、入力スキーマは未知の項目を無視するため400にならず、保存もしない
+  it("旧クライアントが is_pagination_enabled を送っても保存は成功し、GETには返さない", async () => {
     const putRes = await companySettingsRouter.request(
       "/",
       {
@@ -36,7 +45,9 @@ describe("PUT /", () => {
 
     const getRes = await companySettingsRouter.request("/", {}, env);
     const body = await getRes.json();
-    expect(body.is_pagination_enabled).toBe(true);
+    expect("is_pagination_enabled" in body).toBe(false);
+    const stored = JSON.parse((await env.COMPANY_SETTINGS.get("config")) ?? "{}");
+    expect("is_pagination_enabled" in stored).toBe(false);
   });
 
   it("document_number_formatsを保存すると、以後のGETに種別ごとの設定が反映される", async () => {
@@ -144,7 +155,7 @@ describe("秘密の値(smtp_pass・slack_bot_token)", () => {
   it("空欄のまま保存すると今の値を残し、入力して保存すると置き換える", async () => {
     await put({ smtp_pass: "pass-1", slack_bot_token: "xoxb-1" });
 
-    await put({ smtp_pass: "", slack_bot_token: "", is_pagination_enabled: true });
+    await put({ smtp_pass: "", slack_bot_token: "" });
     expect((await stored()).smtp_pass).toBe("pass-1");
     expect((await stored()).slack_bot_token).toBe("xoxb-1");
 
@@ -161,7 +172,7 @@ describe("BUG-052: 承認機能の項目を送らずに保存した時", () => {
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_pagination_enabled: true }),
+        body: JSON.stringify({}),
       },
       env,
     );

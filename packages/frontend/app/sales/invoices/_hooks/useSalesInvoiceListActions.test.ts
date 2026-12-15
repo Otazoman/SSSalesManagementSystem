@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useSalesInvoiceListActions } from "./useSalesInvoiceListActions";
+import type { SalesInvoiceRecord } from "../_types";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
@@ -84,7 +85,10 @@ describe("useSalesInvoiceListActions: 一括メール送信", () => {
     const p = props();
     const { result } = renderHook(() => useSalesInvoiceListActions(p));
 
-    act(() => result.current.setSelectedInvoiceIds(["SI-1", "SI-2"]));
+    act(() => {
+      result.current.invoiceSelection.toggle({ id: "SI-1", status: "APPROVED" } as SalesInvoiceRecord);
+      result.current.invoiceSelection.toggle({ id: "SI-2", status: "APPROVED" } as SalesInvoiceRecord);
+    });
     await act(async () => {
       await result.current.handleBulkMailSendAction();
     });

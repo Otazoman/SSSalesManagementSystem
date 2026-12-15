@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   perms: {} as Record<string, unknown>,
   form: {} as Record<string, unknown>,
   history: {} as Record<string, unknown>,
+  // ページ送りの確認用: 設定すると履歴の hook が状態(ページ・状態の絞り込み)を持つ(未設定なら従来どおり固定の値)
+  paged: null as null | { pages: unknown[][] },
   confirm: vi.fn<(message: string) => Promise<boolean>>(async () => true),
 }));
 
@@ -19,12 +21,27 @@ vi.mock("../../../_shared/app/use-page-permission", () => ({
 vi.mock("../_hooks/useShipmentInstructionForm", () => ({
   useShipmentInstructionForm: () => h.form,
 }));
-vi.mock("../_hooks/useShipmentInstructionHistory", () => ({
-  useShipmentInstructionHistory: () => h.history,
-}));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
-}));
+vi.mock("../_hooks/useShipmentInstructionHistory", async () => {
+  const React = await import("react");
+  return {
+    useShipmentInstructionHistory: () => {
+      const [page, setPage] = React.useState(1);
+      const [status, setStatus] = React.useState("");
+      if (!h.paged) return h.history;
+      return {
+        ...h.history,
+        page,
+        setPage,
+        status,
+        setStatus,
+        instructions: h.paged.pages[page - 1] ?? [],
+        totalPages: h.paged.pages.length,
+        total: h.paged.pages.flat().length,
+        limit: 1,
+      };
+    },
+  };
+});
 vi.mock("../../../_shared/hooks/use-csv-download", () => ({
   useCsvDownload: () => ({ download: vi.fn(async () => {}) }),
 }));
@@ -150,6 +167,52 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  h.paged = null;
+});
+
+// 行の選択欄(見出しの全選択欄を除く)
+const rowCheckboxes = () => screen.getAllByRole("checkbox").filter((el) => el.closest("tbody"));
+
+// PERF-12: 選択はページをまたいで保持する。履歴の絞り込みが変わると解除する
+describe("ShipmentInstructionPanel: ページをまたぐ選択", () => {
+  const page1 = [instructions[0], instructions[1]];
+  const page2 = [{ ...instructions[0], id: "SI-3" }];
+
+  beforeEach(() => {
+    h.paged = { pages: [page1, page2] };
+    vi.mocked(issueReportPdfs).mockResolvedValue({ results: [] } as unknown as Awaited<ReturnType<typeof issueReportPdfs>>);
+  });
+
+  it("1ページ目と2ページ目で選んだ指示書を、まとめて一括発行する", async () => {
+    render(<ShipmentInstructionPanel />);
+    fireEvent.click(rowCheckboxes()[0]); // SI-1
+    expect(screen.getByText("1件選択中")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByText("SI-3")).toBeTruthy();
+    expect(screen.getByText("1件選択中")).toBeTruthy();
+
+    fireEvent.click(rowCheckboxes()[0]); // SI-3
+    expect(screen.getByText("2件選択中")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "📄 選択した指示書を一括発行・送信(2件)" }));
+
+    await waitFor(() =>
+      expect(issueReportPdfs).toHaveBeenCalledWith(
+        "/api/shipment-instructions",
+        ["SI-1", "SI-3"],
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("履歴の状態の絞り込みを変えると、選択は解除される", async () => {
+    render(<ShipmentInstructionPanel />);
+    fireEvent.click(rowCheckboxes()[0]);
+    expect(screen.getByText("1件選択中")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "🔴 差戻し" }));
+    await waitFor(() => expect(screen.queryByText(/件選択中/)).toBeNull());
+  });
 });
 
 describe("ShipmentInstructionPanel", () => {
@@ -230,8 +293,8 @@ describe("ShipmentInstructionPanel", () => {
       results: [{ id: "SI-1", success: false, message: "明細がありません" }],
     } as unknown as Awaited<ReturnType<typeof issueReportPdfs>>);
     render(<ShipmentInstructionPanel />);
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(screen.getByText("1件を選択中")).toBeTruthy();
+    fireEvent.click(rowCheckboxes()[0]);
+    expect(screen.getByText("1件選択中")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "📄 選択した指示書を一括発行・送信(1件)" }));
 
     expect(await screen.findByText(/1件中0件のPDFを発行しました。明細がありません/)).toBeTruthy();

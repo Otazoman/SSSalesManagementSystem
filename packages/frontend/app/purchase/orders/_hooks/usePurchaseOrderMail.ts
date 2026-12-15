@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { bulkConfirmMessage, bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { PartnerContactOption } from "../_types";
 import { sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
@@ -7,7 +9,8 @@ import type { PurchaseOrderList } from "./usePurchaseOrderList";
 
 export function usePurchaseOrderMail({ form, list }: { form: PurchaseOrderForm; list: PurchaseOrderList }) {
   const { partnerId, setMessage, setError } = form;
-  const { selectedOrderIds, setSelectedOrderIds } = list;
+  const { selectedOrderIds, orderSelection } = list;
+  const confirm = useConfirm();
 
   const [isMailSending, setIsMailSending] = useState(false);
   const [mailModalOrderId, setMailModalOrderId] = useState<string | null>(null);
@@ -70,6 +73,13 @@ export function usePurchaseOrderMail({ form, list }: { form: PurchaseOrderForm; 
 
   const handleBulkMailSend = async () => {
     if (selectedOrderIds.length === 0) return;
+    const limitError = bulkSelectLimitError(selectedOrderIds.length);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
+    // 送信の前に件数を確認する(これまでの一括メール送信には確認が無かったため新設)
+    if (!(await confirm(bulkConfirmMessage(selectedOrderIds.length)))) return;
     setIsMailSending(true);
     setError("");
     try {
@@ -81,7 +91,7 @@ export function usePurchaseOrderMail({ form, list }: { form: PurchaseOrderForm; 
       }),
       );
       setMessage(data.message || "一括送信を予約しました");
-      setSelectedOrderIds([]);
+      orderSelection.clear();
     } catch (err) {
       if (err instanceof Error) setError(err.message);
     } finally {

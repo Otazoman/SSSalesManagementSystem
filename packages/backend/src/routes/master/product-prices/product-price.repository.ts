@@ -9,6 +9,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PRODUCT_PRICES_SORT_COLUMNS = {
@@ -163,15 +164,17 @@ export class ProductPriceRepository {
   }
 
   // パターンB: マスタ管理画面からの検索
-  async getPricesForMaster(params: MasterListParams, sort: SortQuery = {}) {
+  async getPricesForMaster(params: MasterListParams, sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, PRODUCT_PRICES_SORT_COLUMNS);
-    return await this.db
+    const listQuery = this.db
       .select()
       .from(schema.itemPrices)
       .where(combineConditions(this.buildMasterConditions(params)))
       .orderBy(
         ...(orderBy ?? [asc(schema.itemPrices.itemId), asc(schema.itemPrices.minQuantity)]),
       );
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async getPricesForMasterPage(

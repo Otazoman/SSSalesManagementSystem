@@ -6,6 +6,7 @@ import { DataTable } from "../../../_shared/ui/DataTable";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getInstructionStatus } from "../../../_shared/status/approval-result-status";
 import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletionControl";
+import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
 import { eligibleForPdf } from "./shipment-instruction-panel-shared";
 import type { ShipmentInstructionPanelState } from "../_hooks/useShipmentInstructionPanelState";
 
@@ -13,7 +14,11 @@ export function ShipmentInstructionTable({
   history,
   canUpdate,
   selectedIds,
-  setSelectedIds,
+  clearSelected,
+  selectAll,
+  togglePageSelected,
+  pageAllSelected,
+  pageIndeterminate,
   bulkSending,
   handleBulkSend,
   toggleSelected,
@@ -33,7 +38,11 @@ export function ShipmentInstructionTable({
   | "history"
   | "canUpdate"
   | "selectedIds"
-  | "setSelectedIds"
+  | "clearSelected"
+  | "selectAll"
+  | "togglePageSelected"
+  | "pageAllSelected"
+  | "pageIndeterminate"
   | "bulkSending"
   | "handleBulkSend"
   | "toggleSelected"
@@ -51,36 +60,38 @@ export function ShipmentInstructionTable({
 >) {
   return (
     <>
-      {selectedIds.size > 0 && (
+      {(selectedIds.size > 0 || selectAll) && (
         <div className="flex items-center justify-between bg-indigo-50 border border-indigo-200 rounded-lg px-4 py-2.5">
-          <p className="text-sm font-bold text-indigo-800">
-            {selectedIds.size}件を選択中
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedIds(new Set())}
-              className="text-xs font-bold text-slate-800 hover:text-slate-900 cursor-pointer underline"
-            >
-              選択解除
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleBulkSend()}
-              disabled={bulkSending || !canUpdate}
-              className="text-sm bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white px-4 py-2 rounded font-bold cursor-pointer disabled:cursor-not-allowed"
-            >
-              {bulkSending
-                ? "⏳ 一括発行・送信中..."
-                : `📄 選択した指示書を一括発行・送信(${selectedIds.size}件)`}
-            </button>
-          </div>
+          <SelectionBar count={selectedIds.size} onClear={clearSelected} selectAll={selectAll} />
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleBulkSend()}
+                disabled={bulkSending || !canUpdate}
+                className="text-sm bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white px-4 py-2 rounded font-bold cursor-pointer disabled:cursor-not-allowed"
+              >
+                {bulkSending
+                  ? "⏳ 一括発行・送信中..."
+                  : `📄 選択した指示書を一括発行・送信(${selectedIds.size}件)`}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       <DataTable
         columns={[
-          { key: "select", label: "" },
+          {
+            key: "select",
+            label: (
+              <PageSelectCheckbox
+                checked={pageAllSelected}
+                indeterminate={pageIndeterminate}
+                onChange={togglePageSelected}
+              />
+            ),
+          },
           { key: "id", label: "ID", sortable: true },
           { key: "partnerId", label: "得意先", sortable: true },
           { key: "warehouseId", label: "倉庫", sortable: true },
@@ -104,7 +115,7 @@ export function ShipmentInstructionTable({
                   <input
                     type="checkbox"
                     checked={selectedIds.has(i.id)}
-                    onChange={() => toggleSelected(i.id)}
+                    onChange={() => toggleSelected(i)}
                     className="w-4 h-4 cursor-pointer"
                   />
                 )}

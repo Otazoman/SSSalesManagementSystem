@@ -20,6 +20,7 @@ import {
   useMasterRead,
   useReportLoadError,
 } from "../../_data/inventory-swr";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
@@ -55,9 +56,9 @@ export function useStockAuditForm(
   }, [departments]);
 
   // マスタは SWR で読む(5分のキャッシュ)。在庫は伝票と同じ短いキャッシュ
-  const { data: locationData, error: locationError } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
-  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const { data: productData, error: productError, mutate: mutateProduct } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
   const { data: stockData, error: stockError, mutate: mutateStocks } = useDocumentRead<StockRecord[]>(
     "/api/stocks",
   );
@@ -79,11 +80,8 @@ export function useStockAuditForm(
   const [submitting, setSubmitting] = useState(false);
 
 
-  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
-  const loadError = errorMessage(
-    locationError ?? warehouseError ?? productError ?? stockError,
-    "マスタ情報の取得に失敗しました",
-  );
+  // 在庫の読み込みの失敗だけを、保存時のエラーと同じ欄に出す(マスタの失敗は MasterLoadErrorNotice で通知する)
+  const loadError = errorMessage(stockError, "在庫情報の取得に失敗しました");
   useReportLoadError(loadError, setError);
 
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の内容を復元する
@@ -203,7 +201,15 @@ export function useStockAuditForm(
     }
   }, [selectedLocationState, selectedProduct, countedQuantity, memo, matchedStock, onSuccess, reloadStocks, editTarget, applicantDepartmentSurrogateId]);
 
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
+    { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
+    { label: "品目マスタ", error: productError, retry: mutateProduct },
+  ]);
+
   return {
+    masterLoadFailures,
     locations,
     warehouses,
     products,

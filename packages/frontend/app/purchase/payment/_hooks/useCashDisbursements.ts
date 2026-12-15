@@ -6,6 +6,7 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { PaymentCandidate, CashDisbursement, CashDisbursementFilters, PartnerLookup } from "../_types/cash-disbursements";
 import { todayJst } from "shared/date/jst-date";
@@ -51,6 +52,7 @@ export function useCashDisbursements(enabled: boolean) {
     MASTER_SWR_OPTIONS,
   );
   const partners = partnersSwr.data ?? NO_PARTNERS;
+  const masterLoadFailures = useMasterLoadErrors([{ label: "仕入先マスタ", error: partnersSwr.error, retry: partnersSwr.mutate }]);
   const [draft, setDraft] = useState<CashDisbursementFilters>(INITIAL_FILTERS);
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const applied = useDebouncedValue(draft);
@@ -215,6 +217,7 @@ export function useCashDisbursements(enabled: boolean) {
   };
 
   return {
+    masterLoadFailures,
     refundTarget,
     setRefundTarget,
     submitRefund,

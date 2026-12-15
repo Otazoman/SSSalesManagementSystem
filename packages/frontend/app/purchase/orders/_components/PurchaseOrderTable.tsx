@@ -2,6 +2,7 @@
 
 import { formatJstDate } from "shared/date/jst-date";
 import { DataTable } from "../../../_shared/ui/DataTable";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import { PurchaseOrderRecord, PartnerLookup, UserOption } from "../_types";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import {
@@ -15,6 +16,10 @@ interface PurchaseOrderTableProps {
   orders: PurchaseOrderRecord[];
   partners: PartnerLookup[];
   selectedOrderIds: string[];
+  /** このページの全選択・全解除 */
+  onTogglePage: () => void;
+  pageAllSelected: boolean;
+  pageIndeterminate: boolean;
   onSelectToggle: (id: string) => void;
   canUpdate: boolean;
   canDelete: boolean;
@@ -40,6 +45,9 @@ export function PurchaseOrderTable({
   partners,
   selectedOrderIds,
   onSelectToggle,
+  onTogglePage,
+  pageAllSelected,
+  pageIndeterminate,
   canUpdate,
   canDelete,
   isSubmitting,
@@ -62,7 +70,20 @@ export function PurchaseOrderTable({
   return (
     <DataTable
       columns={[
-        { key: "select", label: "選択", align: "center" },
+        {
+          key: "select",
+          label: (
+            <div className="flex flex-col items-center gap-1">
+              <PageSelectCheckbox
+                checked={pageAllSelected}
+                indeterminate={pageIndeterminate}
+                onChange={onTogglePage}
+              />
+              <span className="text-[10px] text-slate-700">選択</span>
+            </div>
+          ),
+          align: "center",
+        },
         { key: "id", label: "発注番号", sortable: true },
         { key: "title", label: "件名", sortable: true },
         { key: "partnerId", label: "仕入先", sortable: true, className: "min-w-[10rem] whitespace-nowrap" },

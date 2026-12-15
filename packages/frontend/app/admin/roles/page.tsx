@@ -33,7 +33,6 @@ export default function AdminRolesPage() {
     deleteRole,
     downloadCsv,
     importCsv,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -151,7 +150,6 @@ export default function AdminRolesPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

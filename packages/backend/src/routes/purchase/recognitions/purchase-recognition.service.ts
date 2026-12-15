@@ -68,8 +68,9 @@ export class PurchaseRecognitionService {
   }
 
   // --- CSV入出力 ---
-  exportCsv() {
-    return this.csv.exportCsv();
+  // PERF-14: 一覧と同じ検索条件で絞る(条件が無ければ全件)
+  exportCsv(query?: SearchPurchaseRecognitionsQuery) {
+    return this.csv.exportCsv(query);
   }
 
   bulkImportCsv(file: File) {

@@ -1,4 +1,7 @@
 import { useState, useEffect } from "react";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { OrderRecord, OrderPrefillData, OrderSearchFilters } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
@@ -20,6 +23,8 @@ interface UseOrderListActionsProps {
   setMessage: (msg: string) => void;
   setError: (msg: string) => void;
   applicantDepartmentSurrogateId?: string | null;
+  /** 適用中の検索条件の一覧URL(条件に合う全件の選択に使う) */
+  listUrl?: string | null;
 }
 
 // Item7: quotes/_hooks/useQuoteListActions.tsと同じ方針。
@@ -35,11 +40,11 @@ export function useOrderListActions({
   setMessage,
   setError,
   applicantDepartmentSurrogateId,
+  listUrl = null,
 }: UseOrderListActionsProps) {
   const confirm = useConfirm();
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [previewOrder, setPreviewOrder] = useState<OrderRecord | null>(null);
   const [showQuotePicker, setShowQuotePicker] = useState(false);
   const [showBulkShipmentModal, setShowBulkShipmentModal] = useState(false);
@@ -66,6 +71,21 @@ export function useOrderListActions({
   useEffect(() => {
     void syncOrders({ ...debouncedFilters, status: filterStatus });
   }, [debouncedFilters, filterStatus, syncOrders]);
+
+  // 一括操作の選択(ページをまたいで保持)。検索条件(適用中)が変わったら解除する。承認済みの受注のみ選択可
+  const appliedFilterKey = JSON.stringify({ ...debouncedFilters, status: filterStatus });
+  const orderSelection = useListSelection<OrderRecord>({
+    getId: (o) => o.id,
+    resetKey: appliedFilterKey,
+    isSelectable: (o) => o.status === "APPROVED",
+  });
+  const selectedOrderIds = orderSelection.selectedIds;
+  // PERF-12: 条件に合う全件を選択(上限超過は 400 の案内をそのまま表示する)
+  const orderSelectAll = useSelectAllMatching<OrderRecord>({
+    selectAllPath: "/api/sales-orders/select-all",
+    listUrl,
+    addRows: orderSelection.addRows,
+  });
 
   const handleClearSearch = () => {
     setFilters({
@@ -250,17 +270,27 @@ export function useOrderListActions({
 
   const handleBulkMailSendAction = async () => {
     if (selectedOrderIds.length === 0) return;
+    const limitError = bulkSelectLimitError(selectedOrderIds.length);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
     if (!(await confirm(`選択された ${selectedOrderIds.length} 件の承認済み注文請書を一括メール送信してよろしいですか？`)))
       return;
     const success = await handleBulkMailSend(selectedOrderIds);
     if (success) {
-      setSelectedOrderIds([]);
+      orderSelection.clear();
       void syncOrders({ ...filters, status: filterStatus });
     }
   };
 
   const handleOpenBulkShipmentModal = () => {
     if (selectedOrderIds.length === 0) return;
+    const limitError = bulkSelectLimitError(selectedOrderIds.length);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
     setShowBulkShipmentModal(true);
   };
 
@@ -270,7 +300,9 @@ export function useOrderListActions({
     filterStatus,
     setFilterStatus,
     selectedOrderIds,
-    setSelectedOrderIds,
+    selectedOrderRows: orderSelection.selectedRows,
+    orderSelection,
+    orderSelectAll,
     previewOrder,
     setPreviewOrder,
     showQuotePicker,

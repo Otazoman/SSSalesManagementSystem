@@ -10,7 +10,9 @@ import { useDeepLinkId } from "../../_shared/hooks/use-deep-link-id";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
+import { SelectionBar } from "../../_shared/ui/SelectionBar";
 import { usePayment } from "./_hooks/usePayment";
 import { usePaymentActions } from "./_hooks/usePaymentActions";
 import { PaymentSearchForm } from "./_components/PaymentSearchForm";
@@ -34,7 +36,6 @@ export default function PurchasePaymentPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -50,6 +51,8 @@ export default function PurchasePaymentPage() {
     syncPayments,
     handleExportCSV,
     handleImportCSV,
+    masterLoadFailures,
+    listUrl,
   } = usePayment({ canRead, permsLoading });
 
   const {
@@ -87,6 +90,8 @@ export default function PurchasePaymentPage() {
     handleCSVImportChange,
     handleDisbursementsCSVImportChange,
     selectedPaymentIds,
+    paymentSelection,
+    paymentSelectAll,
     handleToggleSelectPayment,
     isFirmBankingModalOpen,
     firmBankingTransferDate,
@@ -98,6 +103,7 @@ export default function PurchasePaymentPage() {
     handlePreviewFirmBanking,
     handleDownloadFirmBanking,
   } = usePaymentActions({
+    listUrl,
     syncPayments,
     handleImportCSV,
     setMessage,
@@ -178,6 +184,7 @@ export default function PurchasePaymentPage() {
       )}
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {tab === "payments" && (
       <div className="space-y-6">
@@ -270,6 +277,20 @@ export default function PurchasePaymentPage() {
                 disabled={!canCreate || isSubmitting || !!isPaymentDisbursementWfEnabled}
                 onChange={handleDisbursementsCSVImportChange}
               />
+              <SelectionBar
+                count={selectedPaymentIds.length}
+                onClear={paymentSelection.clear}
+                selectAll={
+                  payments.length > 0
+                    ? {
+                        onSelectAll: () => void paymentSelectAll.selectAllMatching(),
+                        loading: paymentSelectAll.loading,
+                        disabled: !paymentSelectAll.available,
+                        notice: paymentSelectAll.notice,
+                      }
+                    : undefined
+                }
+              />
               <button
                 type="button"
                 onClick={handleOpenFirmBankingModal}
@@ -299,11 +320,16 @@ export default function PurchasePaymentPage() {
           sortKeys={sortKeys}
           onSortChange={setSort}
           selectedPaymentIds={selectedPaymentIds}
-          onToggleSelectPayment={handleToggleSelectPayment}
+          onToggleSelectPayment={(id) => {
+            const payment = payments.find((p) => p.id === id);
+            if (payment) handleToggleSelectPayment(payment);
+          }}
+          onTogglePageSelection={() => paymentSelection.togglePage(payments)}
+          pageAllSelected={paymentSelection.isPageAllSelected(payments)}
+          pageIndeterminate={paymentSelection.isPageIndeterminate(payments)}
         />
 
         <Pagination
-          paginationEnabled={paginationEnabled}
           page={page}
           totalPages={totalPages}
           total={total}

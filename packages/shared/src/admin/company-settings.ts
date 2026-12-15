@@ -103,7 +103,6 @@ export const companySettingsFields = {
   // 独立のフラグとする。targetTypeは入出庫と同じinventory_stockを共有するため、
   // 承認フロー設定自体は新規に追加不要(このON/OFFフラグのみ独立させる)。
   is_return_approval_enabled: v.optional(booleanTransform, false),
-  is_pagination_enabled: v.optional(booleanTransform, false),
   // BUG-042: 消費税の端数処理(伝票ごと・税率ごとに1回)。floor=切り捨て / round=四捨五入 / ceil=切り上げ
   tax_rounding_mode: v.optional(v.picklist(["floor", "round", "ceil"]), "floor"),
   // 分析: 年度の開始月(1〜12)。今年度・前年度の期間の初期値に使う(既定は4月)
@@ -301,7 +300,6 @@ export const companySettingsClientResponseSchema = v.object({
   is_disposal_approval_enabled: flag,
   is_damage_approval_enabled: flag,
   is_return_approval_enabled: flag,
-  is_pagination_enabled: flag,
   tax_rounding_mode: v.picklist(["floor", "round", "ceil"]),
   fiscal_year_start_month: numericText,
   smtp_host: text,

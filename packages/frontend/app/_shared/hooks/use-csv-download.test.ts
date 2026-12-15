@@ -63,4 +63,24 @@ describe("useCsvDownload", () => {
     });
     expect(result.current.downloading).toBe(false);
   });
+  // PERF-14: 件数超過(400)は、サーバーの案内文を onError へ渡す(汎用の文言にしない)
+  it("400 の応答は、サーバーの message を onError へ渡す", async () => {
+    const message = "件数が多すぎます。条件を絞ってください(上限 10,000 行)";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ success: false, message }), { status: 400, headers: { "Content-Type": "application/json" } })),
+    );
+    const onError = vi.fn();
+
+    const { result } = renderHook(() => useCsvDownload({ fileNamePrefix: "units_export", onError }));
+
+    await act(async () => {
+      await result.current.download("/api/units/csv-download");
+    });
+
+    await waitFor(() => {
+      expect(onError).toHaveBeenCalledWith(message);
+    });
+    expect(result.current.downloading).toBe(false);
+  });
 });

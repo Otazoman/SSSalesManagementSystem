@@ -73,7 +73,6 @@ export function useCompanySettings() {
     is_disposal_approval_enabled: false,
     is_damage_approval_enabled: false,
     is_return_approval_enabled: false,
-    is_pagination_enabled: false,
     audit_log_retention_days: null,
     mail_log_retention_days: null,
     otp_log_retention_days: null,

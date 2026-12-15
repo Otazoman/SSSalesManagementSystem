@@ -37,6 +37,9 @@ function renderTable(overrides: Partial<ComponentProps<typeof QuoteTable>> = {})
     partners,
     userMaster,
     selectedQuoteIds: [],
+    onTogglePage: vi.fn(),
+    pageAllSelected: false,
+    pageIndeterminate: false,
     onSelectToggle: vi.fn(),
     onOpenEditForm: vi.fn(),
     onDeleteQuote: vi.fn(),
@@ -118,7 +121,7 @@ describe("QuoteTable: 権限による操作の出し分け", () => {
 
   it("承認済み以外の見積は、選択のチェックボックスを押せない", () => {
     renderTable({ quotes: [quote({ status: "DRAFT" })] });
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(screen.getAllByRole("checkbox")[1]).toBeDisabled();
   });
 });
 
@@ -144,7 +147,7 @@ describe("QuoteTable: 操作", () => {
 
   it("チェックボックスを押すと、選択の切り替えを呼ぶ", () => {
     const props = renderTable();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getAllByRole("checkbox")[1]);
     expect(props.onSelectToggle).toHaveBeenCalledWith("QT-2026-0001-1");
   });
 

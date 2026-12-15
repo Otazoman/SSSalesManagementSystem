@@ -35,7 +35,7 @@ export default function OtpDownloadLogsSearchPage() {
     handleClearFields,
     handleDownloadCsvFile,
     csvDownloading,
-    paginationEnabled,
+    csvError,
     page,
     setPage,
     limit,
@@ -84,6 +84,9 @@ export default function OtpDownloadLogsSearchPage() {
         }
       />
 
+      {/* PERF-14: CSV の件数超過などの案内(サーバーの文言) */}
+      {csvError && <p className="text-sm text-red-700 font-semibold">{csvError}</p>}
+
       {/* 検索パネル */}
       <OtpLogSearchForm
         startDate={startDate}
@@ -128,7 +131,6 @@ export default function OtpDownloadLogsSearchPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

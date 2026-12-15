@@ -40,6 +40,10 @@ export class SalesInvoiceService {
     return this.query.searchInvoices(query, sort);
   }
 
+  searchInvoicesAll(query: SearchSalesInvoicesQuery) {
+    return this.query.searchInvoicesAll(query);
+  }
+
   searchInvoicesPage(
     query: SearchSalesInvoicesQuery,
     params: PaginationParams,
@@ -81,8 +85,9 @@ export class SalesInvoiceService {
   }
 
   // --- CSV入出力 ---
-  exportCsv() {
-    return this.csv.exportCsv();
+  // PERF-14: 一覧と同じ検索条件で絞る(条件が無ければ全件)
+  exportCsv(query?: SearchSalesInvoicesQuery) {
+    return this.csv.exportCsv(query);
   }
 
   bulkImportCsv(file: File) {

@@ -14,6 +14,7 @@ import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeMutationRoute,
   describeListRoute,
+  describeBulkSelectRoute,
   describeApiRoute,
   describeCsvDownloadRoute,
 } from "../../../platform/openapi/describe-route";
@@ -60,6 +61,27 @@ shipmentInstructionsRouter.get(
       const service = getService(c);
       const sort = { sortBy: searchParams.sortBy, sortOrder: searchParams.sortOrder };
       const result = await service.listInstructions(searchParams, params, sort);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err, "出荷指示一覧取得に失敗しました");
+    }
+  },
+);
+
+// PERF-12: 条件に合う全件(一括選択用)。上限を超えたら 400
+shipmentInstructionsRouter.get(
+  "/select-all",
+  describeBulkSelectRoute({
+    summary: "出荷指示の全件取得(一括選択用)",
+    tags: ["shipment-instructions"],
+    query: GetShipmentInstructionsQuerySchema,
+    itemDescription: "出荷指示ヘッダー",
+  }),
+  async (c) => {
+    try {
+      const searchParams = v.parse(GetShipmentInstructionsQuerySchema, c.req.query());
+      const service = getService(c);
+      const result = await service.listAllInstructions(searchParams);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "出荷指示一覧取得に失敗しました");

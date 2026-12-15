@@ -20,7 +20,6 @@ import { CsvImportPanel } from "./_components/CsvImportPanel";
 import { ProductTable } from "./_components/ProductTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -63,8 +62,6 @@ export default function AdminProductsPage() {
     departments,
     loading,
   } = usePagePermissions();
-
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   // 初期マスタデータ（商品一覧以外の選択肢）。権限の確認が終わってから読む(MASTER: 5分キャッシュ)
   const lookupsEnabled = !loading && canRead;
@@ -146,8 +143,7 @@ export default function AdminProductsPage() {
     sortKeys,
     setSort,
   } = usePaginatedList<ItemRecord>(`/api/products?${searchParams.toString()}`, {
-    paginationEnabled,
-    enabled: canRead && !loading && !paginationSettingLoading,
+    enabled: canRead && !loading,
     cachePreset: "master",
   });
 
@@ -445,7 +441,6 @@ export default function AdminProductsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

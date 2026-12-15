@@ -9,6 +9,7 @@ import { Button } from "../../_shared/ui/Button";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { DataTable } from "../../_shared/ui/DataTable";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useJournalBatches } from "./_hooks/useJournalBatches";
@@ -65,7 +66,6 @@ export default function JournalEditPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -99,6 +99,7 @@ export default function JournalEditPage() {
     handleCorrectLineAccountChange,
     isSubmittingCorrection,
     handleSubmitCorrection,
+    masterLoadFailures,
   } = useJournalBatchActions({ syncBatches, setMessage, setError });
 
   // 科目名が保存されていない古い仕訳の表示用(勘定科目コード→科目名)
@@ -125,6 +126,7 @@ export default function JournalEditPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       <JournalBatchSearchForm
         filters={filters}
@@ -234,7 +236,6 @@ export default function JournalEditPage() {
       )}
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

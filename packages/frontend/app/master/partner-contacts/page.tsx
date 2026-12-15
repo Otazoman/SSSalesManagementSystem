@@ -47,7 +47,6 @@ export default function AdminPartnerContactsPage() {
     handleImportCsv,
     handleDeleteContact,
     handleSuspendContact,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -235,7 +234,6 @@ export default function AdminPartnerContactsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

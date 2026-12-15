@@ -30,9 +30,6 @@ const h = vi.hoisted(() => ({
 vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => h.perms,
 }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
-}));
 vi.mock("../../../_shared/hooks/use-csv-download", () => ({
   useCsvDownload: () => ({ download: h.download }),
 }));

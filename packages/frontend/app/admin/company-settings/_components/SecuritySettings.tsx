@@ -445,39 +445,6 @@ export function SecuritySettings({
         </div>
       </div>
 
-      {/* 一覧画面表示設定 */}
-      <div className="p-6 space-y-4 bg-slate-50/50">
-        <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-          一覧画面表示設定
-        </h3>
-        <div className="flex items-start space-x-3 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <input
-            id="pagination-toggle"
-            type="checkbox"
-            disabled={!canWrite}
-            className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer mt-0.5"
-            checked={settings.is_pagination_enabled}
-            onChange={(e) =>
-              setSettings({
-                ...settings,
-                is_pagination_enabled: e.target.checked,
-              })
-            }
-          />
-          <div className="space-y-1">
-            <label
-              htmlFor="pagination-toggle"
-              className="text-xs font-bold text-slate-900 cursor-pointer select-none"
-            >
-              一覧画面のページネーションを有効化する
-            </label>
-            <p className="text-[11px] text-slate-600">
-              ONにすると、各マスタ・一覧画面でページ単位の分割表示に切り替わります。OFFの場合は従来通り全件表示です。
-            </p>
-          </div>
-        </div>
-
-      </div>
     </>
   );
 }

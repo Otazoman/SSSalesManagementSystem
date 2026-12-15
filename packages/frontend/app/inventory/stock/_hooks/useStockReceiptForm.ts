@@ -20,11 +20,10 @@ import {
   PARTNERS_URL,
   PRODUCTS_URL,
   WAREHOUSES_URL,
-  errorMessage,
   useDocumentRead,
   useMasterRead,
-  useReportLoadError,
 } from "../../_data/inventory-swr";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
@@ -98,10 +97,10 @@ export function useStockReceiptForm(
   }, [departments]);
 
   // マスタ・消込対象の一覧は SWR で読む(マスタは5分・消込対象の一覧は短いキャッシュ)
-  const { data: locationData, error: locationError } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
-  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
-  const { data: partnerData, error: partnerError } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
+  const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const { data: productData, error: productError, mutate: mutateProduct } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  const { data: partnerData, error: partnerError, mutate: mutatePartner } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
 
   // 自社倉庫スキャンUIには外部倉庫を選択肢に出さない(逆にEXTERNAL指定時は外部倉庫のみ選択肢にする)。
   // ロケーションはwarehouseId経由でしか倉庫区分を判定できないため、warehousesと同様に絞り込む
@@ -172,15 +171,6 @@ export function useStockReceiptForm(
   const [submitting, setSubmitting] = useState(false);
   const confirm = useConfirm();
 
-  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
-  const loadError = errorMessage(
-    locationError ??
-      warehouseError ??
-      productError ??
-      partnerError,
-    "マスタ情報の取得に失敗しました",
-  );
-  useReportLoadError(loadError, setError);
 
 
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の明細をlinesへ復元する
@@ -466,7 +456,16 @@ export function useStockReceiptForm(
     confirm,
   ]);
 
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
+    { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
+    { label: "品目マスタ", error: productError, retry: mutateProduct },
+    { label: "取引先マスタ", error: partnerError, retry: mutatePartner },
+  ]);
+
   return {
+    masterLoadFailures,
     locations,
     warehouses,
     allWarehouses,

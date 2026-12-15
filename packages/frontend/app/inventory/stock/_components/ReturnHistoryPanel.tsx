@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { displayUserName } from "../../../_shared/user-name";
 import { Button } from "../../../_shared/ui/Button";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
@@ -40,8 +39,7 @@ interface ReturnHistoryPanelProps {
 export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
   // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
   const { isReturnWfEnabled, canCreate, canUpdate } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
-  const history = useReturnHistory(paginationEnabled, true);
+  const history = useReturnHistory(true);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const [message, setMessageState] = useState<{
@@ -326,7 +324,6 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

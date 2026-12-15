@@ -78,7 +78,7 @@ describe("AdminUnitsPage(units)", () => {
       "fetch",
       vi.fn(async (url: string) => {
         if (url.toString().includes("/api/company-settings")) {
-          return jsonResponse({ is_pagination_enabled: false });
+          return jsonResponse({});
         }
         if (url.toString().includes("/api/units")) {
           return jsonResponse(unitListFixture([{ code: "PCS", name: "個", status: "active" }]));

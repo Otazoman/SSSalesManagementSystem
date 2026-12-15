@@ -26,11 +26,11 @@ function defaultProps() {
   };
 }
 
-/** company-settings(is_pagination_enabled) + units一覧 の初期フェッチ2回をまとめて処理する */
+/** company-settings + units一覧 の初期フェッチ2回をまとめて処理する */
 function mockInitialFetches(fetchSpy: ReturnType<typeof vi.fn>, units: unknown[] = []) {
   fetchSpy.mockImplementation(async (url: string) => {
     if (url.toString().includes("/api/company-settings")) {
-      return jsonResponse({ is_pagination_enabled: false });
+      return jsonResponse({});
     }
     if (url.toString().includes("/api/units")) {
       return jsonResponse(units);
@@ -199,7 +199,7 @@ describe("useUnitApi", () => {
         method: init?.method,
         body: init?.body ? JSON.parse(init.body as string) : null,
       });
-      if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+      if (u.includes("/api/company-settings")) return jsonResponse({});
       if (u.includes("request-status")) return jsonResponse({ hasRequest: false, status: null });
       if (u.startsWith("/api/units?") && !init?.method) return jsonResponse([]);
       return jsonResponse({});

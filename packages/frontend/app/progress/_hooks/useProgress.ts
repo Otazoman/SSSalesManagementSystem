@@ -86,7 +86,7 @@ export interface EmployeeOption {
 }
 
 // Item12-1: 進捗一覧のデータ取得。D1読み取り行数節約のため常にサーバー側でページングする
-// (会社設定の`is_pagination_enabled`には依存させない)
+// (PERF-12: 会社設定によるページ切り替えは廃止。一覧は常にページ送りする)
 export function useProgress(enabled: boolean, options: UseProgressOptions = {}) {
   const { fixedEmployeeNumber, defaultLimit = DEFAULT_LIMIT, withLookups = false } = options;
   // 「続きを読む」で追加した分(進行中のみ表示)。先頭ページ(SWR)が読み直されたら空に戻す
@@ -176,12 +176,15 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     }
   };
 
+  // PERF-14: CSV のエラー(件数超過などのサーバーの案内文)を画面に出す
+  const [csvError, setCsvError] = useState("");
   const { download: downloadCsv, downloading: csvDownloading } = useCsvDownload({
     fileNamePrefix: "progress",
-    onError: setError,
+    onError: setCsvError,
   });
   // 追加要望M-2-c: 現在の検索条件(表示中の検索結果)をCSV出力する
   const exportCsv = async () => {
+    setCsvError("");
     await downloadCsv(`/api/progress/csv-download?${buildParams().toString()}`);
   };
 
@@ -266,6 +269,7 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     changeShowCompleted,
     exportCsv,
     csvDownloading,
+    csvError,
     error,
     page,
     setPage,

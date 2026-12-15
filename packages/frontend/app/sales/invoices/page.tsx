@@ -6,6 +6,7 @@ import { PageHeader } from "../../_shared/ui/PageHeader";
 import { StatusPillTabs } from "../../_shared/ui/StatusPillTabs";
 import { ListToolbar } from "../../_shared/ui/ListToolbar";
 import { Button } from "../../_shared/ui/Button";
+import { SelectionBar } from "../../_shared/ui/SelectionBar";
 import { SavedSummaryModal } from "../../_shared/ui/SavedSummaryModal";
 import { useSearchParams } from "next/navigation";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
@@ -13,6 +14,7 @@ import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useSalesInvoices } from "./_hooks/useSalesInvoices";
 import { useSalesInvoiceListActions } from "./_hooks/useSalesInvoiceListActions";
@@ -53,7 +55,6 @@ export default function SalesInvoicesPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -83,6 +84,8 @@ export default function SalesInvoicesPage() {
     handleBulkMailSend,
     handleSingleMailSend,
     fetchSpecialPrice,
+    masterLoadFailures,
+    listUrl,
   } = useSalesInvoices({ canRead, permsLoading });
 
   const {
@@ -91,7 +94,8 @@ export default function SalesInvoicesPage() {
     filterStatus,
     setFilterStatus,
     selectedInvoiceIds,
-    setSelectedInvoiceIds,
+    invoiceSelection,
+    invoiceSelectAll,
     previewInvoice,
     setPreviewInvoice,
     editingId,
@@ -113,6 +117,7 @@ export default function SalesInvoicesPage() {
     handleDeleteAction,
     handleBulkMailSendAction,
   } = useSalesInvoiceListActions({
+    listUrl,
     canDelete,
     syncInvoices,
     handleImportCSV,
@@ -198,6 +203,7 @@ export default function SalesInvoicesPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
@@ -258,6 +264,20 @@ export default function SalesInvoicesPage() {
                   disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
+                <SelectionBar
+                  count={selectedInvoiceIds.length}
+                  onClear={invoiceSelection.clear}
+                  selectAll={
+                    invoices.length > 0
+                      ? {
+                          onSelectAll: () => void invoiceSelectAll.selectAllMatching(),
+                          loading: invoiceSelectAll.loading,
+                          disabled: !invoiceSelectAll.available,
+                          notice: invoiceSelectAll.notice,
+                        }
+                      : undefined
+                  }
+                />
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
@@ -285,13 +305,13 @@ export default function SalesInvoicesPage() {
             partners={partners}
             userMaster={userMaster}
             selectedInvoiceIds={selectedInvoiceIds}
-            onSelectToggle={(id) =>
-              setSelectedInvoiceIds((prev) =>
-                prev.includes(id)
-                  ? prev.filter((item) => item !== id)
-                  : [...prev, id],
-              )
-            }
+            onSelectToggle={(id) => {
+              const invoice = invoices.find((i) => i.id === id);
+              if (invoice) invoiceSelection.toggle(invoice);
+            }}
+            onTogglePage={() => invoiceSelection.togglePage(invoices)}
+            pageAllSelected={invoiceSelection.isPageAllSelected(invoices)}
+            pageIndeterminate={invoiceSelection.isPageIndeterminate(invoices)}
             onOpenEditForm={handleOpenEditForm}
             onIssueRedSlip={handleIssueRedSlip}
             canCreate={canCreate}
@@ -306,7 +326,6 @@ export default function SalesInvoicesPage() {
           />
 
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}

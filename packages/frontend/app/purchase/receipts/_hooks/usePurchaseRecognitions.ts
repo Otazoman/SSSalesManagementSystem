@@ -2,9 +2,10 @@ import { useState, useMemo } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import {
+  buildCsvUrlOfFilters,
   buildFilterListUrlBuilder,
   usePurchaseDocumentList,
 } from "../../_shared/use-purchase-document-list";
@@ -52,20 +53,11 @@ function fetchMaster<T>(url: string): Promise<T> {
   return swrFetcher(url) as Promise<T>;
 }
 
-function masterOptions(label: string) {
-  return {
-    ...MASTER_SWR_OPTIONS,
-    onError: (error: unknown) => console.error(`${label}マスタの取得に失敗しました`, error),
-  };
-}
-
 // Item10: sales/invoices/_hooks/useSalesInvoices.tsと同じ構成(メール送信・特殊ダミーデータ生成は対象外)
 export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRecognitionsProps) {
-  const { paginationEnabled } = usePaginationSetting();
   // 一覧の読み込み(SWR)。ヘッダクリックソート(追加要望D・J-1-a)もこの中で持つ
   const list = usePurchaseDocumentList<Record<string, string>, PurchaseRecognitionRecord>({
     enabled: !(permsLoading || !canRead),
-    paginationEnabled,
     initialFilters: {},
     buildUrl: buildPurchaseRecognitionListUrl,
     sortResetsPage: false,
@@ -81,44 +73,44 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
       fetchPartnersOfTypes<PartnerMaster>(["SUPPLIER", "BOTH"]).then((data) =>
         data.filter((p) => !p.type || p.type === "SUPPLIER" || p.type === "BOTH"),
       ),
-    masterOptions("仕入先"),
+    masterSwrOptions("仕入先マスタ"),
   );
   const productsSwr = useSWR<ProductMaster[]>(
     masterEnabled ? "/api/products" : null,
     fetchMaster<ProductMaster[]>,
-    masterOptions("品目"),
+    masterSwrOptions("品目マスタ"),
   );
   // 利用者と部署は両方そろった時だけ使う(以前の Promise.all と同じ。片方の失敗は両方を空にする)
   const usersSwr = useSWR<RawUserRecord[]>(
     masterEnabled ? "/api/users" : null,
     fetchMaster<RawUserRecord[]>,
-    masterOptions("ユーザー"),
+    masterSwrOptions("ユーザーマスタ"),
   );
   const departmentsSwr = useSWR<DepartmentOption[]>(
     masterEnabled ? "/api/departments?status=active" : null,
     fetchMaster<DepartmentOption[]>,
-    masterOptions("部署"),
+    masterSwrOptions("部署マスタ"),
   );
   const unitsSwr = useSWR<UnitLookup[]>(
     masterEnabled ? "/api/units" : null,
     fetchMaster<UnitLookup[]>,
-    masterOptions("単位"),
+    masterSwrOptions("単位マスタ"),
   );
   const taxCategoriesSwr = useSWR<TaxCategoryLookup[]>(
     masterEnabled ? "/api/tax-categories" : null,
     fetchMaster<TaxCategoryLookup[]>,
-    masterOptions("税区分"),
+    masterSwrOptions("税区分マスタ"),
   );
   const accountsSwr = useSWR<AccountLookup[]>(
     masterEnabled ? "/api/accounts" : null,
     fetchMaster<AccountLookup[]>,
-    masterOptions("勘定科目"),
+    masterSwrOptions("勘定科目マスタ"),
   );
   // 追加要望: プロジェクト選択肢(発注からそのまま引き継ぎ、単独仕入は手動選択)
   const projectsSwr = useSWR<ProjectLookup[]>(
     masterEnabled ? "/api/projects?status=active" : null,
     fetchMaster<ProjectLookup[]>,
-    masterOptions("プロジェクト"),
+    masterSwrOptions("プロジェクトマスタ"),
   );
 
   const partners = partnersSwr.data ?? NONE;
@@ -183,12 +175,21 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
   const handleExportCSV = async () => {
     setMessage("⌛ CSVファイルを生成中...");
     try {
-      const res = await fetch("/api/purchase-recognitions/csv-download", {
+      // PERF-14: 適用中の検索条件で絞る。ページ・件数・並び順は付けない
+      const res = await fetch(buildCsvUrlOfFilters("/api/purchase-recognitions/csv-download", buildPurchaseRecognitionListUrl, list.lastFilters), {
         method: "GET",
         credentials: "include",
       });
 
-      if (!res.ok) throw new Error("サーバー側でのCSV生成に失敗しました");
+      if (!res.ok) {
+
+        // PERF-14: サーバーの案内文(件数超過など)をそのまま表示する
+
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+
+        throw new Error(body?.message ?? "サーバー側でのCSV生成に失敗しました");
+
+      }
 
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -252,13 +253,25 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
     }
   };
 
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "仕入先マスタ", error: partnersSwr.error, retry: partnersSwr.mutate },
+    { label: "品目マスタ", error: productsSwr.error, retry: productsSwr.mutate },
+    { label: "ユーザーマスタ", error: usersSwr.error, retry: usersSwr.mutate },
+    { label: "部署マスタ", error: departmentsSwr.error, retry: departmentsSwr.mutate },
+    { label: "単位マスタ", error: unitsSwr.error, retry: unitsSwr.mutate },
+    { label: "税区分マスタ", error: taxCategoriesSwr.error, retry: taxCategoriesSwr.mutate },
+    { label: "勘定科目マスタ", error: accountsSwr.error, retry: accountsSwr.mutate },
+    { label: "プロジェクトマスタ", error: projectsSwr.error, retry: projectsSwr.mutate },
+  ]);
+
   return {
+    masterLoadFailures,
     recognitions: list.records,
     sortBy: list.sortKeys[0]?.key ?? null,
     sortDirection: list.sortKeys[0]?.direction ?? "asc",
     sortKeys: list.sortKeys,
     setSort: list.setSort,
-    paginationEnabled,
     page: list.page,
     setPage: list.setPage,
     limit: list.limit,

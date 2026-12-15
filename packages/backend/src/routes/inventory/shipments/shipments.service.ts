@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import type { ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import { ShipmentsRepository } from "./shipments.repository";
 import { CreateShipmentInput, GetShipmentsQuery } from "./shipments.schema";
@@ -37,6 +38,12 @@ export class ShipmentsService {
       this.repo.countHeaders(searchParams),
     ]);
     return buildListResponse(data, buildPaginationMeta(params, total));
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async listAllShipments(searchParams: GetShipmentsQuery) {
+    const data = assertBulkSelectLimit(await this.repo.findHeadersPage(searchParams, BULK_SELECT_FETCH));
+    return { items: data };
   }
 
   async getShipmentDetail(id: string) {

@@ -4,6 +4,7 @@ import * as schema from "../../../db/schema";
 import { SaveTaxCategoryInput } from "./tax-categories.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const TAX_CATEGORIES_SORT_COLUMNS = {
@@ -22,10 +23,12 @@ export class TaxCategoriesRepository {
     this.db = drizzle(d1, { schema });
   }
 
-  async getAllTaxCategories(sort: SortQuery = {}) {
+  async getAllTaxCategories(sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, TAX_CATEGORIES_SORT_COLUMNS);
     const base = this.db.select().from(schema.taxCategories);
-    return await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async getTaxCategoriesPage(params: PaginationParams, sort: SortQuery = {}) {

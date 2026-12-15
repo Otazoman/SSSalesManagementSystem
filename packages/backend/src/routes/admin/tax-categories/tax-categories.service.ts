@@ -1,7 +1,7 @@
 import { TaxCategoriesRepository } from "./tax-categories.repository";
 import * as v from "valibot";
 import { SaveTaxCategoryInput, saveTaxCategorySchema } from "./tax-categories.schema";
-import { buildCsvContent, csvField, withBom } from "../../../platform/csv/csv-writer";
+import { buildCsvContent, csvField, withBom, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 
 // BUG-039: CSVの列(画面の登録と同じ項目。validFrom・validTo は任意、日付は YYYY-MM-DD)
@@ -48,7 +48,8 @@ export class TaxCategoriesService {
 
   // BUG-039: CSVダウンロード(他のマスタと同じく、そのままCSVインポートに使える形)
   async exportCsv() {
-    const rows = await this.repo.getAllTaxCategories();
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.getAllTaxCategories({}, LIST_CSV_FETCH_LIMIT));
     const toDate = (d: Date | null) => (d ? new Date(d).toISOString().split("T")[0] : "");
     const lines = rows.map((r) =>
       [

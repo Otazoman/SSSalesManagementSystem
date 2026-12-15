@@ -6,7 +6,6 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import {
   DEAL_PARTNER_TYPES,
@@ -18,6 +17,7 @@ import {
   OpenTask,
   PartnerOption,
 } from "../_types";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const BASE = "/api/sales-deals";
 
@@ -62,7 +62,16 @@ const buildQuery = (filters: DealFilters) => {
 export function useDeals(enabled: boolean) {
   // 取引先(見込み客・顧客)と社員の選択肢(MASTER の preset・5分)。1つの key で同時に読む
   // (どちらかが失敗したら両方とも空。一覧の表示自体は継続する)
-  const { data: lookups } = useSWR<DealLookups>(enabled ? DEAL_LOOKUPS_KEY : null, fetchDealLookups, MASTER_SWR_OPTIONS);
+  const {
+    data: lookups,
+    error: lookupsError,
+    mutate: mutateLookups,
+  } = useSWR<DealLookups>(enabled ? DEAL_LOOKUPS_KEY : null, fetchDealLookups, MASTER_SWR_OPTIONS);
+  // 取引先と社員は1つの取得で読むため、失敗時は両方を通知する
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "取引先マスタ", error: lookupsError, retry: mutateLookups },
+    { label: "ユーザーマスタ", error: lookupsError, retry: mutateLookups },
+  ]);
   const partners = lookups?.partners ?? NO_PARTNERS;
   const employees = lookups?.employees ?? NO_EMPLOYEES;
   const [draft, setDraft] = useState<DealFilters>(EMPTY_FILTERS);
@@ -75,17 +84,14 @@ export function useDeals(enabled: boolean) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  // BUG-032: 会社設定の「一覧のページ分割」に従う(他の一覧と同じ)
-  const { paginationEnabled } = usePaginationSetting();
+  // BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止)(他の一覧と同じ)
   const [page, setPage] = useState(1);
   const [limit, setLimitState] = useState(50);
 
   // 一覧(SWR)。キーは検索条件・ページ・件数の URL。未完了タスクは検索した取引先の URL で別に読む
   const listParams = new URLSearchParams(buildQuery(applied));
-  if (paginationEnabled) {
-    listParams.set("page", String(page));
-    listParams.set("limit", String(limit));
-  }
+  listParams.set("page", String(page));
+  listParams.set("limit", String(limit));
   const listQueryString = listParams.toString();
   const listKey = enabled ? `${BASE}${listQueryString ? `?${listQueryString}` : ""}` : null;
   // 次回までのタスクも、検索した取引先のタスクのみに絞り込む
@@ -230,8 +236,8 @@ export function useDeals(enabled: boolean) {
   };
 
   return {
+    masterLoadFailures,
     rows,
-    paginationEnabled,
     page,
     setPage,
     limit,

@@ -26,7 +26,7 @@ export default function AuditLogsSearchPage() {
     handleClearFields,
     handleDownloadCsvFile,
     csvDownloading,
-    paginationEnabled,
+    csvError,
     page,
     setPage,
     limit,
@@ -62,6 +62,9 @@ export default function AuditLogsSearchPage() {
         }
       />
 
+      {/* PERF-14: CSV の件数超過などの案内(サーバーの文言) */}
+      {csvError && <p className="text-sm text-red-700 font-semibold">{csvError}</p>}
+
       {/* 検索パネル */}
       <FilterForm
         startDate={startDate}
@@ -93,7 +96,6 @@ export default function AuditLogsSearchPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import { ReceiptsRepository } from "./receipts.repository";
 import { CreateReceiptInput, GetReceiptsQuery } from "./receipts.schema";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -36,6 +37,12 @@ export class ReceiptsService {
       this.repo.countHeaders(searchParams),
     ]);
     return buildListResponse(data, buildPaginationMeta(params, total));
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async listAllReceipts(searchParams: GetReceiptsQuery) {
+    const data = assertBulkSelectLimit(await this.repo.findHeadersPage(searchParams, BULK_SELECT_FETCH));
+    return { items: data };
   }
 
   async getReceiptDetail(id: string) {

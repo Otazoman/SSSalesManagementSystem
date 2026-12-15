@@ -5,6 +5,7 @@ import { splitDeptRole, type ProgressCase } from "./progress-case-model";
 import { buildProgressCases } from "./progress-case-builder";
 import { decorateProgressCases } from "./progress-row-decorator";
 import { buildProgressCsv } from "./progress-csv";
+import { listCsvTooManyRowsMessage } from "../../platform/csv/csv-writer";
 import type { RequestScope } from "../../platform/http/request-scope";
 
 const DEFAULT_PAGE_SIZE = 30;
@@ -105,7 +106,17 @@ export class ProgressService {
   // 追加要望M-2-c: 検索結果のCSVエクスポート(インポートは提供しない)
   async exportCsv(query: ProgressQuery) {
     const state = query.state ?? "in_progress";
-    const { items } = await this.scanRows(query, state, 0, CSV_MAX_ROWS, CSV_MAX_SCAN);
+    // PERF-14: 上限+1行まで集める(上限ちょうどの行数は超過にしないため)
+    const { items, nextOffset } = await this.scanRows(query, state, 0, CSV_MAX_ROWS + 1, CSV_MAX_SCAN);
+    // PERF-14: 行数が上限を超えた時、または走査の上限(CSV_MAX_SCAN)で止まり未走査の起点が残る時は、
+    // 途中まで(切り捨て)のCSVを返さず 400 にする。nextOffset は走査の上限で止まった時だけ非nullになるが、
+    // 上限ちょうどで起点が尽きた時も非nullになるため、その位置に起点が1件でもあるかを確かめる
+    const truncated =
+      items.length > CSV_MAX_ROWS ||
+      (nextOffset !== null && (await this.repo.findRoots(query, 1, nextOffset)).length > 0);
+    if (truncated) {
+      throw new BadRequestError(listCsvTooManyRowsMessage(CSV_MAX_ROWS));
+    }
     this.scope.recordAudit("EXPORT_PROGRESS_CSV", "progress_overview", "ALL_RECORDS", null, { recordCount: items.length });
     return buildProgressCsv(items);
   }

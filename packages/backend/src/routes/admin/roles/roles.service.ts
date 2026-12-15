@@ -1,6 +1,6 @@
 import { RolesRepository } from "./roles.repository";
 import { checkAuditLogEnabled } from "../../../platform/audit/audit-check";
-import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { toCsvBytes, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { CreateRoleInput, UpdateRoleInput } from "./roles.schema";
 import {
@@ -126,7 +126,8 @@ export class RolesService {
 
   // 5. CSVダウンロード
   async generateCsv() {
-    const result = await this.repo.findAll();
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const result = assertCsvRowLimit(await this.repo.findAll({}, LIST_CSV_FETCH_LIMIT));
 
     this.scope.recordAudit("EXPORT_ROLES_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: result.length,

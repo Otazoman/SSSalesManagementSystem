@@ -7,6 +7,7 @@ import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fall
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import type { AppContext } from "../../../platform/http/app-context";
 import { inJsonList } from "../../../platform/repository/in-json-list";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // Item11-1: 仕訳データ出力(CSV)専用のリポジトリ。K-6(journal-batches.repository.ts)と
 // 検索条件は同じだが、あちらはページング一覧・こちらは条件に一致する全件出力という
@@ -57,13 +58,15 @@ export class JournalExportRepository {
       .orderBy(asc(journalSchema.journalBatches.entryDate));
   }
 
-  async findLinesByBatchIds(batchIds: string[]) {
+  async findLinesByBatchIds(batchIds: string[], limit?: number) {
     if (batchIds.length === 0) return [];
-    return await this.journalDb
+    const listQuery = this.journalDb
       .select()
       .from(journalSchema.journalLines)
       .where(inJsonList(journalSchema.journalLines.batchId, batchIds))
       .orderBy(asc(journalSchema.journalLines.lineNo));
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   // 部門はプロジェクト・勘定科目と異なり転記時点でスナップショットされていない(伝票種別によって

@@ -5,7 +5,8 @@ import { TableScroll } from "./TableScroll";
 
 export interface DataTableColumn {
   key: string;
-  label: string;
+  /** 見出し。チェックボックスなど文字列以外も置ける */
+  label: ReactNode;
   align?: "left" | "center" | "right";
   className?: string;
   /** trueの場合、ヘッダクリックでソート可能にする(sortKey/sortDirection/onSortChangeと併用) */

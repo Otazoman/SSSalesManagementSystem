@@ -87,6 +87,12 @@ export function useBillingList({ syncBillings, handleImportCSV, confirm }: UseBi
   };
 
   return {
+    // 適用中の検索条件(一括操作の選択を解除する基準)
+    appliedFilterKey: JSON.stringify({
+      ...debouncedFilters,
+      mode: filterMode === "all" ? "" : filterMode,
+      reconciliationStatus: filterReconciliationStatus === "all" ? "" : filterReconciliationStatus,
+    }),
     filterMode,
     setFilterMode,
     filterReconciliationStatus,

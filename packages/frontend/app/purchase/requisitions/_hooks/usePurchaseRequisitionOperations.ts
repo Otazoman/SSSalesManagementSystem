@@ -53,7 +53,6 @@ export function usePurchaseRequisitionOperations({
   const csv = usePurchaseRequisitionCsv({ confirm, list, setMessage, setError, setIsSubmitting });
 
   return {
-    paginationEnabled: list.paginationEnabled,
     page: list.page,
     setPage: list.setPage,
     limit: list.limit,
@@ -70,6 +69,7 @@ export function usePurchaseRequisitionOperations({
     sortDirection: list.sortKeys[0]?.direction ?? "asc",
     sortKeys: list.sortKeys,
     setSort: list.setSort,
+    masterLoadFailures: masters.masterLoadFailures,
     allItems: masters.allItems,
     projects: masters.projects,
     orgDepartments: masters.orgDepartments,

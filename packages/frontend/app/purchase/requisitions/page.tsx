@@ -19,6 +19,7 @@ import { PurchaseRequisitionRecord } from "./_types";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 
@@ -41,7 +42,6 @@ export default function PurchaseRequisitionsPage() {
 
   const {
     requisitions,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -137,6 +137,7 @@ export default function PurchaseRequisitionsPage() {
     handleDeleteLink,
     handleDownloadCsv,
     handleImportCsv,
+    masterLoadFailures,
   } = usePurchaseRequisitionOperations({
     canRead,
     isPurchaseRequisitionWfEnabled,
@@ -200,6 +201,7 @@ export default function PurchaseRequisitionsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
@@ -340,9 +342,8 @@ export default function PurchaseRequisitionsPage() {
             allItems={allItems}
             onClose={() => setPreviewRequisition(null)}
           />
-          {/* BUG-032: 会社設定の「一覧のページ分割」に従う */}
+          {/* BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止) */}
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}

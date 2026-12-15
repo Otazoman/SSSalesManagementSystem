@@ -21,9 +21,6 @@ vi.mock("../../../_shared/app/use-page-permission", () => ({
 vi.mock("../_hooks/useInventoryHistory", () => ({
   useInventoryHistory: () => h.history,
 }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
-}));
 vi.mock("../../../_shared/hooks/use-confirm", () => ({
   useConfirm: () => h.confirm,
 }));

@@ -14,7 +14,6 @@ import { LocationTable } from "./_components/LocationTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { useMasterList } from "../_shared/use-master-list";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../_shared/hooks/use-csv-import";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
@@ -35,8 +34,6 @@ export default function AdminLocationsPage() {
     departments,
     loading,
   } = usePagePermissions();
-
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   // 倉庫一覧(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
   const warehouses = useMasterList<WarehouseSimple>(
@@ -106,8 +103,7 @@ export default function AdminLocationsPage() {
   } = usePaginatedList<LocationRecord>(
     `/api/locations?${searchParams.toString()}`,
     {
-      paginationEnabled,
-      enabled: canRead && !loading && !paginationSettingLoading,
+      enabled: canRead && !loading,
       cachePreset: "master",
     },
   );
@@ -377,7 +373,6 @@ export default function AdminLocationsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

@@ -20,6 +20,7 @@ import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fall
 import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeApiRoute,
+  describeBulkSelectRoute,
   describeListRoute,
   describeMutationRoute,
 } from "../../../platform/openapi/describe-route";
@@ -96,6 +97,36 @@ workflowTasksRouter.get(
     return respondError(c, err, "タスク一覧の取得に失敗しました");
   }
 });
+
+/** PERF-12: 自分が承認すべきタスクの全件(条件に合う全件を選択するため。上限を超えたら 400) */
+workflowTasksRouter.get(
+  "/my-pending/select-all",
+  describeBulkSelectRoute({
+    summary: "自分が承認すべきタスクの全件取得(一括選択用)",
+    tags: ["workflow-tasks"],
+    query: MyPendingQuerySchema,
+    itemDescription: "承認待ちタスク",
+  }),
+  async (c) => {
+    try {
+      const parseResult = v.safeParse(MyPendingQuerySchema, {
+        userId: c.req.query("userId") || "",
+      });
+      if (!parseResult.success) {
+        return respondValidationError(c, parseResult.issues);
+      }
+
+      const userId = await getSessionUserId(c);
+      if (!userId) return unauthorized(c);
+
+      const db = createWorkflowTasksDb(c.env.DB);
+      const items = await WorkflowTasksService.getMyPendingTasksAll(db, userId);
+      return c.json({ items });
+    } catch (err) {
+      return respondError(c, err, "タスク一覧の取得に失敗しました");
+    }
+  },
+);
 
 /** 承認処理 */
 workflowTasksRouter.post(

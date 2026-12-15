@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { SourceDocumentLink } from "./SourceDocumentLink";
 import { Button } from "../../../_shared/ui/Button";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
+import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
@@ -54,8 +57,7 @@ export function DeliveryNotePanel() {
   const confirm = useConfirm();
   // TSK-020: PDF の発行・送信・一括送信は更新の権限で確かめる(サーバーの /:id/pdf・send-email と同じ)
   const { canUpdate } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
-  const history = useInventoryHistory(paginationEnabled, true, "shipment");
+  const history = useInventoryHistory(true, "shipment");
   const [csvError, setCsvError] = useState("");
   const { download: downloadDeliveryScheduleCsv, downloading } = useCsvDownload(
     {
@@ -68,7 +70,28 @@ export function DeliveryNotePanel() {
   // 宛先を選択、一括送信はチェックボックスで選んだ行をまとめて配信する
   const [message, setMessage] = useState("");
   const [mailError, setMailError] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // 一括メール送信の選択(ページをまたいで保持)。検索条件が変わったら解除する。納品書の一覧(承認済みで取引先のあるものだけ選択可)
+  const selection = useListSelection<ShipmentHeaderRecord>({
+    getId: (h) => h.id,
+    resetKey: JSON.stringify({
+      historyType: history.historyType,
+      status: history.status,
+      dateFrom: history.dateFrom,
+      dateTo: history.dateTo,
+      createdBy: history.createdBy,
+      warehouseId: history.warehouseId,
+      locationId: history.locationId,
+      partnerId: history.partnerId,
+    }),
+    isSelectable: (h) => h.status === "APPROVED" && !!h.partnerId,
+  });
+  const selectedIds = selection.selectedIds;
+  // PERF-12: 条件に合う全件を選択(適用中の絞り込み。上限超過は 400 の案内をそのまま表示する)
+  const selectAllMatching = useSelectAllMatching<ShipmentHeaderRecord>({
+    selectAllPath: "/api/stock-shipments/select-all",
+    listUrl: history.listUrl,
+    addRows: selection.addRows,
+  });
   const [isMailSending, setIsMailSending] = useState(false);
   const [mailModalTarget, setMailModalTarget] =
     useState<ShipmentHeaderRecord | null>(null);
@@ -80,10 +103,8 @@ export function DeliveryNotePanel() {
     DeliveryNoteContactOption[]
   >([]);
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
+  const toggleSelect = (row: ShipmentHeaderRecord) => {
+    selection.toggle(row);
   };
 
   const loadCompanySettings = useLoadCompanySettings();
@@ -172,7 +193,12 @@ export function DeliveryNotePanel() {
   };
 
   const handleBulkSend = async () => {
-    if (selectedIds.length === 0) return;
+    if (selection.count === 0) return;
+    const limitError = bulkSelectLimitError(selection.count);
+    if (limitError) {
+      setMailError(limitError);
+      return;
+    }
     if (
       !(await confirm(
         `選択した ${selectedIds.length} 件の納品書をメール一括送信しますか？`,
@@ -194,7 +220,7 @@ export function DeliveryNotePanel() {
       ),
       );
       setMessage(result.message || "メールの一括送信を予約しました");
-      setSelectedIds([]);
+      selection.clear();
     } catch (err) {
       setMailError(
         err instanceof Error ? err.message : "メール一括送信に失敗しました",
@@ -291,6 +317,20 @@ export function DeliveryNotePanel() {
             <span className="font-black text-indigo-600">{history.total}</span>{" "}
             件
           </span>
+          <SelectionBar
+            count={selectedIds.length}
+            onClear={selection.clear}
+            selectAll={
+              shipmentHeaders.length > 0
+                ? {
+                    onSelectAll: () => void selectAllMatching.selectAllMatching(),
+                    loading: selectAllMatching.loading,
+                    disabled: !selectAllMatching.available,
+                    notice: selectAllMatching.notice,
+                  }
+                : undefined
+            }
+          />
           <Button
             size="sm"
             onClick={() => void handleBulkSend()}
@@ -304,7 +344,21 @@ export function DeliveryNotePanel() {
       </div>
 
       <DataTable
-        columns={COLUMNS}
+        columns={COLUMNS.map((c) =>
+          c.key === "select"
+            ? {
+                ...c,
+                label: (
+                  <PageSelectCheckbox
+                    checked={selection.isPageAllSelected(shipmentHeaders)}
+                    indeterminate={selection.isPageIndeterminate(shipmentHeaders)}
+                    disabled={!canUpdate}
+                    onChange={() => selection.togglePage(shipmentHeaders)}
+                  />
+                ),
+              }
+            : c,
+        )}
         data={shipmentHeaders}
         loading={history.loading}
         emptyMessage="該当するデータはありません"
@@ -327,7 +381,7 @@ export function DeliveryNotePanel() {
                   type="checkbox"
                   disabled={!canSendMail || !canUpdate}
                   checked={selectedIds.includes(h.id)}
-                  onChange={() => toggleSelect(h.id)}
+                  onChange={() => toggleSelect(h)}
                   className="disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                 />
               </td>
@@ -421,7 +475,6 @@ export function DeliveryNotePanel() {
       )}
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

@@ -3,9 +3,6 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { useDeals } from "./useDeals";
 
 // BUG-032: 会社設定の「一覧のページ分割」が ON の時は、page・limit を付けて取得し、{data, pagination} を展開する
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: true }),
-}));
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });

@@ -14,6 +14,8 @@ interface UseBillingActionsProps {
   handleImportCSV: (file: File, url?: string) => Promise<boolean>;
   setMessage: (msg: string) => void;
   setError: (msg: string) => void;
+  /** 一覧の適用中の検索条件の一覧URL(条件に合う全件の選択に使う) */
+  listUrl?: string | null;
 }
 
 // Item8 Phase4: sales/invoices/_hooks/useSalesInvoiceListActions.tsと同じ方針。
@@ -24,6 +26,7 @@ export function useBillingActions({
   handleImportCSV,
   setMessage,
   setError,
+  listUrl,
 }: UseBillingActionsProps) {
   const confirm = useConfirm();
   // 詳細・単発メールの hook は、一覧の hook より先に呼ぶ(設定取得の effect の順序を元と同じにするため)
@@ -34,6 +37,8 @@ export function useBillingActions({
     setMessage,
     setError,
     setIsMailSending: detailMail.setIsMailSending,
+    resetKey: list.appliedFilterKey,
+    listUrl,
   });
   const create = useBillingCreate({
     setMessage,
@@ -93,6 +98,8 @@ export function useBillingActions({
     handleSendEmail: detailMail.handleSendEmail,
     handleQuickSendEmail: detailMail.handleQuickSendEmail,
     selectedBillingIds: bulkMail.selectedBillingIds,
+    billingSelection: bulkMail.billingSelection,
+    billingSelectAll: bulkMail.billingSelectAll,
     handleToggleSelectBilling: bulkMail.handleToggleSelectBilling,
     handleBulkMailSendAction: bulkMail.handleBulkMailSendAction,
   };

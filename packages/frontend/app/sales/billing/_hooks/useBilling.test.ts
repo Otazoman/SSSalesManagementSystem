@@ -7,10 +7,6 @@ import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 const renderHook: typeof rtlRenderHook = (callback, options) => rtlRenderHook(callback, { wrapper: SwrTestWrapper, ...options });
 
-const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: paginationState.enabled, loading: false }),
-}));
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -36,7 +32,6 @@ function urlsCalled(spy: ReturnType<typeof vi.fn>) {
 }
 
 beforeEach(() => {
-  paginationState.enabled = true;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -87,8 +82,8 @@ describe("useBilling: 一覧の検索・ページング", () => {
     expect(params.get("limit")).toBe("50");
   });
 
-  it("ページングが無効の会社では page / limit を付けない", async () => {
-    paginationState.enabled = false;
+  // PERF-12: ページ送りは常時ON(会社設定による切り替えは廃止)。検索の URL に page=1 と limit を付ける
+  it("検索の URL に page=1 と limit を付ける(ページ送りは常時ON)", async () => {
     const spy = stubFetch();
     const { result } = renderHook(() => useBilling({ canRead: true, permsLoading: false }));
 
@@ -97,7 +92,7 @@ describe("useBilling: 一覧の検索・ページング", () => {
     });
 
     const listUrl = urlsCalled(spy).find((u) => u.startsWith("/api/sales-billing?")) as string;
-    expect(listUrl).toBe("/api/sales-billing?keyword=A");
+    expect(listUrl).toBe("/api/sales-billing?keyword=A&page=1&limit=50");
   });
 
   it("ページ形式の応答は件数とページ数を反映し、setPage は直前の検索条件を引き継ぐ", async () => {
@@ -206,6 +201,24 @@ describe("useBilling: CSVのダウンロード", () => {
     });
 
     expect(result.current.error).toBe("サーバー側でのCSV生成に失敗しました");
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  // PERF-14: 件数超過(400)は、サーバーの案内文をそのまま表示する
+  it("400 の応答は、サーバーの message を表示する", async () => {
+    const message = "件数が多すぎます。条件を絞ってください(上限 10,000 行)";
+    stubFetch((url) =>
+      url === "/api/sales-billing/csv-download" ? new Response(JSON.stringify({ success: false, message }), { status: 400, headers: { "Content-Type": "application/json" } }) : undefined,
+    );
+    const createSpy = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: createSpy, revokeObjectURL: vi.fn() }));
+    const { result } = renderHook(() => useBilling({ canRead: true, permsLoading: false }));
+
+    await act(async () => {
+      await result.current.handleExportCSV();
+    });
+
+    expect(result.current.error).toBe(message);
     expect(createSpy).not.toHaveBeenCalled();
   });
 });

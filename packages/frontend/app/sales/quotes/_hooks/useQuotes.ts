@@ -1,8 +1,9 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { usePermissionContext } from "../../../_shared/app/permission-context";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   QuoteRecord,
@@ -16,7 +17,8 @@ import {
 import { todayJst } from "shared/date/jst-date";
 import { fetchPartnersOfTypes } from "../../../_shared/partner-options";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { csvDownloadUrl } from "../../../_shared/api/csv-download-url";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 const DUMMY_PRODUCTS: ProductMaster[] = [
@@ -58,12 +60,6 @@ const NO_TAX_CATEGORIES: TaxCategoryLookup[] = [];
 const NO_PROJECTS: ProjectLookup[] = [];
 const NO_QUOTES: QuoteRecord[] = [];
 
-const FALLBACK_PARTNERS: PartnerMaster[] = [
-  { id: "CUSTOMER-001", name: "鈴木産業 株式会社", type: "CUSTOMER" },
-  { id: "CUSTOMER-002", name: "マトリクスシステムズ 開発部", type: "CUSTOMER" },
-  { id: "CUSTOMER-003", name: "合同会社 東海ロジスティクス", type: "CUSTOMER" },
-];
-
 // 得意先・兼用・見込み客(商談管理の対象)。BUG-067: 兼用を含める
 const QUOTE_PARTNERS_KEY = "/api/partners?type=CUSTOMER&type=BOTH&type=PROSPECT";
 
@@ -79,19 +75,10 @@ function fetchSwr<T>(url: string): Promise<T> {
   return swrFetcher(url) as Promise<T>;
 }
 
-// 読み込みの共通設定: マスタは MASTER(5分)。失敗は従来どおり console に出す
-function masterOptions(label: string) {
-  return {
-    ...MASTER_SWR_OPTIONS,
-    onError: (error: unknown) => console.error(`${label}の取得に失敗しました`, error),
-  };
-}
-
 /** 見積一覧の URL(検索条件・ページ・件数・並び順)。SWR のキーを兼ねる */
 function buildQuoteListUrl(
   filters: Record<string, string>,
-  paginationEnabled: boolean,
-  page: number,
+  page: number | null,
   limit: number,
   sortKeys: { key: string; direction: "asc" | "desc" }[],
 ): string {
@@ -101,7 +88,8 @@ function buildQuoteListUrl(
       params.append(key, value);
     }
   });
-  if (paginationEnabled) {
+  // PERF-12: page が null の時は page/limit を付けない(CSV の URL 用)
+  if (page !== null) {
     params.append("page", String(page));
     params.append("limit", String(limit));
   }
@@ -113,7 +101,6 @@ function buildQuoteListUrl(
 }
 
 export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
-  const { paginationEnabled } = usePaginationSetting();
   // 一括送信の操作者(ログイン中のユーザーID)。読み込み前は undefined になり、送信から省かれる
   const { user: currentUser } = usePermissionContext();
   // 一覧の検索条件・ページ・件数。syncQuotes で更新し、その値の URL を SWR で読む(最初の syncQuotes まで読まない)
@@ -153,17 +140,17 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
 
   // マスタ(MASTER の preset・5分)。権限の確認中・権限なしの間は読まない
   const masterEnabled = !(permsLoading || !canRead);
-  const { data: partnerData, error: partnerError } = useSWR<PartnerMaster[]>(
+  const { data: partnerData, error: partnerError, mutate: mutatePartners } = useSWR<PartnerMaster[]>(
     masterEnabled ? QUOTE_PARTNERS_KEY : null,
     fetchQuotePartners,
-    masterOptions("取引先マスタ"),
+    masterSwrOptions("取引先マスタ"),
   );
-  // 取得に失敗した時は、従来どおり固定の取引先の選択肢を出す
-  const partners = partnerData ?? (partnerError ? FALLBACK_PARTNERS : NO_PARTNERS);
+  // BUG-169: 取得に失敗した時は架空の取引先を出さず空の選択肢にする(受注・売上と同じ)
+  const partners = partnerData ?? NO_PARTNERS;
 
-  const { data: productData, error: productError } = useSWR<
+  const { data: productData, error: productError, mutate: mutateProducts } = useSWR<
     Array<Omit<ProductMaster, "price"> & { standardSalesPrice?: number }>
-  >(masterEnabled ? "/api/products" : null, fetchSwr, masterOptions("品目マスタ"));
+  >(masterEnabled ? "/api/products" : null, fetchSwr, masterSwrOptions("品目マスタ"));
   // GET /api/products はstandardSalesPrice/standardPurchasePriceで返す
   // (products.repository.tsのPRODUCT_SELECT_COLUMNS参照。ProductMasterの`price`という
   // キーはbackendに存在しないため、ここで得意先向けの標準売価へ変換する)
@@ -175,15 +162,15 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   }, [productData, productError]);
 
   // ユーザー一覧と部署マスタは、両方そろった時に「部署名一覧」を統合して使う(以前の Promise.all と同じ)
-  const { data: fetchedUsers } = useSWR<RawUserRecord[]>(
+  const { data: fetchedUsers, error: usersError, mutate: mutateUsers } = useSWR<RawUserRecord[]>(
     masterEnabled ? "/api/users" : null,
     fetchSwr,
-    masterOptions("ユーザーマスタ"),
+    masterSwrOptions("ユーザーマスタ"),
   );
-  const { data: fetchedDepts } = useSWR<DepartmentOption[]>(
+  const { data: fetchedDepts, error: deptsError, mutate: mutateDepts } = useSWR<DepartmentOption[]>(
     masterEnabled ? "/api/departments?status=active" : null,
     fetchSwr,
-    masterOptions("部署マスタ"),
+    masterSwrOptions("部署マスタ"),
   );
   const departments = fetchedDepts ?? NO_DEPARTMENTS;
   const userMaster = useMemo<UserOption[]>(() => {
@@ -205,21 +192,31 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   }, [fetchedUsers, fetchedDepts]);
 
   // Item4-b: 見積明細の単位・税区分選択肢。追加要望: プロジェクト選択肢(受注作成時にそのまま引き継ぐ)
-  const { data: unitData } = useSWR<UnitLookup[]>(
+  const { data: unitData, error: unitsError, mutate: mutateUnits } = useSWR<UnitLookup[]>(
     masterEnabled ? "/api/units" : null,
     fetchSwr,
-    masterOptions("単位マスタ"),
+    masterSwrOptions("単位マスタ"),
   );
-  const { data: taxCategoryData } = useSWR<TaxCategoryLookup[]>(
+  const { data: taxCategoryData, error: taxCategoriesError, mutate: mutateTaxCategories } = useSWR<TaxCategoryLookup[]>(
     masterEnabled ? "/api/tax-categories" : null,
     fetchSwr,
-    masterOptions("税区分マスタ"),
+    masterSwrOptions("税区分マスタ"),
   );
-  const { data: projectData } = useSWR<ProjectLookup[]>(
+  const { data: projectData, error: projectsError, mutate: mutateProjects } = useSWR<ProjectLookup[]>(
     masterEnabled ? "/api/projects?status=active" : null,
     fetchSwr,
-    masterOptions("プロジェクトマスタ"),
+    masterSwrOptions("プロジェクトマスタ"),
   );
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "取引先マスタ", error: partnerError, retry: mutatePartners },
+    { label: "品目マスタ", error: productError, retry: mutateProducts },
+    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
+    { label: "部署マスタ", error: deptsError, retry: mutateDepts },
+    { label: "単位マスタ", error: unitsError, retry: mutateUnits },
+    { label: "税区分マスタ", error: taxCategoriesError, retry: mutateTaxCategories },
+    { label: "プロジェクトマスタ", error: projectsError, retry: mutateProjects },
+  ]);
   const units = unitData ?? NO_UNITS;
   const taxCategories = taxCategoryData ?? NO_TAX_CATEGORIES;
   const projects = projectData ?? NO_PROJECTS;
@@ -227,7 +224,7 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   const { mutate: mutateList } = useSWRConfig();
   // 一覧の読み込み(SWR)。キーは見積一覧の URL(検索条件・ページ・件数・並び順を含む)
   const listUrl = listQuery
-    ? buildQuoteListUrl(listQuery.filters, paginationEnabled, listQuery.page, listQuery.limit, sortKeys)
+    ? buildQuoteListUrl(listQuery.filters, listQuery.page, listQuery.limit, sortKeys)
     : null;
   const listKey = permsLoading || !canRead ? null : listUrl;
   const { data: listData } = useSWR<
@@ -261,14 +258,14 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
       const nextLimit = overrides?.limit ?? pageLimitRef.current.limit;
 
       pageLimitRef.current = { page: nextPage, limit: nextLimit };
-      const nextUrl = buildQuoteListUrl(filters, paginationEnabled, nextPage, nextLimit, sortKeys);
+      const nextUrl = buildQuoteListUrl(filters, nextPage, nextLimit, sortKeys);
       // 前回と同じ読み込み(同じ条件の読み直し)なら mutate で読み直す。条件が変わった時は描画で新しいキーが読まれる
       const isReread = nextUrl === lastSyncedUrlRef.current;
       lastSyncedUrlRef.current = nextUrl;
       setListQuery({ filters, page: nextPage, limit: nextLimit });
       if (isReread) await mutateList(nextUrl, undefined, { revalidate: true });
     },
-    [permsLoading, canRead, paginationEnabled, sortKeys, mutateList],
+    [permsLoading, canRead, sortKeys, mutateList],
   );
 
   const setPage = useCallback(
@@ -317,12 +314,21 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   const handleExportCSV = async () => {
     setMessage("⌛ CSVファイルを生成中...");
     try {
-      const res = await fetch("/api/quotes/csv-download", {
+      // PERF-14: 適用中の検索条件(lastFiltersRef)で絞る。ページ・件数・並び順は付けない
+      const res = await fetch(csvDownloadUrl("/api/quotes/csv-download", buildQuoteListUrl(lastFiltersRef.current, null, 1, [])), {
         method: "GET",
         credentials: "include",
       });
 
-      if (!res.ok) throw new Error("サーバー側でのCSV生成に失敗しました");
+      if (!res.ok) {
+
+        // PERF-14: サーバーの案内文(件数超過など)をそのまま表示する
+
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+
+        throw new Error(body?.message ?? "サーバー側でのCSV生成に失敗しました");
+
+      }
 
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -476,11 +482,12 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
 
   return {
     quotes,
+    /** 適用中の検索条件の一覧URL(条件に合う全件の選択に使う) */
+    listUrl,
     sortBy: sortKeys[0]?.key ?? null,
     sortDirection: sortKeys[0]?.direction ?? "asc",
     sortKeys,
     setSort,
-    paginationEnabled,
     page: listQuery?.page ?? 1,
     setPage,
     limit: listQuery?.limit ?? 50,
@@ -494,6 +501,7 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
     units,
     taxCategories,
     projects,
+    masterLoadFailures,
     message,
     setMessage,
     error,

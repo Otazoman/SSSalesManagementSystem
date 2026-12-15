@@ -8,7 +8,7 @@ let currentUser = "A";
 
 function ItemList() {
   const { items } = usePaginatedList<{ name: string }>("/api/items", {
-    paginationEnabled: false,
+    withPaging: false,
   });
   return (
     <ul>

@@ -2,6 +2,9 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useQuoteListActions } from "./useQuoteListActions";
 import type { QuoteRecord } from "../_types";
+
+// PERF-12: 一括操作の選択は行データ単位で持つ(承認済みの見積だけ選択可)
+const approvedQuote = (id: string) => ({ id, status: "APPROVED" }) as QuoteRecord;
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 vi.mock("../../../_shared/report-pdf/issue-report-pdf", () => ({
@@ -86,7 +89,10 @@ describe("useQuoteListActions: 一括メール送信", () => {
     const p = props();
     const { result } = renderHook(() => useQuoteListActions(p));
 
-    act(() => result.current.setSelectedQuoteIds(["QT-1", "QT-2"]));
+    act(() => {
+      result.current.quoteSelection.toggle(approvedQuote("QT-1"));
+      result.current.quoteSelection.toggle(approvedQuote("QT-2"));
+    });
     await act(async () => {
       await result.current.handleBulkMailSendAction();
     });

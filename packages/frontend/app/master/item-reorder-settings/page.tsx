@@ -47,7 +47,7 @@ export default function ItemReorderSettingsPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // この画面には画面上のページネーションUIが無いため常にpaginationEnabled:falseで全件取得する
+  // PERF-12: この画面には画面上のページネーションUIが無く、Backendも page を無視して全件を返すため withPaging:false で全件取得する
   // (ヘッダクリックソートの横展開のみが目的、一覧の取得方式自体は変更しない)
   const {
     items: settings,
@@ -57,7 +57,7 @@ export default function ItemReorderSettingsPage() {
     sortKeys,
     setSort,
   } = usePaginatedList<ItemReorderSettingRecord>("/api/item-reorder-settings", {
-    paginationEnabled: false,
+    withPaging: false,
     enabled: canRead && !loading,
     cachePreset: "master",
   });
@@ -117,7 +117,11 @@ export default function ItemReorderSettingsPage() {
         method: "GET",
         credentials: "include",
       });
-      if (!res.ok) throw new Error("サーバー側でのCSV生成に失敗しました");
+      if (!res.ok) {
+        // PERF-14: サーバーの案内文(件数超過など)をそのまま表示する
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message ?? "サーバー側でのCSV生成に失敗しました");
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");

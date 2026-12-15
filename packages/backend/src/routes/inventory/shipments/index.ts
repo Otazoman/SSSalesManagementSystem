@@ -15,6 +15,7 @@ import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeMutationRoute,
   describeListRoute,
+  describeBulkSelectRoute,
   describeApiRoute,
   describeCsvDownloadRoute,
   describeCsvImportRoute,
@@ -66,6 +67,27 @@ stockShipmentsRouter.get(
       const service = getService(c);
       const sort = { sortBy: searchParams.sortBy, sortOrder: searchParams.sortOrder };
       const result = await service.listShipments(searchParams, params, sort);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err, "出庫履歴一覧取得に失敗しました");
+    }
+  },
+);
+
+// PERF-12: 条件に合う全件(一括選択用)。上限を超えたら 400
+stockShipmentsRouter.get(
+  "/select-all",
+  describeBulkSelectRoute({
+    summary: "出庫履歴の全件取得(一括選択用)",
+    tags: ["stock-shipments"],
+    query: GetShipmentsQuerySchema,
+    itemDescription: "出庫ヘッダー",
+  }),
+  async (c) => {
+    try {
+      const searchParams = v.parse(GetShipmentsQuerySchema, c.req.query());
+      const service = getService(c);
+      const result = await service.listAllShipments(searchParams);
       return c.json(result);
     } catch (err) {
       return respondError(c, err, "出庫履歴一覧取得に失敗しました");

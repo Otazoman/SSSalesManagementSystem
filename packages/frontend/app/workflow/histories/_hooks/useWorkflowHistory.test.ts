@@ -15,7 +15,7 @@ function jsonResponse(body: unknown, status = 200) {
 function mockFetch(handler: (url: string, init?: RequestInit) => Response) {
   const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.toString().includes("/api/company-settings")) {
-      return jsonResponse({ is_pagination_enabled: false });
+      return jsonResponse({});
     }
     return handler(url.toString(), init);
   });

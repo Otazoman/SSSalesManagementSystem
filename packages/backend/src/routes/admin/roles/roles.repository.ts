@@ -4,6 +4,7 @@ import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)のパイロット実装。許可する列のみをここで宣言する
 const ROLES_SORT_COLUMNS = {
@@ -20,10 +21,12 @@ export class RolesRepository {
   }
 
   // 全ロール取得
-  async findAll(sort: SortQuery = {}) {
+  async findAll(sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, ROLES_SORT_COLUMNS);
     const base = this.db.select().from(schema.roles);
-    return await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async findPage(params: PaginationParams, sort: SortQuery = {}) {

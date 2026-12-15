@@ -105,7 +105,8 @@ describe("SalesInvoiceTable: 権限と選択", () => {
 
   it("承認済みの売上だけ、選択のチェックボックスを押せる", () => {
     renderTable({ invoices: [invoice({ id: "SI-1" }), invoice({ id: "SI-2", status: "PENDING_APPROVAL" })] });
-    const boxes = screen.getAllByRole("checkbox");
+    // 先頭は見出しの全選択欄。行の選択欄だけを見る
+    const boxes = screen.getAllByRole("checkbox").slice(1);
     expect(boxes[0]).toBeEnabled();
     expect(boxes[1]).toBeDisabled();
   });

@@ -41,7 +41,6 @@ export function usePurchaseOrderOperations({
   const mail = usePurchaseOrderMail({ form, list });
 
   const {
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -60,7 +59,8 @@ export function usePurchaseOrderOperations({
     setSearchFilters,
     handleClearSearchFilters,
     selectedOrderIds,
-    setSelectedOrderIds,
+    orderSelection,
+    orderSelectAll,
   } = list;
   const {
     allItems,
@@ -72,6 +72,7 @@ export function usePurchaseOrderOperations({
     accounts,
     businessLocations,
     warehouses,
+    masterLoadFailures,
   } = masters;
   const {
     savedSummary,
@@ -203,9 +204,9 @@ export function usePurchaseOrderOperations({
   } = mail;
 
   return {
+    masterLoadFailures,
     applicantDepartmentSurrogateId,
     setApplicantDepartmentSurrogateId,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -323,7 +324,8 @@ export function usePurchaseOrderOperations({
     isSubmitting,
     isMailSending,
     selectedOrderIds,
-    setSelectedOrderIds,
+    orderSelection,
+    orderSelectAll,
     showRequisitionPicker,
     setShowRequisitionPicker,
     showSalesOrderShortagePicker,

@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
@@ -34,8 +33,7 @@ interface AuditHistoryPanelProps {
 export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
   // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
   const { isInventoryWfEnabled, canCreate, canUpdate } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
-  const history = useAuditHistory(paginationEnabled, true);
+  const history = useAuditHistory(true);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const [message, setMessageState] = useState<{
@@ -317,7 +315,6 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

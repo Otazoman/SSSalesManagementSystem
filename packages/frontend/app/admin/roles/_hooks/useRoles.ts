@@ -2,11 +2,9 @@ import { useState, useCallback } from "react";
 import { RoleRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 
 export function useRoles(canRead: boolean, loadingPermission: boolean) {
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -38,8 +36,7 @@ export function useRoles(canRead: boolean, loadingPermission: boolean) {
     sortKeys,
     setSort,
   } = usePaginatedList<RoleRecord>("/api/roles", {
-    paginationEnabled,
-    enabled: canRead && !loadingPermission && !paginationSettingLoading,
+    enabled: canRead && !loadingPermission,
     cachePreset: "master",
   });
 
@@ -154,7 +151,6 @@ export function useRoles(canRead: boolean, loadingPermission: boolean) {
     deleteRole,
     downloadCsv,
     importCsv,
-    paginationEnabled,
     page,
     setPage,
     limit,

@@ -48,7 +48,6 @@ interface ShipmentDetail {
  * 行クリックでの明細(ロケーション/ロット/数量)展開表示を管理する。
  */
 export function useInventoryHistory(
-  paginationEnabled: boolean,
   enabled: boolean,
   initialType: HistoryType = "receipt",
 ) {
@@ -135,7 +134,7 @@ export function useInventoryHistory(
     setSort,
   } = usePaginatedList<ReceiptHeaderRecord | ShipmentHeaderRecord>(
     `${baseUrl}${queryString ? `?${queryString}` : ""}`,
-    { paginationEnabled, enabled },
+    { enabled },
   );
 
   const changeHistoryType = (next: HistoryType) => {
@@ -186,6 +185,8 @@ export function useInventoryHistory(
     partners,
     clearFilters,
     baseUrl,
+    /** 適用中の絞り込みの一覧URL(条件に合う全件の選択に使う。ページ・件数は付けない) */
+    listUrl: `${baseUrl}${queryString ? `?${queryString}` : ""}`,
     csvDownloadUrl: `${baseUrl}/csv-download${queryString ? `?${queryString}` : ""}`,
     headers,
     page,

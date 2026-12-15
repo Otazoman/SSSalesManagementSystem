@@ -4,7 +4,7 @@ import {
   UpdateContactInput,
   QueryInput,
 } from "./partner-contacts.schema";
-import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
   appendCsvNotice,
@@ -192,7 +192,8 @@ export class PartnerContactsService {
   }
 
   async downloadCsv(query: QueryInput) {
-    const data = await this.repo.findMany(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.findMany(query, {}, LIST_CSV_FETCH_LIMIT));
 
     this.scope.recordAudit("EXPORT_PARTNER_CONTACTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,

@@ -21,7 +21,7 @@ function defaultProps() {
 function mockInitialFetches(fetchSpy: ReturnType<typeof vi.fn>, accounts: unknown[] = []) {
   fetchSpy.mockImplementation(async (url: string) => {
     if (url.toString().includes("/api/company-settings")) {
-      return jsonResponse({ is_pagination_enabled: false });
+      return jsonResponse({});
     }
     if (url.toString().includes("/api/accounts")) {
       return jsonResponse(accounts);

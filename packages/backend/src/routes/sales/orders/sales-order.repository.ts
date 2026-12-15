@@ -17,6 +17,7 @@ import { buildSalesOrderItemInsertRow, SalesOrderItemInput } from "./sales-order
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { inJsonList } from "../../../platform/repository/in-json-list";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import type { AppContext } from "../../../platform/http/app-context";
 
 type SalesOrderItemRow = ReturnType<typeof buildSalesOrderItemInsertRow> & { backorderedQuantity?: number };
@@ -804,12 +805,16 @@ export class SalesOrderRepository {
   }
 
   // CSV用全件データ取得
-  async findExportOrdersWithDetails() {
+  // PERF-14: 一覧と同じ検索条件で伝票を絞る(条件は伝票に対するもの。明細は絞らず、伝票の全行を出す)
+  async findExportOrdersWithDetails(params: SearchOrdersQuery = {}) {
     return await this.db
       .select()
       .from(schema.salesOrders)
       .leftJoin(schema.salesOrderItems, eq(schema.salesOrders.id, schema.salesOrderItems.salesOrderId))
-      .orderBy(asc(schema.salesOrders.id), asc(schema.salesOrderItems.sortOrder));
+      .where(combineConditions(this.buildOrderConditions(params)))
+      // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .orderBy(asc(schema.salesOrders.id), asc(schema.salesOrderItems.sortOrder))
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   // 見積ヘッダー Upsert (CSVインポート用)

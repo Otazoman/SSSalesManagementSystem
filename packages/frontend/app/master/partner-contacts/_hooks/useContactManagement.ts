@@ -3,7 +3,6 @@ import { ContactRecord, PartnerLookup, UserLookup } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useMasterList } from "../../_shared/use-master-list";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import type { ApplicantDepartmentOption } from "../../../types";
@@ -25,7 +24,6 @@ export function useContactManagement({
   departments = [],
 }: UseContactManagementProps) {
   const confirm = useConfirm();
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
   // 空配列のことがある。useState初期値だけでは反映されないため、ロード完了後にuseEffectで
@@ -90,8 +88,7 @@ export function useContactManagement({
   } = usePaginatedList<ContactRecord>(
     `/api/partner-contacts?${searchParams.toString()}`,
     {
-      paginationEnabled,
-      enabled: canRead && !loading && !paginationSettingLoading,
+      enabled: canRead && !loading,
       cachePreset: "master",
     },
   );
@@ -227,7 +224,6 @@ export function useContactManagement({
     handleImportCsv,
     handleDeleteContact,
     handleSuspendContact,
-    paginationEnabled,
     page,
     setPage,
     limit,

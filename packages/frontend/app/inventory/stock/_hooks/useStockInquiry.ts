@@ -18,7 +18,7 @@ const NO_PRODUCTS: ProductRecord[] = [];
 /**
  * 在庫照会タブ: 倉庫/ロケーション/商品/品質区分での絞り込み(マスタから選択式)とページネーションを管理する。
  */
-export function useStockInquiry(paginationEnabled: boolean, enabled: boolean) {
+export function useStockInquiry(enabled: boolean) {
   // マスタは画面を開いた時に1回読む(SWR の MASTER: 5分間は読み直さない)
   const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(
     enabled ? WAREHOUSES_URL : null,
@@ -82,7 +82,6 @@ export function useStockInquiry(paginationEnabled: boolean, enabled: boolean) {
     sortKeys,
     setSort,
   } = usePaginatedList<StockRecord>(`/api/stocks${queryString ? `?${queryString}` : ""}`, {
-    paginationEnabled,
     enabled,
   });
 

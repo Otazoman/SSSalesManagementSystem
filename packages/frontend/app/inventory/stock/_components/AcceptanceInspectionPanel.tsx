@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { SourceDocumentLink } from "./SourceDocumentLink";
 import { Button } from "../../../_shared/ui/Button";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
+import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
@@ -56,14 +59,34 @@ export function AcceptanceInspectionPanel() {
   const confirm = useConfirm();
   // TSK-020: PDF の発行・送信・一括送信は更新の権限で確かめる(サーバーの /:id/pdf・send-email と同じ)
   const { canUpdate } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
-  const history = useInventoryHistory(paginationEnabled, true, "receipt");
+  const history = useInventoryHistory(true, "receipt");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // 一括メール送信の選択(ページをまたいで保持)。検索条件が変わったら解除する。検収書の一覧(承認済みのみ選択可)
+  const selection = useListSelection<ReceiptHeaderRecord>({
+    getId: (h) => h.id,
+    resetKey: JSON.stringify({
+      historyType: history.historyType,
+      status: history.status,
+      dateFrom: history.dateFrom,
+      dateTo: history.dateTo,
+      createdBy: history.createdBy,
+      warehouseId: history.warehouseId,
+      locationId: history.locationId,
+      partnerId: history.partnerId,
+    }),
+    isSelectable: (h) => h.status === "APPROVED",
+  });
+  const selectedIds = selection.selectedIds;
+  // PERF-12: 条件に合う全件を選択(適用中の絞り込み。上限超過は 400 の案内をそのまま表示する)
+  const selectAllMatching = useSelectAllMatching<ReceiptHeaderRecord>({
+    selectAllPath: "/api/stock-receipts/select-all",
+    listUrl: history.listUrl,
+    addRows: selection.addRows,
+  });
   const [isMailSending, setIsMailSending] = useState(false);
   const [mailModalTarget, setMailModalTarget] =
     useState<ReceiptHeaderRecord | null>(null);
@@ -78,10 +101,8 @@ export function AcceptanceInspectionPanel() {
   // lockedType="receipt"相当の使い方のため、headers は常に ReceiptHeaderRecord[] で渡ってくる
   const receiptHeaders = history.headers as unknown as ReceiptHeaderRecord[];
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
+  const toggleSelect = (row: ReceiptHeaderRecord) => {
+    selection.toggle(row);
   };
 
   const handleGeneratePdf = async (h: ReceiptHeaderRecord) => {
@@ -203,7 +224,12 @@ export function AcceptanceInspectionPanel() {
   };
 
   const handleBulkSend = async () => {
-    if (selectedIds.length === 0) return;
+    if (selection.count === 0) return;
+    const limitError = bulkSelectLimitError(selection.count);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
     if (
       !(await confirm(
         `選択した ${selectedIds.length} 件の検収書をメール一括送信しますか？`,
@@ -225,7 +251,7 @@ export function AcceptanceInspectionPanel() {
       ),
       );
       setMessage(result.message || "メールの一括送信を予約しました");
-      setSelectedIds([]);
+      selection.clear();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "メール一括送信に失敗しました",
@@ -310,6 +336,20 @@ export function AcceptanceInspectionPanel() {
             <span className="font-black text-indigo-600">{history.total}</span>{" "}
             件
           </span>
+          <SelectionBar
+            count={selectedIds.length}
+            onClear={selection.clear}
+            selectAll={
+              receiptHeaders.length > 0
+                ? {
+                    onSelectAll: () => void selectAllMatching.selectAllMatching(),
+                    loading: selectAllMatching.loading,
+                    disabled: !selectAllMatching.available,
+                    notice: selectAllMatching.notice,
+                  }
+                : undefined
+            }
+          />
           <Button
             size="sm"
             onClick={() => void handleBulkSend()}
@@ -323,7 +363,21 @@ export function AcceptanceInspectionPanel() {
       </div>
 
       <DataTable
-        columns={COLUMNS}
+        columns={COLUMNS.map((c) =>
+          c.key === "select"
+            ? {
+                ...c,
+                label: (
+                  <PageSelectCheckbox
+                    checked={selection.isPageAllSelected(receiptHeaders)}
+                    indeterminate={selection.isPageIndeterminate(receiptHeaders)}
+                    disabled={!canUpdate}
+                    onChange={() => selection.togglePage(receiptHeaders)}
+                  />
+                ),
+              }
+            : c,
+        )}
         data={receiptHeaders}
         loading={history.loading}
         emptyMessage="該当するデータはありません"
@@ -344,7 +398,7 @@ export function AcceptanceInspectionPanel() {
                   type="checkbox"
                   disabled={!canIssue || !canUpdate}
                   checked={selectedIds.includes(h.id)}
-                  onChange={() => toggleSelect(h.id)}
+                  onChange={() => toggleSelect(h)}
                   className="disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                 />
               </td>
@@ -394,7 +448,6 @@ export function AcceptanceInspectionPanel() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

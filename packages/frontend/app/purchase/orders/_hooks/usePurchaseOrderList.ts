@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, type Dispatch, type SetStateAction } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { PurchaseOrderRecord } from "../_types";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
 import {
+  buildCsvUrlOfFilters,
   buildStatusListUrlBuilder,
   usePurchaseDocumentList,
 } from "../../_shared/use-purchase-document-list";
@@ -22,16 +24,13 @@ export function usePurchaseOrderList({
   const [searchFilters, setSearchFilters] = useState<Record<string, string>>({});
   const handleClearSearchFilters = useCallback(() => setSearchFilters({}), []);
 
-  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
-  // BUG-032: 会社設定の「一覧のページ分割」に従う(仕入計上など他の一覧と同じ作り)
-  const { paginationEnabled } = usePaginationSetting();
+  // BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止)(仕入計上など他の一覧と同じ作り)
   // 一覧の読み込み(SWR)。ヘッダクリックソート(追加要望D・J-1-a)もこの中で持つ
   const list = usePurchaseDocumentList<
     { status: string; filters: Record<string, string> },
     PurchaseOrderRecord
   >({
     enabled: canRead,
-    paginationEnabled,
     initialFilters: { status: "all", filters: {} },
     buildUrl: buildPurchaseOrderListUrl,
     sortResetsPage: true,
@@ -53,6 +52,20 @@ export function usePurchaseOrderList({
     void syncOrders(filterStatus, debouncedSearchFilters, { page: 1 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterStatus, debouncedSearchFilters]);
+  // 一括メール送信の選択(ページをまたいで保持)。適用中の検索条件が変わったら解除する。承認済みの発注のみ選択可
+  const orderSelection = useListSelection<PurchaseOrderRecord>({
+    getId: (o) => o.id,
+    resetKey: JSON.stringify({ status: filterStatus, filters: debouncedSearchFilters }),
+    isSelectable: (o) => o.status === "APPROVED",
+  });
+  const selectedOrderIds = orderSelection.selectedIds;
+  // PERF-12: 条件に合う全件を選択(適用中の条件の一覧URL。ページ・並び順は付けない。上限超過は 400 の案内を表示)
+  const selectAllListUrl = buildCsvUrlOfFilters("/api/purchase-orders", buildPurchaseOrderListUrl, list.lastFilters);
+  const orderSelectAll = useSelectAllMatching<PurchaseOrderRecord>({
+    selectAllPath: "/api/purchase-orders/select-all",
+    listUrl: canRead ? selectAllListUrl : null,
+    addRows: orderSelection.addRows,
+  });
   // BUG-101: 一覧の「内容確認」。一覧の行は明細を含まないため、詳細を取得してから参照用パネルに出す
   const [previewOrder, setPreviewOrder] = useState<PurchaseOrderRecord | null>(null);
   const handleOpenPreview = useCallback(async (record: PurchaseOrderRecord) => {
@@ -71,9 +84,11 @@ export function usePurchaseOrderList({
     void syncOrders(filterStatus, searchFilters, { page: nextPage });
   const setLimit = (nextLimit: number) =>
     void syncOrders(filterStatus, searchFilters, { limit: nextLimit, page: 1 });
+  // PERF-14: CSV は適用中の検索条件(lastFilters)で絞る(ページ・件数・並び順は付けない)
+  const csvUrl = buildCsvUrlOfFilters("/api/purchase-orders/csv-download", buildPurchaseOrderListUrl, list.lastFilters);
 
   return {
-    paginationEnabled,
+    csvUrl,
     page: list.page,
     setPage,
     limit: list.limit,
@@ -92,7 +107,8 @@ export function usePurchaseOrderList({
     setSearchFilters,
     handleClearSearchFilters,
     selectedOrderIds,
-    setSelectedOrderIds,
+    orderSelection,
+    orderSelectAll,
     syncOrders,
   };
 }

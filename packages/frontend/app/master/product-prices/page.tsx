@@ -217,7 +217,6 @@ export default function AdminProductPricesPage() {
       />
 
       <Pagination
-        paginationEnabled={form.paginationEnabled}
         page={form.page}
         totalPages={form.totalPages}
         total={form.total}

@@ -64,6 +64,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("useQuotes: 取引先マスタ取得の失敗時(BUG-169)", () => {
+  it("取引先の取得に失敗したら、架空の取引先を出さず選択肢は空・エラーは console に出す(受注・売上と同じ)", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchSpy = vi.fn(async (url: string) => {
+      const u = url.toString();
+      if (u.includes("/api/partners")) {
+        return jsonResponse({ message: "error" }, 500);
+      }
+      return jsonResponse([]);
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { result } = renderHook(() => useQuotes({ canRead: true, permsLoading: false }));
+
+    await waitFor(() =>
+      expect(consoleSpy).toHaveBeenCalledWith("取引先マスタの取得に失敗しました", expect.anything()),
+    );
+    expect(result.current.partners).toEqual([]);
+    expect(result.current.partners.some((p) => p.id.startsWith("CUSTOMER-"))).toBe(false);
+    consoleSpy.mockRestore();
+  });
+});
+
 describe("useQuotes: 品目マスタ取得(fetchProducts)", () => {
   it("GET /api/productsのstandardSalesPriceをProductMaster.priceへ変換する", async () => {
     // products.repository.tsのPRODUCT_SELECT_COLUMNSはstandardSalesPrice/standardPurchasePriceで

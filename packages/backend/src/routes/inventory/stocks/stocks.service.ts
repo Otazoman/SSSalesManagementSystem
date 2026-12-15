@@ -3,7 +3,7 @@ import { GetStocksQuery } from "./stocks.schema";
 import { ConflictError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { roundQuantity } from "../../../platform/quantity/quantity";
@@ -124,7 +124,8 @@ export class StocksService {
   // 書き換えてそのまま棚卸CSVインポート(stock-audits/bulk-register)へ再アップロードできる
   // ようにする(列名がインポート側の必須列名と一致していないと取込エラーになるため)
   async generateCsv(searchParams: GetStocksQuery) {
-    const rows = await this.repo.findCurrentStocks(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findCurrentStocks(searchParams, {}, LIST_CSV_FETCH_LIMIT));
     const headers = [
       "itemId",
       "itemName",

@@ -7,7 +7,6 @@ import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 const NO_PARTNERS: PartnerLookup[] = [];
 const NO_WAREHOUSES: WarehouseLookup[] = [];
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 
 interface OtpLogSearchBody {
@@ -21,7 +20,6 @@ interface OtpLogSearchBody {
 }
 
 export function useOtpLogSearch() {
-  const { paginationEnabled } = usePaginationSetting();
 
   // 検索条件フォームState
   const [startDate, setStartDate] = useState("");
@@ -73,7 +71,6 @@ export function useOtpLogSearch() {
   } = usePaginatedList<OtpDownloadLogRecord, OtpLogSearchBody>(
     "/api/otp-logs/search",
     {
-      paginationEnabled,
       method: "POST",
       autoFetch: false, // 画面を開いた直後には検索しない（明示的な検索ボタン押下時のみ）
       body: { startDate, endDate, email, partnerId, subject, documentType, warehouseId },
@@ -96,12 +93,16 @@ export function useOtpLogSearch() {
     reset();
   };
 
+  // PERF-14: CSV のエラー(件数超過などのサーバーの案内文)を画面に出す
+  const [csvError, setCsvError] = useState("");
   const { download: downloadCsv, downloading: csvDownloading } = useCsvDownload({
     fileNamePrefix: "otp_download_log",
+    onError: setCsvError,
   });
   const handleDownloadCsvFile = async () => {
     // 0件の時は画面のボタンが押せない(BUG-037: 念のための確認のため、alert は出さない)
     if (total === 0) return;
+    setCsvError("");
     const params = new URLSearchParams({
       startDate,
       endDate,
@@ -137,7 +138,7 @@ export function useOtpLogSearch() {
     handleClearFields,
     handleDownloadCsvFile,
     csvDownloading,
-    paginationEnabled,
+    csvError,
     page,
     setPage,
     limit,

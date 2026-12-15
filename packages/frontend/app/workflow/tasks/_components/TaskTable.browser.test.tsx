@@ -36,6 +36,7 @@ const renderTable = (
     <div className="p-4 space-y-4">
       <BulkActionPanel
         selectedCount={1}
+        onClearSelection={vi.fn()}
         bulkComment=""
         isProcessing={false}
         onCommentChange={() => {}}

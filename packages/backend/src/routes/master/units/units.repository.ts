@@ -8,6 +8,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)のパイロット実装。許可する列のみをここで宣言する
 const UNITS_SORT_COLUMNS = {
@@ -44,13 +45,15 @@ export class UnitsRepository {
     return conditions;
   }
 
-  async getAllUnits(status?: string, sort: SortQuery = {}) {
+  async getAllUnits(status?: string, sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, UNITS_SORT_COLUMNS);
     const base = this.db
       .select()
       .from(schema.units)
       .where(combineConditions(this.buildConditions(status)));
-    return await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async getUnitsPage(

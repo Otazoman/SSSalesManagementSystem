@@ -3,7 +3,7 @@ import { SCREEN_MASTER } from "../../../constants/screens";
 import { BulkCreatePermissionsInput } from "./permissions.schema";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
-import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { toCsvBytes, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { BadRequestError } from "../../../platform/http/http-error";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -172,7 +172,8 @@ export class PermissionsService {
 
   // 6. CSVダウンロード（ロール×権限マトリクス）
   async generateCsv() {
-    const result = await this.repo.findAllRolePermissions();
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const result = assertCsvRowLimit(await this.repo.findAllRolePermissions());
 
     this.scope.recordAudit("EXPORT_ROLE_MATRIX_CSV", "role_permissions", "ALL_RECORDS", null, {
         recordCount: result.length,

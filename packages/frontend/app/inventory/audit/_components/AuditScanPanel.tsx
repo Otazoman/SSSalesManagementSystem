@@ -7,6 +7,7 @@ import { BarcodeScanner } from "../../stock/_components/BarcodeScanner";
 import { ManualLocationPicker } from "../../stock/_components/ManualLocationPicker";
 import { ManualProductPicker } from "../../stock/_components/ManualProductPicker";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 
 interface AuditScanPanelProps {
@@ -67,6 +68,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
       )}
 
       <MessageBanner message={scanMessage} error={form.error} />
+      <MasterLoadErrorNotice failures={form.masterLoadFailures} />
 
       <p className="text-sm text-slate-700">
         ロケーションをスキャンすると、紐づく品目と理論在庫数が自動的に呼び出されます。

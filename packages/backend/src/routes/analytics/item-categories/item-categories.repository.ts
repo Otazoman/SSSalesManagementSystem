@@ -4,6 +4,7 @@ import * as schema from "../../../db/schema";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 /** 分類1件(分類の表の行) */
 export interface ItemCategoryRow {
@@ -29,10 +30,10 @@ export class ItemCategoriesRepository {
   }
 
   /** 分類の一覧(並び順・コードの順)。紐づく品目の数を付ける */
-  async listCategories(includeInactive: boolean): Promise<(ItemCategoryRow & { itemCount: number })[]> {
+  async listCategories(includeInactive: boolean, limit?: number): Promise<(ItemCategoryRow & { itemCount: number })[]> {
     const categories = schema.analysisItemCategories;
     const assignments = schema.analysisItemCategoryItems;
-    const rows = await this.db
+    const listQuery = this.db
       .select({
         code: categories.code,
         name: categories.name,
@@ -46,6 +47,8 @@ export class ItemCategoriesRepository {
       .where(includeInactive ? undefined : eq(categories.isActive, true))
       .groupBy(categories.code)
       .orderBy(asc(categories.sortOrder), asc(categories.code));
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    const rows = await (limit === undefined ? listQuery : listQuery.limit(limit));
     return rows;
   }
 
@@ -81,12 +84,14 @@ export class ItemCategoriesRepository {
   }
 
   /** 分類の全件(CSV の出力用。分類の並び順 → コード → 品目コード) */
-  async findAllAssignments(): Promise<{ categoryCode: string; itemId: string }[]> {
-    return await this.db
+  async findAllAssignments(limit?: number): Promise<{ categoryCode: string; itemId: string }[]> {
+    const listQuery = this.db
       .select({ categoryCode: schema.analysisItemCategoryItems.categoryCode, itemId: schema.analysisItemCategoryItems.itemId })
       .from(schema.analysisItemCategoryItems)
       .innerJoin(schema.analysisItemCategories, eq(schema.analysisItemCategories.code, schema.analysisItemCategoryItems.categoryCode))
       .orderBy(asc(schema.analysisItemCategories.sortOrder), asc(schema.analysisItemCategoryItems.categoryCode), asc(schema.analysisItemCategoryItems.itemId));
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async insertCategory(row: ItemCategoryRow, opId: string, now: Date): Promise<void> {
