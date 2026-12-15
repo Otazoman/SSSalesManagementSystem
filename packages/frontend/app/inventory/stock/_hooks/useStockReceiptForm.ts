@@ -15,15 +15,17 @@ import type { ApplicantDepartmentOption } from "../../../types";
 import { todayJst } from "shared/date/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import {
-  LOCATIONS_URL,
   WAREHOUSES_URL,
   useDocumentRead,
   useMasterRead,
 } from "../../_data/inventory-swr";
-import { fetchActiveProductById } from "../../_data/master-lookups";
+import {
+  fetchActiveLocationById,
+  fetchActiveProductById,
+  fetchLocationById,
+} from "../../_data/master-lookups";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
-const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 const NO_ORDER_ITEMS: PurchaseOrderItemOption[] = [];
 
@@ -92,8 +94,7 @@ export function useStockReceiptForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  // マスタ・消込対象の一覧は SWR で読む(マスタは5分・消込対象の一覧は短いキャッシュ)
-  const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  // マスタ・消込対象の一覧は SWR で読む(マスタは5分・消込対象の一覧は短いキャッシュ)。ロケーションは全件を読まない(PERF-15)
   const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
 
   // 自社倉庫スキャンUIには外部倉庫を選択肢に出さない(逆にEXTERNAL指定時は外部倉庫のみ選択肢にする)。
@@ -103,10 +104,6 @@ export function useStockReceiptForm(
     () => allWarehouses.filter((w) => w.warehouseType === warehouseType),
     [allWarehouses, warehouseType],
   );
-  const locations = useMemo(() => {
-    const typedWarehouseIds = new Set(warehouses.map((w) => w.id));
-    return (locationData ?? NO_LOCATIONS).filter((l) => typedWarehouseIds.has(l.warehouseId));
-  }, [locationData, warehouses]);
   // 修正して再提出の明細の品目名(品目は一覧で全件読まず、明細の品目の id だけ名前を引く)。
   // 明細の品目名(itemName)が空の行は、この関数で表示名を引く(復元した明細は名前を持たない)
   const productName = useProductNames(editTarget?.items.map((item) => item.itemId) ?? []);
@@ -168,7 +165,7 @@ export function useStockReceiptForm(
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の明細をlinesへ復元する
   useEffect(() => {
     if (!editTarget) return;
-    if (locations.length === 0 || warehouses.length === 0) return;
+    if (warehouses.length === 0) return;
     // 一度だけ復元する(名前の読込などで再実行されても、利用者が編集した明細を作り直さない)
     if (restoredEditTargetRef.current === editTarget) return;
     restoredEditTargetRef.current = editTarget;
@@ -178,9 +175,13 @@ export function useStockReceiptForm(
       setSourceWarehouseIdState(editTarget.sourceWarehouseId || "");
       // BUG-070: 仕入先を復元する
       setPartnerIdState(editTarget.partnerId || "");
+      // 明細のロケーションの名前は、明細の分だけ id で読む(PERF-15)
+      const locationRows = await Promise.all(
+        editTarget.items.map((item) => fetchLocationById(item.locationId).catch(() => null)),
+      );
       setLines(
-        editTarget.items.map((item) => {
-          const location = locations.find((l) => l.id === item.locationId);
+        editTarget.items.map((item, index) => {
+          const location = locationRows[index];
           const warehouse = warehouses.find((w) => w.id === item.warehouseId);
           return {
             key: crypto.randomUUID(),
@@ -200,7 +201,7 @@ export function useStockReceiptForm(
         }),
       );
     })();
-  }, [editTarget, locations, warehouses]);
+  }, [editTarget, warehouses]);
 
   // Item6 消込データ引渡し: 消込対象の入荷指示を選ぶと、その明細(品目・ロット・数量・勘定科目)を
   // 取得しておき、applyInstructionItemでワンクリック入力欄へ反映できるようにする
@@ -300,9 +301,13 @@ export function useStockReceiptForm(
     [selectProductById],
   );
 
+  // スキャンしたロケーションを id で1件読む(有効で、この画面の倉庫区分の倉庫のロケーションだけ。PERF-15)
   const findLocationById = useCallback(
-    (code: string) => locations.find((l) => l.id === code) || null,
-    [locations],
+    async (code: string) => {
+      const location = await fetchActiveLocationById(code);
+      return location && warehouses.some((w) => w.id === location.warehouseId) ? location : null;
+    },
+    [warehouses],
   );
 
   const addLine = useCallback(() => {
@@ -457,13 +462,11 @@ export function useStockReceiptForm(
 
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧(品目・取引先は候補検索で読むため含めない)
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
     { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
   ]);
 
   return {
     masterLoadFailures,
-    locations,
     warehouses,
     allWarehouses,
     receiptInstructionHeader,

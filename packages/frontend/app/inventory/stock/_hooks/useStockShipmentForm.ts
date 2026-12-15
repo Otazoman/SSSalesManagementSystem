@@ -13,9 +13,12 @@ import {
 } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { todayJst } from "shared/date/jst-date";
-import { fetchActiveProductById } from "../../_data/master-lookups";
 import {
-  LOCATIONS_URL,
+  fetchActiveLocationById,
+  fetchActiveProductById,
+  fetchLocationById,
+} from "../../_data/master-lookups";
+import {
   WAREHOUSES_URL,
   errorMessage,
   useDocumentRead,
@@ -24,7 +27,6 @@ import {
 } from "../../_data/inventory-swr";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
-const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 const NO_STOCKS: StockRecord[] = [];
 const NO_ORDER_ITEMS: SalesOrderItemOption[] = [];
@@ -95,8 +97,7 @@ export function useStockShipmentForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  // マスタ・在庫・消込対象の一覧は SWR で読む(マスタは5分・在庫と消込対象の一覧は短いキャッシュ)
-  const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  // マスタ・在庫・消込対象の一覧は SWR で読む(マスタは5分・在庫と消込対象の一覧は短いキャッシュ)。ロケーションは全件を読まない(PERF-15)
   const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
   // 在庫は出庫の登録・修正の後に読み直す(reloadStocks)
   const { data: stockData, error: stockError, mutate: mutateStocks } = useDocumentRead<StockRecord[]>(
@@ -110,10 +111,6 @@ export function useStockShipmentForm(
     () => allWarehouses.filter((w) => w.warehouseType === warehouseType),
     [allWarehouses, warehouseType],
   );
-  const locations = useMemo(() => {
-    const typedWarehouseIds = new Set(warehouses.map((w) => w.id));
-    return (locationData ?? NO_LOCATIONS).filter((l) => typedWarehouseIds.has(l.warehouseId));
-  }, [locationData, warehouses]);
   const stocks = stockData ?? NO_STOCKS;
   const restoredEditTargetRef = useRef<unknown>(null);
 
@@ -163,14 +160,17 @@ export function useStockShipmentForm(
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の明細をlinesへ復元する
   useEffect(() => {
     if (!editTarget) return;
-    if (locations.length === 0) return;
     // 一度だけ復元する(名前の読込などで再実行されても、利用者が編集した明細を作り直さない)
     if (restoredEditTargetRef.current === editTarget) return;
     restoredEditTargetRef.current = editTarget;
     void (async () => {
+      // 明細のロケーションの名前は、明細の分だけ id で読む(PERF-15)
+      const locationRows = await Promise.all(
+        editTarget.items.map((item) => fetchLocationById(item.locationId).catch(() => null)),
+      );
       setLines(
-        editTarget.items.map((item) => {
-          const location = locations.find((l) => l.id === item.locationId);
+        editTarget.items.map((item, index) => {
+          const location = locationRows[index];
           return {
             key: crypto.randomUUID(),
             locationId: item.locationId,
@@ -187,7 +187,7 @@ export function useStockShipmentForm(
       setPartnerIdState(editTarget.partnerId || "");
       setDestinationWarehouseIdState(editTarget.destinationWarehouseId || "");
     })();
-  }, [editTarget, locations]);
+  }, [editTarget]);
 
   // Item6 消込データ引渡し: 消込対象の出荷指示を選ぶと、その明細(品目・ロット・数量・勘定科目)を
   // 取得しておき、applyInstructionItemでワンクリック入力欄へ反映できるようにする。あわせて
@@ -295,9 +295,13 @@ export function useStockShipmentForm(
     [selectProductById],
   );
 
+  // スキャンしたロケーションを id で1件読む(有効で、この画面の倉庫区分の倉庫のロケーションだけ。PERF-15)
   const findLocationById = useCallback(
-    (code: string) => locations.find((l) => l.id === code) || null,
-    [locations],
+    async (code: string) => {
+      const location = await fetchActiveLocationById(code);
+      return location && warehouses.some((w) => w.id === location.warehouseId) ? location : null;
+    },
+    [warehouses],
   );
 
 
@@ -453,13 +457,11 @@ export function useStockShipmentForm(
 
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧(品目・取引先は候補検索で読むため含めない)
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
     { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
   ]);
 
   return {
     masterLoadFailures,
-    locations,
     warehouses,
     allWarehouses,
     shipmentInstructionHeader,

@@ -20,11 +20,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const locations = [
-  { id: "LOC-1", warehouseId: "WH-1", name: "A-01", status: "active" },
-  { id: "LOC-2", warehouseId: "WH-2", name: "B-01", status: "active" },
-];
-
 function historyCalls(fetchMock: ReturnType<typeof vi.fn>, prefix: string) {
   return fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith(prefix));
 }
@@ -50,23 +45,26 @@ describe("useInventoryHistory", () => {
     expect(result.current.csvDownloadUrl).toBe("/api/stock-shipments/csv-download");
   });
 
-  it("倉庫を変えると、別倉庫のロケーションは選択を解除し、選択肢も倉庫で絞る", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.startsWith("/api/locations")) return json(locations);
-        if (url.startsWith("/api/warehouses")) return json([]);
-        return json([]);
-      }),
-    );
+  // PERF-15: ロケーション・作成者は全件を読まない(候補検索で選ぶ)。倉庫が変わったら、選んでいたロケーションを外す
+  it("ロケーション・ユーザーの一覧は読まない", async () => {
+    const fetchMock = vi.fn(async () => json([]));
+    vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useInventoryHistory(false));
-    await waitFor(() => expect(result.current.locations).toHaveLength(2));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const urls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
+    expect(urls.some((u) => u.startsWith("/api/locations") || u.startsWith("/api/users"))).toBe(false);
+    expect(Object.keys(result.current)).not.toContain("locations");
+    expect(Object.keys(result.current)).not.toContain("users");
+  });
 
+  it("倉庫を変えると、選んでいたロケーションを外す", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json([])));
+    const { result } = renderHook(() => useInventoryHistory(false));
+
+    act(() => result.current.setWarehouseId("WH-1"));
     act(() => result.current.setLocationId("LOC-1"));
     act(() => result.current.setWarehouseId("WH-2"));
     expect(result.current.locationId).toBe("");
-    expect(result.current.locations.map((l) => l.id)).toEqual(["LOC-2"]);
   });
 
   it("行を展開すると明細を取得して保持し、もう一度押すと閉じる(再取得はしない)", async () => {

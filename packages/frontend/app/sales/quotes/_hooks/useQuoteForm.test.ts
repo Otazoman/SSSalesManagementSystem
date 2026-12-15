@@ -10,7 +10,7 @@ function asQuote(q: QuoteFixture): QuoteRecord {
 
 // 画面は「今日」を日本時間の日付で作る(BUG-043)。テストも同じ関数で作る(UTC の日付だと日本時間の 0時〜9時に1日ずれる)
 import { todayJst } from "shared/date/jst-date";
-import { PartnerMaster, UserOption, QuoteItem } from "../_types";
+import { PartnerMaster, QuoteItem } from "../_types";
 import type { ProductListRow } from "../../../_shared/types/master-rows";
 import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
 
@@ -45,15 +45,10 @@ const PROD_1 = {
   taxCategoryCode: "TAX10",
 } as unknown as ProductListRow;
 
-const userMaster: UserOption[] = [
-  { id: "u1", name: "山田太郎", employeeNumber: "E001" },
-];
-
 function baseProps(overrides: Partial<Parameters<typeof useQuoteForm>[0]> = {}) {
   return {
     editingId: null,
     quoteId: "",
-    userMaster,
     departments: [{ id: "d1", name: "営業部" }],
     taxCategories: [
       { code: "TAX10", name: "標準10%", taxType: "STANDARD" as const, taxRate: 0.1 },

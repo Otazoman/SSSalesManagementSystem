@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { SwrTestWrapper } from "../data/swr-test-wrapper";
-import { normalizeNameIds, useProductNames, usePartnerNames } from "./use-master-names";
+import { normalizeNameIds, useLocationNames, usePartnerNames, useProductNames, useUserNames } from "./use-master-names";
 import { chunkMasterIds, resetMasterRowBatchForTests } from "./master-row-batch";
 
 function jsonResponse(body: unknown) {
@@ -77,5 +77,56 @@ describe("usePartnerNames", () => {
     const { result } = renderHook(() => usePartnerNames(["C-1"]), { wrapper: SwrTestWrapper });
     await waitFor(() => expect(result.current("C-1")).toBe("得意先1"));
     expect(String(fetchSpy.mock.calls[0][0])).toBe("/api/partners/by-ids?ids=C-1");
+  });
+});
+
+describe("useLocationNames", () => {
+  it("ロケーションの by-ids を読み、名前を引ける。読めない id は id のまま", async () => {
+    const fetchSpy = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () => jsonResponse([{ id: "A-01", name: "棚A" }]));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useLocationNames(["A-01", "NOPE", ""]), { wrapper: SwrTestWrapper });
+
+    await waitFor(() => expect(result.current("A-01")).toBe("棚A"));
+    expect(result.current("NOPE")).toBe("NOPE");
+    expect(result.current("")).toBe("");
+    expect(String(fetchSpy.mock.calls[0][0])).toBe("/api/locations/by-ids?ids=A-01,NOPE");
+  });
+});
+
+describe("useUserNames", () => {
+  it("従業員番号で by-ids を読み、氏名(displayUserName と同じ表示)を引ける", async () => {
+    const fetchSpy = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () =>
+      jsonResponse([
+        { id: "U-1", employeeNumber: "E001", name: "在庫太郎" },
+        { id: "U-2", employeeNumber: "E002", name: "" },
+      ]),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result } = renderHook(() => useUserNames(["E001", "E002", "E404", ""]), { wrapper: SwrTestWrapper });
+
+    await waitFor(() => expect(result.current("E001")).toBe("在庫太郎"));
+    // 名前が空の時・読めない時は従業員番号のまま
+    expect(result.current("E002")).toBe("E002");
+    expect(result.current("E404")).toBe("E404");
+    expect(result.current("")).toBe("");
+    expect(result.current(null)).toBe("");
+    expect(String(fetchSpy.mock.calls[0][0])).toBe("/api/users/by-ids?ids=E001,E002,E404");
+  });
+
+  it("読み込み済みの従業員番号は読まず、新しい分だけを読む", async () => {
+    const fetchSpy = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async (input) => {
+      const ids = (new URL(String(input), "http://localhost").searchParams.get("ids") ?? "").split(",");
+      return jsonResponse(ids.map((employeeNumber) => ({ id: `U-${employeeNumber}`, employeeNumber, name: `氏名${employeeNumber}` })));
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { result, rerender } = renderHook(({ ids }) => useUserNames(ids), {
+      wrapper: SwrTestWrapper,
+      initialProps: { ids: ["E001"] as string[] },
+    });
+    await waitFor(() => expect(result.current("E001")).toBe("氏名E001"));
+
+    rerender({ ids: ["E001", "E003"] });
+    await waitFor(() => expect(result.current("E003")).toBe("氏名E003"));
+    expect(requestedIds(fetchSpy)).toEqual([["E001"], ["E003"]]);
   });
 });

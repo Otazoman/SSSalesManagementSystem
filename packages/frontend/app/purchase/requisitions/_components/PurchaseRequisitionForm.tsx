@@ -13,6 +13,7 @@ import {
   getDocumentLifecycleStatus,
 } from "../../../_shared/status/document-lifecycle-status";
 import type { ApplicantDepartmentOption } from "../../../types";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import {
   PurchaseRequisitionCategory,
   PurchaseRequisitionItemRecord,
@@ -20,7 +21,6 @@ import {
   ItemMaster,
   ProjectLookup,
   DepartmentOption,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -83,7 +83,6 @@ interface PurchaseRequisitionFormProps {
   setApplicantId: (v: string) => void;
   inputPersonEmployeeNumber: string;
   setInputPersonEmployeeNumber: (v: string) => void;
-  userMaster: UserOption[];
   units: UnitLookup[];
   taxCategories: TaxCategoryLookup[];
   accounts?: AccountLookup[];
@@ -158,7 +157,6 @@ export function PurchaseRequisitionForm({
   setApplicantId,
   inputPersonEmployeeNumber,
   setInputPersonEmployeeNumber,
-  userMaster,
   units,
   taxCategories,
   accounts = [],
@@ -338,35 +336,22 @@ export function PurchaseRequisitionForm({
           )}
 
           <FormField label="申請者">
-            <select
-              className={`${formFieldInputClass} cursor-pointer`}
+            {/* 有効な社員から候補検索で選ぶ(PERF-15) */}
+            <UserSearchSelect
+              ariaLabel="申請者"
               value={applicantId}
-              onChange={(e) => setApplicantId(e.target.value)}
+              onChange={(row) => setApplicantId(row?.employeeNumber ?? "")}
               disabled={isLocked}
-            >
-              <option value="">-- 担当者を選択 --</option>
-              {userMaster.map((user) => (
-                <option key={user.id} value={user.employeeNumber}>
-                  {user.name} ({user.employeeNumber})
-                </option>
-              ))}
-            </select>
+            />
           </FormField>
 
           <FormField label="入力者" hint="実際にこの伝票を入力した担当者">
-            <select
-              className={`${formFieldInputClass} cursor-pointer`}
+            <UserSearchSelect
+              ariaLabel="入力者"
               value={inputPersonEmployeeNumber}
-              onChange={(e) => setInputPersonEmployeeNumber(e.target.value)}
+              onChange={(row) => setInputPersonEmployeeNumber(row?.employeeNumber ?? "")}
               disabled={isLocked}
-            >
-              <option value="">-- 担当者を選択 --</option>
-              {userMaster.map((user) => (
-                <option key={user.id} value={user.employeeNumber}>
-                  {user.name} ({user.employeeNumber})
-                </option>
-              ))}
-            </select>
+            />
           </FormField>
         </div>
 

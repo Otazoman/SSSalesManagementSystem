@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import type { PurchaseRequisitionRecord } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
+import { applyStaffFilter, staffFilterDefault } from "../../../_shared/staff-filter";
 import {
   buildCsvUrlOfFilters,
   buildStatusListUrlBuilder,
@@ -18,6 +20,9 @@ export function usePurchaseRequisitionList({
   permsLoading: boolean;
 }) {
   const [filterStatus, setFilterStatus] = useState("all");
+  // REQ-038: 担当者(applicantId)が未指定(キーなし)の時は既定値(ログイン中の社員。管理者は空)
+  const { user: currentUser } = usePermissionContext();
+  const staffDefault = staffFilterDefault(currentUser);
   // 追加要望: コード/件名/仕入先/含まれる商品/作成日(FROM・TO)/自社担当者での絞り込み検索
   // (billing/paymentのfilters(Record<string,string>)と同じ方針)
   const [searchFilters, setSearchFilters] = useState<Record<string, string>>({});
@@ -42,8 +47,15 @@ export function usePurchaseRequisitionList({
       status: string,
       filters: Record<string, string> = searchFilters,
       overrides?: { page?: number; limit?: number },
-    ) => requestList({ status, filters }, overrides),
-    [requestList, searchFilters],
+    ) => {
+      // ユーザー未確定の間は読まない(最初の依頼から既定値付きで読むため)
+      if (staffDefault === null) return Promise.resolve();
+      return requestList(
+        { status, filters: applyStaffFilter(filters, "applicantId", staffDefault) },
+        overrides,
+      );
+    },
+    [requestList, searchFilters, staffDefault],
   );
 
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
@@ -51,7 +63,7 @@ export function usePurchaseRequisitionList({
   useEffect(() => {
     void syncRequisitions(filterStatus, debouncedSearchFilters, { page: 1 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterStatus, debouncedSearchFilters]);
+  }, [filterStatus, debouncedSearchFilters, staffDefault]);
 
   const setPage = (nextPage: number) =>
     void syncRequisitions(filterStatus, searchFilters, { page: nextPage });

@@ -4,39 +4,23 @@ import { useState, useCallback, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
+import { applyStaffFilter, staffFilterDefault } from "../../../_shared/staff-filter";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import {
   DealDetail,
   DealFilters,
   DealSummary,
   EMPTY_FILTERS,
-  EmployeeOption,
   OpenTask,
 } from "../_types";
-import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const BASE = "/api/sales-deals";
 
-const DEAL_LOOKUPS_KEY = "deals-lookups";
 const NO_ROWS: DealSummary[] = [];
 const NO_TASKS: OpenTask[] = [];
-const NO_EMPLOYEES: EmployeeOption[] = [];
-
-interface DealLookups {
-  employees: EmployeeOption[];
-}
-
-// 社員の選択肢。取引先は全件を読まず、候補検索(PartnerSearchSelect)と by-ids で読む(PERF-13)
-async function fetchDealLookups(): Promise<DealLookups> {
-  const userList = await apiFetch<(EmployeeOption & { isActive?: boolean })[]>("/api/users");
-  return {
-    employees: userList
-      .filter((u) => u.isActive !== false && !!u.employeeNumber)
-      .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
-  };
-}
 
 const buildQuery = (filters: DealFilters) => {
   const params = new URLSearchParams();
@@ -47,27 +31,24 @@ const buildQuery = (filters: DealFilters) => {
   if (filters.endDate) params.set("endDate", filters.endDate);
   if (filters.openTasks) params.set("openTasks", "true");
   if (filters.groupId) params.set("groupId", filters.groupId);
+  if (filters.ownerEmployeeNumber) params.set("ownerEmployeeNumber", filters.ownerEmployeeNumber);
   return params.toString();
 };
 
 // 商談一覧・検索・削除・CSV出力と、未完了タスク一覧(完了の切替)
 export function useDeals(enabled: boolean) {
-  // 社員の選択肢(MASTER の preset・5分)。失敗しても一覧の表示は継続する
-  const {
-    data: lookups,
-    error: lookupsError,
-    mutate: mutateLookups,
-  } = useSWR<DealLookups>(enabled ? DEAL_LOOKUPS_KEY : null, fetchDealLookups, MASTER_SWR_OPTIONS);
-  const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: lookupsError, retry: mutateLookups },
-  ]);
-  const employees = lookups?.employees ?? NO_EMPLOYEES;
+  // REQ-038: 商談担当者の既定値(管理者は空、それ以外はログイン中の社員)。ユーザー未確定の間は一覧を読まない
+  const { user: currentUser } = usePermissionContext();
+  const staffDefault = staffFilterDefault(currentUser);
   const [draft, setDraft] = useState<DealFilters>(EMPTY_FILTERS);
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const debouncedDraft = useDebouncedValue(draft);
   const applied = useMemo(
-    () => ({ ...debouncedDraft, keyword: debouncedDraft.keyword.trim() }),
-    [debouncedDraft],
+    () => {
+      const withStaff = applyStaffFilter(debouncedDraft, "ownerEmployeeNumber", staffDefault ?? "");
+      return { ...withStaff, keyword: withStaff.keyword.trim() };
+    },
+    [debouncedDraft, staffDefault],
   );
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -81,10 +62,13 @@ export function useDeals(enabled: boolean) {
   listParams.set("page", String(page));
   listParams.set("limit", String(limit));
   const listQueryString = listParams.toString();
-  const listKey = enabled ? `${BASE}${listQueryString ? `?${listQueryString}` : ""}` : null;
-  // 次回までのタスクも、検索した取引先のタスクのみに絞り込む
-  const taskQuery = applied.partnerId ? `?${new URLSearchParams({ partnerId: applied.partnerId })}` : "";
-  const taskKey = enabled ? `${BASE}/tasks${taskQuery}` : null;
+  const listKey = enabled && staffDefault !== null ? `${BASE}${listQueryString ? `?${listQueryString}` : ""}` : null;
+  // 次回までのタスクも、商談担当者(商談の担当者。タスクの担当者ではない)と検索した取引先で絞り込む。担当者の既定値が決まるまでは読まない
+  const taskParams = new URLSearchParams();
+  if (applied.ownerEmployeeNumber) taskParams.set("ownerEmployeeNumber", applied.ownerEmployeeNumber);
+  if (applied.partnerId) taskParams.set("partnerId", applied.partnerId);
+  const taskQueryString = taskParams.toString();
+  const taskKey = enabled && staffDefault !== null ? `${BASE}/tasks${taskQueryString ? `?${taskQueryString}` : ""}` : null;
   const { mutate: mutateSwr } = useSWRConfig();
   const { data: listData, isValidating: listValidating } = useSWR<
     DealSummary[] | { data: DealSummary[]; pagination: { total: number; totalPages: number } }
@@ -224,7 +208,6 @@ export function useDeals(enabled: boolean) {
   };
 
   return {
-    masterLoadFailures,
     rows,
     page,
     setPage,
@@ -234,8 +217,8 @@ export function useDeals(enabled: boolean) {
     totalPages,
     openTasks,
     isPartnerFiltered: !!applied.partnerId,
-    employees,
-    draft,
+    // 画面に出す条件(未指定の商談担当者は既定値で表示する)
+    draft: applyStaffFilter(draft, "ownerEmployeeNumber", staffDefault ?? ""),
     changeDraft,
     handleClear,
     loading,

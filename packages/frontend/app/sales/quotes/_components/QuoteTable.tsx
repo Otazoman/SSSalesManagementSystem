@@ -1,7 +1,7 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { QuoteRecord, UserOption } from "../_types";
-import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
+import { QuoteRecord } from "../_types";
+import { usePartnerNames, useUserNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
@@ -13,7 +13,6 @@ interface QuoteTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   quotes: QuoteRecord[];
-  userMaster: UserOption[];
   selectedQuoteIds: string[];
   onSelectToggle: (id: string) => void;
   /** このページの全選択・全解除 */
@@ -106,7 +105,6 @@ function SortableTh({
 export function QuoteTable({
   approvalEnabled,
   quotes,
-  userMaster,
   selectedQuoteIds,
   onSelectToggle,
   onTogglePage,
@@ -126,6 +124,8 @@ export function QuoteTable({
 }: QuoteTableProps) {
   // 取引先名は、この一覧に出ている得意先の id だけを読む(PERF-13)
   const partnerName = usePartnerNames(quotes.map((q) => q.customerId));
+  // 担当者・入力担当者の氏名は、この一覧に出ている従業員番号だけを読む(PERF-15)
+  const userName = useUserNames(quotes.flatMap((q) => [q.salesPersonEmployeeNumber, q.inputPersonEmployeeNumber]));
   const groups: { [baseId: string]: QuoteRecord[] } = {};
   quotes.forEach((q) => {
     const lastHyphenIndex = q.id.lastIndexOf("-");
@@ -262,14 +262,6 @@ export function QuoteTable({
                   (a, b) => revNo(b.id) - revNo(a.id),
                 );
                 const mainQuote = groupItems[0];
-                const handlerUser = userMaster.find(
-                  (u) =>
-                    u.employeeNumber === mainQuote.salesPersonEmployeeNumber,
-                );
-                const inputPersonUser = userMaster.find(
-                  (u) =>
-                    u.employeeNumber === mainQuote.inputPersonEmployeeNumber,
-                );
                 const isChecked = selectedQuoteIds.includes(mainQuote.id);
 
                 return (
@@ -323,10 +315,10 @@ export function QuoteTable({
                       {partnerName(mainQuote.customerId)}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
-                      {handlerUser ? handlerUser.name : "未設定"}
+                      {userName(mainQuote.salesPersonEmployeeNumber) || "未設定"}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
-                      {inputPersonUser ? inputPersonUser.name : "未設定"}
+                      {userName(mainQuote.inputPersonEmployeeNumber) || "未設定"}
                     </td>
                     <td className="px-3 py-3 text-slate-700 whitespace-nowrap">
                       <div className="font-mono font-medium">

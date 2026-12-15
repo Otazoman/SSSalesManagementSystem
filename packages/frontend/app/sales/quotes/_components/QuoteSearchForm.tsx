@@ -5,9 +5,9 @@ import {
 } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
 import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import type { PartnerListRow } from "../../../_shared/types/master-rows";
 import {
-  UserOption,
   QuoteSearchFilters,
 } from "../_types";
 
@@ -15,14 +15,12 @@ import {
 const FILTER_PARTNER_STATUSES = ["active", "temporary", "suspended"] as const;
 
 interface QuoteSearchFormProps {
-  userMaster: UserOption[];
   filters: QuoteSearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<QuoteSearchFilters>>;
   onClear: () => void;
 }
 
 export function QuoteSearchForm({
-  userMaster,
   filters,
   setFilters,
   onClear,
@@ -105,18 +103,14 @@ export function QuoteSearchForm({
         </div>
         <div className="flex flex-col space-y-1">
           <label className={formFieldLabelClass}>自社担当者</label>
-          <select
-            className={inputClass}
+          {/* 検索の条件は担当者の従業員番号の完全一致。過去の見積の担当者も探せるよう、状態は「すべて」 */}
+          <UserSearchSelect
+            ariaLabel="自社担当者"
+            status="all"
+            placeholder="全自社担当者(すべて)"
             value={filters.salesPerson || ""}
-            onChange={(e) => handleChange("salesPerson", e.target.value)}
-          >
-            <option value="">全自社担当者(すべて)</option>
-            {userMaster.map((user) => (
-              <option key={user.id} value={user.employeeNumber}>
-                {user.name} ({user.employeeNumber || "ユーザー"})
-              </option>
-            ))}
-          </select>
+            onChange={(row) => handleChange("salesPerson", row?.employeeNumber ?? "")}
+          />
         </div>
       </div>
       <div className="flex justify-end pt-1">

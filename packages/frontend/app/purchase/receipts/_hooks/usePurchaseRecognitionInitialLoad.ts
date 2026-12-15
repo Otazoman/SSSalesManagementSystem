@@ -5,7 +5,6 @@ import { PRODUCT_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
 import type { ProductListRow } from "../../../_shared/types/master-rows";
 import type {
   PurchaseRecognitionRecord,
-  UserOption,
   PurchaseRecognitionItem,
   PurchaseRecognitionAttachment,
   DepartmentMaster,
@@ -19,14 +18,12 @@ export function usePurchaseRecognitionInitialLoad({
   state,
   editingId,
   initialData,
-  userMaster,
   departments,
   currentUserEmployeeNumber,
 }: {
   state: ReturnType<typeof usePurchaseRecognitionFormState>;
   editingId: string | null;
   initialData?: PurchaseRecognitionRecord | null;
-  userMaster: UserOption[];
   departments: DepartmentMaster[];
   currentUserEmployeeNumber?: string;
 }) {
@@ -102,10 +99,8 @@ export function usePurchaseRecognitionInitialLoad({
       const selectedEmployeeNumber = initialData.purchasePersonEmployeeNumber || "";
       setPurchasePersonEmployeeNumber(selectedEmployeeNumber);
       setInputPersonEmployeeNumber(initialData.inputPersonEmployeeNumber || "");
-
-      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber);
       const savedDept = initialData.companyDepartment || initialData.company_department || "";
-      setPurchasePersonDepartment(resolveDepartmentId(departments, savedDept, user));
+      setPurchasePersonDepartment(resolveDepartmentId(departments, savedDept));
 
       const dbCompName = initialData.company_name || initialData.companyName || "";
       const dbCompAddr = initialData.company_address || initialData.companyAddress || "";
@@ -200,10 +195,9 @@ export function usePurchaseRecognitionInitialLoad({
       setProjectId("");
       setPaymentTerms("貴社お支払基準に準拠");
 
-      const defaultEmployeeNumber = currentUserEmployeeNumber || userMaster[0]?.employeeNumber || "";
+      const defaultEmployeeNumber = currentUserEmployeeNumber || "";
       setPurchasePersonEmployeeNumber(defaultEmployeeNumber);
-      const user = userMaster.find((u) => u.employeeNumber === defaultEmployeeNumber);
-      setPurchasePersonDepartment(resolveDepartmentId(departments, "", user));
+      setPurchasePersonDepartment(resolveDepartmentId(departments, ""));
       setInputPersonEmployeeNumber(currentUserEmployeeNumber || "");
 
       setItems([
@@ -222,7 +216,7 @@ export function usePurchaseRecognitionInitialLoad({
       setSelectedFiles({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, initialData, userMaster, currentUserEmployeeNumber]);
+  }, [editingId, initialData, currentUserEmployeeNumber]);
 
   useEffect(() => {
     if (!companyFallbackPendingRef.current || !companySettings) return;

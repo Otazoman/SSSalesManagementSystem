@@ -23,14 +23,13 @@ function instructionCalls(fetchMock: { mock: { calls: unknown[][] } }) {
 }
 
 describe("useReceiptInstructionHistory", () => {
-  it("enabled=false の間は入荷指示の一覧を取得しない(作成者候補は読む)", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
-      String(input) === "/api/users" ? json([{ id: "U1", employeeNumber: "E001", name: "山田" }]) : json([]),
-    );
+  // PERF-15: 作成者は候補検索で選ぶため、ユーザーの一覧は読まない
+  it("enabled=false の間は入荷指示の一覧を取得せず、ユーザーの一覧も読まない", () => {
+    const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useReceiptInstructionHistory(false));
-    await waitFor(() => expect(result.current.users).toHaveLength(1));
-    expect(instructionCalls(fetchMock)).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(Object.keys(result.current)).not.toContain("users");
   });
 
   it("状態と作成者の条件をクエリとCSVのURLに載せる", async () => {

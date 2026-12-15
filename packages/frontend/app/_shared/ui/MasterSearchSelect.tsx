@@ -1,14 +1,15 @@
 "use client";
 
 // マスタ(品目・取引先など)を「入力して探し、候補から選ぶ」欄(PERF-13)。
-// 全件を native の <select> に読み込まないため、入力した文字で backend に候補を探しに行く(候補は最大20件)。
+// 全件を native の <select> に読み込まないため、欄を開いた時(空の文字で1ページ目)と、入力した文字で backend に候補を探しに行く。
+// 候補は20件ずつ読み、「さらに表示」で次のページを足す(自動では読まない)。
 // 選んだ行は onChange(row) で返す。選択中の値の名前は、row が無い時は by-ids で読んで出す。
 // 必須(required)は「選んだ値」で判定する: 文字を入力しただけで候補から選んでいない時は、入力欄を無効にして「候補から選んでください」を出す。
 // 入力中の文字は、欄から出る(blur)・Escape で元の選択中の名前に戻す(選んだ値は、選ぶ・クリアの時だけ変わる)。
 // 色は CLAUDE.md の決まり(入力欄は bg-white text-slate-900、文字は text-slate-700 以上)に従う。
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
-import { useMasterRowById, useMasterSearch } from "../hooks/use-master-search";
+import { useMasterRowById, useMasterSearchPaged } from "../hooks/use-master-search";
 
 /** 必須で、候補から選んでいない時に出す文言(入力欄の validity に入れる) */
 export const MASTER_SEARCH_REQUIRED_MESSAGE = "候補から選んでください";
@@ -28,11 +29,15 @@ export interface MasterSearchSelectProps<Row> {
   selected?: Row | null;
   /** 選ぶ・解除した時に呼ぶ。解除は null */
   onChange: (row: Row | null) => void;
-  /** キーワードから候補の一覧の URL を作る(件数は MASTER_SEARCH_LIMIT 以下) */
-  searchUrl: (keyword: string) => string;
+  /**
+   * キーワードと page(1始まり)から候補の一覧の URL を作る(1ページは MASTER_SEARCH_LIMIT 件)。
+   * キーワードは空の時もある(空は絞り込まない意味で、欄を開いた時の1ページ目に使う)。
+   */
+  searchUrl: (keyword: string, page: number) => string;
   /**
    * 行を id で読む by-ids の URL(例: "/api/products/by-ids")。選択中の値の名前を出す時に使う。
-   * 同じ tick の複数の欄の読みは1回の by-ids にまとめ、読んだ行はキャッシュする(master-row-batch.ts)
+   * 同じ tick の複数の欄の読みは1回の by-ids にまとめ、読んだ行はキャッシュする(master-row-batch.ts)。
+   * by-ids の行は getId で id と照らし合わせる(ユーザーは従業員番号で読む)
    */
   byIdsBaseUrl: string;
   /** 行の id(値として保存する値) */
@@ -75,6 +80,8 @@ export function MasterSearchSelect<Row>({
   const listboxId = `${reactId}-listbox`;
   const optionId = (index: number) => `${reactId}-option-${index}`;
   const inputRef = useRef<HTMLInputElement>(null);
+  // 候補の枠(「さらに表示」を含む)。欄から枠の中のボタンへ移る時は、欄を閉じないため
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // query: 入力中の文字(null の時は選択中の名前を表示する)
   const [query, setQuery] = useState<string | null>(null);
@@ -96,9 +103,11 @@ export function MasterSearchSelect<Row>({
   // 選択中の行: selected が今の value と一致すればそれを使う。違う・無い時は by-ids で読む
   const selectedMatches = selected != null && value !== "" && getId(selected) === value;
   const pickedMatches = !selectedMatches && picked != null && value !== "" && getId(picked) === value;
+  // by-ids の行も getId で照らし合わせる(選んだ値と同じ key で読む)
   const { row: resolvedRow, error: resolveError } = useMasterRowById<Row>(
     byIdsBaseUrl,
     value !== "" && !selectedMatches && !pickedMatches ? value : null,
+    getId,
   );
   const current: Row | null = selectedMatches
     ? (selected as Row)
@@ -116,14 +125,15 @@ export function MasterSearchSelect<Row>({
             ? "読み込み中…"
             : value;
 
-  // 候補の検索: 入力が止まってから(300ms)、空白を除いた文字が1文字以上の時だけ読む
-  const keyword = useDebouncedValue(typedText, MASTER_SEARCH_DEBOUNCE_MS).trim();
-  const showPanel = open && typedText !== "";
-  const search = useMasterSearch<Row>(showPanel && keyword !== "" ? searchUrl(keyword) : null);
-  const fetchedRows = search.page?.rows ?? [];
-  const candidates = (isCandidate ? fetchedRows.filter(isCandidate) : fetchedRows).slice(0, MASTER_SEARCH_LIMIT);
-  // 取得した件数より総件数が多い時は、さらに候補がある(文字を足して絞ってもらう)
-  const hasMore = search.page !== undefined && search.page.total > fetchedRows.length;
+  // 候補の検索: 欄を開いている間、読む。文字が空の時は絞り込まない(欄を開いた時の1ページ目)。
+  // 文字を入力中(入力が止まって300msの間)は読まず「検索中…」を出す。読むのは入力が落ち着いた文字で。
+  const debouncedText = useDebouncedValue(typedText, MASTER_SEARCH_DEBOUNCE_MS).trim();
+  const settled = typedText === debouncedText;
+  const showPanel = open && !disabled;
+  const waitingInput = showPanel && !settled;
+  const search = useMasterSearchPaged<Row>(showPanel && settled ? (page) => searchUrl(debouncedText, page) : null);
+  const fetchedRows = search.rows;
+  const candidates = isCandidate ? fetchedRows.filter(isCandidate) : fetchedRows;
 
   const choose = (row: Row) => {
     setPicked(row);
@@ -186,10 +196,19 @@ export function MasterSearchSelect<Row>({
           disabled={disabled}
           placeholder={placeholder}
           value={query ?? selectedLabel}
-          onFocus={() => {
-            if (!disabled) setQuery("");
+          onFocus={(e) => {
+            if (disabled) return;
+            // 枠の中のボタンから戻った時は、入力中の文字を消さない
+            if (!panelRef.current?.contains(e.relatedTarget as Node | null)) setQuery("");
+            setOpen(true);
+            setActiveIndex(0);
           }}
-          onBlur={() => {
+          onClick={() => {
+            if (!disabled) setOpen(true);
+          }}
+          onBlur={(e) => {
+            // 枠の中の「さらに表示」へ Tab で移る時は、閉じない
+            if (panelRef.current?.contains(e.relatedTarget as Node | null)) return;
             setOpen(false);
             setQuery(null);
           }}
@@ -202,13 +221,13 @@ export function MasterSearchSelect<Row>({
           className="w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:opacity-60"
         />
         {showPanel && (
-          <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-auto rounded border border-slate-300 bg-white shadow-lg">
-            <ul id={listboxId} role="listbox" aria-label={ariaLabel ?? "候補"} className="divide-y divide-slate-200">
-              {search.error ? (
+          <div ref={panelRef} className="absolute left-0 right-0 z-30 mt-1 rounded border border-slate-300 bg-white shadow-lg">
+            <ul id={listboxId} role="listbox" aria-label={ariaLabel ?? "候補"} className="max-h-72 divide-y divide-slate-200 overflow-auto">
+              {search.error && candidates.length === 0 ? (
                 <li role="none" className="px-3 py-2 text-sm text-red-700">
                   候補の取得に失敗しました
                 </li>
-              ) : search.loading || keyword === "" ? (
+              ) : search.loading || waitingInput ? (
                 <li role="none" className="px-3 py-2 text-sm text-slate-700">
                   検索中…
                 </li>
@@ -234,12 +253,26 @@ export function MasterSearchSelect<Row>({
                   </li>
                 ))
               )}
-              {hasMore && (
-                <li role="none" className="px-3 py-2 text-xs text-slate-600">
-                  さらに候補があります。文字を足して絞ってください
-                </li>
-              )}
             </ul>
+            {search.total !== undefined && search.rows.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-xs text-slate-700">
+                <span>
+                  全 {search.total.toLocaleString("ja-JP")} 件中 {search.rows.length.toLocaleString("ja-JP")} 件を表示
+                </span>
+                {search.error && <span className="text-red-700">候補の取得に失敗しました</span>}
+                {search.hasMore && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={search.loadMore}
+                    disabled={search.loadingMore}
+                    className="rounded border border-slate-300 bg-white px-3 py-1 text-sm text-slate-800 hover:bg-slate-100 disabled:opacity-60"
+                  >
+                    {search.loadingMore ? "読み込み中…" : "さらに表示"}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

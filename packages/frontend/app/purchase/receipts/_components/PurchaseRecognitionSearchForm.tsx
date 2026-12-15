@@ -1,6 +1,6 @@
 import React from "react";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import {
-  UserOption,
   PurchaseRecognitionSearchFilters,
 } from "../_types";
 import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
@@ -9,14 +9,12 @@ import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/
 const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 interface PurchaseRecognitionSearchFormProps {
-  userMaster: UserOption[];
   filters: PurchaseRecognitionSearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<PurchaseRecognitionSearchFilters>>;
   onClear: () => void;
 }
 
 export function PurchaseRecognitionSearchForm({
-  userMaster,
   filters,
   setFilters,
   onClear,
@@ -124,18 +122,12 @@ export function PurchaseRecognitionSearchForm({
           <label className="text-[10px] font-bold text-slate-800">
             自社担当者
           </label>
-          <select
-            className={inputClass}
-            value={filters.purchasePerson || ""}
-            onChange={(e) => handleChange("purchasePerson", e.target.value)}
-          >
-            <option value="">全自社担当者(すべて)</option>
-            {userMaster.map((user) => (
-              <option key={user.id} value={user.employeeNumber}>
-                {user.name} ({user.employeeNumber || "ユーザー"})
-              </option>
-            ))}
-          </select>
+          <UserSearchSelect
+          ariaLabel="自社担当者"
+          status="all"
+          value={filters.purchasePerson || ""}
+          onChange={(row) => handleChange("purchasePerson", row?.employeeNumber ?? "")}
+        />
         </div>
       </div>
       <div className="flex justify-end pt-1">

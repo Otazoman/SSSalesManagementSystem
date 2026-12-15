@@ -19,7 +19,6 @@ const PROD_1 = {
   baseUnitCode: "PCS",
   taxCategoryCode: "TX10",
 } as unknown as ProductListRow;
-const userMaster = [{ id: "u1", name: "山田太郎", employeeNumber: "E001" }];
 const departments = [{ id: "d1", name: "営業部" }];
 
 beforeEach(() => {
@@ -37,7 +36,6 @@ describe("useOrderForm: BUG-054 数量の入力と単価の取得の順序", () 
     const props = {
       editingId: null,
       orderId: "",
-      userMaster,
       departments,
       onSubmit: vi.fn(),
       fetchSpecialPrice: vi.fn(() => new Promise<number | null>((resolve) => resolvers.push(resolve))),
@@ -75,7 +73,6 @@ describe("useOrderForm: 候補検索で選んだ品目の既定値(PERF-13)", ()
     const props = {
       editingId: null,
       orderId: "",
-      userMaster,
       departments,
       onSubmit: vi.fn(),
       fetchSpecialPrice: vi.fn(async () => null),
@@ -103,7 +100,6 @@ describe("useOrderForm: 候補検索で選んだ取引先の既定値(PERF-13)",
     const props = {
       editingId: null,
       orderId: "",
-      userMaster,
       departments,
       onSubmit: vi.fn(),
       fetchSpecialPrice: vi.fn(async () => null),
@@ -136,7 +132,6 @@ describe("useOrderForm: BUG-054 取引先の変更と単価の取り直し", () 
     const props = {
       editingId: null,
       orderId: "",
-      userMaster,
       departments,
       onSubmit: vi.fn(),
       fetchSpecialPrice: vi.fn(() => new Promise<number | null>((resolve) => resolvers.push(resolve))),
@@ -190,7 +185,6 @@ describe("useOrderForm: ヘッダーの納期を明細へ反映する(BUG-075)",
     const props = {
       editingId: "SO-1",
       orderId: "SO-1",
-      userMaster,
       departments,
       onSubmit: vi.fn(),
       fetchSpecialPrice: vi.fn(async () => null),
@@ -226,7 +220,6 @@ describe("useOrderForm: ヘッダーの納期を明細へ反映する(BUG-075)",
     const props = {
       editingId: "SO-1",
       orderId: "SO-1",
-      userMaster,
       departments,
       onSubmit: vi.fn(),
       fetchSpecialPrice: vi.fn(async () => null),

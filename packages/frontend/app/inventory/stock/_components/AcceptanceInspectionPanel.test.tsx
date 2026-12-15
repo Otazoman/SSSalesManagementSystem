@@ -61,9 +61,7 @@ function makeHistory(overrides: Record<string, unknown> = {}) {
   return {
     headers,
     partners: [{ id: "SUP-1", name: "仕入先A" }],
-    users: [],
     warehouses: [],
-    locations: [],
     dateFrom: "",
     setDateFrom: vi.fn(),
     dateTo: "",

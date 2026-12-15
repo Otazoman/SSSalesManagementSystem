@@ -6,7 +6,9 @@ import { LocationsService } from "./locations.service";
 import { createRequestScope } from "../../../platform/http/request-scope";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { parsePaginationParams } from "../../../platform/http/pagination";
+import { parseIdsParam } from "../../../platform/http/ids-param";
 import {
+  describeApiRoute,
   describeListRoute,
   describeMutationRoute,
   describeDeleteRoute,
@@ -17,6 +19,8 @@ import {
   getLocationsQuerySchema,
   locationListQuerySchema,
   locationListResponseSchema,
+  locationIdsQuerySchema,
+  locationByIdsResponseSchema,
   registerLocationSchema,
   registerLocationResponseSchema,
   updateLocationSchema,
@@ -63,6 +67,31 @@ locationsRouter.get(
       }
       const params = parsePaginationParams(rawQuery);
       const result = await service.getLocationsPage(query, params, sort);
+      return c.json(result);
+    } catch (e) {
+      return respondError(c, e);
+    }
+  },
+);
+
+// 1-b. 一括取得 (GET /by-ids?ids=A,B)。一覧と同じ形・状態は問わない。/:id より前に置く(同じ認可の一覧と同じ扱い)
+locationsRouter.get(
+  "/by-ids",
+  describeApiRoute({
+    summary: "ロケーションマスタ一括取得(ロケーションID指定・状態は問わない)",
+    tags: ["locations"],
+    query: locationIdsQuerySchema,
+    responses: {
+      200: { description: "指定したロケーションの配列(一覧と同じ形。存在しないIDは含まれない。ids 未指定・空は [])", schema: locationByIdsResponseSchema },
+      400: { description: "ids が200件を超える" },
+    },
+    responseSchema: locationByIdsResponseSchema,
+  }),
+  async (c) => {
+    try {
+      const ids = parseIdsParam(c.req.query("ids"));
+      const { service } = assemble(c);
+      const result = await service.getByIds(ids);
       return c.json(result);
     } catch (e) {
       return respondError(c, e);

@@ -1,7 +1,7 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { SalesInvoiceRecord, UserOption } from "../_types";
-import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
+import { SalesInvoiceRecord } from "../_types";
+import { usePartnerNames, useUserNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
@@ -13,7 +13,6 @@ interface SalesInvoiceTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   invoices: SalesInvoiceRecord[];
-  userMaster: UserOption[];
   onOpenEditForm: (id: string) => void;
   // 追加要望L-2-a: 元の売上から赤伝を起票する(承認済みの通常売上のみ)
   onIssueRedSlip?: (id: string) => void;
@@ -111,7 +110,6 @@ function SortableTh({
 export function SalesInvoiceTable({
   approvalEnabled,
   invoices,
-  userMaster,
   onOpenEditForm,
   onIssueRedSlip,
   canCreate,
@@ -131,6 +129,8 @@ export function SalesInvoiceTable({
 }: SalesInvoiceTableProps) {
   // 取引先名は、この一覧に出ている取引先の id だけを読む(PERF-13)
   const partnerName = usePartnerNames(invoices.map((inv) => inv.partnerId));
+  // 担当者の氏名は、この一覧に出ている従業員番号だけを読む(PERF-15)
+  const userName = useUserNames(invoices.map((r) => r.salesPersonEmployeeNumber));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -248,9 +248,6 @@ export function SalesInvoiceTable({
           <tbody className="divide-y divide-slate-200 text-slate-700">
             {invoices.length > 0 ? (
               invoices.map((inv) => {
-                const handlerUser = userMaster.find(
-                  (u) => u.employeeNumber === inv.salesPersonEmployeeNumber,
-                );
                 const isChecked = selectedInvoiceIds.includes(inv.id);
                 return (
                   <tr
@@ -298,7 +295,7 @@ export function SalesInvoiceTable({
                       {partnerName(inv.partnerId)}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
-                      {handlerUser ? handlerUser.name : "未設定"}
+                      {userName(inv.salesPersonEmployeeNumber) || "未設定"}
                     </td>
                     <td className="px-3 py-3 font-mono font-medium text-slate-700 whitespace-nowrap">
                       {inv.invoiceDate ? inv.invoiceDate.split("T")[0] : ""}

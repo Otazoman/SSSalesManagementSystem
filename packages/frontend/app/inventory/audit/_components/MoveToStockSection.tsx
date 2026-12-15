@@ -1,27 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { LOCATIONS_URL, useMasterRead } from "../../_data/inventory-swr";
 import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
-import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
-import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
+import { LocationSearchSelect } from "../../../_shared/ui/LocationSearchSelect";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { todayJst } from "shared/date/jst-date";
 import { TemporaryHolding } from "../_types/temporary-holdings";
 
 // REQ-011(3): 自社品を、品目マスタの品目として在庫へ移す。残りの数量で入庫を作り(入庫の承認の流れを通る)、
 // 入庫が確定したら台帳は「在庫へ移行済」になる。品目マスタに無ければ、先に品目マスタに登録する
-interface Option {
-  id: string;
-  name: string;
-  warehouseId?: string;
-}
-
-const NO_OPTIONS: Option[] = [];
 export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHolding; onMoved: (message: string) => void }) {
   const [itemId, setItemId] = useState("");
   const [locationId, setLocationId] = useState("");
@@ -30,15 +21,7 @@ export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHol
   const [saving, setSaving] = useState(false);
   const confirm = useConfirm();
 
-  // ロケーションは SWR で読む(取れなくても入力欄は空のまま出す)。品目は候補検索で選ぶ(PERF-13)
-  const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<Option[]>(LOCATIONS_URL);
-  const masterLoadFailures = useMasterLoadErrors([
-    { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
-  ]);
-  const locations = useMemo(
-    () => (locationData ?? NO_OPTIONS).filter((l) => l.warehouseId === holding.warehouseId),
-    [locationData, holding.warehouseId],
-  );
+  // 品目・ロケーションは候補検索で選ぶ(PERF-13・PERF-15)。ロケーションは一時保管の倉庫の中から選ぶ
 
   const submit = async () => {
     if (!(await confirm(`一時保管[${holding.id}]の残り ${holding.quantity} を、品目[${itemId}]として入庫しますか？`))) return;
@@ -59,7 +42,6 @@ export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHol
 
   return (
     <div className="border border-slate-200 rounded-lg p-3 space-y-3">
-      <MasterLoadErrorNotice failures={masterLoadFailures} />
       <p className="font-bold text-slate-800">品目マスタに登録して在庫へ移す</p>
       <p className="text-slate-700">
         残りの数量({holding.quantity})で、同じ倉庫への入庫を作ります。入庫が確定すると「在庫へ移行済」になります。
@@ -81,14 +63,14 @@ export function MoveToStockSection({ holding, onMoved }: { holding: TemporaryHol
           />
         </FormField>
         <FormField label="ロケーション" required>
-          <select aria-label="ロケーション" className={formFieldInputClass} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-            <option value="">-- 選択 --</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}({l.id})
-              </option>
-            ))}
-          </select>
+          <LocationSearchSelect
+            ariaLabel="ロケーション"
+            warehouseId={holding.warehouseId}
+            value={locationId}
+            onChange={(row) => setLocationId(row?.id ?? "")}
+            placeholder="-- 選択(コード・名前で検索)"
+            required
+          />
         </FormField>
         <FormField label="入庫日" required>
           <input type="date" className={formFieldInputClass} value={receivedDate} onChange={(e) => setReceivedDate(e.target.value)} />

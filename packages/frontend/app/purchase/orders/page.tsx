@@ -25,6 +25,7 @@ import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { SelectionBar } from "../../_shared/ui/SelectionBar";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 
 export default function PurchaseOrdersPage() {
   const {
@@ -52,7 +53,6 @@ export default function PurchaseOrdersPage() {
     sortKeys,
     setSort,
     projects,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -257,8 +257,7 @@ export default function PurchaseOrdersPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <PurchaseOrderSearchForm
-            userMaster={userMaster}
-            filters={searchFilters}
+            filters={applyStaffFilter(searchFilters, "personEmployeeNumber", staffFilterDefault(currentUser) ?? "")}
             setFilters={setSearchFilters}
             onClear={handleClearSearchFilters}
           />
@@ -450,7 +449,6 @@ export default function PurchaseOrdersPage() {
             onDeleteLink={handleDeleteLink}
             onCopy={handleCopyToNewForm}
             onPreview={handleOpenPreview}
-            userMaster={userMaster}
             canCopy={canCreate && !isPurchaseOrderWfEnabled}
             sortBy={sortBy}
             sortDirection={sortDirection}
@@ -537,7 +535,6 @@ export default function PurchaseOrdersPage() {
             savedTransactionType={savedTransactionType}
             advancePayment={advancePayment}
             setAdvancePayment={setAdvancePayment}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}

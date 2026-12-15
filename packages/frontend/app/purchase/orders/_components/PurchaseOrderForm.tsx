@@ -5,6 +5,7 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import { PurchaseOrderItemsTable } from "./PurchaseOrderItemsTable";
 import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
@@ -18,7 +19,6 @@ import {
   PurchaseOrderAttachment,
   ItemMaster,
   ProjectLookup,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -102,7 +102,6 @@ interface PurchaseOrderFormProps {
   savedTransactionType?: "NORMAL" | "ADVANCE" | null;
   advancePayment?: AdvanceDocumentSummary | null;
   setAdvancePayment?: (v: AdvanceDocumentSummary | null) => void;
-  userMaster: UserOption[];
   units: UnitLookup[];
   taxCategories: TaxCategoryLookup[];
   accounts?: AccountLookup[];
@@ -213,7 +212,6 @@ export function PurchaseOrderForm({
   savedTransactionType = null,
   advancePayment = null,
   setAdvancePayment,
-  userMaster,
   units,
   taxCategories,
   accounts = [],
@@ -370,35 +368,22 @@ export function PurchaseOrderForm({
           </FormField>
 
           <FormField label="発注担当者">
-            <select
-              className={`${formFieldInputClass} cursor-pointer`}
+            {/* 有効な社員から候補検索で選ぶ(PERF-15) */}
+            <UserSearchSelect
+              ariaLabel="発注担当者"
               value={purchasePersonEmployeeNumber}
-              onChange={(e) => setPurchasePersonEmployeeNumber(e.target.value)}
+              onChange={(row) => setPurchasePersonEmployeeNumber(row?.employeeNumber ?? "")}
               disabled={isLocked}
-            >
-              <option value="">-- 担当者を選択 --</option>
-              {userMaster.map((user) => (
-                <option key={user.id} value={user.employeeNumber}>
-                  {user.name} ({user.employeeNumber})
-                </option>
-              ))}
-            </select>
+            />
           </FormField>
 
           <FormField label="入力者" hint="実際にこの伝票を入力した担当者">
-            <select
-              className={`${formFieldInputClass} cursor-pointer`}
+            <UserSearchSelect
+              ariaLabel="入力者"
               value={inputPersonEmployeeNumber}
-              onChange={(e) => setInputPersonEmployeeNumber(e.target.value)}
+              onChange={(row) => setInputPersonEmployeeNumber(row?.employeeNumber ?? "")}
               disabled={isLocked}
-            >
-              <option value="">-- 担当者を選択 --</option>
-              {userMaster.map((user) => (
-                <option key={user.id} value={user.employeeNumber}>
-                  {user.name} ({user.employeeNumber})
-                </option>
-              ))}
-            </select>
+            />
           </FormField>
 
           <FormField label="発注書印字納期">

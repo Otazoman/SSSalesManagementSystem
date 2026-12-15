@@ -86,7 +86,6 @@ export function StockInquiryTab({
       <MasterLoadErrorNotice failures={inquiry.masterLoadFailures} />
       <StockSearchPanel
         warehouses={inquiry.warehouses}
-        locations={inquiry.locations}
         warehouseId={inquiry.warehouseId}
         setWarehouseId={inquiry.setWarehouseId}
         locationId={inquiry.locationId}

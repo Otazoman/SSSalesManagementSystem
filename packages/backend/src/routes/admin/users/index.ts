@@ -11,6 +11,7 @@ import { PasswordService } from "./password.service";
 import { respondError, validationHook } from "../../../platform/http/error-handler";
 import { getSession } from "../../../platform/auth/get-session";
 import { parsePaginationParams } from "../../../platform/http/pagination";
+import { parseIdsParam } from "../../../platform/http/ids-param";
 import {
   describeApiRoute,
   describeListRoute,
@@ -29,6 +30,8 @@ import {
   resetPasswordViaTokenSchema,
   userIdParamSchema,
   userListResponseSchema,
+  userIdsQuerySchema,
+  userByIdsResponseSchema,
 } from "./user.schema";
 import { todayJst } from "shared/date/jst-date";
 import type { AppContext } from "../../../platform/http/app-context";
@@ -112,6 +115,31 @@ usersRouter.get(
     const params = parsePaginationParams(rawQuery);
     const result = await service.getUserListPage(query, params);
     return c.json(result);
+  },
+);
+
+// 3-b. 一括取得 (GET /by-ids?ids=EMP1,EMP2)。キーは従業員番号(書類の担当者・作成者が持つ値)。一覧と同じ形・状態は問わない。/:id より前に置く
+usersRouter.get(
+  "/by-ids",
+  describeApiRoute({
+    summary: "ユーザー一括取得(従業員番号指定・状態は問わない)",
+    tags: ["users"],
+    query: userIdsQuerySchema,
+    responses: {
+      200: { description: "指定した従業員番号のユーザーの配列(一覧と同じ形。存在しない番号は含まれない。ids 未指定・空は [])", schema: userByIdsResponseSchema },
+      400: { description: "ids が200件を超える" },
+    },
+    responseSchema: userByIdsResponseSchema,
+  }),
+  async (c) => {
+    try {
+      const ids = parseIdsParam(c.req.query("ids"));
+      const service = getUserService(c);
+      const result = await service.getUsersByEmployeeNumbers(ids);
+      return c.json(result);
+    } catch (err) {
+      return respondError(c, err, "一括取得内部エラー");
+    }
   },
 );
 

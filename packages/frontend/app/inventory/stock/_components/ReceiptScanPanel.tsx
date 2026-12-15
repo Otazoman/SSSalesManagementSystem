@@ -55,19 +55,23 @@ export function ReceiptScanPanel({
 
   const handleDetect = (text: string) => {
     if (scanTarget === "location") {
-      const loc = form.findLocationById(text.trim());
-      if (loc) {
-        form.setSelectedLocation(loc);
-        form.setError("");
-        setScanMessage(
-          `✅ ロケーションを読み取りました: ${loc.id} (${loc.name})`,
-        );
-      } else {
-        setScanMessage("");
-        form.setError(
-          `ロケーションコード「${text}」に該当するロケーションが見つかりません`,
-        );
-      }
+      // ロケーションは読んだ時に id で1件読む(全件は読まない。PERF-15)
+      void form.findLocationById(text.trim()).then(
+        (loc) => {
+          if (loc) {
+            form.setSelectedLocation(loc);
+            form.setError("");
+            setScanMessage(`✅ ロケーションを読み取りました: ${loc.id} (${loc.name})`);
+          } else {
+            setScanMessage("");
+            form.setError(`ロケーションコード「${text}」に該当するロケーションが見つかりません`);
+          }
+        },
+        () => {
+          setScanMessage("");
+          form.setError("ロケーションの読み取り照合に失敗しました");
+        },
+      );
     } else {
       lookupProductByScanCode(
         text,
@@ -264,7 +268,6 @@ export function ReceiptScanPanel({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ManualLocationPicker
-          locations={form.locations}
           warehouses={form.warehouses}
           onSelect={(l) => form.setSelectedLocation(l)}
         />

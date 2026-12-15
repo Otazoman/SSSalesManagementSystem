@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import {
   OrderRecord,
-  UserOption,
   OrderItem,
   OrderAttachment,
 } from "../_types";
@@ -18,7 +17,6 @@ import { OrderFormPartnerLinks } from "./useOrderFormPartnerLinks";
 interface UseOrderFormInitialDataProps {
   editingId: string | null;
   initialData?: Partial<OrderRecord> | null;
-  userMaster: UserOption[];
   currentUserEmployeeNumber?: string;
   header: OrderFormHeader;
   items: OrderFormItems;
@@ -34,7 +32,6 @@ interface UseOrderFormInitialDataProps {
 export function useOrderFormInitialData({
   editingId,
   initialData,
-  userMaster,
   currentUserEmployeeNumber,
   header,
   items,
@@ -112,10 +109,8 @@ export function useOrderFormInitialData({
           : currentUserEmployeeNumber || "",
       );
 
-      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber);
-
       const savedDept = initialData.companyDepartment || "";
-      const resolvedId = resolveDepartmentId(savedDept, user);
+      const resolvedId = resolveDepartmentId(savedDept);
       setSalesPersonDepartment(resolvedId);
 
       const dbCompName = initialData.companyName || "";
@@ -219,10 +214,9 @@ export function useOrderFormInitialData({
       // 2026-08-27: 新規作成時の既定値をログインユーザーに変更(以前はuserMaster[0]、
       // マスタの並び順で偶然先頭になったユーザーが毎回選ばれてしまっていた)
       const defaultEmployeeNumber =
-        currentUserEmployeeNumber || userMaster[0]?.employeeNumber || "";
+        currentUserEmployeeNumber || "";
       setSalesPersonEmployeeNumber(defaultEmployeeNumber);
-      const user = userMaster.find((u) => u.employeeNumber === defaultEmployeeNumber);
-      const newFormDeptId = resolveDepartmentId("", user);
+      const newFormDeptId = resolveDepartmentId("");
       setSalesPersonDepartment(newFormDeptId);
       setInputPersonEmployeeNumber(currentUserEmployeeNumber || "");
 
@@ -241,7 +235,7 @@ export function useOrderFormInitialData({
       setSelectedFiles({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, initialData, userMaster, currentUserEmployeeNumber]);
+  }, [editingId, initialData, currentUserEmployeeNumber]);
 
   useEffect(() => {
     if (companyError && companyFallbackPendingRef.current) console.error("会社設定の取得に失敗しました", companyError);

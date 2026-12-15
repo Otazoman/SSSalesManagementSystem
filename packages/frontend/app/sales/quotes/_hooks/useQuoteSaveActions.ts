@@ -24,9 +24,9 @@ interface UseQuoteSaveActionsProps {
   setEditingId: (id: string) => void;
   setQuoteId: (id: string) => void;
   setViewMode: (mode: "LIST" | "FORM") => void;
-  filters: Record<string, string>;
+  filters: Record<string, string | null>;
   filterStatus: string;
-  syncQuotes: (filters: Record<string, string>) => Promise<void>;
+  syncQuotes: (filters: Record<string, string | null>) => Promise<void>;
   setError: (msg: string) => void;
   setMessage: (msg: string) => void;
   setIsSubmitting: (v: boolean) => void;

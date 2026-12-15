@@ -99,7 +99,12 @@ describe("PurchaseRequisitionTable(BUG-099)", () => {
 });
 
 describe("PurchaseRequisitionTable(BUG-102)", () => {
-  it("申請者・入力者をユーザーの名前で出す(ユーザーが見つからなければ従業員番号)", () => {
+  it("申請者・入力者を従業員番号から氏名で出す(引けなければ従業員番号・PERF-15)", async () => {
+    // 担当者は一覧に出ている従業員番号だけを by-ids で読む
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify([{ id: "u1", employeeNumber: "E001", name: "申請花子", isActive: true }]), { status: 200, headers: { "Content-Type": "application/json" } })),
+    );
     render(
       <PurchaseRequisitionTable
         requisitions={[record({ applicantId: "E001", inputPersonEmployeeNumber: "E999" })]}
@@ -110,13 +115,13 @@ describe("PurchaseRequisitionTable(BUG-102)", () => {
         onSelectEdit={vi.fn()}
         onDeleteLink={vi.fn()}
         onCopyToNewDraft={vi.fn()}
-        userMaster={[{ id: "u1", name: "申請花子", employeeNumber: "E001" }]}
       />,
+      { wrapper: SwrTestWrapper },
     );
     expect(screen.getByRole("columnheader", { name: /申請者/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /入力者/ })).toBeInTheDocument();
     const row = screen.getAllByRole("row")[1];
-    expect(within(row).getByText("申請花子")).toBeInTheDocument();
+    expect(await within(row).findByText("申請花子")).toBeInTheDocument();
     expect(within(row).getByText("E999")).toBeInTheDocument();
   });
 });

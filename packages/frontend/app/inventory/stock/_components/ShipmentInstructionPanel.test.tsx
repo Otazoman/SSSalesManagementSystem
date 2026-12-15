@@ -128,7 +128,6 @@ function makeForm(overrides: Record<string, unknown> = {}) {
 function makeHistory(overrides: Record<string, unknown> = {}) {
   return {
     masterLoadFailures: [],
-    users: [],
     instructions,
     dateFrom: "",
     setDateFrom: vi.fn(),

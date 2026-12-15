@@ -4,16 +4,10 @@ import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { AuditRecord } from "../_types";
-import { UserOption } from "../../stock/_hooks/useInventoryHistory";
-import { LocationRecord } from "../../stock/_types";
-import {
-  LOCATIONS_URL,
-  USERS_URL,
-  useMasterRead,
-} from "../../_data/inventory-swr";
+import { WarehouseRecord } from "../../stock/_types";
+import { WAREHOUSES_URL, useMasterRead } from "../../_data/inventory-swr";
 
-const NO_USERS: UserOption[] = [];
-const NO_LOCATIONS: LocationRecord[] = [];
+const NO_WAREHOUSES: WarehouseRecord[] = [];
 
 /**
  * 棚卸履歴タブ: ステータス・日付・作成者・品目・ロケーションでの絞り込み、ページネーションを管理する。
@@ -27,16 +21,20 @@ export function useAuditHistory(enabled: boolean) {
   const [createdBy, setCreatedBy] = useState("");
   // 追加要望J-2-j: 品目・ロケーションによる検索
   const [itemId, setItemId] = useState("");
+  // PERF-15: 倉庫で絞り、ロケーションはその倉庫の中から候補検索で選ぶ(ロケーションの全件は読まない)
+  const [warehouseId, setWarehouseIdState] = useState("");
   const [locationId, setLocationId] = useState("");
-  // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData, error: usersError, mutate: mutateUsers } = useMasterRead<UserOption[]>(USERS_URL);
-  const { data: locationData, error: locationsError, mutate: mutateLocations } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const users = userData ?? NO_USERS;
-  const locations = locationData ?? NO_LOCATIONS;
+  // 検索条件の選択肢(倉庫)。取れなくても履歴表示は継続する(マスタの失敗は通知する)
+  const { data: warehouseData, error: warehousesError, mutate: mutateWarehouses } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const warehouses = warehouseData ?? NO_WAREHOUSES;
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
-    { label: "ロケーションマスタ", error: locationsError, retry: mutateLocations },
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
   ]);
+  // 倉庫が変わったら、選んでいたロケーションを外す
+  const setWarehouseId = (nextWarehouseId: string) => {
+    setWarehouseIdState(nextWarehouseId);
+    if (nextWarehouseId !== warehouseId) setLocationId("");
+  };
 
   const baseUrl = "/api/stock-audits";
   const searchParams = new URLSearchParams();
@@ -45,6 +43,7 @@ export function useAuditHistory(enabled: boolean) {
   if (dateTo) searchParams.set("endDate", dateTo);
   if (createdBy) searchParams.set("createdBy", createdBy);
   if (itemId) searchParams.set("itemId", itemId);
+  if (warehouseId) searchParams.set("warehouseId", warehouseId);
   if (locationId) searchParams.set("locationId", locationId);
   const queryString = searchParams.toString();
 
@@ -72,6 +71,7 @@ export function useAuditHistory(enabled: boolean) {
     setDateTo("");
     setCreatedBy("");
     setItemId("");
+    setWarehouseIdState("");
     setLocationId("");
   };
 
@@ -87,10 +87,11 @@ export function useAuditHistory(enabled: boolean) {
     setCreatedBy,
     itemId,
     setItemId,
+    warehouseId,
+    setWarehouseId,
+    warehouses,
     locationId,
     setLocationId,
-    locations,
-    users,
     clearFilters,
     baseUrl,
     csvDownloadUrl: `${baseUrl}/csv-download${queryString ? `?${queryString}` : ""}`,

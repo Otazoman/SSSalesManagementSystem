@@ -1,6 +1,5 @@
 import {
   OrderRecord,
-  UserOption,
   TaxCategoryLookup,
   OrderFormPayload,
   DepartmentMaster,
@@ -22,7 +21,6 @@ export { toItemDeliveryDate } from "./useOrderFormItems";
 interface UseOrderFormProps {
   editingId: string | null;
   orderId: string;
-  userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
   onSubmit: (formData: OrderFormPayload) => void;
@@ -42,7 +40,6 @@ interface UseOrderFormProps {
 export function useOrderForm({
   editingId,
   orderId,
-  userMaster,
   departments,
   taxCategories = [],
   onSubmit,
@@ -52,7 +49,7 @@ export function useOrderForm({
   currentUserEmployeeNumber,
 }: UseOrderFormProps) {
   const confirm = useConfirm();
-  const header = useOrderFormHeader({ departments, userMaster });
+  const header = useOrderFormHeader({ departments });
   const items = useOrderFormItems({
     partnerId: header.partnerId,
     fetchSpecialPrice,
@@ -76,7 +73,6 @@ export function useOrderForm({
   useOrderFormInitialData({
     editingId,
     initialData,
-    userMaster,
     currentUserEmployeeNumber,
     header,
     items,

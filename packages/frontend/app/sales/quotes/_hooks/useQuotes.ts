@@ -1,13 +1,13 @@
-import { useState, useCallback, useRef, useMemo } from "react";
+import { useState, useCallback, useRef } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { usePermissionContext } from "../../../_shared/app/permission-context";
+import { applyStaffFilter, staffFilterDefault } from "../../../_shared/staff-filter";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   QuoteRecord,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   ProjectLookup,
@@ -17,19 +17,6 @@ import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { csvDownloadUrl } from "../../../_shared/api/csv-download-url";
 import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
-
-interface RawUserRelation {
-  departmentId?: string;
-  department_id?: string;
-}
-
-interface RawUserRecord {
-  id: string;
-  name: string;
-  employeeNumber: string;
-  department?: string;
-  relations?: RawUserRelation[];
-}
 
 interface DepartmentOption {
   id: string;
@@ -41,7 +28,6 @@ interface UseQuotesProps {
   permsLoading: boolean;
 }
 
-const NO_USERS: UserOption[] = [];
 const NO_DEPARTMENTS: DepartmentOption[] = [];
 const NO_UNITS: UnitLookup[] = [];
 const NO_TAX_CATEGORIES: TaxCategoryLookup[] = [];
@@ -54,7 +40,7 @@ function fetchSwr<T>(url: string): Promise<T> {
 
 /** 見積一覧の URL(検索条件・ページ・件数・並び順)。SWR のキーを兼ねる */
 function buildQuoteListUrl(
-  filters: Record<string, string>,
+  filters: Record<string, string | null>,
   page: number | null,
   limit: number,
   sortKeys: { key: string; direction: "asc" | "desc" }[],
@@ -80,13 +66,15 @@ function buildQuoteListUrl(
 export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   // 一括送信の操作者(ログイン中のユーザーID)。読み込み前は undefined になり、送信から省かれる
   const { user: currentUser } = usePermissionContext();
+  // REQ-038: 担当者の既定値(ユーザー未確定の間は null。その間は一覧を読まない)
+  const staffDefault = staffFilterDefault(currentUser);
   // 一覧の検索条件・ページ・件数。syncQuotes で更新し、その値の URL を SWR で読む(最初の syncQuotes まで読まない)
   const [listQuery, setListQuery] = useState<{
-    filters: Record<string, string>;
+    filters: Record<string, string | null>;
     page: number;
     limit: number;
   } | null>(null);
-  const lastFiltersRef = useRef<Record<string, string>>({});
+  const lastFiltersRef = useRef<Record<string, string | null>>({});
   const pageLimitRef = useRef({ page: 1, limit: 50 });
   // 最後に読み込みを指示した URL(同じ URL の時だけ mutate で読み直す)
   const lastSyncedUrlRef = useRef<string | null>(null);
@@ -119,36 +107,13 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   // (得意先・品目は全件を読まず、候補検索(PartnerSearchSelect / ProductSearchSelect)と by-ids で読む)
   const masterEnabled = !(permsLoading || !canRead);
 
-  // ユーザー一覧と部署マスタは、両方そろった時に「部署名一覧」を統合して使う(以前の Promise.all と同じ)
-  const { data: fetchedUsers, error: usersError, mutate: mutateUsers } = useSWR<RawUserRecord[]>(
-    masterEnabled ? "/api/users" : null,
-    fetchSwr,
-    masterSwrOptions("ユーザーマスタ"),
-  );
+  // 部署マスタ(担当者の所属部署の名前に使う)。ユーザーは全件を読まず、候補検索(UserSearchSelect)と by-ids で読む(PERF-15)
   const { data: fetchedDepts, error: deptsError, mutate: mutateDepts } = useSWR<DepartmentOption[]>(
     masterEnabled ? "/api/departments?status=active" : null,
     fetchSwr,
     masterSwrOptions("部署マスタ"),
   );
   const departments = fetchedDepts ?? NO_DEPARTMENTS;
-  const userMaster = useMemo<UserOption[]>(() => {
-    if (!fetchedUsers || !fetchedDepts) return NO_USERS;
-    return fetchedUsers.map((u) => {
-      const deptNames = (u.relations || [])
-        .map((r) => {
-          if (!r.departmentId) return "全社共通";
-          const foundDept = fetchedDepts.find((d) => d.id === r.departmentId);
-          return foundDept ? foundDept.name : "";
-        })
-        .filter(Boolean);
-
-      return {
-        ...u,
-        departments: deptNames.length > 0 ? deptNames : [u.department || ""],
-      };
-    });
-  }, [fetchedUsers, fetchedDepts]);
-
   // Item4-b: 見積明細の単位・税区分選択肢。追加要望: プロジェクト選択肢(受注作成時にそのまま引き継ぐ)
   const { data: unitData, error: unitsError, mutate: mutateUnits } = useSWR<UnitLookup[]>(
     masterEnabled ? "/api/units" : null,
@@ -167,7 +132,6 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   );
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
     { label: "部署マスタ", error: deptsError, retry: mutateDepts },
     { label: "単位マスタ", error: unitsError, retry: mutateUnits },
     { label: "税区分マスタ", error: taxCategoriesError, retry: mutateTaxCategories },
@@ -205,10 +169,12 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
   // 条件が変われば新しいキーを読み、同じ条件なら mutate で読み直す。
   const syncQuotes = useCallback(
     async (
-      filters: Record<string, string>,
+      rawFilters: Record<string, string | null>,
       overrides?: { page?: number; limit?: number },
     ) => {
-      if (permsLoading || !canRead) return;
+      if (permsLoading || !canRead || staffDefault === null) return;
+      // REQ-038: 担当者が未指定(null)なら既定値を入れる(最初の依頼から既定値付きで読む)
+      const filters = applyStaffFilter(rawFilters, "salesPerson", staffDefault);
       lastFiltersRef.current = filters;
       const nextPage = overrides?.page ?? pageLimitRef.current.page;
       const nextLimit = overrides?.limit ?? pageLimitRef.current.limit;
@@ -221,7 +187,7 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
       setListQuery({ filters, page: nextPage, limit: nextLimit });
       if (isReread) await mutateList(nextUrl, undefined, { revalidate: true });
     },
-    [permsLoading, canRead, sortKeys, mutateList],
+    [permsLoading, canRead, staffDefault, sortKeys, mutateList],
   );
 
   const setPage = useCallback(
@@ -450,7 +416,6 @@ export function useQuotes({ canRead, permsLoading }: UseQuotesProps) {
     setLimit,
     total,
     totalPages,
-    userMaster,
     departments,
     units,
     taxCategories,

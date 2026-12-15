@@ -4,6 +4,8 @@
 // 同じ tick(同じ処理の中)で頼まれた id は、1回の by-ids にまとめる(件数の上限ごとに分ける)。
 // 読んだ行は、読み込み先(baseUrl)ごとに、id 単位でキャッシュする(マスタの決まり: 5分)。
 // キャッシュは画面をまたいで共有し、同じ id は読み直さない。見つからない id は null としてキャッシュする。
+// 行を照らし合わせる key は getKey(省略時は row.id)。ユーザーは従業員番号(employeeNumber)で読むため、呼び出し側が渡す。
+// 同じ読み込み先(baseUrl)では同じ getKey を渡すこと(キャッシュは baseUrl と id で持つ)。
 import { apiFetch } from "./use-api-fetch";
 
 /** by-ids で一度に読む件数の上限(backend の上限と同じ) */
@@ -19,11 +21,22 @@ interface Waiter {
   resolve: (row: unknown) => void;
   reject: (err: unknown) => void;
 }
+/** 行の key(by-ids の応答の行を、読んだ id と照らし合わせる値)を返す関数 */
+export type MasterRowKey<Row> = (row: Row) => string;
+interface PendingGroup {
+  getKey: MasterRowKey<unknown>;
+  ids: Map<string, Waiter[]>;
+}
+
+/** 省略時の key: 行の id */
+export function defaultMasterRowKey<Row>(row: Row): string {
+  return (row as { id: string }).id;
+}
 
 /** baseUrl → id → 読んだ行(null は見つからなかった) */
 const cache = new Map<string, Map<string, CacheEntry>>();
-/** baseUrl → id → 待っている呼び出し(次の tick でまとめて読む) */
-const waiting = new Map<string, Map<string, Waiter[]>>();
+/** baseUrl → 待っている呼び出し(次の tick でまとめて読む。id → 待ち) */
+const waiting = new Map<string, PendingGroup>();
 
 /** id の一覧を、件数の上限ごとに分ける(空なら空の配列) */
 export function chunkMasterIds(ids: readonly string[], size: number = MASTER_ROW_BATCH_MAX): string[][] {
@@ -44,23 +57,24 @@ function readCache(baseUrl: string, id: string): { row: unknown } | undefined {
 }
 
 async function flush(baseUrl: string): Promise<void> {
-  const pending = waiting.get(baseUrl);
+  const group = waiting.get(baseUrl);
   waiting.delete(baseUrl);
-  if (!pending || pending.size === 0) return;
+  if (!group || group.ids.size === 0) return;
+  const { getKey, ids: pending } = group;
 
   const ids = [...pending.keys()];
   await Promise.all(
     chunkMasterIds(ids).map(async (chunk) => {
-      let rows: Array<{ id: string }> = [];
+      let rows: unknown[] = [];
       try {
         const body = await apiFetch<unknown>(`${baseUrl}?ids=${chunk.map(encodeURIComponent).join(",")}`);
-        rows = Array.isArray(body) ? (body as Array<{ id: string }>) : [];
+        rows = Array.isArray(body) ? body : [];
       } catch (err) {
         // 失敗した id は、待っている呼び出しにだけ伝える(キャッシュしないので、次に頼めば読み直す)
         for (const id of chunk) for (const waiter of pending.get(id) ?? []) waiter.reject(err);
         return;
       }
-      const byResponseId = new Map(rows.map((row) => [row.id, row] as const));
+      const byResponseId = new Map(rows.map((row) => [getKey(row), row] as const));
       let byId = cache.get(baseUrl);
       if (!byId) {
         byId = new Map();
@@ -80,29 +94,33 @@ async function flush(baseUrl: string): Promise<void> {
  * 1件の行を読む。キャッシュにあれば読まずに返す。無ければ、同じ tick の他の id と一緒に by-ids で読む。
  * 見つからない時は null。
  */
-export function requestMasterRowById<Row>(baseUrl: string, id: string): Promise<Row | null> {
+export function requestMasterRowById<Row>(baseUrl: string, id: string, getKey: MasterRowKey<Row> = defaultMasterRowKey): Promise<Row | null> {
   const hit = readCache(baseUrl, id);
   if (hit) return Promise.resolve(hit.row as Row | null);
 
   return new Promise<Row | null>((resolve, reject) => {
-    let pending = waiting.get(baseUrl);
-    if (!pending) {
-      pending = new Map();
-      waiting.set(baseUrl, pending);
+    let group = waiting.get(baseUrl);
+    if (!group) {
+      group = { getKey: getKey as MasterRowKey<unknown>, ids: new Map() };
+      waiting.set(baseUrl, group);
       // 同じ tick で頼まれた分を、次の tick で1回にまとめる
       setTimeout(() => void flush(baseUrl), 0);
     }
-    const list = pending.get(id) ?? [];
+    const list = group.ids.get(id) ?? [];
     list.push({ resolve: (row) => resolve(row as Row | null), reject });
-    pending.set(id, list);
+    group.ids.set(id, list);
   });
 }
 
 /**
  * 複数の行を読む。キャッシュにある id は読まず、無い id だけを by-ids で読む。見つかった行だけを返す。
  */
-export async function requestMasterRowsByIds<Row>(baseUrl: string, ids: readonly string[]): Promise<Row[]> {
-  const rows: (Row | null)[] = await Promise.all(ids.map((id) => requestMasterRowById<Row>(baseUrl, id)));
+export async function requestMasterRowsByIds<Row>(
+  baseUrl: string,
+  ids: readonly string[],
+  getKey: MasterRowKey<Row> = defaultMasterRowKey,
+): Promise<Row[]> {
+  const rows: (Row | null)[] = await Promise.all(ids.map((id) => requestMasterRowById<Row>(baseUrl, id, getKey)));
   return rows.filter((row): row is Row => row !== null);
 }
 

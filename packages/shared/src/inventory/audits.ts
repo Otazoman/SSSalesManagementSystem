@@ -29,6 +29,8 @@ export const GetAuditsQuerySchema = v.object({
   // 追加要望J-2-j: 品目・ロケーションによる検索
   itemId: v.optional(v.string()),
   locationId: v.optional(v.string()),
+  // PERF-15: 倉庫による絞り込み(任意。ロケーションの候補を倉庫の中に絞るため)
+  warehouseId: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
 });

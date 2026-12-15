@@ -1,6 +1,7 @@
 import React from "react";
+import type { UserListRow } from "../../../_shared/types/master-rows";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import {
-  UserOption,
   SalesInvoiceDocumentType,
   ProjectLookup,
 } from "../_types";
@@ -28,8 +29,7 @@ interface SalesInvoiceBasicFieldsProps {
   setSalesOrderId: (v: string) => void;
   onOpenOrderPicker: () => void;
   salesPersonEmployeeNumber: string;
-  onSalesPersonChange: (id: string) => void;
-  userMaster: UserOption[];
+  onSalesPersonChange: (id: string, row: UserListRow | null) => void;
   salesPersonDepartment: string;
   setSalesPersonDepartment: (v: string) => void;
   departments: { id: string; name: string }[];
@@ -61,7 +61,6 @@ export function SalesInvoiceBasicFields({
   onOpenOrderPicker,
   salesPersonEmployeeNumber,
   onSalesPersonChange,
-  userMaster,
   salesPersonDepartment,
   setSalesPersonDepartment,
   departments,
@@ -190,21 +189,12 @@ export function SalesInvoiceBasicFields({
         <label className="block text-[10px] font-bold text-slate-700 mb-1">
           自社担当者 *
         </label>
-        <select
+        <UserSearchSelect
+          ariaLabel="自社担当者"
           required
-          className={`${inputClass} cursor-pointer`}
           value={salesPersonEmployeeNumber}
-          onChange={(e) => onSalesPersonChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 担当者を選択 --
-          </option>
-          {userMaster.map((user) => (
-            <option key={user.id} value={user.employeeNumber}>
-              {user.name} ({user.employeeNumber})
-            </option>
-          ))}
-        </select>
+          onChange={(row) => onSalesPersonChange(row?.employeeNumber ?? "", row)}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-700 mb-1">
@@ -231,18 +221,11 @@ export function SalesInvoiceBasicFields({
             (実際にこの伝票を入力した担当者)
           </span>
         </label>
-        <select
-          className={`${inputClass} cursor-pointer`}
+        <UserSearchSelect
+          ariaLabel="入力担当者"
           value={inputPersonEmployeeNumber}
-          onChange={(e) => setInputPersonEmployeeNumber(e.target.value)}
-        >
-          <option value="">-- 担当者を選択 --</option>
-          {userMaster.map((user) => (
-            <option key={user.id} value={user.employeeNumber}>
-              {user.name} ({user.employeeNumber})
-            </option>
-          ))}
-        </select>
+          onChange={(row) => setInputPersonEmployeeNumber(row?.employeeNumber ?? "")}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-700 mb-1">

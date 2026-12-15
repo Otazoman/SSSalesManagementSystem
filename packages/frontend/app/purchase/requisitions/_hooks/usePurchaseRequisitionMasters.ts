@@ -5,7 +5,6 @@ import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-erro
 import type {
   ProjectLookup,
   DepartmentOption,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -43,7 +42,6 @@ export function usePurchaseRequisitionMasters({
     fetchMaster<DepartmentOption[]>,
     masterSwrOptions("部署マスタ"),
   );
-  const users = useSWR<UserOption[]>(enabled ? "/api/users" : null, fetchMaster<UserOption[]>, masterSwrOptions("ユーザーマスタ"));
   const units = useSWR<UnitLookup[]>(enabled ? "/api/units" : null, fetchMaster<UnitLookup[]>, masterSwrOptions("単位マスタ"));
   const taxCategories = useSWR<TaxCategoryLookup[]>(
     enabled ? "/api/tax-categories" : null,
@@ -60,7 +58,6 @@ export function usePurchaseRequisitionMasters({
   const masterLoadFailures = useMasterLoadErrors([
     { label: "プロジェクトマスタ", error: projects.error, retry: projects.mutate },
     { label: "部署マスタ", error: departments.error, retry: departments.mutate },
-    { label: "ユーザーマスタ", error: users.error, retry: users.mutate },
     { label: "単位マスタ", error: units.error, retry: units.mutate },
     { label: "税区分マスタ", error: taxCategories.error, retry: taxCategories.mutate },
     { label: "勘定科目マスタ", error: accounts.error, retry: accounts.mutate },
@@ -70,7 +67,6 @@ export function usePurchaseRequisitionMasters({
     masterLoadFailures,
     projects: projects.data ?? NONE,
     orgDepartments: departments.data ?? NONE,
-    userMaster: users.data ?? NONE,
     units: units.data ?? NONE,
     taxCategories: taxCategories.data ?? NONE,
     accounts: accounts.data ?? NONE,

@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import {
   QuoteRecord,
-  UserOption,
   QuoteItem,
   QuoteAttachment,
 } from "../_types";
@@ -16,7 +15,6 @@ import { QuoteFormAttachments } from "./useQuoteFormAttachments";
 interface UseQuoteFormInitialDataProps {
   editingId: string | null;
   initialData?: QuoteRecord | null;
-  userMaster: UserOption[];
   currentUserEmployeeNumber?: string;
   header: QuoteFormHeader;
   items: QuoteFormItems;
@@ -31,7 +29,6 @@ interface UseQuoteFormInitialDataProps {
 export function useQuoteFormInitialData({
   editingId,
   initialData,
-  userMaster,
   currentUserEmployeeNumber,
   header,
   items,
@@ -116,15 +113,11 @@ export function useQuoteFormInitialData({
         isCopy ? currentUserEmployeeNumber || "" : initialData.inputPersonEmployeeNumber || "",
       );
 
-      const user = userMaster.find(
-        (u) => u.employeeNumber === selectedEmployeeNumber,
-      );
-
-      // 見積に既存保存された部署名があればそれを、無ければユーザーマスタの所属部署を参照
+      // 見積に既存保存された部署名があればそれを、無ければ(担当者の所属部署は header 側で、担当者を1人読んだ後に補う)
       const savedDept =
         initialData.companyDepartment || initialData.company_department || "";
 
-      const resolvedId = resolveDepartmentId(savedDept, user);
+      const resolvedId = resolveDepartmentId(savedDept);
       setSalesPersonDepartment(resolvedId);
 
       const dbCompName =
@@ -226,16 +219,10 @@ export function useQuoteFormInitialData({
       setProjectId("");
       // 2026-08-27: 新規作成時の既定値をログインユーザーに変更(以前はuserMaster[0]、
       // マスタの並び順で偶然先頭になったユーザーが毎回選ばれてしまっていた)
-      const defaultEmployeeNumber =
-        currentUserEmployeeNumber || userMaster[0]?.employeeNumber || "";
+      // (全ユーザーは読まない。所属部署は header 側で、既定の担当者を1人読んだ後に補う)
+      const defaultEmployeeNumber = currentUserEmployeeNumber || "";
       setSalesPersonEmployeeNumber(defaultEmployeeNumber);
-      const user = userMaster.find(
-        (u) => u.employeeNumber === defaultEmployeeNumber,
-      );
-      // user.departments[0] も探索するように修正
-      // 新規作成時
-      const newFormDeptId = resolveDepartmentId("", user);
-      setSalesPersonDepartment(newFormDeptId);
+      setSalesPersonDepartment("");
       setInputPersonEmployeeNumber(currentUserEmployeeNumber || "");
 
       const defaultItems: QuoteItem[] = [
@@ -254,7 +241,7 @@ export function useQuoteFormInitialData({
       setSelectedFiles({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, initialData, userMaster, currentUserEmployeeNumber]);
+  }, [editingId, initialData, currentUserEmployeeNumber]);
 
   useEffect(() => {
     if (companyError && companyFallbackPendingRef.current) console.error("会社設定の取得に失敗しました", companyError);

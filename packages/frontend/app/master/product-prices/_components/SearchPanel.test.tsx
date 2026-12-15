@@ -48,7 +48,10 @@ describe("SearchPanel(product-prices)", () => {
     await waitFor(() => expect(screen.getByRole("option", { name: /品目A/ })).toBeInTheDocument());
     await userEvent.click(screen.getByRole("option", { name: /品目A/ }));
     expect(props.setSearchItemId).toHaveBeenCalledWith("ITEM-1");
-    expect(String(fetchSpy.mock.calls[0][0])).toContain("/api/products?keyword=IT");
+    // 候補の欄をフォーカスした時点で、入力の無い検索(keyword 空)が先に走るため、入力した文字の検索を探す
+    const urls = fetchSpy.mock.calls.map((c) => String(c[0]));
+    expect(urls[0]).toContain("/api/products?keyword=&");
+    expect(urls.some((url) => url.includes("/api/products?keyword=IT"))).toBe(true);
   });
 
   it("適用取引先の候補は検索で選ぶ(全件を読まない)", () => {

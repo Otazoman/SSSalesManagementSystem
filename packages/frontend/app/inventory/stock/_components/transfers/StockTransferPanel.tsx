@@ -152,10 +152,8 @@ export function StockTransferPanel({ mode, canCreate, canUpdate = false }: Props
         <StockTransferDetailModal
           transferId={openedId}
           canReceive={mode === "receive" && canUpdate}
-          locations={list.locations}
           warehouseName={list.warehouseName}
           productName={list.productName}
-          locationName={list.locationName}
           onClose={() => setOpenedId(null)}
           onChanged={(msg) => {
             setMessage(msg);

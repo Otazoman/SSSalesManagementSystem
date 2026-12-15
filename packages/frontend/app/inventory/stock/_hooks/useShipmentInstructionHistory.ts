@@ -2,15 +2,7 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
-import {
-  USERS_URL,
-  useMasterRead,
-} from "../../_data/inventory-swr";
 import { ShipmentInstructionHeaderRecord } from "../_types";
-import { UserOption } from "./useInventoryHistory";
-
-const NO_USERS: UserOption[] = [];
 
 // Item6 Phase6-4: 出荷指示一覧タブ。ステータス・日付・作成者での絞り込み、ページネーションを管理する。
 // 廃棄履歴(useDisposalHistory)と同様のパターン
@@ -19,12 +11,7 @@ export function useShipmentInstructionHistory(enabled: boolean) {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [createdBy, setCreatedBy] = useState("");
-  // 作成者リストボックスの候補(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData, error: usersError, mutate: mutateUsers } = useMasterRead<UserOption[]>(USERS_URL);
-  const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
-  ]);
-  const users = userData ?? NO_USERS;
+  // 作成者は候補検索で選ぶ(PERF-15)。ユーザーの全件は読まない
 
   const baseUrl = "/api/shipment-instructions";
   const searchParams = new URLSearchParams();
@@ -61,7 +48,6 @@ export function useShipmentInstructionHistory(enabled: boolean) {
   };
 
   return {
-    masterLoadFailures,
     status,
     setStatus,
     dateFrom,
@@ -70,7 +56,6 @@ export function useShipmentInstructionHistory(enabled: boolean) {
     setDateTo,
     createdBy,
     setCreatedBy,
-    users,
     clearFilters,
     baseUrl,
     /** 適用中の絞り込みの一覧URL(条件に合う全件の選択に使う。ページ・件数は付けない) */

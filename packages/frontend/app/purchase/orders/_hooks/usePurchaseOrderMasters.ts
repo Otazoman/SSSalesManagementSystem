@@ -4,7 +4,6 @@ import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import {
   ProjectLookup,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -26,11 +25,6 @@ export function usePurchaseOrderMasters({ canRead }: { canRead: boolean }) {
     canRead ? "/api/projects?status=active" : null,
     fetchMaster<ProjectLookup[]>,
     masterSwrOptions("プロジェクトマスタ"),
-  );
-  const users = useSWR<UserOption[]>(
-    canRead ? "/api/users" : null,
-    fetchMaster<UserOption[]>,
-    masterSwrOptions("ユーザーマスタ"),
   );
   const units = useSWR<UnitLookup[]>(canRead ? "/api/units" : null, fetchMaster<UnitLookup[]>, masterSwrOptions("単位マスタ"));
   const taxCategories = useSWR<TaxCategoryLookup[]>(
@@ -58,7 +52,6 @@ export function usePurchaseOrderMasters({ canRead }: { canRead: boolean }) {
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
   const masterLoadFailures = useMasterLoadErrors([
     { label: "プロジェクトマスタ", error: projects.error, retry: projects.mutate },
-    { label: "ユーザーマスタ", error: users.error, retry: users.mutate },
     { label: "単位マスタ", error: units.error, retry: units.mutate },
     { label: "税区分マスタ", error: taxCategories.error, retry: taxCategories.mutate },
     { label: "勘定科目マスタ", error: accounts.error, retry: accounts.mutate },
@@ -69,7 +62,6 @@ export function usePurchaseOrderMasters({ canRead }: { canRead: boolean }) {
   return {
     masterLoadFailures,
     projects: projects.data ?? NONE,
-    userMaster: users.data ?? NONE,
     units: units.data ?? NONE,
     taxCategories: taxCategories.data ?? NONE,
     accounts: accounts.data ?? NONE,

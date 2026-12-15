@@ -13,7 +13,6 @@ import {
 import type {
   QuoteAttachment,
   QuoteRecord,
-  UserOption,
 } from "../_types";
 
 // 実ブラウザ: 見積の入力フォームの各部品が、スマホ・タブレット・PCで横にはみ出さず、
@@ -86,9 +85,6 @@ function Form({ editing }: { editing: boolean }) {
         setValidUntil={noop}
         salesPersonEmployeeNumber="E1"
         onSalesPersonChange={noop}
-        userMaster={
-          [{ id: "u1", name: "サンプル 太郎", employeeNumber: "E1" }] as UserOption[]
-        }
         salesPersonDepartment=""
         setSalesPersonDepartment={noop}
         departments={[]}

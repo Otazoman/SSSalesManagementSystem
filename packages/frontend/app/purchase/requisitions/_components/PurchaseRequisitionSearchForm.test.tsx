@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PurchaseRequisitionSearchForm } from "./PurchaseRequisitionSearchForm";
 import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 function jsonResponse(body: unknown) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -34,11 +35,19 @@ function lastUpdate(setFilters: ReturnType<typeof vi.fn>) {
   return updater({});
 }
 
+/** 担当者は全件を読まず、候補検索と by-ids で従業員番号から読む(PERF-15)。その応答を返す */
+function stubUsers(rows: { id: string; employeeNumber: string; name: string; isActive: boolean }[]) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(rows), { status: 200, headers: { "Content-Type": "application/json" } })),
+  );
+}
+
 describe("PurchaseRequisitionSearchForm", () => {
   it("申請番号・件名・品目の入力を、それぞれの条件として更新する", () => {
     const setFilters = vi.fn();
     render(
-      <PurchaseRequisitionSearchForm userMaster={[]} filters={{}} setFilters={setFilters} onClear={vi.fn()} />,
+      <PurchaseRequisitionSearchForm filters={{}} setFilters={setFilters} onClear={vi.fn()} />,
     );
     fireEvent.change(screen.getByPlaceholderText("PR-から始まる番号"), { target: { value: "PR-3" } });
     expect(lastUpdate(setFilters)).toEqual({ id: "PR-3" });
@@ -55,32 +64,35 @@ describe("PurchaseRequisitionSearchForm", () => {
     const user = userEvent.setup();
     const setFilters = vi.fn();
     const { rerender } = render(
-      <PurchaseRequisitionSearchForm userMaster={[]} filters={{}} setFilters={setFilters} onClear={vi.fn()} />,
+      <PurchaseRequisitionSearchForm filters={{}} setFilters={setFilters} onClear={vi.fn()} />,
     );
     await user.type(screen.getByRole("combobox", { name: "仕入先で絞り込み" }), "仕入");
     await user.click(await screen.findByRole("option", { name: "P-1 仕入先A" }));
     expect(lastUpdate(setFilters)).toEqual({ partnerId: "P-1" });
 
     rerender(
-      <PurchaseRequisitionSearchForm userMaster={[]} filters={{ partnerId: "P-1" }} setFilters={setFilters} onClear={vi.fn()} />,
+      <PurchaseRequisitionSearchForm filters={{ partnerId: "P-1" }} setFilters={setFilters} onClear={vi.fn()} />,
     );
     await waitFor(() => expect(screen.getByDisplayValue("P-1 仕入先A")).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "クリア" }));
     expect(lastUpdate(setFilters)).toEqual({ partnerId: "" });
   });
 
-  it("申請者の選択と作成日の期間を、それぞれの条件として更新する", () => {
+  it("申請者の選択と作成日の期間を、それぞれの条件として更新する", async () => {
+    stubUsers([{ id: "u1", employeeNumber: "E-1", name: "山田", isActive: false }]);
     const setFilters = vi.fn();
     const { container } = render(
       <PurchaseRequisitionSearchForm
-        userMaster={[{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never}
         filters={{}}
         setFilters={setFilters}
         onClear={vi.fn()}
       />,
+      { wrapper: SwrTestWrapper },
     );
 
-    fireEvent.change(screen.getByDisplayValue("全担当者(すべて)"), { target: { value: "E-1" } });
+    // 申請者は候補検索で選ぶ(過去の申請者を探すため、無効な社員も候補に出す・PERF-15)
+    fireEvent.change(screen.getByRole("combobox", { name: "自社担当者(申請者)" }), { target: { value: "山" } });
+    fireEvent.click(await screen.findByRole("option", { name: "山田(E-1)" }));
     expect(lastUpdate(setFilters)).toEqual({ applicantId: "E-1" });
 
     const dates = container.querySelectorAll('input[type="date"]');
@@ -93,7 +105,7 @@ describe("PurchaseRequisitionSearchForm", () => {
   it("条件をクリアを押すと onClear を呼ぶ", () => {
     const onClear = vi.fn();
     render(
-      <PurchaseRequisitionSearchForm userMaster={[]} filters={{}} setFilters={vi.fn()} onClear={onClear} />,
+      <PurchaseRequisitionSearchForm filters={{}} setFilters={vi.fn()} onClear={onClear} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "🧹 条件をクリア" }));
     expect(onClear).toHaveBeenCalledTimes(1);

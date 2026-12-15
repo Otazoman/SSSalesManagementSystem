@@ -15,11 +15,12 @@ export type ProductSearchSelectProps = Omit<
   status?: ProductSearchStatus;
 };
 
-export function productSearchUrl(keyword: string, status: ProductSearchStatus = "active"): string {
+/** 候補の一覧の URL(page は 1 始まり。省略時は 1 ページ目。keyword が空なら絞り込まない) */
+export function productSearchUrl(keyword: string, status: ProductSearchStatus = "active", page: number = 1): string {
   const params = new URLSearchParams({
     keyword,
     status,
-    page: "1",
+    page: String(page),
     limit: String(MASTER_SEARCH_LIMIT),
     sortBy: "id",
     sortOrder: "asc",
@@ -32,7 +33,7 @@ export function ProductSearchSelect({ status = "active", ...rest }: ProductSearc
     <MasterSearchSelect<ProductListRow>
       {...rest}
       getId={(row) => row.id}
-      searchUrl={(keyword) => productSearchUrl(keyword, status)}
+      searchUrl={(keyword, page) => productSearchUrl(keyword, status, page)}
       byIdsBaseUrl={PRODUCT_BY_IDS_PATH}
     />
   );

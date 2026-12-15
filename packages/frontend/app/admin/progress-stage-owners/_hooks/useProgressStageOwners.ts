@@ -35,18 +35,12 @@ export function splitDeptRole(ref: string): { deptId: string; roleId: string } {
   return index < 0 ? { deptId: ref, roleId: "" } : { deptId: ref.slice(0, index), roleId: ref.slice(index + 1) };
 }
 
-export interface EmployeeOption {
-  employeeNumber: string;
-  name: string;
-}
-
 export interface RoleOption {
   id: string;
   name: string;
 }
 
 const OWNERS_KEY = "/api/progress/stage-owners";
-const USERS_KEY = "/api/users";
 const ROLES_KEY = "/api/roles";
 const DEPARTMENTS_KEY = "/api/departments?filter=active_and_future";
 
@@ -88,21 +82,16 @@ export function useProgressStageOwners(enabled: boolean) {
     onError: onLoadError,
   });
   // 選択肢のマスタは、失敗時に画面上部の通知(masterLoadFailures)で知らせる(エラー欄には出さない)
-  const usersRes = useSWR(enabled ? USERS_KEY : null, fetchJson<(EmployeeOption & { isActive?: boolean })[]>, masterSwrOptions("ユーザーマスタ"));
   const rolesRes = useSWR(enabled ? ROLES_KEY : null, fetchJson<RoleOption[]>, masterSwrOptions("ロールマスタ"));
   const departmentsRes = useSWR(enabled ? DEPARTMENTS_KEY : null, fetchJson<DepartmentOption[]>, masterSwrOptions("部署マスタ"));
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: usersRes.error, retry: usersRes.mutate },
     { label: "ロールマスタ", error: rolesRes.error, retry: rolesRes.mutate },
     { label: "部署マスタ", error: departmentsRes.error, retry: departmentsRes.mutate },
   ]);
 
-  const employees = (usersRes.data ?? [])
-    .filter((u) => u.isActive !== false && !!u.employeeNumber)
-    .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber));
   const roles = rolesRes.data ?? [];
   const departments = Array.isArray(departmentsRes.data) ? departmentsRes.data : [];
-  const loading = !enabled || ownersRes.isValidating || usersRes.isValidating || rolesRes.isValidating || departmentsRes.isValidating;
+  const loading = !enabled || ownersRes.isValidating || rolesRes.isValidating || departmentsRes.isValidating;
 
   // CSV取込後に、保存済みの担当設定だけを取得し直して画面に反映する(読み込みの応答で settings を初期化する)
   const reloadOwners = async () => {
@@ -166,7 +155,6 @@ export function useProgressStageOwners(enabled: boolean) {
 
   return {
     settings,
-    employees,
     roles,
     departments,
     masterLoadFailures,

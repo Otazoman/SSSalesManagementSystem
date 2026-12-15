@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useMemo } from "react";
+import { useState, useCallback, useRef } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { csvDownloadUrl } from "../../../_shared/api/csv-download-url";
@@ -7,10 +7,10 @@ import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePermissionContext } from "../../../_shared/app/permission-context";
+import { applyStaffFilter, staffFilterDefault } from "../../../_shared/staff-filter";
 import { ApiListResponse } from "../../../_shared/api/response-types";
 import {
   OrderRecord,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -18,19 +18,6 @@ import {
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
 import { sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
-
-interface RawUserRelation {
-  departmentId?: string;
-  department_id?: string;
-}
-
-interface RawUserRecord {
-  id: string;
-  name: string;
-  employeeNumber: string;
-  department?: string;
-  relations?: RawUserRelation[];
-}
 
 interface DepartmentOption {
   id: string;
@@ -43,7 +30,6 @@ interface UseOrdersProps {
 }
 
 // Item7: quotes/_hooks/useQuotes.tsと同じ方針(ページング状態は呼び出し元がfiltersを都度渡す既存規約)
-const NO_USERS: UserOption[] = [];
 const NO_DEPARTMENTS: DepartmentOption[] = [];
 const NO_UNITS: UnitLookup[] = [];
 const NO_TAX_CATEGORIES: TaxCategoryLookup[] = [];
@@ -58,7 +44,7 @@ function fetchSwr<T>(url: string): Promise<T> {
 
 /** 受注一覧の URL(検索条件・ページ・件数・並び順)。SWR のキーを兼ねる */
 function buildOrderListUrl(
-  filters: Record<string, string>,
+  filters: Record<string, string | null>,
   page: number | null,
   limit: number,
   sortKeys: { key: string; direction: "asc" | "desc" }[],
@@ -84,13 +70,15 @@ function buildOrderListUrl(
 export function useOrders({ canRead, permsLoading }: UseOrdersProps) {
   // 一括送信の操作者(ログイン中のユーザーID)。読み込み前は undefined になり、送信から省かれる
   const { user: currentUser } = usePermissionContext();
+  // REQ-038: 担当者の既定値(ユーザー未確定の間は null。その間は一覧を読まない)
+  const staffDefault = staffFilterDefault(currentUser);
   // 一覧の検索条件・ページ・件数。syncOrders で更新し、その値の URL を SWR で読む(最初の syncOrders まで読まない)
   const [listQuery, setListQuery] = useState<{
-    filters: Record<string, string>;
+    filters: Record<string, string | null>;
     page: number;
     limit: number;
   } | null>(null);
-  const lastFiltersRef = useRef<Record<string, string>>({});
+  const lastFiltersRef = useRef<Record<string, string | null>>({});
   const pageLimitRef = useRef({ page: 1, limit: 50 });
   // 最後に読み込みを指示した URL(同じ URL の時だけ mutate で読み直す)
   const lastSyncedUrlRef = useRef<string | null>(null);
@@ -124,36 +112,12 @@ export function useOrders({ canRead, permsLoading }: UseOrdersProps) {
   // (取引先・品目は全件を読まず、候補検索(PartnerSearchSelect / ProductSearchSelect)と by-ids で読む)
   const masterEnabled = !(permsLoading || !canRead);
 
-  // ユーザー一覧と部署マスタは、両方そろった時に「部署名一覧」を統合して使う(以前の Promise.all と同じ)
-  const { data: fetchedUsers, error: usersError, mutate: mutateUsers } = useSWR<RawUserRecord[]>(
-    masterEnabled ? "/api/users" : null,
-    fetchSwr,
-    masterSwrOptions("ユーザーマスタ"),
-  );
   const { data: fetchedDepts, error: deptsError, mutate: mutateDepts } = useSWR<DepartmentOption[]>(
     masterEnabled ? "/api/departments?status=active" : null,
     fetchSwr,
     masterSwrOptions("部署マスタ"),
   );
   const departments = fetchedDepts ?? NO_DEPARTMENTS;
-  const userMaster = useMemo<UserOption[]>(() => {
-    if (!fetchedUsers || !fetchedDepts) return NO_USERS;
-    return fetchedUsers.map((u) => {
-      const deptNames = (u.relations || [])
-        .map((r) => {
-          if (!r.departmentId) return "全社共通";
-          const foundDept = fetchedDepts.find((d) => d.id === r.departmentId);
-          return foundDept ? foundDept.name : "";
-        })
-        .filter(Boolean);
-
-      return {
-        ...u,
-        departments: deptNames.length > 0 ? deptNames : [u.department || ""],
-      };
-    });
-  }, [fetchedUsers, fetchedDepts]);
-
   // 単位・税区分・勘定科目・プロジェクトの選択肢(それぞれ独立した key で読む)
   const { data: unitData, error: unitsError, mutate: mutateUnits } = useSWR<UnitLookup[]>(
     masterEnabled ? "/api/units" : null,
@@ -177,7 +141,6 @@ export function useOrders({ canRead, permsLoading }: UseOrdersProps) {
   );
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
     { label: "部署マスタ", error: deptsError, retry: mutateDepts },
     { label: "単位マスタ", error: unitsError, retry: mutateUnits },
     { label: "税区分マスタ", error: taxCategoriesError, retry: mutateTaxCategories },
@@ -217,10 +180,12 @@ export function useOrders({ canRead, permsLoading }: UseOrdersProps) {
   // 条件が変われば新しいキーを読み、同じ条件なら mutate で読み直す。
   const syncOrders = useCallback(
     async (
-      filters: Record<string, string>,
+      rawFilters: Record<string, string | null>,
       overrides?: { page?: number; limit?: number },
     ) => {
-      if (permsLoading || !canRead) return;
+      if (permsLoading || !canRead || staffDefault === null) return;
+      // REQ-038: 担当者が未指定(null)なら既定値を入れる(最初の依頼から既定値付きで読む)
+      const filters = applyStaffFilter(rawFilters, "salesPerson", staffDefault);
       lastFiltersRef.current = filters;
       const nextPage = overrides?.page ?? pageLimitRef.current.page;
       const nextLimit = overrides?.limit ?? pageLimitRef.current.limit;
@@ -233,7 +198,7 @@ export function useOrders({ canRead, permsLoading }: UseOrdersProps) {
       setListQuery({ filters, page: nextPage, limit: nextLimit });
       if (isReread) await mutateList(nextUrl, undefined, { revalidate: true });
     },
-    [permsLoading, canRead, sortKeys, mutateList],
+    [permsLoading, canRead, staffDefault, sortKeys, mutateList],
   );
 
   const setPage = useCallback(
@@ -484,7 +449,6 @@ export function useOrders({ canRead, permsLoading }: UseOrdersProps) {
     setLimit,
     total,
     totalPages,
-    userMaster,
     departments,
     units,
     taxCategories,

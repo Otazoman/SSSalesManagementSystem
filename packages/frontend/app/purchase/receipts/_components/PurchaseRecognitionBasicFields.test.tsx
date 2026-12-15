@@ -57,7 +57,6 @@ function renderFields(overrides: Partial<React.ComponentProps<typeof PurchaseRec
       originalRow={null}
       orderId="PO-1"
       purchasePersonEmployeeNumber="E-1"
-      userMaster={[{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never}
       purchasePersonDepartment=""
       departments={[{ id: "D-1", name: "営業部" }]}
       inputPersonEmployeeNumber=""

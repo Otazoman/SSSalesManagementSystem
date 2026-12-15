@@ -20,19 +20,30 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+// ユーザーは全件を読まず、候補検索(有効な社員)から選ぶ(PERF-15)
+const APPLICANT = { id: "u1", employeeNumber: "E-1", name: "申請太郎", isActive: true };
+
+async function pickApplicant(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByRole("combobox", { name: "ユーザー" }), "申請");
+  await user.click(await screen.findByRole("option", { name: "申請太郎(E-1)" }));
+}
+
 describe("RoutePreviewModal", () => {
-  it("マウント時にユーザー一覧を取得し、選択肢として表示する", async () => {
+  it("ユーザーは全件を読まず、入力で候補検索して選ぶ(選んだ行の id を経路の確認に使う)", async () => {
+    const user = userEvent.setup();
     const fetchSpy = vi.fn(async (url: string) => {
-      if (url.toString().includes("/api/users")) {
-        return jsonResponse([{ id: "u1", name: "申請太郎" }]);
-      }
+      const u = url.toString();
+      if (u.includes("/api/users")) return jsonResponse([APPLICANT]);
       return jsonResponse({});
     });
     vi.stubGlobal("fetch", fetchSpy);
 
     render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />, { wrapper: SwrTestWrapper });
 
-    expect(await screen.findByText("申請太郎")).toBeInTheDocument();
+    const userUrls = fetchSpy.mock.calls.map((c) => String(c[0]));
+    expect(userUrls.some((u) => u === "/api/users")).toBe(false);
+    await pickApplicant(user);
+    expect(screen.getByRole("combobox", { name: "ユーザー" })).toHaveValue("申請太郎(E-1)");
   });
 
   it("シミュレーション実行で採用フロー・ステップ・承認候補者を表示する", async () => {
@@ -40,7 +51,7 @@ describe("RoutePreviewModal", () => {
     const fetchSpy = vi.fn(async (url: string) => {
       const u = url.toString();
       if (u.includes("/api/users")) {
-        return jsonResponse([{ id: "u1", name: "申請太郎" }]);
+        return jsonResponse([APPLICANT]);
       }
       if (u.includes("/api/approval-flows/preview-route")) {
         return jsonResponse({
@@ -73,7 +84,7 @@ describe("RoutePreviewModal", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />, { wrapper: SwrTestWrapper });
-    await screen.findByText("申請太郎");
+    await pickApplicant(user);
 
     await user.click(screen.getByRole("button", { name: "経路をシミュレーションする" }));
 
@@ -88,7 +99,7 @@ describe("RoutePreviewModal", () => {
     const fetchSpy = vi.fn(async (url: string) => {
       const u = url.toString();
       if (u.includes("/api/users")) {
-        return jsonResponse([{ id: "u1", name: "申請太郎" }]);
+        return jsonResponse([APPLICANT]);
       }
       if (u.includes("/api/approval-flows/preview-route")) {
         return jsonResponse({
@@ -101,7 +112,7 @@ describe("RoutePreviewModal", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     render(<RoutePreviewModal screens={screens} onClose={vi.fn()} />, { wrapper: SwrTestWrapper });
-    await screen.findByText("申請太郎");
+    await pickApplicant(user);
 
     await user.click(screen.getByRole("button", { name: "経路をシミュレーションする" }));
 

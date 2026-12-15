@@ -45,7 +45,6 @@ const stock: StockRecord = {
 function makeInquiry(overrides: Record<string, unknown> = {}) {
   return {
     warehouses: [],
-    locations: [],
     masterLoadFailures: [],
     warehouseId: "WH-1",
     setWarehouseId: vi.fn(),

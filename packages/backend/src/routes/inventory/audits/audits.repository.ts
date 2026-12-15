@@ -130,6 +130,9 @@ export class AuditsRepository {
     if (searchParams.itemId) conditions.push(eq(schema.stockAudits.itemId, searchParams.itemId));
     if (searchParams.locationId)
       conditions.push(eq(schema.stockAudits.locationId, searchParams.locationId));
+    // PERF-15: 倉庫の絞り込み(stock_audits.warehouse_id に直接かける。指定が無ければ絞らない)
+    if (searchParams.warehouseId)
+      conditions.push(eq(schema.stockAudits.warehouseId, searchParams.warehouseId));
     return conditions;
   }
 

@@ -74,7 +74,9 @@ function routeFetch(submitResponse?: Response) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (init?.method === "POST" || init?.method === "PUT") return submitResponse ?? json({ message: "棚卸を登録しました" });
-    if (url.startsWith("/api/locations")) return json(locations);
+    // ロケーションは全件を読まず、id(by-ids)で1件ずつ引く(PERF-15)
+    if (url.startsWith("/api/locations/by-ids")) return json(byIdsBody(locations, url));
+    if (url.startsWith("/api/locations")) return json([]);
     if (url.startsWith("/api/warehouses")) return json([]);
     // 品目は全件を読まず、id(by-ids)と読み取りコード(by-scan-code)で1件ずつ引く(PERF-13)
     if (url.startsWith("/api/products/by-ids")) return json(byIdsBody(products, url));
@@ -86,18 +88,35 @@ function routeFetch(submitResponse?: Response) {
 
 async function renderLoaded(onSuccess = vi.fn(), editTarget?: AuditEditTarget | null) {
   const hook = renderHook(() => useStockAuditForm(onSuccess, editTarget ?? null));
-  await waitFor(() => expect(hook.result.current.locations).toHaveLength(2));
+  // 在庫の読み込み(ロケーションを選んだ時の品目の自動選択に使う)を待つ
+  await waitFor(() => expect(hook.result.current.stocksAtLocation("LOC-1")).toHaveLength(1));
   return { ...hook, onSuccess };
 }
 
+// スキャン・選択と同じ手順: ロケーションを id で読み、選ぶ(PERF-15: 読み込みは非同期)
+async function pickLocation(result: { current: ReturnType<typeof useStockAuditForm> }, id: string) {
+  await act(async () => {
+    result.current.setSelectedLocation(await result.current.findLocationById(id));
+  });
+}
+
 describe("useStockAuditForm", () => {
+  // PERF-15: ロケーションは全件を読まない。スキャン・選択のたびに id で1件読む(有効なものだけ)
+  it("ロケーションの一覧は読まず、id で1件読んで有効なものだけを返す", async () => {
+    const fetchMock = routeFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = await renderLoaded();
+    expect(fetchMock.mock.calls.some((c) => String(c[0]) === "/api/locations" || String(c[0]).startsWith("/api/locations?"))).toBe(false);
+    expect(Object.keys(result.current)).not.toContain("locations");
+    expect(await result.current.findLocationById("LOC-1")).toMatchObject({ id: "LOC-1", warehouseId: "WH-1" });
+    expect(await result.current.findLocationById("LOC-X")).toBeNull();
+  });
+
   it("在庫が1件だけのロケーションを選ぶと品目が自動選択され、理論数と差異を計算する", async () => {
     vi.stubGlobal("fetch", routeFetch());
     const { result } = await renderLoaded();
-    await waitFor(() => expect(result.current.findLocationById("LOC-1")).not.toBeNull());
 
-    act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-1")));
-    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
+    await pickLocation(result, "LOC-1");
     await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     expect(result.current.theoreticalQuantity).toBe(10);
 
@@ -108,7 +127,7 @@ describe("useStockAuditForm", () => {
   it("在庫が複数あるロケーションでは品目を自動選択しない", async () => {
     vi.stubGlobal("fetch", routeFetch());
     const { result } = await renderLoaded();
-    act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-2")));
+    await pickLocation(result, "LOC-2");
     expect(result.current.selectedProduct).toBeNull();
     expect(result.current.theoreticalQuantity).toBeNull();
   });
@@ -128,7 +147,7 @@ describe("useStockAuditForm", () => {
   it("実棚数量が負数なら送信せずにエラーを出す", async () => {
     vi.stubGlobal("fetch", routeFetch());
     const { result } = await renderLoaded();
-    act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-1")));
+    await pickLocation(result, "LOC-1");
     await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     act(() => result.current.setCountedQuantity("-1"));
     await act(async () => {
@@ -141,7 +160,7 @@ describe("useStockAuditForm", () => {
     const fetchMock = routeFetch();
     vi.stubGlobal("fetch", fetchMock);
     const { result, onSuccess } = await renderLoaded();
-    act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-1")));
+    await pickLocation(result, "LOC-1");
     await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     act(() => result.current.setCountedQuantity("9"));
     act(() => result.current.setMemo("  月次棚卸  "));
@@ -171,7 +190,7 @@ describe("useStockAuditForm", () => {
   it("APIがエラーを返したらそのmessageを error に入れ、onSuccess は呼ばない", async () => {
     vi.stubGlobal("fetch", routeFetch(json({ message: "承認ルートが見つかりません" }, 400)));
     const { result, onSuccess } = await renderLoaded();
-    act(() => result.current.setSelectedLocation(result.current.findLocationById("LOC-1")));
+    await pickLocation(result, "LOC-1");
     await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     act(() => result.current.setCountedQuantity("9"));
     await act(async () => {
@@ -202,7 +221,7 @@ describe("useStockAuditForm", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { result, onSuccess } = await renderLoaded(vi.fn(), { auditId: "A1", audit });
     await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-2"));
-    expect(result.current.selectedLocation?.id).toBe("LOC-2");
+    await waitFor(() => expect(result.current.selectedLocation?.id).toBe("LOC-2"));
     expect(result.current.countedQuantity).toBe("6");
     expect(result.current.memo).toBe("前回メモ");
 

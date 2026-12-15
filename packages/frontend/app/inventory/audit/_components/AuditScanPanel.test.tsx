@@ -66,7 +66,8 @@ const stocks = [
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   const url = String(input);
-  if (url.startsWith("/api/locations")) return json(locations);
+  // ロケーションは全件を読まず、読み取ったコードを id(by-ids)で1件引く(PERF-15)
+  if (url.startsWith("/api/locations/by-ids")) return json(byIdsBody(locations, url));
   if (url.startsWith("/api/warehouses")) return json([{ id: "WH-1", name: "本社倉庫", warehouseType: "NORMAL", status: "active" }]);
   // 品目は全件を読まず、読み取りコード(by-scan-code)と id(by-ids)で1件ずつ引く(PERF-13)
   if (url.startsWith("/api/products/by-scan-code")) return json(byScanCodeBody(products, url));
@@ -89,7 +90,7 @@ afterEach(() => {
 
 async function renderLoaded(onSuccess = vi.fn()) {
   render(<AuditScanPanel onSuccess={onSuccess} />);
-  // ロケーションのマスタ読込の完了を待つ(スキャン欄が出るまで)
+  // スキャン欄が出るまで待つ
   await waitFor(() => expect(screen.getByRole("button", { name: "① ロケーションをスキャン" })).toBeTruthy());
   await waitFor(() => expect(h.detect.current).not.toBeNull());
   // 在庫(理論数量の元)はマスタの後に読むため、その取得完了まで待つ
@@ -107,6 +108,10 @@ describe("AuditScanPanel", () => {
     });
     expect(await screen.findByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
     expect(screen.getByText("LOC-1 (A-01)")).toBeTruthy();
+    // ロケーションの一覧は読まず、読み取ったコードを id で1件引く(PERF-15)
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u === "/api/locations" || u.startsWith("/api/locations?"))).toBe(false);
+    expect(urls).toContain("/api/locations/by-ids?ids=LOC-1");
     expect(screen.getByText("ITEM-1 (ボルトA)")).toBeTruthy();
     expect(screen.getByText("理論数量: 10")).toBeTruthy();
   });

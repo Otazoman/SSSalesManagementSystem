@@ -1,21 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import useSWR from "swr";
 import { Modal } from "../../../_shared/ui/Modal";
 import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
-import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
-import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import type { UserListRow } from "../../../_shared/types/master-rows";
 import { ScreenRecord } from "../_types";
-
-interface PreviewUser {
-  id: string;
-  name: string;
-}
 
 interface PreviewStepResult {
   stepOrder: number;
@@ -46,23 +38,11 @@ interface RoutePreviewModalProps {
  * (経路)を通るかをread-onlyでシミュレーションする(GET /api/approval-flows/preview-route)。
  * 一覧から選ぶだけの参照専用モーダルのため、DiscardGuard(warnOnDiscard)の対象外。
  */
-const NO_USERS: PreviewUser[] = [];
-
 export function RoutePreviewModal({ screens, onClose }: RoutePreviewModalProps) {
-  // ユーザーの一覧(MASTER: 5分キャッシュ)。読めた後、最初のユーザーを既定にする
-  const { data: userData, error: userError, mutate: mutateUsers } = useSWR<PreviewUser[]>(
-    "/api/users",
-    (key: string) => swrFetcher(key) as Promise<PreviewUser[]>,
-    masterSwrOptions("ユーザーマスタ"),
-  );
-  const users: PreviewUser[] =
-    userError || !Array.isArray(userData) ? NO_USERS : userData;
-  const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: userError, retry: mutateUsers },
-  ]);
-  // 選んだユーザー。未選択の間は一覧の先頭を使う(読み込み後に既定にする)
-  const [selectedUserId, setUserId] = useState("");
-  const userId = selectedUserId || (users[0]?.id ?? "");
+  // 申請する(シミュレーションする)ユーザー。全件は読まず、候補検索(有効な社員)から選ぶ(PERF-15)。
+  // API には内部の ID を渡すため、選んだ行の id を使う
+  const [selectedUser, setSelectedUser] = useState<UserListRow | null>(null);
+  const userId = selectedUser?.id ?? "";
   const [targetType, setTargetType] = useState(screens[0]?.resource ?? "");
   const [amount, setAmount] = useState("0");
   const [result, setResult] = useState<PreviewResult | null>(null);
@@ -99,25 +79,19 @@ export function RoutePreviewModal({ screens, onClose }: RoutePreviewModalProps) 
 
   return (
     <Modal title="🔍 申請経路プレビュー" onClose={onClose} size="lg">
-      <MasterLoadErrorNotice failures={masterLoadFailures} />
       <p className="text-xs text-slate-600">
         ユーザー・書類種別・仮の金額を指定すると、そのユーザーが実際に申請した場合に通る承認フロー(経路)をシミュレーションします。申請データは作成されません。
       </p>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <FormField label="ユーザー" required>
-          <select
-            className={formFieldInputClass}
-            value={userId}
-            onChange={(e) => setUserId(e.target.value)}
-          >
-            {users.length === 0 && <option value="">(ユーザーがいません)</option>}
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
+          <UserSearchSelect
+            ariaLabel="ユーザー"
+            required
+            value={selectedUser?.employeeNumber ?? ""}
+            selected={selectedUser}
+            onChange={(row) => setSelectedUser(row)}
+          />
         </FormField>
         <FormField label="書類種別" required>
           <select

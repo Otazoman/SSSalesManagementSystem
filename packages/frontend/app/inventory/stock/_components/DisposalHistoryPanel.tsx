@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { displayUserName } from "../../../_shared/user-name";
 import { Button } from "../../../_shared/ui/Button";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
@@ -17,6 +16,9 @@ import { getApprovalResultStatus } from "../../../_shared/status/approval-result
 import { useDisposalHistory } from "../_hooks/useDisposalHistory";
 import { DisposalRecord } from "../_types";
 import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import { LocationSearchSelect } from "../../../_shared/ui/LocationSearchSelect";
+import { useUserNames } from "../../../_shared/hooks/use-master-names";
 
 const STATUS_OPTIONS = [
   { value: "", label: "🌐 すべて" },
@@ -44,6 +46,7 @@ export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
   // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
   const { isDisposalWfEnabled, canCreate, canUpdate } = usePagePermissions();
   const history = useDisposalHistory(true);
+  const userName = useUserNames(history.disposals.map((x) => x.createdBy));
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const [message, setMessageState] = useState<{
@@ -130,18 +133,13 @@ export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">作成者</label>
-            <select
-              value={history.createdBy}
-              onChange={(e) => history.setCreatedBy(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.users.map((u) => (
-                <option key={u.id} value={u.employeeNumber}>
-                  {u.employeeNumber} ({u.name})
-                </option>
-              ))}
-            </select>
+            <UserSearchSelect
+                ariaLabel="作成者"
+                status="all"
+                value={history.createdBy}
+                onChange={(row) => history.setCreatedBy(row?.employeeNumber ?? "")}
+                placeholder="🌐 すべて(社員番号・氏名で検索)"
+              />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">品目</label>
@@ -173,18 +171,13 @@ export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
             <label className="text-sm text-slate-800 block mb-1">
               ロケーション
             </label>
-            <select
-              value={history.locationId}
-              onChange={(e) => history.setLocationId(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
+            <LocationSearchSelect
+                ariaLabel="ロケーション"
+                warehouseId={history.warehouseId}
+                value={history.locationId}
+                onChange={(row) => history.setLocationId(row?.id ?? "")}
+                placeholder="🌐 すべて(コード・名前で検索)"
+              />
           </div>
         </div>
         <div className="flex justify-end">
@@ -292,7 +285,7 @@ export function DisposalHistoryPanel({ onEdit }: DisposalHistoryPanelProps) {
             <td className="px-4 py-2">
               <StatusBadge {...getApprovalResultStatus(d.status)} />
             </td>
-            <td className="px-4 py-2 text-slate-700">{displayUserName(history.users, d.createdBy)}</td>
+            <td className="px-4 py-2 text-slate-700">{userName(d.createdBy)}</td>
             <td className="px-4 py-2 text-right">
               {d.status === "REMANDED" && onEdit && canUpdate && (
                 <Button

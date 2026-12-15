@@ -3,17 +3,9 @@
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
-import { DisposalRecord, LocationRecord, WarehouseRecord } from "../_types";
-import { UserOption } from "./useInventoryHistory";
-import {
-  LOCATIONS_URL,
-  USERS_URL,
-  WAREHOUSES_URL,
-  useMasterRead,
-} from "../../_data/inventory-swr";
+import { DisposalRecord, WarehouseRecord } from "../_types";
+import { WAREHOUSES_URL, useMasterRead } from "../../_data/inventory-swr";
 
-const NO_USERS: UserOption[] = [];
-const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 
 /**
@@ -29,19 +21,18 @@ export function useDisposalHistory(enabled: boolean) {
   // K-2-f: 品目・ロケーション・倉庫による検索
   const [itemId, setItemId] = useState("");
   const [locationId, setLocationId] = useState("");
-  const [warehouseId, setWarehouseId] = useState("");
-  // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData, error: usersError, mutate: mutateUsers } = useMasterRead<UserOption[]>(USERS_URL);
-  const { data: locationData, error: locationsError, mutate: mutateLocations } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
+  const [warehouseId, setWarehouseIdState] = useState("");
+  // 検索条件の選択肢(倉庫)。取れなくても履歴表示は継続する。ロケーション・ユーザーは候補検索で選ぶ(PERF-15)
   const { data: warehouseData, error: warehousesError, mutate: mutateWarehouses } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
-    { label: "ロケーションマスタ", error: locationsError, retry: mutateLocations },
     { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
   ]);
-  const users = userData ?? NO_USERS;
-  const locations = locationData ?? NO_LOCATIONS;
   const warehouses = warehouseData ?? NO_WAREHOUSES;
+  // 倉庫が変わったら、選んでいたロケーションを外す(ロケーションは倉庫の中から選ぶ)
+  const setWarehouseId = (nextWarehouseId: string) => {
+    setWarehouseIdState(nextWarehouseId);
+    if (nextWarehouseId !== warehouseId) setLocationId("");
+  };
 
   const baseUrl = "/api/stock-disposals";
   const searchParams = new URLSearchParams();
@@ -98,9 +89,7 @@ export function useDisposalHistory(enabled: boolean) {
     setLocationId,
     warehouseId,
     setWarehouseId,
-    locations,
     warehouses,
-    users,
     clearFilters,
     baseUrl,
     csvDownloadUrl: `${baseUrl}/csv-download${queryString ? `?${queryString}` : ""}`,

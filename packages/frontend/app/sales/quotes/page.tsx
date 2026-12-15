@@ -24,6 +24,7 @@ import { QuoteForm } from "./_components/QuoteForm";
 import { QuotePreview } from "./_components/QuotePreview";
 import { DocumentCopyPickerModal } from "../../_shared/ui/DocumentCopyPickerModal";
 import { SelectionBar } from "../../_shared/ui/SelectionBar";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "🌐 すべて" },
@@ -81,7 +82,6 @@ export default function QuotesPage() {
     total,
     totalPages,
     departments,
-    userMaster,
     units,
     taxCategories,
     projects,
@@ -228,8 +228,7 @@ export default function QuotesPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <QuoteSearchForm
-            userMaster={userMaster}
-            filters={filters}
+            filters={applyStaffFilter(filters, "salesPerson", staffFilterDefault(currentUser) ?? "")}
             setFilters={setFilters}
             onClear={handleClearSearch}
           />
@@ -322,7 +321,6 @@ export default function QuotesPage() {
           <QuoteTable
             approvalEnabled={isQuoteWfEnabled}
             quotes={quotes}
-            userMaster={userMaster}
             selectedQuoteIds={selectedQuoteIds}
             onSelectToggle={(id) => {
               const quote = quotes.find((q) => q.id === id);
@@ -360,7 +358,6 @@ export default function QuotesPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             quoteId={quoteId}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             projects={projects}

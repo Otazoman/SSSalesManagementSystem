@@ -34,12 +34,13 @@ export function partnerSearchUrl(
   keyword: string,
   types: PartnerSearchType[] | typeof PARTNER_SEARCH_ALL_TYPES = PARTNER_SEARCH_DEFAULT_TYPES,
   statuses: PartnerSearchStatus[] = PARTNER_SEARCH_DEFAULT_STATUSES,
+  page: number = 1,
 ): string {
   const params = new URLSearchParams({ keyword });
   // 全種別の時は types を付けない(backend は types 無しで全種別を返す)
   if (types !== PARTNER_SEARCH_ALL_TYPES && types.length > 0) params.set("types", types.join(","));
   params.set("statuses", statuses.join(","));
-  params.set("page", "1");
+  params.set("page", String(page));
   params.set("limit", String(MASTER_SEARCH_LIMIT));
   params.set("sortBy", "id");
   params.set("sortOrder", "asc");
@@ -55,7 +56,7 @@ export function PartnerSearchSelect({
     <MasterSearchSelect<PartnerListRow>
       {...rest}
       getId={(row) => row.id}
-      searchUrl={(keyword) => partnerSearchUrl(keyword, types, statuses)}
+      searchUrl={(keyword, page) => partnerSearchUrl(keyword, types, statuses, page)}
       byIdsBaseUrl={PARTNER_BY_IDS_PATH}
     />
   );

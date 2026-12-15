@@ -1,12 +1,11 @@
 import React from "react";
-import { UserOption } from "../_types";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
 
 /** 検索条件の仕入先は、取引停止の仕入先でも選べる(過去の申請を探すため) */
 const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 interface PurchaseRequisitionSearchFormProps {
-  userMaster: UserOption[];
   filters: Record<string, string>;
   setFilters: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   onClear: () => void;
@@ -14,7 +13,6 @@ interface PurchaseRequisitionSearchFormProps {
 
 // purchase/payment/_components/PaymentSearchForm.tsxと同じ構成
 export function PurchaseRequisitionSearchForm({
-  userMaster,
   filters,
   setFilters,
   onClear,
@@ -104,18 +102,14 @@ export function PurchaseRequisitionSearchForm({
           <label className="text-[10px] font-bold text-slate-800">
             自社担当者(申請者)
           </label>
-          <select
-            className={inputClass}
+          {/* 検索の条件は申請者の従業員番号の完全一致。過去の申請者も探せるよう、状態は「すべて」 */}
+          <UserSearchSelect
+            ariaLabel="自社担当者(申請者)"
+            status="all"
+            placeholder="全担当者(すべて)"
             value={filters.applicantId || ""}
-            onChange={(e) => handleChange("applicantId", e.target.value)}
-          >
-            <option value="">全担当者(すべて)</option>
-            {userMaster.map((u) => (
-              <option key={u.employeeNumber} value={u.employeeNumber}>
-                {u.employeeNumber} ({u.name})
-              </option>
-            ))}
-          </select>
+            onChange={(row) => handleChange("applicantId", row?.employeeNumber ?? "")}
+          />
         </div>
       </div>
       <div className="flex justify-end pt-1">

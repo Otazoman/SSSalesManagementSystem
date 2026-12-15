@@ -124,7 +124,7 @@ export function BomForm({
               disabled={!!editingId}
               value={childItemId}
               onChange={(row) => setChildItemId(row?.id ?? "")}
-              searchUrl={(keyword) => productSearchUrl(keyword, "all")}
+              searchUrl={(keyword, page) => productSearchUrl(keyword, "all", page)}
               byIdsBaseUrl={PRODUCT_BY_IDS_PATH}
               getId={(row) => row.id}
               isCandidate={(row) => row.status !== "suspended"}

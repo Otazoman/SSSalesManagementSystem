@@ -1,6 +1,5 @@
 import {
   SalesInvoiceRecord,
-  UserOption,
   TaxCategoryLookup,
   SalesInvoiceFormPayload,
   DepartmentMaster,
@@ -22,7 +21,6 @@ export type { PartnerContactOption } from "./useSalesInvoicePartnerContacts";
 interface UseSalesInvoiceFormProps {
   editingId: string | null;
   invoiceId: string;
-  userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
   onSubmit: (formData: SalesInvoiceFormPayload) => void;
@@ -44,7 +42,6 @@ interface UseSalesInvoiceFormProps {
 export function useSalesInvoiceForm({
   editingId,
   invoiceId,
-  userMaster,
   departments,
   taxCategories = [],
   onSubmit,
@@ -55,7 +52,7 @@ export function useSalesInvoiceForm({
   currentUserEmployeeNumber,
 }: UseSalesInvoiceFormProps) {
   const confirm = useConfirm();
-  const header = useSalesInvoiceFormHeader({ departments, userMaster });
+  const header = useSalesInvoiceFormHeader({ departments });
   const items = useSalesInvoiceItems({
     partnerId: header.partnerId,
     fetchSpecialPrice,
@@ -74,7 +71,6 @@ export function useSalesInvoiceForm({
   useSalesInvoiceInitialData({
     editingId,
     initialData,
-    userMaster,
     currentUserEmployeeNumber,
     header,
     items,

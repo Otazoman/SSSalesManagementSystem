@@ -24,16 +24,6 @@ export function removeFromDraft(draft: AssignmentDraft, itemId: string): Assignm
   return draft.filter((d) => d.id !== itemId);
 }
 
-/** 品目コードか品目名に検索語を含む品目を、まだ入っていないものから返す(最大件数まで) */
-export function searchCandidates(all: ItemOption[], draft: AssignmentDraft, query: string, limit = 50): ItemOption[] {
-  const q = query.trim().toLowerCase();
-  if (q === "") return [];
-  const inDraft = new Set(draft.map((d) => d.id));
-  return all
-    .filter((item) => !inDraft.has(item.id) && (item.id.toLowerCase().includes(q) || item.name.toLowerCase().includes(q)))
-    .slice(0, limit);
-}
-
 /** 編集中の一覧が保存済みの一覧と違うか(保存ボタンの活性・離脱の確認に使う) */
 export function isDraftChanged(saved: AssignmentDraft, draft: AssignmentDraft): boolean {
   if (saved.length !== draft.length) return true;

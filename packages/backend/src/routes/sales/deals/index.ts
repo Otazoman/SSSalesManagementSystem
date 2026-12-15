@@ -100,7 +100,7 @@ dealsRouter.get(
 dealsRouter.get(
   "/tasks",
   describeApiRoute({
-    summary: "未完了タスクの一覧(期限の早い順。assigneeEmployeeNumberで担当者、partnerIdで取引先を絞り込み)",
+    summary: "未完了タスクの一覧(期限の早い順。assigneeEmployeeNumberで担当者、partnerIdで取引先、ownerEmployeeNumberで商談の担当者を絞り込み)",
     tags: TAGS,
     responseSchema: dealOpenTasksResponseSchema,
     query: OpenTasksQuerySchema,

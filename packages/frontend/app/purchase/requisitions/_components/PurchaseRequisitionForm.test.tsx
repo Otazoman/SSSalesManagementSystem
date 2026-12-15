@@ -53,7 +53,6 @@ function renderForm(overrides: Partial<React.ComponentProps<typeof PurchaseRequi
     setApplicantId: vi.fn(),
     inputPersonEmployeeNumber: "",
     setInputPersonEmployeeNumber: vi.fn(),
-    userMaster: [],
     units: [],
     taxCategories: [],
     attachments: [],

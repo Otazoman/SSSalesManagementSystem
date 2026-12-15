@@ -11,9 +11,10 @@ import { MessageBanner } from "../../../../_shared/ui/MessageBanner";
 import { StatusBadge } from "../../../../_shared/ui/StatusBadge";
 import { apiFetch } from "../../../../_shared/hooks/use-api-fetch";
 import { errorMessage, useDocumentRead, useReportLoadError } from "../../../_data/inventory-swr";
+import { useLocationNames } from "../../../../_shared/hooks/use-master-names";
+import { LocationSearchSelect } from "../../../../_shared/ui/LocationSearchSelect";
 import { useConfirm } from "../../../../_shared/hooks/use-confirm";
 import { todayJst } from "shared/date/jst-date";
-import { LocationRecord } from "../../_types";
 import { TableScroll } from "../../../../_shared/ui/TableScroll";
 import {
   StockTransferDetail,
@@ -27,10 +28,8 @@ interface Props {
   transferId: string;
   /** 入荷の画面から開いた時(入庫・差異で完了ができる) */
   canReceive: boolean;
-  locations: LocationRecord[];
   warehouseName: (id: string | null) => string;
   productName: (id: string) => string;
-  locationName: (id: string | null) => string;
   onClose: () => void;
   onChanged: (message: string) => void;
 }
@@ -45,10 +44,8 @@ const RECEIPT_STATUS: Record<string, string> = {
 export function StockTransferDetailModal({
   transferId,
   canReceive,
-  locations,
   warehouseName,
   productName,
-  locationName,
   onClose,
   onChanged,
 }: Props) {
@@ -56,6 +53,8 @@ export function StockTransferDetailModal({
     `/api/stock-transfers/${encodeURIComponent(transferId)}`,
     { defaultErrorMessage: "倉庫間移動の取得に失敗しました" },
   );
+  // 出庫元のロケーションの名前は、この移動の明細の出庫元の id だけ読む(PERF-15)
+  const sourceLocationName = useLocationNames(detail?.items.map((i) => i.sourceLocationId) ?? []);
   const [error, setError] = useState("");
   useReportLoadError(errorMessage(detailError, "倉庫間移動の取得に失敗しました"), setError);
   const [reloadKey, setReloadKey] = useState(0);
@@ -80,9 +79,6 @@ export function StockTransferDetailModal({
     );
   }
 
-  const destinationLocations = locations.filter(
-    (l) => l.warehouseId === detail.destinationWarehouseId,
-  );
   const inTransit =
     detail.status === "IN_TRANSIT" || detail.status === "PARTIALLY_RECEIVED";
   const receivable = canReceive && inTransit && !detail.receiptInstructionId;
@@ -229,7 +225,7 @@ export function StockTransferDetailModal({
                       )}
                     </td>
                     <td className="px-3 py-2">
-                      {locationName(item.sourceLocationId) || "-"}
+                      {sourceLocationName(item.sourceLocationId) || "-"}
                     </td>
                     <td className="px-3 py-2 text-right font-mono">
                       {item.quantity}
@@ -268,27 +264,22 @@ export function StockTransferDetailModal({
                               })
                             }
                           />
-                          <select
-                            aria-label={`${productName(item.itemId)}の入庫するロケーション`}
-                            className={formFieldInputClass}
+                          {/* 入庫先の倉庫の中から、候補検索で選ぶ(PERF-15) */}
+                          <LocationSearchSelect
+                            ariaLabel={`${productName(item.itemId)}の入庫するロケーション`}
+                            className="w-56"
+                            warehouseId={detail.destinationWarehouseId}
                             value={lineOf(item.id).locationId}
-                            onChange={(e) =>
+                            onChange={(row) =>
                               setLines({
                                 ...lines,
                                 [item.id]: {
                                   ...lineOf(item.id),
-                                  locationId: e.target.value,
+                                  locationId: row?.id ?? "",
                                 },
                               })
                             }
-                          >
-                            <option value="">-- ロケーション --</option>
-                            {destinationLocations.map((l) => (
-                              <option key={l.id} value={l.id}>
-                                {l.name}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </div>
                       </td>
                     )}

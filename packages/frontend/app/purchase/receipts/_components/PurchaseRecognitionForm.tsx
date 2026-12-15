@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -23,7 +22,6 @@ import type { ApplicantDepartmentOption } from "../../../types";
 interface PurchaseRecognitionFormProps {
   editingId: string | null;
   recognitionId: string;
-  userMaster: UserOption[];
   departments?: { id: string; name: string }[];
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
@@ -51,7 +49,6 @@ interface PurchaseRecognitionFormProps {
 export function PurchaseRecognitionForm({
   editingId,
   recognitionId,
-  userMaster,
   departments = [],
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
@@ -140,7 +137,6 @@ export function PurchaseRecognitionForm({
   } = usePurchaseRecognitionForm({
     editingId,
     recognitionId,
-    userMaster,
     departments,
     taxCategories,
     onSubmit,
@@ -200,7 +196,6 @@ export function PurchaseRecognitionForm({
             onOpenOrderPicker={openOrderPicker}
             purchasePersonEmployeeNumber={purchasePersonEmployeeNumber}
             onPurchasePersonChange={handlePurchasePersonChange}
-            userMaster={userMaster}
             purchasePersonDepartment={purchasePersonDepartment}
             setPurchasePersonDepartment={setPurchasePersonDepartment}
             departments={departments}

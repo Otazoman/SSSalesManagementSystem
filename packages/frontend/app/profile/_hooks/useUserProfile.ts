@@ -1,12 +1,16 @@
 import { useState, useEffect } from "react";
 import { BelongRelation, UserRecord } from "../_types";
-import { ApiFetchError } from "../../_shared/hooks/use-api-fetch";
+import { ApiFetchError, apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { useAuthProfileData } from "../../_shared/data/use-auth-profile-data";
+import { usePermissionContext } from "../../_shared/app/permission-context";
 
 export function useUserProfile() {
   const [userRelations, setUserRelations] = useState<BelongRelation[]>([]);
-  // 自分の所属(一覧から取り出す)を読み終わったか。自分のIDがある時だけ読む
+  // 自分の所属(自分の1件を読んで取り出す)を読み終わったか。自分のIDと従業員番号がある時だけ読む
   const [relationsLoaded, setRelationsLoaded] = useState(false);
+  // ログイン中のユーザーの従業員番号(ルートレイアウトが持つ権限の文脈から取る)
+  const { user } = usePermissionContext();
+  const employeeNumber = user?.employeeNumber ?? "";
 
   // 自分のプロフィールは SWR で読む(読めた内容を、そのまま画面の値にする)
   const { profile, error: profileError } = useAuthProfileData();
@@ -27,23 +31,16 @@ export function useUserProfile() {
   const profileLoading = profile === undefined && profileError === undefined;
   const loading = profileLoading || (userId !== "" && !relationsLoaded);
 
-  // 自分のIDが決まったら、所属を読む(ID が変わらない限り1回だけ)
+  // 自分のIDと従業員番号が決まったら、自分の1件だけ読んで所属を取る(一覧の全件は読まない)
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !employeeNumber) return;
     async function loadRelations() {
       try {
-        const res = await fetch("/api/users?status=all", {
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-        });
-        if (res.ok) {
-          const allUsers: UserRecord[] = await res.json();
-          const me = allUsers.find((u) => u.id === userId);
-          if (me) {
-            setUserRelations(me.relations || []);
-            setRelationsLoaded(true);
-            return;
-          }
+        // 自分の1件だけを読む。所属の変更がすぐ見えるよう、マスタのキャッシュ(master-row-batch)は通さない
+        const rows = await apiFetch<UserRecord[]>(`/api/users/by-ids?ids=${encodeURIComponent(employeeNumber)}`);
+        const me = rows.find((row) => row.employeeNumber === employeeNumber) ?? null;
+        if (me && me.id === userId) {
+          setUserRelations(me.relations || []);
         }
         setRelationsLoaded(true);
       } catch (err) {
@@ -52,7 +49,7 @@ export function useUserProfile() {
       }
     }
     void loadRelations();
-  }, [userId]);
+  }, [userId, employeeNumber]);
 
   return {
     userId,

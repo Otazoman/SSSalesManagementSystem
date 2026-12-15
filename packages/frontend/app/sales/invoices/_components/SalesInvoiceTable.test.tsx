@@ -28,12 +28,10 @@ function invoice(overrides: Record<string, unknown> = {}): never {
 
 // 取引先名は by-ids(PERF-13)で読む
 const partners = [{ id: "P-1", name: "取引先1" }];
-const userMaster = [{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }];
 
 function renderTable(overrides: Partial<ComponentProps<typeof SalesInvoiceTable>> = {}) {
   const props = {
     invoices: [invoice()],
-    userMaster,
     selectedInvoiceIds: [],
     onSelectToggle: vi.fn(),
     onOpenEditForm: vi.fn(),

@@ -16,6 +16,7 @@ import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
 import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
+import { UserSearchSelect } from "../../_shared/ui/UserSearchSelect";
 
 const INPUT_CLASS =
   "border border-slate-400 rounded px-2 py-1.5 bg-white text-slate-900";
@@ -26,7 +27,6 @@ export default function ProgressStageOwnersPage() {
   const { canRead, canUpdate, loading: permsLoading } = usePagePermissions();
   const {
     settings,
-    employees,
     roles,
     departments,
     masterLoadFailures,
@@ -178,22 +178,15 @@ export default function ProgressStageOwnersPage() {
                     </td>
                     <td className="px-3 py-2">
                       {setting.type === "USER" && (
-                        <select
+                        // 担当者は有効な社員から候補検索で選ぶ(PERF-15)
+                        <UserSearchSelect
+                          ariaLabel="担当者"
+                          placeholder="選択してください(社員番号・氏名で検索)"
                           value={setting.ref}
                           disabled={!canUpdate}
-                          onChange={(e) => change(key, { ref: e.target.value })}
-                          className={`${INPUT_CLASS} w-64 disabled:opacity-50`}
-                        >
-                          <option value="">選択してください</option>
-                          {employees.map((emp) => (
-                            <option
-                              key={emp.employeeNumber}
-                              value={emp.employeeNumber}
-                            >
-                              {emp.name}({emp.employeeNumber})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(emp) => change(key, { ref: emp?.employeeNumber ?? "" })}
+                          className="w-64"
+                        />
                       )}
                       {setting.type === "ROLE" && (
                         <select

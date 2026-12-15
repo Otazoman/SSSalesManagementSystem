@@ -1,14 +1,14 @@
 "use client";
 
-import { LocationRecord, WarehouseRecord } from "../_types";
+import { WarehouseRecord } from "../_types";
 import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import { LocationSearchSelect } from "../../../_shared/ui/LocationSearchSelect";
 
 const selectClass =
   "w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900";
 
 interface StockSearchPanelProps {
   warehouses: WarehouseRecord[];
-  locations: LocationRecord[];
   warehouseId: string;
   setWarehouseId: (v: string) => void;
   locationId: string;
@@ -20,7 +20,6 @@ interface StockSearchPanelProps {
 
 export function StockSearchPanel({
   warehouses,
-  locations,
   warehouseId,
   setWarehouseId,
   locationId,
@@ -49,18 +48,14 @@ export function StockSearchPanel({
         </div>
         <div>
           <label className="text-sm text-slate-800 block mb-1">ロケーション</label>
-          <select
+          {/* ロケーションは選んだ倉庫の中から選ぶ(倉庫が「すべて」の間は選べない)。空なら絞り込まない */}
+          <LocationSearchSelect
+            ariaLabel="ロケーション"
+            warehouseId={warehouseId}
             value={locationId}
-            onChange={(e) => setLocationId(e.target.value)}
-            className={selectClass}
-          >
-            <option value="">すべて</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.id} ({l.name})
-              </option>
-            ))}
-          </select>
+            onChange={(row) => setLocationId(row?.id ?? "")}
+            placeholder="すべて(コード・名前で検索)"
+          />
         </div>
         <div>
           <label htmlFor="stock-search-item" className="text-sm text-slate-800 block mb-1">品目</label>

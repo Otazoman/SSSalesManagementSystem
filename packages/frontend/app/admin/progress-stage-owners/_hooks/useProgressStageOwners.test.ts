@@ -73,14 +73,14 @@ describe("useProgressStageOwners", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("保存済みの担当設定を工程ごとに反映し、退職者を除く社員一覧を社員番号順に並べる", async () => {
+  it("保存済みの担当設定を工程ごとに反映し、社員の全件は読まない(担当者は候補検索で選ぶ・PERF-15)", async () => {
     stubFetch();
     const { result } = renderHook(() => useProgressStageOwners(true), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.settings[stageA]).toEqual({ type: "USER", ref: "E001" });
     expect(result.current.settings[stageB]).toEqual({ type: "", ref: "" });
-    expect(result.current.employees.map((e) => e.employeeNumber)).toEqual(["E001", "E002"]);
+    expect(result.current).not.toHaveProperty("employees");
     expect(result.current.roles).toEqual([{ id: "R1", name: "承認者" }]);
     expect(result.current.departments).toHaveLength(1);
   });

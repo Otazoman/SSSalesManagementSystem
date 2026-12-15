@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import {
   SalesInvoiceRecord,
-  UserOption,
   SalesInvoiceItem,
   SalesInvoiceAttachment,
 } from "../_types";
@@ -16,7 +15,6 @@ import { SalesInvoiceFormAttachments } from "./useSalesInvoiceAttachments";
 interface UseSalesInvoiceInitialDataProps {
   editingId: string | null;
   initialData?: SalesInvoiceRecord | null;
-  userMaster: UserOption[];
   currentUserEmployeeNumber?: string;
   header: SalesInvoiceFormHeader;
   items: SalesInvoiceFormItems;
@@ -31,7 +29,6 @@ interface UseSalesInvoiceInitialDataProps {
 export function useSalesInvoiceInitialData({
   editingId,
   initialData,
-  userMaster,
   currentUserEmployeeNumber,
   header,
   items,
@@ -87,10 +84,8 @@ export function useSalesInvoiceInitialData({
       const selectedEmployeeNumber = initialData.salesPersonEmployeeNumber || "";
       setSalesPersonEmployeeNumber(selectedEmployeeNumber);
       setInputPersonEmployeeNumber(initialData.inputPersonEmployeeNumber || "");
-
-      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber);
       const savedDept = initialData.companyDepartment || initialData.company_department || "";
-      setSalesPersonDepartment(resolveDepartmentId(savedDept, user));
+      setSalesPersonDepartment(resolveDepartmentId(savedDept));
 
       const dbCompName = initialData.company_name || initialData.companyName || "";
       const dbCompAddr = initialData.company_address || initialData.companyAddress || "";
@@ -169,10 +164,9 @@ export function useSalesInvoiceInitialData({
       setProjectId("");
       setPaymentTerms("貴社お支払基準に準拠");
 
-      const defaultEmployeeNumber = currentUserEmployeeNumber || userMaster[0]?.employeeNumber || "";
+      const defaultEmployeeNumber = currentUserEmployeeNumber || "";
       setSalesPersonEmployeeNumber(defaultEmployeeNumber);
-      const user = userMaster.find((u) => u.employeeNumber === defaultEmployeeNumber);
-      setSalesPersonDepartment(resolveDepartmentId("", user));
+      setSalesPersonDepartment(resolveDepartmentId(""));
       setInputPersonEmployeeNumber(currentUserEmployeeNumber || "");
 
       setItems([
@@ -191,7 +185,7 @@ export function useSalesInvoiceInitialData({
       setSelectedFiles({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, initialData, userMaster, currentUserEmployeeNumber]);
+  }, [editingId, initialData, currentUserEmployeeNumber]);
 
   useEffect(() => {
     if (companyError && companyFallbackPendingRef.current) console.error("会社設定の取得に失敗しました", companyError);

@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -27,7 +26,6 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 interface OrderFormProps {
   editingId: string | null;
   orderId: string;
-  userMaster: UserOption[];
   departments?: DepartmentMaster[];
   // 追加要望F: 申請部門選択用。上のdepartments(自社部門マスタ、貴社担当部門欄向け)とは別物。
   applicantDepartments?: ApplicantDepartmentOption[];
@@ -68,7 +66,6 @@ interface OrderFormProps {
 export function OrderForm({
   editingId,
   orderId,
-  userMaster,
   departments = [],
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
@@ -172,7 +169,6 @@ export function OrderForm({
   } = useOrderForm({
     editingId,
     orderId,
-    userMaster,
     departments,
     taxCategories,
     onSubmit,
@@ -271,7 +267,6 @@ export function OrderForm({
             setOrderDate={setOrderDate}
             salesPersonEmployeeNumber={salesPersonEmployeeNumber}
             onSalesPersonChange={handleSalesPersonChange}
-            userMaster={userMaster}
             salesPersonDepartment={salesPersonDepartment}
             setSalesPersonDepartment={setSalesPersonDepartment}
             departments={departments}

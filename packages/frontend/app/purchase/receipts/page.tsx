@@ -16,6 +16,7 @@ import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { usePurchaseRecognitions } from "./_hooks/usePurchaseRecognitions";
 import { usePurchaseRecognitionListActions } from "./_hooks/usePurchaseRecognitionListActions";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 import { usePurchaseRecognitionSaveActions } from "./_hooks/usePurchaseRecognitionSaveActions";
 import { PurchaseRecognitionSearchForm } from "./_components/PurchaseRecognitionSearchForm";
 import { PurchaseRecognitionTable } from "./_components/PurchaseRecognitionTable";
@@ -63,7 +64,6 @@ export default function PurchaseRecognitionsPage() {
     total,
     totalPages,
     departments,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -195,8 +195,7 @@ export default function PurchaseRecognitionsPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <PurchaseRecognitionSearchForm
-            userMaster={userMaster}
-            filters={filters}
+            filters={applyStaffFilter(filters, "purchasePerson", staffFilterDefault(currentUser) ?? "")}
             setFilters={setFilters}
             onClear={handleClearSearch}
           />
@@ -264,7 +263,6 @@ export default function PurchaseRecognitionsPage() {
           <PurchaseRecognitionTable
             approvalEnabled={isPurchaseRecognitionWfEnabled}
             recognitions={recognitions}
-            userMaster={userMaster}
             onOpenEditForm={handleOpenEditForm}
             onIssueRedSlip={handleIssueRedSlip}
             canCreate={canCreate}
@@ -294,7 +292,6 @@ export default function PurchaseRecognitionsPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             recognitionId={recognitionId}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}

@@ -3,32 +3,13 @@
 import { useState, useCallback } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
-import { swrFetcher } from "../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS } from "../../_shared/data/swr-presets";
-import { masterSwrOptions } from "../../_shared/hooks/master-swr-options";
-import { useMasterLoadErrors } from "../../_shared/hooks/use-master-load-errors";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { ProgressResponse, ProgressRootKind, ProgressRow, ProgressStageKey } from "../_types";
 
 const DEFAULT_LIMIT = 30;
 
-const PROGRESS_LOOKUPS_KEY = "progress-lookups";
 const NO_ROWS: ProgressRow[] = [];
-const NO_EMPLOYEES: EmployeeOption[] = [];
-
-interface ProgressLookups {
-  employees: EmployeeOption[];
-}
-
-// 社員マスタを読む(取引先は全件を読まない。取引先名は名前の一部で入力して絞り込む・PERF-13)
-async function fetchProgressLookups(): Promise<ProgressLookups> {
-  const userList = (await swrFetcher("/api/users")) as (EmployeeOption & { isActive?: boolean })[];
-  return {
-    employees: userList
-      .filter((u) => u.isActive !== false && !!u.employeeNumber)
-      .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
-  };
-}
 
 export interface ProgressFilters {
   keyword: string;
@@ -67,19 +48,12 @@ interface UseProgressOptions {
   // ダッシュボード用: 担当者を社員番号の完全一致で固定する(画面の検索条件とは独立)
   fixedEmployeeNumber?: string;
   defaultLimit?: number;
-  // 検索条件の選択肢(取引先・社員)を取得する(進捗確認画面のみtrue)
-  withLookups?: boolean;
-}
-
-export interface EmployeeOption {
-  employeeNumber: string;
-  name: string;
 }
 
 // Item12-1: 進捗一覧のデータ取得。D1読み取り行数節約のため常にサーバー側でページングする
 // (PERF-12: 会社設定によるページ切り替えは廃止。一覧は常にページ送りする)
 export function useProgress(enabled: boolean, options: UseProgressOptions = {}) {
-  const { fixedEmployeeNumber, defaultLimit = DEFAULT_LIMIT, withLookups = false } = options;
+  const { fixedEmployeeNumber, defaultLimit = DEFAULT_LIMIT } = options;
   // 「続きを読む」で追加した分(進行中のみ表示)。先頭ページ(SWR)が読み直されたら空に戻す
   const [extra, setExtra] = useState<{ rows: ProgressRow[]; nextOffset: number | null } | null>(
     null,
@@ -180,23 +154,6 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
   };
 
 
-  // 検索条件の選択肢: 社員マスタ(取得できなくても検索自体は継続する)
-  // 取引先名は名前の一部の手入力で絞り込む(取引先の候補の一覧は読まない)
-  const {
-    data: lookups,
-    error: lookupsError,
-    mutate: mutateLookups,
-  } = useSWR<ProgressLookups>(
-    enabled && withLookups ? PROGRESS_LOOKUPS_KEY : null,
-    fetchProgressLookups,
-    masterSwrOptions("ユーザーマスタ"),
-  );
-  const employees = lookups?.employees ?? NO_EMPLOYEES;
-  // 担当者の選択肢(ユーザーマスタ)が読めなかった時に、画面上部へ通知するための一覧
-  const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: lookupsError, retry: mutateLookups },
-  ]);
-
   // 案件×工程の担当者の個別割当(employeeNumber=nullで解除)。保存後に一覧を再取得する
   const assign = async (
     rootKind: ProgressRootKind,
@@ -257,7 +214,6 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
   return {
     rows,
     total,
-    masterLoadFailures,
     totalPages: Math.max(1, Math.ceil((total ?? 0) / limit)),
     loading,
     loadingMore,
@@ -274,7 +230,6 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     limit,
     changeLimit,
     draft,
-    employees,
     changeDraft,
     assign,
     handleSearch,

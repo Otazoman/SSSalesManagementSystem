@@ -46,7 +46,6 @@ function renderFields(overrides: Record<string, unknown> = {}) {
       originalRow={null}
       salesOrderId=""
       salesPersonEmployeeNumber=""
-      userMaster={[] as never}
       salesPersonDepartment=""
       departments={[]}
       inputPersonEmployeeNumber=""

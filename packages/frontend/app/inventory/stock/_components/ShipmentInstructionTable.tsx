@@ -1,6 +1,5 @@
 import { Fragment } from "react";
 import { InstructionMailButton } from "./InstructionMailButton";
-import { displayUserName } from "../../../_shared/user-name";
 import { Button } from "../../../_shared/ui/Button";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
@@ -9,7 +8,7 @@ import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletio
 import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
 import { eligibleForPdf } from "./shipment-instruction-panel-shared";
 import type { ShipmentInstructionPanelState } from "../_hooks/useShipmentInstructionPanelState";
-import { usePartnerNames, useProductNames } from "../../../_shared/hooks/use-master-names";
+import { usePartnerNames, useProductNames, useUserNames } from "../../../_shared/hooks/use-master-names";
 
 export function ShipmentInstructionTable({
   history,
@@ -61,6 +60,7 @@ export function ShipmentInstructionTable({
 >) {
   // 取引先・品目の名前は、表示する行の取引先と、消込状況に出す品目の id だけ読む(PERF-13)
   const partnerName = usePartnerNames(history.instructions.map((i) => i.partnerId));
+  const userName = useUserNames(history.instructions.map((i) => i.createdBy));
   const itemName = useProductNames(expandedItems.map((item) => item.itemId));
   return (
     <>
@@ -133,7 +133,7 @@ export function ShipmentInstructionTable({
               <td className="px-4 py-2">
                 <StatusBadge {...getInstructionStatus(i.status)} />
               </td>
-              <td className="px-4 py-2 text-slate-700">{displayUserName(history.users, i.createdBy)}</td>
+              <td className="px-4 py-2 text-slate-700">{userName(i.createdBy)}</td>
               <td className="px-4 py-2 text-right space-x-2 whitespace-nowrap">
                 {eligibleForPdf(i.status) && (
                   <Button size="sm" onClick={() => void toggleExpand(i.id)}>

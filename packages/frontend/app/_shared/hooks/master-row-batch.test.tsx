@@ -3,7 +3,7 @@ import { render, screen, waitFor, renderHook } from "@testing-library/react";
 import { SwrTestWrapper } from "../data/swr-test-wrapper";
 import { ProductSearchSelect } from "../ui/ProductSearchSelect";
 import { PRODUCT_BY_IDS_PATH, useProductNames } from "./use-master-names";
-import { requestMasterRowsByIds, resetMasterRowBatchForTests } from "./master-row-batch";
+import { requestMasterRowById, requestMasterRowsByIds, resetMasterRowBatchForTests } from "./master-row-batch";
 
 function jsonResponse(body: unknown) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -87,5 +87,46 @@ describe("master-row-batch(by-ids の読み込みをまとめる)", () => {
 
     expect(rows).toHaveLength(250);
     expect(byIdsCalls(spy).map((c) => c.length)).toEqual([200, 50]);
+  });
+});
+
+describe("master-row-batch の行の key(getKey)", () => {
+  const USER_PATH = "/api/users/by-ids";
+
+  it("getKey で行を照らし合わせる(ユーザーは従業員番号で読み、内部の id では照らし合わせない)", async () => {
+    const spy = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () =>
+      jsonResponse([
+        { id: "U-1", employeeNumber: "E001", name: "在庫太郎" },
+        { id: "U-9", employeeNumber: "E999", name: "別の人" },
+      ]),
+    );
+    vi.stubGlobal("fetch", spy);
+    const rows = await requestMasterRowsByIds<{ id: string; employeeNumber: string; name: string }>(
+      USER_PATH,
+      ["E001", "E002"],
+      (row) => row.employeeNumber,
+    );
+
+    expect(rows.map((r) => r.name)).toEqual(["在庫太郎"]);
+    expect(String(spy.mock.calls[0][0])).toBe("/api/users/by-ids?ids=E001,E002");
+  });
+
+  it("requestMasterRowById も getKey で照らし合わせ、見つからない従業員番号は null", async () => {
+    vi.stubGlobal("fetch", vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () => jsonResponse([{ id: "U-1", employeeNumber: "E001" }])));
+    const key = (row: { employeeNumber: string }) => row.employeeNumber;
+
+    expect(await requestMasterRowById<{ id: string; employeeNumber: string }>(USER_PATH, "E001", key)).toMatchObject({ id: "U-1" });
+    expect(await requestMasterRowById<{ id: string; employeeNumber: string }>(USER_PATH, "U-1", key)).toBeNull();
+  });
+
+  it("キャッシュは読み込み先と id で持つ(別の key の読み込みで同じ id を取り違えない)", async () => {
+    const spy = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () => jsonResponse([{ id: "X", employeeNumber: "E001", name: "従業員" }]));
+    vi.stubGlobal("fetch", spy);
+    const byNumber = await requestMasterRowById<{ id: string; employeeNumber: string; name: string }>(USER_PATH, "E001", (r) => r.employeeNumber);
+    expect(byNumber?.name).toBe("従業員");
+    // 同じ読み込み先・同じ id は、キャッシュから返り、by-ids を増やさない
+    const again = await requestMasterRowById<{ id: string; employeeNumber: string; name: string }>(USER_PATH, "E001", (r) => r.employeeNumber);
+    expect(again?.name).toBe("従業員");
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });

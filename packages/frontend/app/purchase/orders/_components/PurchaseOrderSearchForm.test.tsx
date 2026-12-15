@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PurchaseOrderSearchForm } from "./PurchaseOrderSearchForm";
 import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 function jsonResponse(body: unknown) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -12,6 +13,8 @@ function jsonResponse(body: unknown) {
 function stubPartnerApi() {
   const spy = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
+    // 担当者(PERF-15): 無効な社員も過去の発注を探せるよう、候補に出す(状態は all)
+    if (url.pathname === "/api/users" || url.pathname === "/api/users/by-ids") return jsonResponse([{ id: "u1", employeeNumber: "E-1", name: "山田", isActive: false }]);
     if (url.pathname === "/api/partners/by-ids") return jsonResponse([{ id: "P-1", name: "仕入先A", type: "SUPPLIER", status: "active" }]);
     if (url.pathname === "/api/partners") {
       return jsonResponse({ data: [{ id: "P-1", name: "仕入先A", type: "SUPPLIER", status: "active" }], pagination: { total: 1 } });
@@ -35,13 +38,15 @@ function lastUpdate(setFilters: ReturnType<typeof vi.fn>) {
 }
 
 function renderForm(setFilters = vi.fn(), onClear = vi.fn()) {
+  // 担当者は全件を読まず、候補検索で選ぶ(PERF-15)
+  stubPartnerApi();
   render(
     <PurchaseOrderSearchForm
-      userMaster={[{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never}
       filters={{}}
       setFilters={setFilters}
       onClear={onClear}
     />,
+    { wrapper: SwrTestWrapper },
   );
   return { setFilters, onClear };
 }
@@ -65,7 +70,6 @@ describe("PurchaseOrderSearchForm", () => {
     const setFilters = vi.fn();
     render(
       <PurchaseOrderSearchForm
-        userMaster={[{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never}
         filters={{ partnerId: "P-1" }}
         setFilters={setFilters}
         onClear={vi.fn()}
@@ -85,10 +89,11 @@ describe("PurchaseOrderSearchForm", () => {
     expect(lastUpdate(setFilters)).toEqual({ partnerId: "P-1" });
   });
 
-  it("担当者・前払の取引の選択を、それぞれの条件として更新する", () => {
+  it("担当者・前払の取引の選択を、それぞれの条件として更新する", async () => {
     const { setFilters } = renderForm();
 
-    fireEvent.change(screen.getByDisplayValue("全担当者(すべて)"), { target: { value: "E-1" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "担当者" }), { target: { value: "山" } });
+    fireEvent.click(await screen.findByRole("option", { name: "山田(E-1)" }));
     expect(lastUpdate(setFilters)).toEqual({ personEmployeeNumber: "E-1" });
 
     fireEvent.change(screen.getByLabelText("前払の取引(REQ-030)"), { target: { value: "UNSETTLED" } });

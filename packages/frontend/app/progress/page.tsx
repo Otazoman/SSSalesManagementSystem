@@ -10,7 +10,7 @@ import { Pagination } from "../_shared/ui/Pagination";
 import { LoadingGate } from "../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../_shared/ui/MessageBanner";
-import { MasterLoadErrorNotice } from "../_shared/ui/MasterLoadErrorNotice";
+import { UserSearchSelect } from "../_shared/ui/UserSearchSelect";
 
 const ROOT_KIND_OPTIONS = Object.entries(ROOT_KIND_LABELS) as [
   ProgressRootKind,
@@ -43,14 +43,12 @@ export default function ProgressPage() {
     limit,
     changeLimit,
     draft,
-    employees,
-    masterLoadFailures,
     assign,
     changeDraft,
     handleSearch,
     handleClear,
     reload,
-  } = useProgress(canRead, { withLookups: true });
+  } = useProgress(canRead);
 
   if (permsLoading) return <LoadingGate />;
   if (!canRead) {
@@ -183,20 +181,15 @@ export default function ProgressPage() {
           <span className="block font-semibold text-slate-800">
             担当者(ユーザーマスタから選択)
           </span>
-          <select
+          {/* 検索の条件は担当者の従業員番号の完全一致。過去の案件の担当者も探せるよう、状態は「すべて」 */}
+          <UserSearchSelect
+            ariaLabel="担当者"
+            status="all"
+            placeholder="指定なし(社員番号・氏名で検索)"
             value={draft.personEmployeeNumber}
-            onChange={(e) =>
-              changeDraft("personEmployeeNumber", e.target.value)
-            }
-            className={`${INPUT_CLASS} w-56`}
-          >
-            <option value="">指定なし</option>
-            {employees.map((emp) => (
-              <option key={emp.employeeNumber} value={emp.employeeNumber}>
-                {emp.name}({emp.employeeNumber})
-              </option>
-            ))}
-          </select>
+            onChange={(emp) => changeDraft("personEmployeeNumber", emp?.employeeNumber ?? "")}
+            className="w-56"
+          />
         </label>
         <label className="space-y-1">
           <span className="block font-semibold text-slate-800">
@@ -257,7 +250,6 @@ export default function ProgressPage() {
       </div>
 
       <MessageBanner error={error} />
-      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* PERF-14: CSV の件数超過などの案内(サーバーの文言) */}
       {csvError && <p className="text-sm text-red-700 font-semibold">{csvError}</p>}
@@ -270,7 +262,6 @@ export default function ProgressPage() {
           assignment={
             canUpdate
               ? {
-                  employees,
                   onAssign: (k, id, s, e) => void assign(k, id, s, e),
                 }
               : undefined

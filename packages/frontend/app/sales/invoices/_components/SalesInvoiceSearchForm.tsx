@@ -1,6 +1,6 @@
 import React, { useState } from "react";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import {
-  UserOption,
   SalesInvoiceSearchFilters,
 } from "../_types";
 import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
@@ -10,14 +10,12 @@ import type { PartnerListRow } from "../../../_shared/types/master-rows";
 const FILTER_PARTNER_STATUSES = ["active", "temporary", "suspended"] as const;
 
 interface SalesInvoiceSearchFormProps {
-  userMaster: UserOption[];
   filters: SalesInvoiceSearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<SalesInvoiceSearchFilters>>;
   onClear: () => void;
 }
 
 export function SalesInvoiceSearchForm({
-  userMaster,
   filters,
   setFilters,
   onClear,
@@ -129,18 +127,12 @@ export function SalesInvoiceSearchForm({
           <label className="text-[10px] font-bold text-slate-800">
             自社担当者
           </label>
-          <select
-            className={inputClass}
-            value={filters.salesPerson || ""}
-            onChange={(e) => handleChange("salesPerson", e.target.value)}
-          >
-            <option value="">全自社担当者(すべて)</option>
-            {userMaster.map((user) => (
-              <option key={user.id} value={user.employeeNumber}>
-                {user.name} ({user.employeeNumber || "ユーザー"})
-              </option>
-            ))}
-          </select>
+          <UserSearchSelect
+          ariaLabel="自社担当者"
+          status="all"
+          value={filters.salesPerson || ""}
+          onChange={(row) => handleChange("salesPerson", row?.employeeNumber ?? "")}
+        />
         </div>
       </div>
       <div className="flex justify-end pt-1">

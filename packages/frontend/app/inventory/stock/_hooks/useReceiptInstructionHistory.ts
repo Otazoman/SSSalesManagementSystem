@@ -2,15 +2,7 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
-import {
-  USERS_URL,
-  useMasterRead,
-} from "../../_data/inventory-swr";
 import { ReceiptInstructionHeaderRecord } from "../_types";
-import { UserOption } from "./useInventoryHistory";
-
-const NO_USERS: UserOption[] = [];
 
 // Item6 Phase6-4: 入荷指示一覧タブ。useShipmentInstructionHistoryと対称
 export function useReceiptInstructionHistory(enabled: boolean) {
@@ -18,12 +10,7 @@ export function useReceiptInstructionHistory(enabled: boolean) {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [createdBy, setCreatedBy] = useState("");
-  // 作成者リストボックスの候補(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData, error: usersError, mutate: mutateUsers } = useMasterRead<UserOption[]>(USERS_URL);
-  const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
-  ]);
-  const users = userData ?? NO_USERS;
+  // 作成者は候補検索で選ぶ(PERF-15)。ユーザーの全件は読まない
 
   const baseUrl = "/api/receipt-instructions";
   const searchParams = new URLSearchParams();
@@ -60,7 +47,6 @@ export function useReceiptInstructionHistory(enabled: boolean) {
   };
 
   return {
-    masterLoadFailures,
     status,
     setStatus,
     dateFrom,
@@ -69,7 +55,6 @@ export function useReceiptInstructionHistory(enabled: boolean) {
     setDateTo,
     createdBy,
     setCreatedBy,
-    users,
     clearFilters,
     baseUrl,
     /** 適用中の絞り込みの一覧URL(条件に合う全件の選択に使う。ページ・件数は付けない) */

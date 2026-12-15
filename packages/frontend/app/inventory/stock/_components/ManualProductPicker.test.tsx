@@ -44,8 +44,9 @@ describe("ManualProductPicker(品目の検索で選ぶ欄)", () => {
     const onSelect = vi.fn();
     render(<ManualProductPicker onSelect={onSelect} />, { wrapper: SwrTestWrapper });
 
-    fireEvent.focus(screen.getByLabelText("品目をPC検索で選択"));
-    fireEvent.change(screen.getByLabelText("品目をPC検索で選択"), { target: { value: "ナット" } });
+    // 欄を開くと候補の listbox にも同じ aria-label が付くため、入力欄は combobox の役割で取る
+    fireEvent.focus(screen.getByRole("combobox", { name: "品目をPC検索で選択" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "品目をPC検索で選択" }), { target: { value: "ナット" } });
     const option = await screen.findByRole("option", { name: /ナットB/ }, { timeout: 2000 });
     expect(screen.queryByRole("option", { name: /ボルトA/ })).toBeNull();
     expect(fetchSpy.mock.calls.some(([u]) => String(u).includes("keyword=%E3%83%8A%E3%83%83%E3%83%88") || String(u).includes("keyword=ナット"))).toBe(true);

@@ -16,6 +16,8 @@ import { getApprovalResultStatus } from "../../../_shared/status/approval-result
 import { useAuditHistory } from "../_hooks/useAuditHistory";
 import { AuditRecord } from "../_types";
 import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import { LocationSearchSelect } from "../../../_shared/ui/LocationSearchSelect";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 
 const STATUS_OPTIONS = [
   { value: "", label: "🌐 すべて" },
@@ -122,18 +124,13 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">作成者</label>
-            <select
-              value={history.createdBy}
-              onChange={(e) => history.setCreatedBy(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.users.map((u) => (
-                <option key={u.id} value={u.employeeNumber}>
-                  {u.employeeNumber} ({u.name})
-                </option>
-              ))}
-            </select>
+            <UserSearchSelect
+                ariaLabel="作成者"
+                status="all"
+                value={history.createdBy}
+                onChange={(row) => history.setCreatedBy(row?.employeeNumber ?? "")}
+                placeholder="🌐 すべて(社員番号・氏名で検索)"
+              />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">品目</label>
@@ -147,21 +144,32 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-800 block mb-1">
-              ロケーション
-            </label>
+            <label className="text-sm text-slate-800 block mb-1">倉庫</label>
             <select
-              value={history.locationId}
-              onChange={(e) => history.setLocationId(e.target.value)}
+              value={history.warehouseId}
+              onChange={(e) => history.setWarehouseId(e.target.value)}
               className={`${inputClass} cursor-pointer`}
             >
               <option value="">🌐 すべて</option>
-              {history.locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
+              {history.warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
                 </option>
               ))}
             </select>
+          </div>
+          <div>
+            <label className="text-sm text-slate-800 block mb-1">
+              ロケーション
+            </label>
+            {/* 倉庫の中から候補検索で選ぶ(倉庫が「すべて」の間は選べない。PERF-15) */}
+            <LocationSearchSelect
+              ariaLabel="ロケーション"
+              warehouseId={history.warehouseId}
+              value={history.locationId}
+              onChange={(row) => history.setLocationId(row?.id ?? "")}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
         </div>
         <div className="flex justify-end">

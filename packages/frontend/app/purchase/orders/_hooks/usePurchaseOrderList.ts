@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, type Dispatch, type SetStateAction } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
+import { applyStaffFilter, staffFilterDefault } from "../../../_shared/staff-filter";
 import { PurchaseOrderRecord } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 import { useListSelection } from "../../../_shared/hooks/use-list-selection";
@@ -20,6 +22,9 @@ export function usePurchaseOrderList({
   setError: Dispatch<SetStateAction<string>>;
 }) {
   const [filterStatus, setFilterStatus] = useState("all");
+  // REQ-038: 担当者(personEmployeeNumber)が未指定(キーなし)の時は既定値(ログイン中の社員。管理者は空)
+  const { user: currentUser } = usePermissionContext();
+  const staffDefault = staffFilterDefault(currentUser);
   // 追加要望: コード/件名/仕入先/含まれる商品/作成日(FROM・TO)/自社担当者での絞り込み検索
   const [searchFilters, setSearchFilters] = useState<Record<string, string>>({});
   const handleClearSearchFilters = useCallback(() => setSearchFilters({}), []);
@@ -43,15 +48,22 @@ export function usePurchaseOrderList({
       status: string,
       filters: Record<string, string> = searchFilters,
       overrides?: { page?: number; limit?: number },
-    ) => requestList({ status, filters }, overrides),
-    [requestList, searchFilters],
+    ) => {
+      // ユーザー未確定の間は読まない(最初の依頼から既定値付きで読むため)
+      if (staffDefault === null) return Promise.resolve();
+      return requestList(
+        { status, filters: applyStaffFilter(filters, "personEmployeeNumber", staffDefault) },
+        overrides,
+      );
+    },
+    [requestList, searchFilters, staffDefault],
   );
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
   const debouncedSearchFilters = useDebouncedValue(searchFilters);
   useEffect(() => {
     void syncOrders(filterStatus, debouncedSearchFilters, { page: 1 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterStatus, debouncedSearchFilters]);
+  }, [filterStatus, debouncedSearchFilters, staffDefault]);
   // 一括メール送信の選択(ページをまたいで保持)。適用中の検索条件が変わったら解除する。承認済みの発注のみ選択可
   const orderSelection = useListSelection<PurchaseOrderRecord>({
     getId: (o) => o.id,

@@ -1,9 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
-import { LocationRecord, WarehouseRecord } from "../_types";
+import { WarehouseRecord } from "../_types";
 import { StockTransfer } from "../_types/stock-transfers";
 import { useProductNames } from "../../../_shared/hooks/use-master-names";
 import {
-  LOCATIONS_URL,
   WAREHOUSES_URL,
   errorMessage,
   useDocumentRead,
@@ -11,31 +10,25 @@ import {
 } from "../../_data/inventory-swr";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
-const NO_LOCATIONS: LocationRecord[] = [];
 const NO_TRANSFERS: StockTransfer[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 
-// REQ-006: 倉庫間移動の一覧と、倉庫・ロケーション・品目の名前
+// REQ-006: 倉庫間移動の一覧と、倉庫・品目の名前(ロケーションは詳細の中で id の名前だけ読む。PERF-15)
 export function useStockTransfers(enabled: boolean) {
   const [status, setStatus] = useState("open");
   const [warehouseId, setWarehouseId] = useState("");
 
-  // 倉庫・ロケーションの名前(マスタ)。取れなくても一覧は表示する(失敗は MasterLoadErrorNotice で通知する)
+  // 倉庫の名前(マスタ)。取れなくても一覧は表示する(失敗は MasterLoadErrorNotice で通知する)
   const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(
     enabled ? WAREHOUSES_URL : null,
   );
-  const { data: locationData, error: locationError, mutate: mutateLocation } = useMasterRead<LocationRecord[]>(
-    enabled ? LOCATIONS_URL : null,
-  );
   const masterLoadFailures = useMasterLoadErrors([
     { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
-    { label: "ロケーションマスタ", error: locationError, retry: mutateLocation },
   ]);
   const warehouses = useMemo(
     () => (warehouseData ?? NO_WAREHOUSES).filter((x) => x.warehouseType !== "DIRECT"),
     [warehouseData],
   );
-  const locations = locationData ?? NO_LOCATIONS;
 
   const params = new URLSearchParams();
   // 「進行中」は出庫の承認待ち・輸送中・一部入庫
@@ -73,12 +66,10 @@ export function useStockTransfers(enabled: boolean) {
     setWarehouseId,
     transfers,
     warehouses,
-    locations,
     loading: isValidating,
     error,
     reload,
     warehouseName: (id: string | null) => warehouses.find((w) => w.id === id)?.name ?? id ?? "",
     productName,
-    locationName: (id: string | null) => (id ? (locations.find((l) => l.id === id)?.name ?? id) : ""),
   };
 }

@@ -1,6 +1,5 @@
 import {
   QuoteRecord,
-  UserOption,
   TaxCategoryLookup,
   QuoteFormPayload,
   DepartmentMaster,
@@ -20,7 +19,6 @@ export type { PartnerContactOption } from "./useQuoteFormMail";
 interface UseQuoteFormProps {
   editingId: string | null;
   quoteId: string;
-  userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
   onSubmit: (formData: QuoteFormPayload, isRevisionUp: boolean) => void;
@@ -47,7 +45,6 @@ interface UseQuoteFormProps {
 export function useQuoteForm({
   editingId,
   quoteId,
-  userMaster,
   departments,
   taxCategories = [],
   onSubmit,
@@ -57,7 +54,7 @@ export function useQuoteForm({
   currentUserEmployeeNumber,
 }: UseQuoteFormProps) {
   const confirm = useConfirm();
-  const header = useQuoteFormHeader({ departments, userMaster });
+  const header = useQuoteFormHeader({ departments });
   const items = useQuoteFormItems({
     customerId: header.customerId,
     fetchSpecialPrice,
@@ -81,7 +78,6 @@ export function useQuoteForm({
   useQuoteFormInitialData({
     editingId,
     initialData,
-    userMaster,
     currentUserEmployeeNumber,
     header,
     items,

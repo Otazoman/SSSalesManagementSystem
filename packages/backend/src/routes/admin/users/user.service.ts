@@ -36,6 +36,10 @@ export class UserService {
     return this.list.getUserListPage(query, params);
   }
 
+  getUsersByEmployeeNumbers(employeeNumbers: string[]) {
+    return this.list.getUsersByEmployeeNumbers(employeeNumbers);
+  }
+
   registerUser(input: RegisterUserInput) {
     return this.account.registerUser(input);
   }

@@ -39,6 +39,8 @@ export const setupAdminSchema = v.object({
 
 // 2. 一覧検索クエリ用
 export const userListQuerySchema = v.object({
+  // 候補検索用: 従業員番号・氏名のどちらかに含まれる(他の条件と AND)
+  keyword: v.optional(v.string()),
   status: v.optional(
     v.enum({ active: "active", inactive: "inactive", all: "all" }),
   ),
@@ -157,6 +159,14 @@ export const userRecordSchema = v.object({
   loginOtpEnabled: v.boolean(),
   relations: v.array(userRelationRecordSchema),
 });
+
+// 従業員番号の一括取得(GET /api/users/by-ids?ids=EMP1,EMP2)。カンマ区切りの文字列(件数の上限は route で検査)
+export const userIdsQuerySchema = v.object({
+  ids: v.optional(v.string()),
+});
+
+// 従業員番号の一括取得の応答(GET /api/users/by-ids): 一覧と同じ形の配列(状態は問わない)
+export const userByIdsResponseSchema = v.array(userRecordSchema);
 
 // ページ情報(platform/http/pagination.ts の PaginationMeta)
 const paginationMetaSchema = v.object({

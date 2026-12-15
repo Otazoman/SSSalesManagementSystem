@@ -19,6 +19,7 @@ import { TableScroll } from "../../_shared/ui/TableScroll";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { buttonClass } from "../../_shared/ui/Button";
 import { PartnerSearchSelect } from "../../_shared/ui/PartnerSearchSelect";
+import { UserSearchSelect } from "../../_shared/ui/UserSearchSelect";
 import { DEAL_PARTNER_STATUSES, DEAL_PARTNER_TYPES, dealPartnerLabel } from "./_lib/deal-partner";
 import type { PartnerListRow } from "../../_shared/types/master-rows";
 import { downloadDealsImportTemplate } from "./_lib/import-template";
@@ -70,7 +71,7 @@ export default function DealsPage() {
       />
 
       <MessageBanner message={d.message} error={d.error} warning={d.warning} />
-      <MasterLoadErrorNotice failures={[...d.masterLoadFailures, ...groupApi.masterLoadFailures]} />
+      <MasterLoadErrorNotice failures={groupApi.masterLoadFailures} />
       {d.importError && (
         <div
           role="alert"
@@ -133,6 +134,17 @@ export default function DealsPage() {
               </option>
             ))}
           </select>
+        </label>
+        <label className="space-y-1">
+          <span className="block font-semibold text-slate-800">商談担当者</span>
+          <UserSearchSelect
+            ariaLabel="商談担当者"
+            status="all"
+            placeholder="全担当者(すべて)"
+            value={d.draft.ownerEmployeeNumber ?? ""}
+            onChange={(row) => d.changeDraft("ownerEmployeeNumber", row?.employeeNumber ?? "")}
+            className="w-full sm:w-56"
+          />
         </label>
         <label className="space-y-1">
           <span className="block font-semibold text-slate-800">
@@ -486,7 +498,6 @@ export default function DealsPage() {
 
       <DealFormModal
         f={form}
-        employees={d.employees}
         canEdit={canEditForm}
         canCreateGroup={canCreate}
         canAttach={canUpdate}

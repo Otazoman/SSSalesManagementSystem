@@ -93,11 +93,10 @@ describe("useStockTransfers", () => {
     expect(result.current.warehouseName(null)).toBe("");
   });
 
-  it("名称の引き当てで見つからないIDはIDをそのまま返す(品目は一覧の移動の品目の id だけ by-ids で読む)", async () => {
+  it("名称の引き当てで見つからないIDはIDをそのまま返す(品目は一覧の移動の品目の id だけ by-ids で読む。ロケーションの一覧は読まない)", async () => {
     const productRows = [{ id: "ITEM-1", name: "ボルトA", status: "active" }];
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith("/api/locations")) return json([{ id: "LOC-1", name: "A-01" }]);
       if (url.startsWith("/api/products/by-ids")) return json(byIdsBody(productRows, url));
       if (url.startsWith("/api/stock-transfers")) {
         return json([{ id: "T1", status: "IN_TRANSIT", items: [{ itemId: "ITEM-1" }] }]);
@@ -108,10 +107,10 @@ describe("useStockTransfers", () => {
     const { result } = renderHook(() => useStockTransfers(true));
     await waitFor(() => expect(result.current.productName("ITEM-1")).toBe("ボルトA"));
     expect(fetchMock.mock.calls.map((c) => String(c[0])).some((u) => u === "/api/products" || u.startsWith("/api/products?"))).toBe(false);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith("/api/locations"))).toBe(false);
     expect(result.current.productName("ITEM-X")).toBe("ITEM-X");
-    expect(result.current.locationName("LOC-1")).toBe("A-01");
-    expect(result.current.locationName("LOC-X")).toBe("LOC-X");
-    expect(result.current.locationName(null)).toBe("");
+    expect(Object.keys(result.current)).not.toContain("locationName");
+    expect(Object.keys(result.current)).not.toContain("locations");
   });
 
   it("reload で同じ条件のまま取り直す", async () => {

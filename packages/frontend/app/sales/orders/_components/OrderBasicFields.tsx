@@ -1,5 +1,7 @@
 import React from "react";
-import { PartnerMaster, UserOption, ProjectLookup } from "../_types";
+import type { UserListRow } from "../../../_shared/types/master-rows";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import { PartnerMaster, ProjectLookup } from "../_types";
 import { SourceQuoteViewer } from "./SourceQuoteViewer";
 import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 import type { PartnerListRow } from "../../../_shared/types/master-rows";
@@ -15,8 +17,7 @@ interface OrderBasicFieldsProps {
   orderDate: string;
   setOrderDate: (v: string) => void;
   salesPersonEmployeeNumber: string;
-  onSalesPersonChange: (id: string) => void;
-  userMaster: UserOption[];
+  onSalesPersonChange: (id: string, row: UserListRow | null) => void;
   salesPersonDepartment: string;
   setSalesPersonDepartment: (v: string) => void;
   departments: { id: string; name: string }[];
@@ -43,7 +44,6 @@ export function OrderBasicFields({
   setOrderDate,
   salesPersonEmployeeNumber,
   onSalesPersonChange,
-  userMaster,
   salesPersonDepartment,
   setSalesPersonDepartment,
   departments,
@@ -122,21 +122,12 @@ export function OrderBasicFields({
         <label className="block text-[10px] font-bold text-slate-800 mb-1">
           自社担当者 *
         </label>
-        <select
+        <UserSearchSelect
+          ariaLabel="自社担当者"
           required
-          className={`${inputClass} cursor-pointer`}
           value={salesPersonEmployeeNumber}
-          onChange={(e) => onSalesPersonChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 担当者を選択 --
-          </option>
-          {userMaster.map((user) => (
-            <option key={user.id} value={user.employeeNumber}>
-              {user.name} ({user.employeeNumber})
-            </option>
-          ))}
-        </select>
+          onChange={(row) => onSalesPersonChange(row?.employeeNumber ?? "", row)}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-800 mb-1">
@@ -163,18 +154,11 @@ export function OrderBasicFields({
             (実際にこの伝票を入力した担当者)
           </span>
         </label>
-        <select
-          className={`${inputClass} cursor-pointer`}
+        <UserSearchSelect
+          ariaLabel="入力担当者"
           value={inputPersonEmployeeNumber}
-          onChange={(e) => setInputPersonEmployeeNumber(e.target.value)}
-        >
-          <option value="">-- 担当者を選択 --</option>
-          {userMaster.map((user) => (
-            <option key={user.id} value={user.employeeNumber}>
-              {user.name} ({user.employeeNumber})
-            </option>
-          ))}
-        </select>
+          onChange={(row) => setInputPersonEmployeeNumber(row?.employeeNumber ?? "")}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-800 mb-1">

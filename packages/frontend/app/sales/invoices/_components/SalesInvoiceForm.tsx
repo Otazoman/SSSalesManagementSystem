@@ -1,7 +1,6 @@
 import React from "react";
 import {
   SalesInvoiceRecord,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -24,7 +23,6 @@ import type { ApplicantDepartmentOption } from "../../../types";
 interface SalesInvoiceFormProps {
   editingId: string | null;
   invoiceId: string;
-  userMaster: UserOption[];
   departments?: { id: string; name: string }[];
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
@@ -57,7 +55,6 @@ interface SalesInvoiceFormProps {
 export function SalesInvoiceForm({
   editingId,
   invoiceId,
-  userMaster,
   departments = [],
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
@@ -157,7 +154,6 @@ export function SalesInvoiceForm({
   } = useSalesInvoiceForm({
     editingId,
     invoiceId,
-    userMaster,
     departments,
     taxCategories,
     onSubmit,
@@ -221,7 +217,6 @@ export function SalesInvoiceForm({
             onOpenOrderPicker={openOrderPicker}
             salesPersonEmployeeNumber={salesPersonEmployeeNumber}
             onSalesPersonChange={handleSalesPersonChange}
-            userMaster={userMaster}
             salesPersonDepartment={salesPersonDepartment}
             setSalesPersonDepartment={setSalesPersonDepartment}
             departments={departments}

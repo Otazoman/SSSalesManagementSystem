@@ -36,6 +36,10 @@ export class LocationsService {
     return await this.repo.findMany(query, sort);
   }
 
+  async getByIds(ids: string[]) {
+    return await this.repo.findByIds(ids);
+  }
+
   async getLocationsPage(
     query: GetLocationsQuery,
     params: PaginationParams,

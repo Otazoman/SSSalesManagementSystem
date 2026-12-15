@@ -7,6 +7,7 @@ import { StatusPillTabs } from "../../_shared/ui/StatusPillTabs";
 import { ListToolbar } from "../../_shared/ui/ListToolbar";
 import { Button } from "../../_shared/ui/Button";
 import { SelectionBar } from "../../_shared/ui/SelectionBar";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 import { SavedSummaryModal } from "../../_shared/ui/SavedSummaryModal";
 import { useSearchParams } from "next/navigation";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
@@ -62,7 +63,6 @@ export default function SalesInvoicesPage() {
     total,
     totalPages,
     departments,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -205,8 +205,7 @@ export default function SalesInvoicesPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <SalesInvoiceSearchForm
-            userMaster={userMaster}
-            filters={filters}
+            filters={applyStaffFilter(filters, "salesPerson", staffFilterDefault(currentUser) ?? "")}
             setFilters={setFilters}
             onClear={handleClearSearch}
           />
@@ -297,7 +296,6 @@ export default function SalesInvoicesPage() {
           <SalesInvoiceTable
             approvalEnabled={isSalesInvoiceWfEnabled}
             invoices={invoices}
-            userMaster={userMaster}
             selectedInvoiceIds={selectedInvoiceIds}
             onSelectToggle={(id) => {
               const invoice = invoices.find((i) => i.id === id);
@@ -335,7 +333,6 @@ export default function SalesInvoicesPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             invoiceId={invoiceId}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}

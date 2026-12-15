@@ -64,7 +64,6 @@ export function usePurchaseOrderOperations({
   } = list;
   const {
     projects,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -224,7 +223,6 @@ export function usePurchaseOrderOperations({
     sortKeys,
     setSort,
     projects,
-    userMaster,
     units,
     taxCategories,
     accounts,

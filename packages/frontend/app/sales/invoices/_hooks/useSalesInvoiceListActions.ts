@@ -13,7 +13,7 @@ import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 interface UseSalesInvoiceListActionsProps {
   canDelete: boolean;
-  syncInvoices: (filters: Record<string, string>) => Promise<void>;
+  syncInvoices: (filters: Record<string, string | null>) => Promise<void>;
   handleImportCSV: (file: File) => Promise<boolean>;
   handleDeleteInvoice: (id: string) => Promise<boolean>;
   handleSubmitForApproval: (
@@ -62,7 +62,7 @@ export function useSalesInvoiceListActions({
     documentType: "",
     startDate: "",
     endDate: "",
-    salesPerson: "",
+    salesPerson: null, // REQ-038: 未指定(既定値=ログイン中の社員)。条件をクリアでも既定値に戻る
   });
 
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
@@ -95,7 +95,7 @@ export function useSalesInvoiceListActions({
       documentType: "",
       startDate: "",
       endDate: "",
-      salesPerson: "",
+      salesPerson: null, // REQ-038: 未指定(既定値=ログイン中の社員)。条件をクリアでも既定値に戻る
     });
     setFilterStatus("all");
   };

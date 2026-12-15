@@ -31,15 +31,15 @@ function quote(overrides: Partial<QuoteRecord>): QuoteRecord {
 
 // 取引先名は by-ids(PERF-13)で読む
 const partners = [{ id: "P-1", name: "取引先1" }];
-const userMaster = [
-  { id: "U-1", name: "営業太郎", employeeNumber: "E-1" },
-  { id: "U-2", name: "入力花子", employeeNumber: "E-2" },
+// 担当者の氏名は by-ids(従業員番号で読む。PERF-15)
+const users = [
+  { id: "U-1", name: "営業太郎", employeeNumber: "E-1", isActive: true },
+  { id: "U-2", name: "入力花子", employeeNumber: "E-2", isActive: true },
 ];
 
 function renderTable(overrides: Partial<ComponentProps<typeof QuoteTable>> = {}) {
   const props = {
     quotes: [quote({})],
-    userMaster,
     selectedQuoteIds: [],
     onTogglePage: vi.fn(),
     pageAllSelected: false,
@@ -52,7 +52,7 @@ function renderTable(overrides: Partial<ComponentProps<typeof QuoteTable>> = {})
     canDelete: true,
     ...overrides,
   };
-  stubMasterByIds({ partners });
+  stubMasterByIds({ partners, users });
   render(<QuoteTable {...props} />, { wrapper: SwrTestWrapper });
   return props;
 }
@@ -68,9 +68,12 @@ describe("QuoteTable: 表示", () => {
     expect(within(versionSelect).getByRole("option", { name: "枝番: 2 (Ver.2)" })).toBeInTheDocument();
   });
 
-  it("担当者は社員番号から名前を出し、一覧に無い時は未設定と出す", () => {
-    renderTable({ quotes: [quote({ salesPersonEmployeeNumber: "E-9", inputPersonEmployeeNumber: "E-2" })] });
+  it("担当者は社員番号から名前を出し、空の時は未設定、引けない社員番号はそのまま出す", async () => {
+    renderTable({ quotes: [quote({ salesPersonEmployeeNumber: "E-9", inputPersonEmployeeNumber: "" })] });
+    expect(await screen.findByText("E-9")).toBeInTheDocument();
     expect(screen.getByText("未設定")).toBeInTheDocument();
+    renderTable({ quotes: [quote({ salesPersonEmployeeNumber: "E-1", inputPersonEmployeeNumber: "E-2" })] });
+    expect(await screen.findByText("営業太郎")).toBeInTheDocument();
     expect(screen.getByText("入力花子")).toBeInTheDocument();
   });
 

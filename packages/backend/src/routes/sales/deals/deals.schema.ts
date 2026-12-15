@@ -106,5 +106,7 @@ export const OpenTasksQuerySchema = v.object({
   assigneeEmployeeNumber: v.optional(v.string()),
   // 指定すると、その取引先の商談のタスクのみ
   partnerId: v.optional(v.string()),
+  // 指定すると、その社員が担当の商談(deals.ownerEmployeeNumber)のタスクのみ(タスク自身の担当者ではない)
+  ownerEmployeeNumber: v.optional(v.string()),
 });
 export type OpenTasksQuery = v.InferOutput<typeof OpenTasksQuerySchema>;

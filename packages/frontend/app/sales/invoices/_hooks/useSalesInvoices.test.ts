@@ -93,7 +93,7 @@ afterEach(() => {
 });
 
 describe("useSalesInvoices: マスタの取得", () => {
-  it("閲覧権限があれば取引先・品目・ユーザー・単位・税区分・勘定科目・プロジェクトを取得する", async () => {
+  it("閲覧権限があれば取引先・品目・単位・税区分・勘定科目・プロジェクトを取得する(ユーザーは全件を読まない)", async () => {
     const spy = stubFetch();
 
     renderHook(() => useSalesInvoices({ canRead: true, permsLoading: false }));
@@ -103,7 +103,8 @@ describe("useSalesInvoices: マスタの取得", () => {
     // PERF-13: 取引先・品目は全件を読まない(画面の候補検索と by-ids で読む)
     expect(urls.some((u) => u.startsWith("/api/partners"))).toBe(false);
     expect(urls.some((u) => u.startsWith("/api/products"))).toBe(false);
-    expect(urls).toContain("/api/users");
+    // PERF-15: 担当者は全件を読まない(候補検索と by-ids で読む)
+    expect(urls).not.toContain("/api/users");
     expect(urls).toContain("/api/units");
     expect(urls).toContain("/api/accounts");
   });
@@ -124,7 +125,7 @@ describe("useSalesInvoices: マスタの取得", () => {
 
     const { result } = renderHook(() => useSalesInvoices({ canRead: true, permsLoading: false }));
 
-    await waitFor(() => expect(urlsCalled(spy)).toContain("/api/users"));
+    await waitFor(() => expect(urlsCalled(spy)).toContain("/api/units"));
     expect(result.current).not.toHaveProperty("partners");
     expect(result.current).not.toHaveProperty("products");
   });

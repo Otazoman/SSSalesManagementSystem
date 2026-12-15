@@ -21,9 +21,9 @@ interface UseOrderSaveActionsProps {
   setEditingId: (id: string) => void;
   setOrderId: (id: string) => void;
   setViewMode: (mode: "LIST" | "FORM") => void;
-  filters: Record<string, string>;
+  filters: Record<string, string | null>;
   filterStatus: string;
-  syncOrders: (filters: Record<string, string>) => Promise<void>;
+  syncOrders: (filters: Record<string, string | null>) => Promise<void>;
   setError: (msg: string) => void;
   setMessage: (msg: string) => void;
   setWarning: (msg: string) => void;

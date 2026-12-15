@@ -1,9 +1,11 @@
-import { useState, useMemo } from "react";
+import { useState, useCallback } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { usePermissionContext } from "../../../_shared/app/permission-context";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
 import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
+import { applyStaffFilter, dropNullFilters, staffFilterDefault } from "../../../_shared/staff-filter";
 import {
   buildCsvUrlOfFilters,
   buildFilterListUrlBuilder,
@@ -11,26 +13,12 @@ import {
 } from "../../_shared/use-purchase-document-list";
 import {
   PurchaseRecognitionRecord,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
   ProjectLookup,
 } from "../_types";
 import { todayJst } from "shared/date/jst-date";
-
-interface RawUserRelation {
-  departmentId?: string;
-  department_id?: string;
-}
-
-interface RawUserRecord {
-  id: string;
-  name: string;
-  employeeNumber: string;
-  department?: string;
-  relations?: RawUserRelation[];
-}
 
 interface DepartmentOption {
   id: string;
@@ -52,6 +40,9 @@ function fetchMaster<T>(url: string): Promise<T> {
 
 // Item10: sales/invoices/_hooks/useSalesInvoices.tsと同じ構成(メール送信・特殊ダミーデータ生成は対象外)
 export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRecognitionsProps) {
+  // REQ-038: 担当者(purchasePerson)が未指定(null)の時は既定値(ログイン中の社員。管理者は空)
+  const { user: currentUser } = usePermissionContext();
+  const staffDefault = staffFilterDefault(currentUser);
   // 一覧の読み込み(SWR)。ヘッダクリックソート(追加要望D・J-1-a)もこの中で持つ
   const list = usePurchaseDocumentList<Record<string, string>, PurchaseRecognitionRecord>({
     enabled: !(permsLoading || !canRead),
@@ -63,12 +54,6 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
   const { requestList } = list;
   // マスタは MASTER の preset(5分)で読む。各マスタは独立した useSWR(1つの失敗が他に影響しない)
   const masterEnabled = !(permsLoading || !canRead);
-  // 利用者と部署は両方そろった時だけ使う(以前の Promise.all と同じ。片方の失敗は両方を空にする)
-  const usersSwr = useSWR<RawUserRecord[]>(
-    masterEnabled ? "/api/users" : null,
-    fetchMaster<RawUserRecord[]>,
-    masterSwrOptions("ユーザーマスタ"),
-  );
   const departmentsSwr = useSWR<DepartmentOption[]>(
     masterEnabled ? "/api/departments?status=active" : null,
     fetchMaster<DepartmentOption[]>,
@@ -100,33 +85,21 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
   const taxCategories = taxCategoriesSwr.data ?? NONE;
   const accounts = accountsSwr.data ?? NONE;
   const projects = projectsSwr.data ?? NONE;
-  const departments: DepartmentOption[] =
-    (usersSwr.data !== undefined ? departmentsSwr.data : undefined) ?? NONE;
-  const userMaster = useMemo<UserOption[]>(() => {
-    if (!usersSwr.data || !departmentsSwr.data) return NONE;
-    const fetchedDepts = departmentsSwr.data;
-    return usersSwr.data.map((u) => {
-      const deptNames = (u.relations || [])
-        .map((r) => {
-          if (!r.departmentId) return "全社共通";
-          const foundDept = fetchedDepts.find((d) => d.id === r.departmentId);
-          return foundDept ? foundDept.name : "";
-        })
-        .filter(Boolean);
-
-      return {
-        ...u,
-        departments: deptNames.length > 0 ? deptNames : [u.department || ""],
-      };
-    });
-  }, [usersSwr.data, departmentsSwr.data]);
+  const departments: DepartmentOption[] = departmentsSwr.data ?? NONE;
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // 従来の sync 関数(検索条件の変化・保存後の再読み込みで呼ぶ)。ページ・件数は今の値を使う
-  const syncRecognitions = requestList;
+  // ユーザー未確定の間は読まない(最初の依頼から既定値付きで読むため)
+  const syncRecognitions = useCallback(
+    (filters: Record<string, string | null>, overrides?: { page?: number; limit?: number }) => {
+      if (staffDefault === null) return Promise.resolve();
+      return requestList(dropNullFilters(applyStaffFilter(filters, "purchasePerson", staffDefault)), overrides);
+    },
+    [requestList, staffDefault],
+  );
 
   const handleImportCSV = async (file: File) => {
     setIsSubmitting(true);
@@ -236,7 +209,6 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
 
   // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
   const masterLoadFailures = useMasterLoadErrors([
-    { label: "ユーザーマスタ", error: usersSwr.error, retry: usersSwr.mutate },
     { label: "部署マスタ", error: departmentsSwr.error, retry: departmentsSwr.mutate },
     { label: "単位マスタ", error: unitsSwr.error, retry: unitsSwr.mutate },
     { label: "税区分マスタ", error: taxCategoriesSwr.error, retry: taxCategoriesSwr.mutate },
@@ -257,7 +229,6 @@ export function usePurchaseRecognitions({ canRead, permsLoading }: UsePurchaseRe
     setLimit: list.setLimit,
     total: list.total,
     totalPages: list.totalPages,
-    userMaster,
     departments,
     units,
     taxCategories,

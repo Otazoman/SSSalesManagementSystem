@@ -10,14 +10,12 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const userMaster = [{ id: "u1", name: "山田太郎", employeeNumber: "E001" }];
 const departments = [{ id: "d1", name: "営業部" }];
 
 // 初期化effectの依存配列に含まれるpropsは、レンダーの度に作り直さない(無限ループ防止)
 const props = {
   editingId: null,
   recognitionId: "",
-  userMaster,
   departments,
   onSubmit: vi.fn(),
 };

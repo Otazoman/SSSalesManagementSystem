@@ -176,5 +176,6 @@ export type PurchaseRecognitionSearchFilters = {
   documentType: string;
   startDate: string;
   endDate: string;
-  purchasePerson: string;
+  // REQ-038: null は「未指定」(既定値=ログイン中の社員。管理者は空)。"" は「すべて」
+  purchasePerson: string | null;
 };

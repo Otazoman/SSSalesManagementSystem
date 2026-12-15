@@ -1,7 +1,6 @@
 import React from "react";
 import {
   QuoteRecord,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   ProjectLookup,
@@ -23,7 +22,6 @@ import { QuoteLostControl } from "./QuoteLostControl";
 interface QuoteFormProps {
   editingId: string | null;
   quoteId: string;
-  userMaster: UserOption[];
   departments?: DepartmentMaster[];
   // 追加要望F: 申請部門選択用。上のdepartments(自社部門マスタ、貴社担当部門欄向け)とは別物。
   applicantDepartments?: ApplicantDepartmentOption[];
@@ -66,7 +64,6 @@ interface QuoteFormProps {
 export function QuoteForm({
   editingId,
   quoteId,
-  userMaster,
   departments = [],
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
@@ -165,7 +162,6 @@ export function QuoteForm({
   } = useQuoteForm({
     editingId,
     quoteId,
-    userMaster,
     departments,
     taxCategories,
     onSubmit,
@@ -235,7 +231,6 @@ export function QuoteForm({
           setValidUntil={setValidUntil}
           salesPersonEmployeeNumber={salesPersonEmployeeNumber}
           onSalesPersonChange={handleSalesPersonChange}
-          userMaster={userMaster}
           salesPersonDepartment={salesPersonDepartment}
           setSalesPersonDepartment={setSalesPersonDepartment}
           departments={departments}

@@ -162,3 +162,60 @@ describe("SalesOrdersPage: ページをまたぐ選択", () => {
     await waitFor(() => expect(screen.queryByText(/件選択中/)).not.toBeInTheDocument());
   });
 });
+
+// REQ-038: 自社担当者の既定値(一般ユーザーは自分の社員番号、システム管理者は空)。最初の一覧の依頼から既定値を付ける
+describe("SalesOrdersPage: REQ-038 自社担当者の既定値", () => {
+  const salesOrderListUrls = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith("/api/sales-orders?"));
+
+  async function renderAs(roleId: string) {
+    mockUsePermissionContext.mockReturnValue({ user: { id: "user-1", employeeNumber: "E001", roleId } });
+    mockUsePagePermissions.mockReturnValue({
+      canCreate: true,
+      canRead: true,
+      canUpdate: true,
+      canDelete: true,
+      isSalesOrderWfEnabled: false,
+      loading: false,
+    });
+    const spy = mockFetch([]);
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await waitFor(() => expect(salesOrderListUrls(spy).length).toBeGreaterThan(0));
+    return spy;
+  }
+
+  it("一般ユーザー: 最初の一覧の依頼から自分の社員番号で絞る(絞らない依頼はしない)", async () => {
+    const spy = await renderAs("user");
+    const urls = salesOrderListUrls(spy);
+    expect(urls[0]).toContain("salesPerson=E001");
+    expect(urls.every((u) => u.includes("salesPerson=E001"))).toBe(true);
+  });
+
+  it("一般ユーザー: 条件をクリアしても担当者は自分に戻る(担当者の欄には自分が残る)", async () => {
+    await renderAs("user");
+    fireEvent.change(screen.getByPlaceholderText("件名キーワード"), { target: { value: "テスト" } });
+    expect(screen.getByPlaceholderText("件名キーワード")).toHaveValue("テスト");
+    fireEvent.click(screen.getByRole("button", { name: /条件をクリア/ }));
+    await waitFor(() => expect(screen.getByPlaceholderText("件名キーワード")).toHaveValue(""));
+    // 担当者の欄の「クリア」ボタンは、値が入っている時だけ出る(自分の社員番号が残っている確認)
+    expect(screen.getByRole("button", { name: "クリア" })).toBeInTheDocument();
+  });
+
+  it("一般ユーザー: 担当者の欄の「クリア」で外すと、担当者で絞らず全員を取得する", async () => {
+    const spy = await renderAs("user");
+    fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+    await waitFor(() => expect(salesOrderListUrls(spy).at(-1)).not.toContain("salesPerson"));
+    expect(screen.queryByRole("button", { name: "クリア" })).not.toBeInTheDocument();
+  });
+
+  it("システム管理者: 最初は担当者で絞らず、条件をクリアしても空のまま", async () => {
+    const spy = await renderAs("admin");
+    expect(salesOrderListUrls(spy).some((u) => u.includes("salesPerson"))).toBe(false);
+    fireEvent.change(screen.getByPlaceholderText("件名キーワード"), { target: { value: "テスト" } });
+    fireEvent.click(screen.getByRole("button", { name: /条件をクリア/ }));
+    await waitFor(() => expect(screen.getByPlaceholderText("件名キーワード")).toHaveValue(""));
+    expect(screen.queryByRole("button", { name: "クリア" })).not.toBeInTheDocument();
+    expect(salesOrderListUrls(spy).every((u) => !u.includes("salesPerson"))).toBe(true);
+  });
+});

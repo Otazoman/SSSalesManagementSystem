@@ -91,10 +91,12 @@ describe("useReturnHistory", () => {
     expect(result.current.status).toBe("");
   });
 
-  it("マスタの取得に失敗しても例外にならず、選択肢は空のまま", async () => {
+  // PERF-15: ロケーション・作成者は候補検索で選ぶため、マスタの全件は読まない(倉庫の取得の失敗だけ通知する)
+  it("マスタの取得に失敗しても例外にならず、選択肢は空のまま(通知は倉庫だけ)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "エラー" }, 500)));
     const { result } = renderHook(() => useReturnHistory(false));
-    await waitFor(() => expect(result.current.warehouses).toEqual([]));
-    expect(result.current.users).toEqual([]);
+    await waitFor(() => expect(result.current.masterLoadFailures.map((f) => f.label)).toEqual(["倉庫マスタ"]));
+    expect(result.current.warehouses).toEqual([]);
+    expect(Object.keys(result.current)).not.toContain("users");
   });
 });

@@ -23,17 +23,20 @@ function auditCalls(fetchMock: { mock: { calls: unknown[][] } }) {
 }
 
 describe("useAuditHistory", () => {
-  it("enabled=false の間は棚卸一覧を取得しない(マスタは読む)", async () => {
+  it("enabled=false の間は棚卸一覧を取得しない(作成者・ロケーションの全件は読まない。倉庫は読む)", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
     renderHook(() => useAuditHistory(false));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(auditCalls(fetchMock)).toEqual([]);
     const urls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
-    expect(urls).toContain("/api/users");
+    // 作成者は候補検索で選ぶ(PERF-15)。ユーザーの全件は読まない
+    expect(urls.some((u) => u.startsWith("/api/users"))).toBe(false);
     // 品目は全件を読まない(候補検索で選ぶ・PERF-13)
     expect(urls.some((u) => u.startsWith("/api/products"))).toBe(false);
-    expect(urls).toContain("/api/locations?status=active");
+    // ロケーションは候補検索で選ぶ(倉庫で絞る)。全件は読まない(PERF-15)
+    expect(urls.some((u) => u === "/api/locations" || u.startsWith("/api/locations?"))).toBe(false);
+    expect(urls).toContain("/api/warehouses?status=active");
   });
 
   it("有効化されると条件なしの一覧URLで取得し、結果を audits に入れる", async () => {
@@ -86,24 +89,42 @@ describe("useAuditHistory", () => {
     );
   });
 
+  it("倉庫を絞ると warehouseId を送り、倉庫が変わったらロケーションを外す", async () => {
+    const fetchMock = vi.fn(async () => json([]));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useAuditHistory(true));
+    await waitFor(() => expect(auditCalls(fetchMock).length).toBeGreaterThan(0));
+
+    act(() => result.current.setWarehouseId("WH-1"));
+    act(() => result.current.setLocationId("LOC-1"));
+    await waitFor(() => expect(auditCalls(fetchMock).some((u) => u.includes("warehouseId=WH-1&locationId=LOC-1"))).toBe(true));
+    act(() => result.current.setWarehouseId("WH-2"));
+    expect(result.current.locationId).toBe("");
+    await waitFor(() => expect(auditCalls(fetchMock).some((u) => u.includes("warehouseId=WH-2"))).toBe(true));
+  });
+
   it("clearFilters で全ての検索条件を空に戻す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json([])));
     const { result } = renderHook(() => useAuditHistory(false));
     act(() => {
       result.current.setStatus("CONFIRMED");
       result.current.setCreatedBy("E001");
+      result.current.setWarehouseId("WH-1");
       result.current.setLocationId("LOC-1");
     });
     act(() => result.current.clearFilters());
     expect(result.current.status).toBe("");
     expect(result.current.createdBy).toBe("");
+    expect(result.current.warehouseId).toBe("");
     expect(result.current.locationId).toBe("");
   });
 
   it("マスタの取得に失敗しても例外にならず、選択肢が空のまま", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "エラー" }, 500)));
     const { result } = renderHook(() => useAuditHistory(false));
-    await waitFor(() => expect(result.current.users).toEqual([]));
-    expect(result.current.locations).toEqual([]);
+    await waitFor(() => expect(result.current.masterLoadFailures.map((f) => f.label)).toEqual(["倉庫マスタ"]));
+    expect(result.current.warehouses).toEqual([]);
+    expect(Object.keys(result.current)).not.toContain("users");
+    expect(Object.keys(result.current)).not.toContain("locations");
   });
 });

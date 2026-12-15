@@ -260,6 +260,24 @@ describe("追加要望M-1: 商談管理(専用DB)", () => {
     expect((await call(`/${id}/tasks/${done}/done`, "PUT", {})).status).toBe(400);
   });
 
+  it("REQ-038: 未完了タスク一覧は商談の担当者(ownerEmployeeNumber)で絞り込める。タスク自身の担当者では絞らない。指定しなければ従来どおり", async () => {
+    // EMP001 が担当の商談(タスクの担当は EMP002)/ EMP002 が担当の商談(タスクの担当は EMP001)/ 担当の無い商談
+    await register({ title: "EMP001の商談", ownerEmployeeNumber: "EMP001", tasks: [{ title: "A-task", assigneeEmployeeNumber: "EMP002" }] });
+    await register({ title: "EMP002の商談", ownerEmployeeNumber: "EMP002", partnerId: "PR-2", tasks: [{ title: "B-task", assigneeEmployeeNumber: "EMP001" }] });
+    await register({ title: "担当なしの商談", tasks: [{ title: "C-task" }] });
+
+    const titles = async (path: string) => ((await (await call(path)).json()) as any[]).map((t) => t.title).sort();
+    // 指定なし: 従来どおり全件
+    expect(await titles("/tasks")).toEqual(["A-task", "B-task", "C-task"]);
+    // 商談の担当者で絞る(タスクの担当者 EMP001 の B-task は含まれない)
+    expect(await titles("/tasks?ownerEmployeeNumber=EMP001")).toEqual(["A-task"]);
+    expect(await titles("/tasks?ownerEmployeeNumber=EMP002")).toEqual(["B-task"]);
+    expect(await titles("/tasks?ownerEmployeeNumber=NOBODY")).toEqual([]);
+    // 他の絞り込みと併用できる
+    expect(await titles("/tasks?ownerEmployeeNumber=EMP002&partnerId=PR-1")).toEqual([]);
+    expect(await titles("/tasks?ownerEmployeeNumber=EMP002&partnerId=PR-2")).toEqual(["B-task"]);
+  });
+
   it("見込客担当者を登録・更新・削除でき、削除しても過去の商談の面談者名は残る", async () => {
     const contactId = await createProspectContact();
     const list = (await (await call("/prospect-contacts?partnerId=PR-1")).json()) as any[];

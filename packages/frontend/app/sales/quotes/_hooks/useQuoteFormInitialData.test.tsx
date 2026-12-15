@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, type Mock } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useQuoteFormInitialData } from "./useQuoteFormInitialData";
-import type { QuoteRecord, PartnerMaster, ProductMaster, UserOption } from "../_types";
+import type { QuoteRecord, PartnerMaster, ProductMaster } from "../_types";
 import type { QuoteFormHeader } from "./useQuoteFormHeader";
 import type { QuoteFormItems } from "./useQuoteFormItems";
 import type { QuoteFormAttachments } from "./useQuoteFormAttachments";
@@ -27,7 +27,6 @@ function spyBag<T>(): T {
 // 再描画の間も同じ配列を渡す(effect の依存が毎回変わって、無関係に再実行されないようにする)
 const PARTNERS: PartnerMaster[] = [];
 const PRODUCTS: ProductMaster[] = [];
-const USERS: UserOption[] = [];
 
 function jsonResponse(body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -66,7 +65,6 @@ function props(editingId: string, initialData: QuoteRecord, company: QuoteFormCo
     initialData,
     partners: PARTNERS,
     products: PRODUCTS,
-    userMaster: USERS,
     currentUserEmployeeNumber: undefined,
     header: spyBag<QuoteFormHeader>(),
     items: spyBag<QuoteFormItems>(),

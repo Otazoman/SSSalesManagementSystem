@@ -310,6 +310,10 @@ workflow-engine/engine.ts(対象の種類を知らない)
   - `GET /api/products/by-ids?ids=A,B`・`GET /api/partners/by-ids?ids=A,B` … 一覧と同じ形の配列を返す(状態は問わない。存在しないコードは含まない。空・未指定は `[]`)。200件を超えると 400。
   - `GET /api/products/by-scan-code?code=X` … 商品バーコード → 品目コードの順で、有効(`active`)な品目1件を `{ product }` で返す。見つからない時は `{ product: null }`(200)。frontend の `matchProductByScanCode` と同じ順番。
   - 検索語の一致は `containsText`(`instr`・大文字小文字は区別しない)。`LIKE` は使いません。id の一括は `inJsonList`(バインド変数1個)で読みます。
+- **PERF-15(ロケーション・ユーザーの候補検索・一括取得)**: 既存の項目・応答は変えず、以下を追加しました(一覧と同じ認可・`/:id` より前に登録)。
+  - `GET /api/locations?keyword=` … ロケーションID・ロケーション名のどちらかに含まれる(他の条件と AND)。`GET /api/locations/by-ids?ids=A,B` … 一覧と同じ形の配列(状態は問わない。200件を超えると 400)。
+  - `GET /api/users?keyword=` … 従業員番号・氏名のどちらかに含まれる。`GET /api/users/by-ids?ids=EMP1,EMP2` … キーは従業員番号(書類の担当者・作成者が持つ値と同じ)。一覧と同じ形の配列(状態は問わない。200件を超えると 400)。
+  - ユーザー一覧の絞り込み(状態・従業員番号・氏名・メール・所属・権限)とページ分割は SQL で行います(以前は全件を読んで JS で絞っていました)。所属・権限は、ユーザーの所属・権限の行のどれかが条件に合えば一致し、所属と権限は別々に判定します。並び替えは同値の時、挿入順のままです。CSV の出力は従来どおり絞った全件を使います。
 
 ### 5-3. 複数の表への書き込み
 

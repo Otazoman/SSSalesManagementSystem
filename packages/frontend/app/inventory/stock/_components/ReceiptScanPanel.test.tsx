@@ -49,13 +49,13 @@ function makeForm(overrides: Record<string, unknown> = {}) {
     sourceWarehouseId: "",
     setSourceWarehouseId: vi.fn(),
     allWarehouses: [],
-    locations: [],
     warehouses: [],
     selectedLocation: null,
     setSelectedLocation: vi.fn(),
     selectedProduct: null,
     setSelectedProduct: vi.fn(),
-    findLocationById: vi.fn(() => null),
+    // PERF-15: ロケーションは読んだ時に id で1件読む(Promise)
+    findLocationById: vi.fn(() => Promise.resolve(null)),
     lotNumber: "",
     setLotNumber: vi.fn(),
     quantity: "",
@@ -97,22 +97,24 @@ beforeEach(() => {
 });
 
 describe("ReceiptScanPanel", () => {
-  it("ロケーションを読み取ると、該当のロケーションを選択して読み取り結果を出す", () => {
-    h.form = makeForm({ findLocationById: vi.fn(() => location) });
+  it("ロケーションを読み取ると、該当のロケーションを選択して読み取り結果を出す", async () => {
+    const findLocationById = vi.fn(() => Promise.resolve(location));
+    h.form = makeForm({ findLocationById });
     const setSelected = (h.form as { setSelectedLocation: ReturnType<typeof vi.fn> }).setSelectedLocation;
     render(<ReceiptScanPanel onSuccess={vi.fn()} />);
     act(() => h.detect.current?.(" LOC-1 "));
-    expect(setSelected).toHaveBeenCalledWith(location);
-    expect(screen.getByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
+    expect(findLocationById).toHaveBeenCalledWith("LOC-1");
+    await waitFor(() => expect(setSelected).toHaveBeenCalledWith(location));
+    expect(await screen.findByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
   });
 
-  it("該当しないロケーションコードはエラーとして setError に渡し、選択はしない", () => {
+  it("該当しないロケーションコードはエラーとして setError に渡し、選択はしない", async () => {
     const setError = vi.fn();
     const setSelected = vi.fn();
     h.form = makeForm({ setError, setSelectedLocation: setSelected });
     render(<ReceiptScanPanel onSuccess={vi.fn()} />);
     act(() => h.detect.current?.("LOC-X"));
-    expect(setError).toHaveBeenCalledWith("ロケーションコード「LOC-X」に該当するロケーションが見つかりません");
+    await waitFor(() => expect(setError).toHaveBeenCalledWith("ロケーションコード「LOC-X」に該当するロケーションが見つかりません"));
     expect(setSelected).not.toHaveBeenCalled();
   });
 

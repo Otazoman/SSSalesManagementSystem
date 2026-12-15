@@ -52,9 +52,9 @@ function makeForm(overrides: Record<string, unknown> = {}) {
     destinationWarehouseId: "",
     setDestinationWarehouseId: vi.fn(),
     allWarehouses: [],
-    locations: [],
     warehouses: [],
-    findLocationById: vi.fn(() => undefined),
+    // PERF-15: ロケーションは読んだ時に id で1件読む(Promise)
+    findLocationById: vi.fn(() => Promise.resolve(null)),
     setSelectedLocation: vi.fn(),
     setSelectedProduct: vi.fn(),
     selectedLocation: null,
@@ -107,21 +107,21 @@ describe("ShipmentScanPanel", () => {
     expect(onCancelEdit).toHaveBeenCalledTimes(1);
   });
 
-  it("ロケーションのスキャンは、有効なコードなら選択し、該当が無ければエラーを出す", () => {
-    h.form = makeForm({ findLocationById: vi.fn(() => location) });
+  it("ロケーションのスキャンは、有効なコードなら選択し、該当が無ければエラーを出す", async () => {
+    h.form = makeForm({ findLocationById: vi.fn(() => Promise.resolve(location)) });
     h.scanText = " LOC-1 ";
     const { unmount } = render(<ShipmentScanPanel onSuccess={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "ロケーションQRスキャン" }));
     expect((h.form.findLocationById as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("LOC-1");
-    expect(h.form.setSelectedLocation).toHaveBeenCalledWith(location);
-    expect(screen.getByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
+    await waitFor(() => expect(h.form.setSelectedLocation).toHaveBeenCalledWith(location));
+    expect(await screen.findByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
     unmount();
 
-    h.form = makeForm({ findLocationById: vi.fn(() => undefined) });
+    h.form = makeForm({ findLocationById: vi.fn(() => Promise.resolve(null)) });
     h.scanText = "XX-9";
     render(<ShipmentScanPanel onSuccess={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "ロケーションQRスキャン" }));
-    expect(h.form.setError).toHaveBeenCalledWith("ロケーションコード「XX-9」に該当するロケーションが見つかりません");
+    await waitFor(() => expect(h.form.setError).toHaveBeenCalledWith("ロケーションコード「XX-9」に該当するロケーションが見つかりません"));
     expect(h.form.setSelectedLocation).not.toHaveBeenCalled();
   });
 

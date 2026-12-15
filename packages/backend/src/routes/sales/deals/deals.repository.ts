@@ -327,13 +327,19 @@ export class DealsRepository {
   }
 
   // 未完了タスク(担当者・取引先で絞り込み可)。期限の早い順(期限なしは最後)
-  async findOpenTasks({ assigneeEmployeeNumber, partnerId }: OpenTasksQuery = {}): Promise<DealTaskRow[]> {
+  async findOpenTasks({ assigneeEmployeeNumber, partnerId, ownerEmployeeNumber }: OpenTasksQuery = {}): Promise<DealTaskRow[]> {
     const t = dealsSchema.dealTasks;
     const d = dealsSchema.deals;
     const conditions = [eq(t.isDone, false)];
     if (assigneeEmployeeNumber) conditions.push(eq(t.assigneeEmployeeNumber, assigneeEmployeeNumber));
     if (partnerId) {
       conditions.push(inArray(t.dealId, this.db.select({ id: d.id }).from(d).where(eq(d.partnerId, partnerId))));
+    }
+    // REQ-038: 商談の担当者(deals.ownerEmployeeNumber)で絞り込む(タスクの担当者ではない)
+    if (ownerEmployeeNumber) {
+      conditions.push(
+        inArray(t.dealId, this.db.select({ id: d.id }).from(d).where(eq(d.ownerEmployeeNumber, ownerEmployeeNumber))),
+      );
     }
     return this.db
       .select()

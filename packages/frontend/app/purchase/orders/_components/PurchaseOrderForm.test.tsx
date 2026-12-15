@@ -67,7 +67,6 @@ function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderForm>[0]> =
     setPaidAt: vi.fn(),
     transactionType: "NORMAL" as const,
     setTransactionType: vi.fn(),
-    userMaster: [],
     units: [],
     taxCategories: [],
     accounts: [],

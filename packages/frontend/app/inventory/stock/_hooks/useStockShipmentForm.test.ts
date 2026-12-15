@@ -155,7 +155,8 @@ describe("useStockShipmentForm: 1品目だけのロケーションは品目を�
       "fetch",
       vi.fn(async (url: string) => {
         const u = url.toString();
-        if (u.includes("/api/locations")) return jsonResponse(LOCATIONS);
+        // ロケーションは全件を読まず、id(by-ids)で1件ずつ引く(PERF-15)
+        if (u.includes("/api/locations/by-ids")) return jsonResponse(byIdsBody(LOCATIONS, u));
         if (u.includes("/api/warehouses")) return jsonResponse(WAREHOUSES);
         if (u.includes("/api/products/by-ids")) return jsonResponse(byIdsBody(PRODUCT_LIST, u));
         if (u.includes("/api/stocks")) return jsonResponse(STOCKS);

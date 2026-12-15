@@ -11,7 +11,7 @@ import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 interface UseOrderListActionsProps {
   canDelete: boolean;
-  syncOrders: (filters: Record<string, string>) => Promise<void>;
+  syncOrders: (filters: Record<string, string | null>) => Promise<void>;
   handleImportCSV: (file: File) => Promise<boolean>;
   handleDeleteOrder: (id: string) => Promise<boolean>;
   handleSubmitForApproval: (
@@ -60,7 +60,7 @@ export function useOrderListActions({
     itemName: "",
     startDate: "",
     endDate: "",
-    salesPerson: "",
+    salesPerson: null, // REQ-038: 未指定(既定値=ログイン中の社員)
     hasBackorder: "",
     hasUnrecognizedSales: "",
     advanceStatus: "",
@@ -95,7 +95,7 @@ export function useOrderListActions({
       itemName: "",
       startDate: "",
       endDate: "",
-      salesPerson: "",
+      salesPerson: null, // REQ-038: 条件をクリアすると既定値(ログイン中の社員。管理者は空)に戻る
       hasBackorder: "",
       hasUnrecognizedSales: "",
       advanceStatus: "",

@@ -25,7 +25,7 @@ export function ReceiptInstructionPanel(props: ReceiptInstructionPanelProps) {
         <MessageBanner message={s.message.message} error={s.message.error} />
       )}
       {s.form.error && <MessageBanner error={s.form.error} />}
-      <MasterLoadErrorNotice failures={[...s.form.masterLoadFailures, ...s.history.masterLoadFailures]} />
+      <MasterLoadErrorNotice failures={s.form.masterLoadFailures} />
 
       <ReceiptInstructionForm
         editTarget={s.editTarget}

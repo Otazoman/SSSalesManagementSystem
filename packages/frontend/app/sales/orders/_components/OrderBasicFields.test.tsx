@@ -15,7 +15,11 @@ const PARTNERS = [
 ];
 
 function renderFields(overrides: Record<string, unknown> = {}) {
-  const spy = stubMasterByIds({ partners: PARTNERS });
+  // 担当者は全件を読まず、候補検索と by-ids で従業員番号から読む(PERF-15)
+  const spy = stubMasterByIds({
+    partners: PARTNERS,
+    users: [{ id: "E-1", employeeNumber: "E-1", name: "営業太郎", isActive: true }],
+  });
   const handlers = {
     setOrderTitle: vi.fn(),
     onPartnerChange: vi.fn(),
@@ -33,7 +37,6 @@ function renderFields(overrides: Record<string, unknown> = {}) {
       sourceQuoteId={null}
       orderDate="2026-09-02"
       salesPersonEmployeeNumber=""
-      userMaster={[{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }] as never}
       salesPersonDepartment=""
       departments={[{ id: "D-1", name: "営業部" }]}
       inputPersonEmployeeNumber=""
@@ -99,24 +102,21 @@ describe("OrderBasicFields: 取引先", () => {
 });
 
 describe("OrderBasicFields: 担当者・プロジェクト・入力", () => {
-  it("自社担当者は、名前と社員番号を出し、選ぶと社員番号を通知する", () => {
-    const { onSalesPersonChange, fieldOf } = renderFields();
-    expect(screen.getAllByRole("option", { name: "営業太郎 (E-1)" })).toHaveLength(2);
-    fireEvent.change(fieldOf("自社担当者 *").querySelector("select")!, {
-      target: { value: "E-1" },
-    });
-    expect(onSalesPersonChange).toHaveBeenCalledWith("E-1");
+  it("自社担当者は候補から選ぶと、行を添えて社員番号を通知する", async () => {
+    const { onSalesPersonChange } = renderFields();
+    fireEvent.change(screen.getByLabelText("自社担当者"), { target: { value: "営業" } });
+    fireEvent.click(await screen.findByRole("option", { name: "営業太郎(E-1)" }));
+    expect(onSalesPersonChange).toHaveBeenCalledWith("E-1", expect.objectContaining({ employeeNumber: "E-1" }));
   });
 
-  it("入力担当者とプロジェクトを選ぶと、それぞれ通知する", () => {
-    const { setInputPersonEmployeeNumber, setProjectId, fieldOf } = renderFields();
+  it("入力担当者は候補から選ぶと社員番号を通知し、プロジェクトは選ぶと通知する", async () => {
+    const { setInputPersonEmployeeNumber, setProjectId } = renderFields();
     fireEvent.change(screen.getByRole("option", { name: "[PJ-1] 案件X" }).closest("select")!, {
       target: { value: "PJ-1" },
     });
     expect(setProjectId).toHaveBeenCalledWith("PJ-1");
-    fireEvent.change(fieldOf(/^入力担当者/).querySelector("select")!, {
-      target: { value: "E-1" },
-    });
+    fireEvent.change(screen.getByLabelText("入力担当者"), { target: { value: "営業" } });
+    fireEvent.click(await screen.findByRole("option", { name: "営業太郎(E-1)" }));
     expect(setInputPersonEmployeeNumber).toHaveBeenCalledWith("E-1");
   });
 

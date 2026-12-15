@@ -23,9 +23,9 @@ interface UsePurchaseRecognitionSaveActionsProps {
   setEditingId: (id: string) => void;
   setRecognitionId: (id: string) => void;
   setViewMode: (mode: "LIST" | "FORM") => void;
-  filters: Record<string, string>;
+  filters: Record<string, string | null>;
   filterStatus: string;
-  syncRecognitions: (filters: Record<string, string>) => Promise<void>;
+  syncRecognitions: (filters: Record<string, string | null>) => Promise<void>;
   setError: (msg: string) => void;
   setMessage: (msg: string) => void;
   setIsSubmitting: (v: boolean) => void;

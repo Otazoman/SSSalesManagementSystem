@@ -30,12 +30,15 @@ function order(overrides: Record<string, unknown> = {}): never {
 
 // 取引先名は by-ids(PERF-13)で読む。一覧に出ている受注の取引先の id だけが読まれる
 const partners = [{ id: "P-1", name: "取引先1" }];
-const userMaster = [{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }];
+// 担当者の氏名は、一覧に出ている従業員番号だけを by-ids で読む(PERF-15)
+const users = [
+  { id: "U-1", employeeNumber: "E-1", name: "営業太郎", isActive: true },
+  { id: "U-2", employeeNumber: "E-2", name: "入力花子", isActive: true },
+];
 
 function renderTable(overrides: Partial<ComponentProps<typeof OrderTable>> = {}) {
   const props = {
     orders: [order()],
-    userMaster,
     selectedOrderIds: [],
     onSelectToggle: vi.fn(),
     onTogglePage: vi.fn(),
@@ -48,17 +51,18 @@ function renderTable(overrides: Partial<ComponentProps<typeof OrderTable>> = {})
     canDelete: true,
     ...overrides,
   } as ComponentProps<typeof OrderTable>;
-  stubMasterByIds({ partners });
+  stubMasterByIds({ partners, users });
   render(<OrderTable {...props} />, { wrapper: SwrTestWrapper });
   return props;
 }
 
 describe("OrderTable: 表示", () => {
   it("取引先名・営業担当の名前・合計金額を出し、担当が無ければ未設定と出す", async () => {
-    renderTable({ orders: [order({ salesPersonEmployeeNumber: "E-9" })] });
+    renderTable({ orders: [order({ salesPersonEmployeeNumber: "E-9", inputPersonEmployeeNumber: null })] });
     expect(await screen.findByText("取引先1")).toBeInTheDocument();
-    // 営業担当・入力担当とも一覧に無いため、どちらも未設定と出す
-    expect(screen.getAllByText("未設定")).toHaveLength(2);
+    // 営業担当は一覧に無い社員番号なので、社員番号のまま出す。入力担当は空なので未設定
+    expect(await screen.findByText("E-9")).toBeInTheDocument();
+    expect(screen.getAllByText("未設定")).toHaveLength(1);
     expect(screen.getByText("¥8,800")).toBeInTheDocument();
   });
 

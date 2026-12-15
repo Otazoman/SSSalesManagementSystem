@@ -27,12 +27,13 @@ function instructionCalls(fetchMock: { mock: { calls: unknown[][] } }) {
 }
 
 describe("useShipmentInstructionHistory", () => {
-  it("enabled=false の間は出荷指示の一覧を取得しない", async () => {
+  // PERF-15: 作成者は候補検索で選ぶため、ユーザーの一覧は読まない
+  it("enabled=false の間は出荷指示の一覧を取得せず、ユーザーの一覧も読まない", () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    renderHook(() => useShipmentInstructionHistory(false));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(instructionCalls(fetchMock)).toEqual([]);
+    const { result } = renderHook(() => useShipmentInstructionHistory(false));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(Object.keys(result.current)).not.toContain("users");
   });
 
   it("状態の条件をクエリとCSVのURLに載せる", async () => {
@@ -64,10 +65,12 @@ describe("useShipmentInstructionHistory", () => {
     await waitFor(() => expect(result.current.instructions.map((i) => i.id)).toEqual(["SI-1"]));
   });
 
-  it("作成者候補の取得に失敗しても例外にならず、一覧は空のまま続行する", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ message: "エラー" }, 500)));
-    const { result } = renderHook(() => useShipmentInstructionHistory(false));
-    await waitFor(() => expect(result.current.users).toEqual([]));
+  it("一覧の取得に失敗しても例外にならず、一覧は空のまま続行する(作成者の一覧は読まない)", async () => {
+    const fetchMock = vi.fn(async () => json({ message: "エラー" }, 500));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useShipmentInstructionHistory(true));
+    await waitFor(() => expect(instructionCalls(fetchMock).length).toBeGreaterThan(0));
+    expect(fetchMock.mock.calls.map((c) => String((c as unknown[])[0])).some((u) => u.startsWith("/api/users"))).toBe(false);
     expect(result.current.instructions).toEqual([]);
   });
 });

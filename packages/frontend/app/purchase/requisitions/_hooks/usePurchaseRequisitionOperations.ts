@@ -71,7 +71,6 @@ export function usePurchaseRequisitionOperations({
     masterLoadFailures: masters.masterLoadFailures,
     projects: masters.projects,
     orgDepartments: masters.orgDepartments,
-    userMaster: masters.userMaster,
     units: masters.units,
     taxCategories: masters.taxCategories,
     accounts: masters.accounts,

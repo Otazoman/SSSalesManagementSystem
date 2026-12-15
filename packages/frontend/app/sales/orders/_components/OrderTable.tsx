@@ -1,7 +1,7 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { OrderRecord, UserOption } from "../_types";
-import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
+import { OrderRecord } from "../_types";
+import { usePartnerNames, useUserNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
@@ -13,7 +13,6 @@ interface OrderTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   orders: OrderRecord[];
-  userMaster: UserOption[];
   selectedOrderIds: string[];
   onSelectToggle: (id: string) => void;
   /** このページの全選択・全解除 */
@@ -107,7 +106,6 @@ function SortableTh({
 export function OrderTable({
   approvalEnabled,
   orders,
-  userMaster,
   selectedOrderIds,
   onSelectToggle,
   onTogglePage,
@@ -127,6 +125,8 @@ export function OrderTable({
 }: OrderTableProps) {
   // 取引先名は、この一覧に出ている取引先の id だけを読む(PERF-13)
   const partnerName = usePartnerNames(orders.map((o) => o.partnerId));
+  // 担当者の氏名は、この一覧に出ている従業員番号だけを読む(PERF-15)
+  const userName = useUserNames(orders.flatMap((r) => [r.salesPersonEmployeeNumber, r.inputPersonEmployeeNumber]));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -250,12 +250,6 @@ export function OrderTable({
           <tbody className="divide-y divide-slate-200 text-slate-700">
             {orders.length > 0 ? (
               orders.map((order) => {
-                const handlerUser = userMaster.find(
-                  (u) => u.employeeNumber === order.salesPersonEmployeeNumber,
-                );
-                const inputPersonUser = userMaster.find(
-                  (u) => u.employeeNumber === order.inputPersonEmployeeNumber,
-                );
                 const isChecked = selectedOrderIds.includes(order.id);
 
                 return (
@@ -294,10 +288,10 @@ export function OrderTable({
                       {partnerName(order.partnerId)}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
-                      {handlerUser ? handlerUser.name : "未設定"}
+                      {userName(order.salesPersonEmployeeNumber) || "未設定"}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
-                      {inputPersonUser ? inputPersonUser.name : "未設定"}
+                      {userName(order.inputPersonEmployeeNumber) || "未設定"}
                     </td>
                     <td className="px-3 py-3 text-slate-700 whitespace-nowrap font-mono font-medium">
                       {order.orderDate ? order.orderDate.split("T")[0] : ""}

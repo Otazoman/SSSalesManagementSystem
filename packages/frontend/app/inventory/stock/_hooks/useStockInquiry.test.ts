@@ -47,29 +47,39 @@ describe("useStockInquiry", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("倉庫を選ぶとロケーションの選択肢がその倉庫のものだけになる", async () => {
+  // PERF-15: ロケーションは全件を読まない(選んだ倉庫の中から候補検索で選ぶ。画面側で倉庫を選ぶまで選べない)
+  it("ロケーションの一覧は読まない(倉庫の読み込みと在庫の読み込みだけ)", async () => {
+    const fetchMock = routeFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useStockInquiry(true));
+    await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith("/api/locations"))).toBe(false);
+    expect(Object.keys(result.current)).not.toContain("locations");
+  });
+
+  it("倉庫が変わると、選んでいたロケーションを解除する(同じ倉庫の選び直しでは解除しない)", async () => {
     vi.stubGlobal("fetch", routeFetch());
     const { result } = renderHook(() => useStockInquiry(true));
     await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
-    expect(result.current.locations.map((l) => l.id)).toEqual(["LOC-1", "LOC-2"]);
 
-    act(() => result.current.setWarehouseId("WH-2"));
-    expect(result.current.locations.map((l) => l.id)).toEqual(["LOC-2"]);
-  });
-
-  it("選択中のロケーションが別の倉庫に変わると、ロケーションの選択を解除する", async () => {
-    vi.stubGlobal("fetch", routeFetch());
-    const { result } = renderHook(() => useStockInquiry(true));
-    await waitFor(() => expect(result.current.locations).toHaveLength(2));
-
+    act(() => result.current.setWarehouseId("WH-1"));
     act(() => result.current.setLocationId("LOC-1"));
     act(() => result.current.setWarehouseId("WH-2"));
     expect(result.current.locationId).toBe("");
 
-    // 同じ倉庫に属するロケーションは残す
     act(() => result.current.setLocationId("LOC-2"));
     act(() => result.current.setWarehouseId("WH-2"));
     expect(result.current.locationId).toBe("LOC-2");
+  });
+
+  it("倉庫を「すべて」に戻すと、ロケーションも解除する", async () => {
+    vi.stubGlobal("fetch", routeFetch());
+    const { result } = renderHook(() => useStockInquiry(true));
+    await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
+    act(() => result.current.setWarehouseId("WH-1"));
+    act(() => result.current.setLocationId("LOC-1"));
+    act(() => result.current.setWarehouseId(""));
+    expect(result.current.locationId).toBe("");
   });
 
   it("絞り込み条件はクエリとして在庫一覧の取得に使われる", async () => {

@@ -61,7 +61,8 @@ export type QuoteSearchFilters = {
   itemName: string;
   startDate: string;
   endDate: string;
-  salesPerson: string;
+  // REQ-038: null は「未指定」(既定値=ログイン中の社員。管理者は空)。"" は「すべて」
+  salesPerson: string | null;
 };
 
 export interface ProjectLookup {

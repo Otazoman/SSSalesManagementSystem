@@ -50,6 +50,13 @@ function listBody(rows: ProductListRow[], total = rows.length) {
   return { data: rows, pagination: { page: 1, limit: 20, total, totalPages: Math.ceil(total / 20) } };
 }
 
+/** 一覧 API(/api/products)への読み込みの URL を、呼ばれた順に返す */
+function productListUrls(spy: { mock: { calls: unknown[][] } }): URL[] {
+  return spy.mock.calls
+    .map((c) => new URL(String(c[0]), "http://localhost"))
+    .filter((u) => u.pathname === "/api/products");
+}
+
 function mockFetch(handler: (url: URL) => unknown) {
   const spy = vi.fn(async (input: RequestInfo | URL) => jsonResponse(handler(new URL(String(input), "http://localhost"))));
   vi.stubGlobal("fetch", spy);
@@ -67,13 +74,12 @@ describe("ProductSearchSelect(候補検索の欄)", () => {
 
     await user.type(screen.getByLabelText("品目"), "ITEM");
 
-    await waitFor(() => expect(screen.getByRole("option", { name: "ITEM-A 品目A" })).toBeInTheDocument());
-    const searchCalls = fetchSpy.mock.calls.map((c) => new URL(String(c[0]), "http://localhost")).filter((u) => u.pathname === "/api/products");
-    expect(searchCalls).toHaveLength(1);
-    expect(searchCalls[0].searchParams.get("keyword")).toBe("ITEM");
-    expect(searchCalls[0].searchParams.get("limit")).toBe("20");
-    expect(searchCalls[0].searchParams.get("page")).toBe("1");
-    expect(searchCalls[0].searchParams.get("status")).toBe("active");
+    await waitFor(() => expect(productListUrls(fetchSpy).filter((u) => u.searchParams.get("keyword") === "ITEM")).toHaveLength(1));
+    expect(await screen.findByRole("option", { name: "ITEM-A 品目A" })).toBeInTheDocument();
+    const typedCalls = productListUrls(fetchSpy).filter((u) => u.searchParams.get("keyword") === "ITEM");
+    expect(typedCalls[0].searchParams.get("limit")).toBe("20");
+    expect(typedCalls[0].searchParams.get("page")).toBe("1");
+    expect(typedCalls[0].searchParams.get("status")).toBe("active");
   });
 
   it("キーボード(↓・Enter)で候補を選ぶと、onChange に行が渡り、値と表示が変わる", async () => {
@@ -133,24 +139,119 @@ describe("ProductSearchSelect(候補検索の欄)", () => {
   });
 
   it("候補が無いと「該当なし」を出す", async () => {
-    mockFetch((url) => (url.pathname === "/api/products" ? listBody([]) : []));
+    const fetchSpy = mockFetch((url) => (url.pathname === "/api/products" ? listBody([]) : []));
     const user = userEvent.setup();
     render(<ProductHost />, { wrapper: SwrTestWrapper });
 
     await user.type(screen.getByLabelText("品目"), "なし");
+    await waitFor(() => expect(productListUrls(fetchSpy).some((u) => u.searchParams.get("keyword") === "なし")).toBe(true));
     expect(await screen.findByText("該当なし")).toBeInTheDocument();
   });
 
-  it("総件数が取得した件数より多い時は、さらに候補がある旨を出す", async () => {
-    const rows = Array.from({ length: 20 }, (_, i) => product(`ITEM-${String(i).padStart(2, "0")}`, `品目${i}`));
-    mockFetch((url) => (url.pathname === "/api/products" ? listBody(rows, 25) : []));
+  it("総件数が取得した件数より多い時は「さらに表示」を出し、押すと次のページを追加する", async () => {
+    const page1 = Array.from({ length: 20 }, (_, i) => product(`ITEM-${String(i).padStart(2, "0")}`, `品目${i}`));
+    const page2 = Array.from({ length: 5 }, (_, i) => product(`ITEM-${String(i + 20).padStart(2, "0")}`, `品目${i + 20}`));
+    const fetchSpy = mockFetch((url) => {
+      if (url.pathname !== "/api/products") return [];
+      if (url.searchParams.get("keyword") === "") return listBody([], 0);
+      return url.searchParams.get("page") === "2" ? listBody(page2, 25) : listBody(page1, 25);
+    });
     const user = userEvent.setup();
     render(<ProductHost />, { wrapper: SwrTestWrapper });
 
     await user.type(screen.getByLabelText("品目"), "ITEM");
     const listbox = screen.getByRole("listbox");
     await waitFor(() => expect(within(listbox).getAllByRole("option")).toHaveLength(20));
-    expect(within(listbox).getByText("さらに候補があります。文字を足して絞ってください")).toBeInTheDocument();
+    expect(screen.getByText("全 25 件中 20 件を表示")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "さらに表示" }));
+
+    await waitFor(() => expect(within(listbox).getAllByRole("option")).toHaveLength(25));
+    const typedPages = productListUrls(fetchSpy)
+      .filter((u) => u.searchParams.get("keyword") === "ITEM")
+      .map((u) => u.searchParams.get("page"));
+    expect(typedPages).toEqual(["1", "2"]);
+    expect(screen.getByText("全 25 件中 25 件を表示")).toBeInTheDocument();
+    // 全件を読んだので、ボタンは出さない
+    expect(screen.queryByRole("button", { name: "さらに表示" })).not.toBeInTheDocument();
+  });
+
+  it("「さらに表示」は Tab で届き、読み込み中は「読み込み中…」を出す", async () => {
+    const page1 = Array.from({ length: 20 }, (_, i) => product(`ITEM-${String(i).padStart(2, "0")}`, `品目${i}`));
+    mockFetch((url) => {
+      if (url.pathname !== "/api/products") return [];
+      if (url.searchParams.get("keyword") === "") return listBody([], 0);
+      return url.searchParams.get("page") === "2" ? listBody([product("ITEM-20", "品目20")], 21) : listBody(page1, 21);
+    });
+    const user = userEvent.setup();
+    render(<ProductHost />, { wrapper: SwrTestWrapper });
+
+    const input = screen.getByLabelText("品目");
+    await user.type(input, "ITEM");
+    const button = await screen.findByRole("button", { name: "さらに表示" });
+    await user.tab();
+    expect(button).toHaveFocus();
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(21));
+    expect(screen.queryByRole("button", { name: "さらに表示" })).not.toBeInTheDocument();
+  });
+
+  it("キーワードを変えると、積み上げを捨てて1ページ目から読み直す", async () => {
+    const page1 = Array.from({ length: 20 }, (_, i) => product(`ITEM-${String(i).padStart(2, "0")}`, `品目${i}`));
+    const fetchSpy = mockFetch((url) => {
+      if (url.pathname !== "/api/products") return [];
+      const kw = url.searchParams.get("keyword");
+      if (kw === "") return listBody([], 0);
+      if (kw === "ITEMZ") return listBody([product("ITEMZ-1", "Z品目")], 1);
+      return url.searchParams.get("page") === "2" ? listBody([product("ITEM-20", "品目20")], 21) : listBody(page1, 21);
+    });
+    const user = userEvent.setup();
+    render(<ProductHost />, { wrapper: SwrTestWrapper });
+
+    const input = screen.getByLabelText("品目");
+    await user.type(input, "ITEM");
+    await user.click(await screen.findByRole("button", { name: "さらに表示" }));
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(21));
+
+    await user.type(input, "Z");
+    await screen.findByRole("option", { name: "ITEMZ-1 Z品目" });
+    expect(screen.queryByRole("option", { name: "ITEM-20 品目20" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    const zPages = productListUrls(fetchSpy)
+      .filter((u) => u.searchParams.get("keyword") === "ITEMZ")
+      .map((u) => u.searchParams.get("page"));
+    expect(zPages).toEqual(["1"]);
+  });
+
+  it("欄にフォーカスすると、文字が空のまま1ページ目を読み、候補を出す(入力は不要)", async () => {
+    const fetchSpy = mockFetch((url) => (url.pathname === "/api/products" ? listBody([product("ITEM-A", "品目A")]) : []));
+    const user = userEvent.setup();
+    render(<ProductHost />, { wrapper: SwrTestWrapper });
+
+    await user.click(screen.getByLabelText("品目"));
+
+    expect(await screen.findByRole("option", { name: "ITEM-A 品目A" })).toBeInTheDocument();
+    const calls = productListUrls(fetchSpy);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].searchParams.get("keyword")).toBe("");
+    expect(calls[0].searchParams.get("page")).toBe("1");
+    expect(calls[0].searchParams.get("limit")).toBe("20");
+  });
+
+  it("Escape で閉じた後は ↓ で空の文字の候補を開き直せる", async () => {
+    mockFetch((url) => (url.pathname === "/api/products" ? listBody([product("ITEM-A", "品目A")]) : []));
+    const user = userEvent.setup();
+    render(<ProductHost />, { wrapper: SwrTestWrapper });
+
+    await user.click(screen.getByLabelText("品目"));
+    await screen.findByRole("option", { name: "ITEM-A 品目A" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await user.keyboard("{ArrowDown}");
+    expect(await screen.findByRole("option", { name: "ITEM-A 品目A" })).toBeInTheDocument();
   });
 
   it("候補の取得に失敗すると、赤い文字で伝える", async () => {
@@ -205,11 +306,21 @@ describe("PartnerSearchSelect(取引先の候補検索)", () => {
     render(<PartnerHost />, { wrapper: SwrTestWrapper });
 
     await user.type(screen.getByLabelText("取引先"), "得意");
+    // 入力の前に、空の文字の読み込み(欄を開いた時)もあるため、入力した文字の読み込みを待って確かめる
+    await waitFor(() =>
+      expect(
+        fetchSpy.mock.calls.some((c) => new URL(String(c[0]), "http://localhost").searchParams.get("keyword") === "得意"),
+      ).toBe(true),
+    );
     const listbox = screen.getByRole("listbox");
     await waitFor(() => expect(within(listbox).getAllByRole("option")).toHaveLength(1));
     expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual(["C-1 得意先"]);
 
-    const url = new URL(String(fetchSpy.mock.calls[0][0]), "http://localhost");
+    const url = fetchSpy.mock.calls
+      .map((c) => new URL(String(c[0]), "http://localhost"))
+      .find((u) => u.pathname === "/api/partners" && u.searchParams.get("keyword") === "得意");
+    expect(url).toBeDefined();
+    if (!url) return;
     expect(url.searchParams.get("types")).toBe("CUSTOMER,BOTH");
     expect(url.searchParams.get("statuses")).toBe("active,temporary");
     expect(url.searchParams.get("status")).toBeNull();

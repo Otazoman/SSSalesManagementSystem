@@ -1,9 +1,18 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as rtlRender, screen, waitFor, type RenderOptions } from "@testing-library/react";
 import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { requisitionHeaderFixture } from "../_test-support/requisition-api-fixtures";
+
+// REQ-038: 一覧の担当者の既定値を確かめるため、ログイン中のユーザーを置く。このテストはシステム管理者(既定値は空)として動かす
+const mockUsePermissionContext = vi.fn();
+vi.mock("../../_shared/app/permission-context", () => ({
+  usePermissionContext: () => mockUsePermissionContext(),
+}));
+beforeEach(() => {
+  mockUsePermissionContext.mockReturnValue({ user: { id: "admin-1", employeeNumber: "A001", roleId: "admin" } });
+});
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 const render = (ui: ReactElement, options?: RenderOptions) =>
   rtlRender(ui, { wrapper: SwrTestWrapper, ...options });

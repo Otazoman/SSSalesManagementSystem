@@ -1,6 +1,5 @@
 import type {
   PurchaseRecognitionRecord,
-  UserOption,
   TaxCategoryLookup,
   PurchaseRecognitionFormPayload,
   DepartmentMaster,
@@ -17,7 +16,6 @@ import { usePurchaseRecognitionOriginalRow } from "./usePurchaseRecognitionOrigi
 interface UsePurchaseRecognitionFormProps {
   editingId: string | null;
   recognitionId: string;
-  userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
   onSubmit: (formData: PurchaseRecognitionFormPayload) => void;
@@ -37,7 +35,6 @@ interface UsePurchaseRecognitionFormProps {
 export function usePurchaseRecognitionForm({
   editingId,
   recognitionId,
-  userMaster,
   departments,
   taxCategories = [],
   onSubmit,
@@ -93,13 +90,11 @@ export function usePurchaseRecognitionForm({
   const { handlePartnerChange, handlePurchasePersonChange } = usePurchaseRecognitionPartnerPerson({
     state,
     departments,
-    userMaster,
   });
   usePurchaseRecognitionInitialLoad({
     state,
     editingId,
     initialData,
-    userMaster,
     departments,
     currentUserEmployeeNumber,
   });

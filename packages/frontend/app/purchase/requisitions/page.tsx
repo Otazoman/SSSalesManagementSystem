@@ -11,6 +11,7 @@ import { PurchaseRequisitionTable } from "./_components/PurchaseRequisitionTable
 import { PurchaseRequisitionPreview } from "./_components/PurchaseRequisitionPreview";
 import { SavedSummaryModal } from "../../_shared/ui/SavedSummaryModal";
 import { PurchaseRequisitionSearchForm } from "./_components/PurchaseRequisitionSearchForm";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 import { SalesOrderPickerModal } from "./_components/SalesOrderPickerModal";
 import { PurchaseOrderPickerModal } from "./_components/PurchaseOrderPickerModal";
 import { ReorderSuggestionPickerModal } from "./_components/ReorderSuggestionPickerModal";
@@ -81,7 +82,6 @@ export default function PurchaseRequisitionsPage() {
     removeItemRow,
     moveItemUp,
     moveItemDown,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -204,8 +204,7 @@ export default function PurchaseRequisitionsPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <PurchaseRequisitionSearchForm
-            userMaster={userMaster}
-            filters={searchFilters}
+            filters={applyStaffFilter(searchFilters, "applicantId", staffFilterDefault(currentUser) ?? "")}
             setFilters={setSearchFilters}
             onClear={handleClearSearchFilters}
           />
@@ -327,7 +326,6 @@ export default function PurchaseRequisitionsPage() {
             onDeleteLink={handleDeleteLink}
             onCopyToNewDraft={handleCopyToNewDraft}
             onPreview={handleOpenPreview}
-            userMaster={userMaster}
             sortBy={sortBy}
             sortDirection={sortDirection}
             sortKeys={sortKeys}
@@ -402,7 +400,6 @@ export default function PurchaseRequisitionsPage() {
             setApplicantId={setApplicantId}
             inputPersonEmployeeNumber={inputPersonEmployeeNumber}
             setInputPersonEmployeeNumber={setInputPersonEmployeeNumber}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}

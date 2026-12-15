@@ -29,10 +29,14 @@ function renderForm(filters: Partial<OrderSearchFilters> = {}) {
   const spy = stubMasterByIds({
     partners: [{ id: "P-1", name: "取引先1", status: "active", type: "CUSTOMER" }],
     products: [{ id: "PRD-1", name: "品目A" }],
+    // 担当者は全件を読まず、候補検索で選ぶ(PERF-15)。過去の伝票の担当者(無効)も候補に出す
+    users: [
+      { id: "E-1", employeeNumber: "E-1", name: "営業太郎", isActive: true },
+      { id: "E-9", employeeNumber: "E-9", name: "退職花子", isActive: false },
+    ],
   });
   render(
     <OrderSearchForm
-      userMaster={[{ id: "U-1", name: "営業太郎", employeeNumber: "E-1" }] as never}
       filters={{ ...emptyFilters, ...filters }}
       setFilters={setFilters}
       onClear={onClear}
@@ -71,11 +75,21 @@ describe("OrderSearchForm: 絞り込みの入力", () => {
     expect(screen.getByLabelText(/注残/)).toBeChecked();
   });
 
-  it("自社担当者は社員番号で絞り込む", () => {
-    const { setFilters } = renderForm();
-    const select = screen.getByRole("option", { name: "営業太郎 (E-1)" }).closest("select")!;
-    fireEvent.change(select, { target: { value: "E-1" } });
+  it("自社担当者は社員番号で絞り込む(候補から選ぶと従業員番号の完全一致)", async () => {
+    const { setFilters, spy } = renderForm();
+    fireEvent.change(screen.getByLabelText("自社担当者"), { target: { value: "営業" } });
+    fireEvent.click(await screen.findByRole("option", { name: "営業太郎(E-1)" }));
     expect(appliedFilters(setFilters)).toEqual({ keep: "x", salesPerson: "E-1" });
+    // 過去の伝票の担当者を探せるよう、状態は「すべて」で候補を読む
+    const userUrls = spy.mock.calls.map((c) => new URL(String(c[0]), "http://localhost")).filter((u) => u.pathname === "/api/users");
+    expect(userUrls.length).toBeGreaterThan(0);
+    expect(userUrls.every((u) => u.searchParams.get("status") === "all")).toBe(true);
+  });
+
+  it("自社担当者の候補は、無効な担当者も名前と社員番号で出す", async () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText("自社担当者"), { target: { value: "退職" } });
+    expect(await screen.findByRole("option", { name: "退職花子(E-9)" })).toBeInTheDocument();
   });
 });
 

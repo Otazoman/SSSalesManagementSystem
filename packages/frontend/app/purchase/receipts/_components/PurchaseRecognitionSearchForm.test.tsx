@@ -15,6 +15,8 @@ function stubSearchApi() {
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), "http://localhost");
       const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+      // 担当者(PERF-15): 無効な社員も過去の仕入を探せるよう、候補に出す
+      if (url.pathname === "/api/users" || url.pathname === "/api/users/by-ids") return json([{ id: "u1", employeeNumber: "E-1", name: "山田", isActive: false }]);
       if (url.pathname === "/api/partners") return json({ data: [partner], pagination: { total: 1 } });
       if (url.pathname === "/api/products") return json({ data: [product], pagination: { total: 1 } });
       return json([]);
@@ -47,10 +49,11 @@ function lastUpdate(setFilters: ReturnType<typeof vi.fn>, prev: Record<string, s
 }
 
 function renderForm(setFilters = vi.fn(), onClear = vi.fn()) {
+  // 担当者は全件を読まず、候補検索で選ぶ(PERF-15)
+  stubSearchApi();
   render(
     <SwrTestWrapper>
       <PurchaseRecognitionSearchForm
-        userMaster={[{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never}
         filters={emptyFilters}
         setFilters={setFilters}
         onClear={onClear}
@@ -79,12 +82,13 @@ describe("PurchaseRecognitionSearchForm", () => {
     expect(lastUpdate(setFilters)).toEqual({ partnerId: "P-1" });
   });
 
-  it("伝票種別・自社担当者の選択を、それぞれの条件として更新する", () => {
+  it("伝票種別・自社担当者の選択を、それぞれの条件として更新する", async () => {
     const { setFilters } = renderForm();
     fireEvent.change(screen.getByDisplayValue("全種別(すべて)"), { target: { value: "CORRECTION" } });
     expect(lastUpdate(setFilters)).toEqual({ documentType: "CORRECTION" });
 
-    fireEvent.change(screen.getByDisplayValue("全自社担当者(すべて)"), { target: { value: "E-1" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "自社担当者" }), { target: { value: "山" } });
+    fireEvent.click(await screen.findByRole("option", { name: "山田(E-1)" }));
     expect(lastUpdate(setFilters)).toEqual({ purchasePerson: "E-1" });
   });
 

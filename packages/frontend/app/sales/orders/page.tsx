@@ -26,6 +26,7 @@ import { QuotePickerModal } from "./_components/QuotePickerModal";
 import { BulkShipmentPlanModal } from "./_components/BulkShipmentPlanModal";
 import { DocumentCopyPickerModal } from "../../_shared/ui/DocumentCopyPickerModal";
 import { SelectionBar } from "../../_shared/ui/SelectionBar";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 
 export default function SalesOrdersPage() {
   const {
@@ -73,7 +74,6 @@ export default function SalesOrdersPage() {
     total,
     totalPages,
     departments,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -227,8 +227,7 @@ export default function SalesOrdersPage() {
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <OrderSearchForm
-            userMaster={userMaster}
-            filters={filters}
+            filters={applyStaffFilter(filters, "salesPerson", staffFilterDefault(currentUser) ?? "")}
             setFilters={setFilters}
             onClear={handleClearSearch}
           />
@@ -343,7 +342,6 @@ export default function SalesOrdersPage() {
           <OrderTable
             approvalEnabled={isSalesOrderWfEnabled}
             orders={orders}
-            userMaster={userMaster}
             selectedOrderIds={selectedOrderIds}
             onSelectToggle={(id) => {
               const order = orders.find((o) => o.id === id);
@@ -381,7 +379,6 @@ export default function SalesOrdersPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             orderId={orderId}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}

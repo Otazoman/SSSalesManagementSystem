@@ -2,6 +2,15 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as rtlRender, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 
+// REQ-038: 一覧の担当者の既定値を確かめるため、ログイン中のユーザーを置く。このテストはシステム管理者(既定値は空)として動かす
+const mockUsePermissionContext = vi.fn();
+vi.mock("../../_shared/app/permission-context", () => ({
+  usePermissionContext: () => mockUsePermissionContext(),
+}));
+beforeEach(() => {
+  mockUsePermissionContext.mockReturnValue({ user: { id: "admin-1", employeeNumber: "A001", roleId: "admin" } });
+});
+
 const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
 
 const mockUsePagePermissions = vi.fn();
