@@ -14,6 +14,7 @@ import { ContactRecord } from "./_types";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 
@@ -30,8 +31,9 @@ export default function AdminPartnerContactsPage() {
 
   const {
     contacts,
-    partners,
+    partnerRows,
     users,
+    masterLoadFailures,
     searchPartnerId,
     setSearchPartnerId,
     searchName,
@@ -47,7 +49,6 @@ export default function AdminPartnerContactsPage() {
     handleImportCsv,
     handleDeleteContact,
     handleSuspendContact,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -142,6 +143,7 @@ export default function AdminPartnerContactsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* 検索パネル */}
       <SearchPanel
@@ -149,7 +151,6 @@ export default function AdminPartnerContactsPage() {
         setSearchPartnerId={setSearchPartnerId}
         searchName={searchName}
         setSearchName={setSearchName}
-        partners={partners}
       />
 
       <div className="flex flex-wrap justify-between items-center p-2 bg-slate-50 border rounded-lg gap-4">
@@ -199,7 +200,6 @@ export default function AdminPartnerContactsPage() {
             editingId={editingId}
             setEditingId={setEditingId}
             initialValues={editingRecord}
-            partners={partners}
             users={users}
             hasFormPermission={hasFormPermission}
             canCreate={canCreate}
@@ -219,7 +219,7 @@ export default function AdminPartnerContactsPage() {
       {/* データ一覧テーブル */}
       <ContactTable
         contacts={contacts}
-        partners={partners}
+        partnerRows={partnerRows}
         users={users}
         canUpdate={canUpdate}
         canDelete={canDelete}
@@ -235,7 +235,6 @@ export default function AdminPartnerContactsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

@@ -37,7 +37,6 @@ export default function MasterProjectsPage() {
     handleImportCsv,
     handleDelete,
     handleSuspend,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -219,7 +218,6 @@ export default function MasterProjectsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

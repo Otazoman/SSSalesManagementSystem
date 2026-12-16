@@ -14,8 +14,6 @@ Staging での確認や点検で見つかった、**まだ直していない**�
 
 | ID | 状態 | 優先度 | 分類 | 内容 | 残り・決めること |
 | --- | --- | --- | --- | --- | --- |
-| TSK-005 | 一部対応 | 中 | 依存(backend) | 脆弱性: exceljs(依存の archiver などを含む)。zod と exceljs の uuid は版の指定で対応済み | exceljs の修正版は格下げになるため見送り。新しい版を待つか、帳票テンプレートの読み込みを別のライブラリにするかを相談 |
-| TSK-006 | 一部対応 | 高 | 開発環境(Node.js) | 作業環境の Node.js を 24.22.3 に上げ、mise.toml を固定、devcontainer を Node 24 系・wrangler の版に揃えた | devcontainer の起動は未確認 |
-| TSK-007 | 一部対応 | 中 | 依存(backend・frontend) | 開発用の依存のパッチ版への更新は対応済み。npm audit の残りは backend 9件・frontend 5件 | 残りは vitest-pool-workers が固定する wrangler・miniflare の依存と drizzle-kit の esbuild(開発用のみ)。sanitize-html 2.18.2 と hono-openapi 1.6 系は上げていない(無害化のテストが通らない・wrangler のビルドが失敗するため)。next 16.4.6 の確認。メジャー版は別に相談 |
-| TSK-009 | 一部対応 | 低 | 帳票 PDF | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存・送付する。受け取り時の SHA-256 などは監査ログに残すようにした | 書き換えを防ぐものではない。請求書など重要な帳票だけサーバーで作る形に戻すかは、CPU 時間の上限と合わせて相談 |
+| TSK-007 | 一部対応 | 中 | 依存(backend・frontend) | npm audit は backend・frontend とも0件(2026-12-16。drizzle-kit の中の esbuild を overrides で 0.25 に差し替え、範囲内のパッチ版を更新) | 上げていないもの: sanitize-html 2.18.2(CDATA を含む入力の無害化のテストの期待値が変わる見込み)、hono-openapi 1.6(@hono/standard-validator・@standard-community/standard-json も上げる必要があり、API ドキュメントの出力も変わる)、wrangler 4.173(vitest-pool-workers が 4.123.0 を固定していて、frontend の wrangler が下がる)、next 16.4.6(安全上の理由は無い)。メジャー版(hono 5・vitest 5・eslint 10 など)は別に相談 |
 | TSK-014 | 一部対応 | 中 | backend の lint・型チェック | backend の型チェック(`typecheck`)は追加済み | backend の lint は、typescript-eslint が TypeScript 7 に対応するまで待つ。CI(GitHub Actions)は作らない(決定) |
+| TSK-031 | 未対応 | 低 | 開発の道具(Cloudflare CLI) | Cloudflare の新しい公式 CLI(`cf`。2026-09-28 にベータ公開)は wrangler の後継の予定。ベータの間は設定の形(`cloudflare.config.ts`)やコマンドが変わりうる。Worker のデプロイ・ローカル起動は cf の中から wrangler を呼び、テスト(vitest-pool-workers)も wrangler が要るため、今は wrangler のまま(2026-12-16 決定) | cf のベータが終わり、wrangler の最後のメジャー版が出たら移行を検討する。確かめること: Staging の環境の指定・`--dry-run`・Secrets Store・Queues・Service Binding・Next.js のデプロイ・D1 の指定(名前ではなく ID)。直す所はスクリプト・設定・コード15〜20か所と文書約10ファイル(`infra/scripts/d1-backup.mjs` は wrangler の場所を直接指定している) |

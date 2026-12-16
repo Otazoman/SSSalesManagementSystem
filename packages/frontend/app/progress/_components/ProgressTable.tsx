@@ -1,5 +1,5 @@
 import { buildDocumentHref } from "../_lib/document-href";
-import type { EmployeeOption } from "../_hooks/useProgress";
+import { UserSearchSelect } from "../../_shared/ui/UserSearchSelect";
 import { StatusBadge, StatusBadgeSpec } from "../../_shared/ui/StatusBadge";
 import {
   DOCUMENT_LIFECYCLE_STATUS,
@@ -103,11 +103,9 @@ function StageDocChip({ stage, doc }: { stage: ProgressStageKey; doc: ProgressSt
 // 案件の担当者割当のエディタ(この案件で担当を割当てられる工程を一覧し、社員マスタから選ぶ)
 function AssignmentEditor({
   row,
-  employees,
   onAssign,
 }: {
   row: ProgressRow;
-  employees: EmployeeOption[];
   onAssign: (rootKind: ProgressRootKind, rootId: string, stageKey: ProgressStageKey, employeeNumber: string | null) => void;
 }) {
   const salesRooted = row.rootKind === "sales_order" || row.rootKind === "quote";
@@ -121,18 +119,14 @@ function AssignmentEditor({
         {stageKeys.map((key) => (
           <label key={key} className="flex items-center gap-1 text-[10px] text-slate-800">
             <span className="w-12 shrink-0 font-semibold">{PROGRESS_STAGE_LABELS[key]}</span>
-            <select
+            {/* 有効な社員から候補検索で選ぶ。解除(クリア)は「既定に従う」 */}
+            <UserSearchSelect
+              ariaLabel={`${PROGRESS_STAGE_LABELS[key]}の担当者`}
+              placeholder="既定に従う"
               value={row.assignments[key]?.employeeNumber ?? ""}
-              onChange={(e) => onAssign(row.rootKind, row.rootId, key, e.target.value || null)}
-              className="border border-slate-400 rounded px-1 py-0.5 bg-white text-slate-900 w-32"
-            >
-              <option value="">既定に従う</option>
-              {employees.map((emp) => (
-                <option key={emp.employeeNumber} value={emp.employeeNumber}>
-                  {emp.name}({emp.employeeNumber})
-                </option>
-              ))}
-            </select>
+              onChange={(emp) => onAssign(row.rootKind, row.rootId, key, emp?.employeeNumber ?? null)}
+              className="w-32"
+            />
           </label>
         ))}
       </div>
@@ -167,7 +161,6 @@ interface ProgressTableProps {
   rows: ProgressRow[];
   // 指定すると各案件に「担当設定」を表示する(進捗確認画面の更新権限がある場合のみ渡す)
   assignment?: {
-    employees: EmployeeOption[];
     onAssign: (rootKind: ProgressRootKind, rootId: string, stageKey: ProgressStageKey, employeeNumber: string | null) => void;
   };
 }
@@ -233,7 +226,7 @@ export function ProgressTable({ rows, assignment }: ProgressTableProps) {
                   )}
                 </div>
                 {assignment && (
-                  <AssignmentEditor row={row} employees={assignment.employees} onAssign={assignment.onAssign} />
+                  <AssignmentEditor row={row} onAssign={assignment.onAssign} />
                 )}
               </td>
               {PROGRESS_STAGE_KEYS.map((key) => {

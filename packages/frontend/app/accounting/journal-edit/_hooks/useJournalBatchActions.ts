@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { JournalBatchDetail, AccountLookup, CorrectLineForm } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
 
@@ -49,12 +50,13 @@ export function useJournalBatchActions({ syncBatches, setMessage, setError }: Us
   }, [debouncedFilters, syncBatches]);
 
   // 勘定科目マスタ(MASTER の preset・5分)。取得に失敗した時は空の一覧にする
-  const { data: accountData } = useSWR<AccountLookup[]>(
+  const { data: accountData, error: accountError, mutate: mutateAccounts } = useSWR<AccountLookup[]>(
     "/api/accounts?status=active",
     fetchAccounts,
     MASTER_SWR_OPTIONS,
   );
   const accounts = accountData ?? NO_ACCOUNTS;
+  const masterLoadFailures = useMasterLoadErrors([{ label: "勘定科目マスタ", error: accountError, retry: mutateAccounts }]);
 
   const handleClearSearch = () => setFilters(INITIAL_FILTERS);
 
@@ -139,6 +141,7 @@ export function useJournalBatchActions({ syncBatches, setMessage, setError }: Us
   };
 
   return {
+    masterLoadFailures,
     filters,
     setFilters,
     handleClearSearch,

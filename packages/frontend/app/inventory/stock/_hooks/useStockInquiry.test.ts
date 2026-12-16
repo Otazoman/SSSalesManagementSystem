@@ -34,7 +34,6 @@ function routeFetch(extra?: Record<string, unknown>) {
     const url = String(input);
     if (url.startsWith("/api/warehouses")) return json(warehouses);
     if (url.startsWith("/api/locations")) return json(locations);
-    if (url.startsWith("/api/products")) return json([]);
     if (url.startsWith("/api/stocks")) return json(extra?.stocks ?? []);
     return json([]);
   });
@@ -44,39 +43,49 @@ describe("useStockInquiry", () => {
   it("enabled=false の間はマスタも在庫も取得しない", () => {
     const fetchMock = routeFetch();
     vi.stubGlobal("fetch", fetchMock);
-    renderHook(() => useStockInquiry(false, false));
+    renderHook(() => useStockInquiry(false));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("倉庫を選ぶとロケーションの選択肢がその倉庫のものだけになる", async () => {
-    vi.stubGlobal("fetch", routeFetch());
-    const { result } = renderHook(() => useStockInquiry(false, true));
+  // PERF-15: ロケーションは全件を読まない(選んだ倉庫の中から候補検索で選ぶ。画面側で倉庫を選ぶまで選べない)
+  it("ロケーションの一覧は読まない(倉庫の読み込みと在庫の読み込みだけ)", async () => {
+    const fetchMock = routeFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useStockInquiry(true));
     await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
-    expect(result.current.locations.map((l) => l.id)).toEqual(["LOC-1", "LOC-2"]);
-
-    act(() => result.current.setWarehouseId("WH-2"));
-    expect(result.current.locations.map((l) => l.id)).toEqual(["LOC-2"]);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith("/api/locations"))).toBe(false);
+    expect(Object.keys(result.current)).not.toContain("locations");
   });
 
-  it("選択中のロケーションが別の倉庫に変わると、ロケーションの選択を解除する", async () => {
+  it("倉庫が変わると、選んでいたロケーションを解除する(同じ倉庫の選び直しでは解除しない)", async () => {
     vi.stubGlobal("fetch", routeFetch());
-    const { result } = renderHook(() => useStockInquiry(false, true));
-    await waitFor(() => expect(result.current.locations).toHaveLength(2));
+    const { result } = renderHook(() => useStockInquiry(true));
+    await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
 
+    act(() => result.current.setWarehouseId("WH-1"));
     act(() => result.current.setLocationId("LOC-1"));
     act(() => result.current.setWarehouseId("WH-2"));
     expect(result.current.locationId).toBe("");
 
-    // 同じ倉庫に属するロケーションは残す
     act(() => result.current.setLocationId("LOC-2"));
     act(() => result.current.setWarehouseId("WH-2"));
     expect(result.current.locationId).toBe("LOC-2");
   });
 
+  it("倉庫を「すべて」に戻すと、ロケーションも解除する", async () => {
+    vi.stubGlobal("fetch", routeFetch());
+    const { result } = renderHook(() => useStockInquiry(true));
+    await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
+    act(() => result.current.setWarehouseId("WH-1"));
+    act(() => result.current.setLocationId("LOC-1"));
+    act(() => result.current.setWarehouseId(""));
+    expect(result.current.locationId).toBe("");
+  });
+
   it("絞り込み条件はクエリとして在庫一覧の取得に使われる", async () => {
     const fetchMock = routeFetch();
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useStockInquiry(false, true));
+    const { result } = renderHook(() => useStockInquiry(true));
     await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
 
     act(() => {
@@ -85,14 +94,14 @@ describe("useStockInquiry", () => {
     });
     await waitFor(() =>
       expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain(
-        "/api/stocks?warehouseId=WH-1&qualityStatus=DAMAGED",
+        "/api/stocks?warehouseId=WH-1&qualityStatus=DAMAGED&page=1&limit=50",
       ),
     );
   });
 
   it("clearFilters で倉庫・ロケーション・品目・品質区分を空に戻す", async () => {
     vi.stubGlobal("fetch", routeFetch());
-    const { result } = renderHook(() => useStockInquiry(false, true));
+    const { result } = renderHook(() => useStockInquiry(true));
     await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
     act(() => {
       result.current.setWarehouseId("WH-1");
@@ -105,9 +114,11 @@ describe("useStockInquiry", () => {
     expect(result.current.qualityStatus).toBe("");
   });
 
-  it("マスタの取得に失敗するとエラーメッセージを masterError に入れる", async () => {
+  it("マスタの取得に失敗すると masterLoadFailures に倉庫マスタを入れる(画面の通知に出す)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "マスタ取得エラー" }, 500)));
-    const { result } = renderHook(() => useStockInquiry(false, true));
-    await waitFor(() => expect(result.current.masterError).toBe("マスタ取得エラー"));
+    const { result } = renderHook(() => useStockInquiry(true));
+    await waitFor(() =>
+      expect(result.current.masterLoadFailures.map((f) => f.label)).toContain("倉庫マスタ"),
+    );
   });
 });

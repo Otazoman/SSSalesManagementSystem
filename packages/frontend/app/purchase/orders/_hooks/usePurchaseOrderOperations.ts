@@ -35,13 +35,12 @@ export function usePurchaseOrderOperations({
   const masters = usePurchaseOrderMasters({ canRead });
   const list = usePurchaseOrderList({ canRead, setError: form.setError });
   const lineItems = usePurchaseOrderItems({ form, masters });
-  const save = usePurchaseOrderSave({ form, masters, list, lineItems, isPurchaseOrderWfEnabled });
+  const save = usePurchaseOrderSave({ form, list, lineItems, isPurchaseOrderWfEnabled });
   const csv = usePurchaseOrderCsv({ confirm, form, list });
   const pdf = usePurchaseOrderPdf({ form });
   const mail = usePurchaseOrderMail({ form, list });
 
   const {
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -60,18 +59,17 @@ export function usePurchaseOrderOperations({
     setSearchFilters,
     handleClearSearchFilters,
     selectedOrderIds,
-    setSelectedOrderIds,
+    orderSelection,
+    orderSelectAll,
   } = list;
   const {
-    allItems,
     projects,
-    suppliers,
-    userMaster,
     units,
     taxCategories,
     accounts,
     businessLocations,
     warehouses,
+    masterLoadFailures,
   } = masters;
   const {
     savedSummary,
@@ -200,12 +198,14 @@ export function usePurchaseOrderOperations({
     handleOpenMailModal,
     handleSendSingleMail,
     handleBulkMailSend,
+    masterLoadFailures: mailContactFailures,
   } = mail;
 
   return {
+    masterLoadFailures,
+    mailContactFailures,
     applicantDepartmentSurrogateId,
     setApplicantDepartmentSurrogateId,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -222,10 +222,7 @@ export function usePurchaseOrderOperations({
     sortDirection: sortKeys[0]?.direction ?? "asc",
     sortKeys,
     setSort,
-    allItems,
     projects,
-    suppliers,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -323,7 +320,8 @@ export function usePurchaseOrderOperations({
     isSubmitting,
     isMailSending,
     selectedOrderIds,
-    setSelectedOrderIds,
+    orderSelection,
+    orderSelectAll,
     showRequisitionPicker,
     setShowRequisitionPicker,
     showSalesOrderShortagePicker,

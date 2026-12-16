@@ -12,9 +12,11 @@ import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { usePurchaseRecognitions } from "./_hooks/usePurchaseRecognitions";
 import { usePurchaseRecognitionListActions } from "./_hooks/usePurchaseRecognitionListActions";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 import { usePurchaseRecognitionSaveActions } from "./_hooks/usePurchaseRecognitionSaveActions";
 import { PurchaseRecognitionSearchForm } from "./_components/PurchaseRecognitionSearchForm";
 import { PurchaseRecognitionTable } from "./_components/PurchaseRecognitionTable";
@@ -55,17 +57,13 @@ export default function PurchaseRecognitionsPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
     setLimit,
     total,
     totalPages,
-    partners,
     departments,
-    products,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -81,6 +79,7 @@ export default function PurchaseRecognitionsPage() {
     handleExportCSV,
     handleDeleteRecognition,
     handleSubmitForApproval,
+    masterLoadFailures,
   } = usePurchaseRecognitions({ canRead, permsLoading });
 
   const {
@@ -124,7 +123,6 @@ export default function PurchaseRecognitionsPage() {
     handleFormSubmitAction,
     handleSubmitApprovedEditAction,
   } = usePurchaseRecognitionSaveActions({
-    partners,
     editingId,
     setEditingId,
     setRecognitionId,
@@ -192,14 +190,12 @@ export default function PurchaseRecognitionsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <PurchaseRecognitionSearchForm
-            partners={partners}
-            products={products}
-            userMaster={userMaster}
-            filters={filters}
+            filters={applyStaffFilter(filters, "purchasePerson", staffFilterDefault(currentUser) ?? "")}
             setFilters={setFilters}
             onClear={handleClearSearch}
           />
@@ -267,8 +263,6 @@ export default function PurchaseRecognitionsPage() {
           <PurchaseRecognitionTable
             approvalEnabled={isPurchaseRecognitionWfEnabled}
             recognitions={recognitions}
-            partners={partners}
-            userMaster={userMaster}
             onOpenEditForm={handleOpenEditForm}
             onIssueRedSlip={handleIssueRedSlip}
             canCreate={canCreate}
@@ -283,7 +277,6 @@ export default function PurchaseRecognitionsPage() {
           />
 
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}
@@ -299,9 +292,6 @@ export default function PurchaseRecognitionsPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             recognitionId={recognitionId}
-            partners={partners}
-            products={products}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
@@ -333,21 +323,28 @@ export default function PurchaseRecognitionsPage() {
           partnerLabel="仕入先名"
           summary={savedRecognitionSummary}
           previewLabel="👁️ 保存した仕入をプレビューで確認"
+          // 下書きのときだけ承認申請/確定のボタンを出す(承認・確定済みは申請できないため)
           approveLabel={
-            isPurchaseRecognitionWfEnabled
-              ? "🚀 このまま承認を申請する"
-              : "✅ このまま確定する"
+            savedRecognitionSummary.status === "DRAFT"
+              ? isPurchaseRecognitionWfEnabled
+                ? "🚀 このまま承認を申請する"
+                : "✅ このまま確定する"
+              : undefined
           }
           onPreview={() => {
             const targetId = savedRecognitionSummary.id;
             setSavedRecognitionSummary(null);
             void handleOpenPreview(targetId);
           }}
-          onApprove={() => {
-            const targetId = savedRecognitionSummary.id;
-            setSavedRecognitionSummary(null);
-            void handleSubmitForApprovalAction(targetId);
-          }}
+          onApprove={
+            savedRecognitionSummary.status === "DRAFT"
+              ? () => {
+                  const targetId = savedRecognitionSummary.id;
+                  setSavedRecognitionSummary(null);
+                  void handleSubmitForApprovalAction(targetId);
+                }
+              : undefined
+          }
           onContinue={() => setSavedRecognitionSummary(null)}
           onBackToList={() => {
             setSavedRecognitionSummary(null);

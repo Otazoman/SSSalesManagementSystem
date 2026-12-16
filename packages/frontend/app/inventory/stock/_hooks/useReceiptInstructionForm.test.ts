@@ -19,10 +19,8 @@ function mockFetch() {
   const fetchSpy = vi.fn(async (url: string) => {
     const u = url.toString();
     if (u.includes("/api/warehouses")) return jsonResponse([]);
-    if (u.includes("/api/partners")) return jsonResponse([]);
-    // editTargetの復元effectはproducts.length===0の間ブロックされるため、
-    // 空配列のままだと編集対象の復元が永久に走らない
-    if (u.includes("/api/products")) return jsonResponse([{ id: "ITEM-1", name: "テスト品目A" }]);
+    // 品目は全件を読まず、明細の品目の id だけ by-ids で読む(PERF-13)。名前は id から引く
+    if (u.includes("/api/products/by-ids")) return jsonResponse([{ id: "ITEM-1", name: "テスト品目A", status: "active" }]);
     return jsonResponse([]);
   });
   vi.stubGlobal("fetch", fetchSpy);
@@ -135,7 +133,7 @@ describe("useReceiptInstructionForm: REQ-010 倉庫の選択肢・BUG-091 発注
       vi.fn(async (url: string) => {
         const u = url.toString();
         if (u.includes("/api/warehouses")) return jsonResponse(WAREHOUSES);
-        if (u.includes("/api/products")) return jsonResponse([{ id: "ITEM-1", name: "テスト品目A" }]);
+        if (u.includes("/api/products/by-ids")) return jsonResponse([{ id: "ITEM-1", name: "テスト品目A", status: "active" }]);
         return jsonResponse([]);
       }),
     );
@@ -161,5 +159,66 @@ describe("useReceiptInstructionForm: REQ-010 倉庫の選択肢・BUG-091 発注
     await waitFor(() => expect(result.current.partnerId).toBe("SUPP-1"));
     await waitFor(() => expect(result.current.warehouses).toHaveLength(2));
     expect(result.current.warehouseId).toBe("");
+  });
+});
+
+// PERF-13 追補: 修正して再申請の明細は一度だけ復元される。品目名は表示時に引くため、
+// 後から非同期の応答(品目名・倉庫など)が届いても明細は作り直さず、利用者が編集した値を残す
+describe("useReceiptInstructionForm: 修正再申請の明細は一度だけ復元される", () => {
+  it("復元後に編集した数量は、後から届く非同期の応答があっても残り、明細の key も変わらない", async () => {
+    let releaseOthers: () => void = () => {};
+    const othersReady = new Promise<void>((resolve) => {
+      releaseOthers = resolve;
+    });
+    const fetchSpy = vi.fn(async (url: string) => {
+      const u = url.toString();
+      // 品目名の応答(表示時に引く)と倉庫の応答が、復元の後に届く
+      if (u.includes("/api/products/by-ids")) {
+        await othersReady;
+        return jsonResponse([{ id: "ITEM-1", name: "テスト品目A", status: "active" }]);
+      }
+      if (u.includes("/api/warehouses")) {
+        await othersReady;
+        return jsonResponse([]);
+      }
+      return jsonResponse([]);
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const editTarget = {
+      ...EDIT_TARGET,
+      items: [
+        {
+          id: "RII-1",
+          instructionHeaderId: "RI-1",
+          itemId: "ITEM-1",
+          lotNumber: "LOT-1",
+          instructedQuantity: 5,
+          accountCode: "1000",
+          memo: null,
+          orderItemId: null,
+          fulfilledQuantity: 0,
+          remainingQuantity: 5,
+        },
+      ],
+    };
+
+    const { result } = renderHook(() => useReceiptInstructionForm(vi.fn(), editTarget, EMPTY_DEPARTMENTS, null));
+
+    await waitFor(() => expect(result.current.lines).toHaveLength(1));
+    const restored = result.current.lines[0];
+    expect(restored.instructedQuantity).toBe(5);
+
+    act(() => {
+      result.current.updateLineQuantity(restored.key, 9);
+    });
+
+    await act(async () => {
+      releaseOthers();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(result.current.lines).toHaveLength(1);
+    expect(result.current.lines[0].key).toBe(restored.key);
+    expect(result.current.lines[0].instructedQuantity).toBe(9);
   });
 });

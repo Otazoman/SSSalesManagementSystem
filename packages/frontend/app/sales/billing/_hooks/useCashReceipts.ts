@@ -4,21 +4,16 @@ import { useState, useCallback } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
-import { BillingCandidate, CashReceipt, CashReceiptFilters, PartnerLookup } from "../_types/cash-receipts";
+import { BillingCandidate, CashReceipt, CashReceiptFilters } from "../_types/cash-receipts";
 import { todayJst } from "shared/date/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { registerRefund } from "./refund-api";
 import type { RefundPayload } from "../_types";
 
-const NO_PARTNERS: PartnerLookup[] = [];
 const NO_ROWS: CashReceipt[] = [];
-
-function fetchPartnerLookups(url: string): Promise<PartnerLookup[]> {
-  return swrFetcher(url) as Promise<PartnerLookup[]>;
-}
 
 const INITIAL_FILTERS: CashReceiptFilters = { partnerId: "", status: "all", startDate: "", endDate: "" };
 
@@ -49,13 +44,7 @@ const buildQuery = (filters: CashReceiptFilters) => {
 // 単体入金(請求を介さない入金)の一覧・登録・請求への紐づけ・削除・CSV出力
 export function useCashReceipts(enabled: boolean) {
   const confirm = useConfirm();
-  // 取引先の選択肢(MASTER の preset・5分)。取れなくても一覧自体は表示できるため、失敗時は空にする
-  const { data: partnerData } = useSWR<PartnerLookup[]>(
-    enabled ? "/api/partners?status=all" : null,
-    fetchPartnerLookups,
-    MASTER_SWR_OPTIONS,
-  );
-  const partners = partnerData ?? NO_PARTNERS;
+  // 取引先は全件を読まず、候補検索(PartnerSearchSelect)と by-ids(usePartnerNames)で読む(PERF-13)
   const [draft, setDraft] = useState<CashReceiptFilters>(INITIAL_FILTERS);
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const applied = useDebouncedValue(draft);
@@ -228,7 +217,6 @@ export function useCashReceipts(enabled: boolean) {
     submitRefund,
     unlink,
     rows,
-    partners,
     draft,
     changeDraft,
     handleClear,

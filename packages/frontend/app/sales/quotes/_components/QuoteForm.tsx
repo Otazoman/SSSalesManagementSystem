@@ -1,9 +1,6 @@
 import React from "react";
 import {
   QuoteRecord,
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   ProjectLookup,
@@ -25,9 +22,6 @@ import { QuoteLostControl } from "./QuoteLostControl";
 interface QuoteFormProps {
   editingId: string | null;
   quoteId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   departments?: DepartmentMaster[];
   // 追加要望F: 申請部門選択用。上のdepartments(自社部門マスタ、貴社担当部門欄向け)とは別物。
   applicantDepartments?: ApplicantDepartmentOption[];
@@ -70,9 +64,6 @@ interface QuoteFormProps {
 export function QuoteForm({
   editingId,
   quoteId,
-  partners,
-  products,
-  userMaster,
   departments = [],
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
@@ -142,6 +133,7 @@ export function QuoteForm({
     showMailModal,
     setShowMailModal,
     partnerContacts,
+    masterLoadFailures,
     selectedContactId,
     isEmailRestrictedToContacts,
     handleContactSelect,
@@ -170,9 +162,6 @@ export function QuoteForm({
   } = useQuoteForm({
     editingId,
     quoteId,
-    partners,
-    products,
-    userMaster,
     departments,
     taxCategories,
     onSubmit,
@@ -235,15 +224,13 @@ export function QuoteForm({
           quoteTitle={quoteTitle}
           setQuoteTitle={setQuoteTitle}
           customerId={customerId}
-          onPartnerChange={handlePartnerChange}
-          partners={partners}
+          onPartnerChange={(id, partner) => handlePartnerChange(id, undefined, partner)}
           quoteDate={quoteDate}
           setQuoteDate={setQuoteDate}
           validUntil={validUntil}
           setValidUntil={setValidUntil}
           salesPersonEmployeeNumber={salesPersonEmployeeNumber}
           onSalesPersonChange={handleSalesPersonChange}
-          userMaster={userMaster}
           salesPersonDepartment={salesPersonDepartment}
           setSalesPersonDepartment={setSalesPersonDepartment}
           departments={departments}
@@ -256,7 +243,6 @@ export function QuoteForm({
 
         <QuoteItemsTable
           items={items}
-          products={products}
           units={units}
           taxCategories={taxCategories}
           onItemTypeChange={handleItemTypeChange}
@@ -324,6 +310,7 @@ export function QuoteForm({
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           partnerContacts={partnerContacts}
+          masterLoadFailures={masterLoadFailures}
           selectedContactId={selectedContactId}
           restrictToRegisteredContacts={isEmailRestrictedToContacts}
           onContactSelect={handleContactSelect}

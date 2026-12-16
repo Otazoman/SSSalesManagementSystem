@@ -4,8 +4,10 @@ import { parseCsvTransactionType } from "../../../platform/documents/transaction
 import { createLineIdChecker } from "../../../platform/csv/line-id";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
 import { RESOURCE_KEY } from "./purchase-order-constants";
+import type { SearchOrdersQuery } from "./purchase-order.schema"; // PERF-14: 一覧と同じ検索条件の型
+import { csvSearchConditions } from "../../../platform/csv/csv-search-conditions"; // PERF-14: 監査ログの検索条件
 import { buildPurchaseOrderItemInsertRow } from "./purchase-order-item-mapper";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { parseCsvImportLines, createCsvColumnFinder, readCsvCell, csvImportLineNumbers } from "../../../platform/csv/csv-import-table";
 import { normalizeCsvDate } from "../../../platform/csv/csv-date";
 import {
@@ -30,11 +32,15 @@ export class PurchaseOrderCsvService {
     this.scope = scope;
   }
 
-  async exportCsv() {
-    const rawData = await this.repo.findExportOrdersWithDetails();
+  // PERF-14: 一覧と同じ検索条件(query)で絞る。条件が無ければ全件(従来どおり)
+  async exportCsv(query: SearchOrdersQuery = {}) {
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rawData = assertCsvRowLimit(await this.repo.findExportOrdersWithDetails(query));
 
     this.scope.recordAudit("EXPORT_PURCHASE_ORDERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rawData.length,
+      // PERF-14: 検索条件を監査ログに残す(一覧の searchConditions と同じ形)
+      searchConditions: csvSearchConditions(query),
     });
 
     const headers = [

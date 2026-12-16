@@ -50,6 +50,13 @@ export class PaymentReceiptLinkService {
     const alreadyUsedIds = await this.repo.findUsedItemReceiptIds(ids);
     const taxCategoryRates = await receiptsRepo.findTaxCategoryRates();
     const roundingMode = await getTaxRoundingMode(this.scope.env.COMPANY_SETTINGS);
+    // BUG-166: 検収記録ごとに明細を読むと件数に比例して増えるため、対象の検収記録の明細を1回でまとめて読み、検収記録ごとに分ける
+    const allItems = await receiptsRepo.findItemsWithPricingByHeaderIds(ids);
+    const itemsByReceiptId = new Map<string, typeof allItems>();
+    for (const item of allItems) {
+      if (item.receiptHeaderId == null) continue; // 検収記録に紐づかない明細は、どの検収記録の対象にもならない
+      itemsByReceiptId.set(item.receiptHeaderId, [...(itemsByReceiptId.get(item.receiptHeaderId) ?? []), item]);
+    }
 
     const lines: { id: string; amount: number; taxAmount: number }[] = [];
     for (const receipt of targetReceipts) {
@@ -66,7 +73,8 @@ export class PaymentReceiptLinkService {
         throw new BadRequestError(`検収記録[${receipt.id}]は既に他の支払対象として選択済みです`);
       }
 
-      const items = await receiptsRepo.findItemsWithPricingByHeaderId(receipt.id);
+      // BUG-166: 上でまとめて読んだ明細を使う(findItemsWithPricingByHeaderIdと同じ明細)
+      const items = itemsByReceiptId.get(receipt.id) ?? [];
       const allPriced = items.length > 0 && items.every((i) => i.unitPrice != null);
 
       if (allPriced) {

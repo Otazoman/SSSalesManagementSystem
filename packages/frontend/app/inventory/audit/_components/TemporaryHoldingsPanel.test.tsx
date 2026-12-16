@@ -33,7 +33,7 @@ function stubFetch(calls: string[] = []) {
       const url = String(input);
       calls.push(url);
       if (url.includes("/api/warehouses")) return json([{ id: "WH1", name: "本社倉庫" }]);
-      if (url.includes("/api/partners")) return json([{ id: "P-1", name: "取引先1" }]);
+      if (url.includes("/api/partners/by-ids")) return json([{ id: "P-1", name: "取引先1", type: "CUSTOMER", status: "active" }]);
       if (url.includes("/api/temporary-holdings")) return json([HOLDING]);
       return json([]);
     }),

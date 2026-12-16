@@ -26,6 +26,16 @@ const PRODUCTS = [
   { id: "ITEM-3", name: "部品3" },
 ];
 
+/** 品目の検索(keyword の部分一致・page/limit で区切る)。応答は一覧 API と同じ {data, pagination} の形 */
+function searchProducts(url: string, products: Array<{ id: string; name: string }> = PRODUCTS) {
+  const params = new URL(url, "http://localhost").searchParams;
+  const keyword = params.get("keyword") ?? "";
+  const page = Number(params.get("page") ?? "1");
+  const limit = Number(params.get("limit") ?? "20");
+  const hit = products.filter((p) => p.id.includes(keyword) || p.name.includes(keyword));
+  return { data: hit.slice((page - 1) * limit, page * limit), pagination: { total: hit.length, page, limit } };
+}
+
 interface MockOptions {
   categories?: unknown[];
   itemsOfA?: unknown[];
@@ -36,7 +46,7 @@ function mockFetch(options: MockOptions = {}) {
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     const method = init?.method ?? "GET";
-    if (u === "/api/products") return jsonResponse(PRODUCTS);
+    if (u.startsWith("/api/products?")) return jsonResponse(searchProducts(u));
     if (u.startsWith("/api/analytics/item-categories/CAT-A/items") && method === "GET") {
       return jsonResponse({ code: "CAT-A", name: "分類A", items: options.itemsOfA ?? [{ itemId: "ITEM-1", name: "品目1" }] });
     }
@@ -132,7 +142,7 @@ describe("品目の分類(分析用)の画面", () => {
     expect(save.disabled).toBe(true);
 
     fireEvent.change(within(panel).getByLabelText(/品目を探して追加/), { target: { value: "部品" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "追加" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "追加" }));
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
 
@@ -185,7 +195,7 @@ function fetchWithItems(getItems: (code: string, method: string) => Promise<Resp
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     const method = init?.method ?? "GET";
-    if (u === "/api/products") return jsonResponse(PRODUCTS);
+    if (u.startsWith("/api/products?")) return jsonResponse(searchProducts(u));
     const m = u.match(/^\/api\/analytics\/item-categories\/([^/?]+)\/items$/);
     if (m) return getItems(decodeURIComponent(m[1]), method);
     if (u.startsWith("/api/analytics/item-categories?")) return jsonResponse([CATEGORIES[0], { ...CATEGORIES[1], isActive: true }]);
@@ -227,10 +237,11 @@ describe("分類の選び直し・読み込みの失敗(BUG-146)", () => {
     });
     await flush();
     expect(within(panel).getByText("ITEM-2")).toBeInTheDocument();
-    expect(within(panel).queryByText("ITEM-1")).toBeNull();
+    // ITEM-1 は A の品目。候補(品目マスタの検索)には出てよいが、B の一覧(件数 1)には入らない
+    expect(within(panel).getByText("1 件")).toBeInTheDocument();
 
     fireEvent.change(within(panel).getByLabelText(/品目を探して追加/), { target: { value: "部品" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "追加" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "追加" }));
     fireEvent.click(within(panel).getByRole("button", { name: "紐づけを保存" }));
 
     await waitFor(() => expect(callsTo(spy, "PUT", "/api/analytics/item-categories/CAT-B/items")).toHaveLength(1));
@@ -344,5 +355,91 @@ describe("分類の選び直し・読み込みの失敗(BUG-146)", () => {
     const panelB = await panelOf("分類B");
     expect(await within(panelB).findByText("ITEM-2")).toBeInTheDocument();
     expect(within(panelB).queryByText("読み込み中…")).toBeNull();
+  });
+});
+
+// ---- 品目の候補(空の入力・さらに表示・入力のやり直し) ----
+
+const MANY_PRODUCTS = Array.from({ length: 45 }, (_, i) => ({ id: `P-${String(i + 1).padStart(3, "0")}`, name: `品目${i + 1}` }));
+
+/** 分類 A は品目が空。品目の検索は MANY_PRODUCTS を返す */
+function fetchWithManyProducts() {
+  const spy = vi.fn(async (url: string, init?: RequestInit) => {
+    const u = String(url);
+    const method = init?.method ?? "GET";
+    if (u.startsWith("/api/products?")) return jsonResponse(searchProducts(u, MANY_PRODUCTS));
+    if (u.startsWith("/api/analytics/item-categories/CAT-A/items") && method === "GET") return itemsBody("CAT-A", []);
+    if (u.startsWith("/api/analytics/item-categories?")) return jsonResponse([CATEGORIES[0]]);
+    return jsonResponse([]);
+  });
+  vi.stubGlobal("fetch", spy);
+  return spy;
+}
+
+/** 品目の検索の呼び出し(keyword・page)を順に返す */
+const productSearchParams = (spy: ReturnType<typeof mockFetch>) =>
+  callsTo(spy, "GET", "/api/products?").map((c) => new URL(String(c[0]), "http://localhost").searchParams);
+
+describe("品目を探して追加の候補(品目マスタの検索)", () => {
+  it("入力が空でも、品目マスタの先頭20件を出す(keyword は空・page 1)", async () => {
+    const spy = fetchWithManyProducts();
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("分類A");
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[0]);
+    const panel = await panelOf("分類A");
+    expect(await within(panel).findByText("P-001")).toBeInTheDocument();
+    expect(within(panel).getByText("P-020")).toBeInTheDocument();
+    expect(within(panel).queryByText("P-021")).toBeNull();
+    expect(within(panel).getByText("全 45 件中 20 件を表示")).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "さらに表示" })).toBeInTheDocument();
+
+    const params = productSearchParams(spy);
+    expect(params).toHaveLength(1);
+    expect(params[0].get("keyword")).toBe("");
+    expect(params[0].get("page")).toBe("1");
+    expect(params[0].get("status")).toBe("all");
+  });
+
+  it("「さらに表示」で次の20件を足す(page 2 を読む)", async () => {
+    const spy = fetchWithManyProducts();
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("分類A");
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[0]);
+    const panel = await panelOf("分類A");
+    expect(await within(panel).findByText("P-001")).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "さらに表示" }));
+    expect(await within(panel).findByText("P-021")).toBeInTheDocument();
+    expect(within(panel).getByText("P-001")).toBeInTheDocument();
+    expect(within(panel).getByText("P-040")).toBeInTheDocument();
+    expect(within(panel).queryByText("P-041")).toBeNull();
+    expect(within(panel).getByText("全 45 件中 40 件を表示")).toBeInTheDocument();
+    expect(productSearchParams(spy).map((p) => p.get("page"))).toEqual(["1", "2"]);
+  });
+
+  it("入力すると page 1 から読み直し、積み上げは捨てる", async () => {
+    const spy = fetchWithManyProducts();
+    const Page = await importPage();
+    render(<Page />, { wrapper: SwrTestWrapper });
+    await screen.findByText("分類A");
+    fireEvent.click(screen.getAllByRole("button", { name: "品目を編集" })[0]);
+    const panel = await panelOf("分類A");
+    expect(await within(panel).findByText("P-001")).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole("button", { name: "さらに表示" }));
+    expect(await within(panel).findByText("P-021")).toBeInTheDocument();
+
+    fireEvent.change(within(panel).getByLabelText(/品目を探して追加/), { target: { value: "品目1" } });
+    // 「品目1」に一致するのは 品目1 と 品目10〜19 の11件
+    expect(await within(panel).findByText("P-010")).toBeInTheDocument();
+    expect(within(panel).queryByText("P-021")).toBeNull();
+    expect(within(panel).getByText("全 11 件中 11 件を表示")).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "さらに表示" })).toBeNull();
+
+    const params = productSearchParams(spy);
+    const last = params[params.length - 1];
+    expect(last.get("keyword")).toBe("品目1");
+    expect(last.get("page")).toBe("1");
   });
 });

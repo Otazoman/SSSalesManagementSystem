@@ -1,6 +1,5 @@
 import type {
   OrderItemProgress,
-  ProductMaster,
   PurchaseRecognitionItem,
 } from "../_types";
 import type { usePurchaseRecognitionFormState } from "./usePurchaseRecognitionFormState";
@@ -8,11 +7,9 @@ import type { usePurchaseRecognitionFormState } from "./usePurchaseRecognitionFo
 // 「発注から選択」ピッカーの開閉と、選ばれた発注明細の取り込み
 export function usePurchaseRecognitionOrderPicker({
   state,
-  products,
   handlePartnerChange,
 }: {
   state: ReturnType<typeof usePurchaseRecognitionFormState>;
-  products: ProductMaster[];
   handlePartnerChange: (newPartnerId: string) => void;
 }) {
   const {
@@ -49,7 +46,8 @@ export function usePurchaseRecognitionOrderPicker({
       .map((s) => ({
         itemId: s.progress.itemId || "",
         itemName: s.progress.itemName || "",
-        inputType: s.progress.itemId && products.some((p) => p.id === s.progress.itemId) ? "MASTER" : "DIRECT",
+        // 発注明細の入力形式をそのまま使う(空なら発注画面と同じく MASTER。品目の全件は読まない・PERF-13)
+        inputType: s.progress.inputType === "DIRECT" ? "DIRECT" : "MASTER",
         quantity: s.quantity,
         unitPrice: s.progress.unitPrice,
         unitCode: s.progress.unitCode || "",

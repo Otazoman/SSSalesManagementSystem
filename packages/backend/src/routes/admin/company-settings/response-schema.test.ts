@@ -50,7 +50,7 @@ describe("会社設定の取得の応答が companySettingsClientResponseSchema 
 
 describe("会社設定の書き込み系の応答が successMessageResponseSchema に合う(検査フラグ on)", () => {
   it("PUT / の応答は successMessageResponseSchema に合う", async () => {
-    const res = await jsonRequest("/", "PUT", { is_pagination_enabled: true });
+    const res = await jsonRequest("/", "PUT", {});
     expect(res.status).toBe(200);
     expect(v.safeParse(successMessageResponseSchema, await res.json()).success).toBe(true);
   });

@@ -13,6 +13,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText, startsWithText } from "../../../platform/repository/text-search";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const ACCOUNTS_SORT_COLUMNS = {
@@ -57,13 +58,16 @@ export class AccountsRepository {
   async findMany(
     query: GetAccountsQuery,
     sort: SortQuery = {},
+    limit?: number,
   ): Promise<AccountRecord[]> {
     const orderBy = buildOrderBy(sort, ACCOUNTS_SORT_COLUMNS);
     const base = this.db
       .select()
       .from(schema.accounts)
       .where(combineConditions(this.buildConditions(query)));
-    return await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async findManyPage(

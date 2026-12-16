@@ -5,6 +5,7 @@ import { GetAuditsQuery } from "./audits.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const AUDITS_SORT_COLUMNS = {
@@ -129,6 +130,9 @@ export class AuditsRepository {
     if (searchParams.itemId) conditions.push(eq(schema.stockAudits.itemId, searchParams.itemId));
     if (searchParams.locationId)
       conditions.push(eq(schema.stockAudits.locationId, searchParams.locationId));
+    // PERF-15: 倉庫の絞り込み(stock_audits.warehouse_id に直接かける。指定が無ければ絞らない)
+    if (searchParams.warehouseId)
+      conditions.push(eq(schema.stockAudits.warehouseId, searchParams.warehouseId));
     return conditions;
   }
 
@@ -161,6 +165,7 @@ export class AuditsRepository {
       .select()
       .from(schema.stockAudits)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(schema.stockAudits.createdAt));
+      .orderBy(desc(schema.stockAudits.createdAt)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 }

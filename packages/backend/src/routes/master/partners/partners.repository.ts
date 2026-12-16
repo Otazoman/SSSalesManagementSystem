@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count, inArray } from "drizzle-orm";
+import { eq, and, or, count, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import {
   CreatePartnerInput,
@@ -7,6 +7,8 @@ import {
   QueryInput,
   AttachmentInput,
   BankAccountInput,
+  PARTNER_SEARCH_TYPES,
+  PARTNER_STATUSES,
 } from "./partners.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
 import { inJsonList } from "../../../platform/repository/in-json-list";
@@ -16,6 +18,8 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
+import { BadRequestError } from "../../../platform/http/http-error";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const PARTNERS_SORT_COLUMNS = {
@@ -52,8 +56,46 @@ export class PartnersRepository {
       }
     }
 
+    // 候補検索: 取引先コード・取引先名のどちらかに含まれる(他の条件と AND)
+    if (query.keyword && query.keyword.trim() !== "") {
+      const keyword = query.keyword.trim();
+      conditions.push(
+        or(containsText(schema.partners.id, keyword), containsText(schema.partners.name, keyword)),
+      );
+    }
+
     if (query.type && query.type.trim() !== "") {
       conditions.push(eq(schema.partners.type, query.type.trim()));
+    }
+
+    // 候補検索: 種別のカンマ区切りの一覧(例: "CUSTOMER,BOTH")。知らない種別は 400
+    const types = (query.types ?? "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter((t) => t !== "");
+    if (types.length > 0) {
+      const unknown = types.filter((t) => !(PARTNER_SEARCH_TYPES as readonly string[]).includes(t));
+      if (unknown.length > 0) {
+        throw new BadRequestError(
+          `種別は ${PARTNER_SEARCH_TYPES.join("・")} のいずれかを指定してください(指定: ${unknown.join(",")})`,
+        );
+      }
+      conditions.push(inArray(schema.partners.type, types));
+    }
+
+    // 候補検索: 状態のカンマ区切りの一覧(例: "active,temporary")。知らない状態は 400
+    const statuses = (query.statuses ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s !== "");
+    if (statuses.length > 0) {
+      const unknown = statuses.filter((s) => !(PARTNER_STATUSES as readonly string[]).includes(s));
+      if (unknown.length > 0) {
+        throw new BadRequestError(
+          `状態は ${PARTNER_STATUSES.join("・")} のいずれかを指定してください(指定: ${unknown.join(",")})`,
+        );
+      }
+      conditions.push(inArray(schema.partners.status, statuses));
     }
 
     if (
@@ -96,13 +138,15 @@ export class PartnersRepository {
     }));
   }
 
-  async findMany(query: QueryInput, sort: SortQuery = {}) {
+  async findMany(query: QueryInput, sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, PARTNERS_SORT_COLUMNS);
     const base = this.db
       .select()
       .from(schema.partners)
       .where(combineConditions(this.buildConditions(query)));
-    const partners = await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    const partners = await (limit === undefined ? listQuery : listQuery.limit(limit));
 
     return await this.attachFiles(partners);
   }
@@ -145,6 +189,17 @@ export class PartnersRepository {
     return fetchInChunks(ids, (chunk) =>
       this.db.select().from(schema.partners).where(inArray(schema.partners.id, chunk)),
     );
+  }
+
+  /** 取引先コードの一括取得(一覧と同じ形・添付と振込先口座込み)。状態は問わない。件数の上限は route で検査する */
+  async findRecordsByIds(ids: string[]) {
+    if (ids.length === 0) return [];
+    const partners = await this.db
+      .select()
+      .from(schema.partners)
+      .where(inJsonList(schema.partners.id, ids))
+      .orderBy(schema.partners.id);
+    return await this.attachFiles(partners);
   }
 
   // 添付ファイル取得ヘルパー

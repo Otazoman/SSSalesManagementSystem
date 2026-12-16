@@ -59,8 +59,9 @@ async function setQuoteApproval(adminToken, enabled) {
 /** 一般社員で、見本の見積を下書きで作る(既存の見積から得意先・品目を借りる)。作った見積の ID を返す */
 async function createDraftQuotes(adminToken, applicantToken) {
   const users = asList(await api(adminToken, "GET", "/api/users"));
-  const applicantEmail = readCredentials("MANUAL_APPLICANT").user;
-  const applicant = users.find((u) => u.email === applicantEmail);
+  // ログイン(loginForCookie)と同じく、メールアドレスと従業員番号のどちらでも探す
+  const applicantId = readCredentials("MANUAL_APPLICANT").user;
+  const applicant = users.find((u) => u.email === applicantId || u.employeeNumber === applicantId);
   const employeeNumber = applicant?.employeeNumber ?? null;
 
   const base = asList(await api(applicantToken, "GET", "/api/quotes")).find((q) => !isSample(q) && Number(q.totalAmount) > 0);
@@ -165,7 +166,9 @@ async function cleanupSamples(tokens, userIds) {
   if (left.length > 0) throw new Error(`前回の見本の見積を片付けられませんでした: ${left.map((q) => `${q.id}(${q.status})`).join(", ")}`);
   const alive = new Set(asList(await api(tokens.applicant, "GET", "/api/quotes")).map((q) => q.id));
   for (const h of await history()) {
-    if (h.status === "REMANDED" && !alive.has(h.targetId)) await cancel(h);
+    if (h.status !== "REMANDED" || alive.has(h.targetId)) continue;
+    // 見積を直接削除した時など、申請がもう閉じていて取り下げられないものは飛ばす
+    await cancel(h).catch((e) => console.log(`差戻し済みの申請(${h.targetId})は取り下げられないため飛ばしました: ${e.message}`));
   }
 }
 
@@ -234,6 +237,14 @@ async function main() {
   const approverToken = await loginForCookie("MANUAL_APPROVER");
   await loadCompanyReplacements(`session_token=${adminToken}`);
 
+  // 承認機能が無効のうちに、前回の見本の見積(下書き・承認済み)を管理者で直接削除する
+  // (一般社員に見積の削除の権限が無いと、後の片付けで承認済みの見積の削除を申請できないため)
+  if (!(await api(adminToken, "GET", "/api/company-settings")).is_quote_approval_enabled) {
+    for (const q of asList(await api(adminToken, "GET", "/api/quotes")).filter(isSample)) {
+      if (q.status === "DRAFT" || q.status === "APPROVED") await api(adminToken, "POST", `/api/quotes/${q.id}/request-deletion`, {});
+    }
+  }
+
   const wasEnabled = await setQuoteApproval(adminToken, true);
   console.log(`見積の承認機能を有効にしました(元の設定: ${wasEnabled ? "有効" : "無効"})`);
   const browser = await chromium.launch();
@@ -299,6 +310,8 @@ async function main() {
     await admin.waitForTimeout(90000); // 通知メールは1分ごとにまとめて送るため、送信を待つ
     await open(admin, "/admin/mail-logs");
     await admin.getByRole("button", { name: /ログを検索/ }).first().click(); // この画面は開いただけでは検索しない
+    // 検索中はボタンが「処理中...」になるため、元の表示に戻るまで待つ
+    await admin.getByRole("button", { name: /ログを検索/ }).first().waitFor({ timeout: 30000 });
     await settle(admin);
     await shot(admin, "13-mail-logs");
     console.log(`撮影しました(承認待ちのまま残した見積: ${pendingId})`);

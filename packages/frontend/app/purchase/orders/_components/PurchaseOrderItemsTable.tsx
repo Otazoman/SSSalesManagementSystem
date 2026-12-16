@@ -1,5 +1,6 @@
 import React from "react";
 import { Button } from "../../../_shared/ui/Button";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
 import { withRequestedDeliveryDate } from "../_hooks/parse-delivery-date-text";
 import {
   PurchaseOrderItemRecord,
@@ -11,7 +12,6 @@ import {
 
 interface PurchaseOrderItemsTableProps {
   items: PurchaseOrderItemRecord[];
-  allItems: ItemMaster[];
   units: UnitLookup[];
   taxCategories: TaxCategoryLookup[];
   accounts?: AccountLookup[];
@@ -21,7 +21,7 @@ interface PurchaseOrderItemsTableProps {
     index: number,
     patch: Partial<PurchaseOrderItemRecord>,
   ) => void;
-  onItemMasterSelect: (index: number, itemId: string) => void;
+  onItemMasterSelect: (index: number, item: ItemMaster | null) => void;
   onItemQuantityChange: (index: number, quantity: number) => void;
   onAddItemRow: () => void;
   onRemoveItemRow: (index: number) => void;
@@ -48,7 +48,6 @@ const deliveryDateInputClass =
 
 export function PurchaseOrderItemsTable({
   items,
-  allItems,
   units,
   taxCategories,
   accounts = [],
@@ -161,24 +160,15 @@ export function PurchaseOrderItemsTable({
                       </td>
                       <td className="p-2">
                         {inputType === "MASTER" ? (
-                          <select
+                          <ProductSearchSelect
                             required
-                            className={inputClass}
+                            ariaLabel={`${idx + 1}行目の品目`}
+                            status="all"
+                            className="w-full"
                             value={item.itemId}
                             disabled={isLocked}
-                            onChange={(e) =>
-                              onItemMasterSelect(idx, e.target.value)
-                            }
-                          >
-                            <option value="" disabled>
-                              -- 品目を選択 --
-                            </option>
-                            {allItems.map((i) => (
-                              <option key={i.id} value={i.id}>
-                                [{i.id}] {i.name}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(row) => onItemMasterSelect(idx, row)}
+                          />
                         ) : (
                           <div className="flex flex-col gap-1">
                             <input

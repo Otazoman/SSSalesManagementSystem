@@ -2,45 +2,39 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { AuditRecord } from "../_types";
-import { UserOption } from "../../stock/_hooks/useInventoryHistory";
-import { LocationRecord } from "../../stock/_types";
-import {
-  LOCATIONS_URL,
-  USERS_URL,
-  useMasterRead,
-} from "../../_data/inventory-swr";
+import { WarehouseRecord } from "../../stock/_types";
+import { WAREHOUSES_URL, useMasterRead } from "../../_data/inventory-swr";
 
-// 品目検索用の選択肢(/api/productsの最小限のフィールドのみ使用)
-export interface ItemOption {
-  id: string;
-  name: string;
-}
-
-const NO_USERS: UserOption[] = [];
-const NO_ITEMS: ItemOption[] = [];
-const NO_LOCATIONS: LocationRecord[] = [];
+const NO_WAREHOUSES: WarehouseRecord[] = [];
 
 /**
  * 棚卸履歴タブ: ステータス・日付・作成者・品目・ロケーションでの絞り込み、ページネーションを管理する。
  * 入出庫履歴(useInventoryHistory)と異なり、棚卸はヘッダー+明細ではなく単一行のレコードのため、
  * 行クリックでの明細展開フェッチ(detailCache等)は不要(一覧の行自体が全項目を持つ)
  */
-export function useAuditHistory(paginationEnabled: boolean, enabled: boolean) {
+export function useAuditHistory(enabled: boolean) {
   const [status, setStatus] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [createdBy, setCreatedBy] = useState("");
   // 追加要望J-2-j: 品目・ロケーションによる検索
   const [itemId, setItemId] = useState("");
+  // PERF-15: 倉庫で絞り、ロケーションはその倉庫の中から候補検索で選ぶ(ロケーションの全件は読まない)
+  const [warehouseId, setWarehouseIdState] = useState("");
   const [locationId, setLocationId] = useState("");
-  // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
-  const { data: itemData } = useMasterRead<ItemOption[]>("/api/products");
-  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const users = userData ?? NO_USERS;
-  const items = itemData ?? NO_ITEMS;
-  const locations = locationData ?? NO_LOCATIONS;
+  // 検索条件の選択肢(倉庫)。取れなくても履歴表示は継続する(マスタの失敗は通知する)
+  const { data: warehouseData, error: warehousesError, mutate: mutateWarehouses } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const warehouses = warehouseData ?? NO_WAREHOUSES;
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+  ]);
+  // 倉庫が変わったら、選んでいたロケーションを外す
+  const setWarehouseId = (nextWarehouseId: string) => {
+    setWarehouseIdState(nextWarehouseId);
+    if (nextWarehouseId !== warehouseId) setLocationId("");
+  };
 
   const baseUrl = "/api/stock-audits";
   const searchParams = new URLSearchParams();
@@ -49,6 +43,7 @@ export function useAuditHistory(paginationEnabled: boolean, enabled: boolean) {
   if (dateTo) searchParams.set("endDate", dateTo);
   if (createdBy) searchParams.set("createdBy", createdBy);
   if (itemId) searchParams.set("itemId", itemId);
+  if (warehouseId) searchParams.set("warehouseId", warehouseId);
   if (locationId) searchParams.set("locationId", locationId);
   const queryString = searchParams.toString();
 
@@ -67,7 +62,6 @@ export function useAuditHistory(paginationEnabled: boolean, enabled: boolean) {
     sortKeys,
     setSort,
   } = usePaginatedList<AuditRecord>(`${baseUrl}${queryString ? `?${queryString}` : ""}`, {
-    paginationEnabled,
     enabled,
   });
 
@@ -77,12 +71,14 @@ export function useAuditHistory(paginationEnabled: boolean, enabled: boolean) {
     setDateTo("");
     setCreatedBy("");
     setItemId("");
+    setWarehouseIdState("");
     setLocationId("");
   };
 
   return {
     status,
     setStatus,
+    masterLoadFailures,
     dateFrom,
     setDateFrom,
     dateTo,
@@ -91,11 +87,11 @@ export function useAuditHistory(paginationEnabled: boolean, enabled: boolean) {
     setCreatedBy,
     itemId,
     setItemId,
+    warehouseId,
+    setWarehouseId,
+    warehouses,
     locationId,
     setLocationId,
-    items,
-    locations,
-    users,
     clearFilters,
     baseUrl,
     csvDownloadUrl: `${baseUrl}/csv-download${queryString ? `?${queryString}` : ""}`,

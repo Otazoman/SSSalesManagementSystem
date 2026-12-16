@@ -2,7 +2,8 @@ import { useCallback } from "react";
 import useSWR from "swr";
 import { DepartmentRecord, FilterStatus } from "../_types";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 const NO_DEPARTMENTS: DepartmentRecord[] = [];
 
@@ -32,14 +33,17 @@ export function useDepartmentSync({
     departmentsKey,
     (key: string) => swrFetcher(key) as Promise<DepartmentRecord[]>,
     {
-      ...MASTER_SWR_OPTIONS,
+      ...masterSwrOptions("部署マスタ"),
       // 読み込みの間は前の一覧を保つ(以前の useState 版と同じ)
       keepPreviousData: true,
-      onError: (err: unknown) => console.error("部署マスタ同期エラー:", err),
     },
   );
   // 読み込みに失敗した時は空の一覧にする(以前の動作と同じ)
   const departments = error ? NO_DEPARTMENTS : (data ?? NO_DEPARTMENTS);
+  // 親組織の選択肢にも使うため、失敗時は画面上部へ通知する
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "部署マスタ", error, retry: mutate },
+  ]);
 
   const syncMasterData = useCallback(async () => {
     if (!departmentsKey) return;
@@ -49,5 +53,6 @@ export function useDepartmentSync({
   return {
     departments,
     syncMasterData,
+    masterLoadFailures,
   };
 }

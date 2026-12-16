@@ -90,7 +90,7 @@ describe("ProgressTable", () => {
     expect(screen.getByText((text) => text.includes("担当: 出荷花子(個別)"))).toBeTruthy();
     expect(screen.queryByText("担当設定")).toBeNull();
 
-    rerender(<ProgressTable rows={[row]} assignment={{ employees: [{ employeeNumber: "EMP1", name: "山田" }], onAssign: () => {} }} />);
+    rerender(<ProgressTable rows={[row]} assignment={{ onAssign: () => {} }} />);
     expect(screen.getByText("担当設定")).toBeTruthy();
   });
 

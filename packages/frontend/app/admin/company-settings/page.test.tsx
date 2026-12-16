@@ -21,7 +21,7 @@ function mockFetch(roleId: string, permissions: string[] = []) {
         return jsonResponse({});
       }
       if (u.includes("/api/company-settings")) {
-        return jsonResponse({ company_name: "テスト会社", is_pagination_enabled: false });
+        return jsonResponse({ company_name: "テスト会社" });
       }
       return jsonResponse({});
     }),
@@ -56,7 +56,7 @@ describe("AdminCompanySettingsPage", () => {
         if (u.includes("/api/auth/profile")) return jsonResponse({ id: "u1", roleId: "admin" });
         if (u.includes("/api/company-settings") && init?.method === "PUT") return jsonResponse({});
         if (u.includes("/api/company-settings"))
-          return jsonResponse({ company_name: "テスト会社", is_pagination_enabled: false });
+          return jsonResponse({ company_name: "テスト会社" });
         return jsonResponse({});
       }),
     );

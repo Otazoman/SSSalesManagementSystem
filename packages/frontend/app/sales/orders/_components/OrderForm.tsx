@@ -1,8 +1,5 @@
 import React, { useState } from "react";
 import {
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -29,9 +26,6 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 interface OrderFormProps {
   editingId: string | null;
   orderId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   departments?: DepartmentMaster[];
   // 追加要望F: 申請部門選択用。上のdepartments(自社部門マスタ、貴社担当部門欄向け)とは別物。
   applicantDepartments?: ApplicantDepartmentOption[];
@@ -72,9 +66,6 @@ interface OrderFormProps {
 export function OrderForm({
   editingId,
   orderId,
-  partners,
-  products,
-  userMaster,
   departments = [],
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
@@ -149,6 +140,7 @@ export function OrderForm({
     showMailModal,
     setShowMailModal,
     partnerContacts,
+    masterLoadFailures,
     selectedContactId,
     isEmailRestrictedToContacts,
     handleContactSelect,
@@ -177,9 +169,6 @@ export function OrderForm({
   } = useOrderForm({
     editingId,
     orderId,
-    partners,
-    products,
-    userMaster,
     departments,
     taxCategories,
     onSubmit,
@@ -273,13 +262,11 @@ export function OrderForm({
             setOrderTitle={setOrderTitle}
             partnerId={partnerId}
             onPartnerChange={handlePartnerChange}
-            partners={partners}
             sourceQuoteId={sourceQuoteId}
             orderDate={orderDate}
             setOrderDate={setOrderDate}
             salesPersonEmployeeNumber={salesPersonEmployeeNumber}
             onSalesPersonChange={handleSalesPersonChange}
-            userMaster={userMaster}
             salesPersonDepartment={salesPersonDepartment}
             setSalesPersonDepartment={setSalesPersonDepartment}
             departments={departments}
@@ -292,7 +279,6 @@ export function OrderForm({
 
           <OrderItemsTable
             items={items}
-            products={products}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
@@ -381,6 +367,7 @@ export function OrderForm({
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           partnerContacts={partnerContacts}
+          masterLoadFailures={masterLoadFailures}
           selectedContactId={selectedContactId}
           restrictToRegisteredContacts={isEmailRestrictedToContacts}
           onContactSelect={handleContactSelect}

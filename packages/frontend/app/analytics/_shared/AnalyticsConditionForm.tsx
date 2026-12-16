@@ -2,13 +2,19 @@ import type { FormEvent } from "react";
 import { Button } from "../../_shared/ui/Button";
 import { FormActions } from "../../_shared/ui/FormActions";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
+import type { MasterLoadFailure } from "../../_shared/hooks/use-master-load-errors";
 import { ChartVisibilityToggle } from "./ChartVisibilityToggle";
 import { SALES_PRESET_LABELS, type SalesPeriod, type SalesPresetKey } from "./period-presets";
 import type { AnalyticsNamedOption } from "./use-analytics-search";
+import { PartnerSearchSelect, type PartnerSearchType } from "../../_shared/ui/PartnerSearchSelect";
+import { ProductSearchSelect } from "../../_shared/ui/ProductSearchSelect";
 
 const PRESET_KEYS: SalesPresetKey[] = ["thisFiscalYear", "previousFiscalYear", "thisMonth", "previousMonth"];
 const INPUT = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
 const LABEL = "mb-1 block text-xs font-bold text-slate-800";
+// 取引先は全状態から選べる(以前の全件の一覧と同じ候補範囲)
+const ALL_PARTNER_STATUSES: ("active" | "temporary" | "suspended")[] = ["active", "temporary", "suspended"];
 
 interface AnalyticsConditionFormProps {
   period: SalesPeriod;
@@ -18,10 +24,10 @@ interface AnalyticsConditionFormProps {
   groupByOptions: Array<{ value: string; label: string }>;
   onGroupByChange: (value: string) => void;
   partnerId: string;
-  partners: AnalyticsNamedOption[];
+  /** 取引先の候補に出す区分(画面の売上側は得意先・兼用、購買側は仕入先・兼用) */
+  partnerTypes: PartnerSearchType[];
   onPartnerChange: (id: string) => void;
   itemId: string;
-  items: AnalyticsNamedOption[];
   onItemChange: (id: string) => void;
   compare: boolean;
   onCompareChange: (checked: boolean) => void;
@@ -32,6 +38,8 @@ interface AnalyticsConditionFormProps {
   onCsv: () => void;
   /** 画面に出すメッセージ(入力のエラー・CSV のエラー) */
   message?: string;
+  /** 選択肢のマスタが読めなかった時の通知(useAnalyticsSearch の masterLoadFailures) */
+  masterLoadFailures?: MasterLoadFailure[];
   /** 倉庫の条件(入荷・出荷の画面だけ渡す。省略時は出さない) */
   warehouse?: {
     value: string;
@@ -95,28 +103,27 @@ export function AnalyticsConditionForm(props: AnalyticsConditionFormProps) {
             ))}
           </select>
         </label>
-        <label>
+        <div>
           <span className={LABEL}>取引先(任意)</span>
-          <select className={INPUT} value={partnerId} onChange={(e) => props.onPartnerChange(e.target.value)}>
-            <option value="">すべての取引先</option>
-            {props.partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
+          <PartnerSearchSelect
+            ariaLabel="取引先(任意)"
+            placeholder="すべての取引先(コード・名前で検索)"
+            types={props.partnerTypes}
+            statuses={ALL_PARTNER_STATUSES}
+            value={partnerId}
+            onChange={(row) => props.onPartnerChange(row?.id ?? "")}
+          />
+        </div>
+        <div>
           <span className={LABEL}>品目(任意)</span>
-          <select className={INPUT} value={itemId} onChange={(e) => props.onItemChange(e.target.value)}>
-            <option value="">すべての品目</option>
-            {props.items.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <ProductSearchSelect
+            ariaLabel="品目(任意)"
+            placeholder="すべての品目(コード・名前で検索)"
+            status="all"
+            value={itemId}
+            onChange={(row) => props.onItemChange(row?.id ?? "")}
+          />
+        </div>
         {props.warehouse && (
           <label>
             <span className={LABEL}>倉庫(任意)</span>
@@ -178,6 +185,7 @@ export function AnalyticsConditionForm(props: AnalyticsConditionFormProps) {
         }
       />
       <MessageBanner error={props.message} />
+      <MasterLoadErrorNotice failures={props.masterLoadFailures} />
     </form>
   );
 }

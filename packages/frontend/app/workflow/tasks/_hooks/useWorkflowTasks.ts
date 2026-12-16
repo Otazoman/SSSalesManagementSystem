@@ -4,7 +4,9 @@ import { usePermissionContext } from "../../../_shared/app/permission-context";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { runBulkActionOneByOne, type BulkActionResponse } from "./bulk-action-one-by-one";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { useWorkflowScreensAndUsers } from "../../_shared/useWorkflowScreensAndUsers";
 import { WorkflowTask } from "../_types";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -13,13 +15,11 @@ export function useWorkflowTasks() {
   const confirm = useConfirm();
   const { user } = usePermissionContext();
   const { canRead, canUpdate, loading } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
 
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [commentMap, setCommentMap] = useState<Record<string, string>>({});
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
-  const [selectedLogIds, setSelectedLogIds] = useState<string[]>([]);
   const [bulkComment, setBulkComment] = useState("");
 
   const [message, setMessage] = useState("");
@@ -41,25 +41,36 @@ export function useWorkflowTasks() {
     refetch: syncPendingTasks,
   } = usePaginatedList<WorkflowTask>(
     `/api/workflow-tasks/my-pending?userId=${user?.id ?? ""}`,
-    { paginationEnabled, enabled: canRead && !loading && !!user?.id },
+    { enabled: canRead && !loading && !!user?.id },
   );
 
-  // 全選択トグル(ページング後は現在のページ内のみが対象になる)
+  // 行選択(ページをまたいで保持する。検索条件が無い画面なので resetKey は固定)
+  const selection = useListSelection<WorkflowTask>({
+    getId: (t) => t.logId,
+    resetKey: "",
+  });
+  const selectedLogIds = selection.selectedIds;
+  // PERF-12: 自分の承認待ちの全件を選択(検索条件は無く、ユーザーの指定だけ)
+  const selectAll = useSelectAllMatching<WorkflowTask>({
+    selectAllPath: "/api/workflow-tasks/my-pending/select-all",
+    listUrl:
+      canRead && !loading && user?.id
+        ? `/api/workflow-tasks/my-pending?userId=${user.id}`
+        : null,
+    addRows: selection.addRows,
+  });
+
+  // このページの全選択・全解除(checked は「このページを全選択」の希望状態)
   const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedLogIds(tasks.map((t) => t.logId));
-    } else {
-      setSelectedLogIds([]);
+    if (checked !== selection.isPageAllSelected(tasks)) {
+      selection.togglePage(tasks);
     }
   };
 
   // 個別選択トグル
   const handleSelectOne = (logId: string) => {
-    setSelectedLogIds((prev) =>
-      prev.includes(logId)
-        ? prev.filter((id) => id !== logId)
-        : [...prev, logId],
-    );
+    const task = tasks.find((t) => t.logId === logId);
+    if (task) selection.toggle(task);
   };
 
   // コメント更新
@@ -84,6 +95,12 @@ export function useWorkflowTasks() {
 
     if (selectedLogIds.length === 0) {
       setError("一括処理を行うリクエストが選択されていません");
+      return;
+    }
+
+    const limitError = bulkSelectLimitError(selectedLogIds.length);
+    if (limitError) {
+      setError(limitError);
       return;
     }
 
@@ -115,7 +132,7 @@ export function useWorkflowTasks() {
 
       setMessage(resultMessage || `${actionName}が完了しました`);
       setBulkComment("");
-      setSelectedLogIds([]);
+      selection.clear();
       void syncPendingTasks();
     } catch (err) {
       if (err instanceof Error) setError(err.message);
@@ -175,7 +192,7 @@ export function useWorkflowTasks() {
         return next;
       });
 
-      setSelectedLogIds([]);
+      selection.clear();
       void syncPendingTasks();
     } catch (err) {
       if (err instanceof Error) setError(err.message);
@@ -197,12 +214,13 @@ export function useWorkflowTasks() {
     commentMap,
     expandedTaskId,
     selectedLogIds,
+    clearSelection: selection.clear,
+    selectAll,
     bulkComment,
     message,
     error,
     getTargetTypeJapanese,
     getEligibleApprovers,
-    paginationEnabled,
     page,
     setPage,
     limit,

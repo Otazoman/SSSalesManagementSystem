@@ -3,23 +3,25 @@ import {
   formFieldInputClass,
   formFieldLabelClass,
 } from "../../../_shared/ui/FormField";
-import { PartnerMaster, UserOption, ProjectLookup } from "../_types";
-import { selectablePartners } from "../../../_shared/partner-options";
+import { PartnerMaster, ProjectLookup } from "../_types";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import type { PartnerListRow, UserListRow } from "../../../_shared/types/master-rows";
 
 interface QuoteBasicFieldsProps {
   quoteId: string;
   quoteTitle: string;
   setQuoteTitle: (v: string) => void;
   customerId: string;
-  onPartnerChange: (id: string) => void;
-  partners: PartnerMaster[];
+  /** 得意先を選んだ時(解除は id が "" で partner が null) */
+  onPartnerChange: (id: string, partner: PartnerMaster | null) => void;
   quoteDate: string;
   setQuoteDate: (v: string) => void;
   validUntil: string;
   setValidUntil: (v: string) => void;
   salesPersonEmployeeNumber: string;
-  onSalesPersonChange: (id: string) => void;
-  userMaster: UserOption[];
+  /** 自社担当者を選んだ時(解除は id が "" で row が null) */
+  onSalesPersonChange: (id: string, row: UserListRow | null) => void;
   salesPersonDepartment: string;
   setSalesPersonDepartment: (v: string) => void;
   departments: { id: string; name: string }[];
@@ -40,14 +42,12 @@ export function QuoteBasicFields({
   setQuoteTitle,
   customerId,
   onPartnerChange,
-  partners,
   quoteDate,
   setQuoteDate,
   validUntil,
   setValidUntil,
   salesPersonEmployeeNumber,
   onSalesPersonChange,
-  userMaster,
   salesPersonDepartment,
   setSalesPersonDepartment,
   departments,
@@ -82,22 +82,15 @@ export function QuoteBasicFields({
         />
       </div>
       <div>
-        <label className={`${formFieldLabelClass} mb-1`}>得意先 *</label>
-        <select
+        <label htmlFor="quote-customer" className={`${formFieldLabelClass} mb-1`}>得意先 *</label>
+        {/* 見込み客(PROSPECT)も候補に出す(見積は商談管理の対象。以前の一覧と同じ) */}
+        <PartnerSearchSelect
+          id="quote-customer"
           required
-          className={`${inputClass} cursor-pointer`}
+          types={["CUSTOMER", "BOTH", "PROSPECT"]}
           value={customerId}
-          onChange={(e) => onPartnerChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 得意先を選択 --
-          </option>
-          {selectablePartners(partners, customerId).map((cust) => (
-            <option key={cust.id} value={cust.id}>
-              [{cust.id}] {cust.name}
-            </option>
-          ))}
-        </select>
+          onChange={(row: PartnerListRow | null) => onPartnerChange(row?.id ?? "", row)}
+        />
       </div>
       <div>
         <label className={`${formFieldLabelClass} mb-1`}>見積作成日 *</label>
@@ -119,22 +112,15 @@ export function QuoteBasicFields({
         />
       </div>
       <div>
-        <label className={`${formFieldLabelClass} mb-1`}>自社担当者 *</label>
-        <select
+        <label htmlFor="quote-sales-person" className={`${formFieldLabelClass} mb-1`}>自社担当者 *</label>
+        {/* 担当者は候補検索(有効な担当者。選んだ行で所属部署を自動セット) */}
+        <UserSearchSelect
+          id="quote-sales-person"
           required
-          className={`${inputClass} cursor-pointer`}
+          status="active"
           value={salesPersonEmployeeNumber}
-          onChange={(e) => onSalesPersonChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 担当者を選択 --
-          </option>
-          {userMaster.map((user) => (
-            <option key={user.id} value={user.employeeNumber}>
-              {user.name} ({user.employeeNumber})
-            </option>
-          ))}
-        </select>
+          onChange={(row) => onSalesPersonChange(row?.employeeNumber ?? "", row)}
+        />
       </div>
       <div>
         <label className={`${formFieldLabelClass} mb-1`}>担当者所属部署</label>
@@ -160,18 +146,12 @@ export function QuoteBasicFields({
             (実際にこの伝票を入力した担当者)
           </span>
         </label>
-        <select
-          className={`${inputClass} cursor-pointer`}
+        <UserSearchSelect
+          id="quote-input-person"
+          status="active"
           value={inputPersonEmployeeNumber}
-          onChange={(e) => setInputPersonEmployeeNumber(e.target.value)}
-        >
-          <option value="">-- 担当者を選択 --</option>
-          {userMaster.map((user) => (
-            <option key={user.id} value={user.employeeNumber}>
-              {user.name} ({user.employeeNumber})
-            </option>
-          ))}
-        </select>
+          onChange={(row) => setInputPersonEmployeeNumber(row?.employeeNumber ?? "")}
+        />
       </div>
       <div>
         <label className={`${formFieldLabelClass} mb-1`}>プロジェクト</label>

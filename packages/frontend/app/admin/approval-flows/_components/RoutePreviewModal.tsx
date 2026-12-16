@@ -1,19 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import useSWR from "swr";
 import { Modal } from "../../../_shared/ui/Modal";
 import { Button } from "../../../_shared/ui/Button";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import type { UserListRow } from "../../../_shared/types/master-rows";
 import { ScreenRecord } from "../_types";
-
-interface PreviewUser {
-  id: string;
-  name: string;
-}
 
 interface PreviewStepResult {
   stepOrder: number;
@@ -44,20 +38,11 @@ interface RoutePreviewModalProps {
  * (経路)を通るかをread-onlyでシミュレーションする(GET /api/approval-flows/preview-route)。
  * 一覧から選ぶだけの参照専用モーダルのため、DiscardGuard(warnOnDiscard)の対象外。
  */
-const NO_USERS: PreviewUser[] = [];
-
 export function RoutePreviewModal({ screens, onClose }: RoutePreviewModalProps) {
-  // ユーザーの一覧(MASTER: 5分キャッシュ)。読めた後、最初のユーザーを既定にする
-  const { data: userData, error: userError } = useSWR<PreviewUser[]>(
-    "/api/users",
-    (key: string) => swrFetcher(key) as Promise<PreviewUser[]>,
-    MASTER_SWR_OPTIONS,
-  );
-  const users: PreviewUser[] =
-    userError || !Array.isArray(userData) ? NO_USERS : userData;
-  // 選んだユーザー。未選択の間は一覧の先頭を使う(読み込み後に既定にする)
-  const [selectedUserId, setUserId] = useState("");
-  const userId = selectedUserId || (users[0]?.id ?? "");
+  // 申請する(シミュレーションする)ユーザー。全件は読まず、候補検索(有効な社員)から選ぶ(PERF-15)。
+  // API には内部の ID を渡すため、選んだ行の id を使う
+  const [selectedUser, setSelectedUser] = useState<UserListRow | null>(null);
+  const userId = selectedUser?.id ?? "";
   const [targetType, setTargetType] = useState(screens[0]?.resource ?? "");
   const [amount, setAmount] = useState("0");
   const [result, setResult] = useState<PreviewResult | null>(null);
@@ -100,18 +85,13 @@ export function RoutePreviewModal({ screens, onClose }: RoutePreviewModalProps) 
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <FormField label="ユーザー" required>
-          <select
-            className={formFieldInputClass}
-            value={userId}
-            onChange={(e) => setUserId(e.target.value)}
-          >
-            {users.length === 0 && <option value="">(ユーザーがいません)</option>}
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
+          <UserSearchSelect
+            ariaLabel="ユーザー"
+            required
+            value={selectedUser?.employeeNumber ?? ""}
+            selected={selectedUser}
+            onChange={(row) => setSelectedUser(row)}
+          />
         </FormField>
         <FormField label="書類種別" required>
           <select

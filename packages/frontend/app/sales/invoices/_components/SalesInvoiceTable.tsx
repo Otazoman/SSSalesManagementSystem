@@ -1,7 +1,9 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { SalesInvoiceRecord, PartnerMaster, UserOption } from "../_types";
+import { SalesInvoiceRecord } from "../_types";
+import { usePartnerNames, useUserNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
   PENDING_UPDATE_REQUEST_BADGE,
   getDocumentLifecycleStatus,
@@ -11,8 +13,6 @@ interface SalesInvoiceTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   invoices: SalesInvoiceRecord[];
-  partners: PartnerMaster[];
-  userMaster: UserOption[];
   onOpenEditForm: (id: string) => void;
   // 追加要望L-2-a: 元の売上から赤伝を起票する(承認済みの通常売上のみ)
   onIssueRedSlip?: (id: string) => void;
@@ -28,6 +28,10 @@ interface SalesInvoiceTableProps {
   // K-4-1: 一覧からの一括メール送信用チェックボックス選択(QuoteTable.tsxと同型)
   selectedInvoiceIds?: string[];
   onSelectToggle?: (id: string) => void;
+  /** このページの全選択・全解除(onSelectToggle と一緒に渡す) */
+  onTogglePage?: () => void;
+  pageAllSelected?: boolean;
+  pageIndeterminate?: boolean;
 }
 
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
@@ -106,8 +110,6 @@ function SortableTh({
 export function SalesInvoiceTable({
   approvalEnabled,
   invoices,
-  partners,
-  userMaster,
   onOpenEditForm,
   onIssueRedSlip,
   canCreate,
@@ -121,7 +123,14 @@ export function SalesInvoiceTable({
   onSortChange,
   selectedInvoiceIds = [],
   onSelectToggle,
+  onTogglePage,
+  pageAllSelected = false,
+  pageIndeterminate = false,
 }: SalesInvoiceTableProps) {
+  // 取引先名は、この一覧に出ている取引先の id だけを読む(PERF-13)
+  const partnerName = usePartnerNames(invoices.map((inv) => inv.partnerId));
+  // 担当者の氏名は、この一覧に出ている従業員番号だけを読む(PERF-15)
+  const userName = useUserNames(invoices.map((r) => r.salesPersonEmployeeNumber));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -151,7 +160,15 @@ export function SalesInvoiceTable({
             <tr>
               {onSelectToggle && (
                 <th className="px-3 py-3 w-12 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
-                  選択
+                  <div className="flex flex-col items-center gap-1">
+                    <PageSelectCheckbox
+                      checked={pageAllSelected}
+                      indeterminate={pageIndeterminate}
+                      disabled={!onTogglePage}
+                      onChange={() => onTogglePage?.()}
+                    />
+                    <span className="text-[10px] text-slate-700">選択</span>
+                  </div>
                 </th>
               )}
               <SortableTh
@@ -231,9 +248,6 @@ export function SalesInvoiceTable({
           <tbody className="divide-y divide-slate-200 text-slate-700">
             {invoices.length > 0 ? (
               invoices.map((inv) => {
-                const handlerUser = userMaster.find(
-                  (u) => u.employeeNumber === inv.salesPersonEmployeeNumber,
-                );
                 const isChecked = selectedInvoiceIds.includes(inv.id);
                 return (
                   <tr
@@ -278,11 +292,10 @@ export function SalesInvoiceTable({
                       )}
                     </td>
                     <td className="px-3 py-3 font-semibold font-mono text-slate-700 min-w-[8rem]">
-                      {partners.find((p) => p.id === inv.partnerId)?.name ||
-                        inv.partnerId}
+                      {partnerName(inv.partnerId)}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
-                      {handlerUser ? handlerUser.name : "未設定"}
+                      {userName(inv.salesPersonEmployeeNumber) || "未設定"}
                     </td>
                     <td className="px-3 py-3 font-mono font-medium text-slate-700 whitespace-nowrap">
                       {inv.invoiceDate ? inv.invoiceDate.split("T")[0] : ""}

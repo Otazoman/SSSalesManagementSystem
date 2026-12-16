@@ -3,11 +3,16 @@
 import { useState } from "react";
 import { SourceDocumentLink } from "./SourceDocumentLink";
 import { Button } from "../../../_shared/ui/Button";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
+import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useLoadCompanySettings } from "../../../_shared/data/use-company-settings-data";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { DataTable, DataTableColumn } from "../../../_shared/ui/DataTable";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
@@ -21,6 +26,8 @@ import {
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { issueReportPdf, sendWithIssuedPdf, bulkSendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 
 const STATUS_OPTIONS = [
   { value: "", label: "🌐 すべて" },
@@ -54,8 +61,7 @@ export function DeliveryNotePanel() {
   const confirm = useConfirm();
   // TSK-020: PDF の発行・送信・一括送信は更新の権限で確かめる(サーバーの /:id/pdf・send-email と同じ)
   const { canUpdate } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
-  const history = useInventoryHistory(paginationEnabled, true, "shipment");
+  const history = useInventoryHistory(true, "shipment");
   const [csvError, setCsvError] = useState("");
   const { download: downloadDeliveryScheduleCsv, downloading } = useCsvDownload(
     {
@@ -68,7 +74,28 @@ export function DeliveryNotePanel() {
   // 宛先を選択、一括送信はチェックボックスで選んだ行をまとめて配信する
   const [message, setMessage] = useState("");
   const [mailError, setMailError] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // 一括メール送信の選択(ページをまたいで保持)。検索条件が変わったら解除する。納品書の一覧(承認済みで取引先のあるものだけ選択可)
+  const selection = useListSelection<ShipmentHeaderRecord>({
+    getId: (h) => h.id,
+    resetKey: JSON.stringify({
+      historyType: history.historyType,
+      status: history.status,
+      dateFrom: history.dateFrom,
+      dateTo: history.dateTo,
+      createdBy: history.createdBy,
+      warehouseId: history.warehouseId,
+      locationId: history.locationId,
+      partnerId: history.partnerId,
+    }),
+    isSelectable: (h) => h.status === "APPROVED" && !!h.partnerId,
+  });
+  const selectedIds = selection.selectedIds;
+  // PERF-12: 条件に合う全件を選択(適用中の絞り込み。上限超過は 400 の案内をそのまま表示する)
+  const selectAllMatching = useSelectAllMatching<ShipmentHeaderRecord>({
+    selectAllPath: "/api/stock-shipments/select-all",
+    listUrl: history.listUrl,
+    addRows: selection.addRows,
+  });
   const [isMailSending, setIsMailSending] = useState(false);
   const [mailModalTarget, setMailModalTarget] =
     useState<ShipmentHeaderRecord | null>(null);
@@ -79,11 +106,30 @@ export function DeliveryNotePanel() {
   const [partnerContacts, setPartnerContacts] = useState<
     DeliveryNoteContactOption[]
   >([]);
+  // 送信先の担当者マスタの読み込みに失敗したか(モーダルの中の通知と「再読み込み」に使う)
+  const [contactsFailed, setContactsFailed] = useState(false);
+  const loadMailContacts = async (header: ShipmentHeaderRecord) => {
+    setContactsFailed(false);
+    try {
+      const data = await apiFetch<
+        DeliveryNoteContactOption[] | { data: DeliveryNoteContactOption[] }
+      >(`/api/partner-contacts?customerId=${header.partnerId}`);
+      setPartnerContacts(Array.isArray(data) ? data : data.data || []);
+    } catch (err) {
+      console.error("取引先担当者マスタの取得に失敗しました", err);
+      setContactsFailed(true);
+    }
+  };
+  const mailContactFailures = useMasterLoadErrors([
+    {
+      label: "取引先担当者マスタ",
+      error: contactsFailed ? true : undefined,
+      retry: () => (mailModalTarget ? loadMailContacts(mailModalTarget) : undefined),
+    },
+  ]);
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
+  const toggleSelect = (row: ShipmentHeaderRecord) => {
+    selection.toggle(row);
   };
 
   const loadCompanySettings = useLoadCompanySettings();
@@ -97,14 +143,7 @@ export function DeliveryNotePanel() {
     setPartnerContacts([]);
     setMailModalTarget(header);
     if (!header.partnerId) return;
-    try {
-      const data = await apiFetch<
-        DeliveryNoteContactOption[] | { data: DeliveryNoteContactOption[] }
-      >(`/api/partner-contacts?customerId=${header.partnerId}`);
-      setPartnerContacts(Array.isArray(data) ? data : data.data || []);
-    } catch (err) {
-      console.error("取引先担当者マスタの取得に失敗しました", err);
-    }
+    await loadMailContacts(header);
   };
 
   // BUG-030: 納品書PDFの作成(作り直し)。承認時の自動作成に失敗した場合や、内容を直した後に使う
@@ -172,7 +211,12 @@ export function DeliveryNotePanel() {
   };
 
   const handleBulkSend = async () => {
-    if (selectedIds.length === 0) return;
+    if (selection.count === 0) return;
+    const limitError = bulkSelectLimitError(selection.count);
+    if (limitError) {
+      setMailError(limitError);
+      return;
+    }
     if (
       !(await confirm(
         `選択した ${selectedIds.length} 件の納品書をメール一括送信しますか？`,
@@ -194,7 +238,7 @@ export function DeliveryNotePanel() {
       ),
       );
       setMessage(result.message || "メールの一括送信を予約しました");
-      setSelectedIds([]);
+      selection.clear();
     } catch (err) {
       setMailError(
         err instanceof Error ? err.message : "メール一括送信に失敗しました",
@@ -206,6 +250,8 @@ export function DeliveryNotePanel() {
 
   // lockedType="shipment"相当の使い方のため、headers は常に ShipmentHeaderRecord[] で渡ってくる
   const shipmentHeaders = history.headers as unknown as ShipmentHeaderRecord[];
+  // 取引先の名前は、一覧に出している伝票の取引先の id だけ読む(PERF-13)
+  const partnerName = usePartnerNames(shipmentHeaders.map((h) => h.partnerId));
 
   return (
     <div className="space-y-4">
@@ -213,6 +259,7 @@ export function DeliveryNotePanel() {
         message={message}
         error={mailError || csvError || history.detailError}
       />
+      <MasterLoadErrorNotice failures={history.masterLoadFailures} />
 
       {/* BUG-076: 単価・金額が出るのは、受注とつながった出庫だけ(仕様) */}
       <p className="text-xs text-slate-700 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
@@ -246,18 +293,16 @@ export function DeliveryNotePanel() {
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">得意先</label>
-            <select
+            {/* 取引先は候補検索で選ぶ(PERF-13) */}
+            <PartnerSearchSelect
+              ariaLabel="得意先"
               value={history.partnerId}
-              onChange={(e) => history.setPartnerId(e.target.value)}
-              className={inputClass}
-            >
-              <option value="">🌐 すべて</option>
-              {history.partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => history.setPartnerId(row?.id ?? "")}
+              // 履歴の絞り込みは、古い伝票も探せるよう全種別・全状態を候補にする
+              types="all"
+              statuses={["active", "temporary", "suspended"]}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">
@@ -291,6 +336,20 @@ export function DeliveryNotePanel() {
             <span className="font-black text-indigo-600">{history.total}</span>{" "}
             件
           </span>
+          <SelectionBar
+            count={selectedIds.length}
+            onClear={selection.clear}
+            selectAll={
+              shipmentHeaders.length > 0
+                ? {
+                    onSelectAll: () => void selectAllMatching.selectAllMatching(),
+                    loading: selectAllMatching.loading,
+                    disabled: !selectAllMatching.available,
+                    notice: selectAllMatching.notice,
+                  }
+                : undefined
+            }
+          />
           <Button
             size="sm"
             onClick={() => void handleBulkSend()}
@@ -304,7 +363,21 @@ export function DeliveryNotePanel() {
       </div>
 
       <DataTable
-        columns={COLUMNS}
+        columns={COLUMNS.map((c) =>
+          c.key === "select"
+            ? {
+                ...c,
+                label: (
+                  <PageSelectCheckbox
+                    checked={selection.isPageAllSelected(shipmentHeaders)}
+                    indeterminate={selection.isPageIndeterminate(shipmentHeaders)}
+                    disabled={!canUpdate}
+                    onChange={() => selection.togglePage(shipmentHeaders)}
+                  />
+                ),
+              }
+            : c,
+        )}
         data={shipmentHeaders}
         loading={history.loading}
         emptyMessage="該当するデータはありません"
@@ -316,7 +389,6 @@ export function DeliveryNotePanel() {
           const canIssue = h.status === "APPROVED" && !!h.partnerId;
           // BUG-030: PDF が無くても、送信の時に作るため送信できる
           const canSendMail = canIssue;
-          const partner = history.partners.find((p) => p.id === h.partnerId);
           return (
             <tr
               key={h.id}
@@ -327,13 +399,13 @@ export function DeliveryNotePanel() {
                   type="checkbox"
                   disabled={!canSendMail || !canUpdate}
                   checked={selectedIds.includes(h.id)}
-                  onChange={() => toggleSelect(h.id)}
+                  onChange={() => toggleSelect(h)}
                   className="disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                 />
               </td>
               <td className="px-4 py-3 font-mono text-slate-700">{h.id}</td>
               <td className="px-4 py-3">{h.shippedDate?.slice(0, 10)}</td>
-              <td className="px-4 py-3">{partner?.name || "-"}</td>
+              <td className="px-4 py-3">{partnerName(h.partnerId) || "-"}</td>
               <td className="px-4 py-3 whitespace-nowrap">
                 {h.salesOrderId ? <SourceDocumentLink kind="sales_order" id={h.salesOrderId} /> : <span className="text-slate-500">-</span>}
               </td>
@@ -407,6 +479,7 @@ export function DeliveryNotePanel() {
       {mailModalTarget && (
         <DeliveryNoteMailModal
           shipmentHeaderId={mailModalTarget.id}
+          masterLoadFailures={mailContactFailures}
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           partnerContacts={partnerContacts}
@@ -421,7 +494,6 @@ export function DeliveryNotePanel() {
       )}
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

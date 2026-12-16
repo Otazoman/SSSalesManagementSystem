@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { requestMasterRowById } from "../../../_shared/hooks/master-row-batch";
+import { PARTNER_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 import {
-  PartnerMaster,
   PurchaseRecognitionFormPayload,
   PurchaseRecognitionItem,
   PurchaseRecognitionAttachment,
@@ -12,17 +14,18 @@ interface SavedRecognitionSummary {
   title: string;
   partnerName: string;
   totalAmount: number;
+  // 保存されたステータス(新規はBackendで必ずDRAFT。更新は画面のステータス=既存のステータス)
+  status: string;
 }
 
 interface UsePurchaseRecognitionSaveActionsProps {
-  partners: PartnerMaster[];
   editingId: string | null;
   setEditingId: (id: string) => void;
   setRecognitionId: (id: string) => void;
   setViewMode: (mode: "LIST" | "FORM") => void;
-  filters: Record<string, string>;
+  filters: Record<string, string | null>;
   filterStatus: string;
-  syncRecognitions: (filters: Record<string, string>) => Promise<void>;
+  syncRecognitions: (filters: Record<string, string | null>) => Promise<void>;
   setError: (msg: string) => void;
   setMessage: (msg: string) => void;
   setIsSubmitting: (v: boolean) => void;
@@ -32,7 +35,6 @@ interface UsePurchaseRecognitionSaveActionsProps {
 // Item10: sales/invoices/_hooks/useSalesInvoiceSaveActions.tsと同じ構成。
 // Ver.UP(改訂)機構は対象外のため常にeditingId有無だけでPOST/PUTを切り替える
 export function usePurchaseRecognitionSaveActions({
-  partners,
   editingId,
   setEditingId,
   setRecognitionId,
@@ -82,7 +84,10 @@ export function usePurchaseRecognitionSaveActions({
       return base;
     });
 
-    const currentPartner = partners.find((p) => p.id === payload.partnerId);
+    // 保存後の要約に出す取引先名は、選んだ1件を by-ids で読む(PERF-13)。読めなければ ID を出す
+    const currentPartner = payload.partnerId
+      ? await requestMasterRowById<PartnerListRow>(PARTNER_BY_IDS_PATH, payload.partnerId).catch(() => null)
+      : null;
     const partnerName = currentPartner ? currentPartner.name : payload.partnerId;
     const targetDeptId = payload.companyDepartment?.trim() || null;
 
@@ -152,6 +157,8 @@ export function usePurchaseRecognitionSaveActions({
         title: payload.recognitionTitle || "(件名なし)",
         partnerName,
         totalAmount: payload.totalAmount,
+        // 新規登録はBackendで必ずDRAFTになる。更新は承認機能の有無に関わらず画面のステータスが保存される
+        status: editingId ? payload.status : "DRAFT",
       });
 
       void syncRecognitions({ ...filters, status: filterStatus });

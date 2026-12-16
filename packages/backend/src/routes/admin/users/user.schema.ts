@@ -13,6 +13,8 @@ export {
   userIdParamSchema,
   userRecordSchema,
   userListResponseSchema,
+  userIdsQuerySchema,
+  userByIdsResponseSchema,
 } from "shared/admin/users";
 export type {
   SetupAdminInput,

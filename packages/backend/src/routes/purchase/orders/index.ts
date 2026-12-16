@@ -12,6 +12,7 @@ import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeApiRoute,
   describeListRoute,
+  describeBulkSelectRoute,
   describeCsvDownloadRoute,
 } from "../../../platform/openapi/describe-route";
 import {
@@ -86,13 +87,40 @@ purchaseOrdersRouter.get(
 );
 
 // ==========================================
+// PERF-12: 条件に合う全件(一括選択用)。上限を超えたら 400
+// ==========================================
+purchaseOrdersRouter.get(
+  "/select-all",
+  describeBulkSelectRoute({
+    summary: "発注の全件取得(一括選択用)",
+    tags: ["purchase-orders"],
+    query: SearchOrdersQuerySchema,
+    itemDescription: "発注(添付ファイル込み)",
+  }),
+  async (c) => {
+    const parsed = v.safeParse(SearchOrdersQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const result = await getService(c).searchOrdersAll(parsed.output);
+    return c.json(result);
+  },
+);
+
+// ==========================================
 // CSVエクスポート
 // ==========================================
 purchaseOrdersRouter.get(
   "/csv-download",
-  describeCsvDownloadRoute({ summary: "発注CSVダウンロード", tags: ["purchase-orders"] }),
+  // PERF-14: 一覧と同じ検索条件を OpenAPI に載せる
+  describeCsvDownloadRoute({ summary: "発注CSVダウンロード", tags: ["purchase-orders"], query: SearchOrdersQuerySchema }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv();
+    // PERF-14: 一覧と同じ検索条件(page/limit/sort は無視される)。条件が無ければ全件
+    const parsed = v.safeParse(SearchOrdersQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const csvContent = await getService(c).exportCsv(parsed.output);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="purchase_orders_export_${todayJst()}.csv"`,

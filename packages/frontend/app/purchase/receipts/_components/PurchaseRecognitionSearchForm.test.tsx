@@ -1,7 +1,33 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { PurchaseRecognitionSearchForm } from "./PurchaseRecognitionSearchForm";
 import type { PurchaseRecognitionSearchFilters } from "../_types";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+
+// PERF-13: 仕入先・品目は候補検索(keyword 付き)で選ぶ。名前は by-ids で読む
+const partner = { id: "P-1", name: "仕入先A", type: "SUPPLIER", status: "active" };
+const product = { id: "PRD-1", name: "部品A", baseUnitCode: "PCS", taxCategoryCode: "TAX_10" };
+function stubSearchApi() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+      // 担当者(PERF-15): 無効な社員も過去の仕入を探せるよう、候補に出す
+      if (url.pathname === "/api/users" || url.pathname === "/api/users/by-ids") return json([{ id: "u1", employeeNumber: "E-1", name: "山田", isActive: false }]);
+      if (url.pathname === "/api/partners") return json({ data: [partner], pagination: { total: 1 } });
+      if (url.pathname === "/api/products") return json({ data: [product], pagination: { total: 1 } });
+      return json([]);
+    }),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 const emptyFilters: PurchaseRecognitionSearchFilters = {
   id: "",
@@ -23,15 +49,16 @@ function lastUpdate(setFilters: ReturnType<typeof vi.fn>, prev: Record<string, s
 }
 
 function renderForm(setFilters = vi.fn(), onClear = vi.fn()) {
+  // 担当者は全件を読まず、候補検索で選ぶ(PERF-15)
+  stubSearchApi();
   render(
-    <PurchaseRecognitionSearchForm
-      partners={[{ id: "P-1", name: "仕入先A" }] as never}
-      products={[{ id: "PRD-1", name: "部品A" }] as never}
-      userMaster={[{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never}
-      filters={emptyFilters}
-      setFilters={setFilters}
-      onClear={onClear}
-    />,
+    <SwrTestWrapper>
+      <PurchaseRecognitionSearchForm
+        filters={emptyFilters}
+        setFilters={setFilters}
+        onClear={onClear}
+      />
+    </SwrTestWrapper>,
   );
   return { setFilters, onClear };
 }
@@ -46,15 +73,22 @@ describe("PurchaseRecognitionSearchForm", () => {
     expect(lastUpdate(setFilters)).toEqual({ title: "定期" });
   });
 
-  it("伝票種別・仕入先・自社担当者の選択を、それぞれの条件として更新する", () => {
+  it("仕入先は候補検索で選んだ ID を条件にする(空欄は全仕入先)", async () => {
+    stubSearchApi();
+    const user = userEvent.setup();
+    const { setFilters } = renderForm();
+    await user.type(screen.getByRole("combobox", { name: "仕入先で絞り込み" }), "仕入");
+    await user.click(await screen.findByRole("option", { name: "P-1 仕入先A" }));
+    expect(lastUpdate(setFilters)).toEqual({ partnerId: "P-1" });
+  });
+
+  it("伝票種別・自社担当者の選択を、それぞれの条件として更新する", async () => {
     const { setFilters } = renderForm();
     fireEvent.change(screen.getByDisplayValue("全種別(すべて)"), { target: { value: "CORRECTION" } });
     expect(lastUpdate(setFilters)).toEqual({ documentType: "CORRECTION" });
 
-    fireEvent.change(screen.getByDisplayValue("全仕入先(すべて)"), { target: { value: "P-1" } });
-    expect(lastUpdate(setFilters)).toEqual({ partnerId: "P-1" });
-
-    fireEvent.change(screen.getByDisplayValue("全自社担当者(すべて)"), { target: { value: "E-1" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "自社担当者" }), { target: { value: "山" } });
+    fireEvent.click(await screen.findByRole("option", { name: "山田(E-1)" }));
     expect(lastUpdate(setFilters)).toEqual({ purchasePerson: "E-1" });
   });
 
@@ -67,13 +101,12 @@ describe("PurchaseRecognitionSearchForm", () => {
     expect(lastUpdate(setFilters)).toEqual({ endDate: "2026-11-30" });
   });
 
-  it("品目の候補(datalist)に品目マスタを出し、入力を itemName の条件として更新する", () => {
+  it("含まれる品目は自由入力の一部一致で絞り込む(候補の一覧は出さない。バックエンドは品目名の一部一致)", () => {
     const { setFilters } = renderForm();
-    const option = document.querySelector("#search-product-options option");
-    expect(option).toHaveValue("部品A");
-    expect(option?.textContent).toBe("[PRD-1] 部品A");
-
-    fireEvent.change(screen.getByPlaceholderText("品目名を入力または選択"), { target: { value: "部品" } });
+    const input = screen.getByPlaceholderText("品目名の一部で検索");
+    expect(input).toHaveAttribute("type", "text");
+    expect(screen.queryByRole("combobox", { name: "含まれる品目で絞り込み" })).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "部品" } });
     expect(lastUpdate(setFilters)).toEqual({ itemName: "部品" });
   });
 

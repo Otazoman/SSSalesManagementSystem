@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import { todayJst } from "shared/date/jst-date";
 import { BillingRepository } from "./billing.repository";
 import { RESOURCE_KEY } from "./billing-constants";
@@ -40,6 +41,16 @@ export class BillingCrudService {
       viewedRecordCount: result.length,
     });
     return result;
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async searchHeadersAll(query: SearchBillingQuery) {
+    const result = assertBulkSelectLimit(await this.repo.findHeadersPage(query, BULK_SELECT_FETCH));
+    this.scope.recordAudit("SEARCH_BILLING_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    });
+    return { items: result };
   }
 
   async searchHeadersPage(

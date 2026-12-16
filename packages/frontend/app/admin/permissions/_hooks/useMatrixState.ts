@@ -12,7 +12,8 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
 import { reloadSharedAuthAndSettings } from "../../../_shared/data/use-auth-profile-data";
 import { useScreenPermissionsData } from "../../../_shared/data/use-screen-permissions-data";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 
@@ -69,8 +70,8 @@ export function useMatrixState({
 
   // マスタデータ(権限・ロール)の読み込み(画面を開いた時)
   const gate = !loading && canRead;
-  const permissionsRes = useSWR(gate ? PERMISSIONS_KEY : null, fetchJson<PermissionRecord[]>, MASTER_SWR_OPTIONS);
-  const rolesRes = useSWR(gate ? ROLES_KEY : null, fetchJson<RoleRecord[]>, MASTER_SWR_OPTIONS);
+  const permissionsRes = useSWR(gate ? PERMISSIONS_KEY : null, fetchJson<PermissionRecord[]>, masterSwrOptions("画面・権限マスタ"));
+  const rolesRes = useSWR(gate ? ROLES_KEY : null, fetchJson<RoleRecord[]>, masterSwrOptions("ロールマスタ"));
   const permissions = asList<PermissionRecord>(permissionsRes.data);
   const roles = asList<RoleRecord>(rolesRes.data);
   // 未選択なら、一覧の先頭のロール(admin 以外を優先)。読み込み後に先頭を選ぶ処理は、表示の時に決める
@@ -78,7 +79,13 @@ export function useMatrixState({
   const selectedRoleId = selectedRoleIdState || defaultRoleId;
 
   // 画面一覧(失敗時は空。読み終わったことを screensArrived で知らせる)。読み直すたびに新しい配列になる(下の展開の判断のため)
-  const { screens: screensData, error: screensError } = useScreenPermissionsData<ScreenOption>(gate);
+  const { screens: screensData, error: screensError, mutate: mutateScreens } = useScreenPermissionsData<ScreenOption>(gate);
+  // 選択肢・一覧のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "画面・権限マスタ", error: permissionsRes.error, retry: permissionsRes.mutate },
+    { label: "ロールマスタ", error: rolesRes.error, retry: rolesRes.mutate },
+    { label: "画面一覧", error: screensError, retry: mutateScreens },
+  ]);
   const screenOptions = useMemo<ScreenOption[]>(() => screensData ?? [], [screensData]);
   const screensArrived = screensData !== undefined || screensError !== undefined;
 
@@ -281,6 +288,7 @@ export function useMatrixState({
     permissions,
     roles,
     screenOptions,
+    masterLoadFailures,
     selectedRoleId,
     checkedPermissionIds,
     message,

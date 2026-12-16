@@ -1,7 +1,7 @@
 import { BusinessLocationsRepository } from "./business-locations.repository";
 import { BusinessLocationUpsertInput } from "./business-locations.schema";
 import { BUSINESS_LOCATION_STATUSES } from "shared/master/business-locations";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
@@ -131,7 +131,8 @@ export class BusinessLocationsService {
   }
 
   async generateCsv(searchParams: BusinessLocationSearchParams) {
-    const data = await this.repo.findAllForCsv(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.findAllForCsv(searchParams));
     const headers = ["id", "name", "postalCode", "address", "phoneNumber", "faxNumber", "status", "memo"];
 
     const rows = data.map((w: Record<string, unknown>) => {

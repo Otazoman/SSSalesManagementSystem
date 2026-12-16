@@ -1,8 +1,5 @@
 import React from "react";
 import {
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -25,9 +22,6 @@ import type { ApplicantDepartmentOption } from "../../../types";
 interface PurchaseRecognitionFormProps {
   editingId: string | null;
   recognitionId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   departments?: { id: string; name: string }[];
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
@@ -55,9 +49,6 @@ interface PurchaseRecognitionFormProps {
 export function PurchaseRecognitionForm({
   editingId,
   recognitionId,
-  partners,
-  products,
-  userMaster,
   departments = [],
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
@@ -122,6 +113,7 @@ export function PurchaseRecognitionForm({
     handlePartnerChange,
     handlePurchasePersonChange,
     handleItemChange,
+    handleItemMasterSelect,
     handleItemTypeChange,
     handleAddItemRow,
     handleRemoveItemRow,
@@ -145,9 +137,6 @@ export function PurchaseRecognitionForm({
   } = usePurchaseRecognitionForm({
     editingId,
     recognitionId,
-    partners,
-    products,
-    userMaster,
     departments,
     taxCategories,
     onSubmit,
@@ -195,7 +184,6 @@ export function PurchaseRecognitionForm({
             setRecognitionTitle={setRecognitionTitle}
             partnerId={partnerId}
             onPartnerChange={handlePartnerChange}
-            partners={partners}
             recognitionDate={recognitionDate}
             setRecognitionDate={setRecognitionDate}
             documentType={documentType}
@@ -208,7 +196,6 @@ export function PurchaseRecognitionForm({
             onOpenOrderPicker={openOrderPicker}
             purchasePersonEmployeeNumber={purchasePersonEmployeeNumber}
             onPurchasePersonChange={handlePurchasePersonChange}
-            userMaster={userMaster}
             purchasePersonDepartment={purchasePersonDepartment}
             setPurchasePersonDepartment={setPurchasePersonDepartment}
             departments={departments}
@@ -229,12 +216,12 @@ export function PurchaseRecognitionForm({
 
           <PurchaseRecognitionItemsTable
             items={items}
-            products={products}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
             onItemTypeChange={handleItemTypeChange}
             onItemChange={handleItemChange}
+            onItemMasterSelect={handleItemMasterSelect}
             onAddItemRow={handleAddItemRow}
             onRemoveItemRow={handleRemoveItemRow}
             onMoveItemUp={handleMoveItemUp}

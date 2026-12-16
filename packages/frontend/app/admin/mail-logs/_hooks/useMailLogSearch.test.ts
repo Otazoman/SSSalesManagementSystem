@@ -13,7 +13,7 @@ function mockFetch() {
   const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
     async (url) => {
       if (url.toString().includes("/api/company-settings")) {
-        return jsonResponse({ is_pagination_enabled: false });
+        return jsonResponse({});
       }
       if (url.toString().includes("/api/mail-logs/search")) {
         return jsonResponse([]);
@@ -66,12 +66,15 @@ describe("useMailLogSearch", () => {
     );
     const call = fetchSpy.mock.calls.find((c) => c[0].toString().includes("/api/mail-logs/search"));
     const body = JSON.parse((call?.[1] as RequestInit).body as string);
+    // PERF-12: ページ送りは常時ON。検索の body に page/limit も入る
     expect(body).toEqual({
       startDate: "",
       endDate: "",
       documentId: "",
       keyword: "見積書",
       status: "FAILED",
+      page: 1,
+      limit: 50,
     });
   });
 
@@ -109,7 +112,7 @@ describe("useMailLogSearch", () => {
     const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
       async (url) => {
         if (url.toString().includes("/api/company-settings"))
-          return jsonResponse({ is_pagination_enabled: false });
+          return jsonResponse({});
         if (url.toString().includes("/api/mail-logs/search")) return jsonResponse([{ id: "1" }]);
         if (url.toString().includes("/api/mail-logs/csv-download"))
           return new Response(new Blob(["id"]), { status: 200 });

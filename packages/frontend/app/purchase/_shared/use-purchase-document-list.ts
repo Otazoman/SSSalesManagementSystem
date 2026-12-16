@@ -6,6 +6,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { swrFetcher } from "../../_shared/data/swr-provider";
 import { DOCUMENT_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import type { ApiListResponse } from "../../_shared/api/response-types";
+import { csvDownloadUrl } from "../../_shared/api/csv-download-url";
 
 export type PurchaseListSortKey = { key: string; direction: "asc" | "desc" };
 
@@ -23,12 +24,10 @@ type PurchaseListResponse<T> = T[] | ApiListResponse<T>;
 interface UsePurchaseDocumentListOptions<F> {
   /** false の間は読まない(権限の確認中・権限なし) */
   enabled: boolean;
-  /** 会社設定の一覧のページ分割。page/limit を URL に付けるかどうか */
-  paginationEnabled: boolean;
   /** 検索条件の初期値(初回の描画だけに使う) */
   initialFilters: F;
-  /** 条件から URL を作る。SWR のキーを兼ねるため、同じ条件なら同じ URL になること。モジュールの関数を渡す(毎回変わらない) */
-  buildUrl: (query: PurchaseListQuery<F>, paginationEnabled: boolean) => string;
+  /** 条件から URL を作る。SWR のキーを兼ねるため、同じ条件なら同じ URL になること。モジュールの関数を渡す(毎回変わらない)。withPaging:false の時は page/limit を付けない(CSV 用) */
+  buildUrl: (query: PurchaseListQuery<F>, withPaging?: boolean) => string;
   /** ヘッダクリックソートで、ページを 1 に戻すかどうか(発注・購買申請は戻す。仕入・支払は従来どおり今のページのまま) */
   sortResetsPage: boolean;
   /** 取得に失敗した時に console に出す文言 */
@@ -58,7 +57,6 @@ function nextSortKeys(
 
 export function usePurchaseDocumentList<F, T>({
   enabled,
-  paginationEnabled,
   initialFilters,
   buildUrl,
   sortResetsPage,
@@ -77,15 +75,14 @@ export function usePurchaseDocumentList<F, T>({
   const renderedRef = useRef<{
     key: string | null;
     enabled: boolean;
-    paginationEnabled: boolean;
     buildUrl: UsePurchaseDocumentListOptions<F>["buildUrl"];
   } | null>(null);
 
   const requestKey =
-    enabled && query.requested ? buildUrl(query, paginationEnabled) : null;
+    enabled && query.requested ? buildUrl(query) : null;
 
   useLayoutEffect(() => {
-    renderedRef.current = { key: requestKey, enabled, paginationEnabled, buildUrl };
+    renderedRef.current = { key: requestKey, enabled, buildUrl };
   });
 
   const { mutate } = useSWRConfig();
@@ -106,7 +103,7 @@ export function usePurchaseDocumentList<F, T>({
       const rendered = renderedRef.current;
       const nextKey =
         rendered && rendered.enabled && next.requested
-          ? rendered.buildUrl(next, rendered.paginationEnabled)
+          ? rendered.buildUrl(next)
           : null;
       const prevKey = rendered?.key ?? null;
       queryRef.current = next;
@@ -176,6 +173,21 @@ export function usePurchaseDocumentList<F, T>({
   };
 }
 
+/**
+ * PERF-14: CSV の URL。一覧の適用中の検索条件(filters)だけを、一覧と同じ URL の作り方で付ける
+ * (ページ分割・件数・並び順は付けない)。条件が無ければ素のパス。
+ */
+export function buildCsvUrlOfFilters<F>(
+  csvPath: string,
+  buildUrl: (query: PurchaseListQuery<F>, withPaging?: boolean) => string,
+  filters: F,
+): string {
+  return csvDownloadUrl(
+    csvPath,
+    buildUrl({ requested: true, filters, page: 1, limit: 1, sortKeys: [] }, false),
+  );
+}
+
 function appendSortParams(params: URLSearchParams, sortKeys: PurchaseListSortKey[]) {
   if (sortKeys.length > 0) {
     params.append("sortBy", sortKeys.map((s) => s.key).join(","));
@@ -190,7 +202,7 @@ function appendSortParams(params: URLSearchParams, sortKeys: PurchaseListSortKey
 export function buildStatusListUrlBuilder(basePath: string) {
   return (
     query: PurchaseListQuery<{ status: string; filters: Record<string, string> }>,
-    paginationEnabled: boolean,
+    withPaging = true,
   ): string => {
     const params = new URLSearchParams();
     const { status, filters } = query.filters;
@@ -199,7 +211,8 @@ export function buildStatusListUrlBuilder(basePath: string) {
       if (value) params.append(key, value);
     });
     appendSortParams(params, query.sortKeys);
-    if (paginationEnabled) {
+    // PERF-12: withPaging:false(CSV 用)の時は page/limit を付けない
+    if (withPaging) {
       params.append("page", String(query.page));
       params.append("limit", String(query.limit));
     }
@@ -212,12 +225,13 @@ export function buildStatusListUrlBuilder(basePath: string) {
  * 並びは従来どおり: 検索条件 → page/limit → 並び順。
  */
 export function buildFilterListUrlBuilder(basePath: string) {
-  return (query: PurchaseListQuery<Record<string, string>>, paginationEnabled: boolean): string => {
+  return (query: PurchaseListQuery<Record<string, string>>, withPaging = true): string => {
     const params = new URLSearchParams();
     Object.entries(query.filters).forEach(([key, value]) => {
       if (value && value !== "all") params.append(key, value);
     });
-    if (paginationEnabled) {
+    // PERF-12: withPaging:false(CSV 用)の時は page/limit を付けない
+    if (withPaging) {
       params.append("page", String(query.page));
       params.append("limit", String(query.limit));
     }

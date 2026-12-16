@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import type React from "react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 import { TemporaryHoldingReceiveModal } from "./TemporaryHoldingReceiveModal";
 
 // TSK-019: TemporaryHoldingReceiveModal のテスト(受入の必須項目による登録ボタンの有効化・預り品の取引先必須・送信内容・発注明細からの引き継ぎ)
+// 取引先の候補欄は SWR を使うため、テストごとにキャッシュを分けた SWR の包みの中で描画する
+const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: SwrTestWrapper });
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -11,10 +17,20 @@ function json(body: unknown, status = 200) {
 }
 
 const warehouses = [{ id: "WH-1", name: "本社倉庫" }];
-const partners = [{ id: "P-1", name: "取引先A" }];
+// PERF-13: 取引先は全件を読まず、候補検索(keyword)と id(by-ids)で1件ずつ引く
+const partnerRow = { id: "P-1", name: "取引先A", type: "CUSTOMER", status: "active" };
+
+function partnerFetch(url: string) {
+  if (url.startsWith("/api/partners?")) {
+    return json({ data: [partnerRow], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } });
+  }
+  if (url.startsWith("/api/partners/by-ids")) return json([partnerRow]);
+  return json([]);
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
 });
 
 // FormField の label は input と紐付いていないため、ラベルの親要素の入力欄を探す
@@ -35,7 +51,6 @@ describe("TemporaryHoldingReceiveModal", () => {
     render(
       <TemporaryHoldingReceiveModal
         warehouses={warehouses}
-        partners={partners}
         source={null}
         onClose={() => {}}
         onSaved={() => {}}
@@ -56,11 +71,11 @@ describe("TemporaryHoldingReceiveModal", () => {
     expect(submitButton().disabled).toBe(true);
   });
 
-  it("預り品では取引先が無いと受け入れられない", () => {
+  it("預り品では取引先が無いと受け入れられない", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => partnerFetch(String(input))));
     render(
       <TemporaryHoldingReceiveModal
         warehouses={warehouses}
-        partners={partners}
         source={null}
         onClose={() => {}}
         onSaved={() => {}}
@@ -75,8 +90,11 @@ describe("TemporaryHoldingReceiveModal", () => {
     expect(submitButton().disabled).toBe(true);
     expect(screen.getByText("預り品は預け主の取引先が必須です")).toBeTruthy();
 
-    fireEvent.change(field("取引先"), { target: { value: "P-1" } });
-    expect(submitButton().disabled).toBe(false);
+    const partnerInput = field("取引先");
+    fireEvent.focus(partnerInput);
+    fireEvent.change(partnerInput, { target: { value: "取引先" } });
+    fireEvent.click(await screen.findByRole("option", { name: /取引先A/ }));
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
   });
 
   it("入力内容を受入APIへ送り、成功時に onSaved を呼ぶ", async () => {
@@ -86,7 +104,6 @@ describe("TemporaryHoldingReceiveModal", () => {
     render(
       <TemporaryHoldingReceiveModal
         warehouses={warehouses}
-        partners={partners}
         source={null}
         onClose={() => {}}
         onSaved={onSaved}
@@ -124,7 +141,6 @@ describe("TemporaryHoldingReceiveModal", () => {
     render(
       <TemporaryHoldingReceiveModal
         warehouses={warehouses}
-        partners={partners}
         source={null}
         onClose={() => {}}
         onSaved={onSaved}
@@ -150,6 +166,7 @@ describe("TemporaryHoldingReceiveModal", () => {
       if (url === "/api/temporary-holdings/receive" && init?.method === "POST") {
         return json({ message: "ok" });
       }
+      if (url.startsWith("/api/partners")) return partnerFetch(url);
       return json({}, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -157,7 +174,6 @@ describe("TemporaryHoldingReceiveModal", () => {
     render(
       <TemporaryHoldingReceiveModal
         warehouses={warehouses}
-        partners={partners}
         source={{ purchaseOrderId: "PO-1", purchaseOrderItemId: "POI-1" }}
         onClose={() => {}}
         onSaved={onSaved}
@@ -165,7 +181,7 @@ describe("TemporaryHoldingReceiveModal", () => {
     );
     await waitFor(() => expect((field("品名") as HTMLInputElement).value).toBe("発注品X"));
     expect((field("数量") as HTMLInputElement).value).toBe("7");
-    expect((field("取引先") as HTMLSelectElement).value).toBe("P-1");
+    await waitFor(() => expect((field("取引先") as HTMLInputElement).value).toBe("P-1 取引先A"));
     expect(screen.getByText(/発注\[PO-1\]の直接入力の明細から受け入れます/)).toBeTruthy();
     // 発注から選ぶボタンは出さない(発注の明細から開いているため)
     expect(screen.queryByRole("button", { name: /発注から選択/ })).toBeNull();

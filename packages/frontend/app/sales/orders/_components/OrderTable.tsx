@@ -1,7 +1,9 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { OrderRecord, PartnerMaster, UserOption } from "../_types";
+import { OrderRecord } from "../_types";
+import { usePartnerNames, useUserNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
   PENDING_UPDATE_REQUEST_BADGE,
   getDocumentLifecycleStatus,
@@ -11,10 +13,12 @@ interface OrderTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   orders: OrderRecord[];
-  partners: PartnerMaster[];
-  userMaster: UserOption[];
   selectedOrderIds: string[];
   onSelectToggle: (id: string) => void;
+  /** このページの全選択・全解除 */
+  onTogglePage: () => void;
+  pageAllSelected: boolean;
+  pageIndeterminate: boolean;
   onOpenEditForm: (id: string) => void;
   onDeleteOrder: (id: string) => void;
   onOpenPreview: (id: string) => void;
@@ -102,10 +106,11 @@ function SortableTh({
 export function OrderTable({
   approvalEnabled,
   orders,
-  partners,
-  userMaster,
   selectedOrderIds,
   onSelectToggle,
+  onTogglePage,
+  pageAllSelected,
+  pageIndeterminate,
   onOpenEditForm,
   onDeleteOrder,
   onOpenPreview,
@@ -118,6 +123,10 @@ export function OrderTable({
   sortKeys,
   onSortChange,
 }: OrderTableProps) {
+  // 取引先名は、この一覧に出ている取引先の id だけを読む(PERF-13)
+  const partnerName = usePartnerNames(orders.map((o) => o.partnerId));
+  // 担当者の氏名は、この一覧に出ている従業員番号だけを読む(PERF-15)
+  const userName = useUserNames(orders.flatMap((r) => [r.salesPersonEmployeeNumber, r.inputPersonEmployeeNumber]));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -146,7 +155,14 @@ export function OrderTable({
           <thead className="bg-slate-100 text-slate-700 font-bold select-none sticky top-0 z-10">
             <tr>
               <th className="px-3 py-3 w-12 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
-                選択
+                <div className="flex flex-col items-center gap-1">
+                  <PageSelectCheckbox
+                    checked={pageAllSelected}
+                    indeterminate={pageIndeterminate}
+                    onChange={onTogglePage}
+                  />
+                  <span className="text-[10px] text-slate-700">選択</span>
+                </div>
               </th>
               <SortableTh
                 label="受注コード"
@@ -234,12 +250,6 @@ export function OrderTable({
           <tbody className="divide-y divide-slate-200 text-slate-700">
             {orders.length > 0 ? (
               orders.map((order) => {
-                const handlerUser = userMaster.find(
-                  (u) => u.employeeNumber === order.salesPersonEmployeeNumber,
-                );
-                const inputPersonUser = userMaster.find(
-                  (u) => u.employeeNumber === order.inputPersonEmployeeNumber,
-                );
                 const isChecked = selectedOrderIds.includes(order.id);
 
                 return (
@@ -275,14 +285,13 @@ export function OrderTable({
                       )}
                     </td>
                     <td className="px-3 py-3 font-semibold font-mono text-slate-700 min-w-[8rem]">
-                      {partners.find((p) => p.id === order.partnerId)?.name ||
-                        order.partnerId}
+                      {partnerName(order.partnerId)}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
-                      {handlerUser ? handlerUser.name : "未設定"}
+                      {userName(order.salesPersonEmployeeNumber) || "未設定"}
                     </td>
                     <td className="px-3 py-3 font-medium text-slate-700 whitespace-nowrap">
-                      {inputPersonUser ? inputPersonUser.name : "未設定"}
+                      {userName(order.inputPersonEmployeeNumber) || "未設定"}
                     </td>
                     <td className="px-3 py-3 text-slate-700 whitespace-nowrap font-mono font-medium">
                       {order.orderDate ? order.orderDate.split("T")[0] : ""}

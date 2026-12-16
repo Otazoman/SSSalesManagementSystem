@@ -3,7 +3,6 @@ import { ProjectRecord } from "../_types";
 import { pickEditRequestType, useRequestStatus } from "../../_shared/use-request-status";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -33,7 +32,6 @@ export function useProjects({
   departments = [],
 }: UseProjectsProps) {
   const confirm = useConfirm();
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [editingProject, setEditingProject] = useState<ProjectRecord | null>(null);
   const [searchId, setSearchId] = useState("");
@@ -80,8 +78,7 @@ export function useProjects({
     sortKeys,
     setSort,
   } = usePaginatedList<ProjectRecord>(`/api/projects?${searchParams.toString()}`, {
-    paginationEnabled,
-    enabled: canRead && !loading && !paginationSettingLoading,
+    enabled: canRead && !loading,
     cachePreset: "master",
   });
 
@@ -299,7 +296,6 @@ export function useProjects({
     handleImportCsv,
     handleDelete,
     handleSuspend,
-    paginationEnabled,
     page,
     setPage,
     limit,

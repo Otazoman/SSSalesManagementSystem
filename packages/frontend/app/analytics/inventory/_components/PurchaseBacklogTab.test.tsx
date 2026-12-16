@@ -1,10 +1,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { PurchaseBacklogTab } from "./PurchaseBacklogTab";
-
-const SUPPLIERS = [{ id: "S-1", name: "仕入先X" }];
-const ITEMS = [{ id: "ITEM-A", name: "品目A" }];
 
 const ROW = {
   purchaseOrderId: "PO-1",
@@ -37,7 +35,11 @@ let fetchSpy: ReturnType<typeof vi.fn>;
 
 function mockFetch(rows: unknown[] = [ROW, NOT_OVERDUE_ROW]) {
   fetchSpy = vi.fn(async (url: string) => {
-    if (String(url).startsWith("/api/analytics/inventory/purchase-backlog")) return jsonResponse(rows);
+    const u = String(url);
+    if (u.startsWith("/api/analytics/inventory/purchase-backlog")) return jsonResponse(rows);
+    // 仕入先・品目は候補検索で選ぶ(入力した文字で候補を読む)
+    if (u.startsWith("/api/partners?")) return jsonResponse([{ id: "S-1", name: "仕入先X", status: "active" }]);
+    if (u.startsWith("/api/products?")) return jsonResponse([{ id: "ITEM-A", name: "品目A", status: "active" }]);
     return jsonResponse([]);
   });
   vi.stubGlobal("fetch", fetchSpy);
@@ -53,7 +55,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const renderTab = () => render(<PurchaseBacklogTab suppliers={SUPPLIERS} items={ITEMS} />, { wrapper: SwrTestWrapper });
+const renderTab = () => render(<PurchaseBacklogTab />, { wrapper: SwrTestWrapper });
+
+/** 仕入先と品目を、入力して候補から選ぶ */
+async function pickSupplierAndItem(container: HTMLElement) {
+  await userEvent.type(container.querySelector("#purchase-backlog-partner") as HTMLElement, "S");
+  await userEvent.click(await screen.findByRole("option", { name: /仕入先X/ }));
+  await userEvent.type(container.querySelector("#purchase-backlog-item") as HTMLElement, "ITEM");
+  await userEvent.click(await screen.findByRole("option", { name: /品目A/ }));
+}
 
 describe("発注残のタブ", () => {
   it("既定の条件で集計すると発注残の API を呼び、入荷済みと残数を表示する", async () => {
@@ -82,8 +92,7 @@ describe("発注残のタブ", () => {
   it("仕入先・品目・発注日の期間と、納期超過のみをクエリにして送る", async () => {
     mockFetch([ROW]);
     const { container } = renderTab();
-    fireEvent.change(container.querySelector("#purchase-backlog-partner") as HTMLSelectElement, { target: { value: "S-1" } });
-    fireEvent.change(container.querySelector("#purchase-backlog-item") as HTMLSelectElement, { target: { value: "ITEM-A" } });
+    await pickSupplierAndItem(container);
     fireEvent.change(container.querySelector("#purchase-backlog-from") as HTMLInputElement, { target: { value: "2026-11-01" } });
     fireEvent.change(container.querySelector("#purchase-backlog-to") as HTMLInputElement, { target: { value: "2026-11-30" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "納期超過のみ" }));
@@ -102,14 +111,15 @@ describe("発注残のタブ", () => {
   it("条件をクリアすると、条件と結果が既定に戻る(CSV は押せなくなる)", async () => {
     mockFetch([ROW]);
     const { container } = renderTab();
-    fireEvent.change(container.querySelector("#purchase-backlog-partner") as HTMLSelectElement, { target: { value: "S-1" } });
+    await userEvent.type(container.querySelector("#purchase-backlog-partner") as HTMLElement, "S");
+    await userEvent.click(await screen.findByRole("option", { name: /仕入先X/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "納期超過のみ" }));
     fireEvent.click(screen.getByRole("button", { name: "集計する" }));
     await waitFor(() => expect(screen.getByText("PO-1")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "条件をクリア" }));
     expect(screen.queryByText("PO-1")).not.toBeInTheDocument();
-    expect((container.querySelector("#purchase-backlog-partner") as HTMLSelectElement).value).toBe("");
+    expect((container.querySelector("#purchase-backlog-partner") as HTMLInputElement).value).toBe("");
     expect((screen.getByRole("checkbox", { name: "納期超過のみ" }) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByRole("button", { name: "CSVをダウンロード" })).toBeDisabled();
   });

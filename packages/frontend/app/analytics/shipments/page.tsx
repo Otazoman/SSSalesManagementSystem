@@ -64,10 +64,9 @@ export default function AnalyticsShipmentsPage() {
         groupByOptions={GROUP_BY_OPTIONS}
         onGroupByChange={search.setGroupBy}
         partnerId={search.partnerId}
-        partners={search.partners}
+        partnerTypes={search.partnerTypes}
         onPartnerChange={search.setPartnerId}
         itemId={search.itemId}
-        items={search.items}
         onItemChange={search.setItemId}
         warehouse={{ value: search.warehouseId, options: search.warehouses, onChange: search.setWarehouseId }}
         movementType={{ value: search.movementType, options: MOVEMENT_TYPE_OPTIONS, onChange: search.setMovementType }}
@@ -79,6 +78,7 @@ export default function AnalyticsShipmentsPage() {
         canCsv={!!result && result.rows.length > 0}
         onCsv={() => search.downloadCsv(columnsFor, SHIPMENTS_GROUP_BY_LABELS, "shipments_analysis")}
         message={search.error ?? search.csvError}
+        masterLoadFailures={search.masterLoadFailures}
       />
       {result && (
         <AnalyticsResultSection

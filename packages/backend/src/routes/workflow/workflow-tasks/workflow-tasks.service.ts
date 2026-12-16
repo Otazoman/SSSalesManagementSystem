@@ -27,6 +27,10 @@ export class WorkflowTasksService {
     return WorkflowTasksQueueService.getMyPendingTasks(db, loginUserId);
   }
 
+  static getMyPendingTasksAll(db: AppDb, loginUserId: string): Promise<MyTaskItem[]> {
+    return WorkflowTasksQueueService.getMyPendingTasksAll(db, loginUserId);
+  }
+
   static getMyPendingTasksPage(
     db: AppDb,
     loginUserId: string,

@@ -73,7 +73,7 @@ function buildFetchSpy() {
   return vi.fn(async (url: string) => {
     const u = url.toString();
     if (u.includes("/api/company-settings")) {
-      return jsonResponse({ is_pagination_enabled: false });
+      return jsonResponse({});
     }
     if (u.includes("/api/accounts")) {
       return jsonResponse([{ code: "ACC_NEW", name: "新勘定科目" }]);

@@ -1,21 +1,23 @@
 import React from "react";
-import { PartnerMaster, UserOption, ProjectLookup } from "../_types";
+import type { UserListRow } from "../../../_shared/types/master-rows";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import { PartnerMaster, ProjectLookup } from "../_types";
 import { SourceQuoteViewer } from "./SourceQuoteViewer";
-import { selectablePartners } from "../../../_shared/partner-options";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 
 interface OrderBasicFieldsProps {
   orderId: string;
   orderTitle: string;
   setOrderTitle: (v: string) => void;
   partnerId: string;
-  onPartnerChange: (id: string) => void;
-  partners: PartnerMaster[];
+  /** 得意先を選んだ時(解除は id が "" で row が null) */
+  onPartnerChange: (id: string, partner: PartnerMaster | null) => void;
   sourceQuoteId: string | null;
   orderDate: string;
   setOrderDate: (v: string) => void;
   salesPersonEmployeeNumber: string;
-  onSalesPersonChange: (id: string) => void;
-  userMaster: UserOption[];
+  onSalesPersonChange: (id: string, row: UserListRow | null) => void;
   salesPersonDepartment: string;
   setSalesPersonDepartment: (v: string) => void;
   departments: { id: string; name: string }[];
@@ -37,13 +39,11 @@ export function OrderBasicFields({
   setOrderTitle,
   partnerId,
   onPartnerChange,
-  partners,
   sourceQuoteId,
   orderDate,
   setOrderDate,
   salesPersonEmployeeNumber,
   onSalesPersonChange,
-  userMaster,
   salesPersonDepartment,
   setSalesPersonDepartment,
   departments,
@@ -80,24 +80,15 @@ export function OrderBasicFields({
         />
       </div>
       <div>
-        <label className="block text-[10px] font-bold text-slate-800 mb-1">
+        <label htmlFor="order-partner" className="block text-[10px] font-bold text-slate-800 mb-1">
           得意先 *
         </label>
-        <select
+        <PartnerSearchSelect
+          id="order-partner"
           required
-          className={`${inputClass} cursor-pointer`}
           value={partnerId}
-          onChange={(e) => onPartnerChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 得意先を選択 --
-          </option>
-          {selectablePartners(partners, partnerId).map((p) => (
-            <option key={p.id} value={p.id}>
-              [{p.id}] {p.name}
-            </option>
-          ))}
-        </select>
+          onChange={(row: PartnerListRow | null) => onPartnerChange(row?.id ?? "", row)}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-800 mb-1">
@@ -131,21 +122,12 @@ export function OrderBasicFields({
         <label className="block text-[10px] font-bold text-slate-800 mb-1">
           自社担当者 *
         </label>
-        <select
+        <UserSearchSelect
+          ariaLabel="自社担当者"
           required
-          className={`${inputClass} cursor-pointer`}
           value={salesPersonEmployeeNumber}
-          onChange={(e) => onSalesPersonChange(e.target.value)}
-        >
-          <option value="" disabled>
-            -- 担当者を選択 --
-          </option>
-          {userMaster.map((user) => (
-            <option key={user.id} value={user.employeeNumber}>
-              {user.name} ({user.employeeNumber})
-            </option>
-          ))}
-        </select>
+          onChange={(row) => onSalesPersonChange(row?.employeeNumber ?? "", row)}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-800 mb-1">
@@ -172,18 +154,11 @@ export function OrderBasicFields({
             (実際にこの伝票を入力した担当者)
           </span>
         </label>
-        <select
-          className={`${inputClass} cursor-pointer`}
+        <UserSearchSelect
+          ariaLabel="入力担当者"
           value={inputPersonEmployeeNumber}
-          onChange={(e) => setInputPersonEmployeeNumber(e.target.value)}
-        >
-          <option value="">-- 担当者を選択 --</option>
-          {userMaster.map((user) => (
-            <option key={user.id} value={user.employeeNumber}>
-              {user.name} ({user.employeeNumber})
-            </option>
-          ))}
-        </select>
+          onChange={(row) => setInputPersonEmployeeNumber(row?.employeeNumber ?? "")}
+        />
       </div>
       <div>
         <label className="block text-[10px] font-bold text-slate-800 mb-1">

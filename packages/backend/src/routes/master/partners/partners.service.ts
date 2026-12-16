@@ -7,7 +7,7 @@ import {
 } from "./partners.schema";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
-import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
@@ -44,6 +44,11 @@ export class PartnersService {
 
   async getList(query: QueryInput, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
+  }
+
+  /** 取引先コードの一括取得(一覧と同じ形)。件数の上限は route で検査する */
+  async getByIds(ids: string[]) {
+    return await this.repo.findRecordsByIds(ids);
   }
 
   async getListPage(
@@ -245,7 +250,8 @@ export class PartnersService {
   }
 
   async downloadCsv(query: QueryInput) {
-    const data = await this.repo.findMany(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.findMany(query, {}, LIST_CSV_FETCH_LIMIT));
 
     this.scope.recordAudit("EXPORT_PARTNERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,

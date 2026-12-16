@@ -70,7 +70,6 @@ export function MonthDetailTable({ detail, loading, error, limit, onPageChange, 
         </table>
       </TableScroll>
       <Pagination
-        paginationEnabled
         page={detail.pagination.page}
         totalPages={detail.pagination.totalPages}
         total={detail.pagination.total}

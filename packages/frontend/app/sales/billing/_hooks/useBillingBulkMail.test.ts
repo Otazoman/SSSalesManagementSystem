@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useBillingBulkMail } from "./useBillingBulkMail";
+import type { BillingRecord } from "../_types";
 
 const { mockPermission } = vi.hoisted(() => ({
   mockPermission: { user: { id: "LOGIN-USER-1" } as { id: string } | null },
@@ -30,7 +31,7 @@ function setup() {
     }),
   );
   act(() => {
-    result.current.handleToggleSelectBilling("BILL-1");
+    result.current.handleToggleSelectBilling({ id: "BILL-1" } as BillingRecord);
   });
   return result;
 }

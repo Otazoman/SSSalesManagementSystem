@@ -26,7 +26,7 @@ describe("usePaginatedList", () => {
     const fetchSpy = vi.fn(async () => jsonResponse([]));
     vi.stubGlobal("fetch", fetchSpy);
 
-    const { rerender } = renderHook(({ url }) => usePaginatedList(url, { paginationEnabled: false }), {
+    const { rerender } = renderHook(({ url }) => usePaginatedList(url, { withPaging: false }), {
       initialProps: { url: "/api/partners?name=" },
     });
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
@@ -40,12 +40,12 @@ describe("usePaginatedList", () => {
     expect(fetchSpy).not.toHaveBeenCalledWith("/api/partners?name=a", expect.anything());
   });
 
-  it("paginationEnabled:falseの間はpage/limitクエリを付与せず、配列レスポンスをそのまま件数として扱う", async () => {
+  it("withPaging:falseの間はpage/limitクエリを付与せず、配列レスポンスをそのまま件数として扱う(ページ送りUIの無い画面用)", async () => {
     const fetchSpy = vi.fn(async () => jsonResponse([{ code: "PCS" }, { code: "KG" }]));
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: false }),
+      usePaginatedList("/api/units", { withPaging: false }),
     );
 
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -55,7 +55,7 @@ describe("usePaginatedList", () => {
     expect(result.current.totalPages).toBe(1);
   });
 
-  it("paginationEnabled:trueの場合はpage/limitをクエリ付与し、{data,pagination}エンベロープを展開する", async () => {
+  it("既定(withPaging未指定)では常にpage/limitをクエリ付与し、{data,pagination}エンベロープを展開する", async () => {
     const fetchSpy = vi.fn(async () =>
       jsonResponse({
         data: [{ code: "PCS" }],
@@ -65,7 +65,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: true }),
+      usePaginatedList("/api/units", {}),
     );
 
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -79,7 +79,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     renderHook(() =>
-      usePaginatedList("/api/units?status=active", { paginationEnabled: true }),
+      usePaginatedList("/api/units?status=active", {}),
     );
 
     await waitFor(() =>
@@ -94,7 +94,7 @@ describe("usePaginatedList", () => {
     const fetchSpy = vi.fn(async () => jsonResponse([]));
     vi.stubGlobal("fetch", fetchSpy);
 
-    renderHook(() => usePaginatedList("/api/units", { paginationEnabled: false, enabled: false }));
+    renderHook(() => usePaginatedList("/api/units", { withPaging: false, enabled: false }));
 
     await new Promise((r) => setTimeout(r, 10));
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -107,7 +107,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/audit-logs", { paginationEnabled: true, autoFetch: false }),
+      usePaginatedList("/api/audit-logs", { autoFetch: false }),
     );
 
     await new Promise((r) => setTimeout(r, 10));
@@ -130,7 +130,6 @@ describe("usePaginatedList", () => {
 
     renderHook(() =>
       usePaginatedList<{ code: string }, { keyword: string }>("/api/audit-logs/search", {
-        paginationEnabled: true,
         body: { keyword: "PCS" },
         method: "POST",
       }),
@@ -150,7 +149,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([{ code: "PCS" }])));
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: false }),
+      usePaginatedList("/api/units", { withPaging: false }),
     );
 
     await waitFor(() => expect(result.current.items.length).toBe(1));
@@ -168,7 +167,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: false }),
+      usePaginatedList("/api/units", { withPaging: false }),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -191,7 +190,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: false }),
+      usePaginatedList("/api/units", { withPaging: false }),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -219,7 +218,6 @@ describe("usePaginatedList", () => {
 
     const { result } = renderHook(() =>
       usePaginatedList<{ code: string }, { keyword: string }>("/api/audit-logs/search", {
-        paginationEnabled: true,
         body: { keyword: "PCS" },
         method: "POST",
       }),
@@ -246,7 +244,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: false }),
+      usePaginatedList("/api/units", { withPaging: false }),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -278,7 +276,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: false }),
+      usePaginatedList("/api/units", { withPaging: false }),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -312,7 +310,7 @@ describe("usePaginatedList", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: false }),
+      usePaginatedList("/api/units", { withPaging: false }),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -338,7 +336,7 @@ describe("usePaginatedList", () => {
     );
 
     const { result } = renderHook(() =>
-      usePaginatedList("/api/units", { paginationEnabled: false }),
+      usePaginatedList("/api/units", { withPaging: false }),
     );
 
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -351,7 +349,7 @@ type MasterOptions = { status: string; enabled: boolean };
 
 function useMasterList(status: string, enabled = true) {
   return usePaginatedList<{ code: string }>(`/api/units?status=${status}`, {
-    paginationEnabled: false,
+    withPaging: false,
     enabled,
     cachePreset: "master",
   });

@@ -96,7 +96,8 @@ describe("ProgressStageOwnersPage: CSVダウンロード・取込", () => {
     expect(call[1]).toMatchObject({ method: "POST" });
     expect((call[1]!.body as FormData).get("file")).toBeInstanceOf(File);
     // 取込後に担当設定を取得し直し、請求の行が「担当者(社員マスタ)/ 営業太郎」に変わる
-    await waitFor(() => expect(screen.getAllByRole("combobox").some((el) => (el as HTMLSelectElement).value === "EMP001")).toBe(true));
+    // 担当者の欄は候補検索(UserSearchSelect)で、表示は「氏名(社員番号)」
+    await waitFor(() => expect(screen.getAllByRole("combobox").some((el) => (el as HTMLInputElement).value === "営業太郎(EMP001)")).toBe(true));
   });
 
   it("不正な行がある場合は複数行のエラーを表示し、閉じることができる", async () => {

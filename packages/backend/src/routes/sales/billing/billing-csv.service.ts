@@ -3,7 +3,9 @@ import { syncAdvanceFromBilling } from "../../../platform/documents/advance-sett
 import { BillingRepository } from "./billing.repository";
 import { SalesInvoiceRepository } from "../invoices/sales-invoice.repository";
 import { RESOURCE_KEY } from "./billing-constants";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import type { SearchBillingQuery } from "./billing.schema"; // PERF-14: 一覧と同じ検索条件の型
+import { csvSearchConditions } from "../../../platform/csv/csv-search-conditions"; // PERF-14: 監査ログの検索条件
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import {
   parseCsvImportLines,
   createCsvColumnFinder,
@@ -39,11 +41,15 @@ export class BillingCsvService {
     this.scope = scope;
   }
 
-  async exportCsv() {
-    const rawData = await this.repo.findExportHeadersWithItems();
+  // PERF-14: 一覧と同じ検索条件(query)で絞る。条件が無ければ全件(従来どおり)
+  async exportCsv(query: SearchBillingQuery = {}) {
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rawData = assertCsvRowLimit(await this.repo.findExportHeadersWithItems(query));
 
     this.scope.recordAudit("EXPORT_BILLING_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rawData.length,
+      // PERF-14: 検索条件を監査ログに残す(一覧の searchConditions と同じ形)
+      searchConditions: csvSearchConditions(query),
     });
 
     const headers = [
@@ -353,7 +359,8 @@ export class BillingCsvService {
   }
 
   async exportPaymentReceiptsCsv() {
-    const rows = await this.repo.findExportPaymentReceipts();
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findExportPaymentReceipts());
 
     this.scope.recordAudit("EXPORT_PAYMENT_RECEIPTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rows.length,

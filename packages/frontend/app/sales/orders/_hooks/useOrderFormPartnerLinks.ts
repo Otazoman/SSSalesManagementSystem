@@ -2,7 +2,10 @@ import { useState, useEffect, useMemo } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
-import { PartnerMaster, PartnerDeliveryDestinationLookup } from "../_types";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
+import { PartnerDeliveryDestinationLookup, PartnerMaster } from "../_types";
+import { useMasterRowById } from "../../../_shared/hooks/use-master-search";
+import { PARTNER_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
 
 export interface PartnerContactOption {
   id: string;
@@ -17,7 +20,6 @@ const NO_DESTINATIONS: PartnerDeliveryDestinationLookup[] = [];
 
 interface UseOrderFormPartnerLinksProps {
   partnerId: string;
-  partners: PartnerMaster[];
   setRecipientEmail: (value: string) => void;
 }
 
@@ -27,15 +29,16 @@ interface UseOrderFormPartnerLinksProps {
  */
 export function useOrderFormPartnerLinks({
   partnerId,
-  partners,
   setRecipientEmail,
 }: UseOrderFormPartnerLinksProps) {
   const [selectedContactId, setSelectedContactId] = useState<string>("");
+  // 選ばれている取引先の行(メールアドレスを送信先に入れるため。id で1件読む)
+  const { row: partnerRow } = useMasterRowById<PartnerMaster>(PARTNER_BY_IDS_PATH, partnerId || null);
   // 新規要望(2026-09-23): 取引先ごとの複数納品先からの選択
   const [deliveryDestinationId, setDeliveryDestinationId] = useState("");
 
   // 取引先連絡先・納品先の一覧(SWR。取引先が変わると新しいキーを読む。取得に失敗したら空の一覧)
-  const { data: contactData } = useSWR<PartnerContactOption[] | { data: PartnerContactOption[] }>(
+  const { data: contactData, error: contactsError, mutate: mutateContacts } = useSWR<PartnerContactOption[] | { data: PartnerContactOption[] }>(
     partnerId ? `/api/partner-contacts?customerId=${partnerId}` : null,
     (url: string) => apiFetch<PartnerContactOption[] | { data: PartnerContactOption[] }>(url),
     {
@@ -43,6 +46,9 @@ export function useOrderFormPartnerLinks({
       onError: (err) => console.error("取引先担当者マスタの取得に失敗しました", err),
     },
   );
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "取引先担当者マスタ", error: contactsError, retry: mutateContacts },
+  ]);
   const partnerContacts = useMemo<PartnerContactOption[]>(() => {
     if (!contactData) return NO_CONTACTS;
     return Array.isArray(contactData) ? contactData : contactData.data || NO_CONTACTS;
@@ -70,13 +76,12 @@ export function useOrderFormPartnerLinks({
 
   useEffect(() => {
     if (partnerId) {
-      const selectedPartner = partners.find((p) => p.id === partnerId);
-      if (selectedPartner?.email) {
-        setRecipientEmail(selectedPartner.email);
+      if (partnerRow?.email) {
+        setRecipientEmail(partnerRow.email);
       }
     }
     setSelectedContactId("");
-  }, [partnerId, partners, setRecipientEmail]);
+  }, [partnerId, partnerRow, setRecipientEmail]);
 
   // 納品先の一覧が届いた時: 編集データ読み込み(initialData)でセット済みのdeliveryDestinationIdが、
   // この取引先の納品先一覧に含まれていれば保持し、含まれなければ(=手動で取引先を
@@ -106,6 +111,7 @@ export function useOrderFormPartnerLinks({
 
   return {
     partnerContacts,
+    masterLoadFailures,
     selectedContactId,
     deliveryDestinationId,
     setDeliveryDestinationId,

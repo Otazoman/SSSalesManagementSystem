@@ -3,7 +3,8 @@ import {
   useLatestRequest,
 } from "../../_shared/use-request-status";
 import { useState, useEffect } from "react";
-import { ContactRecord, PartnerLookup, UserLookup } from "../_types";
+import { ContactRecord, UserLookup } from "../_types";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
@@ -12,12 +13,20 @@ import { PARTNER_CONTACT_DOCUMENT_TYPE_OPTIONS } from "../../../_shared/contact-
 import type { ApplicantDepartmentOption } from "../../../types";
 
 const ALL_DOCUMENT_TYPES = PARTNER_CONTACT_DOCUMENT_TYPE_OPTIONS.map((o) => o.value);
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
+const NEW_CONTACT_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary"];
+
+/** 候補の表示名(状態の注記つき) */
+function partnerOptionLabel(row: { id: string; name: string; status?: string | null }): string {
+  const note =
+    row.status === "suspended" ? "(🛑無効)" : row.status === "temporary" ? "(仮登録/申請中)" : "";
+  return [row.id, row.name, note].filter((s) => s !== "").join(" ");
+}
 
 interface ContactFormProps {
   editingId: string | null;
   setEditingId: (id: string | null) => void;
   initialValues: (Omit<ContactRecord, "id"> & { id: string }) | null;
-  partners: PartnerLookup[];
   users: UserLookup[];
   hasFormPermission: boolean;
   canCreate: boolean;
@@ -34,7 +43,6 @@ export function ContactForm({
   editingId,
   setEditingId,
   initialValues,
-  partners,
   users,
   hasFormPermission,
   canCreate,
@@ -299,28 +307,17 @@ export function ContactForm({
               />
             </FormField>
             <FormField label="対象取引先" required>
-              <select
+              {/* 取引先は候補検索で選ぶ(PERF-13)。新規は停止中の取引先を候補に出さない(編集時は今の取引先を含めて全状態) */}
+              <PartnerSearchSelect
+                ariaLabel="対象取引先"
                 required
-                className={`${inputClass} ${disabledInputClass} cursor-pointer`}
+                placeholder="コード・名前で検索"
+                types="all"
+                statuses={editingId ? ALL_PARTNER_STATUSES : NEW_CONTACT_PARTNER_STATUSES}
+                getLabel={partnerOptionLabel}
                 value={ctPartnerId}
-                onChange={(e) => setCtPartnerId(e.target.value)}
-              >
-                <option value="">-- 選択してください --</option>
-                {partners.map((c) => {
-                  const isSuspended = c.status === "suspended";
-                  if (!editingId && isSuspended) return null;
-                  return (
-                    <option key={c.id} value={c.id}>
-                      {c.name}{" "}
-                      {isSuspended
-                        ? "(🛑無効)"
-                        : c.status === "temporary"
-                          ? "(仮登録/申請中)"
-                          : ""}
-                    </option>
-                  );
-                })}
-              </select>
+                onChange={(row) => setCtPartnerId(row?.id ?? "")}
+              />
             </FormField>
           </div>
 

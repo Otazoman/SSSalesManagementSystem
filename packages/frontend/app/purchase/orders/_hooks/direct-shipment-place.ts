@@ -1,4 +1,7 @@
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { requestMasterRowById } from "../../../_shared/hooks/master-row-batch";
+import { PARTNER_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 
 // REQ-005: 直送の発注の納品場所(発注書に印字する直送先)。「直送: 得意先名 納品先 〒郵便番号 住所」の形にする。
 // 納品先は、受注で選んだ得意先の納品先 → 受注の納品場所(自由入力) → 得意先の住所 の順で使う
@@ -49,18 +52,15 @@ export async function fetchDirectShipmentPlace(salesOrderId: string): Promise<{ 
     deliveryPlace?: string | null;
     deliveryDestinationId?: string | null;
   }>(`/api/sales-orders/${encodeURIComponent(salesOrderId)}`);
-  const [partners, destinations] = await Promise.all([
-    apiFetch<Array<AddressParts & { id: string }>>(
-      `/api/partners?id=${encodeURIComponent(order.partnerId)}`,
-    ).catch(() => []),
+  // 取引先は ID で1件だけ読む(by-ids。一覧の部分一致検索はしない・PERF-13)
+  const [partner, destinations] = await Promise.all([
+    requestMasterRowById<PartnerListRow>(PARTNER_BY_IDS_PATH, order.partnerId).catch(() => null),
     order.deliveryDestinationId
       ? apiFetch<Array<AddressParts & { id: string }>>(
           `/api/partner-delivery-destinations?partnerId=${encodeURIComponent(order.partnerId)}&status=all`,
         ).catch(() => [])
       : Promise.resolve([]),
   ]);
-  // 取引先一覧の ID 検索は部分一致のため、同じ ID のものを選ぶ
-  const partner = partners.find((p) => p.id === order.partnerId) ?? null;
   const destination = destinations.find((d) => d.id === order.deliveryDestinationId) ?? null;
   return splitDirectShipmentPlace(partner, destination, order.deliveryPlace);
 }

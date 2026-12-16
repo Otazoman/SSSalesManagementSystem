@@ -1,8 +1,12 @@
 import React from "react";
-import { BillingSearchFilters, PartnerMaster } from "../_types";
+import { BillingSearchFilters } from "../_types";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
+
+// 検索条件の請求先は、取引停止の取引先も含めて選べる(以前の一覧と同じ)
+const FILTER_PARTNER_STATUSES = ["active", "temporary", "suspended"] as const;
 
 interface BillingSearchFormProps {
-  partners: PartnerMaster[];
   filters: BillingSearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<BillingSearchFilters>>;
   onClear: () => void;
@@ -10,7 +14,6 @@ interface BillingSearchFormProps {
 
 // Item8 Phase4: sales/invoices/_components/SalesInvoiceSearchForm.tsxと同じ構成
 export function BillingSearchForm({
-  partners,
   filters,
   setFilters,
   onClear,
@@ -53,19 +56,15 @@ export function BillingSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-800">請求先</label>
-          <select
-            className={inputClass}
+          <label htmlFor="billing-search-partner" className="text-[10px] font-bold text-slate-800">請求先</label>
+          <PartnerSearchSelect
+            id="billing-search-partner"
+            placeholder="コード・名前で検索(空欄は全取引先)"
+            types={["CUSTOMER", "BOTH"]}
+            statuses={[...FILTER_PARTNER_STATUSES]}
             value={filters.partnerId || ""}
-            onChange={(e) => handleChange("partnerId", e.target.value)}
-          >
-            <option value="">全取引先(すべて)</option>
-            {partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row: PartnerListRow | null) => handleChange("partnerId", row?.id ?? "")}
+          />
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">

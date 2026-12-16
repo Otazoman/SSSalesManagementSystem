@@ -7,20 +7,19 @@ import { useAnalyticsQuery } from "../../_shared/use-analytics-query";
 import { Button } from "../../../_shared/ui/Button";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import type { MasterOption } from "../_hooks/useAnalyticsMasters";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
 import { downloadCsv, toCsvText } from "../_lib/csv";
 import { csvDateText, EMPTY_TEXT, formatJstDateText, formatQuantity } from "../_lib/format";
 import { INPUT_CLASS, LABEL_CLASS, NOTE_CLASS, TD_CLASS, TD_EMPTY_CLASS, TD_RIGHT_CLASS, TH_CLASS, TH_RIGHT_CLASS } from "../_lib/styles";
 
 const CSV_HEADERS = ["発注番号", "発注日", "仕入先", "品目", "発注数量", "入荷済み", "残数", "納期", "納期超過"];
 
-interface Props {
-  suppliers: MasterOption[];
-  items: MasterOption[];
-}
+// 仕入先は全状態から選べる(以前の全件の一覧と同じ候補範囲)
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 // 発注残: 承認済み発注の明細で、まだ入荷していない数量(発注数量 − 入荷済数量 > 0)の一覧。納期を過ぎたものに印を付ける
-export function PurchaseBacklogTab({ suppliers, items }: Props) {
+export function PurchaseBacklogTab() {
   const [partnerId, setPartnerId] = useState("");
   const [itemId, setItemId] = useState("");
   const [orderDateFrom, setOrderDateFrom] = useState("");
@@ -72,21 +71,25 @@ export function PurchaseBacklogTab({ suppliers, items }: Props) {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-white p-4 rounded-xl border border-slate-200">
         <div>
           <label className={LABEL_CLASS} htmlFor="purchase-backlog-partner">仕入先</label>
-          <select id="purchase-backlog-partner" className={INPUT_CLASS} value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
-            <option value="">すべて</option>
-            {suppliers.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+          {/* 候補は検索で選ぶ(全件を読まない。PERF-13) */}
+          <PartnerSearchSelect
+            id="purchase-backlog-partner"
+            placeholder="すべて(コード・名前で検索)"
+            types={["SUPPLIER", "BOTH"]}
+            statuses={ALL_PARTNER_STATUSES}
+            value={partnerId}
+            onChange={(row) => setPartnerId(row?.id ?? "")}
+          />
         </div>
         <div>
           <label className={LABEL_CLASS} htmlFor="purchase-backlog-item">品目</label>
-          <select id="purchase-backlog-item" className={INPUT_CLASS} value={itemId} onChange={(e) => setItemId(e.target.value)}>
-            <option value="">すべて</option>
-            {items.map((i) => (
-              <option key={i.id} value={i.id}>{i.name}</option>
-            ))}
-          </select>
+          <ProductSearchSelect
+            id="purchase-backlog-item"
+            placeholder="すべて(コード・名前で検索)"
+            status="all"
+            value={itemId}
+            onChange={(row) => setItemId(row?.id ?? "")}
+          />
         </div>
         <div>
           <label className={LABEL_CLASS} htmlFor="purchase-backlog-from">発注日(から)</label>

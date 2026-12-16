@@ -15,7 +15,6 @@ import { WarehouseContactsModal } from "./_components/WarehouseContactsModal";
 import CsvImportPanel from "./_components/CsvImportPanel";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -35,8 +34,6 @@ export default function AdminWarehousesPage() {
     departments,
     loading: permsLoading,
   } = usePagePermissions();
-
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isWarehouseWfEnabled ? "temporary" : "active",
@@ -108,8 +105,7 @@ export default function AdminWarehousesPage() {
   } = usePaginatedList<WarehouseRecord>(
     `/api/warehouses?${searchParams.toString()}`,
     {
-      paginationEnabled,
-      enabled: canRead && !permsLoading && !paginationSettingLoading,
+      enabled: canRead && !permsLoading,
       cachePreset: "master",
     },
   );
@@ -350,7 +346,6 @@ export default function AdminWarehousesPage() {
       )}
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

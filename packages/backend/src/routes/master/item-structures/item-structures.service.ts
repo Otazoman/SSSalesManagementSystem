@@ -4,7 +4,7 @@ import {
   GetItemStructuresQuery,
   RegisterItemStructureInput,
 } from "./item-structures.schema";
-import { withBom, buildCsvContent } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
   BadRequestError,
@@ -199,7 +199,8 @@ export class ItemStructuresService {
   }
 
   async downloadCsv(query: GetItemStructuresQuery) {
-    const list = await this.repo.findAllForCsv(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const list = assertCsvRowLimit(await this.repo.findAllForCsv(query));
 
     this.scope.recordAudit("EXPORT_BOM_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       count: list.length,

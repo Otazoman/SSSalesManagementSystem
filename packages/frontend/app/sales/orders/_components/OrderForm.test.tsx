@@ -108,9 +108,6 @@ function renderForm(props: Record<string, unknown> = {}, hookOverrides: Record<s
     <OrderForm
       editingId={null}
       orderId=""
-      partners={[]}
-      products={[]}
-      userMaster={[]}
       onBackToList={vi.fn()}
       onSubmit={vi.fn()}
       isSubmitting={false}

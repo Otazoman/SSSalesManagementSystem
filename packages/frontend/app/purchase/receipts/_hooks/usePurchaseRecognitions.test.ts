@@ -5,10 +5,15 @@ import { usePurchaseRecognitions } from "./usePurchaseRecognitions";
 import { todayJst } from "shared/date/jst-date";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
-const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: paginationState.enabled, loading: false }),
+// REQ-038: 一覧の担当者の既定値を確かめるため、ログイン中のユーザーを置く。このテストはシステム管理者(既定値は空)として動かす
+const mockUsePermissionContext = vi.fn();
+vi.mock("../../../_shared/app/permission-context", () => ({
+  usePermissionContext: () => mockUsePermissionContext(),
 }));
+beforeEach(() => {
+  mockUsePermissionContext.mockReturnValue({ user: { id: "admin-1", employeeNumber: "A001", roleId: "admin" } });
+});
+
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -38,7 +43,6 @@ function lastListParams(spy: ReturnType<typeof vi.fn>) {
 }
 
 beforeEach(() => {
-  paginationState.enabled = true;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -48,16 +52,15 @@ afterEach(() => {
 });
 
 describe("usePurchaseRecognitions: マスタの取得", () => {
-  it("閲覧権限があれば仕入先(SUPPLIER・BOTH)と品目・ユーザー等のマスタを取得する", async () => {
+  it("閲覧権限があれば部署・ユーザー等のマスタを取得する。取引先と品目は全件を読まない(候補検索で選ぶ・PERF-13)", async () => {
     const spy = stubFetch();
 
     renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(urlsCalled(spy)).toContain("/api/projects?status=active"));
     const urls = urlsCalled(spy);
-    expect(urls).toContain("/api/partners?type=SUPPLIER");
-    expect(urls).toContain("/api/partners?type=BOTH");
-    expect(urls).toContain("/api/products");
+    expect(urls.some((u) => u.startsWith("/api/partners"))).toBe(false);
+    expect(urls.some((u) => u.startsWith("/api/products"))).toBe(false);
     expect(urls).toContain("/api/departments?status=active");
   });
 
@@ -90,8 +93,8 @@ describe("usePurchaseRecognitions: 一覧の検索・ページング", () => {
     expect(params.get("limit")).toBe("50");
   });
 
-  it("ページングが無効の会社では page / limit を付けない", async () => {
-    paginationState.enabled = false;
+  // PERF-12: ページ送りは常時ON(会社設定による切り替えは廃止)。検索の URL に page=1 と limit を付ける
+  it("検索の URL に page=1 と limit を付ける(ページ送りは常時ON)", async () => {
     const spy = stubFetch();
     const { result } = renderHook(() => usePurchaseRecognitions({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
@@ -99,7 +102,7 @@ describe("usePurchaseRecognitions: 一覧の検索・ページング", () => {
       await result.current.syncRecognitions({ keyword: "A" });
     });
 
-    expect(urlsCalled(spy)).toContain("/api/purchase-recognitions?keyword=A");
+    expect(urlsCalled(spy)).toContain("/api/purchase-recognitions?keyword=A&page=1&limit=50");
   });
 
   it("ページ形式の応答は件数とページ数を反映し、setPage は直前の検索条件を引き継ぐ", async () => {

@@ -26,7 +26,7 @@ describe("useReturnHistory", () => {
   it("enabled=false の間は返品一覧を取得しない", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    renderHook(() => useReturnHistory(false, false));
+    renderHook(() => useReturnHistory(false));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(returnCalls(fetchMock)).toEqual([]);
   });
@@ -34,15 +34,15 @@ describe("useReturnHistory", () => {
   it("方向と倉庫の条件はクエリと CSV の URL に載る", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useReturnHistory(false, true));
-    await waitFor(() => expect(returnCalls(fetchMock)).toContain("/api/stock-returns"));
+    const { result } = renderHook(() => useReturnHistory(true));
+    await waitFor(() => expect(returnCalls(fetchMock)).toContain("/api/stock-returns?page=1&limit=50"));
 
     act(() => {
       result.current.setDirection("INBOUND");
       result.current.setWarehouseId("WH-1");
     });
     await waitFor(() =>
-      expect(returnCalls(fetchMock)).toContain("/api/stock-returns?direction=INBOUND&warehouseId=WH-1"),
+      expect(returnCalls(fetchMock)).toContain("/api/stock-returns?direction=INBOUND&warehouseId=WH-1&page=1&limit=50"),
     );
     expect(result.current.csvDownloadUrl).toBe(
       "/api/stock-returns/csv-download?direction=INBOUND&warehouseId=WH-1",
@@ -73,13 +73,13 @@ describe("useReturnHistory", () => {
         String(input).startsWith("/api/stock-returns") ? json([record]) : json([]),
       ),
     );
-    const { result } = renderHook(() => useReturnHistory(false, true));
+    const { result } = renderHook(() => useReturnHistory(true));
     await waitFor(() => expect(result.current.returns.map((r) => r.id)).toEqual(["RET-1"]));
   });
 
   it("clearFilters で方向・倉庫を含む全条件を空に戻す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json([])));
-    const { result } = renderHook(() => useReturnHistory(false, false));
+    const { result } = renderHook(() => useReturnHistory(false));
     act(() => {
       result.current.setDirection("OUTBOUND");
       result.current.setWarehouseId("WH-1");
@@ -91,10 +91,12 @@ describe("useReturnHistory", () => {
     expect(result.current.status).toBe("");
   });
 
-  it("マスタの取得に失敗しても例外にならず、選択肢は空のまま", async () => {
+  // PERF-15: ロケーション・作成者は候補検索で選ぶため、マスタの全件は読まない(倉庫の取得の失敗だけ通知する)
+  it("マスタの取得に失敗しても例外にならず、選択肢は空のまま(通知は倉庫だけ)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ message: "エラー" }, 500)));
-    const { result } = renderHook(() => useReturnHistory(false, false));
-    await waitFor(() => expect(result.current.warehouses).toEqual([]));
-    expect(result.current.users).toEqual([]);
+    const { result } = renderHook(() => useReturnHistory(false));
+    await waitFor(() => expect(result.current.masterLoadFailures.map((f) => f.label)).toEqual(["倉庫マスタ"]));
+    expect(result.current.warehouses).toEqual([]);
+    expect(Object.keys(result.current)).not.toContain("users");
   });
 });

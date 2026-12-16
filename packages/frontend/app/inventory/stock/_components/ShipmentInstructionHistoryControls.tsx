@@ -1,6 +1,7 @@
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
 import { inputClass, STATUS_OPTIONS } from "./shipment-instruction-panel-shared";
 import type { ShipmentInstructionPanelState } from "../_hooks/useShipmentInstructionPanelState";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 
 export function ShipmentInstructionHistoryControls({
   history,
@@ -34,18 +35,13 @@ export function ShipmentInstructionHistoryControls({
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">作成者</label>
-            <select
-              value={history.createdBy}
-              onChange={(e) => history.setCreatedBy(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.users.map((u) => (
-                <option key={u.id} value={u.employeeNumber}>
-                  {u.employeeNumber} ({u.name})
-                </option>
-              ))}
-            </select>
+            <UserSearchSelect
+                ariaLabel="作成者"
+                status="all"
+                value={history.createdBy}
+                onChange={(row) => history.setCreatedBy(row?.employeeNumber ?? "")}
+                placeholder="🌐 すべて(社員番号・氏名で検索)"
+              />
           </div>
         </div>
         <div className="flex justify-end">

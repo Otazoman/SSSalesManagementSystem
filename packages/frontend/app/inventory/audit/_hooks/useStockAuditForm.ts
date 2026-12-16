@@ -1,29 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
-import { matchProductByScanCode } from "../../../_shared/product-scan-code";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import {
   LocationRecord,
-  ProductRecord,
   StockRecord,
   WarehouseRecord,
 } from "../../stock/_types";
 import { AuditRecord } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
+import { fetchActiveLocationById, fetchActiveProductById } from "../../_data/master-lookups";
 import {
-  LOCATIONS_URL,
-  PRODUCTS_URL,
   WAREHOUSES_URL,
   errorMessage,
   useDocumentRead,
   useMasterRead,
   useReportLoadError,
 } from "../../_data/inventory-swr";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
-const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
-const NO_PRODUCTS: ProductRecord[] = [];
 const NO_STOCKS: StockRecord[] = [];
 
 export interface AuditEditTarget {
@@ -54,16 +51,12 @@ export function useStockAuditForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  // マスタは SWR で読む(5分のキャッシュ)。在庫は伝票と同じ短いキャッシュ
-  const { data: locationData, error: locationError } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
-  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  // マスタは SWR で読む(5分のキャッシュ)。在庫は伝票と同じ短いキャッシュ。ロケーションは全件を読まない(PERF-15)
+  const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
   const { data: stockData, error: stockError, mutate: mutateStocks } = useDocumentRead<StockRecord[]>(
     "/api/stocks",
   );
-  const locations = locationData ?? NO_LOCATIONS;
   const warehouses = warehouseData ?? NO_WAREHOUSES;
-  const products = productData ?? NO_PRODUCTS;
   const stocks = stockData ?? NO_STOCKS;
   // 在庫を読み直す(棚卸の登録・修正の後)。読み込みの失敗は呼び出し元の catch で扱う
   const reloadStocks = useCallback(
@@ -72,43 +65,36 @@ export function useStockAuditForm(
   );
 
   const [selectedLocationState, setSelectedLocationState] = useState<LocationRecord | null>(null);
-  const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<ProductListRow | null>(null);
   const [countedQuantity, setCountedQuantity] = useState("");
   const [memo, setMemo] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
 
-  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
-  const loadError = errorMessage(
-    locationError ?? warehouseError ?? productError ?? stockError,
-    "マスタ情報の取得に失敗しました",
-  );
+  // 在庫の読み込みの失敗だけを、保存時のエラーと同じ欄に出す(マスタの失敗は MasterLoadErrorNotice で通知する)
+  const loadError = errorMessage(stockError, "在庫情報の取得に失敗しました");
   useReportLoadError(loadError, setError);
 
   // 修正して再提出: editTargetが指定された場合、マスタ読込完了後に元の内容を復元する
   useEffect(() => {
     if (!editTarget) return;
-    if (locations.length === 0 || products.length === 0) return;
     void (async () => {
-      const location = locations.find((l) => l.id === editTarget.audit.locationId) || null;
-      const product = products.find((p) => p.id === editTarget.audit.itemId) || null;
-      setSelectedLocationState(location);
-      setSelectedProduct(product);
+      // ロケーション・品目は id で1件ずつ読む(有効なものだけ。見つからなければ未選択)
+      setSelectedLocationState(await fetchActiveLocationById(editTarget.audit.locationId).catch(() => null));
       setCountedQuantity(String(editTarget.audit.countedQuantity));
       setMemo(editTarget.audit.memo || "");
+      try {
+        setSelectedProduct(await fetchActiveProductById(editTarget.audit.itemId));
+      } catch {
+        setSelectedProduct(null);
+        setError("品目の取得に失敗しました");
+      }
     })();
-  }, [editTarget, locations, products]);
+  }, [editTarget]);
 
-  const findLocationById = useCallback(
-    (code: string) => locations.find((l) => l.id === code) || null,
-    [locations],
-  );
-
-  const findProductByBarcode = useCallback(
-    (code: string) => matchProductByScanCode(products, code),
-    [products],
-  );
+  // スキャンしたロケーションコードを id で1件読む(有効なロケーションだけ。見つからなければ null)
+  const findLocationById = useCallback((code: string) => fetchActiveLocationById(code), []);
 
   const stocksAtLocation = useCallback(
     (locationId: string) => stocks.filter((s) => s.locationId === locationId),
@@ -123,9 +109,12 @@ export function useStockAuditForm(
 
   // ロケーション確定時、そこに紐づく在庫が1件だけであれば品目を自動選択する(1ロケーション=1品目運用)。
   // 該当在庫がない(まだ一度も計上されていない)場合は品目未選択のままとし、手動選択を促す
+  // 自動で選ぶ品目は id で読む。読んでいる間に別のロケーションを選んだ時は、その結果を使わない
+  const latestLocationIdRef = useRef<string | null>(null);
   const selectLocation = useCallback(
     (location: LocationRecord | null) => {
       setSelectedLocationState(location);
+      latestLocationIdRef.current = location?.id ?? null;
       setError("");
       if (!location) {
         setSelectedProduct(null);
@@ -133,13 +122,18 @@ export function useStockAuditForm(
       }
       const candidates = stocksAtLocation(location.id);
       if (candidates.length === 1) {
-        const product = products.find((p) => p.id === candidates[0].itemId) || null;
-        setSelectedProduct(product);
+        fetchActiveProductById(candidates[0].itemId)
+          .then((product) => {
+            if (latestLocationIdRef.current === location.id) setSelectedProduct(product);
+          })
+          .catch(() => {
+            setError("品目の取得に失敗しました");
+          });
       } else {
         setSelectedProduct(null);
       }
     },
-    [stocksAtLocation, products],
+    [stocksAtLocation],
   );
 
   const theoreticalQuantity =
@@ -203,10 +197,15 @@ export function useStockAuditForm(
     }
   }, [selectedLocationState, selectedProduct, countedQuantity, memo, matchedStock, onSuccess, reloadStocks, editTarget, applicantDepartmentSurrogateId]);
 
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  // (品目は候補検索で読むため、ここには含めない)
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
+  ]);
+
   return {
-    locations,
+    masterLoadFailures,
     warehouses,
-    products,
     applicantDepartmentSurrogateId,
     setApplicantDepartmentSurrogateId,
     selectedLocation: selectedLocationState,
@@ -224,7 +223,6 @@ export function useStockAuditForm(
     error,
     setError,
     findLocationById,
-    findProductByBarcode,
     stocksAtLocation,
     matchedStock,
   };

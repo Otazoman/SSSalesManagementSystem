@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -48,6 +49,19 @@ export class SalesInvoiceQueryService {
 
     const data = await this.attachFilesToInvoices(result);
     return buildListResponse(data, buildPaginationMeta(params, total));
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async searchInvoicesAll(query: SearchSalesInvoicesQuery) {
+    const result = assertBulkSelectLimit(await this.repo.findInvoicesPage(query, BULK_SELECT_FETCH));
+
+    this.scope.recordAudit("SEARCH_SALES_INVOICES_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+      matchedInvoiceIds: result.map((r) => r.id),
+    });
+
+    return { items: await this.attachFilesToInvoices(result) };
   }
 
   private async attachFilesToInvoices(

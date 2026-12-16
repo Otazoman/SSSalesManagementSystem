@@ -25,7 +25,7 @@ function mockFetch({
       return jsonResponse({ message: "テストメールを送信しました" });
     }
     if (u.includes("/api/company-settings")) {
-      return jsonResponse({ company_name: "テスト会社", is_pagination_enabled: false, ...settingsOverrides });
+      return jsonResponse({ company_name: "テスト会社", ...settingsOverrides });
     }
     return jsonResponse({});
     },
@@ -101,7 +101,7 @@ describe("useCompanySettings", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => {
-      result.current.setSettings((prev) => ({ ...prev, is_pagination_enabled: true }));
+      result.current.setSettings((prev) => ({ ...prev, company_name: "変更後の会社名" }));
     });
 
     await act(async () => {
@@ -116,7 +116,9 @@ describe("useCompanySettings", () => {
       (c) => c[0] === "/api/company-settings" && (c[1] as RequestInit).method === "PUT",
     );
     const body = JSON.parse((call?.[1] as RequestInit).body as string);
-    expect(body.is_pagination_enabled).toBe(true);
+    expect(body.company_name).toBe("変更後の会社名");
+    // PERF-12: 廃止した is_pagination_enabled は PUT の本文に含めない
+    expect("is_pagination_enabled" in body).toBe(false);
     expect(result.current.message).toBe("Cloudflare KVマスタ設定を上書き更新しました");
   });
 

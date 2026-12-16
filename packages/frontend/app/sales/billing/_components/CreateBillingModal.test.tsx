@@ -31,7 +31,6 @@ const invoice = {
 function renderModal(overrides: Partial<ModalProps> = {}) {
   const props: ModalProps = {
     isOpen: true,
-    partners: [{ id: "P-1", name: "得意先1" }],
     taxCategories: [],
     createForm: baseForm,
     setCreateForm: vi.fn(),

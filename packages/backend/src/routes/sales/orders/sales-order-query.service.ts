@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import { NotFoundError } from "../../../platform/http/http-error";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
@@ -62,6 +63,19 @@ export class SalesOrderQueryService {
 
     const data = await this.attachFilesToOrders(result);
     return buildListResponse(data, buildPaginationMeta(params, total));
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async searchOrdersAll(query: SearchOrdersQuery) {
+    const result = assertBulkSelectLimit(await this.repo.findOrdersPage(query, BULK_SELECT_FETCH));
+
+    this.scope.recordAudit("SEARCH_SALES_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+      matchedOrderIds: result.map((o) => o.id),
+    });
+
+    return { items: await this.attachFilesToOrders(result) };
   }
 
   private async attachFilesToOrders(

@@ -51,7 +51,6 @@ export default function AdminAccountsPage() {
     handleImportCsv,
     handleDelete,
     handleSuspend,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -245,7 +244,6 @@ export default function AdminAccountsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

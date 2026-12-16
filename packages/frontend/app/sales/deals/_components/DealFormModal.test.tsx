@@ -1,7 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { DealFormModal } from "./DealFormModal";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+// 取引先は候補検索と by-ids で読む(PERF-13)。テストでは fetch をスタブで差し替える
+const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: SwrTestWrapper });
+afterEach(() => resetMasterByIdsForTests());
 
 // TSK-019: DealFormModal のテスト(面談者の追加と外す・タスクの編集・紐づける見積・添付・権限による入力の止め方)
 // 入力の状態は useDealForm が持つため、ここでは画面に渡される状態と、画面から呼ばれる操作だけを見る
@@ -60,15 +65,20 @@ function makeF(overrides: Overrides = {}) {
   return f;
 }
 
-const employees = [{ employeeNumber: "E-1", name: "営業太郎" }];
 const partners = [{ id: "P-1", name: "見込み客A", type: "PROSPECT" }];
 
+// 社員は全件を読まず、候補検索と by-ids で読む(PERF-15)
+const users = [
+  { id: "E-1", employeeNumber: "E-1", name: "営業太郎", isActive: true },
+  { id: "E-9", employeeNumber: "E-9", name: "退職花子", isActive: false },
+];
+
 function renderModal(f: ReturnType<typeof makeF>, canEdit = true, canCreateGroup = true, canAttach = true) {
+  stubMasterByIds({ partners, users });
   render(
     <DealFormModal
       f={f as never}
-      partners={partners}
-      employees={employees}
+     
       canEdit={canEdit}
       canCreateGroup={canCreateGroup}
       canAttach={canAttach}
@@ -85,13 +95,13 @@ describe("DealFormModal: 表示", () => {
   it("新規の時は「商談を登録」と出し、取引先を選べる", () => {
     renderModal(makeF());
     expect(screen.getByText("🤝 商談を登録")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "[P-1] 見込み客A(見込み客)" }).closest("select")).toBeEnabled();
+    expect(screen.getByLabelText("取引先(見込み客)")).toBeEnabled();
   });
 
-  it("既存の商談は番号を出し、取引先は変えられない", () => {
+  it("既存の商談は番号を出し、取引先は変えられない", async () => {
     renderModal(makeF({ form: { ...makeF().form, id: "DL-5", partnerId: "P-1" } }));
     expect(screen.getByText("🤝 商談 DL-5")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "[P-1] 見込み客A(見込み客)" }).closest("select")).toBeDisabled();
+    expect(await screen.findByDisplayValue("P-1 見込み客A(見込み客)")).toBeDisabled();
   });
 
   it("参照だけの権限では、入力欄を押せず、保存の代わりに閉じるを出す", () => {
@@ -167,7 +177,7 @@ describe("DealFormModal: 面談者", () => {
     });
   });
 
-  it("取引先担当者と自社同席者を追加すると、それぞれの種別で追加する", () => {
+  it("取引先担当者と自社同席者を追加すると、それぞれの種別で追加する", async () => {
     const f = makeF({
       form: { ...makeF().form, partnerId: "P-1" },
       candidates: { prospectContacts: [], partnerContacts: [{ id: "TC-1", name: "取引 次郎", departmentName: null }] },
@@ -182,10 +192,19 @@ describe("DealFormModal: 面談者", () => {
       name: "取引 次郎",
       note: null,
     });
-    fireEvent.change(screen.getByText("自社同席者").parentElement!.querySelector("select")!, {
-      target: { value: "E-1" },
-    });
+    fireEvent.change(screen.getByLabelText("自社同席者"), { target: { value: "営業" } });
+    fireEvent.click(await screen.findByRole("option", { name: "営業太郎(E-1)" }));
     expect(f.addAttendee).toHaveBeenLastCalledWith({ kind: "EMPLOYEE", refId: "E-1", name: "営業太郎", note: null });
+  });
+
+  it("商談担当は有効な社員を候補から選ぶと社員番号を通知し、無効な社員は候補に出さない", async () => {
+    const f = makeF();
+    renderModal(f);
+    fireEvent.change(screen.getByRole("combobox", { name: "商談担当(自社)" }), { target: { value: "退職" } });
+    expect(await screen.findByText("該当なし")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "商談担当(自社)" }), { target: { value: "営業" } });
+    fireEvent.click(await screen.findByRole("option", { name: "営業太郎(E-1)" }));
+    expect(f.change).toHaveBeenCalledWith("ownerEmployeeNumber", "E-1");
   });
 
   it("その他(未登録)は、氏名を入れた時だけ追加でき、空白を除いて追加する", () => {
@@ -239,7 +258,7 @@ describe("DealFormModal: タスク", () => {
     expect(screen.getByText("タスクはありません")).toBeInTheDocument();
   });
 
-  it("タスクの完了・名前・期限・担当者の変更を、その行の番号で通知する", () => {
+  it("タスクの完了・名前・期限・担当者の変更を、その行の番号で通知する", async () => {
     const f = makeF({
       form: {
         ...makeF().form,
@@ -253,7 +272,8 @@ describe("DealFormModal: タスク", () => {
     expect(f.changeTask).toHaveBeenCalledWith(0, { title: "見積の確認" });
     fireEvent.change(screen.getByLabelText("期限"), { target: { value: "" } });
     expect(f.changeTask).toHaveBeenCalledWith(0, { dueDate: null });
-    fireEvent.change(screen.getByLabelText("担当者"), { target: { value: "E-1" } });
+    fireEvent.change(screen.getByLabelText("担当者"), { target: { value: "営業" } });
+    fireEvent.click(await screen.findByRole("option", { name: "営業太郎(E-1)" }));
     expect(f.changeTask).toHaveBeenCalledWith(0, { assigneeEmployeeNumber: "E-1" });
   });
 
@@ -334,7 +354,7 @@ describe("DealFormModal: 紐づける見積", () => {
     const f = makeF({ form: { ...makeF().form, partnerId: "P-1" } });
     render(
       <SwrTestWrapper>
-        <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach />
+        <DealFormModal f={f as never} canEdit canCreateGroup canAttach />
       </SwrTestWrapper>,
     );
     fireEvent.click(screen.getByRole("button", { name: "見積を選ぶ" }));
@@ -354,7 +374,7 @@ describe("DealFormModal: 添付ファイル", () => {
   it("新規で更新権限があれば、ファイルを複数選べ、選んだ一覧を渡す(選んだ後は input を空にする)", () => {
     const f = makeF();
     const { container } = render(
-      <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach />,
+      <DealFormModal f={f as never} canEdit canCreateGroup canAttach />,
     );
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     expect(input).toHaveAttribute("multiple");
@@ -367,7 +387,7 @@ describe("DealFormModal: 添付ファイル", () => {
 
   it("新規で更新権限が無ければ、ファイルの選択を出さず、権限が必要な旨だけを出す", () => {
     const { container } = render(
-      <DealFormModal f={makeF() as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach={false} />,
+      <DealFormModal f={makeF() as never} canEdit canCreateGroup canAttach={false} />,
     );
     expect(screen.getByText("添付ファイルの追加には、商談の更新権限が必要です")).toBeInTheDocument();
     expect(container.querySelector('input[type="file"]')).toBeNull();
@@ -431,7 +451,7 @@ describe("DealFormModal: 添付ファイル", () => {
       detail: { attachments: [{ id: "A-1", fileName: "議事録.pdf", fileType: "PDF", uploadedAt: "2026-09-03T10:00:00Z" }] },
     });
     const { container } = render(
-      <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach />,
+      <DealFormModal f={f as never} canEdit canCreateGroup canAttach />,
     );
     fireEvent.click(screen.getByRole("button", { name: "削除" }));
     expect(f.removeAttachment).toHaveBeenCalledWith("A-1");
@@ -506,7 +526,7 @@ describe("DealFormModal: 破棄の確認", () => {
     const f = makeF({ form: { ...makeF().form, partnerId: "P-1" } });
     render(
       <SwrTestWrapper>
-        <DealFormModal f={f as never} partners={partners} employees={employees} canEdit canCreateGroup canAttach />
+        <DealFormModal f={f as never} canEdit canCreateGroup canAttach />
       </SwrTestWrapper>,
     );
     fireEvent.click(screen.getByRole("button", { name: "見積を選ぶ" }));

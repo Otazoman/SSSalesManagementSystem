@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import type { PurchaseRequisitionItemRecord } from "../_types";
+import type { ItemMaster, PurchaseRequisitionItemRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import type { DocumentAmountLine } from "../../../_shared/documents/compute-document-amounts";
 import {
@@ -33,7 +33,7 @@ export function usePurchaseRequisitionItems({
   masters: ReturnType<typeof usePurchaseRequisitionMasters>;
   form: ReturnType<typeof usePurchaseRequisitionForm>;
 }) {
-  const { allItems, suppliers, taxCategories } = masters;
+  const { taxCategories } = masters;
   const {
     partnerId,
     partnerInputType,
@@ -117,10 +117,10 @@ export function usePurchaseRequisitionItems({
     [],
   );
 
-  // 品目をマスタ選択した際、単位/税区分に加えて仕入先向けの登録済み単価があれば自動反映する
+  // 品目をマスタ選択した際(候補検索で選んだ行。解除は null)、単位/税区分に加えて仕入先向けの登録済み単価があれば自動反映する
   const onItemMasterSelect = useCallback(
-    async (index: number, itemId: string) => {
-      const selected = allItems.find((i) => i.id === itemId);
+    async (index: number, selected: ItemMaster | null) => {
+      const itemId = selected?.id ?? "";
       updateItemRow(index, {
         itemId,
         unitCode: selected?.baseUnitCode || "",
@@ -132,7 +132,7 @@ export function usePurchaseRequisitionItems({
         if (price !== null) updateItemRow(index, { estimatedUnitPrice: price });
       }
     },
-    [allItems, partnerId, partnerInputType, items, updateItemRow, fetchPurchasePrice],
+    [partnerId, partnerInputType, items, updateItemRow, fetchPurchasePrice],
   );
 
   // 数量変更時も数量帯によって単価が変わりうるため、マスタ選択済みの行は仕入単価を再取得する
@@ -156,12 +156,13 @@ export function usePurchaseRequisitionItems({
 
   // 見積のhandleCustomerChangeと同じ方針: 仕入先(マスタ選択)を切り替えた際、既に選択済みの
   // マスタ品目行すべてについて、新しい仕入先での登録単価を再取得して反映する
+  // 名前は候補検索で選んだ行から受け取る(解除は "")
   const onSupplierMasterSelect = useCallback(
-    async (newPartnerId: string) => {
+    async (newPartnerId: string, newPartnerName: string = "") => {
       setPartnerId(newPartnerId);
       // REQ-019: 仕入先はマスタからの選択だけ。保存する仕入先名はマスタの名称にする(以前の自由入力の申請も、選び直すとマスタになる)
       setPartnerInputType("MASTER");
-      setPartnerName(suppliers.find((s) => s.id === newPartnerId)?.name ?? "");
+      setPartnerName(newPartnerName);
       if (!newPartnerId) return;
       const updates = await Promise.all(
         items.map(async (it, idx) => {
@@ -177,7 +178,7 @@ export function usePurchaseRequisitionItems({
         }),
       );
     },
-    [items, fetchPurchasePrice, suppliers, setPartnerId, setPartnerInputType, setPartnerName, setItems],
+    [items, fetchPurchasePrice, setPartnerId, setPartnerInputType, setPartnerName, setItems],
   );
 
   // 金額計算は _shared/documents/compute-document-amounts.ts(売上の各伝票と共通)。見積の単価 estimatedUnitPrice を unitPrice として渡す

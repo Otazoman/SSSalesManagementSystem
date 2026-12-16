@@ -2,16 +2,10 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useOnDemandData } from "../../../_shared/data/use-on-demand-data";
+import { useMasterRead } from "../../_data/inventory-swr";
 import {
-  LOCATIONS_URL,
-  PARTNERS_URL,
-  USERS_URL,
-  useMasterRead,
-} from "../../_data/inventory-swr";
-import {
-  LocationRecord,
-  PartnerRecord,
   ReceiptHeaderRecord,
   ReceiptItemRecord,
   ShipmentHeaderRecord,
@@ -21,18 +15,7 @@ import {
 
 export type HistoryType = "receipt" | "shipment";
 
-const NO_USERS: UserOption[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
-const NO_LOCATIONS: LocationRecord[] = [];
-const NO_PARTNERS: PartnerRecord[] = [];
-
-// 作成者検索をリストボックス選択にするためのユーザー一覧(created_byはemployeeNumberを保存する
-// 方式のため、選択肢のvalueもemployeeNumberに合わせる)
-export interface UserOption {
-  id: string;
-  employeeNumber: string;
-  name: string;
-}
 
 interface ReceiptDetail {
   header: ReceiptHeaderRecord;
@@ -48,7 +31,6 @@ interface ShipmentDetail {
  * 行クリックでの明細(ロケーション/ロット/数量)展開表示を管理する。
  */
 export function useInventoryHistory(
-  paginationEnabled: boolean,
   enabled: boolean,
   initialType: HistoryType = "receipt",
 ) {
@@ -61,33 +43,21 @@ export function useInventoryHistory(
   const [locationId, setLocationId] = useState("");
   const [partnerId, setPartnerId] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
+  // 検索条件の選択肢(倉庫)。取れなくても履歴表示は継続する(マスタの失敗は通知する)
   // REQ-005: 直送完了の入庫・出庫も履歴に出るため、直送用の倉庫も含める
-  const { data: warehouseData } = useMasterRead<WarehouseRecord[]>(
+  const { data: warehouseData, error: warehousesError, mutate: mutateWarehouses } = useMasterRead<WarehouseRecord[]>(
     "/api/warehouses?status=active&includeDirect=true",
   );
-  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const { data: partnerData } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
-  const users = userData ?? NO_USERS;
   const warehouses = warehouseData ?? NO_WAREHOUSES;
-  const locations = locationData ?? NO_LOCATIONS;
-  const partners = partnerData ?? NO_PARTNERS;
+  // 検索条件の選択肢が読めなかった時の通知(履歴の表示は続ける)。ロケーション・ユーザーは候補検索で選ぶ(PERF-15)
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+  ]);
 
-  // 倉庫を選択している間は、その倉庫に属するロケーションのみへ選択肢を絞る
-  const filteredLocations = warehouseId
-    ? locations.filter((l) => l.warehouseId === warehouseId)
-    : locations;
-
+  // 倉庫が変わったら、選んでいたロケーションを外す(ロケーションは倉庫の中から選ぶ)
   const setWarehouseId = (nextWarehouseId: string) => {
     setWarehouseIdState(nextWarehouseId);
-    if (
-      locationId &&
-      nextWarehouseId &&
-      !locations.some((l) => l.id === locationId && l.warehouseId === nextWarehouseId)
-    ) {
-      setLocationId("");
-    }
+    if (nextWarehouseId !== warehouseId) setLocationId("");
   };
 
   const baseUrl = historyType === "receipt" ? "/api/stock-receipts" : "/api/stock-shipments";
@@ -135,7 +105,7 @@ export function useInventoryHistory(
     setSort,
   } = usePaginatedList<ReceiptHeaderRecord | ShipmentHeaderRecord>(
     `${baseUrl}${queryString ? `?${queryString}` : ""}`,
-    { paginationEnabled, enabled },
+    { enabled },
   );
 
   const changeHistoryType = (next: HistoryType) => {
@@ -166,6 +136,7 @@ export function useInventoryHistory(
   return {
     historyType,
     setHistoryType: changeHistoryType,
+    masterLoadFailures,
     status,
     setStatus,
     dateFrom,
@@ -180,12 +151,11 @@ export function useInventoryHistory(
     setLocationId,
     partnerId,
     setPartnerId,
-    users,
     warehouses,
-    locations: filteredLocations,
-    partners,
     clearFilters,
     baseUrl,
+    /** 適用中の絞り込みの一覧URL(条件に合う全件の選択に使う。ページ・件数は付けない) */
+    listUrl: `${baseUrl}${queryString ? `?${queryString}` : ""}`,
     csvDownloadUrl: `${baseUrl}/csv-download${queryString ? `?${queryString}` : ""}`,
     headers,
     page,

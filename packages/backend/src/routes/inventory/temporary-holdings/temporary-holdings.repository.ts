@@ -24,7 +24,7 @@ export class TemporaryHoldingsRepository {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
-  async findMany(params: SearchTemporaryHoldingsQuery) {
+  async findMany(params: SearchTemporaryHoldingsQuery, limit?: number) {
     const t = schema.temporaryHoldings;
     const keyword = params.keyword?.trim();
     const conditions = [
@@ -42,11 +42,13 @@ export class TemporaryHoldingsRepository {
           )
         : undefined,
     ];
-    return this.db
+    const query = this.db
       .select()
       .from(t)
       .where(combineConditions(conditions))
       .orderBy(desc(t.receivedDate), desc(t.id));
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return limit === undefined ? query : query.limit(limit);
   }
 
   async findById(id: string) {

@@ -4,6 +4,7 @@ import { useCompanySettingsData } from "../../../_shared/data/use-company-settin
 import { BillingDetail } from "../_types";
 import type { ConfirmFn } from "../../../_shared/hooks/use-confirm";
 import { sendWithIssuedPdf } from "../../../_shared/report-pdf/issue-report-pdf";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 // K-4-4: useQuoteForm.tsのPartnerContactOptionと同型
 export interface PartnerContactOption {
@@ -28,6 +29,28 @@ export function useBillingDetailMail({ confirm, setMessage, setError }: UseBilli
   const [showMailModal, setShowMailModal] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [partnerContacts, setPartnerContacts] = useState<PartnerContactOption[]>([]);
+  // 再送付モーダルの宛先候補(取引先担当者マスタ)が読めなかったか(モーダルの中の通知に使う)
+  const [contactsFailed, setContactsFailed] = useState(false);
+  const loadPartnerContacts = async (partnerId: string) => {
+    setContactsFailed(false);
+    try {
+      const contactsData = await apiFetch<PartnerContactOption[] | { data: PartnerContactOption[] }>(
+        `/api/partner-contacts?partnerId=${partnerId}`,
+      );
+      setPartnerContacts(Array.isArray(contactsData) ? contactsData : contactsData.data || []);
+    } catch (err) {
+      console.error("取引先担当者マスタの取得に失敗しました", err);
+      setPartnerContacts([]);
+      setContactsFailed(true);
+    }
+  };
+  const masterLoadFailures = useMasterLoadErrors([
+    {
+      label: "取引先担当者マスタ",
+      error: contactsFailed ? true : undefined,
+      retry: () => (detail ? loadPartnerContacts(detail.partnerId) : undefined),
+    },
+  ]);
   const [selectedContactId, setSelectedContactId] = useState("");
   const [isMailSending, setIsMailSending] = useState(false);
   // 追加要望: 請求書がOTPセルフダウンロード方式になったため、useSalesInvoiceForm.tsと同じく
@@ -48,15 +71,7 @@ export function useBillingDetailMail({ confirm, setMessage, setError }: UseBilli
       setDetail(data);
 
       // K-4-4: 再送付モーダルの宛先候補として、請求先の取引先担当者マスタを取得
-      try {
-        const contactsData = await apiFetch<PartnerContactOption[] | { data: PartnerContactOption[] }>(
-          `/api/partner-contacts?partnerId=${data.partnerId}`,
-        );
-        setPartnerContacts(Array.isArray(contactsData) ? contactsData : contactsData.data || []);
-      } catch (err) {
-        console.error("取引先担当者マスタの取得に失敗しました", err);
-        setPartnerContacts([]);
-      }
+      await loadPartnerContacts(data.partnerId);
     } catch (err) {
       if (err instanceof Error) setError(err.message);
     }
@@ -124,6 +139,7 @@ export function useBillingDetailMail({ confirm, setMessage, setError }: UseBilli
   return {
     detail,
     setDetail,
+    masterLoadFailures,
     handleOpenDetail,
     handleCloseDetail,
     handleQuickSendEmail,

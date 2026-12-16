@@ -8,6 +8,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import type { AppContext } from "../../../platform/http/app-context";
 import { todayJst } from "shared/date/jst-date";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // 1. テーブル直接取得用（findAll, findBySurrogateId）の型定義
 export interface DepartmentRecord {
@@ -317,10 +318,11 @@ export class DepartmentsRepository {
         ),
       );
 
+    // PERF-14: 上限+1 行まで取得(超えたら service で 400)
     const results =
       conditions.length > 0
-        ? await baseQuery.where(and(...conditions))
-        : await baseQuery;
+        ? await baseQuery.where(and(...conditions)).limit(LIST_CSV_FETCH_LIMIT)
+        : await baseQuery.limit(LIST_CSV_FETCH_LIMIT);
 
     return results as unknown as DepartmentCsvRow[];
   }

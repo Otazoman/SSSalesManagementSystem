@@ -1,10 +1,11 @@
 "use client";
 
 import type { PickerRow } from "./DocumentPickerList";
-import { usePartnerNameLookup } from "../data/use-partner-names";
+import { usePartnerNames } from "../hooks/use-master-names";
 
 // BUG-162: 伝票を「選ぶ」欄。今選んでいる伝票(番号・件名・取引先名・補足)を出し、「選ぶ」で一覧のモーダルを開き、「解除」で外す。
 // 選んでいない時は「指定しない」と出す。件名・取引先名が無い時は、番号と補足だけを出す。
+// 取引先名は、選んでいる伝票の取引先の ID だけを by-ids で読む(PERF-13)。
 // 選ぶ操作(モーダル)と選んだ後の処理は呼び出し側が持つ(この部品は表示と開閉の操作だけ)。
 
 export interface DocumentSelectFieldProps {
@@ -20,8 +21,8 @@ export interface DocumentSelectFieldProps {
 }
 
 export function DocumentSelectField({ label, selected, onPick, onClear, disabled = false }: DocumentSelectFieldProps) {
-  const partnerName = usePartnerNameLookup();
-  const partner = selected ? partnerName(selected.partnerId) : null;
+  const partnerName = usePartnerNames([selected?.partnerId]);
+  const partner = selected ? partnerName(selected.partnerId) : "";
 
   return (
     <div>

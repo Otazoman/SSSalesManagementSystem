@@ -6,11 +6,14 @@ import { apiFetch } from "./use-api-fetch";
 import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../data/swr-presets";
 
 interface UsePaginatedListOptions<TBody> {
-  /** 会社設定`is_pagination_enabled`の値。falseの間はpage/limitを送らず従来通り全件取得する */
-  paginationEnabled: boolean;
+  /**
+   * PERF-12: 一覧は常にページ送りする(page/limitを送る)。ページ送りUIを出さない画面だけ false にすると、
+   * page/limitを送らず従来どおり全件取得する(tax-categories・item-reorder-settings の2画面のみ。Backendが全件を返す)
+   */
+  withPaging?: boolean;
   /** 1ページの初期件数。Backend側`DEFAULT_LIMIT`（50件、platform/http/pagination.ts）に合わせる */
   defaultLimit?: number;
-  /** falseの間はfetchしない（権限確認中など）。会社設定の確認中も false にして、二重に読まないようにする */
+  /** falseの間はfetchしない（権限確認中など） */
   enabled?: boolean;
   /**
    * false の場合、マウント時・検索条件変更時の自動フェッチを行わない
@@ -52,7 +55,7 @@ interface ListRequest<TBody> {
   method: "GET" | "POST";
   url: string;
   body: TBody | null;
-  paginationEnabled: boolean;
+  withPaging: boolean;
   page: number;
   limit: number;
   sortKeys: SortKey[];
@@ -70,7 +73,7 @@ function listKeyPrefix(method: "GET" | "POST", url: string): string {
 function listKey(
   method: "GET" | "POST",
   source: ListSource,
-  paginationEnabled: boolean,
+  withPaging: boolean,
   page: number,
   limit: number,
   sortKeys: SortKey[],
@@ -80,7 +83,7 @@ function listKey(
   return `${listKeyPrefix(method, source.url)}${JSON.stringify([
     query,
     source.bodyKey,
-    paginationEnabled,
+    withPaging,
     page,
     limit,
     sortKeys,
@@ -94,7 +97,7 @@ function listKey(
 async function requestList<T, TBody>(
   request: ListRequest<TBody>,
 ): Promise<T[] | ApiListResponse<T>> {
-  const { method, url, body, paginationEnabled, page, limit, sortKeys } = request;
+  const { method, url, body, withPaging, page, limit, sortKeys } = request;
   // 追加要望J-1-a(複合ソート): 複数キーはカンマ区切りでsortBy/sortOrderに詰める
   // (`platform/http/sort.ts`のbuildOrderBy/applyInMemorySortがカンマ区切りをパースする)
   const sortParams =
@@ -108,7 +111,7 @@ async function requestList<T, TBody>(
   if (method === "POST") {
     const postBody = {
       ...(body as object),
-      ...(paginationEnabled ? { page, limit } : {}),
+      ...(withPaging ? { page, limit } : {}),
       ...(sortParams ?? {}),
     };
     return apiFetch<T[] | ApiListResponse<T>>(url, {
@@ -119,7 +122,7 @@ async function requestList<T, TBody>(
   }
 
   const queryParts: string[] = [];
-  if (paginationEnabled) {
+  if (withPaging) {
     queryParts.push(`page=${page}`, `limit=${limit}`);
   }
   if (sortParams) {
@@ -141,12 +144,12 @@ async function requestList<T, TBody>(
  * 一覧系APIの page/limit 状態管理＋フェッチを1箇所に集約する共通hook。
  * 読み込みは SWR(useSWR)で行う。キャッシュの種類は cachePreset で選ぶ(swr-presets.ts を参照)。
  * Backendが返す`{data, pagination}`エンベロープ・従来通りの配列レスポンスの両方に対応する
- * （`paginationEnabled`が無効な間、Backendはpage/limit未指定時は配列をそのまま返す後方互換設計のため）。
+ * （withPaging:false の画面は、Backendがpage/limit未指定時は配列をそのまま返す後方互換設計のため）。
  */
 export function usePaginatedList<T, TBody = undefined>(
   baseUrl: string,
   {
-    paginationEnabled,
+    withPaging = true,
     defaultLimit = 50,
     enabled = true,
     autoFetch = true,
@@ -180,14 +183,14 @@ export function usePaginatedList<T, TBody = undefined>(
   // SWR のキー(null の間は読まない)。ページ・件数・並び順の変化も新しいキーになる
   const requestKey =
     enabled && source
-      ? listKey(method, source, paginationEnabled, page, limit, sortKeys)
+      ? listKey(method, source, withPaging, page, limit, sortKeys)
       : null;
   const requestParams: ListRequest<TBody> | null = source
     ? {
         method,
         url: source.url,
         body: source.bodyKey ? (JSON.parse(source.bodyKey) as TBody | null) : null,
-        paginationEnabled,
+        withPaging,
         page,
         limit,
         sortKeys,
@@ -217,7 +220,7 @@ export function usePaginatedList<T, TBody = undefined>(
       const nextKey = listKey(
         method,
         nextSource,
-        paginationEnabled,
+        withPaging,
         nextPage,
         nextLimit,
         nextSortKeys,
@@ -252,7 +255,7 @@ export function usePaginatedList<T, TBody = undefined>(
       debouncedBodyKey,
       latestBodyKey,
       method,
-      paginationEnabled,
+      withPaging,
       requestKey,
       mutate,
     ],

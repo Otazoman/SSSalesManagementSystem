@@ -1,6 +1,7 @@
 import useSWR from "swr";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
-import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../_shared/hooks/use-master-load-errors";
 import { useScreenPermissionsData } from "../../_shared/data/use-screen-permissions-data";
 import { APPROVAL_ONLY_REQUEST_TYPES } from "./approval-only-request-types";
 
@@ -67,16 +68,17 @@ export function useWorkflowScreensAndUsers(enabled: boolean) {
   const { screens: screenData } = useScreenPermissionsData<WorkflowScreenEntry>(enabled, {
     onError: (err) => console.error("マスタデータの同期に失敗しました", err),
   });
-  const { data: userData } = useSWR<WorkflowUserMasterEntry[]>(
+  const { data: userData, error: usersError, mutate: mutateUsers } = useSWR<WorkflowUserMasterEntry[]>(
     enabled ? "/api/users" : null,
     fetchUsers,
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err) => console.error("マスタデータの同期に失敗しました", err),
-    },
+    masterSwrOptions("ユーザーマスタ"),
   );
   const screens = screenData ?? NO_SCREENS;
   const userMaster = userData ?? NO_USERS;
+  // 申請者の選択肢(ユーザーマスタ)が読めなかった時の通知
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
+  ]);
 
   const getTargetTypeJapanese = (targetType: string) => {
     const matched = screens.find(
@@ -121,6 +123,7 @@ export function useWorkflowScreensAndUsers(enabled: boolean) {
   return {
     screens,
     userMaster,
+    masterLoadFailures,
     getTargetTypeJapanese,
     resolveTargetTypeEditPath,
     getEligibleApprovers,

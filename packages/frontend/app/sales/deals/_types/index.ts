@@ -161,6 +161,8 @@ export interface DealFilters {
   openTasks: boolean;
   // 商談グループで絞り込む(""は指定なし)
   groupId: string;
+  // REQ-038: 商談担当者で絞り込む。null は「未指定」(既定値=ログイン中の社員。管理者は空)。""は「すべて」
+  ownerEmployeeNumber: string | null;
 }
 
 export const EMPTY_FILTERS: DealFilters = {
@@ -171,6 +173,7 @@ export const EMPTY_FILTERS: DealFilters = {
   endDate: "",
   openTasks: false,
   groupId: "",
+  ownerEmployeeNumber: null,
 };
 
 // 商談の対象にできる取引先の種別(見込み客のほか、既存顧客への追加提案の商談も記録できる)

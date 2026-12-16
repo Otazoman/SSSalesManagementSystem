@@ -61,25 +61,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("useOrders: 品目マスタ取得(fetchProducts)", () => {
-  it("GET /api/productsのstandardSalesPriceをProductMaster.priceへ変換する", async () => {
-    // useQuotes.tsのfetchProductsと同じ方針。products.repository.tsは
-    // standardSalesPrice/standardPurchasePriceで返すため、`price`キーへの変換が必要
-    const fetchSpy = vi.fn(async (url: string) => {
-      const u = url.toString();
-      if (u.includes("/api/products")) {
-        return jsonResponse([
-          { id: "PROD-1", name: "品目A", standardSalesPrice: 800, baseUnitCode: "PCS" },
-        ]);
-      }
-      return jsonResponse([]);
-    });
+describe("useOrders: 取引先・品目は全件を読まない(PERF-13)", () => {
+  it("取引先・品目の一覧(/api/partners・/api/products)は読まず、候補検索と by-ids で読む", async () => {
+    const fetchSpy = vi.fn(async () => jsonResponse([]));
     vi.stubGlobal("fetch", fetchSpy);
 
     const { result } = renderHook(() => useOrders({ canRead: true, permsLoading: false }));
 
-    await waitFor(() => expect(result.current.products).toHaveLength(1));
-    expect(result.current.products[0].price).toBe(800);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const urls = fetchSpy.mock.calls.map((c) => String((c as unknown[])[0]));
+    expect(urls.some((u) => u.startsWith("/api/products") || u.startsWith("/api/partners"))).toBe(false);
+    expect(result.current).not.toHaveProperty("products");
+    expect(result.current).not.toHaveProperty("partners");
   });
 });
 

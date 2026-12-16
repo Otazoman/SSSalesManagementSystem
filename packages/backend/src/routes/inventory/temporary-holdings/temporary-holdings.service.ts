@@ -14,7 +14,7 @@ import {
 } from "./temporary-holdings.ledger";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { startReconciliationApproval } from "../../../workflow-engine/start-reconciliation-approval";
 import { formatJstDate } from "shared/date/jst-date";
@@ -40,8 +40,8 @@ export class TemporaryHoldingsService {
     private scope: RequestScope,
   ) {}
 
-  async list(query: SearchTemporaryHoldingsQuery) {
-    const holdings = await this.repo.findMany(query);
+  async list(query: SearchTemporaryHoldingsQuery, limit?: number) {
+    const holdings = await this.repo.findMany(query, limit);
     const movements = await this.repo.findMovementsByHoldingIds(holdings.map((h) => h.id));
     return holdings.map((h) => {
       const own = movements.filter((m) => m.holdingId === h.id && m.approvalStatus === "PENDING");
@@ -262,7 +262,8 @@ export class TemporaryHoldingsService {
   }
 
   async exportCsv(query: SearchTemporaryHoldingsQuery) {
-    const rows = await this.list(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.list(query, LIST_CSV_FETCH_LIMIT));
     this.scope.recordAudit("EXPORT_TEMPORARY_HOLDINGS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, { recordCount: rows.length });
     const headers = [
       "id", "category", "itemName", "spec", "quantity", "pendingQuantity", "unitName", "warehouseId", "locationId",

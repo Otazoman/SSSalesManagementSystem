@@ -1,4 +1,4 @@
-// TSK-019: useJournalBatches のテスト(検索条件の送信・ページング設定に応じたクエリ・並び替えの切替・ページ/件数変更)
+// TSK-019: useJournalBatches のテスト(検索条件の送信・ページ送りのクエリ・並び替えの切替・ページ/件数変更)
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook as rtlRenderHook, act, waitFor } from "@testing-library/react";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
@@ -8,11 +8,6 @@ const renderHook: typeof rtlRenderHook = (callback, options) => rtlRenderHook(ca
 const mockApiFetch = vi.fn();
 vi.mock("../../../_shared/hooks/use-api-fetch", () => ({
   apiFetch: (...args: unknown[]) => mockApiFetch(...args),
-}));
-
-const mockPagination = vi.fn();
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => mockPagination(),
 }));
 
 async function importHook() {
@@ -25,8 +20,7 @@ afterEach(() => {
 });
 
 describe("useJournalBatches(検索)", () => {
-  it("空の条件と 'all' は送らず、ページング有効なら page と limit を付ける", async () => {
-    mockPagination.mockReturnValue({ paginationEnabled: true });
+  it("空の条件と 'all' は送らず、page と limit を付ける(ページ送りは常時ON)", async () => {
     mockApiFetch.mockResolvedValue({
       data: [{ id: "B-1" }],
       pagination: { total: 1, totalPages: 1 },
@@ -48,8 +42,8 @@ describe("useJournalBatches(検索)", () => {
     expect(result.current.total).toBe(1);
   });
 
-  it("ページング無効なら page / limit を付けず、配列の応答をそのまま一覧にする", async () => {
-    mockPagination.mockReturnValue({ paginationEnabled: false });
+  // PERF-12: ページ送りは常時ON。応答が配列(page を無視したBackend)でも、配列をそのまま一覧にし、件数は配列の長さにする
+  it("page/limit を付けたうえで、配列の応答をそのまま一覧にする", async () => {
     mockApiFetch.mockResolvedValue([{ id: "B-1" }, { id: "B-2" }]);
     const useJournalBatches = await importHook();
 
@@ -59,15 +53,14 @@ describe("useJournalBatches(検索)", () => {
     });
 
     const url = String(mockApiFetch.mock.calls[0][0]);
-    expect(url).not.toContain("page=");
-    expect(url).not.toContain("limit=");
+    expect(url).toContain("page=1");
+    expect(url).toContain("limit=50");
     expect(result.current.batches).toHaveLength(2);
     expect(result.current.total).toBe(2);
     expect(result.current.totalPages).toBe(1);
   });
 
   it("取得に失敗したらエラーを持ち、読込中は解除する", async () => {
-    mockPagination.mockReturnValue({ paginationEnabled: false });
     mockApiFetch.mockRejectedValue(new Error("一覧を取得できません"));
     const useJournalBatches = await importHook();
 
@@ -83,7 +76,6 @@ describe("useJournalBatches(検索)", () => {
 
 describe("useJournalBatches(並び替え)", () => {
   it("同じ列を再度押すと昇順・降順が切り替わる", async () => {
-    mockPagination.mockReturnValue({ paginationEnabled: false });
     mockApiFetch.mockResolvedValue([]);
     const useJournalBatches = await importHook();
 
@@ -101,7 +93,6 @@ describe("useJournalBatches(並び替え)", () => {
   });
 
   it("追加指定(additive)は列を足し、同じ列なら向きだけ反転する", async () => {
-    mockPagination.mockReturnValue({ paginationEnabled: false });
     const useJournalBatches = await importHook();
 
     const { result } = renderHook(() => useJournalBatches());
@@ -117,7 +108,6 @@ describe("useJournalBatches(並び替え)", () => {
   });
 
   it("並び順はsortBy/sortOrderとしてクエリに付ける", async () => {
-    mockPagination.mockReturnValue({ paginationEnabled: false });
     mockApiFetch.mockResolvedValue([]);
     const useJournalBatches = await importHook();
 
@@ -136,7 +126,6 @@ describe("useJournalBatches(並び替え)", () => {
 
 describe("useJournalBatches(ページ・件数)", () => {
   it("setPageは直前の検索条件のまま指定ページを取得する", async () => {
-    mockPagination.mockReturnValue({ paginationEnabled: true });
     mockApiFetch.mockResolvedValue({ data: [], pagination: { total: 120, totalPages: 3 } });
     const useJournalBatches = await importHook();
 
@@ -155,7 +144,6 @@ describe("useJournalBatches(ページ・件数)", () => {
   });
 
   it("setLimitは件数を変えて1ページ目に戻す", async () => {
-    mockPagination.mockReturnValue({ paginationEnabled: true });
     mockApiFetch.mockResolvedValue({ data: [], pagination: { total: 0, totalPages: 1 } });
     const useJournalBatches = await importHook();
 

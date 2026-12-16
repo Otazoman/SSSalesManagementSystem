@@ -26,7 +26,7 @@ function jsonResponse(body: unknown, status = 200) {
 function mockFetch(handler: (url: string, init?: RequestInit) => Response) {
   const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.toString().includes("/api/company-settings")) {
-      return jsonResponse({ is_pagination_enabled: false });
+      return jsonResponse({});
     }
     if (url.toString().includes("/api/permissions/screens")) {
       return jsonResponse([]);
@@ -237,5 +237,61 @@ describe("useWorkflowTasks", () => {
 
     act(() => result.current.toggleExpandTask("L1"));
     expect(result.current.expandedTaskId).toBeNull();
+  });
+});
+
+// PERF-12: 条件に合う全件の選択(承認タスク)
+describe("useWorkflowTasks: 条件に合う全件の選択(PERF-12)", () => {
+  it("自分宛ての承認待ちの全件を取得して選び、一括承認の確認をキャンセルすると送らない", async () => {
+    const selectAllUrls: string[] = [];
+    const bulkCalls: string[] = [];
+    mockFetch((url) => {
+      if (url.includes("/my-pending/select-all")) {
+        selectAllUrls.push(url);
+        return jsonResponse({
+          items: [
+            { logId: "L1", targetName: "A" },
+            { logId: "L2", targetName: "B" },
+          ],
+        });
+      }
+      if (url.includes("/api/workflow-tasks/bulk-approve")) bulkCalls.push(url);
+      return jsonResponse([{ logId: "L1", targetName: "A" }]);
+    });
+    vi.stubGlobal("confirm", vi.fn(() => false));
+    const { result } = renderHook(() => useWorkflowTasks());
+    await waitFor(() => expect(result.current.tasks.length).toBe(1));
+
+    await act(async () => {
+      await result.current.selectAll.selectAllMatching();
+    });
+    expect(selectAllUrls).toEqual(["/api/workflow-tasks/my-pending/select-all?userId=user-1"]);
+    expect(result.current.selectedLogIds.sort()).toEqual(["L1", "L2"]);
+
+    await act(async () => {
+      await result.current.handleBulkAction("bulk-approve");
+    });
+    expect(vi.mocked(globalThis.confirm)).toHaveBeenCalledWith(expect.stringContaining("選択された 2 件"));
+    expect(bulkCalls).toEqual([]);
+    expect(result.current.selectedLogIds.length).toBe(2);
+  });
+
+  it("選択が上限(1,000 件)を超えたら、一括処理を止めて案内を出す", async () => {
+    mockFetch((url) => {
+      if (url.includes("/my-pending/select-all")) {
+        return jsonResponse({ items: Array.from({ length: 1001 }, (_, i) => ({ logId: `L${i}`, targetName: "X" })) });
+      }
+      return jsonResponse([{ logId: "L0", targetName: "X" }]);
+    });
+    const { result } = renderHook(() => useWorkflowTasks());
+    await waitFor(() => expect(result.current.tasks.length).toBe(1));
+
+    await act(async () => {
+      await result.current.selectAll.selectAllMatching();
+    });
+    await act(async () => {
+      await result.current.handleBulkAction("bulk-approve");
+    });
+    expect(result.current.error).toBe("一度に処理できるのは 1,000 件までです。選択を減らしてください");
   });
 });

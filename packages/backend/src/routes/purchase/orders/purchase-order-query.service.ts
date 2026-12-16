@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import { findAdvancePaymentOfOrder } from "../../../platform/documents/advance-settlement";
 import { findPendingUpdateTargetIds } from "../../../platform/documents/pending-approval-request";
 import { PurchaseOrderRepository } from "./purchase-order.repository";
@@ -46,6 +47,18 @@ export class PurchaseOrderQueryService {
 
     const data = await this.attachFilesToOrders(result);
     return buildListResponse(data, buildPaginationMeta(params, total));
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async searchOrdersAll(query: SearchOrdersQuery) {
+    const result = assertBulkSelectLimit(await this.repo.findOrdersPage(query, BULK_SELECT_FETCH));
+
+    this.scope.recordAudit("SEARCH_PURCHASE_ORDERS_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    });
+
+    return { items: await this.attachFilesToOrders(result) };
   }
 
   private async attachFilesToOrders(

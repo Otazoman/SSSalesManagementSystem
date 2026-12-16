@@ -1,6 +1,7 @@
 "use client";
 
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import type { ShipmentInstructionEditTarget, ShipmentInstructionCreatePrefill } from "../_hooks/useShipmentInstructionForm";
 import { useShipmentInstructionPanelState } from "../_hooks/useShipmentInstructionPanelState";
@@ -26,6 +27,7 @@ export function ShipmentInstructionPanel(props: ShipmentInstructionPanelProps) {
         <MessageBanner message={s.message.message} error={s.message.error} />
       )}
       {s.form.error && <MessageBanner error={s.form.error} />}
+      <MasterLoadErrorNotice failures={s.form.masterLoadFailures} />
 
       <ShipmentInstructionForm
         editTarget={s.editTarget}
@@ -45,7 +47,11 @@ export function ShipmentInstructionPanel(props: ShipmentInstructionPanelProps) {
         history={s.history}
         canUpdate={s.canUpdate}
         selectedIds={s.selectedIds}
-        setSelectedIds={s.setSelectedIds}
+        clearSelected={s.clearSelected}
+        selectAll={s.selectAll}
+        togglePageSelected={s.togglePageSelected}
+        pageAllSelected={s.pageAllSelected}
+        pageIndeterminate={s.pageIndeterminate}
         bulkSending={s.bulkSending}
         handleBulkSend={s.handleBulkSend}
         toggleSelected={s.toggleSelected}
@@ -63,7 +69,6 @@ export function ShipmentInstructionPanel(props: ShipmentInstructionPanelProps) {
       />
 
       <Pagination
-        paginationEnabled={s.paginationEnabled}
         page={s.history.page}
         totalPages={s.history.totalPages}
         total={s.history.total}

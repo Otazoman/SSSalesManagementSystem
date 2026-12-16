@@ -3,7 +3,6 @@ import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { DiscardCancelButton } from "../../../_shared/ui/DiscardGuard";
 import {
-  PartnerMaster,
   UnpaidPurchaseRecognition,
   CandidateItemReceipt,
 } from "../_types";
@@ -11,7 +10,7 @@ import {
   ItemReceiptSelectionForm,
   ManualPaymentItemForm,
 } from "../_hooks/usePaymentActions";
-import { selectablePartners } from "../../../_shared/partner-options";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 
 interface CreatePaymentForm {
   partnerId: string;
@@ -28,7 +27,6 @@ interface CreatePaymentForm {
 
 interface CreatePaymentModalProps {
   isOpen: boolean;
-  partners: PartnerMaster[];
   createForm: CreatePaymentForm;
   setCreateForm: React.Dispatch<React.SetStateAction<CreatePaymentForm>>;
   candidateRecognitions: UnpaidPurchaseRecognition[];
@@ -60,7 +58,6 @@ const isRedSlipRecognition = (rec: { documentType?: string }) =>
 
 export function CreatePaymentModal({
   isOpen,
-  partners,
   createForm,
   setCreateForm,
   candidateRecognitions,
@@ -140,19 +137,13 @@ export function CreatePaymentModal({
           <label className="text-[10px] font-bold text-slate-800">
             支払先*
           </label>
-          <select
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
+          {/* BUG-063: 取引停止の仕入先は候補に出さない(選択中の場合は名前を残す)。候補は検索で絞る(PERF-13) */}
+          <PartnerSearchSelect
+            ariaLabel="支払先"
+            types={["SUPPLIER", "BOTH"]}
             value={createForm.partnerId}
-            onChange={(e) => onPartnerChange(e.target.value)}
-          >
-            <option value="">選択してください</option>
-            {/* BUG-063: 取引停止の仕入先は選択肢に出さない(選択中の場合は表示を残す) */}
-            {selectablePartners(partners, createForm.partnerId).map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.id}] {p.name}
-                </option>
-              ))}
-          </select>
+            onChange={(row) => onPartnerChange(row?.id ?? "")}
+          />
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">

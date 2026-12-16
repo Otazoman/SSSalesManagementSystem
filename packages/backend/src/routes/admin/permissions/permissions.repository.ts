@@ -4,6 +4,7 @@ import * as schema from "../../../db/schema";
 import { Env } from "../../../types/env";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import type { BatchItem } from "drizzle-orm/batch";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 export class PermissionsRepository {
   private db;
@@ -47,7 +48,8 @@ export class PermissionsRepository {
         roleId: schema.rolePermissions.roleId,
         permissionId: schema.rolePermissions.permissionId,
       })
-      .from(schema.rolePermissions);
+      .from(schema.rolePermissions) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   // バッチクエリ実行

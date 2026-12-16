@@ -1,10 +1,15 @@
 "use client";
 
 import React from "react";
-import { MasterItem, MasterPartner, UnitLookup } from "../_types";
+import { UnitLookup } from "../_types";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
 import type { ApplicantDepartmentOption } from "../../../types";
+
+// 取引先は全種別・全状態から候補検索で選ぶ(以前の全件の一覧と同じ候補範囲)
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 interface PriceFormProps {
   form: ReturnType<
@@ -66,20 +71,14 @@ export function PriceForm({
 
       <fieldset disabled={!isFormEditable || isLocked} className="space-y-3">
         <FormField label="対象品目" required>
-          <select
+          {/* 品目は候補検索で選ぶ(有効な品目が候補。PERF-13)。選んだ品目の基本単位を単位に入れる */}
+          <ProductSearchSelect
+            ariaLabel="対象品目"
             required
             disabled={!!form.editingId || !isFormEditable}
-            className={`${inputClass} cursor-pointer`}
             value={form.formData.itemId}
-            onChange={(e) => form.handleInputChange("itemId", e.target.value)}
-          >
-            <option value="">-- 品目を選択 --</option>
-            {form.items.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.id}: {i.name}
-              </option>
-            ))}
-          </select>
+            onChange={form.handlePickItem}
+          />
         </FormField>
 
         <FormField label="単価区分" required>
@@ -97,21 +96,15 @@ export function PriceForm({
         </FormField>
 
         <FormField label="特定取引先 (空欄なら標準単価扱い)">
-          <select
+          <PartnerSearchSelect
+            ariaLabel="特定取引先"
+            placeholder="コード・名前で検索(空欄は標準単価)"
+            types="all"
+            statuses={ALL_PARTNER_STATUSES}
             disabled={!!form.editingId || !isFormEditable}
-            className={`${inputClass} cursor-pointer`}
             value={form.formData.partnerId}
-            onChange={(e) =>
-              form.handleInputChange("partnerId", e.target.value)
-            }
-          >
-            <option value="">-- すべての取引先・標準単価 --</option>
-            {form.partners.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row) => form.handleInputChange("partnerId", row?.id ?? "")}
+          />
         </FormField>
 
         <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 border rounded-lg">

@@ -53,7 +53,6 @@ export default function AdminUnitsPage() {
     handleSuspend,
     handleStartEdit,
     handleCancelEdit,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -242,7 +241,6 @@ export default function AdminUnitsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

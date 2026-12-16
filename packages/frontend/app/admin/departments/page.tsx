@@ -22,6 +22,7 @@ import { useCsvImport } from "../../_shared/hooks/use-csv-import";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { useConfirm } from "../../_shared/hooks/use-confirm";
 
 const initialFormState: DepartmentFormState = {
@@ -50,7 +51,7 @@ export default function AdminDepartmentsPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { departments, syncMasterData } = useDepartmentSync({
+  const { departments, syncMasterData, masterLoadFailures } = useDepartmentSync({
     filterStatus,
     targetDate,
     canRead,
@@ -289,6 +290,7 @@ export default function AdminDepartmentsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* 検索パネル */}
       <DepartmentSearchPanel

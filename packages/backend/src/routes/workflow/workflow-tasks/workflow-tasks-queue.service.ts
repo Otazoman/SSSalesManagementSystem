@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit } from "../../../platform/http/bulk-select";
 import { getTargetAdapter } from "../../../workflow-engine/target-adapters/registry";
 import { pickDisplayNames, resolvePreviewDisplayNames } from "./preview-display-names";
 import {
@@ -175,6 +176,13 @@ export class WorkflowTasksQueueService {
 
   static async getMyPendingTasks(db: AppDb, loginUserId: string): Promise<MyTaskItem[]> {
     const { rows, defs } = await WorkflowTasksQueueService.collectMyPendingRows(db, loginUserId);
+    return WorkflowTasksQueueService.buildTaskItems(db, rows, defs);
+  }
+
+  // PERF-12: 条件に合う全件(select-all)。件数が上限を超えたら 400(条件を絞るよう求める)
+  static async getMyPendingTasksAll(db: AppDb, loginUserId: string): Promise<MyTaskItem[]> {
+    const { rows, defs } = await WorkflowTasksQueueService.collectMyPendingRows(db, loginUserId);
+    assertBulkSelectLimit(rows);
     return WorkflowTasksQueueService.buildTaskItems(db, rows, defs);
   }
 

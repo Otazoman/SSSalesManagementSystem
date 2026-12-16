@@ -2,19 +2,10 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { ReturnRecord, LocationRecord, WarehouseRecord } from "../_types";
-import { UserOption } from "./useInventoryHistory";
-import { ItemOption } from "../../audit/_hooks/useAuditHistory";
-import {
-  LOCATIONS_URL,
-  USERS_URL,
-  WAREHOUSES_URL,
-  useMasterRead,
-} from "../../_data/inventory-swr";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
+import { ReturnRecord, WarehouseRecord } from "../_types";
+import { WAREHOUSES_URL, useMasterRead } from "../../_data/inventory-swr";
 
-const NO_USERS: UserOption[] = [];
-const NO_ITEMS: ItemOption[] = [];
-const NO_LOCATIONS: LocationRecord[] = [];
 const NO_WAREHOUSES: WarehouseRecord[] = [];
 
 /**
@@ -22,7 +13,7 @@ const NO_WAREHOUSES: WarehouseRecord[] = [];
  * ページネーションを管理する。棚卸(useAuditHistory)と同様、返品も単一行のレコードのため
  * 明細展開フェッチは不要
  */
-export function useReturnHistory(paginationEnabled: boolean, enabled: boolean) {
+export function useReturnHistory(enabled: boolean) {
   const [status, setStatus] = useState("");
   const [direction, setDirection] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -31,16 +22,18 @@ export function useReturnHistory(paginationEnabled: boolean, enabled: boolean) {
   // K-2-e: 品目・ロケーション・倉庫による検索
   const [itemId, setItemId] = useState("");
   const [locationId, setLocationId] = useState("");
-  const [warehouseId, setWarehouseId] = useState("");
-  // 検索条件の選択肢(マスタ)。取れなくても履歴表示は継続する(エラーは表示しない)
-  const { data: userData } = useMasterRead<UserOption[]>(USERS_URL);
-  const { data: itemData } = useMasterRead<ItemOption[]>("/api/products");
-  const { data: locationData } = useMasterRead<LocationRecord[]>(LOCATIONS_URL);
-  const { data: warehouseData } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
-  const users = userData ?? NO_USERS;
-  const items = itemData ?? NO_ITEMS;
-  const locations = locationData ?? NO_LOCATIONS;
+  const [warehouseId, setWarehouseIdState] = useState("");
+  // 検索条件の選択肢(倉庫)。取れなくても履歴表示は継続する。ロケーション・ユーザーは候補検索で選ぶ(PERF-15)
+  const { data: warehouseData, error: warehousesError, mutate: mutateWarehouses } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+  ]);
   const warehouses = warehouseData ?? NO_WAREHOUSES;
+  // 倉庫が変わったら、選んでいたロケーションを外す(ロケーションは倉庫の中から選ぶ)
+  const setWarehouseId = (nextWarehouseId: string) => {
+    setWarehouseIdState(nextWarehouseId);
+    if (nextWarehouseId !== warehouseId) setLocationId("");
+  };
 
   const baseUrl = "/api/stock-returns";
   const searchParams = new URLSearchParams();
@@ -69,7 +62,6 @@ export function useReturnHistory(paginationEnabled: boolean, enabled: boolean) {
     sortKeys,
     setSort,
   } = usePaginatedList<ReturnRecord>(`${baseUrl}${queryString ? `?${queryString}` : ""}`, {
-    paginationEnabled,
     enabled,
   });
 
@@ -85,6 +77,7 @@ export function useReturnHistory(paginationEnabled: boolean, enabled: boolean) {
   };
 
   return {
+    masterLoadFailures,
     status,
     setStatus,
     direction,
@@ -101,10 +94,7 @@ export function useReturnHistory(paginationEnabled: boolean, enabled: boolean) {
     setLocationId,
     warehouseId,
     setWarehouseId,
-    items,
-    locations,
     warehouses,
-    users,
     clearFilters,
     baseUrl,
     csvDownloadUrl: `${baseUrl}/csv-download${queryString ? `?${queryString}` : ""}`,

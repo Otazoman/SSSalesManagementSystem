@@ -1,24 +1,21 @@
-import React from "react";
+import React, { useState } from "react";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import {
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   SalesInvoiceSearchFilters,
 } from "../_types";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
+
+// 検索条件の取引先は、取引停止の取引先も含めて選べる(以前の一覧と同じ)
+const FILTER_PARTNER_STATUSES = ["active", "temporary", "suspended"] as const;
 
 interface SalesInvoiceSearchFormProps {
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   filters: SalesInvoiceSearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<SalesInvoiceSearchFilters>>;
   onClear: () => void;
 }
 
 export function SalesInvoiceSearchForm({
-  partners,
-  products,
-  userMaster,
   filters,
   setFilters,
   onClear,
@@ -29,6 +26,9 @@ export function SalesInvoiceSearchForm({
   const handleChange = (field: keyof SalesInvoiceSearchFilters, value: string) => {
     setFilters((prev) => ({ ...prev, [field]: value }));
   };
+
+  // 品目の検索条件: 候補から選んだ品目の行(表示と選択中の値に使う)。検索の条件は品目名(含む)で送る
+  // (売上の一覧の API は品目名での絞り込みのため)。条件をクリアして名前が変わったら選択も外れる
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
@@ -61,19 +61,15 @@ export function SalesInvoiceSearchForm({
           />
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-800">取引先</label>
-          <select
-            className={inputClass}
+          <label htmlFor="sales-invoice-search-partner" className="text-[10px] font-bold text-slate-800">取引先</label>
+          <PartnerSearchSelect
+            id="sales-invoice-search-partner"
+            placeholder="コード・名前で検索(空欄は全取引先)"
+            types={["CUSTOMER", "BOTH"]}
+            statuses={[...FILTER_PARTNER_STATUSES]}
             value={filters.partnerId || ""}
-            onChange={(e) => handleChange("partnerId", e.target.value)}
-          >
-            <option value="">全取引先(すべて)</option>
-            {partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row: PartnerListRow | null) => handleChange("partnerId", row?.id ?? "")}
+          />
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">
@@ -92,24 +88,18 @@ export function SalesInvoiceSearchForm({
           </select>
         </div>
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-800">
+          <label htmlFor="sales-invoice-search-item" className="text-[10px] font-bold text-slate-800">
             含まれる品目
           </label>
+          {/* 品目名は部分一致で絞り込む(API の itemName)。候補一覧は出さず、入力した文字で絞る */}
           <input
+            id="sales-invoice-search-item"
             type="text"
-            list="search-product-options"
-            placeholder="品目名を入力または選択"
             className={inputClass}
+            placeholder="品目名の一部を入力(空欄は全品目)"
             value={filters.itemName || ""}
             onChange={(e) => handleChange("itemName", e.target.value)}
           />
-          <datalist id="search-product-options">
-            {products.map((prod) => (
-              <option key={prod.id} value={prod.name}>
-                [{prod.id}] {prod.name}
-              </option>
-            ))}
-          </datalist>
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">
@@ -137,18 +127,12 @@ export function SalesInvoiceSearchForm({
           <label className="text-[10px] font-bold text-slate-800">
             自社担当者
           </label>
-          <select
-            className={inputClass}
-            value={filters.salesPerson || ""}
-            onChange={(e) => handleChange("salesPerson", e.target.value)}
-          >
-            <option value="">全自社担当者(すべて)</option>
-            {userMaster.map((user) => (
-              <option key={user.id} value={user.employeeNumber}>
-                {user.name} ({user.employeeNumber || "ユーザー"})
-              </option>
-            ))}
-          </select>
+          <UserSearchSelect
+          ariaLabel="自社担当者"
+          status="all"
+          value={filters.salesPerson || ""}
+          onChange={(row) => handleChange("salesPerson", row?.employeeNumber ?? "")}
+        />
         </div>
       </div>
       <div className="flex justify-end pt-1">

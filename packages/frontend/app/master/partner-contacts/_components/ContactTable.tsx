@@ -1,6 +1,6 @@
 "use client";
 
-import { ContactRecord, PartnerLookup, UserLookup } from "../_types";
+import { ContactRecord, UserLookup } from "../_types";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import {
   PARTNER_CONTACT_DOCUMENT_TYPE_OPTIONS,
@@ -9,7 +9,8 @@ import {
 
 interface ContactTableProps {
   contacts: ContactRecord[];
-  partners: PartnerLookup[];
+  /** 一覧に出す取引先(id → 名前・状態)。一覧の取引先の id だけを読んだもの */
+  partnerRows: ReadonlyMap<string, { name: string; status: string }>;
   users: UserLookup[];
   canUpdate: boolean;
   canDelete: boolean;
@@ -26,7 +27,7 @@ interface ContactTableProps {
 
 export function ContactTable({
   contacts,
-  partners,
+  partnerRows,
   users,
   canUpdate,
   canDelete,
@@ -56,7 +57,7 @@ export function ContactTable({
       sortKeys={sortKeys}
       onSortChange={onSortChange}
       renderRow={(c) => {
-        const cust = partners.find((cu) => cu.id === c.partnerId);
+        const cust = partnerRows.get(c.partnerId);
         const usr = users.find((u) => u.id === c.internalUserId);
         return (
           <tr

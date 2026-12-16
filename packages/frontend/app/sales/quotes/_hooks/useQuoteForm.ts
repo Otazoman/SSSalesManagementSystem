@@ -1,8 +1,5 @@
 import {
   QuoteRecord,
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   TaxCategoryLookup,
   QuoteFormPayload,
   DepartmentMaster,
@@ -22,9 +19,6 @@ export type { PartnerContactOption } from "./useQuoteFormMail";
 interface UseQuoteFormProps {
   editingId: string | null;
   quoteId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
   onSubmit: (formData: QuoteFormPayload, isRevisionUp: boolean) => void;
@@ -51,9 +45,6 @@ interface UseQuoteFormProps {
 export function useQuoteForm({
   editingId,
   quoteId,
-  partners,
-  products,
-  userMaster,
   departments,
   taxCategories = [],
   onSubmit,
@@ -63,24 +54,20 @@ export function useQuoteForm({
   currentUserEmployeeNumber,
 }: UseQuoteFormProps) {
   const confirm = useConfirm();
-  const header = useQuoteFormHeader({ departments, userMaster });
+  const header = useQuoteFormHeader({ departments });
   const items = useQuoteFormItems({
     customerId: header.customerId,
-    products,
     fetchSpecialPrice,
   });
   const attachments = useQuoteFormAttachments();
   // 得意先の連絡先の取得(effect)を含むため、company より前に呼ぶ
   const mail = useQuoteFormMail({
     customerId: header.customerId,
-    partners,
     quoteId,
     handleSingleMailSend,
     confirm,
   });
   const partner = useQuoteFormPartner({
-    partners,
-    products,
     fetchSpecialPrice,
     header,
     items,
@@ -91,15 +78,11 @@ export function useQuoteForm({
   useQuoteFormInitialData({
     editingId,
     initialData,
-    partners,
-    products,
-    userMaster,
     currentUserEmployeeNumber,
     header,
     items,
     attachments,
     company,
-    partner,
   });
   const amounts = useQuoteFormAmounts({
     items: items.items,
@@ -187,6 +170,7 @@ export function useQuoteForm({
     showMailModal: mail.showMailModal,
     setShowMailModal: mail.setShowMailModal,
     partnerContacts: mail.partnerContacts,
+    masterLoadFailures: mail.masterLoadFailures,
     selectedContactId: mail.selectedContactId,
     isEmailRestrictedToContacts: company.isEmailRestrictedToContacts,
     handleContactSelect: mail.handleContactSelect,

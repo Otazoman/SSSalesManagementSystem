@@ -13,4 +13,3 @@ export type UnitLookup = CodeNameLookup;
 export interface MasterItem extends IdNameLookup {
   baseUnitCode: string;
 }
-export type MasterPartner = IdNameLookup;

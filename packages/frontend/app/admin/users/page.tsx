@@ -12,9 +12,10 @@ import { CsvImportPanel } from "./_components/CsvImportPanel";
 import { UserTable } from "./_components/UserTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../_shared/hooks/use-master-load-errors";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../_shared/hooks/use-csv-import";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -36,29 +37,34 @@ export default function AdminUsersPage() {
     canDelete: hasDelete,
   } = usePagePermissions();
 
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
-
   // 部署・ロールの選択肢マスタ(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
   const lookupsEnabled = hasMenu && hasRead;
   const todayStr = new Date().toLocaleDateString("sv-SE") + "T00:00:00.000Z";
-  const { data: departmentData } = useSWR<DepartmentRecord[]>(
+  const {
+    data: departmentData,
+    error: departmentsError,
+    mutate: mutateDepartments,
+  } = useSWR<DepartmentRecord[]>(
     lookupsEnabled ? `/api/departments?status=active&targetDate=${todayStr}` : null,
     (key: string) => swrFetcher(key) as Promise<DepartmentRecord[]>,
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => console.error("マスタ取得エラー", err),
-    },
+    masterSwrOptions("部署マスタ"),
   );
-  const { data: roleData } = useSWR<RoleRecord[]>(
+  const {
+    data: roleData,
+    error: rolesError,
+    mutate: mutateRoles,
+  } = useSWR<RoleRecord[]>(
     lookupsEnabled ? "/api/roles" : null,
     (key: string) => swrFetcher(key) as Promise<RoleRecord[]>,
-    {
-      ...MASTER_SWR_OPTIONS,
-      onError: (err: unknown) => console.error("マスタ取得エラー", err),
-    },
+    masterSwrOptions("ロールマスタ"),
   );
   const departments = departmentData ?? NO_DEPARTMENTS;
   const roles = roleData ?? NO_ROLES;
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "部署マスタ", error: departmentsError, retry: mutateDepartments },
+    { label: "ロールマスタ", error: rolesError, retry: mutateRoles },
+  ]);
 
   const [filterStatus, setFilterStatus] = useState<
     "active" | "inactive" | "all"
@@ -120,8 +126,7 @@ export default function AdminUsersPage() {
     sortKeys,
     setSort,
   } = usePaginatedList<UserRecord>(`/api/users?${queryParams.toString()}`, {
-    paginationEnabled,
-    enabled: hasMenu && hasRead && !paginationSettingLoading,
+    enabled: hasMenu && hasRead,
     cachePreset: "master",
   });
 
@@ -229,6 +234,7 @@ export default function AdminUsersPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* 検索パネル */}
       <SearchPanel
@@ -338,7 +344,6 @@ export default function AdminUsersPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

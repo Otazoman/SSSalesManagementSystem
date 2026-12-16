@@ -18,6 +18,7 @@ import {
   TASKS_PER_STATEMENT,
 } from "./deals-batch-budget";
 import type { AppContext } from "../../../platform/http/app-context";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 const DEFAULT_LIST_LIMIT = 100;
 const MAX_LIST_LIMIT = 300;
@@ -201,9 +202,9 @@ export class DealsRepository {
     const updatedIds = ops.filter((op) => op.mode === "update").map((op) => op.deal.id);
     for (let i = 0; i < updatedIds.length; i += DELETE_IDS_PER_STATEMENT) {
       const ids = updatedIds.slice(i, i + DELETE_IDS_PER_STATEMENT);
-      statements.push(this.db.delete(dealsSchema.dealAttendees).where(inArray(dealsSchema.dealAttendees.dealId, ids)));
-      statements.push(this.db.delete(dealsSchema.dealTasks).where(inArray(dealsSchema.dealTasks.dealId, ids)));
-      statements.push(this.db.delete(dealsSchema.dealQuotes).where(inArray(dealsSchema.dealQuotes.dealId, ids)));
+      statements.push(this.db.delete(dealsSchema.dealAttendees).where(inJsonList(dealsSchema.dealAttendees.dealId, ids)));
+      statements.push(this.db.delete(dealsSchema.dealTasks).where(inJsonList(dealsSchema.dealTasks.dealId, ids)));
+      statements.push(this.db.delete(dealsSchema.dealQuotes).where(inJsonList(dealsSchema.dealQuotes.dealId, ids)));
     }
 
     const attendees = ops.flatMap((op) => op.attendees);
@@ -326,13 +327,19 @@ export class DealsRepository {
   }
 
   // 未完了タスク(担当者・取引先で絞り込み可)。期限の早い順(期限なしは最後)
-  async findOpenTasks({ assigneeEmployeeNumber, partnerId }: OpenTasksQuery = {}): Promise<DealTaskRow[]> {
+  async findOpenTasks({ assigneeEmployeeNumber, partnerId, ownerEmployeeNumber }: OpenTasksQuery = {}): Promise<DealTaskRow[]> {
     const t = dealsSchema.dealTasks;
     const d = dealsSchema.deals;
     const conditions = [eq(t.isDone, false)];
     if (assigneeEmployeeNumber) conditions.push(eq(t.assigneeEmployeeNumber, assigneeEmployeeNumber));
     if (partnerId) {
       conditions.push(inArray(t.dealId, this.db.select({ id: d.id }).from(d).where(eq(d.partnerId, partnerId))));
+    }
+    // REQ-038: 商談の担当者(deals.ownerEmployeeNumber)で絞り込む(タスクの担当者ではない)
+    if (ownerEmployeeNumber) {
+      conditions.push(
+        inArray(t.dealId, this.db.select({ id: d.id }).from(d).where(eq(d.ownerEmployeeNumber, ownerEmployeeNumber))),
+      );
     }
     return this.db
       .select()

@@ -3,6 +3,7 @@ import { WorkflowTask } from "../_types";
 import { TaskTableRow } from "./TaskTableRow";
 import { TaskPreviewRow } from "./TaskPreviewRow";
 import { stackedTable } from "../../../_shared/ui/stacked-table";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 
 interface TaskTableProps {
   tasks: WorkflowTask[];
@@ -43,6 +44,9 @@ export function TaskTable({
   onCommentChange,
   onAction,
 }: TaskTableProps) {
+  // 見出しの全選択は「このページ」の行が対象(選択はページをまたいで保持されている)
+  const pageSomeSelected = tasks.some((t) => selectedLogIds.includes(t.logId));
+  const pageAllSelected = tasks.length > 0 && tasks.every((t) => selectedLogIds.includes(t.logId));
   return (
     <div className="md:bg-white md:border md:border-slate-200 md:rounded-xl md:overflow-x-auto md:overflow-y-auto md:max-h-[600px] md:shadow-sm relative">
       <div className="bg-slate-50 border border-slate-200 rounded-lg mb-3 md:mb-0 md:rounded-none md:border-0 md:border-b px-4 py-3 flex justify-between items-center md:min-w-[900px] md:sticky md:top-0 z-20">
@@ -64,13 +68,10 @@ export function TaskTable({
         >
           <tr>
             <th className="px-4 py-3 w-12 text-center bg-slate-100 border-b border-slate-200">
-              <input
-                type="checkbox"
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                onChange={(e) => onSelectAll(e.target.checked)}
-                checked={
-                  tasks.length > 0 && selectedLogIds.length === tasks.length
-                }
+              <PageSelectCheckbox
+                checked={pageAllSelected}
+                indeterminate={pageSomeSelected && !pageAllSelected}
+                onChange={() => onSelectAll(!pageAllSelected)}
               />
             </th>
             <th className="px-4 py-3 bg-slate-100 border-b border-slate-200">

@@ -189,7 +189,8 @@ describe("PurchasePaymentPage", () => {
     render(<Page />, { wrapper: SwrTestWrapper });
 
     await waitFor(() => expect(screen.getByText("該当 1 件")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("checkbox"));
+    // 先頭は見出しの全選択欄。行の選択欄を押す
+    fireEvent.click(screen.getAllByRole("checkbox")[1]);
 
     fireEvent.click(screen.getByText("🏦 振込データ作成 (1件)"));
     expect(await screen.findByText("🏦 ファームバンキングデータ作成")).toBeInTheDocument();

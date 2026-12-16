@@ -2,9 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QuoteItemsTable } from "./QuoteItemsTable";
-import { ProductMaster, QuoteItem } from "../_types";
-
-const products: ProductMaster[] = [{ id: "PROD-1", name: "品目A", price: 1000 }];
+import { QuoteItem } from "../_types";
 
 function baseItem(overrides: Partial<QuoteItem> = {}): QuoteItem {
   return {
@@ -20,7 +18,6 @@ function baseItem(overrides: Partial<QuoteItem> = {}): QuoteItem {
 function baseProps(overrides: Partial<Parameters<typeof QuoteItemsTable>[0]> = {}) {
   return {
     items: [baseItem()],
-    products,
     onItemTypeChange: vi.fn(),
     onItemChange: vi.fn(),
     onAddItemRow: vi.fn(),
@@ -77,7 +74,7 @@ describe("QuoteItemsTable", () => {
     expect(downButtons[0]).toBeEnabled();
   });
 
-  it("MASTER品目行は品目セレクトを表示し、DIRECT行はコード/品名の自由入力を表示する", () => {
+  it("MASTER品目行は品目の候補検索を表示し、DIRECT行はコード/品名の自由入力を表示する", () => {
     render(
       <QuoteItemsTable
         {...baseProps({
@@ -85,7 +82,7 @@ describe("QuoteItemsTable", () => {
         })}
       />,
     );
-    expect(screen.getByText("-- 品目を選択 --")).toBeInTheDocument();
+    expect(screen.getByLabelText("明細1の品目")).toHaveAttribute("role", "combobox");
     expect(screen.getByPlaceholderText("コード自由")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("自由な品目名")).toBeInTheDocument();
   });

@@ -14,6 +14,7 @@ import { containsText } from "../../../platform/repository/text-search";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const QUOTES_SORT_COLUMNS = {
@@ -142,7 +143,8 @@ export class QuoteRepository {
   // Item4-d: 自社担当者はquotes.salesPersonEmployeeNumberに直接employeeNumberで
   // 保存されているため(以前はupdatedByを兼用しUUIDが混入していた不具合の修正)、
   // usersテーブルへのJOINは不要
-  async findExportQuotesWithDetails() {
+  // PERF-14: 一覧と同じ検索条件で見積を絞る(明細は絞らず、見積の全行を出す)
+  async findExportQuotesWithDetails(params: SearchQuotesQuery = {}) {
     return await this.db
       .select()
       .from(schema.quotes)
@@ -150,7 +152,9 @@ export class QuoteRepository {
         schema.quoteItems,
         eq(schema.quotes.id, schema.quoteItems.quoteId),
       )
-      .orderBy(asc(schema.quotes.id), asc(schema.quoteItems.sortOrder));
+      .where(combineConditions(this.buildQuoteConditions(params)))
+      .orderBy(asc(schema.quotes.id), asc(schema.quoteItems.sortOrder)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   // 従業員番号でユーザー検索
@@ -239,7 +243,7 @@ export class QuoteRepository {
     const rows = await this.db
       .select({ id: schema.salesOrderItems.id })
       .from(schema.salesOrderItems)
-      .where(inArray(schema.salesOrderItems.sourceQuoteItemId, quoteItemIds))
+      .where(inJsonList(schema.salesOrderItems.sourceQuoteItemId, quoteItemIds))
       .limit(1);
     return rows.length > 0;
   }
@@ -266,7 +270,7 @@ export class QuoteRepository {
       await this.db
         .update(schema.salesOrderItems)
         .set({ sourceQuoteItemId: null })
-        .where(inArray(schema.salesOrderItems.sourceQuoteItemId, targetIds));
+        .where(inJsonList(schema.salesOrderItems.sourceQuoteItemId, targetIds));
     }
 
     await this.db
@@ -292,7 +296,7 @@ export class QuoteRepository {
       const referencing = await this.db
         .select({ salesOrderId: schema.salesOrderItems.salesOrderId })
         .from(schema.salesOrderItems)
-        .where(inArray(schema.salesOrderItems.sourceQuoteItemId, removedIds));
+        .where(inJsonList(schema.salesOrderItems.sourceQuoteItemId, removedIds));
       if (referencing.length > 0) {
         const orderIds = [...new Set(referencing.map((row) => row.salesOrderId))].join(", ");
         throw new BadRequestError(
@@ -303,7 +307,7 @@ export class QuoteRepository {
 
     const writes: BatchItem<"sqlite">[] = [];
     if (removedIds.length > 0) {
-      writes.push(this.db.delete(schema.quoteItems).where(inArray(schema.quoteItems.id, removedIds)));
+      writes.push(this.db.delete(schema.quoteItems).where(inJsonList(schema.quoteItems.id, removedIds)));
     }
     items.forEach((item, index) => {
       const isKept = !!item.id && keptIds.has(item.id);
@@ -403,7 +407,7 @@ export class QuoteRepository {
 
   async deleteQuoteAttachmentsByIds(attachmentIds: string[]) {
     if (attachmentIds.length === 0) return;
-    await this.db.delete(schema.quoteAttachments).where(inArray(schema.quoteAttachments.id, attachmentIds));
+    await this.db.delete(schema.quoteAttachments).where(inJsonList(schema.quoteAttachments.id, attachmentIds));
   }
 
   async deleteQuoteAttachments(quoteId: string) {
@@ -504,7 +508,7 @@ export class QuoteRepository {
       .from(schema.quotes)
       .where(
         and(
-          inArray(schema.quotes.id, quoteIds),
+          inJsonList(schema.quotes.id, quoteIds),
           eq(schema.quotes.status, "APPROVED"),
         ),
       );

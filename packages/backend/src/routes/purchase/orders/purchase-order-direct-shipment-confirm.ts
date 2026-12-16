@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+
 import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
 import { ShipmentsRepository } from "../../inventory/shipments/shipments.repository";
@@ -7,8 +7,9 @@ import { SalesOrderRepository } from "../../sales/orders/sales-order.repository"
 import { SalesOrderShipmentService } from "../../sales/orders/sales-order-shipment.service";
 import {
   WarehouseStockReservationRepository,
-  adjustReservationForDirectShipment,
+  adjustReservationsForDirectShipment,
 } from "../../../platform/inventory/warehouse-stock-reservation.repository";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 // REQ-005 第2段階: 直送完了の入庫の確定・差戻し・取下げに、対になる出庫を合わせる処理。
 // 承認の確定(workflow-engine/target-adapters/inventory-stock.adapter.ts)からも呼ぶため、承認エンジンを
@@ -16,7 +17,7 @@ import {
 
 /**
  * 直送完了の入庫が確定した後に、対になる出庫を確定する(直送用の倉庫の在庫を0に戻す)。あわせて、出荷した数量の分の
- * 受注明細の欠品・引当を外し(adjustReservationForDirectShipment)、受注の出荷状況を計算し直し、納品書を作る。
+ * 受注明細の欠品・引当を外し(adjustReservationsForDirectShipment)、受注の出荷状況を計算し直し、納品書を作る。
  * 入庫が直送完了のものでなければ何もしない。承認機能が無効の時と、承認の確定(inventory-stock.adapter.ts)から呼ぶ
  */
 export async function confirmDirectShipmentOfReceipt(
@@ -52,25 +53,15 @@ export async function confirmDirectShipmentOfReceipt(
   const orderItemIds = items.map((item) => item.salesOrderItemId).filter((id): id is string => !!id);
   const orderItems =
     orderItemIds.length > 0
-      ? await db.select().from(schema.salesOrderItems).where(inArray(schema.salesOrderItems.id, orderItemIds))
+      ? await db.select().from(schema.salesOrderItems).where(inJsonList(schema.salesOrderItems.id, orderItemIds))
       : [];
   const orderItemById = new Map(orderItems.map((item) => [item.id, item]));
-  for (const item of items) {
+  // BUG-166: 出荷行ごとの引当の調整を、読むのを1回・書くのを1回の batch にまとめる(明細ごとに読んで書かない)
+  const adjustments = items.flatMap((item) => {
     const orderItem = item.salesOrderItemId ? orderItemById.get(item.salesOrderItemId) : undefined;
-    if (!orderItem || !orderItem.itemId) continue;
-    const nextBackordered = await adjustReservationForDirectShipment(
-      reservationRepo,
-      orderItem.id,
-      orderItem.itemId,
-      orderItem.backorderedQuantity,
-      item.shippedQuantity,
-      now,
-    );
-    if (nextBackordered !== orderItem.backorderedQuantity) {
-      await salesOrderRepo.updateOrderItemBackorder(orderItem.id, nextBackordered);
-      orderItem.backorderedQuantity = nextBackordered;
-    }
-  }
+    return orderItem && orderItem.itemId ? [{ orderItem: { ...orderItem, itemId: orderItem.itemId }, quantity: item.shippedQuantity }] : [];
+  });
+  await adjustReservationsForDirectShipment(reservationRepo, adjustments, now);
   if (shipment.salesOrderId) {
     await new SalesOrderShipmentService(salesOrderRepo).recalculateShipmentStatus(shipment.salesOrderId);
   }

@@ -13,8 +13,9 @@ import { LocationForm } from "./_components/LocationForm";
 import { LocationTable } from "./_components/LocationTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { useMasterList } from "../_shared/use-master-list";
+import { useMasterLoadErrors } from "../../_shared/hooks/use-master-load-errors";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../_shared/hooks/use-csv-import";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
@@ -36,13 +37,15 @@ export default function AdminLocationsPage() {
     loading,
   } = usePagePermissions();
 
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
-
   // 倉庫一覧(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
-  const warehouses = useMasterList<WarehouseSimple>(
+  const { items: warehouses, error: warehousesError, mutate: mutateWarehouses } = useMasterList<WarehouseSimple>(
     !loading && canRead ? "/api/warehouses" : null,
-    "倉庫一覧の取得に失敗しました",
+    "倉庫マスタ",
   );
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+  ]);
 
   // フォーム開閉表示制御State
   const [showForm, setShowForm] = useState(false);
@@ -106,8 +109,7 @@ export default function AdminLocationsPage() {
   } = usePaginatedList<LocationRecord>(
     `/api/locations?${searchParams.toString()}`,
     {
-      paginationEnabled,
-      enabled: canRead && !loading && !paginationSettingLoading,
+      enabled: canRead && !loading,
       cachePreset: "master",
     },
   );
@@ -285,6 +287,7 @@ export default function AdminLocationsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* 検索パネル */}
       <SearchPanel
@@ -377,7 +380,6 @@ export default function AdminLocationsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

@@ -31,6 +31,10 @@ export class PaymentCrudService {
     return this.query.searchHeaders(query, sort);
   }
 
+  searchHeadersAll(query: SearchPaymentQuery) {
+    return this.query.searchHeadersAll(query);
+  }
+
   searchHeadersPage(
     query: SearchPaymentQuery,
     params: PaginationParams,

@@ -37,7 +37,7 @@ function basePermissions() {
 function mockRoutes(fetchSpy: ReturnType<typeof vi.fn>, contacts: unknown[] = []) {
   fetchSpy.mockImplementation(async (url: string) => {
     const u = url.toString();
-    if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+    if (u.includes("/api/company-settings")) return jsonResponse({});
     if (u.includes("/api/partners")) return jsonResponse([{ id: "P1", name: "取引先A", status: "active" }]);
     if (u.includes("/api/users")) return jsonResponse([]);
     if (u.includes("/api/partner-contacts")) return jsonResponse(contacts);

@@ -45,7 +45,7 @@ function mockFetch({
       return jsonResponse([TEMPLATE]);
     }
     if (u.includes("/api/company-settings")) {
-      return jsonResponse({ is_pagination_enabled: false });
+      return jsonResponse({});
     }
     return jsonResponse({});
   });
@@ -239,7 +239,7 @@ describe("useMailSettings", () => {
       const u = url.toString();
       if (u.includes("/api/auth/profile")) return jsonResponse({ id: "u1", roleId: "admin", permissions: [] });
       if (u.endsWith("/api/mail-settings")) return jsonResponse([templateWithPath]);
-      if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+      if (u.includes("/api/company-settings")) return jsonResponse({});
       return jsonResponse({});
     });
     const { result } = renderHook(() => useMailSettings(), { wrapper: SwrTestWrapper });

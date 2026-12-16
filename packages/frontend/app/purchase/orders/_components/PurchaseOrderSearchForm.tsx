@@ -1,9 +1,11 @@
 import React from "react";
-import { PartnerLookup, UserOption } from "../_types";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
+
+/** 検索条件の仕入先は、取引停止の仕入先でも選べる(過去の発注を探すため) */
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 interface PurchaseOrderSearchFormProps {
-  suppliers: PartnerLookup[];
-  userMaster: UserOption[];
   filters: Record<string, string>;
   setFilters: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   onClear: () => void;
@@ -11,8 +13,6 @@ interface PurchaseOrderSearchFormProps {
 
 // purchase/requisitions/_components/PurchaseRequisitionSearchForm.tsxと同じ構成
 export function PurchaseOrderSearchForm({
-  suppliers,
-  userMaster,
   filters,
   setFilters,
   onClear,
@@ -54,18 +54,15 @@ export function PurchaseOrderSearchForm({
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">仕入先</label>
-          <select
-            className={inputClass}
+          {/* 空欄は「全仕入先」(絞り込まない)。候補は検索で絞る(PERF-13) */}
+          <PartnerSearchSelect
+            ariaLabel="仕入先で絞り込み"
+            placeholder="全仕入先(コード・名前で検索)"
+            types={["SUPPLIER", "BOTH"]}
+            statuses={ALL_PARTNER_STATUSES}
             value={filters.partnerId || ""}
-            onChange={(e) => handleChange("partnerId", e.target.value)}
-          >
-            <option value="">全仕入先(すべて)</option>
-            {suppliers.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row) => handleChange("partnerId", row?.id ?? "")}
+          />
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">
@@ -105,20 +102,14 @@ export function PurchaseOrderSearchForm({
           <label className="text-[10px] font-bold text-slate-800">
             自社担当者
           </label>
-          <select
-            className={inputClass}
+          {/* 検索の条件は担当者の従業員番号の完全一致。過去の発注の担当者も探せるよう、状態は「すべて」 */}
+          <UserSearchSelect
+            ariaLabel="担当者"
+            status="all"
+            placeholder="全担当者(すべて)"
             value={filters.personEmployeeNumber || ""}
-            onChange={(e) =>
-              handleChange("personEmployeeNumber", e.target.value)
-            }
-          >
-            <option value="">全担当者(すべて)</option>
-            {userMaster.map((u) => (
-              <option key={u.employeeNumber} value={u.employeeNumber}>
-                {u.employeeNumber} ({u.name})
-              </option>
-            ))}
-          </select>
+            onChange={(row) => handleChange("personEmployeeNumber", row?.employeeNumber ?? "")}
+          />
         </div>
         <div className="flex flex-col space-y-1">
           <label htmlFor="advance-status-filter" className="text-[10px] font-bold text-slate-800">

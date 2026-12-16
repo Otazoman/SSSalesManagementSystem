@@ -5,12 +5,15 @@ import {
   SalesInvoiceSearchFilters,
 } from "../_types";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
 import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 interface UseSalesInvoiceListActionsProps {
   canDelete: boolean;
-  syncInvoices: (filters: Record<string, string>) => Promise<void>;
+  syncInvoices: (filters: Record<string, string | null>) => Promise<void>;
   handleImportCSV: (file: File) => Promise<boolean>;
   handleDeleteInvoice: (id: string) => Promise<boolean>;
   handleSubmitForApproval: (
@@ -22,6 +25,8 @@ interface UseSalesInvoiceListActionsProps {
   setMessage: (msg: string) => void;
   setError: (msg: string) => void;
   applicantDepartmentSurrogateId?: string | null;
+  /** 適用中の検索条件の一覧URL(条件に合う全件の選択に使う) */
+  listUrl?: string | null;
 }
 
 // Item8: quotes/_hooks/useQuoteListActions.tsと同じ構成。K-4-1でメール一括送信の選択状態を追加
@@ -36,11 +41,11 @@ export function useSalesInvoiceListActions({
   setMessage,
   setError,
   applicantDepartmentSurrogateId,
+  listUrl = null,
 }: UseSalesInvoiceListActionsProps) {
   const confirm = useConfirm();
   const [viewMode, setViewMode] = useState<"LIST" | "FORM">("LIST");
   const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [previewInvoice, setPreviewInvoice] = useState<SalesInvoiceRecord | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -57,7 +62,7 @@ export function useSalesInvoiceListActions({
     documentType: "",
     startDate: "",
     endDate: "",
-    salesPerson: "",
+    salesPerson: null, // REQ-038: 未指定(既定値=ログイン中の社員)。条件をクリアでも既定値に戻る
   });
 
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
@@ -65,6 +70,21 @@ export function useSalesInvoiceListActions({
   useEffect(() => {
     void syncInvoices({ ...debouncedFilters, status: filterStatus });
   }, [debouncedFilters, filterStatus, syncInvoices]);
+
+  // 一括操作の選択(ページをまたいで保持)。検索条件(適用中)が変わったら解除する。承認済みのみ選択可
+  const appliedFilterKey = JSON.stringify({ ...debouncedFilters, status: filterStatus });
+  const invoiceSelection = useListSelection<SalesInvoiceRecord>({
+    getId: (i) => i.id,
+    resetKey: appliedFilterKey,
+    isSelectable: (i) => i.status === "APPROVED",
+  });
+  const selectedInvoiceIds = invoiceSelection.selectedIds;
+  // PERF-12: 条件に合う全件を選択(上限超過は 400 の案内をそのまま表示する)
+  const invoiceSelectAll = useSelectAllMatching<SalesInvoiceRecord>({
+    selectAllPath: "/api/sales-invoices/select-all",
+    listUrl,
+    addRows: invoiceSelection.addRows,
+  });
 
   const handleClearSearch = () => {
     setFilters({
@@ -75,7 +95,7 @@ export function useSalesInvoiceListActions({
       documentType: "",
       startDate: "",
       endDate: "",
-      salesPerson: "",
+      salesPerson: null, // REQ-038: 未指定(既定値=ログイン中の社員)。条件をクリアでも既定値に戻る
     });
     setFilterStatus("all");
   };
@@ -198,6 +218,11 @@ export function useSalesInvoiceListActions({
 
   const handleBulkMailSendAction = async () => {
     if (selectedInvoiceIds.length === 0) return;
+    const limitError = bulkSelectLimitError(selectedInvoiceIds.length);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
     if (
       !(await confirm(
         `選択された ${selectedInvoiceIds.length} 件の承認済み売上関連書類を一括メール送信してよろしいですか？`,
@@ -206,7 +231,7 @@ export function useSalesInvoiceListActions({
       return;
     const success = await handleBulkMailSend(selectedInvoiceIds);
     if (success) {
-      setSelectedInvoiceIds([]);
+      invoiceSelection.clear();
       void syncInvoices({ ...filters, status: filterStatus });
     }
   };
@@ -217,7 +242,8 @@ export function useSalesInvoiceListActions({
     filterStatus,
     setFilterStatus,
     selectedInvoiceIds,
-    setSelectedInvoiceIds,
+    invoiceSelection,
+    invoiceSelectAll,
     previewInvoice,
     setPreviewInvoice,
     editingId,

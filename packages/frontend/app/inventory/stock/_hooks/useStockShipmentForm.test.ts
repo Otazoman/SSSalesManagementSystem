@@ -2,6 +2,8 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook as rtlRenderHook, waitFor, act, type RenderHookOptions } from "@testing-library/react";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 import { useStockShipmentForm } from "./useStockShipmentForm";
+import { byIdsBody } from "../../_test-support/master-lookup-fixtures";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 function renderHook<R, P>(callback: (props: P) => R, options: RenderHookOptions<P> = {}) {
@@ -15,7 +17,7 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const PRODUCTS = [{ id: "ITEM-1", name: "テスト品目A" }];
+const PRODUCTS = [{ id: "ITEM-1", name: "テスト品目A", status: "active" }];
 const SALES_ORDERS = { data: [{ id: "SO-1", status: "APPROVED" }] };
 const SHIPMENT_PROGRESS = [
   { salesOrderItemId: "SOI-1", itemId: "ITEM-1", itemName: "テスト品目A", remainingQuantity: 4 },
@@ -27,7 +29,8 @@ function mockFetch() {
     const u = url.toString();
     if (u.includes("/shipment-progress")) return jsonResponse(SHIPMENT_PROGRESS);
     if (u.includes("/api/sales-orders")) return jsonResponse(SALES_ORDERS);
-    if (u.includes("/api/products")) return jsonResponse(PRODUCTS);
+    // 品目は全件を読まず、id(by-ids)で1件ずつ引く(PERF-13)
+    if (u.includes("/api/products/by-ids")) return jsonResponse(byIdsBody(PRODUCTS, u));
     if (u.includes("/api/shipment-instructions")) return jsonResponse({ data: [] });
     return jsonResponse([]);
   });
@@ -37,6 +40,7 @@ function mockFetch() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
 });
 
 // Item9残課題: 手動スキャン出庫でも、出荷指示を経由せず直接「受注から選ぶ」で受注残と
@@ -61,8 +65,6 @@ describe("useStockShipmentForm: 受注から選ぶ(出荷指示を経由しな�
     mockFetch();
     const { result } = renderHook(() => useStockShipmentForm(vi.fn()));
 
-    await waitFor(() => expect(result.current.products).toHaveLength(1));
-
     await act(async () => {
       result.current.setSalesOrderId("SO-1");
     });
@@ -72,7 +74,7 @@ describe("useStockShipmentForm: 受注から選ぶ(出荷指示を経由しな�
       result.current.applyOrderItem(result.current.orderItems[0]);
     });
 
-    expect(result.current.selectedProduct?.id).toBe("ITEM-1");
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     expect(result.current.quantity).toBe("4");
   });
 });
@@ -153,9 +155,10 @@ describe("useStockShipmentForm: 1品目だけのロケーションは品目を�
       "fetch",
       vi.fn(async (url: string) => {
         const u = url.toString();
-        if (u.includes("/api/locations")) return jsonResponse(LOCATIONS);
+        // ロケーションは全件を読まず、id(by-ids)で1件ずつ引く(PERF-15)
+        if (u.includes("/api/locations/by-ids")) return jsonResponse(byIdsBody(LOCATIONS, u));
         if (u.includes("/api/warehouses")) return jsonResponse(WAREHOUSES);
-        if (u.includes("/api/products")) return jsonResponse(PRODUCT_LIST);
+        if (u.includes("/api/products/by-ids")) return jsonResponse(byIdsBody(PRODUCT_LIST, u));
         if (u.includes("/api/stocks")) return jsonResponse(STOCKS);
         if (u.includes("/api/shipment-instructions") || u.includes("/api/sales-orders")) {
           return jsonResponse({ data: [] });
@@ -178,7 +181,7 @@ describe("useStockShipmentForm: 1品目だけのロケーションは品目を�
     const result = await setup();
 
     act(() => result.current.setSelectedLocation(location("LOC-A")));
-    expect(result.current.selectedProduct?.id).toBe("ITEM-1");
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
     expect(result.current.productAutoSelected).toBe(true);
 
     act(() => result.current.setQuantity("4"));
@@ -203,13 +206,17 @@ describe("useStockShipmentForm: 1品目だけのロケーションは品目を�
   it("数量0の行は数えず、出庫できる行が1つだけなら自動選択する", async () => {
     const result = await setup();
     act(() => result.current.setSelectedLocation(location("LOC-D")));
-    expect(result.current.selectedProduct?.id).toBe("ITEM-1");
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
   });
 
   it("ユーザーが先に選んだ品目は、自動選択で上書きしない", async () => {
     const result = await setup();
-    act(() => result.current.setSelectedProduct(PRODUCT_LIST[1]));
+    act(() => result.current.setSelectedProduct(PRODUCT_LIST[1] as never));
     act(() => result.current.setSelectedLocation(location("LOC-A")));
+    // 品目を読む応答が届いても、ユーザーが選んだ品目は上書きしない
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     expect(result.current.selectedProduct?.id).toBe("ITEM-2");
     expect(result.current.productAutoSelected).toBe(false);
   });
@@ -217,10 +224,10 @@ describe("useStockShipmentForm: 1品目だけのロケーションは品目を�
   it("自動で選んだ品目は、別のロケーションを選ぶと入れ替わり、複数行のロケーションでは外れる", async () => {
     const result = await setup();
     act(() => result.current.setSelectedLocation(location("LOC-A")));
-    expect(result.current.selectedProduct?.id).toBe("ITEM-1");
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
 
     act(() => result.current.setSelectedLocation(location("LOC-C")));
-    expect(result.current.selectedProduct?.id).toBe("ITEM-2");
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-2"));
     expect(result.current.productAutoSelected).toBe(true);
 
     act(() => result.current.setSelectedLocation(location("LOC-B")));
@@ -231,12 +238,16 @@ describe("useStockShipmentForm: 1品目だけのロケーションは品目を�
   it("自動選択のあとでユーザーが品目を選び直すと、以後は上書きされない", async () => {
     const result = await setup();
     act(() => result.current.setSelectedLocation(location("LOC-A")));
-    act(() => result.current.setSelectedProduct(PRODUCT_LIST[1]));
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-1"));
+    act(() => result.current.setSelectedProduct(PRODUCT_LIST[1] as never));
     expect(result.current.productAutoSelected).toBe(false);
 
     act(() => result.current.setSelectedLocation(location("LOC-C")));
-    expect(result.current.selectedProduct?.id).toBe("ITEM-2");
+    await waitFor(() => expect(result.current.selectedProduct?.id).toBe("ITEM-2"));
     act(() => result.current.setSelectedLocation(location("LOC-A")));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     expect(result.current.selectedProduct?.id).toBe("ITEM-2");
   });
 });
@@ -251,7 +262,7 @@ describe("useStockShipmentForm: BUG-162 選んだ受注の表示", () => {
         if (u.includes("/api/sales-orders/SO-1") && !u.includes("shipment-progress")) {
           return jsonResponse({ id: "SO-1", title: "製品X 納入", partnerId: "P-1" });
         }
-        if (u.includes("/api/products")) return jsonResponse(PRODUCTS);
+        if (u.includes("/api/products/by-ids")) return jsonResponse(byIdsBody(PRODUCTS, u));
         return jsonResponse([]);
       }),
     );

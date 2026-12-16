@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { useCompanySettingsData } from "../../_shared/data/use-company-settings-data";
-import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
-import { fetchPartnersOfTypes } from "../../_shared/partner-options";
+import { masterSwrOptions } from "../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../_shared/hooks/use-master-load-errors";
+import type { PartnerSearchType } from "../../_shared/ui/PartnerSearchSelect";
 import type { AnalyticsColumn } from "./analytics-columns";
 import { analyticsResultCsv, ANALYTICS_CSV_ROW_LIMIT, downloadCsvText } from "./analytics-csv";
 import { parseFiscalYearStartMonth, presetPeriod, type SalesPeriod, type SalesPresetKey } from "./period-presets";
@@ -39,14 +40,14 @@ export interface AnalyticsSearchOptions {
 
 /**
  * 条件(期間・単位・取引先・品目・前年比較・options で足す倉庫と区分)と集計の状態。
- * endpoint は集計の API、partnerTypes は取引先の選択肢に出す区分(受注は CUSTOMER・BOTH、発注・仕入は SUPPLIER・BOTH)。
+ * endpoint は集計の API、partnerTypes は取引先の候補に出す区分(受注は CUSTOMER・BOTH、発注・仕入は SUPPLIER・BOTH)。
+ * 取引先と品目は全件を読まず、画面の候補検索(PartnerSearchSelect・ProductSearchSelect)で選ぶ(PERF-13)。
  */
 export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
   endpoint: string,
-  partnerTypes: string[],
+  partnerTypes: PartnerSearchType[],
   options: AnalyticsSearchOptions = {},
 ) {
-  const partnerTypesKey = partnerTypes.join(",");
   const warehouseEnabled = options.warehouse === true;
   const movementTypeEnabled = options.movementType === true;
   const [fiscalStartMonth, setFiscalStartMonth] = useState(4);
@@ -75,27 +76,17 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
     if (!periodEditedRef.current) setPeriod(presetPeriod("thisFiscalYear", month));
   }, [companySettings]);
 
-  // 取引先・品目・倉庫の選択肢(マスタ。読めなかった時は空の一覧にする)
-  const partnerTypeList = partnerTypesKey.split(",");
-  const { data: partnersData, error: partnersError } = useSWR<AnalyticsNamedOption[]>(
-    `/api/partners?${partnerTypeList.map((t) => `type=${t}`).join("&")}`,
-    () => fetchPartnersOfTypes<AnalyticsNamedOption>(partnerTypeList),
-    MASTER_SWR_OPTIONS,
-  );
-  const partners = partnersError ? NO_OPTIONS : (partnersData ?? NO_OPTIONS);
-  const { data: itemsData, error: itemsError } = useSWR<AnalyticsNamedOption[]>(
-    "/api/products",
-    (url: string) => apiFetch<AnalyticsNamedOption[]>(url),
-    MASTER_SWR_OPTIONS,
-  );
-  const items = !itemsError && Array.isArray(itemsData) ? itemsData : NO_OPTIONS;
-  // 過去の伝票も絞れるように、無効になった倉庫も選択肢に出す
-  const { data: warehousesData, error: warehousesError } = useSWR<AnalyticsNamedOption[]>(
+  // 倉庫の選択肢(マスタ。読めなかった時は空の一覧にする)。過去の伝票も絞れるように、無効になった倉庫も出す
+  const { data: warehousesData, error: warehousesError, mutate: mutateWarehouses } = useSWR<AnalyticsNamedOption[]>(
     warehouseEnabled ? "/api/warehouses?status=all" : null,
     (url: string) => apiFetch<AnalyticsNamedOption[]>(url),
-    MASTER_SWR_OPTIONS,
+    masterSwrOptions("倉庫マスタ"),
   );
   const warehouses = !warehousesError && Array.isArray(warehousesData) ? warehousesData : NO_OPTIONS;
+  // 選択肢のマスタが読めなかった時に、条件欄の下に通知する(倉庫の条件を出す画面だけ失敗しうる)
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+  ]);
 
   const applyPreset = (key: SalesPresetKey) => {
     setPeriod(presetPeriod(key, fiscalStartMonth));
@@ -178,10 +169,10 @@ export function useAnalyticsSearch<Res extends AnalyticsResponseShape>(
     warehouseId,
     setWarehouseId,
     warehouses,
+    masterLoadFailures,
     movementType,
     setMovementType,
-    partners,
-    items,
+    partnerTypes,
     result: query.result,
     loading: query.loading,
     error: validationError ?? (query.error || undefined),

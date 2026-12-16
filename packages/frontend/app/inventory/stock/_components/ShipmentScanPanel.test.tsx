@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ShipmentScanPanel } from "./ShipmentScanPanel";
 
 // TSK-019: ShipmentScanPanel のテスト(修正再申請の表示と取消・スキャン対象の切替と読取結果・在庫残数の表示・送信ボタンの有効条件と文言)
@@ -8,6 +8,12 @@ const h = vi.hoisted(() => ({
   perms: {} as Record<string, unknown>,
   form: {} as Record<string, unknown>,
   scanText: "",
+  // 品目の読み取り照合(backend の by-scan-code)の差し替え。PERF-13
+  lookup: vi.fn(),
+}));
+
+vi.mock("../../../_shared/api/product-scan", () => ({
+  lookupProductByScanCode: (code: string) => h.lookup(code),
 }));
 
 vi.mock("../../../_shared/app/use-page-permission", () => ({
@@ -43,15 +49,12 @@ function makeForm(overrides: Record<string, unknown> = {}) {
     applyOrderItem: vi.fn(),
     partnerId: "",
     setPartnerId: vi.fn(),
-    partners: [],
     destinationWarehouseId: "",
     setDestinationWarehouseId: vi.fn(),
     allWarehouses: [],
-    locations: [],
     warehouses: [],
-    products: [],
-    findLocationById: vi.fn(() => undefined),
-    findProductByBarcode: vi.fn(() => undefined),
+    // PERF-15: ロケーションは読んだ時に id で1件読む(Promise)
+    findLocationById: vi.fn(() => Promise.resolve(null)),
     setSelectedLocation: vi.fn(),
     setSelectedProduct: vi.fn(),
     selectedLocation: null,
@@ -104,32 +107,45 @@ describe("ShipmentScanPanel", () => {
     expect(onCancelEdit).toHaveBeenCalledTimes(1);
   });
 
-  it("ロケーションのスキャンは、有効なコードなら選択し、該当が無ければエラーを出す", () => {
-    h.form = makeForm({ findLocationById: vi.fn(() => location) });
+  it("ロケーションのスキャンは、有効なコードなら選択し、該当が無ければエラーを出す", async () => {
+    h.form = makeForm({ findLocationById: vi.fn(() => Promise.resolve(location)) });
     h.scanText = " LOC-1 ";
     const { unmount } = render(<ShipmentScanPanel onSuccess={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "ロケーションQRスキャン" }));
     expect((h.form.findLocationById as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("LOC-1");
-    expect(h.form.setSelectedLocation).toHaveBeenCalledWith(location);
-    expect(screen.getByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
+    await waitFor(() => expect(h.form.setSelectedLocation).toHaveBeenCalledWith(location));
+    expect(await screen.findByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
     unmount();
 
-    h.form = makeForm({ findLocationById: vi.fn(() => undefined) });
+    h.form = makeForm({ findLocationById: vi.fn(() => Promise.resolve(null)) });
     h.scanText = "XX-9";
     render(<ShipmentScanPanel onSuccess={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "ロケーションQRスキャン" }));
-    expect(h.form.setError).toHaveBeenCalledWith("ロケーションコード「XX-9」に該当するロケーションが見つかりません");
+    await waitFor(() => expect(h.form.setError).toHaveBeenCalledWith("ロケーションコード「XX-9」に該当するロケーションが見つかりません"));
     expect(h.form.setSelectedLocation).not.toHaveBeenCalled();
   });
 
-  it("品目バーコードのスキャン欄に切り替えると、バーコードで品目を探して選ぶ", () => {
-    h.form = makeForm({ findProductByBarcode: vi.fn(() => product) });
+  it("品目バーコードのスキャン欄に切り替えると、バーコードを by-scan-code で照合して品目を選ぶ", async () => {
+    h.lookup.mockResolvedValue(product);
+    h.form = makeForm();
     h.scanText = "4901234567890";
     render(<ShipmentScanPanel onSuccess={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "② 品目バーコードをスキャン" }));
     fireEvent.click(screen.getByRole("button", { name: "品目バーコードスキャン" }));
-    expect(h.form.setSelectedProduct).toHaveBeenCalledWith(product);
+    await waitFor(() => expect(h.form.setSelectedProduct).toHaveBeenCalledWith(product));
+    expect(h.lookup).toHaveBeenCalledWith("4901234567890");
     expect(screen.getByText("✅ 品目を読み取りました: ITEM-1 (ボルトA)")).toBeTruthy();
+  });
+
+  it("品目が見つからない読み取りは、バーコードの文言をエラーとして出す", async () => {
+    h.lookup.mockResolvedValue(null);
+    h.form = makeForm();
+    h.scanText = "9999";
+    render(<ShipmentScanPanel onSuccess={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "② 品目バーコードをスキャン" }));
+    fireEvent.click(screen.getByRole("button", { name: "品目バーコードスキャン" }));
+    await waitFor(() => expect(h.form.setError).toHaveBeenCalledWith("バーコード「9999」に該当する品目が見つかりません"));
+    expect(h.form.setSelectedProduct).not.toHaveBeenCalled();
   });
 
   it("外部倉庫(EXTERNAL)ではバーコード読取の欄を出さない", () => {

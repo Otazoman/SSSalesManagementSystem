@@ -3,11 +3,11 @@
 import { useRef, useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
 import { DataTable } from "../../../_shared/ui/DataTable";
@@ -15,6 +15,9 @@ import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getApprovalResultStatus } from "../../../_shared/status/approval-result-status";
 import { useAuditHistory } from "../_hooks/useAuditHistory";
 import { AuditRecord } from "../_types";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import { LocationSearchSelect } from "../../../_shared/ui/LocationSearchSelect";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 
 const STATUS_OPTIONS = [
   { value: "", label: "🌐 すべて" },
@@ -34,8 +37,7 @@ interface AuditHistoryPanelProps {
 export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
   // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
   const { isInventoryWfEnabled, canCreate, canUpdate } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
-  const history = useAuditHistory(paginationEnabled, true);
+  const history = useAuditHistory(true);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const [message, setMessageState] = useState<{
@@ -94,6 +96,7 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
   return (
     <div className="space-y-4">
       <MessageBanner message={message.message} error={message.error} />
+      <MasterLoadErrorNotice failures={history.masterLoadFailures} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -121,30 +124,36 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">作成者</label>
-            <select
-              value={history.createdBy}
-              onChange={(e) => history.setCreatedBy(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.users.map((u) => (
-                <option key={u.id} value={u.employeeNumber}>
-                  {u.employeeNumber} ({u.name})
-                </option>
-              ))}
-            </select>
+            <UserSearchSelect
+                ariaLabel="作成者"
+                status="all"
+                value={history.createdBy}
+                onChange={(row) => history.setCreatedBy(row?.employeeNumber ?? "")}
+                placeholder="🌐 すべて(社員番号・氏名で検索)"
+              />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">品目</label>
-            <select
+            {/* 品目は候補検索で選ぶ(PERF-13)。全件は読まない。状態は問わない(従来の一覧と同じ範囲) */}
+            <ProductSearchSelect
+              ariaLabel="品目"
+              status="all"
               value={history.itemId}
-              onChange={(e) => history.setItemId(e.target.value)}
+              onChange={(row) => history.setItemId(row?.id ?? "")}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
+          </div>
+          <div>
+            <label className="text-sm text-slate-800 block mb-1">倉庫</label>
+            <select
+              value={history.warehouseId}
+              onChange={(e) => history.setWarehouseId(e.target.value)}
               className={`${inputClass} cursor-pointer`}
             >
               <option value="">🌐 すべて</option>
-              {history.items.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.id} ({i.name})
+              {history.warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
                 </option>
               ))}
             </select>
@@ -153,18 +162,14 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
             <label className="text-sm text-slate-800 block mb-1">
               ロケーション
             </label>
-            <select
+            {/* 倉庫の中から候補検索で選ぶ(倉庫が「すべて」の間は選べない。PERF-15) */}
+            <LocationSearchSelect
+              ariaLabel="ロケーション"
+              warehouseId={history.warehouseId}
               value={history.locationId}
-              onChange={(e) => history.setLocationId(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => history.setLocationId(row?.id ?? "")}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
         </div>
         <div className="flex justify-end">
@@ -317,7 +322,6 @@ export function AuditHistoryPanel({ onEdit }: AuditHistoryPanelProps) {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

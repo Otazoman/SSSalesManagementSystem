@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useShipmentInstructionForm, type ShipmentInstructionEditTarget } from "./useShipmentInstructionForm";
+import { byIdsBody } from "../../_test-support/master-lookup-fixtures";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 
 // TSK-019: useShipmentInstructionForm のテスト(得意先候補の絞り込み・明細追加の検証・未入力時の送信エラー・新規登録と修正再申請の送信先・受注からの候補(直送・残0を除外))
 function json(body: unknown, status = 200) {
@@ -12,16 +14,12 @@ function json(body: unknown, status = 200) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
 });
 
 const products = [
   { id: "ITEM-1", name: "ボルトA", productBarcode: null, accountCode: null, baseUnitCode: "PCS", status: "active" },
   { id: "ITEM-2", name: "ナットB", productBarcode: null, accountCode: null, baseUnitCode: "PCS", status: "active" },
-];
-const partners = [
-  { id: "P-CUST", name: "得意先A", type: "CUSTOMER" },
-  { id: "P-BOTH", name: "双方B", type: "BOTH" },
-  { id: "P-SUP", name: "仕入先C", type: "SUPPLIER" },
 ];
 
 function routeFetch(submitResponse?: Response, progress: unknown[] = []) {
@@ -29,8 +27,8 @@ function routeFetch(submitResponse?: Response, progress: unknown[] = []) {
     const url = String(input);
     if (init?.method === "POST" || init?.method === "PUT") return submitResponse ?? json({ message: "出荷指示を作成しました" });
     if (url.startsWith("/api/warehouses")) return json([{ id: "WH-1", name: "本社倉庫", warehouseType: "NORMAL", status: "active" }]);
-    if (url.startsWith("/api/partners")) return json(partners);
-    if (url.startsWith("/api/products")) return json(products);
+    // 品目・取引先は全件を読まず、id(by-ids)で1件ずつ引く(PERF-13)
+    if (url.startsWith("/api/products/by-ids")) return json(byIdsBody(products, url));
     if (url.includes("/shipment-progress")) return json(progress);
     return json([]);
   });
@@ -44,15 +42,18 @@ async function renderLoaded(
   const hook = renderHook(() =>
     useShipmentInstructionForm(onSuccess, editTarget, null, fromSalesOrderId),
   );
-  await waitFor(() => expect(hook.result.current.products).toHaveLength(2));
+  await waitFor(() => expect(hook.result.current.warehouses).toHaveLength(1));
   return { ...hook, onSuccess };
 }
 
 describe("useShipmentInstructionForm", () => {
-  it("得意先の候補は CUSTOMER と BOTH だけに絞る", async () => {
-    vi.stubGlobal("fetch", routeFetch());
-    const { result } = await renderLoaded();
-    expect(result.current.partners.map((p) => p.id)).toEqual(["P-CUST", "P-BOTH"]);
+  it("得意先・品目の一覧は全件を読まない(候補は検索欄で選ぶ・PERF-13)", async () => {
+    const fetchMock = routeFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    await renderLoaded();
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u === "/api/partners" || u.startsWith("/api/partners?"))).toBe(false);
+    expect(urls.some((u) => u === "/api/products" || u.startsWith("/api/products?"))).toBe(false);
   });
 
   it("品目と数量を入れずに明細を追加するとエラーを出し、明細は増えない", async () => {
@@ -61,7 +62,7 @@ describe("useShipmentInstructionForm", () => {
     act(() => result.current.addLine());
     expect(result.current.error).toBe("品目を選択してください");
 
-    act(() => result.current.setSelectedProduct(products[0]));
+    act(() => result.current.setSelectedProduct(products[0] as never));
     act(() => result.current.setQuantity("0"));
     act(() => result.current.addLine());
     expect(result.current.error).toBe("数量は0より大きい値を入力してください");
@@ -71,7 +72,7 @@ describe("useShipmentInstructionForm", () => {
   it("正しく追加すると明細に入り、入力欄は空に戻る(ロットは未入力なら NONE)", async () => {
     vi.stubGlobal("fetch", routeFetch());
     const { result } = await renderLoaded();
-    act(() => result.current.setSelectedProduct(products[1]));
+    act(() => result.current.setSelectedProduct(products[1] as never));
     act(() => result.current.setQuantity("5"));
     act(() => result.current.addLine());
     expect(result.current.lines).toHaveLength(1);
@@ -111,7 +112,7 @@ describe("useShipmentInstructionForm", () => {
     act(() => {
       result.current.setPartnerId("P-CUST");
       result.current.setWarehouseId("WH-1");
-      result.current.setSelectedProduct(products[0]);
+      result.current.setSelectedProduct(products[0] as never);
       result.current.setQuantity("3");
     });
     act(() => result.current.addLine());

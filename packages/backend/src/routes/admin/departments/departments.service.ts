@@ -7,7 +7,7 @@ import {
 } from "./departments.repository";
 import { getActiveDepartmentById } from "./department-lookup";
 import { checkAuditLogEnabled } from "../../../platform/audit/audit-check";
-import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { toCsvBytes, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { csvImportLineNumbers } from "../../../platform/csv/csv-import-table";
 import { csvHeaderDateErrorMessage, readCsvDocumentDate } from "../../../platform/csv/csv-document-header";
@@ -301,11 +301,13 @@ export class DepartmentsService {
     filter?: string,
     targetDateParam?: string,
   ) {
+    // PERF-14: 上限(10,000 行)を超えたら 400
     const result: DepartmentCsvRow[] = await this.repo.findForCsvExport(
       status,
       filter,
       targetDateParam,
     );
+    assertCsvRowLimit(result);
 
     this.scope.recordAudit("EXPORT_DEPARTMENTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: result.length,

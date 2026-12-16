@@ -1,14 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { displayUserName } from "../../../_shared/user-name";
 import { Button } from "../../../_shared/ui/Button";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
 import { DataTable } from "../../../_shared/ui/DataTable";
@@ -16,6 +15,10 @@ import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getApprovalResultStatus } from "../../../_shared/status/approval-result-status";
 import { useReturnHistory } from "../_hooks/useReturnHistory";
 import { ReturnRecord } from "../_types";
+import { ProductSearchSelect } from "../../../_shared/ui/ProductSearchSelect";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import { LocationSearchSelect } from "../../../_shared/ui/LocationSearchSelect";
+import { useUserNames } from "../../../_shared/hooks/use-master-names";
 
 const STATUS_OPTIONS = [
   { value: "", label: "🌐 すべて" },
@@ -40,8 +43,8 @@ interface ReturnHistoryPanelProps {
 export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
   // TSK-020: CSV の取込は登録の権限、差戻しの修正(PUT)は更新の権限で確かめる(サーバーと同じ)
   const { isReturnWfEnabled, canCreate, canUpdate } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
-  const history = useReturnHistory(paginationEnabled, true);
+  const history = useReturnHistory(true);
+  const userName = useUserNames(history.returns.map((x) => x.createdBy));
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const [message, setMessageState] = useState<{
@@ -100,6 +103,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
   return (
     <div className="space-y-4">
       <MessageBanner message={message.message} error={message.error} />
+      <MasterLoadErrorNotice failures={history.masterLoadFailures} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -139,33 +143,24 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">作成者</label>
-            <select
-              value={history.createdBy}
-              onChange={(e) => history.setCreatedBy(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.users.map((u) => (
-                <option key={u.id} value={u.employeeNumber}>
-                  {u.employeeNumber} ({u.name})
-                </option>
-              ))}
-            </select>
+            <UserSearchSelect
+                ariaLabel="作成者"
+                status="all"
+                value={history.createdBy}
+                onChange={(row) => history.setCreatedBy(row?.employeeNumber ?? "")}
+                placeholder="🌐 すべて(社員番号・氏名で検索)"
+              />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">品目</label>
-            <select
+            {/* 品目は候補検索で選ぶ(PERF-13)。全件は読まない。状態は問わない(従来の一覧と同じ範囲) */}
+            <ProductSearchSelect
+              ariaLabel="品目"
+              status="all"
               value={history.itemId}
-              onChange={(e) => history.setItemId(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.items.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.id} ({i.name})
-                </option>
-              ))}
-            </select>
+              onChange={(row) => history.setItemId(row?.id ?? "")}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">倉庫</label>
@@ -186,18 +181,13 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             <label className="text-sm text-slate-800 block mb-1">
               ロケーション
             </label>
-            <select
-              value={history.locationId}
-              onChange={(e) => history.setLocationId(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
+            <LocationSearchSelect
+                ariaLabel="ロケーション"
+                warehouseId={history.warehouseId}
+                value={history.locationId}
+                onChange={(row) => history.setLocationId(row?.id ?? "")}
+                placeholder="🌐 すべて(コード・名前で検索)"
+              />
           </div>
         </div>
         <div className="flex justify-end">
@@ -309,7 +299,7 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
             <td className="px-4 py-2">
               <StatusBadge {...getApprovalResultStatus(r.status)} />
             </td>
-            <td className="px-4 py-2 text-slate-700">{displayUserName(history.users, r.createdBy)}</td>
+            <td className="px-4 py-2 text-slate-700">{userName(r.createdBy)}</td>
             <td className="px-4 py-2 text-right">
               {r.status === "REMANDED" && onEdit && canUpdate && (
                 <Button
@@ -326,7 +316,6 @@ export function ReturnHistoryPanel({ onEdit }: ReturnHistoryPanelProps) {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

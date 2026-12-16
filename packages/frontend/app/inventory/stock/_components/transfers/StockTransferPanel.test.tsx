@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { StockTransferPanel } from "./StockTransferPanel";
+import { SwrTestWrapper } from "../../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../../_shared/hooks/master-row-batch";
+import { byIdsBody } from "../../../_test-support/master-lookup-fixtures";
 
 // REQ-006: 倉庫間移動の一覧・入庫
 function json(body: unknown) {
@@ -13,7 +17,13 @@ const TRANSFER = {
   shipmentId: "SH-1", shipmentInstructionId: null, receiptInstructionId: null, closedReason: null, memo: null, items: [ITEM],
 };
 
-function stubFetch(posted: Array<{ url: string; body: unknown }> = []) {
+// PERF-15: ロケーションは全件を読まず、入庫先の倉庫の中から候補検索(keyword・warehouseId)で選ぶ
+const LOCATIONS = [
+  { id: "LOC-A", warehouseId: "WH-A", name: "A-1", status: "active" },
+  { id: "LOC-B", warehouseId: "WH-B", name: "B-1", status: "active" },
+];
+
+function stubFetch(posted: Array<{ url: string; body: unknown }> = [], searched: URL[] = []) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -23,7 +33,13 @@ function stubFetch(posted: Array<{ url: string; body: unknown }> = []) {
         return json({ message: "入庫しました" });
       }
       if (url.includes("/api/warehouses")) return json([{ id: "WH-A", name: "本社倉庫", warehouseType: "INTERNAL", status: "active" }, { id: "WH-B", name: "第二倉庫", warehouseType: "INTERNAL", status: "active" }]);
-      if (url.includes("/api/locations")) return json([{ id: "LOC-B", warehouseId: "WH-B", name: "B-1", status: "active" }]);
+      if (url.includes("/api/locations/by-ids")) return json(byIdsBody(LOCATIONS, url));
+      if (url.includes("/api/locations?")) {
+        const params = new URL(url, "http://localhost").searchParams;
+        searched.push(new URL(url, "http://localhost"));
+        const rows = LOCATIONS.filter((l) => l.warehouseId === params.get("warehouseId") && l.name.includes(params.get("keyword") ?? ""));
+        return json({ data: rows, pagination: { page: 1, limit: 20, total: rows.length, totalPages: 1 } });
+      }
       if (url.includes("/api/products")) return json([{ id: "ITEM1", name: "移動する品目" }]);
       if (url.includes("/api/stock-transfers/TF-1")) return json({ ...TRANSFER, items: [{ ...ITEM, pendingReceiptQuantity: 0 }], shipment: { id: "SH-1", status: "APPROVED" }, receipts: [] });
       if (url.includes("/api/stock-transfers")) return json([TRANSFER]);
@@ -35,6 +51,7 @@ function stubFetch(posted: Array<{ url: string; body: unknown }> = []) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  resetMasterRowBatchForTests();
 });
 
 describe("StockTransferPanel(REQ-006)", () => {
@@ -50,15 +67,20 @@ describe("StockTransferPanel(REQ-006)", () => {
 
   it("入荷の画面では、輸送中の残りを数量とロケーションを選んで入庫する", async () => {
     const posted: Array<{ url: string; body: unknown }> = [];
-    stubFetch(posted);
+    const searched: URL[] = [];
+    stubFetch(posted, searched);
+    const user = userEvent.setup();
     // TSK-020: 入庫・完了は入荷の更新の権限で出す
-    render(<StockTransferPanel mode="receive" canCreate canUpdate />);
+    render(<StockTransferPanel mode="receive" canCreate canUpdate />, { wrapper: SwrTestWrapper });
     await waitFor(() => expect(screen.getByRole("button", { name: "入庫する" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /倉庫間移動を作る/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "入庫する" }));
     await waitFor(() => expect(screen.getByLabelText("移動する品目の入庫する数量")).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("移動する品目の入庫する数量"), { target: { value: "6" } });
-    fireEvent.change(screen.getByLabelText("移動する品目の入庫するロケーション"), { target: { value: "LOC-B" } });
+    await user.type(screen.getByLabelText("移動する品目の入庫するロケーション"), "B");
+    await user.click(await screen.findByRole("option", { name: "B-1(LOC-B)" }));
+    expect(searched.length).toBeGreaterThan(0);
+    expect(searched.every((u) => u.searchParams.get("warehouseId") === "WH-B")).toBe(true);
     await act(async () => {
       fireEvent.click(screen.getAllByRole("button", { name: "入庫する" }).at(-1)!);
     });

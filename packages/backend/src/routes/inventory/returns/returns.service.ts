@@ -15,7 +15,7 @@ import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../
 import { isReturnWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { SortQuery } from "../../../platform/http/sort";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { INVENTORY_FLOW_TARGETS } from "../../../workflow-engine/target-adapters/inventory-stock.adapter";
@@ -49,7 +49,8 @@ export class ReturnsService {
   // 返品履歴のCSV出力(検索条件に一致する全件)。bulkImportCsv()が読み取る列(itemId〜returnDate)を
   // 先頭に同じ順序で並べ、そのまま再インポート可能な形にする(audits.service.tsと同型)
   async generateCsv(searchParams: GetReturnsQuery) {
-    const rows = await this.repo.findAllForCsv(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findAllForCsv(searchParams));
     const headers = [
       "itemId",
       "warehouseId",

@@ -1,5 +1,5 @@
 import { ApprovalFlowsRepository } from "./approval-flows.repository";
-import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { toCsvBytes, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { CreateApprovalFlowInput } from "./approval-flows.schema";
 import {
@@ -199,8 +199,9 @@ export class ApprovalFlowsService {
 
   // 6. CSVダウンロード
   async generateCsv() {
-    const rawFlows = await this.repo.findAllFlows();
-    const rawSteps = await this.repo.findAllStepsWithDetails();
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rawFlows = assertCsvRowLimit(await this.repo.findAllFlows({}, LIST_CSV_FETCH_LIMIT));
+    const rawSteps = assertCsvRowLimit(await this.repo.findAllStepsWithDetails(LIST_CSV_FETCH_LIMIT));
 
     await this.scope.recordAuditNow("EXPORT_APPROVAL_FLOWS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rawFlows.length,

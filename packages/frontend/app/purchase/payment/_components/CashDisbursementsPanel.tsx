@@ -8,7 +8,12 @@ import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { Modal } from "../../../_shared/ui/Modal";
 import { FormActions } from "../../../_shared/ui/FormActions";
 import { buttonClass } from "../../../_shared/ui/Button";
-import { selectablePartners } from "../../../_shared/partner-options";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
+
+/** 単体支払は、どの種別の取引先でも・取引停止の取引先でも選べる(一覧の絞り込みと登録の両方) */
+const ALL_PARTNER_TYPES = "all";
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 import { ReconciliationApprovalBadge } from "../../../_shared/ui/ReconciliationApprovalBadge";
 import { RefundRegisterModal } from "../../../_shared/ui/RefundRegisterModal";
 
@@ -32,8 +37,13 @@ export function CashDisbursementsPanel({
 }: CashDisbursementsPanelProps) {
   const c = useCashDisbursements(true);
 
-  const partnerName = (id: string) =>
-    c.partners.find((p) => p.id === id)?.name || id;
+  // 表示中の支払・選んでいる取引先の名前だけ、by-ids で読む(PERF-13)
+  const partnerName = usePartnerNames([
+    ...c.rows.map((r) => r.partnerId),
+    c.linkTarget?.partnerId,
+    c.draft.partnerId,
+    c.registerForm.partnerId,
+  ]);
   const canSubmitRegister =
     !!c.registerForm.partnerId &&
     !!c.registerForm.disbursementDate &&
@@ -55,18 +65,16 @@ export function CashDisbursementsPanel({
       <div className="flex flex-wrap items-end gap-3 text-xs">
         <label className="space-y-1">
           <span className="block font-semibold text-slate-800">取引先</span>
-          <select
+          {/* 空欄は「すべて」(絞り込まない)。候補は検索で絞る(PERF-13) */}
+          <PartnerSearchSelect
+            ariaLabel="取引先で絞り込み"
+            placeholder="すべて(コード・名前で検索)"
+            types={ALL_PARTNER_TYPES}
+            statuses={ALL_PARTNER_STATUSES}
             value={c.draft.partnerId}
-            onChange={(e) => c.changeDraft("partnerId", e.target.value)}
-            className={`${INPUT_CLASS} w-56`}
-          >
-            <option value="">すべて</option>
-            {c.partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row) => c.changeDraft("partnerId", row?.id ?? "")}
+            className="w-56"
+          />
         </label>
         <label className="space-y-1">
           <span className="block font-semibold text-slate-800">状態</span>
@@ -264,23 +272,18 @@ export function CashDisbursementsPanel({
         >
           <label className="block space-y-1">
             <span className="font-semibold text-slate-800">取引先 *</span>
-            <select
+            <PartnerSearchSelect
+              ariaLabel="取引先"
+              types={ALL_PARTNER_TYPES}
               value={c.registerForm.partnerId}
-              onChange={(e) =>
+              onChange={(row) =>
                 c.setRegisterForm({
                   ...c.registerForm,
-                  partnerId: e.target.value,
+                  partnerId: row?.id ?? "",
                 })
               }
-              className={`${INPUT_CLASS} w-full`}
-            >
-              <option value="">選択してください</option>
-              {selectablePartners(c.partners, c.registerForm.partnerId).map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.id}] {p.name}
-                </option>
-              ))}
-            </select>
+              className="w-full"
+            />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">

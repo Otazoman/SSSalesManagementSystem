@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { SalesInvoiceItem, SalesOrderItemProgress, ProductMaster } from "../_types";
+import { SalesInvoiceItem, SalesOrderItemProgress } from "../_types";
 import { SalesInvoiceFormHeader } from "./useSalesInvoiceFormHeader";
 import { SalesInvoiceFormItems } from "./useSalesInvoiceItems";
+import { settleMasterInputTypes } from "../../_lib/master-lookups";
 
 interface UseSalesInvoiceOrderPickerProps {
-  products: ProductMaster[];
   header: SalesInvoiceFormHeader;
   items: SalesInvoiceFormItems;
 }
@@ -13,7 +13,7 @@ interface UseSalesInvoiceOrderPickerProps {
  * 「受注から選択」ピッカー(Item8)。受注の明細を売上の明細へ取り込む。
  * 受注検索・明細取得自体はモーダル側が行う。
  */
-export function useSalesInvoiceOrderPicker({ products, header, items }: UseSalesInvoiceOrderPickerProps) {
+export function useSalesInvoiceOrderPicker({ header, items }: UseSalesInvoiceOrderPickerProps) {
   const { partnerId, setPartnerId, setSalesOrderId, setProjectId, invoiceTitle, setInvoiceTitle } = header;
   const { items: currentItems, setItems } = items;
 
@@ -43,7 +43,8 @@ export function useSalesInvoiceOrderPicker({ products, header, items }: UseSales
       .map((s) => ({
         itemId: s.progress.itemId || "",
         itemName: s.progress.itemName || "",
-        inputType: s.progress.itemId && products.some((p) => p.id === s.progress.itemId) ? "MASTER" : "DIRECT",
+        // 品目マスタにあるかは by-ids で確かめる(下の settleMasterInputTypes)。ひとまず品目IDがあれば「マスタ選択」
+        inputType: s.progress.itemId ? "MASTER" : "DIRECT",
         quantity: s.quantity,
         unitPrice: s.progress.unitPrice,
         unitCode: s.progress.unitCode || "",
@@ -61,6 +62,7 @@ export function useSalesInvoiceOrderPicker({ products, header, items }: UseSales
       const withoutEmptyFirstRow = prev.length === 1 && !prev[0].itemId ? [] : prev;
       return [...withoutEmptyFirstRow, ...newItems];
     });
+    settleMasterInputTypes(setItems, newItems.map((item) => item.itemId));
     setShowOrderPicker(false);
   };
 

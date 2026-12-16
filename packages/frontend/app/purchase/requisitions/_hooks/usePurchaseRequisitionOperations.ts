@@ -43,7 +43,6 @@ export function usePurchaseRequisitionOperations({
   const saveActions = usePurchaseRequisitionSaveActions({
     form,
     items,
-    masters,
     list,
     isPurchaseRequisitionWfEnabled,
     setMessage,
@@ -53,7 +52,6 @@ export function usePurchaseRequisitionOperations({
   const csv = usePurchaseRequisitionCsv({ confirm, list, setMessage, setError, setIsSubmitting });
 
   return {
-    paginationEnabled: list.paginationEnabled,
     page: list.page,
     setPage: list.setPage,
     limit: list.limit,
@@ -70,11 +68,9 @@ export function usePurchaseRequisitionOperations({
     sortDirection: list.sortKeys[0]?.direction ?? "asc",
     sortKeys: list.sortKeys,
     setSort: list.setSort,
-    allItems: masters.allItems,
+    masterLoadFailures: masters.masterLoadFailures,
     projects: masters.projects,
     orgDepartments: masters.orgDepartments,
-    suppliers: masters.suppliers,
-    userMaster: masters.userMaster,
     units: masters.units,
     taxCategories: masters.taxCategories,
     accounts: masters.accounts,

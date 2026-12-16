@@ -2,14 +2,13 @@
 
 import { Fragment, useRef, useState } from "react";
 import { SourceDocumentLink } from "./SourceDocumentLink";
-import { displayUserName } from "../../../_shared/user-name";
 import { Button } from "../../../_shared/ui/Button";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { importCsvByDocument, summarizeInventoryImportMessages } from "../../../_shared/csv-documents";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
 import { DataTable } from "../../../_shared/ui/DataTable";
@@ -26,6 +25,10 @@ import {
   ShipmentHeaderRecord,
   ShipmentItemRecord,
 } from "../_types";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import { LocationSearchSelect } from "../../../_shared/ui/LocationSearchSelect";
+import { useUserNames } from "../../../_shared/hooks/use-master-names";
 
 const LOCKED_TYPE_LABELS: Record<HistoryType, string> = {
   receipt: "📥 入庫履歴",
@@ -87,12 +90,11 @@ export function InventoryHistoryPanel({
     canCreate,
     canUpdate,
   } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
   const history = useInventoryHistory(
-    paginationEnabled,
     true,
     lockedType ?? "receipt",
   );
+  const userName = useUserNames(history.headers.map((x) => x.createdBy));
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   // 新規要望(2026-09-23): 倉庫間移動の相手倉庫(入庫=移動元、出庫=移動先)。未設定ならnull
@@ -213,6 +215,7 @@ export function InventoryHistoryPanel({
         message={message.message}
         error={message.error || history.detailError}
       />
+      <MasterLoadErrorNotice failures={history.masterLoadFailures} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -240,18 +243,13 @@ export function InventoryHistoryPanel({
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">作成者</label>
-            <select
-              value={history.createdBy}
-              onChange={(e) => history.setCreatedBy(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.users.map((u) => (
-                <option key={u.id} value={u.employeeNumber}>
-                  {u.employeeNumber} ({u.name})
-                </option>
-              ))}
-            </select>
+            <UserSearchSelect
+                ariaLabel="作成者"
+                status="all"
+                value={history.createdBy}
+                onChange={(row) => history.setCreatedBy(row?.employeeNumber ?? "")}
+                placeholder="🌐 すべて(社員番号・氏名で検索)"
+              />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">倉庫</label>
@@ -272,35 +270,28 @@ export function InventoryHistoryPanel({
             <label className="text-sm text-slate-800 block mb-1">
               ロケーション
             </label>
-            <select
-              value={history.locationId}
-              onChange={(e) => history.setLocationId(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
+            <LocationSearchSelect
+                ariaLabel="ロケーション"
+                warehouseId={history.warehouseId}
+                value={history.locationId}
+                onChange={(row) => history.setLocationId(row?.id ?? "")}
+                placeholder="🌐 すべて(コード・名前で検索)"
+              />
           </div>
           <div>
             <label className="text-sm text-slate-800 block mb-1">
               {history.historyType === "receipt" ? "仕入先" : "得意先"}
             </label>
-            <select
+            {/* 取引先は候補検索で選ぶ(PERF-13)。履歴の絞り込みなので、種別・状態は制限しない */}
+            <PartnerSearchSelect
+              ariaLabel={history.historyType === "receipt" ? "仕入先" : "得意先"}
               value={history.partnerId}
-              onChange={(e) => history.setPartnerId(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="">🌐 すべて</option>
-              {history.partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(row) => history.setPartnerId(row?.id ?? "")}
+              // 履歴の絞り込みは、古い伝票も探せるよう全種別・全状態を候補にする(入力欄の制限は使わない)
+              types="all"
+              statuses={["active", "temporary", "suspended"]}
+              placeholder="🌐 すべて(コード・名前で検索)"
+            />
           </div>
         </div>
         <div className="flex justify-end">
@@ -432,7 +423,7 @@ export function InventoryHistoryPanel({
                   <StatusBadge {...getApprovalResultStatus(h.status)} />
                 </td>
                 <td className="px-4 py-2 text-slate-700">{h.memo || "-"}</td>
-                <td className="px-4 py-2 text-slate-700">{displayUserName(history.users, h.createdBy)}</td>
+                <td className="px-4 py-2 text-slate-700">{userName(h.createdBy)}</td>
                 <td className="px-4 py-2 text-right text-indigo-600 font-bold">
                   {expanded ? "▲ 閉じる" : "▼ 明細"}
                 </td>
@@ -578,7 +569,6 @@ export function InventoryHistoryPanel({
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={history.page}
         totalPages={history.totalPages}
         total={history.total}

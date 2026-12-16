@@ -1,6 +1,35 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { PurchaseOrderItemsTable } from "./PurchaseOrderItemsTable";
+import { PRODUCT_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+/** PERF-13: 品目の名前は by-ids で読む(I-1 → 部品A)。検索(keyword 付き)には I-1 だけを返す */
+function stubProductApi() {
+  const spy = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === PRODUCT_BY_IDS_PATH) {
+      return jsonResponse([{ id: "I-1", name: "部品A", baseUnitCode: "PCS", taxCategoryCode: "T10" }]);
+    }
+    if (url.pathname === "/api/products") {
+      return jsonResponse({ data: [{ id: "I-1", name: "部品A", baseUnitCode: "PCS", taxCategoryCode: "T10" }], pagination: { total: 1 } });
+    }
+    return jsonResponse([]);
+  });
+  vi.stubGlobal("fetch", spy);
+  return spy;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 // TSK-019: PurchaseOrderItemsTable のテスト(発注明細の表。希望納期と回答納期の連動(受注とつながらない明細だけ)・並べ替え・ロック・値引きの表示・税区分ごとの合計を確かめる)
 
@@ -33,9 +62,9 @@ function renderTable(items: unknown[], extra: Record<string, unknown> = {}) {
     onMoveItemDown: vi.fn(),
   };
   render(
+    <SwrTestWrapper>
     <PurchaseOrderItemsTable
       items={items as never}
-      allItems={[{ id: "I-1", name: "部品A" }] as never}
       units={[{ code: "PCS", name: "個" }] as never}
       taxCategories={[{ code: "T10", name: "10%課税", taxType: "TAXABLE", taxRate: 0.1 }] as never}
       accounts={[{ code: "6100", name: "消耗品費" }] as never}
@@ -48,7 +77,8 @@ function renderTable(items: unknown[], extra: Record<string, unknown> = {}) {
       calcTotal={() => 1100}
       {...handlers}
       {...extra}
-    />,
+    />
+    </SwrTestWrapper>,
   );
   return handlers;
 }
@@ -79,11 +109,12 @@ describe("PurchaseOrderItemsTable: 行の追加・並べ替え・削除", () => 
     expect(screen.getAllByTitle("下へ移動")[1]).toBeDisabled();
   });
 
-  it("ロック中は、行の追加・入力・削除を押せない", () => {
+  it("ロック中は、行の追加・入力・削除を押せない", async () => {
+    stubProductApi();
     renderTable([item()], { isLocked: true });
     expect(screen.getByRole("button", { name: "＋ 行を追加" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "🗑️" })).toBeDisabled();
-    expect(screen.getByDisplayValue("[I-1] 部品A")).toBeDisabled();
+    await waitFor(() => expect(screen.getByDisplayValue("I-1 部品A")).toBeDisabled());
     expect(screen.getAllByRole("spinbutton")[0]).toBeDisabled();
   });
 });
@@ -137,13 +168,17 @@ describe("PurchaseOrderItemsTable: 入力欄と金額", () => {
     expect(h.onItemChange).toHaveBeenCalledWith(0, { itemName: "自由品" });
   });
 
-  it("形式の切替・マスタの品目選択・数量・単価・単位・税区分を、それぞれの変更として渡す", () => {
+  it("形式の切替・マスタの品目選択・数量・単価・単位・税区分を、それぞれの変更として渡す", async () => {
+    stubProductApi();
+    const user = userEvent.setup();
     const h = renderTable([item()]);
     fireEvent.change(screen.getByDisplayValue("マスタ選択"), { target: { value: "DIRECT" } });
     expect(h.onItemTypeChange).toHaveBeenCalledWith(0, "DIRECT");
 
-    fireEvent.change(screen.getByDisplayValue("[I-1] 部品A"), { target: { value: "I-1" } });
-    expect(h.onItemMasterSelect).toHaveBeenCalledWith(0, "I-1");
+    // 品目は候補検索で選ぶ。選んだ行(品目)を渡す
+    await user.type(screen.getByRole("combobox", { name: "1行目の品目" }), "部品");
+    await user.click(await screen.findByRole("option", { name: "I-1 部品A" }));
+    expect(h.onItemMasterSelect).toHaveBeenCalledWith(0, expect.objectContaining({ id: "I-1", baseUnitCode: "PCS" }));
 
     fireEvent.change(screen.getAllByRole("spinbutton")[0], { target: { value: "4" } });
     expect(h.onItemQuantityChange).toHaveBeenCalledWith(0, 4);
@@ -173,7 +208,6 @@ describe("PurchaseOrderItemsTable: 入力欄と金額", () => {
     const { unmount } = render(
       <PurchaseOrderItemsTable
         items={[item()] as never}
-        allItems={[]}
         units={[]}
         taxCategories={[]}
         isLocked={false}

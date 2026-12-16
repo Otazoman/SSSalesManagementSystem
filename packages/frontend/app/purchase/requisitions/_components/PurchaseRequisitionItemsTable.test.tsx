@@ -1,12 +1,35 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PurchaseRequisitionItemsTable } from "./PurchaseRequisitionItemsTable";
 import { PurchaseRequisitionItemRecord, ItemMaster } from "../_types";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 
-const allItems: ItemMaster[] = [
-  { id: "ITEM-1", name: "品目A", baseUnitCode: "PCS", taxCategoryCode: "TAX_10" },
-];
+// PERF-13: 品目は候補検索(/api/products?keyword=)で選ぶ。候補の行は選んだ行としてそのまま渡る
+const candidate: ItemMaster = { id: "ITEM-1", name: "品目A", baseUnitCode: "PCS", taxCategoryCode: "TAX_10" };
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+function stubProductSearch() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/products") {
+        return jsonResponse({ data: [candidate], pagination: { total: 1 } });
+      }
+      return jsonResponse([]);
+    }),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 function baseItem(overrides: Partial<PurchaseRequisitionItemRecord> = {}): PurchaseRequisitionItemRecord {
   return {
@@ -22,7 +45,6 @@ function baseItem(overrides: Partial<PurchaseRequisitionItemRecord> = {}): Purch
 function baseProps(overrides: Partial<Parameters<typeof PurchaseRequisitionItemsTable>[0]> = {}) {
   return {
     items: [baseItem()],
-    allItems,
     units: [],
     taxCategories: [],
     isLocked: false,
@@ -49,16 +71,19 @@ function baseProps(overrides: Partial<Parameters<typeof PurchaseRequisitionItems
 }
 
 describe("PurchaseRequisitionItemsTable", () => {
-  it("品目をマスタ選択すると、onItemMasterSelectを呼ぶ(単位/税区分/仕入単価の自動反映はフック側で行う)", async () => {
+  it("品目をマスタ選択すると、選んだ行を渡す(単位/税区分/仕入単価の自動反映はフック側で行う)", async () => {
+    stubProductSearch();
     const onItemMasterSelect = vi.fn();
-    render(<PurchaseRequisitionItemsTable {...baseProps({ onItemMasterSelect })} />);
+    render(
+      <SwrTestWrapper>
+        <PurchaseRequisitionItemsTable {...baseProps({ onItemMasterSelect })} />
+      </SwrTestWrapper>,
+    );
 
-    // 品目選択セレクト(2つ目のcombobox: 1つ目は形式トグル)を操作
-    const selects = screen.getAllByRole("combobox");
-    const itemSelect = selects[1];
-    await userEvent.selectOptions(itemSelect, "ITEM-1");
+    await userEvent.type(screen.getByRole("combobox", { name: "1行目の品目" }), "品目");
+    await userEvent.click(await screen.findByRole("option", { name: "ITEM-1 品目A" }));
 
-    expect(onItemMasterSelect).toHaveBeenCalledWith(0, "ITEM-1");
+    expect(onItemMasterSelect).toHaveBeenCalledWith(0, expect.objectContaining({ id: "ITEM-1", baseUnitCode: "PCS", taxCategoryCode: "TAX_10" }));
   });
 
   it("数量を変更すると、onItemQuantityChangeを呼ぶ(仕入単価の再取得はフック側で行う)", async () => {

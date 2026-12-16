@@ -11,6 +11,7 @@ import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 const JOURNAL_BATCHES_SORT_COLUMNS = {
   entryDate: journalSchema.journalBatches.entryDate,
@@ -147,6 +148,6 @@ export class JournalBatchesRepository {
         externalMappingCode: schema.accounts.externalMappingCode,
       })
       .from(schema.accounts)
-      .where(inArray(schema.accounts.code, codes));
+      .where(inJsonList(schema.accounts.code, codes));
   }
 }

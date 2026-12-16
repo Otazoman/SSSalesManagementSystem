@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/d1";
 import { selectServiceItemIds } from "./service-items";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { DIRECT_SHIPMENT_WAREHOUSE_TYPE } from "./direct-shipment-warehouse";
 import * as schema from "../../db/schema";
@@ -203,6 +203,65 @@ export class WarehouseStockReservationRepository {
     });
   }
 
+  // BUG-166: 受注全体の一括引当(reserveOrderItemsWarehouseAware)で batch に入れる文。
+  // 行の作成と残量条件は tryReserve() と同じ。残量が足りない時は json('在庫不足') で SQL のエラーにし、
+  // batch 全体を取り消す(他の処理が先に同じ在庫を引当てた時に、途中まで書いた引当が残らないように)
+  batchReserveStatements(itemId: string, attempt: PlannedReservationAttempt, now: Date): BatchItem<"sqlite">[] {
+    const { warehouseId, quantity } = attempt;
+    const insert = this.db
+      .insert(schema.warehouseStockReservations)
+      .values({ itemId, warehouseId, reservedQuantity: 0, updatedAt: now })
+      .onConflictDoNothing();
+    // tryReserve() と同じく、引当できない時も行は作られる(この時は残量の更新をしない)
+    if (!attempt.ok) return [insert];
+    const update = this.db
+      .update(schema.warehouseStockReservations)
+      .set({
+        reservedQuantity: sql`CASE WHEN ROUND(
+            COALESCE(
+              (SELECT SUM(${schema.stocks.quantity}) FROM ${schema.stocks}
+                WHERE ${schema.stocks.itemId} = ${itemId} AND ${schema.stocks.warehouseId} = ${warehouseId}
+                  AND ${schema.stocks.qualityStatus} = 'NORMAL'),
+              0
+            ) - ${schema.warehouseStockReservations.reservedQuantity},
+            3
+          ) >= ${quantity}
+          THEN ROUND(${schema.warehouseStockReservations.reservedQuantity} + ${quantity}, 3)
+          ELSE json('在庫不足') END`,
+        updatedAt: now,
+      })
+      .where(
+        sql`${schema.warehouseStockReservations.itemId} = ${itemId} AND ${schema.warehouseStockReservations.warehouseId} = ${warehouseId}`,
+      );
+    return [insert, update];
+  }
+
+  batchLedgerStatement(salesOrderItemId: string, warehouseId: string, quantity: number, now: Date): BatchItem<"sqlite"> {
+    return this.db.insert(schema.salesOrderItemReservations).values({
+      id: crypto.randomUUID(),
+      salesOrderItemId,
+      warehouseId,
+      reservedQuantity: roundQuantity(quantity),
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  batchBackorderStatement(orderItemId: string, backorderedQuantity: number): BatchItem<"sqlite"> {
+    return this.db
+      .update(schema.salesOrderItems)
+      .set({ backorderedQuantity })
+      .where(eq(schema.salesOrderItems.id, orderItemId));
+  }
+
+  async setOrderItemBackorder(orderItemId: string, backorderedQuantity: number): Promise<void> {
+    await this.batchBackorderStatement(orderItemId, backorderedQuantity);
+  }
+
+  async runBatch(statements: BatchItem<"sqlite">[]): Promise<void> {
+    if (statements.length > 0) await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+  }
+
   async findReservationsByOrderItemIds(
     orderItemIds: string[],
   ): Promise<Array<typeof schema.salesOrderItemReservations.$inferSelect>> {
@@ -210,7 +269,7 @@ export class WarehouseStockReservationRepository {
     return await this.db
       .select()
       .from(schema.salesOrderItemReservations)
-      .where(inArray(schema.salesOrderItemReservations.salesOrderItemId, orderItemIds));
+      .where(inJsonList(schema.salesOrderItemReservations.salesOrderItemId, orderItemIds));
   }
 
   // Item7残課題6: 出庫実績確定により実際に出荷された分だけ、ledgerを古い順に消費する
@@ -259,42 +318,104 @@ export class WarehouseStockReservationRepository {
     if (statements.length > 0) await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 
-  // REQ-005: 直送(直送用の倉庫からの出庫)では、どの倉庫の引当を消費するかが決まらないため、倉庫を問わず
-  // 古い順に quantity 分だけ ledger を消費し、倉庫ごとに消費した数量を返す(カウンタの減算は呼ぶ側)
-  async consumeReservationLedgerAnyWarehouse(
-    salesOrderItemId: string,
-    quantity: number,
-    now: Date,
-  ): Promise<WarehouseAllocationRequestLine[]> {
-    if (quantity <= 0) return [];
-
-    const rows = await this.db
+  // BUG-166: 直送の出庫の確定で、受注明細の全件分の ledger を古い順にまとめて読む(受注明細ごとの並びは
+  // 明細ごとに読んでいた時と同じ。createdAt の同じ行の並びは従来どおり DB の順)
+  async findLedgerRowsOldestFirst(
+    salesOrderItemIds: string[],
+  ): Promise<Array<typeof schema.salesOrderItemReservations.$inferSelect>> {
+    if (salesOrderItemIds.length === 0) return [];
+    return await this.db
       .select()
       .from(schema.salesOrderItemReservations)
-      .where(eq(schema.salesOrderItemReservations.salesOrderItemId, salesOrderItemId))
+      .where(inJsonList(schema.salesOrderItemReservations.salesOrderItemId, salesOrderItemIds))
       .orderBy(asc(schema.salesOrderItemReservations.createdAt));
+  }
+
+  // BUG-166: release() と同じ更新文を、batch に入れるために返す
+  releaseStatement(itemId: string, warehouseId: string, requested: number, now: Date): BatchItem<"sqlite"> | null {
+    const quantity = roundQuantity(requested);
+    if (quantity <= 0) return null;
+    return this.db
+      .update(schema.warehouseStockReservations)
+      .set({
+        reservedQuantity: sql`MAX(ROUND(${schema.warehouseStockReservations.reservedQuantity} - ${quantity}, 3), 0)`,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(schema.warehouseStockReservations.itemId, itemId),
+          eq(schema.warehouseStockReservations.warehouseId, warehouseId),
+        ),
+      );
+  }
+
+  ledgerDeleteStatement(id: string): BatchItem<"sqlite"> {
+    return this.db.delete(schema.salesOrderItemReservations).where(eq(schema.salesOrderItemReservations.id, id));
+  }
+
+  ledgerUpdateStatement(id: string, reservedQuantity: number, now: Date): BatchItem<"sqlite"> {
+    return this.db
+      .update(schema.salesOrderItemReservations)
+      .set({ reservedQuantity, updatedAt: now })
+      .where(eq(schema.salesOrderItemReservations.id, id));
+  }
+
+  // BUG-168: 受注が下書き(DRAFT)に戻る時(申請の開始失敗・差戻し・取下げ・一括差戻し)に使う。
+  // 受注の明細が持つ引当の記録(ledger)を実績として、倉庫ごとの引当カウンタを減らし、ledgerを消し、
+  // 明細のバックオーダーを0に戻す。カウンタ・ledger・バックオーダーは1回の batch で書き込む
+  // (途中で失敗して一部だけ残らないように)。カウンタの減算は行ごとの MAX(ROUND(...,3),0) と同じ丸め方
+  async releaseAndClearOrderReservations(
+    items: Array<{ id: string; itemId: string | null }>,
+    now: Date,
+  ): Promise<void> {
+    const orderItemIds = items.map((i) => i.id);
+    if (orderItemIds.length === 0) return;
+    const reservations = await this.findReservationsByOrderItemIds(orderItemIds);
+    const itemIdByOrderItemId = new Map(items.map((i) => [i.id, i.itemId]));
+
+    // 品目×倉庫ごとに数量を合算し、カウンタは1回だけ減らす
+    const releaseByItemWarehouse = new Map<string, { itemId: string; warehouseId: string; quantity: number }>();
+    for (const r of reservations) {
+      const itemId = itemIdByOrderItemId.get(r.salesOrderItemId);
+      if (!itemId) continue;
+      const key = `${itemId}\u0000${r.warehouseId}`;
+      const current = releaseByItemWarehouse.get(key) ?? { itemId, warehouseId: r.warehouseId, quantity: 0 };
+      current.quantity = roundQuantity(current.quantity + r.reservedQuantity);
+      releaseByItemWarehouse.set(key, current);
+    }
 
     const statements: BatchItem<"sqlite">[] = [];
-    const consumed: WarehouseAllocationRequestLine[] = [];
-    let remaining = roundQuantity(quantity);
-    for (const row of rows) {
-      if (remaining <= 0) break;
-      const rowQuantity = roundQuantity(row.reservedQuantity);
-      const take = Math.min(rowQuantity, remaining);
-      if (take <= 0) continue;
+    for (const { itemId, warehouseId, quantity } of releaseByItemWarehouse.values()) {
+      if (quantity <= 0) continue;
       statements.push(
-        take === rowQuantity
-          ? this.db.delete(schema.salesOrderItemReservations).where(eq(schema.salesOrderItemReservations.id, row.id))
-          : this.db
-              .update(schema.salesOrderItemReservations)
-              .set({ reservedQuantity: roundQuantity(rowQuantity - take), updatedAt: now })
-              .where(eq(schema.salesOrderItemReservations.id, row.id)),
+        this.db
+          .update(schema.warehouseStockReservations)
+          .set({
+            reservedQuantity: sql`MAX(ROUND(${schema.warehouseStockReservations.reservedQuantity} - ${quantity}, 3), 0)`,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(schema.warehouseStockReservations.itemId, itemId),
+              eq(schema.warehouseStockReservations.warehouseId, warehouseId),
+            ),
+          ),
       );
-      consumed.push({ warehouseId: row.warehouseId, quantity: take });
-      remaining = roundQuantity(remaining - take);
     }
-    if (statements.length > 0) await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
-    return consumed;
+    if (reservations.length > 0) {
+      statements.push(
+        this.db
+          .delete(schema.salesOrderItemReservations)
+          .where(inJsonList(schema.salesOrderItemReservations.salesOrderItemId, orderItemIds)),
+      );
+    }
+    statements.push(
+      this.db
+        .update(schema.salesOrderItems)
+        .set({ backorderedQuantity: 0 })
+        .where(inJsonList(schema.salesOrderItems.id, orderItemIds)),
+    );
+    await this.db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
   }
 }
 
@@ -389,27 +510,175 @@ async function reserveSingleItem(
   return { reservations, backorderedQuantity: Math.max(remaining, 0) };
 }
 
-// 受注全体を引き当てる。品目ごとの合算はせず明細行単位で処理する(倉庫内訳は行ごとに異なりうるため)。
-// 途中で失敗しても他の明細のロールバックは行わない(不足=バックオーダーとして許容する設計のため、
-// レガシーのreserveOrderItemsOrRollbackと異なり全体失敗という概念自体が無い)
-export async function reserveOrderItemsWarehouseAware(
+// BUG-166: 一括の引当の計画の1回分(tryReserve に相当)。ok は、残量が足りて引当てられたか
+interface PlannedReservationAttempt {
+  warehouseId: string;
+  quantity: number;
+  ok: boolean;
+}
+
+// reserveSingleItem と同じ順番・同じ判定で、メモリ上の利用可能数量(available: 倉庫ID→数量)に対して引当を計画する。
+// 引当できた分は available から引く(後の明細が、先の明細で引き当てた分を見られるように)
+function planReserveSingleItem(
+  available: Map<string, number>,
+  quantity: number,
+  allocationRequest: WarehouseAllocationRequestLine[] | null,
+): { attempts: PlannedReservationAttempt[]; reservations: WarehouseAllocationRequestLine[]; backorderedQuantity: number } {
+  const attempts: PlannedReservationAttempt[] = [];
+  const reservations: WarehouseAllocationRequestLine[] = [];
+  let remaining = roundQuantity(quantity);
+
+  // tryReserve() と同じ条件(利用可能数量が引く数量以上)で計画し、足りれば in-memory の数量から引く
+  const tryPlan = (warehouseId: string, want: number): boolean => {
+    const current = available.get(warehouseId) ?? 0;
+    const ok = roundQuantity(current) >= want;
+    attempts.push({ warehouseId, quantity: want, ok });
+    if (ok) available.set(warehouseId, roundQuantity(current - want));
+    return ok;
+  };
+
+  if (allocationRequest) {
+    // 従来は関数の最初に1回だけ読んでいた利用可能数量(同じ倉庫が複数行あっても、この時点の値で判定する)
+    const snapshot = new Map(available);
+    for (const line of allocationRequest) {
+      if (remaining <= 0) break;
+      const availableHere = Math.max(snapshot.get(line.warehouseId) || 0, 0);
+      const want = roundQuantity(Math.min(line.quantity, remaining, availableHere));
+      if (want <= 0) continue;
+      if (tryPlan(line.warehouseId, want)) {
+        reservations.push({ warehouseId: line.warehouseId, quantity: want });
+        remaining = roundQuantity(remaining - want);
+      }
+    }
+    return { attempts, reservations, backorderedQuantity: Math.max(remaining, 0) };
+  }
+
+  // getAvailableByWarehouse と同じ並び(利用可能数量の多い順。同じ数量は読んだ順のまま)
+  const candidates = [...available]
+    .map(([warehouseId, a]) => ({ warehouseId, available: a }))
+    .sort((a, b) => b.available - a.available);
+  for (const candidate of candidates) {
+    if (remaining <= 0) break;
+    if (candidate.available <= 0) continue;
+    const want = roundQuantity(Math.min(candidate.available, remaining));
+    if (tryPlan(candidate.warehouseId, want)) {
+      reservations.push({ warehouseId: candidate.warehouseId, quantity: want });
+      remaining = roundQuantity(remaining - want);
+    }
+  }
+  return { attempts, reservations, backorderedQuantity: Math.max(remaining, 0) };
+}
+
+// 引当の対象の明細(品目あり・MASTER・サービス品目でない)と、手動の倉庫内訳の指定を集める
+async function collectReservationTargets(
   repo: WarehouseStockReservationRepository,
   items: WarehouseAwareOrderItem[],
-  now: Date,
-): Promise<Map<string, WarehouseAwareReservationResult>> {
-  const results = new Map<string, WarehouseAwareReservationResult>();
+): Promise<Array<{ item: WarehouseAwareOrderItem & { itemId: string }; allocationRequest: WarehouseAllocationRequestLine[] | null }>> {
+  const targets: Array<{ item: WarehouseAwareOrderItem & { itemId: string }; allocationRequest: WarehouseAllocationRequestLine[] | null }> = [];
   // BUG-056: サービス品目(isService)は在庫を持たないため対象外
   const serviceItemIds = await repo.findServiceItemIds(items.map((item) => item.itemId));
   for (const item of items) {
     if (!isReservableLine(item) || serviceItemIds.has(item.itemId)) continue;
-    const allocationRequest = parseAllocationRequest(item.warehouseAllocationRequest);
+    targets.push({ item, allocationRequest: parseAllocationRequest(item.warehouseAllocationRequest) });
+  }
+  return targets;
+}
+
+// 1明細ずつ読んで書く従来の処理(在庫の取り合いの時の引き直し・1明細ずつの結果との比較に使う)。
+// 引当の後に、各明細のバックオーダーを書く
+async function reserveTargetsOneByOne(
+  repo: WarehouseStockReservationRepository,
+  targets: Array<{ item: WarehouseAwareOrderItem & { itemId: string }; allocationRequest: WarehouseAllocationRequestLine[] | null }>,
+  now: Date,
+): Promise<Map<string, WarehouseAwareReservationResult>> {
+  const results = new Map<string, WarehouseAwareReservationResult>();
+  for (const { item, allocationRequest } of targets) {
     const result = await reserveSingleItem(repo, item.itemId, item.quantity, allocationRequest, now);
     for (const r of result.reservations) {
       await repo.insertReservationLedgerRow(item.id, r.warehouseId, r.quantity, now);
     }
     results.set(item.id, result);
   }
+  for (const [orderItemId, result] of results) {
+    await repo.setOrderItemBackorder(orderItemId, result.backorderedQuantity);
+  }
   return results;
+}
+
+// BUG-166: 読んでから書くまでに、他の処理が同じ在庫を先に引当てた時に出る、在庫不足のSQLエラー
+// (batchReserveStatements の json('在庫不足'))かどうか
+// (stocks.service.ts の commitStockWrites と同じ判定。D1 のエラーは cause に入ることがあるため両方を見る)
+function isInsufficientStockError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const cause = (err as { cause?: unknown }).cause;
+  const message = `${err.message} ${cause instanceof Error ? cause.message : String(cause ?? "")}`;
+  return /malformed JSON/i.test(message);
+}
+
+// BUG-166: 受注全体の引当を、読むのを1回・書くのを1回の batch にまとめる。品目ごとの利用可能数量を1回読み、
+// 明細の順に reserveSingleItem と同じ判定をメモリ上で行い、引当・ledger・バックオーダーを1つの batch で書く。
+// batch の途中で在庫不足が出た時(読んでから書くまでの取り合い)は、batch 全体が取り消されているので、
+// 1明細ずつの従来の処理で引き直す
+async function reserveTargetsInBatch(
+  repo: WarehouseStockReservationRepository,
+  targets: Array<{ item: WarehouseAwareOrderItem & { itemId: string }; allocationRequest: WarehouseAllocationRequestLine[] | null }>,
+  now: Date,
+): Promise<Map<string, WarehouseAwareReservationResult>> {
+  const itemIds = [...new Set(targets.map(({ item }) => item.itemId))];
+  const availabilityByItem = await repo.getAvailableByWarehouseForItems(itemIds);
+  // 品目ごとの、倉庫ごとの利用可能数量(計画の途中で減らしていく)
+  const availableByItem = new Map<string, Map<string, number>>();
+  const results = new Map<string, WarehouseAwareReservationResult>();
+  const statements: BatchItem<"sqlite">[] = [];
+  for (const { item, allocationRequest } of targets) {
+    let available = availableByItem.get(item.itemId);
+    if (!available) {
+      available = new Map(availabilityByItem.get(item.itemId) ?? []);
+      availableByItem.set(item.itemId, available);
+    }
+    const plan = planReserveSingleItem(available, item.quantity, allocationRequest);
+    for (const attempt of plan.attempts) {
+      statements.push(...repo.batchReserveStatements(item.itemId, attempt, now));
+    }
+    for (const r of plan.reservations) {
+      statements.push(repo.batchLedgerStatement(item.id, r.warehouseId, r.quantity, now));
+    }
+    results.set(item.id, { reservations: plan.reservations, backorderedQuantity: plan.backorderedQuantity });
+  }
+  for (const [orderItemId, result] of results) {
+    statements.push(repo.batchBackorderStatement(orderItemId, result.backorderedQuantity));
+  }
+  await repo.runBatch(statements);
+  return results;
+}
+
+// 受注全体を引き当てる。品目ごとの合算はせず明細行単位で処理する(倉庫内訳は行ごとに異なりうるため)。
+// 途中で失敗しても他の明細のロールバックは行わない(不足=バックオーダーとして許容する設計のため、
+// レガシーのreserveOrderItemsOrRollbackと異なり全体失敗という概念自体が無い)
+// BUG-166: 読み・書きを明細数によらず一定回数にまとめる(reserveTargetsInBatch)。在庫の取り合いで失敗した時だけ、
+// 1明細ずつの従来の処理(reserveTargetsOneByOne)で引き直す。結果・書く内容は従来の1明細ずつの処理と同じ
+export async function reserveOrderItemsWarehouseAware(
+  repo: WarehouseStockReservationRepository,
+  items: WarehouseAwareOrderItem[],
+  now: Date,
+): Promise<Map<string, WarehouseAwareReservationResult>> {
+  const targets = await collectReservationTargets(repo, items);
+  if (targets.length === 0) return new Map();
+  try {
+    return await reserveTargetsInBatch(repo, targets, now);
+  } catch (err) {
+    if (!isInsufficientStockError(err)) throw err;
+    return reserveTargetsOneByOne(repo, targets, now);
+  }
+}
+
+// 1明細ずつの従来の処理そのもの(比較・検証用。通常の経路では使わない)
+export async function reserveOrderItemsOneByOne(
+  repo: WarehouseStockReservationRepository,
+  items: WarehouseAwareOrderItem[],
+  now: Date,
+): Promise<Map<string, WarehouseAwareReservationResult>> {
+  return reserveTargetsOneByOne(repo, await collectReservationTargets(repo, items), now);
 }
 
 // Item7残課題2-5: バックオーダー(引当できなかった残数量)の手動再引当。
@@ -474,25 +743,66 @@ export async function releaseReservationForShippedQuantity(
 // REQ-005: 直送(仕入先から得意先へ直接納品)で出荷した数量の分、受注明細の在庫の手当てを外す。
 // 直送は欠品を補うために使うことが多いため、まず欠品数量から減らし、残りは自社倉庫の引当を外す
 // (外した引当の在庫は、他の受注で使えるようになる)。戻り値は、新しい欠品数量(呼ぶ側が受注明細へ保存する)
-export async function adjustReservationForDirectShipment(
+// BUG-166: 直送の出庫の明細ごとに、上の処理を順番に行うのと同じ結果を、読むのを1回・書くのを1回の batch で行う。
+// 同じ受注明細を複数の出庫行が指す時は、前の行の消費・欠品の変更を見てから次の行を計算する(メモリ上で同じ順に進める)。
+// 戻り値は持たない(欠品数量の変更は batch に入れて書く)
+export async function adjustReservationsForDirectShipment(
   repo: WarehouseStockReservationRepository,
-  salesOrderItemId: string,
-  itemId: string,
-  backorderedQuantity: number,
-  quantity: number,
+  adjustments: Array<{ orderItem: { id: string; itemId: string; backorderedQuantity: number }; quantity: number }>,
   now: Date,
-): Promise<number> {
-  if (quantity <= 0) return backorderedQuantity;
-  // TSK-015: 欠品数量・引当から外す数量は小数3桁に丸める
-  const fromBackorder = roundQuantity(Math.min(Math.max(backorderedQuantity, 0), quantity));
-  const fromReservation = roundQuantity(quantity - fromBackorder);
-  if (fromReservation > 0) {
-    const consumed = await repo.consumeReservationLedgerAnyWarehouse(salesOrderItemId, fromReservation, now);
-    for (const line of consumed) {
-      await repo.release(itemId, line.warehouseId, line.quantity, now);
+): Promise<void> {
+  const orderItemIds = [...new Set(adjustments.map((a) => a.orderItem.id))];
+  if (orderItemIds.length === 0) return;
+  // 受注明細ごとの ledger(古い順。消費するたびにメモリ上で減らす)
+  const ledgerByOrderItem = new Map<string, Array<{ id: string; warehouseId: string; quantity: number }>>();
+  for (const row of await repo.findLedgerRowsOldestFirst(orderItemIds)) {
+    const rows = ledgerByOrderItem.get(row.salesOrderItemId) ?? [];
+    rows.push({ id: row.id, warehouseId: row.warehouseId, quantity: roundQuantity(row.reservedQuantity) });
+    ledgerByOrderItem.set(row.salesOrderItemId, rows);
+  }
+  // 受注明細ごとの欠品数量(同じ明細の後の行は、前の行で変えた欠品数量から計算する)
+  const backorderByOrderItem = new Map(adjustments.map((a) => [a.orderItem.id, a.orderItem.backorderedQuantity]));
+
+  const statements: BatchItem<"sqlite">[] = [];
+  for (const { orderItem, quantity } of adjustments) {
+    if (quantity <= 0) continue;
+    const backordered = backorderByOrderItem.get(orderItem.id) ?? 0;
+    // TSK-015: 欠品数量・引当から外す数量は小数3桁に丸める
+    const fromBackorder = roundQuantity(Math.min(Math.max(backordered, 0), quantity));
+    const fromReservation = roundQuantity(quantity - fromBackorder);
+    if (fromReservation > 0) {
+      // 古い順に fromReservation 分だけ ledger を消費する(倉庫を問わない。consume と同じ判定)
+      const rows = ledgerByOrderItem.get(orderItem.id) ?? [];
+      const consumed: WarehouseAllocationRequestLine[] = [];
+      let remaining = roundQuantity(fromReservation);
+      for (const row of [...rows]) {
+        if (remaining <= 0) break;
+        const take = Math.min(row.quantity, remaining);
+        if (take <= 0) continue;
+        if (take === row.quantity) {
+          statements.push(repo.ledgerDeleteStatement(row.id));
+          rows.splice(rows.indexOf(row), 1);
+        } else {
+          row.quantity = roundQuantity(row.quantity - take);
+          statements.push(repo.ledgerUpdateStatement(row.id, row.quantity, now));
+        }
+        consumed.push({ warehouseId: row.warehouseId, quantity: take });
+        remaining = roundQuantity(remaining - take);
+      }
+      ledgerByOrderItem.set(orderItem.id, rows);
+      // 消費した分だけ、倉庫ごとのカウンタを減らす
+      for (const line of consumed) {
+        const release = repo.releaseStatement(orderItem.itemId, line.warehouseId, line.quantity, now);
+        if (release) statements.push(release);
+      }
+    }
+    const nextBackordered = roundQuantity(backordered - fromBackorder);
+    if (nextBackordered !== backordered) {
+      statements.push(repo.batchBackorderStatement(orderItem.id, nextBackordered));
+      backorderByOrderItem.set(orderItem.id, nextBackordered);
     }
   }
-  return roundQuantity(backorderedQuantity - fromBackorder);
+  await repo.runBatch(statements);
 }
 
 // Item7残課題2-5フォローアップ6(2026-08-27): 承認機能ON時、在庫は「早い者勝ち」で
@@ -630,9 +940,14 @@ export async function previewStockShortage(
     byItem.set(item.itemId, existing);
   }
 
+  // BUG-166: 品目ごとに倉庫の利用可能数量を読むと2クエリ×品目数になるため、対象の品目の分をまとめて読む
+  const availabilityByItem = await repo.getAvailableByWarehouseForItems([...byItem.keys()]);
   const shortages: StockShortagePreviewItem[] = [];
   for (const [itemId, { quantity, allocationRequest }] of byItem) {
-    const availability = await repo.getAvailableByWarehouse(itemId);
+    // getAvailableByWarehouse と同じ並び(利用可能数量の多い順)にする
+    const availability = [...(availabilityByItem.get(itemId) ?? new Map<string, number>())]
+      .map(([warehouseId, available]) => ({ warehouseId, available }))
+      .sort((a, b) => b.available - a.available);
     // 1段階目: まず全体(全倉庫合算)で足りるか
     const totalAvailable = sumQuantities(availability.map((a) => Math.max(a.available, 0)));
 

@@ -1,9 +1,33 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PurchaseRequisitionTable } from "./PurchaseRequisitionTable";
 import { PurchaseRequisitionPreview } from "./PurchaseRequisitionPreview";
 import { PurchaseRequisitionRecord } from "../_types";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+/** PERF-13: プレビューの取引先名・品目名は by-ids で読む */
+function stubMasterByIds() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/partners/by-ids") return jsonResponse([{ id: "S-1", name: "文具商事" }]);
+      if (url.pathname === "/api/products/by-ids") return jsonResponse([{ id: "ITEM1", name: "ボールペン" }]);
+      return jsonResponse([]);
+    }),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 import { requisitionHeaderFixture } from "../../_test-support/requisition-api-fixtures";
 
 // BUG-099: 購買申請の一覧に、申請日(作成日)・添付のあり/なし・内容確認を出す
@@ -75,7 +99,12 @@ describe("PurchaseRequisitionTable(BUG-099)", () => {
 });
 
 describe("PurchaseRequisitionTable(BUG-102)", () => {
-  it("申請者・入力者をユーザーの名前で出す(ユーザーが見つからなければ従業員番号)", () => {
+  it("申請者・入力者を従業員番号から氏名で出す(引けなければ従業員番号・PERF-15)", async () => {
+    // 担当者は一覧に出ている従業員番号だけを by-ids で読む
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify([{ id: "u1", employeeNumber: "E001", name: "申請花子", isActive: true }]), { status: 200, headers: { "Content-Type": "application/json" } })),
+    );
     render(
       <PurchaseRequisitionTable
         requisitions={[record({ applicantId: "E001", inputPersonEmployeeNumber: "E999" })]}
@@ -86,36 +115,37 @@ describe("PurchaseRequisitionTable(BUG-102)", () => {
         onSelectEdit={vi.fn()}
         onDeleteLink={vi.fn()}
         onCopyToNewDraft={vi.fn()}
-        userMaster={[{ id: "u1", name: "申請花子", employeeNumber: "E001" }]}
       />,
+      { wrapper: SwrTestWrapper },
     );
     expect(screen.getByRole("columnheader", { name: /申請者/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /入力者/ })).toBeInTheDocument();
     const row = screen.getAllByRole("row")[1];
-    expect(within(row).getByText("申請花子")).toBeInTheDocument();
+    expect(await within(row).findByText("申請花子")).toBeInTheDocument();
     expect(within(row).getByText("E999")).toBeInTheDocument();
   });
 });
 
 describe("PurchaseRequisitionPreview(BUG-099)", () => {
-  it("件名・仕入先(マスタの名前)・申請日・明細(品目マスタの名前)・添付・合計を出す", () => {
+  it("件名・仕入先(マスタの名前)・申請日・明細(品目マスタの名前)・添付・合計を出す", async () => {
+    stubMasterByIds();
     render(
-      <PurchaseRequisitionPreview
-        requisition={record({
-          partnerId: "S-1",
-          partnerInputType: "MASTER",
-          items: [{ itemId: "ITEM1", quantity: 2, estimatedUnitPrice: 500 }],
-          attachments: [{ id: "A1", fileName: "見積書.pdf", storageType: "R2", downloadUrl: "https://example.com/a" }],
-        })}
-        suppliers={[{ id: "S-1", name: "文具商事" }]}
-        allItems={[{ id: "ITEM1", name: "ボールペン" }]}
-        onClose={vi.fn()}
-      />,
+      <SwrTestWrapper>
+        <PurchaseRequisitionPreview
+          requisition={record({
+            partnerId: "S-1",
+            partnerInputType: "MASTER",
+            items: [{ itemId: "ITEM1", quantity: 2, estimatedUnitPrice: 500 }],
+            attachments: [{ id: "A1", fileName: "見積書.pdf", storageType: "R2", downloadUrl: "https://example.com/a" }],
+          })}
+          onClose={vi.fn()}
+        />
+      </SwrTestWrapper>,
     );
     expect(screen.getByText("文具の購入")).toBeInTheDocument();
-    expect(screen.getByText("文具商事")).toBeInTheDocument();
+    expect(await screen.findByText("文具商事")).toBeInTheDocument();
     expect(screen.getByText(/2026-11-15/)).toBeInTheDocument();
-    expect(screen.getByText("ボールペン")).toBeInTheDocument();
+    expect(await screen.findByText("ボールペン")).toBeInTheDocument();
     expect(screen.getByText("¥1,000")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /見積書\.pdf/ })).toHaveAttribute("href", "https://example.com/a");
     expect(screen.getByText("¥1,100")).toBeInTheDocument();
@@ -125,8 +155,6 @@ describe("PurchaseRequisitionPreview(BUG-099)", () => {
     render(
       <PurchaseRequisitionPreview
         requisition={record({ partnerInputType: "DIRECT", partnerName: "手入力商店" })}
-        suppliers={[]}
-        allItems={[]}
         onClose={vi.fn()}
       />,
     );

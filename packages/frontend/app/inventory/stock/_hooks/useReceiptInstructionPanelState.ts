@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { useSelectAllMatching } from "../../../_shared/hooks/use-select-all-matching";
+import { bulkConfirmMessage, bulkSelectLimitError } from "../../../_shared/hooks/bulk-select-guard";
+import { eligibleForPdf } from "../_components/receipt-instruction-panel-shared";
 import { usePagePermissions } from "../../../_shared/app/use-page-permission";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { sendIdsInChunks, type BulkSendResult } from "../../../_shared/bulk-send-chunks";
@@ -27,7 +30,6 @@ export function useReceiptInstructionPanelState({
   const confirm = useConfirm();
   // TSK-020: 新規の発行は登録の権限、修正して再申請・取消・PDF の発行・メール送信は更新の権限で確かめる(サーバーと同じ)
   const { isReceivingInstructionWfEnabled, departments, canCreate, canUpdate } = usePagePermissions();
-  const { paginationEnabled } = usePaginationSetting();
   const [message, setMessageState] = useState<{
     message?: string;
     error?: string;
@@ -36,7 +38,7 @@ export function useReceiptInstructionPanelState({
     useState<ReceiptInstructionEditTarget | null>(initialEditTarget || null);
   const canSubmitForm = editTarget ? canUpdate : canCreate;
 
-  const history = useReceiptInstructionHistory(paginationEnabled, true);
+  const history = useReceiptInstructionHistory(true);
   const form = useReceiptInstructionForm(
     (msg) => {
       setMessageState({ message: msg });
@@ -59,24 +61,43 @@ export function useReceiptInstructionPanelState({
   });
 
   const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // 一括PDF発行の選択(ページをまたいで保持)。履歴の絞り込み条件が変わったら解除する。PDF発行可能な指示のみ選択可
+  const selection = useListSelection<ReceiptInstructionHeaderRecord>({
+    getId: (i) => i.id,
+    resetKey: JSON.stringify({
+      status: history.status,
+      dateFrom: history.dateFrom,
+      dateTo: history.dateTo,
+      createdBy: history.createdBy,
+    }),
+    isSelectable: (i) => eligibleForPdf(i.status),
+  });
+  const selectedIds = new Set(selection.selectedIds);
+  // PERF-12: 条件に合う全件を選択(適用中の絞り込み。上限超過は 400 の案内をそのまま表示する)
+  const selectAllMatching = useSelectAllMatching<ReceiptInstructionHeaderRecord>({
+    selectAllPath: "/api/receipt-instructions/select-all",
+    listUrl: history.listUrl,
+    addRows: selection.addRows,
+  });
   const [bulkSending, setBulkSending] = useState(false);
 
-  const toggleSelected = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const toggleSelected = (row: ReceiptInstructionHeaderRecord) => {
+    selection.toggle(row);
   };
 
   const handleBulkSend = async () => {
-    if (selectedIds.size === 0) return;
+    if (selection.count === 0) return;
+    const limitError = bulkSelectLimitError(selection.count);
+    if (limitError) {
+      setMessageState({ error: limitError });
+      return;
+    }
+    // 一括で PDF を発行・送信する前に件数を確認する
+    if (!(await confirm(bulkConfirmMessage(selection.count)))) return;
     setMessageState({});
     setBulkSending(true);
     try {
-      const result = await issueReportPdfs("/api/receipt-instructions", Array.from(selectedIds), { defaultErrorMessage: "一括PDF発行・送信に失敗しました" });
+      const result = await issueReportPdfs("/api/receipt-instructions", selection.selectedIds, { defaultErrorMessage: "一括PDF発行・送信に失敗しました" });
       // BUG-113: REQ-012 で PDF の発行ではメールを送らなくなったため、発行できた指示書を倉庫の登録済みの担当者へ送る
       const issuedIds = result.results.filter((r) => r.success).map((r) => r.id);
       const issued = `${result.results.length}件中${issuedIds.length}件のPDFを発行しました。`;
@@ -104,7 +125,7 @@ export function useReceiptInstructionPanelState({
             : { message: `${issued}${mail.message ?? ""}` },
         );
       }
-      setSelectedIds(new Set());
+      selection.clear();
       void history.refetch();
     } catch (err: unknown) {
       setMessageState({
@@ -226,15 +247,25 @@ export function useReceiptInstructionPanelState({
     isReceivingInstructionWfEnabled,
     departments,
     canUpdate,
-    paginationEnabled,
     history,
     form,
     downloadCsv,
     downloadInstructionCsv,
     generatingPdfId,
     selectedIds,
-    setSelectedIds,
+    clearSelected: selection.clear,
+    selectAll: history.instructions.length > 0
+      ? {
+          onSelectAll: () => void selectAllMatching.selectAllMatching(),
+          loading: selectAllMatching.loading,
+          disabled: !selectAllMatching.available,
+          notice: selectAllMatching.notice,
+        }
+      : undefined,
     toggleSelected,
+    togglePageSelected: () => selection.togglePage(history.instructions),
+    pageAllSelected: selection.isPageAllSelected(history.instructions),
+    pageIndeterminate: selection.isPageIndeterminate(history.instructions),
     bulkSending,
     handleBulkSend,
     handleGeneratePdf,

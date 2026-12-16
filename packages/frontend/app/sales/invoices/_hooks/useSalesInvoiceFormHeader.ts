@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useMasterRowById } from "../../../_shared/hooks/use-master-search";
+import { USER_BY_IDS_PATH, userEmployeeNumberKey } from "../../../_shared/hooks/use-master-names";
+import type { UserListRow } from "../../../_shared/types/master-rows";
+import { toUserOption } from "../../../user-option";
 import { SalesInvoiceRecord, UserOption, DepartmentMaster } from "../_types";
 
 interface UseSalesInvoiceFormHeaderProps {
   departments: DepartmentMaster[];
-  userMaster: UserOption[];
 }
 
 /**
@@ -11,7 +14,7 @@ interface UseSalesInvoiceFormHeaderProps {
  * 備考・プロジェクト・支払条件)。部署の解決(resolveDepartmentId)と、営業担当を変えたときの所属部署の自動セットも
  * ここで行う。
  */
-export function useSalesInvoiceFormHeader({ departments, userMaster }: UseSalesInvoiceFormHeaderProps) {
+export function useSalesInvoiceFormHeader({ departments }: UseSalesInvoiceFormHeaderProps) {
   const [invoiceTitle, setInvoiceTitle] = useState("");
   const [partnerId, setPartnerId] = useState("");
   const [salesOrderId, setSalesOrderId] = useState<string>("");
@@ -57,11 +60,30 @@ export function useSalesInvoiceFormHeader({ departments, userMaster }: UseSalesI
     setPartnerId(newPartnerId);
   };
 
-  const handleSalesPersonChange = (selectedEmployeeNumber: string) => {
+  /* 担当者変更ハンドラー：兼務・自動セット対応(選んだ担当者の行 row を受け取る。解除は row が null) */
+  const handleSalesPersonChange = (selectedEmployeeNumber: string, row?: UserListRow | null) => {
     setSalesPersonEmployeeNumber(selectedEmployeeNumber);
-    const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber);
-    setSalesPersonDepartment(user ? resolveDepartmentId("", user) : "");
+    if (row && row.employeeNumber === selectedEmployeeNumber) {
+      setSalesPersonDepartment(resolveDepartmentId("", toUserOption(row, departments)));
+    } else {
+      setSalesPersonDepartment("");
+    }
   };
+
+  // 担当者を1人だけ読む(編集・新規の既定値の担当者)。所属部署が空の時だけ、その担当者の部署を自動セットする
+  // (編集で保存済みの部署がある時は、その値を残す)
+  const salesPersonRow = useMasterRowById<UserListRow>(
+    USER_BY_IDS_PATH,
+    salesPersonEmployeeNumber || null,
+    userEmployeeNumberKey,
+  ).row;
+  useEffect(() => {
+    if (!salesPersonRow) return;
+    const deptId = resolveDepartmentId("", toUserOption(salesPersonRow, departments));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 非同期に読めた担当者の行から部署を補う(外部データとの同期)
+    setSalesPersonDepartment((prev) => prev || deptId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 担当者の行が変わった時だけ部署を補う
+  }, [salesPersonRow]);
 
   return {
     invoiceTitle,

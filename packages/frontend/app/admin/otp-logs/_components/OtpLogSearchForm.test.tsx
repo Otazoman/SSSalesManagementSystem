@@ -3,6 +3,11 @@ import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { OtpLogSearchForm } from "./OtpLogSearchForm";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
 
 function setup(overrides: Partial<Parameters<typeof OtpLogSearchForm>[0]> = {}) {
   const handlers = {
@@ -25,7 +30,6 @@ function setup(overrides: Partial<Parameters<typeof OtpLogSearchForm>[0]> = {}) 
       subject=""
       documentType=""
       warehouseId=""
-      partners={[{ id: "P-1", name: "取引先A" } as never]}
       warehouses={[{ id: "W-1", name: "第一倉庫" } as never]}
       loading={false}
       {...handlers}
@@ -41,11 +45,22 @@ function fieldAfter(label: string) {
 }
 
 describe("OtpLogSearchForm", () => {
-  it("取引先・倉庫の選択肢を一覧から表示する", () => {
-    setup();
-    expect(screen.getByRole("option", { name: "取引先A" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "第一倉庫" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "すべての取引先" })).toBeInTheDocument();
+  it("倉庫の選択肢を一覧から表示する。取引先は全件を読まず、入力して候補から選ぶ", async () => {
+    const fetchSpy = vi.fn(async (url: string) =>
+      jsonResponse(String(url).startsWith("/api/partners?") ? [{ id: "P-1", name: "取引先A", status: "active" }] : []),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      const { setPartnerId } = setup();
+      expect(screen.getByRole("option", { name: "第一倉庫" })).toBeInTheDocument();
+      expect(fetchSpy.mock.calls.some(([u]) => String(u).startsWith("/api/partners"))).toBe(false);
+      await userEvent.type(screen.getByRole("combobox", { name: "取引先" }), "P");
+      await userEvent.click(await screen.findByRole("option", { name: /取引先A/ }));
+      expect(setPartnerId).toHaveBeenCalledWith("P-1");
+    } finally {
+      vi.unstubAllGlobals();
+      resetMasterRowBatchForTests();
+    }
   });
 
   it("種別の選択肢に8種類(すべて含む)を表示する", () => {
@@ -61,12 +76,10 @@ describe("OtpLogSearchForm", () => {
     expect(setEmail).toHaveBeenCalledWith("a@example.com");
   });
 
-  it("取引先・種別・倉庫の選択をそれぞれのsetterに渡す", () => {
-    const { setPartnerId, setDocumentType, setWarehouseId } = setup();
-    fireEvent.change(fieldAfter("取引先"), { target: { value: "P-1" } });
+  it("種別・倉庫の選択をそれぞれのsetterに渡す", () => {
+    const { setDocumentType, setWarehouseId } = setup();
     fireEvent.change(fieldAfter("種別"), { target: { value: "sales_quote" } });
     fireEvent.change(fieldAfter("倉庫"), { target: { value: "W-1" } });
-    expect(setPartnerId).toHaveBeenCalledWith("P-1");
     expect(setDocumentType).toHaveBeenCalledWith("sales_quote");
     expect(setWarehouseId).toHaveBeenCalledWith("W-1");
   });

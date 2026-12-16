@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
@@ -29,12 +30,20 @@ const RESULT = {
   totals: TOTALS_BASE,
 };
 
+// 取引先と品目は候補検索で選ぶ(入力して、候補から選ぶ。全件は読まない)
+async function pickPartnerAndItem() {
+  await userEvent.type(screen.getByRole("combobox", { name: "取引先(任意)" }), "P");
+  await userEvent.click(await screen.findByRole("option", { name: /得意先A/ }));
+  await userEvent.type(screen.getByRole("combobox", { name: "品目(任意)" }), "ITEM");
+  await userEvent.click(await screen.findByRole("option", { name: /品目A/ }));
+}
+
 function mockFetch(options: { analytics?: () => Response; warehouses?: () => Response } = {}) {
   const spy = vi.fn(async (url: string) => {
     const u = String(url);
     if (u.startsWith("/api/company-settings")) return jsonResponse({ fiscal_year_start_month: "4" });
     if (u.startsWith("/api/partners")) {
-      const types = new URL(u, "http://localhost").searchParams.getAll("type");
+      const types = (new URL(u, "http://localhost").searchParams.get("types")?.split(",") ?? []);
       return jsonResponse(types.includes("CUSTOMER") ? [{ id: "P-1", name: "得意先A", status: "active" }] : []);
     }
     if (u.startsWith("/api/products")) return jsonResponse([{ id: "ITEM-A", name: "品目A" }]);
@@ -90,14 +99,17 @@ describe("出荷の分析の画面", () => {
     expect(screen.getByRole("option", { name: "取引先なし" })).toBeTruthy();
   });
 
-  it("取引先は得意先(CUSTOMER・BOTH)から選ぶ。倉庫の選択肢は倉庫の API から読む", async () => {
+  it("取引先は候補検索で選ぶ(入力すると区分付きで取引先を読む)。倉庫の選択肢は倉庫の API から読む", async () => {
     const spy = mockFetch();
     const Page = await importPage();
     render(<Page />, { wrapper: SwrTestWrapper });
-    await waitFor(() => expect(screen.getByRole("option", { name: "得意先A" })).toBeTruthy());
     await waitFor(() => expect(screen.getByRole("option", { name: "本社倉庫" })).toBeTruthy());
-    const partnerCall = spy.mock.calls.map((c) => String(c[0])).find((u) => u.startsWith("/api/partners"));
-    expect(new URL(partnerCall!, "http://localhost").searchParams.getAll("type")).toContain("CUSTOMER");
+    // 入力するまで、取引先の一覧は読まない
+    expect(spy.mock.calls.map((c) => String(c[0])).some((u) => u.startsWith("/api/partners"))).toBe(false);
+    await userEvent.type(screen.getByRole("combobox", { name: "取引先(任意)" }), "P");
+    await waitFor(() => expect(spy.mock.calls.map((c) => String(c[0])).some((u) => u.startsWith("/api/partners?"))).toBe(true));
+    const partnerCall = spy.mock.calls.map((c) => String(c[0])).find((u) => u.startsWith("/api/partners?"));
+    expect(new URL(partnerCall!, "http://localhost").searchParams.get("types")).toContain("CUSTOMER");
     const warehouseCall = spy.mock.calls.map((c) => String(c[0])).find((u) => u.startsWith("/api/warehouses"));
     expect(warehouseCall).toBe("/api/warehouses?status=all");
   });
@@ -109,8 +121,7 @@ describe("出荷の分析の画面", () => {
     await waitFor(() => expect(startInput().value).toBe("2026-04-01"));
     await waitFor(() => expect(screen.getByRole("option", { name: "本社倉庫" })).toBeTruthy());
     fireEvent.change(screen.getByLabelText("集計の単位"), { target: { value: "warehouse" } });
-    fireEvent.change(screen.getByLabelText("取引先(任意)"), { target: { value: "P-1" } });
-    fireEvent.change(screen.getByLabelText("品目(任意)"), { target: { value: "ITEM-A" } });
+    await pickPartnerAndItem();
     fireEvent.change(screen.getByLabelText("倉庫(任意)"), { target: { value: "WH-A" } });
     fireEvent.change(screen.getByLabelText("区分"), { target: { value: "partner" } });
     fireEvent.click(screen.getByLabelText("前年と比べる"));

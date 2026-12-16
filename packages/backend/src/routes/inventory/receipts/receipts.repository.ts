@@ -9,6 +9,7 @@ import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import { inJsonList } from "../../../platform/repository/in-json-list";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム。未指定時は既存動作(作成日時降順)を維持する
 const RECEIPTS_SORT_COLUMNS = {
@@ -229,7 +230,7 @@ export class ReceiptsRepository {
       )
       .where(
         and(
-          inArray(schema.itemReceiptItems.orderItemId, orderItemIds),
+          inJsonList(schema.itemReceiptItems.orderItemId, orderItemIds),
           eq(schema.itemReceiptHeaders.status, "APPROVED"),
         ),
       )
@@ -269,7 +270,7 @@ export class ReceiptsRepository {
     return await this.db
       .select()
       .from(schema.itemReceiptHeaders)
-      .where(and(inArray(schema.itemReceiptHeaders.id, ids), eq(schema.itemReceiptHeaders.status, "APPROVED")));
+      .where(and(inJsonList(schema.itemReceiptHeaders.id, ids), eq(schema.itemReceiptHeaders.status, "APPROVED")));
   }
 
   // K-5-1: 支払確定時の対象検証用(ステータス不問でそのまま取得し、呼び出し元で個別に検証する。
@@ -280,7 +281,7 @@ export class ReceiptsRepository {
     return await this.db
       .select()
       .from(schema.itemReceiptHeaders)
-      .where(inArray(schema.itemReceiptHeaders.id, ids));
+      .where(inJsonList(schema.itemReceiptHeaders.id, ids));
   }
 
   // K-5-1: 承認済み(APPROVED)かつ指定取引先の検収記録一覧(支払候補の取得用)
@@ -430,6 +431,7 @@ export class ReceiptsRepository {
         eq(schema.itemReceiptItems.receiptHeaderId, schema.itemReceiptHeaders.id),
       )
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(schema.itemReceiptHeaders.createdAt));
+      .orderBy(desc(schema.itemReceiptHeaders.createdAt)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 }

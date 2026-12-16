@@ -375,14 +375,12 @@ export class SalesOrderCrudService {
     if (resolvedStatus === "APPROVED") {
       const orderItems = await this.repo.findOrderItems(id);
       const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
+      // BUG-166: バックオーダーは引当と同じ batch で書かれる(明細ごとに書かない)
       const reservationResults = await reserveOrderItemsWarehouseAware(
         warehouseReservationRepo,
         orderItems,
         new Date(),
       );
-      for (const [orderItemId, result] of reservationResults) {
-        await this.repo.updateOrderItemBackorder(orderItemId, result.backorderedQuantity);
-      }
       stockWarning = this.warning.buildBackorderWarning(reservationResults);
     } else {
       stockWarning = await this.warning.buildStockPreviewWarning(body.items || []);

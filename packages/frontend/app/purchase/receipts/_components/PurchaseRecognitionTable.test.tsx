@@ -1,5 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 import { PurchaseRecognitionTable } from "./PurchaseRecognitionTable";
 import { recognitionHeaderFixture } from "../../_test-support/recognition-api-fixtures";
 import type { PurchaseRecognitionRecord } from "../_types";
@@ -23,8 +25,6 @@ const rec = (overrides: Partial<PurchaseRecognitionRecord> = {}) =>
 
 const baseProps = {
   recognitions: [rec()] as never,
-  partners: [{ id: "P-1", name: "仕入先A" }] as never,
-  userMaster: [{ id: "u1", name: "山田", employeeNumber: "E-1" }] as never,
   onOpenEditForm: vi.fn(),
   onDeleteRecognition: vi.fn(),
   onOpenPreview: vi.fn(),
@@ -40,9 +40,19 @@ function renderTable(extra: Record<string, unknown> = {}) {
     onOpenPreview: vi.fn(),
     ...extra,
   };
-  render(<PurchaseRecognitionTable {...(props as React.ComponentProps<typeof PurchaseRecognitionTable>)} />);
+  render(
+    <SwrTestWrapper>
+      <PurchaseRecognitionTable {...(props as React.ComponentProps<typeof PurchaseRecognitionTable>)} />
+    </SwrTestWrapper>,
+  );
   return props;
 }
+
+// PERF-13: 仕入先の名前は表示中の仕入の取引先だけ by-ids で読む(P-1 仕入先A)
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 describe("PurchaseRecognitionTable: 行の内容", () => {
   it("該当が無ければ、レコードが見つからないの文言を出す", () => {
@@ -51,10 +61,20 @@ describe("PurchaseRecognitionTable: 行の内容", () => {
     expect(screen.getByText("該当 0 件")).toBeInTheDocument();
   });
 
-  it("仕入先名・担当者名を引き、日付は時刻を除いて出し、未払の支払状況を表示する", () => {
+  it("仕入先名・担当者名を引き、日付は時刻を除いて出し、未払の支払状況を表示する", async () => {
+    // 担当者は一覧に出ている従業員番号だけを by-ids で読む(PERF-15)
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const body = String(input).includes("/api/users")
+          ? [{ id: "u1", employeeNumber: "E-1", name: "山田", isActive: true }]
+          : [{ id: "P-1", name: "仕入先A" }];
+        return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+      }),
+    );
     renderTable();
-    expect(screen.getByText("仕入先A")).toBeInTheDocument();
-    expect(screen.getByText("山田")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("仕入先A")).toBeInTheDocument());
+    expect(await screen.findByText("山田")).toBeInTheDocument();
     expect(screen.getByText("2026-11-01")).toBeInTheDocument();
     expect(screen.getByText("未払")).toBeInTheDocument();
     expect(screen.getByText("¥1,100")).toBeInTheDocument();
@@ -67,8 +87,8 @@ describe("PurchaseRecognitionTable: 行の内容", () => {
     expect(screen.getByText("△¥300")).toBeInTheDocument();
   });
 
-  it("担当者が見つからなければ未設定、支払済なら支払済と出す", () => {
-    renderTable({ recognitions: [rec({ purchasePersonEmployeeNumber: "E-9", paymentStatus: "PAID" })] });
+  it("担当者が空なら未設定、支払済なら支払済と出す", () => {
+    renderTable({ recognitions: [rec({ purchasePersonEmployeeNumber: null, paymentStatus: "PAID" })] });
     expect(screen.getByText("未設定")).toBeInTheDocument();
     expect(screen.getByText("支払済")).toBeInTheDocument();
   });

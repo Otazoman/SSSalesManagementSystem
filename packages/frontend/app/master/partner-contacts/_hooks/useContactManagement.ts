@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
-import { ContactRecord, PartnerLookup, UserLookup } from "../_types";
+import { ContactRecord, UserLookup } from "../_types";
+import { usePartnerRowsByIds } from "./usePartnerRows";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useMasterList } from "../../_shared/use-master-list";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import type { ApplicantDepartmentOption } from "../../../types";
@@ -25,7 +26,6 @@ export function useContactManagement({
   departments = [],
 }: UseContactManagementProps) {
   const confirm = useConfirm();
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、マウント時点では
   // 空配列のことがある。useState初期値だけでは反映されないため、ロード完了後にuseEffectで
@@ -39,16 +39,17 @@ export function useContactManagement({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [departments]);
 
-  // プルダウン用マスタ(権限の確認が終わってから読む。MASTER: 5分キャッシュ)
+  // プルダウン用マスタ(権限の確認が終わってから読む。MASTER: 5分キャッシュ)。取引先は全件を読まない(PERF-13)
   const lookupsEnabled = !loading && canRead;
-  const partners = useMasterList<PartnerLookup>(
-    lookupsEnabled ? "/api/partners?status=all" : null,
-    "マスタ参照取得失敗",
-  );
-  const users = useMasterList<UserLookup>(
-    lookupsEnabled ? "/api/users" : null,
-    "マスタ参照取得失敗",
-  );
+  const {
+    items: users,
+    error: usersError,
+    mutate: mutateUsers,
+  } = useMasterList<UserLookup>(lookupsEnabled ? "/api/users" : null, "ユーザーマスタ");
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ユーザーマスタ", error: usersError, retry: mutateUsers },
+  ]);
 
   // 検索用State（partnerId に統一）
   const [searchPartnerId, setSearchPartnerId] = useState("");
@@ -90,11 +91,13 @@ export function useContactManagement({
   } = usePaginatedList<ContactRecord>(
     `/api/partner-contacts?${searchParams.toString()}`,
     {
-      paginationEnabled,
-      enabled: canRead && !loading && !paginationSettingLoading,
+      enabled: canRead && !loading,
       cachePreset: "master",
     },
   );
+
+  // 一覧に出す取引先(名前・状態)は、一覧の取引先の id だけを読む
+  const partnerRows = usePartnerRowsByIds(contacts.map((c) => c.partnerId));
 
   // CSVダウンロード
   const { download: downloadCsv } = useCsvDownload({
@@ -208,8 +211,9 @@ export function useContactManagement({
 
   return {
     contacts,
-    partners,
+    partnerRows,
     users,
+    masterLoadFailures,
     searchPartnerId,
     setSearchPartnerId,
     searchName,
@@ -227,7 +231,6 @@ export function useContactManagement({
     handleImportCsv,
     handleDeleteContact,
     handleSuspendContact,
-    paginationEnabled,
     page,
     setPage,
     limit,

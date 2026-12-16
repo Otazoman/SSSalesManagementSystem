@@ -1,5 +1,5 @@
 // 経理・統制(docs/manual/accounting/)のキャプチャ
-import { openNewForm } from "../lib/scenario-helpers.mjs";
+import { clickTabAndShot, openNewForm } from "../lib/scenario-helpers.mjs";
 
 export const category = "accounting";
 
@@ -21,6 +21,16 @@ export default [
       await h.page.goto(h.page.url());
       await h.settle();
       await openAndShot(h, /仕訳を見る/, "posted");
+    },
+  },
+  {
+    // 締めの状況と、締めた月の明細。「月を締める」「この月から締め直す」は押さない(画面を開くだけ)
+    id: "inventory-cost-closing",
+    title: "在庫の月次の締め",
+    path: "/accounting/inventory-cost-closing",
+    steps: async (h) => {
+      await h.shot("list");
+      await clickTabAndShot(h, /^明細$/, "detail");
     },
   },
   { id: "journal-rules", title: "仕訳ルールマスタ", path: "/accounting/journal-rules" },

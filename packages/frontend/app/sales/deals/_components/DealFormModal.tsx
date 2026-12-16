@@ -10,10 +10,13 @@ import {
   ATTENDEE_KIND_LABELS,
   DEAL_STATUS_LABELS,
   DealStatus,
-  EmployeeOption,
-  PartnerOption,
 } from "../_types";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
+import { DEAL_PARTNER_STATUSES, DEAL_PARTNER_TYPES, dealPartnerLabel } from "../_lib/deal-partner";
+import type { PartnerListRow, UserListRow } from "../../../_shared/types/master-rows";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Modal } from "../../../_shared/ui/Modal";
 import { FormActions } from "../../../_shared/ui/FormActions";
 import { FormGrid } from "../../../_shared/ui/FormGrid";
@@ -63,8 +66,6 @@ function PendingFileList({ f }: { f: DealForm }) {
 
 interface DealFormModalProps {
   f: DealForm;
-  partners: PartnerOption[];
-  employees: EmployeeOption[];
   canEdit: boolean; // 登録(新規)または更新の権限がある
   canCreateGroup: boolean; // 商談グループを作る権限がある(入力欄からその場で作れる)
   canAttach: boolean; // 添付ファイルを付けられる権限がある(サーバーの添付 API は商談の更新権限が必要)
@@ -133,11 +134,9 @@ function GroupSection({
 // 面談者の追加(見込客担当者・取引先担当者・自社同席者・自由記入)と、見込客担当者のその場登録
 function AttendeeSection({
   f,
-  employees,
   canEdit,
 }: {
   f: DealForm;
-  employees: EmployeeOption[];
   canEdit: boolean;
 }) {
   const [free, setFree] = useState("");
@@ -244,12 +243,13 @@ function AttendeeSection({
             <span className="sm:w-28 shrink-0 font-semibold text-slate-800">
               自社同席者
             </span>
-            <select
+            {/* 候補から選ぶと、その社員を面談者に追加する(入力欄は毎回空に戻す)。有効な社員から選ぶ(PERF-15) */}
+            <UserSearchSelect
+              ariaLabel="自社同席者"
+              placeholder="選んで追加(社員番号・氏名で検索)"
               value=""
-              onChange={(e) => {
-                const emp = employees.find(
-                  (x) => x.employeeNumber === e.target.value,
-                );
+              clearable={false}
+              onChange={(emp: UserListRow | null) => {
                 if (emp)
                   f.addAttendee({
                     kind: "EMPLOYEE",
@@ -258,15 +258,8 @@ function AttendeeSection({
                     note: null,
                   });
               }}
-              className={`${INPUT_CLASS} w-full sm:w-56`}
-            >
-              <option value="">選択して追加</option>
-              {employees.map((emp) => (
-                <option key={emp.employeeNumber} value={emp.employeeNumber}>
-                  {emp.name}({emp.employeeNumber})
-                </option>
-              ))}
-            </select>
+              className="w-full sm:w-56"
+            />
           </label>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
             <span className="sm:w-28 shrink-0 font-semibold text-slate-800">
@@ -357,8 +350,6 @@ function AttendeeSection({
 // 追加要望M-1: 商談の登録・編集モーダル
 export function DealFormModal({
   f,
-  partners,
-  employees,
   canEdit,
   canCreateGroup,
   canAttach,
@@ -414,6 +405,7 @@ export function DealFormModal({
       }
     >
       <MessageBanner message={f.message} error={f.error} />
+      <MasterLoadErrorNotice failures={f.masterLoadFailures} />
 
       <div className={SECTION}>
         <FormGrid cols={3}>
@@ -421,20 +413,16 @@ export function DealFormModal({
             <span className="font-semibold text-slate-800">
               取引先(見込み客) *
             </span>
-            <select
+            <PartnerSearchSelect
+              id="deal-form-partner"
+              ariaLabel="取引先(見込み客)"
+              types={DEAL_PARTNER_TYPES}
+              statuses={DEAL_PARTNER_STATUSES}
+              getLabel={dealPartnerLabel}
               value={f.form.partnerId}
               disabled={!canEdit || !isNew}
-              onChange={(e) => f.changePartner(e.target.value)}
-              className={`${INPUT_CLASS} w-full disabled:opacity-60`}
-            >
-              <option value="">選択してください</option>
-              {partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.id}] {p.name}
-                  {p.type === "PROSPECT" ? "(見込み客)" : ""}
-                </option>
-              ))}
-            </select>
+              onChange={(row: PartnerListRow | null) => f.changePartner(row?.id ?? "")}
+            />
           </label>
           <label className="space-y-1">
             <span className="font-semibold text-slate-800">状態</span>
@@ -503,19 +491,13 @@ export function DealFormModal({
           </label>
           <label className="space-y-1">
             <span className="font-semibold text-slate-800">商談担当(自社)</span>
-            <select
+            <UserSearchSelect
+              ariaLabel="商談担当(自社)"
               value={f.form.ownerEmployeeNumber}
               disabled={!canEdit}
-              onChange={(e) => f.change("ownerEmployeeNumber", e.target.value)}
-              className={`${INPUT_CLASS} w-full`}
-            >
-              <option value="">未設定</option>
-              {employees.map((emp) => (
-                <option key={emp.employeeNumber} value={emp.employeeNumber}>
-                  {emp.name}({emp.employeeNumber})
-                </option>
-              ))}
-            </select>
+              onChange={(emp) => f.change("ownerEmployeeNumber", emp?.employeeNumber ?? "")}
+              className="w-full"
+            />
           </label>
           <label className="sm:col-span-2 lg:col-span-3 space-y-1">
             <span className="font-semibold text-slate-800">メモ(商談内容)</span>
@@ -532,7 +514,7 @@ export function DealFormModal({
 
       <GroupSection f={f} canEdit={canEdit} canCreateGroup={canCreateGroup} />
 
-      <AttendeeSection f={f} employees={employees} canEdit={canEdit} />
+      <AttendeeSection f={f} canEdit={canEdit} />
 
       <div className={SECTION}>
         <div className="flex items-center justify-between">
@@ -578,24 +560,18 @@ export function DealFormModal({
               className={INPUT_CLASS}
               aria-label="期限"
             />
-            <select
+            <UserSearchSelect
               value={t.assigneeEmployeeNumber ?? ""}
               disabled={!canEdit}
-              onChange={(e) =>
+              onChange={(emp) =>
                 f.changeTask(index, {
-                  assigneeEmployeeNumber: e.target.value || null,
+                  assigneeEmployeeNumber: emp?.employeeNumber || null,
                 })
               }
-              className={`${INPUT_CLASS} w-full sm:w-44`}
-              aria-label="担当者"
-            >
-              <option value="">担当者未設定</option>
-              {employees.map((emp) => (
-                <option key={emp.employeeNumber} value={emp.employeeNumber}>
-                  {emp.name}
-                </option>
-              ))}
-            </select>
+              placeholder="担当者未設定"
+              className="w-full sm:w-44"
+              ariaLabel="担当者"
+            />
             {canEdit && (
               <button
                 onClick={() => f.removeTask(index)}

@@ -10,6 +10,7 @@ import { DocumentCompletionControl } from "../../../_shared/ui/DocumentCompletio
 import { METHOD_LABELS } from "../../../_shared/payment-method-labels";
 import { todayJst } from "shared/date/jst-date";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import type { MasterLoadFailure } from "../../../_shared/hooks/use-master-load-errors";
 import { ReconciliationApprovalBadge, pendingApprovalAmount } from "../../../_shared/ui/ReconciliationApprovalBadge";
 
 interface BillingDetailModalProps {
@@ -36,6 +37,7 @@ interface BillingDetailModalProps {
   recipientEmail: string;
   setRecipientEmail: (v: string) => void;
   partnerContacts: PartnerContactOption[];
+  masterLoadFailures?: MasterLoadFailure[];
   selectedContactId: string;
   restrictToRegisteredContacts?: boolean;
   onContactSelect: (contactId: string) => void;
@@ -69,6 +71,7 @@ export function BillingDetailModal({
   recipientEmail,
   setRecipientEmail,
   partnerContacts,
+  masterLoadFailures,
   selectedContactId,
   restrictToRegisteredContacts = false,
   onContactSelect,
@@ -658,6 +661,7 @@ export function BillingDetailModal({
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           partnerContacts={partnerContacts}
+          masterLoadFailures={masterLoadFailures}
           selectedContactId={selectedContactId}
           restrictToRegisteredContacts={restrictToRegisteredContacts}
           onContactSelect={onContactSelect}

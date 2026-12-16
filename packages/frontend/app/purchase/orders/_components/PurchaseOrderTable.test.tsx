@@ -1,10 +1,34 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PurchaseOrderTable } from "./PurchaseOrderTable";
 import { PurchaseOrderPreview } from "./PurchaseOrderPreview";
 import { PurchaseOrderRecord } from "../_types";
 import { purchaseOrderHeaderFixture } from "../../_test-support/order-api-fixtures";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+/** PERF-13: プレビューの取引先名・品目名は by-ids で読む */
+function stubMasterByIds() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/partners/by-ids") return jsonResponse([{ id: "PARTNER-1", name: "部品商事" }]);
+      if (url.pathname === "/api/products/by-ids") return jsonResponse([{ id: "ITEM1", name: "ネジ" }]);
+      return jsonResponse([]);
+    }),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 function order(overrides: Partial<PurchaseOrderRecord> = {}): PurchaseOrderRecord {
   return purchaseOrderHeaderFixture({
@@ -22,8 +46,10 @@ function order(overrides: Partial<PurchaseOrderRecord> = {}): PurchaseOrderRecor
 function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderTable>[0]> = {}) {
   return {
     orders: [order()],
-    partners: [],
     selectedOrderIds: [],
+    onTogglePage: vi.fn(),
+    pageAllSelected: false,
+    pageIndeterminate: false,
     onSelectToggle: vi.fn(),
     canUpdate: true,
     canDelete: true,
@@ -42,17 +68,17 @@ function baseProps(overrides: Partial<Parameters<typeof PurchaseOrderTable>[0]> 
 describe("PurchaseOrderTable: メール送信対象の選択チェックボックス", () => {
   it("DRAFT行のチェックボックスは無効化されている", () => {
     render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "DRAFT" })] })} />);
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(screen.getAllByRole("checkbox")[1]).toBeDisabled();
   });
 
   it("PENDING_APPROVAL行のチェックボックスは無効化されている", () => {
     render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "PENDING_APPROVAL" })] })} />);
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(screen.getAllByRole("checkbox")[1]).toBeDisabled();
   });
 
   it("APPROVED行のチェックボックスは選択できる", () => {
     render(<PurchaseOrderTable {...baseProps({ orders: [order({ status: "APPROVED" })] })} />);
-    expect(screen.getByRole("checkbox")).not.toBeDisabled();
+    expect(screen.getAllByRole("checkbox")[1]).not.toBeDisabled();
   });
 });
 
@@ -104,8 +130,10 @@ describe("PurchaseOrderTable: BUG-095 発注日・BUG-101 内容確認", () => {
 });
 
 describe("PurchaseOrderPreview(BUG-101)", () => {
-  it("件名・仕入先・発注日・納期・元の購買申請・明細・添付・合計を出す", () => {
+  it("件名・仕入先・発注日・納期・元の購買申請・明細・添付・合計を出す", async () => {
+    stubMasterByIds();
     render(
+      <SwrTestWrapper>
       <PurchaseOrderPreview
         order={order({
           orderDate: "2026-11-01",
@@ -115,16 +143,15 @@ describe("PurchaseOrderPreview(BUG-101)", () => {
           items: [{ itemId: "ITEM1", quantity: 2, unitPrice: 1000 }],
           attachments: [{ id: "A1", fileName: "仕様書.pdf", storageType: "R2", downloadUrl: "https://example.com/s" }],
         })}
-        suppliers={[{ id: "PARTNER-1", name: "部品商事" }]}
-        allItems={[{ id: "ITEM1", name: "ネジ" }]}
         onClose={vi.fn()}
-      />,
+      />
+      </SwrTestWrapper>,
     );
     expect(screen.getByText("テスト発注")).toBeInTheDocument();
-    expect(screen.getByText("部品商事")).toBeInTheDocument();
+    expect(await screen.findByText("部品商事")).toBeInTheDocument();
     expect(screen.getByText("2026-11-01 / 2026-11-20")).toBeInTheDocument();
     expect(screen.getByText("PR-9")).toBeInTheDocument();
-    expect(screen.getByText("ネジ")).toBeInTheDocument();
+    expect(await screen.findByText("ネジ")).toBeInTheDocument();
     expect(screen.getByText("¥2,000")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /仕様書\.pdf/ })).toHaveAttribute("href", "https://example.com/s");
     expect(screen.getByText("¥2,200")).toBeInTheDocument();
@@ -132,19 +159,24 @@ describe("PurchaseOrderPreview(BUG-101)", () => {
 });
 
 describe("PurchaseOrderTable: BUG-102 発注担当者・入力者", () => {
-  it("発注担当者・入力者をユーザーの名前で出す(ユーザーが見つからなければ従業員番号)", () => {
+  it("発注担当者・入力者を従業員番号から氏名で出す(引けなければ従業員番号・PERF-15)", async () => {
+    // 担当者は一覧に出ている従業員番号だけを by-ids で読む
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify([{ id: "u1", employeeNumber: "E001", name: "購買太郎", isActive: true }]), { status: 200, headers: { "Content-Type": "application/json" } })),
+    );
     render(
       <PurchaseOrderTable
         {...baseProps({
           orders: [order({ purchasePersonEmployeeNumber: "E001", inputPersonEmployeeNumber: "E999" })],
-          userMaster: [{ id: "u1", name: "購買太郎", employeeNumber: "E001" }],
         })}
       />,
+      { wrapper: SwrTestWrapper },
     );
     expect(screen.getByRole("columnheader", { name: /発注担当者/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /入力者/ })).toBeInTheDocument();
     const row = screen.getAllByRole("row")[1];
-    expect(within(row).getByText("購買太郎")).toBeInTheDocument();
+    expect(await within(row).findByText("購買太郎")).toBeInTheDocument();
     expect(within(row).getByText("E999")).toBeInTheDocument();
   });
 });

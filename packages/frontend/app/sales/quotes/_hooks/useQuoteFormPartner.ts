@@ -1,10 +1,8 @@
-import { PartnerMaster, ProductMaster, QuoteItem } from "../_types";
+import { PartnerMaster, QuoteItem } from "../_types";
 import { QuoteFormHeader } from "./useQuoteFormHeader";
 import { QuoteFormItems } from "./useQuoteFormItems";
 
 interface UseQuoteFormPartnerProps {
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   fetchSpecialPrice: (
     custID: string,
     prodID: string,
@@ -18,8 +16,6 @@ interface UseQuoteFormPartnerProps {
  * 得意先を変えたときの処理。得意先・納品先・支払条件を更新し、明細の単価を取り直す(BUG-054)。
  */
 export function useQuoteFormPartner({
-  partners,
-  products,
   fetchSpecialPrice,
   header,
   items,
@@ -31,15 +27,16 @@ export function useQuoteFormPartner({
   // currentItems は既定でhook stateのitemsを使うが、呼び出し元が直前にsetItems()した
   // 値をこの関数が古いitems(クロージャ捕捉時点のstate)で上書きしてしまう競合を避けるため、
   // 明示的に渡せるようにしている(新規作成時の初期化effectがこれを利用する)。
+  // targetPartner: 候補検索で選んだ得意先の行(納品場所・支払条件に使う)。無ければそれらは変えない
   const handlePartnerChange = async (
     newPartnerId: string,
     currentItems: QuoteItem[] = items.items,
+    targetPartner?: PartnerMaster | null,
   ) => {
     setCustomerId(newPartnerId);
     if (!newPartnerId) return;
 
-    const targetPartner = partners.find((c) => c.id === newPartnerId);
-    if (targetPartner) {
+    if (targetPartner && targetPartner.id === newPartnerId) {
       setDeliveryDate("注文確定後、約2週間でお届け");
       if (targetPartner.address && targetPartner.address.trim() !== "") {
         setDeliveryPlace(targetPartner.address);
@@ -89,9 +86,9 @@ export function useQuoteFormPartner({
           if (specialPriceVal !== null) {
             return { ...item, unitPrice: specialPriceVal };
           }
-          const originalProd = products.find((p) => p.id === item.itemId);
+          const originalProd = await items.findProductRow(item.itemId);
           if (originalProd) {
-            return { ...item, unitPrice: originalProd.price ?? 0 };
+            return { ...item, unitPrice: originalProd.standardSalesPrice ?? 0 };
           }
         }
         return item;

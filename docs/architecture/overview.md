@@ -177,6 +177,7 @@ Backend Worker は公開していません(`workers_dev: false`・`preview_urls:
   2. フォント・ロゴ・印影を `GET /api/report-assets/font・logo・seal` で受け取ります(R2 の `SYSTEM_BUCKET` のまま流す。ブラウザの Cache Storage に保存し、ETag で変わっていないかを確かめる)。
   3. 描画のコードは共有パッケージ `packages/report-renderer`(pdf-lib)で、Backend と Frontend の両方から npm workspaces で参照しています(`"report-renderer": "0.1.0"`)。
   4. 画面が `POST /api/<帳票>/:id/pdf` で PDF を送り、Backend は検証(PDF か・5MB 以下・発行できる状態・画面の更新権限)して R2 に保存し、記録・監査ログを残します。受け取った PDF の SHA-256・大きさ・送った人は、監査ログ(`UPLOAD_BROWSER_PDF`)に残します。改ざんを防ぐものではなく、後から突き合わせるための記録です(監査ログが OFF の時は残りません)。
+     - 更新権限のある人(またはそのアカウントを乗っ取った人)は、中身を書き換えた PDF を正式な帳票として保存・送付できます。重要な帳票だけ Backend で作る形は、無料プランの CPU 時間の上限で使えないため採らず、本番ではログイン時の確認コード(OTP)を ON にして乗っ取りを防ぐことを推奨します(README 6-10。2026-12-16 決定。想定はアカウントの乗っ取りまで)。
 - メール送信の時に PDF が無ければ、Backend は「先に PDF を発行してください」を返し、画面がブラウザで PDF を発行してから送り直します。納品書も、出庫の確定の時には自動で作りません(出荷の画面の「納品書PDFを作成」で発行する)。
 - 帳票テンプレートは Excel(xlsx)でアップロードでき、Cron で変換されます(`scheduled/process-report-template-compiles.ts`)。
 - 取引先へのメール送信やダウンロードは、OTP(使い捨ての確認コード)付きのリンクで行えます。

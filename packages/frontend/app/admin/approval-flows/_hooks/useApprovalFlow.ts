@@ -14,6 +14,8 @@ import {
   useScreenPermissionsData,
 } from "../../../_shared/data/use-screen-permissions-data";
 import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
@@ -79,8 +81,8 @@ export function useApprovalFlow({
   }
   const flowsKey = loadEnabled ? `/api/approval-flows?${flowsParams.toString()}` : null;
   const flowsRes = useSWR(flowsKey, fetchJson<ApprovalFlowRecord[]>, MASTER_SWR_OPTIONS);
-  const rolesRes = useSWR(loadEnabled ? ROLES_KEY : null, fetchJson<RoleRecord[]>, MASTER_SWR_OPTIONS);
-  const departmentsRes = useSWR(loadEnabled ? DEPARTMENTS_KEY : null, fetchJson<DepartmentOption[]>, MASTER_SWR_OPTIONS);
+  const rolesRes = useSWR(loadEnabled ? ROLES_KEY : null, fetchJson<RoleRecord[]>, masterSwrOptions("ロールマスタ"));
+  const departmentsRes = useSWR(loadEnabled ? DEPARTMENTS_KEY : null, fetchJson<DepartmentOption[]>, masterSwrOptions("部署マスタ"));
   const flows = asList<ApprovalFlowRecord>(flowsRes.data);
   const roles = asList<RoleRecord>(rolesRes.data);
   const departmentOptions = asList<DepartmentOption>(departmentsRes.data);
@@ -108,7 +110,7 @@ export function useApprovalFlow({
 
   // 画面一覧は SWR で読む(開いた時。失敗した時は空として扱う)
   // BUG-103: 承認フローはメニュー単位(入金は請求管理、支払の消込は支払管理などのメニューで作る)
-  const { screens: screenData } = useScreenPermissionsData<ScreenRecord>(loadEnabled, {
+  const { screens: screenData, error: screensError, mutate: mutateScreens } = useScreenPermissionsData<ScreenRecord>(loadEnabled, {
     onError: (err) => console.error("マスタデータの同期に失敗しました:", err),
   });
   const screens = useMemo(
@@ -119,6 +121,12 @@ export function useApprovalFlow({
       ),
     [screenData],
   );
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧(ロール・部署・画面一覧)
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ロールマスタ", error: rolesRes.error, retry: rolesRes.mutate },
+    { label: "部署マスタ", error: departmentsRes.error, retry: departmentsRes.mutate },
+    { label: "画面一覧", error: screensError, retry: mutateScreens },
+  ]);
 
   // 並び替えを変えた時は、画面一覧を30秒以上前に読んだものだけ読み直す(従来どおり。以内なら読まない)
   const prevSortKeysRef = useRef(sortKeys);
@@ -382,6 +390,7 @@ export function useApprovalFlow({
     roles,
     screens,
     departmentOptions,
+    masterLoadFailures,
     filterStatus,
     setFilterStatus,
     sortBy: sortKeys[0]?.key ?? null,

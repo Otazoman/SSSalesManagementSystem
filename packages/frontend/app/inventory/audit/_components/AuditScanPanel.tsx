@@ -6,7 +6,9 @@ import { usePagePermissions } from "../../../_shared/app/use-page-permission";
 import { BarcodeScanner } from "../../stock/_components/BarcodeScanner";
 import { ManualLocationPicker } from "../../stock/_components/ManualLocationPicker";
 import { ManualProductPicker } from "../../stock/_components/ManualProductPicker";
+import { useProductScanLookup } from "../../_data/use-product-scan-lookup";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 
 interface AuditScanPanelProps {
@@ -24,28 +26,46 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
   const form = useStockAuditForm(onSuccess, editTarget, departments);
   const [scanTarget, setScanTarget] = useState<ScanTarget>("location");
   const [scanMessage, setScanMessage] = useState("");
+  // 品目のスキャンは backend で1件引く(PERF-13)。照合の途中に読んだ同じコードは捨てる
+  const lookupProductByScanCode = useProductScanLookup();
 
   const handleDetect = (text: string) => {
     if (scanTarget === "location") {
-      const loc = form.findLocationById(text.trim());
-      if (loc) {
-        form.setSelectedLocation(loc);
-        form.setError("");
-        setScanMessage(`✅ ロケーションを読み取りました: ${loc.id} (${loc.name})`);
-      } else {
-        setScanMessage("");
-        form.setError(`ロケーションコード「${text}」に該当するロケーションが見つかりません`);
-      }
+      // ロケーションは読んだ時に id で1件読む(全件は読まない。PERF-15)
+      void form.findLocationById(text.trim()).then(
+        (loc) => {
+          if (loc) {
+            form.setSelectedLocation(loc);
+            form.setError("");
+            setScanMessage(`✅ ロケーションを読み取りました: ${loc.id} (${loc.name})`);
+          } else {
+            setScanMessage("");
+            form.setError(`ロケーションコード「${text}」に該当するロケーションが見つかりません`);
+          }
+        },
+        () => {
+          setScanMessage("");
+          form.setError("ロケーションの読み取り照合に失敗しました");
+        },
+      );
     } else {
-      const product = form.findProductByBarcode(text.trim());
-      if (product) {
-        form.setSelectedProduct(product);
-        form.setError("");
-        setScanMessage(`✅ 品目を読み取りました: ${product.id} (${product.name})`);
-      } else {
-        setScanMessage("");
-        form.setError(`バーコード「${text}」に該当する品目が見つかりません`);
-      }
+      lookupProductByScanCode(
+        text,
+        (product) => {
+          if (product) {
+            form.setSelectedProduct(product);
+            form.setError("");
+            setScanMessage(`✅ 品目を読み取りました: ${product.id} (${product.name})`);
+          } else {
+            setScanMessage("");
+            form.setError(`バーコード「${text}」に該当する品目が見つかりません`);
+          }
+        },
+        (message) => {
+          setScanMessage("");
+          form.setError(message);
+        },
+      );
     }
   };
 
@@ -67,6 +87,7 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
       )}
 
       <MessageBanner message={scanMessage} error={form.error} />
+      <MasterLoadErrorNotice failures={form.masterLoadFailures} />
 
       <p className="text-sm text-slate-700">
         ロケーションをスキャンすると、紐づく品目と理論在庫数が自動的に呼び出されます。
@@ -112,14 +133,10 @@ export function AuditScanPanel({ onSuccess, editTarget, onCancelEdit }: AuditSca
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ManualLocationPicker
-          locations={form.locations}
           warehouses={form.warehouses}
           onSelect={(l) => form.setSelectedLocation(l)}
         />
-        <ManualProductPicker
-          products={form.products}
-          onSelect={(p) => form.setSelectedProduct(p)}
-        />
+        <ManualProductPicker onSelect={(p) => form.setSelectedProduct(p)} />
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">

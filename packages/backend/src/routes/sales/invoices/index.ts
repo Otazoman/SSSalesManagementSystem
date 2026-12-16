@@ -8,7 +8,7 @@ import { respondError, respondValidationError } from "../../../platform/http/err
 import { screenPermissions } from "../../../platform/auth/screen-permission";
 import { registerBrowserPdfRoutes } from "../../../platform/report-templates/browser-pdf-routes";
 import { parsePaginationParams } from "../../../platform/http/pagination";
-import { describeApiRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
+import { describeApiRoute, describeBulkSelectRoute, describeListRoute, describeCsvDownloadRoute } from "../../../platform/openapi/describe-route";
 import {
   SearchSalesInvoicesQuerySchema,
   SalesInvoicePayloadSchema,
@@ -76,13 +76,40 @@ salesInvoicesRouter.get(
 );
 
 // ==========================================
+// PERF-12: 条件に合う全件(一括選択用)。上限を超えたら 400
+// ==========================================
+salesInvoicesRouter.get(
+  "/select-all",
+  describeBulkSelectRoute({
+    summary: "売上の全件取得(一括選択用)",
+    tags: ["sales-invoices"],
+    query: SearchSalesInvoicesQuerySchema,
+    itemDescription: "売上(添付ファイル込み)",
+  }),
+  async (c) => {
+    const parsed = v.safeParse(SearchSalesInvoicesQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const result = await getService(c).searchInvoicesAll(parsed.output);
+    return c.json(result);
+  },
+);
+
+// ==========================================
 // 2. CSVエクスポート
 // ==========================================
 salesInvoicesRouter.get(
   "/csv-download",
-  describeCsvDownloadRoute({ summary: "売上CSVダウンロード", tags: ["sales-invoices"] }),
+  // PERF-14: 一覧と同じ検索条件を OpenAPI に載せる
+  describeCsvDownloadRoute({ summary: "売上CSVダウンロード", tags: ["sales-invoices"], query: SearchSalesInvoicesQuerySchema }),
   async (c) => {
-    const csvContent = await getService(c).exportCsv();
+    // PERF-14: 一覧と同じ検索条件(page/limit/sort は無視される)。条件が無ければ全件
+    const parsed = v.safeParse(SearchSalesInvoicesQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const csvContent = await getService(c).exportCsv(parsed.output);
     return c.body(csvContent, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="sales_invoices_export_${todayJst()}.csv"`,

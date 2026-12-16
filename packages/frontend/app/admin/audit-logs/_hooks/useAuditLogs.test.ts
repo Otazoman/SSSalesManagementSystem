@@ -16,7 +16,7 @@ function mockFetch() {
         return jsonResponse([{ key: "units", label: "単位マスタ" }]);
       }
       if (url.toString().includes("/api/company-settings")) {
-        return jsonResponse({ is_pagination_enabled: false });
+        return jsonResponse({});
       }
       if (url.toString().includes("/api/audit-logs/search")) {
         return jsonResponse({
@@ -87,13 +87,15 @@ describe("useAuditLogs", () => {
       c[0].toString().includes("/api/audit-logs/search"),
     );
     const body = JSON.parse((call?.[1] as RequestInit).body as string);
-    // paginationEnabled:falseのため、page/limitはbodyへ混入しない
+    // PERF-12: ページ送りは常時ON。検索の body に page/limit も入る
     expect(body).toEqual({
       startDate: "",
       endDate: "",
       userId: "EMP001",
       resourceKey: "",
       action: "CREATE",
+      page: 1,
+      limit: 50,
     });
   });
 
@@ -134,7 +136,7 @@ describe("useAuditLogs", () => {
       async (url) => {
         if (url.toString().includes("/api/audit-logs/resources")) return jsonResponse([]);
         if (url.toString().includes("/api/company-settings"))
-          return jsonResponse({ is_pagination_enabled: false });
+          return jsonResponse({});
         if (url.toString().includes("/api/audit-logs/search"))
           return jsonResponse([{ id: "1" }]);
         if (url.toString().includes("/api/audit-logs/csv-download"))
@@ -173,5 +175,40 @@ describe("useAuditLogs", () => {
     );
     expect(call).toBeDefined();
     expect(call?.[0].toString()).toContain("userId=EMP001");
+  });
+
+  // PERF-14: 件数超過(400)は、サーバーの案内文を画面のエラーに出す
+  it("CSVが400なら、サーバーの message を csvError に出す", async () => {
+    const message = "件数が多すぎます。条件を絞ってください(上限 10,000 行)";
+    const fetchSpy = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async (url) => {
+        if (url.toString().includes("/api/audit-logs/resources")) return jsonResponse([]);
+        if (url.toString().includes("/api/company-settings"))
+          return jsonResponse({});
+        if (url.toString().includes("/api/audit-logs/search")) return jsonResponse([{ id: "1" }]);
+        if (url.toString().includes("/api/audit-logs/csv-download"))
+          return new Response(JSON.stringify({ success: false, message }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" },
+          });
+        return jsonResponse({});
+      },
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const createSpy = vi.fn(() => "blob:mock");
+    vi.stubGlobal("URL", { ...URL, createObjectURL: createSpy, revokeObjectURL: vi.fn() });
+
+    const { result } = renderHook(() => useAuditLogs());
+    await act(async () => {
+      result.current.handleSearch();
+    });
+    await waitFor(() => expect(result.current.total).toBeGreaterThan(0));
+
+    await act(async () => {
+      await result.current.handleDownloadCsvFile();
+    });
+
+    expect(result.current.csvError).toBe(message);
+    expect(createSpy).not.toHaveBeenCalled();
   });
 });

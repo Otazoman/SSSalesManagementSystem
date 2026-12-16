@@ -1,4 +1,4 @@
-import { toCsvBytes, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { toCsvBytes, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import type { UserListQueryInput } from "./user.schema";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { UserListService } from "./user-list.service";
@@ -15,7 +15,8 @@ export class UserCsvExportService {
   async exportCsvBuffer(
     query: UserListQueryInput,
   ): Promise<Uint8Array<ArrayBuffer>> {
-    const users = await this.list.getUserList(query);
+    // PERF-14: 部署・役割の条件は JS 側で絞るため SQL の LIMIT は付けず、絞った後の件数で判定する
+    const users = assertCsvRowLimit(await this.list.getUserList(query));
 
     this.scope.recordAudit("EXPORT_USERS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: users.length,

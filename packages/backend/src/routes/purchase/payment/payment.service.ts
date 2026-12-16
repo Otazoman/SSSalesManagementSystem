@@ -27,6 +27,10 @@ export class PaymentService {
     return this.crud.searchHeaders(query, sort);
   }
 
+  searchHeadersAll(query: SearchPaymentQuery) {
+    return this.crud.searchHeadersAll(query);
+  }
+
   searchHeadersPage(query: SearchPaymentQuery, params: PaginationParams, sort?: SortQuery) {
     return this.crud.searchHeadersPage(query, params, sort);
   }
@@ -69,8 +73,9 @@ export class PaymentService {
   }
 
   // --- CSV入出力 ---
-  exportCsv() {
-    return this.csv.exportCsv();
+  // PERF-14: 一覧と同じ検索条件で絞る(条件が無ければ全件)
+  exportCsv(query?: SearchPaymentQuery) {
+    return this.csv.exportCsv(query);
   }
 
   bulkImportCsv(file: File) {

@@ -5,11 +5,13 @@ import { PageHeader } from "../../_shared/ui/PageHeader";
 import { StatusPillTabs } from "../../_shared/ui/StatusPillTabs";
 import { ListToolbar } from "../../_shared/ui/ListToolbar";
 import { Button } from "../../_shared/ui/Button";
+import { SelectionBar } from "../../_shared/ui/SelectionBar";
 import { useState } from "react";
 import { useDeepLinkId } from "../../_shared/hooks/use-deep-link-id";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useBilling } from "./_hooks/useBilling";
 import { useBillingActions } from "./_hooks/useBillingActions";
@@ -40,14 +42,12 @@ export default function SalesBillingPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
     setLimit,
     total,
     totalPages,
-    partners,
     taxCategories,
     message,
     setMessage,
@@ -57,6 +57,8 @@ export default function SalesBillingPage() {
     syncBillings,
     handleExportCSV,
     handleImportCSV,
+    masterLoadFailures,
+    listUrl,
   } = useBilling({ canRead, permsLoading });
 
   const {
@@ -96,6 +98,7 @@ export default function SalesBillingPage() {
     recipientEmail,
     setRecipientEmail,
     partnerContacts,
+    contactMasterLoadFailures,
     selectedContactId,
     handleContactSelect,
     isMailSending,
@@ -103,9 +106,12 @@ export default function SalesBillingPage() {
     handleSendEmail,
     handleQuickSendEmail,
     selectedBillingIds,
+    billingSelection,
+    billingSelectAll,
     handleToggleSelectBilling,
     handleBulkMailSendAction,
   } = useBillingActions({
+    listUrl,
     syncBillings,
     handleImportCSV,
     setMessage,
@@ -189,11 +195,11 @@ export default function SalesBillingPage() {
       )}
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {tab === "billing" && (
         <div className="space-y-6">
           <BillingSearchForm
-            partners={partners}
             filters={filters}
             setFilters={setFilters}
             onClear={handleClearSearch}
@@ -281,6 +287,20 @@ export default function SalesBillingPage() {
                   disabled={!canCreate || isSubmitting || !!isCashReceiptWfEnabled}
                   onChange={handlePaymentReceiptsCSVImportChange}
                 />
+                <SelectionBar
+                  count={selectedBillingIds.length}
+                  onClear={billingSelection.clear}
+                  selectAll={
+                    billings.length > 0
+                      ? {
+                          onSelectAll: () => void billingSelectAll.selectAllMatching(),
+                          loading: billingSelectAll.loading,
+                          disabled: !billingSelectAll.available,
+                          notice: billingSelectAll.notice,
+                        }
+                      : undefined
+                  }
+                />
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
@@ -304,19 +324,23 @@ export default function SalesBillingPage() {
 
           <BillingTable
             billings={billings}
-            partners={partners}
             onOpenDetail={handleOpenDetail}
             sortBy={sortBy}
             sortDirection={sortDirection}
             sortKeys={sortKeys}
             onSortChange={setSort}
             selectedBillingIds={selectedBillingIds}
-            onSelectToggle={handleToggleSelectBilling}
+            onSelectToggle={(id) => {
+              const billing = billings.find((b) => b.id === id);
+              if (billing) handleToggleSelectBilling(billing);
+            }}
+            onTogglePage={() => billingSelection.togglePage(billings)}
+            pageAllSelected={billingSelection.isPageAllSelected(billings)}
+            pageIndeterminate={billingSelection.isPageIndeterminate(billings)}
             onSendEmail={handleQuickSendEmail}
           />
 
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}
@@ -329,7 +353,6 @@ export default function SalesBillingPage() {
 
       <CreateBillingModal
         isOpen={isCreateModalOpen}
-        partners={partners}
         taxCategories={taxCategories}
         createForm={createForm}
         setCreateForm={setCreateForm}
@@ -364,6 +387,7 @@ export default function SalesBillingPage() {
         recipientEmail={recipientEmail}
         setRecipientEmail={setRecipientEmail}
         partnerContacts={partnerContacts}
+        masterLoadFailures={contactMasterLoadFailures}
         selectedContactId={selectedContactId}
         restrictToRegisteredContacts={isEmailRestrictedToContacts}
         onContactSelect={handleContactSelect}

@@ -12,9 +12,6 @@ const h = vi.hoisted(() => ({
 vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => h.perms,
 }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
-}));
 vi.mock("../../../_shared/hooks/use-csv-download", () => ({
   useCsvDownload: () => ({ download: h.download }),
 }));
@@ -126,7 +123,7 @@ describe("AuditHistoryPanel", () => {
     render(<AuditHistoryPanel />);
     await screen.findByText("ITEM-1");
     fireEvent.click(screen.getByRole("button", { name: "🟡 承認申請中" }));
-    await waitFor(() => expect(auditCalls()).toContain("/api/stock-audits?status=UNAPPROVED"));
+    await waitFor(() => expect(auditCalls()).toContain("/api/stock-audits?status=UNAPPROVED&page=1&limit=50"));
   });
 
   it("CSVダウンロードは現在の条件のURLを渡す", async () => {

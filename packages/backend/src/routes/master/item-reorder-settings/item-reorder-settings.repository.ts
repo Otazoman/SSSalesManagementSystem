@@ -10,6 +10,7 @@ import {
   findPendingApprovalTargetIds,
 } from "../../../platform/csv/csv-approval-import";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const ITEM_REORDER_SETTINGS_SORT_COLUMNS = {
@@ -41,7 +42,7 @@ export class ItemReorderSettingsRepository {
   }
 
   // 一覧: 品目名・倉庫名・品目マスタの既定単位/税区分(検出ロジック用)を付与して返す
-  async findAll(sort: SortQuery = {}) {
+  async findAll(sort: SortQuery = {}, limit?: number) {
     const orderBy = buildOrderBy(sort, ITEM_REORDER_SETTINGS_SORT_COLUMNS);
     const base = this.db
       .select({
@@ -64,7 +65,9 @@ export class ItemReorderSettingsRepository {
         schema.warehouses,
         eq(schema.warehouses.id, schema.itemReorderSettings.warehouseId),
       );
-    return await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async findById(id: string) {

@@ -3,36 +3,13 @@
 import { useState, useCallback } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
-import { swrFetcher } from "../../_shared/data/swr-provider";
-import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
+import { DOCUMENT_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { ProgressResponse, ProgressRootKind, ProgressRow, ProgressStageKey } from "../_types";
 
 const DEFAULT_LIMIT = 30;
 
-const PROGRESS_LOOKUPS_KEY = "progress-lookups";
 const NO_ROWS: ProgressRow[] = [];
-const NO_PARTNERS: PartnerOption[] = [];
-const NO_EMPLOYEES: EmployeeOption[] = [];
-
-interface ProgressLookups {
-  partners: PartnerOption[];
-  employees: EmployeeOption[];
-}
-
-// 取引先マスタと社員マスタを同時に読む(どちらかが失敗したら両方とも取得できなかった扱いにする)
-async function fetchProgressLookups(): Promise<ProgressLookups> {
-  const [partnerList, userList] = await Promise.all([
-    swrFetcher("/api/partners?status=all") as Promise<PartnerOption[]>,
-    swrFetcher("/api/users") as Promise<(EmployeeOption & { isActive?: boolean })[]>,
-  ]);
-  return {
-    partners: partnerList,
-    employees: userList
-      .filter((u) => u.isActive !== false && !!u.employeeNumber)
-      .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber)),
-  };
-}
 
 export interface ProgressFilters {
   keyword: string;
@@ -71,24 +48,12 @@ interface UseProgressOptions {
   // ダッシュボード用: 担当者を社員番号の完全一致で固定する(画面の検索条件とは独立)
   fixedEmployeeNumber?: string;
   defaultLimit?: number;
-  // 検索条件の選択肢(取引先・社員)を取得する(進捗確認画面のみtrue)
-  withLookups?: boolean;
-}
-
-export interface PartnerOption {
-  id: string;
-  name: string;
-}
-
-export interface EmployeeOption {
-  employeeNumber: string;
-  name: string;
 }
 
 // Item12-1: 進捗一覧のデータ取得。D1読み取り行数節約のため常にサーバー側でページングする
-// (会社設定の`is_pagination_enabled`には依存させない)
+// (PERF-12: 会社設定によるページ切り替えは廃止。一覧は常にページ送りする)
 export function useProgress(enabled: boolean, options: UseProgressOptions = {}) {
-  const { fixedEmployeeNumber, defaultLimit = DEFAULT_LIMIT, withLookups = false } = options;
+  const { fixedEmployeeNumber, defaultLimit = DEFAULT_LIMIT } = options;
   // 「続きを読む」で追加した分(進行中のみ表示)。先頭ページ(SWR)が読み直されたら空に戻す
   const [extra, setExtra] = useState<{ rows: ProgressRow[]; nextOffset: number | null } | null>(
     null,
@@ -176,26 +141,18 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     }
   };
 
+  // PERF-14: CSV のエラー(件数超過などのサーバーの案内文)を画面に出す
+  const [csvError, setCsvError] = useState("");
   const { download: downloadCsv, downloading: csvDownloading } = useCsvDownload({
     fileNamePrefix: "progress",
-    onError: setError,
+    onError: setCsvError,
   });
   // 追加要望M-2-c: 現在の検索条件(表示中の検索結果)をCSV出力する
   const exportCsv = async () => {
+    setCsvError("");
     await downloadCsv(`/api/progress/csv-download?${buildParams().toString()}`);
   };
 
-
-  // 検索条件の選択肢: 取引先マスタ・社員マスタ(取得できなくても検索自体は継続する)
-  // 取引先・社員は1つの key で同時に読む(以前の Promise.all と同じく、どちらかが失敗したら両方とも空にする)
-  // 選択肢が取れない場合も、取引先名の手入力(部分一致)で検索できる
-  const { data: lookups } = useSWR<ProgressLookups>(
-    enabled && withLookups ? PROGRESS_LOOKUPS_KEY : null,
-    fetchProgressLookups,
-    MASTER_SWR_OPTIONS,
-  );
-  const partners = lookups?.partners ?? NO_PARTNERS;
-  const employees = lookups?.employees ?? NO_EMPLOYEES;
 
   // 案件×工程の担当者の個別割当(employeeNumber=nullで解除)。保存後に一覧を再取得する
   const assign = async (
@@ -266,14 +223,13 @@ export function useProgress(enabled: boolean, options: UseProgressOptions = {}) 
     changeShowCompleted,
     exportCsv,
     csvDownloading,
+    csvError,
     error,
     page,
     setPage,
     limit,
     changeLimit,
     draft,
-    partners,
-    employees,
     changeDraft,
     assign,
     handleSearch,

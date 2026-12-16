@@ -1,7 +1,9 @@
 import React from "react";
 import { TableScroll } from "../../../_shared/ui/TableScroll";
-import { BillingRecord, PartnerMaster } from "../_types";
+import { BillingRecord } from "../_types";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
 import {
   getReconciliationStatus,
   getBillingPaymentHeaderStatus,
@@ -9,7 +11,6 @@ import {
 
 interface BillingTableProps {
   billings: BillingRecord[];
-  partners: PartnerMaster[];
   onOpenDetail: (id: string) => void;
   sortBy?: string | null;
   sortDirection?: "asc" | "desc";
@@ -18,6 +19,10 @@ interface BillingTableProps {
   // 追加要望: 一覧からの一括メール送信用チェックボックス選択(sales/invoices/SalesInvoiceTable.tsxと同型)
   selectedBillingIds?: string[];
   onSelectToggle?: (id: string) => void;
+  /** このページの全選択・全解除(onSelectToggle と一緒に渡す) */
+  onTogglePage?: () => void;
+  pageAllSelected?: boolean;
+  pageIndeterminate?: boolean;
   // 追加要望: 詳細画面を経由せず、一覧から直接1件だけ送信する(初回送信・再送付とも)
   onSendEmail?: (id: string) => void;
 }
@@ -75,7 +80,6 @@ function SortableTh({
 // Item8 Phase4: sales/invoices/_components/SalesInvoiceTable.tsxと同じ構成
 export function BillingTable({
   billings,
-  partners,
   onOpenDetail,
   sortBy,
   sortDirection,
@@ -83,8 +87,13 @@ export function BillingTable({
   onSortChange,
   selectedBillingIds = [],
   onSelectToggle,
+  onTogglePage,
+  pageAllSelected = false,
+  pageIndeterminate = false,
   onSendEmail,
 }: BillingTableProps) {
+  // 請求先の名前は、この一覧に出ている取引先の id だけを読む(PERF-13)
+  const partnerName = usePartnerNames(billings.map((b) => b.partnerId));
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
       <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center shrink-0">
@@ -113,7 +122,15 @@ export function BillingTable({
             <tr>
               {onSelectToggle && (
                 <th className="px-4 py-3 w-12 text-center bg-slate-100 border-b border-slate-200 shadow-xs">
-                  選択
+                  <div className="flex flex-col items-center gap-1">
+                    <PageSelectCheckbox
+                      checked={pageAllSelected}
+                      indeterminate={pageIndeterminate}
+                      disabled={!onTogglePage}
+                      onChange={() => onTogglePage?.()}
+                    />
+                    <span className="text-[10px] text-slate-700">選択</span>
+                  </div>
                 </th>
               )}
               <SortableTh
@@ -217,8 +234,7 @@ export function BillingTable({
                       </span>
                     </td>
                     <td className="px-4 py-3 font-semibold font-mono text-slate-700 whitespace-nowrap">
-                      {partners.find((p) => p.id === b.partnerId)?.name ||
-                        b.partnerId}
+                      {partnerName(b.partnerId)}
                     </td>
                     <td className="px-4 py-3 font-mono font-medium text-slate-700 whitespace-nowrap">
                       {b.billingDate ? b.billingDate.split("T")[0] : ""}

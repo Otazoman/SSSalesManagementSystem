@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { loadPartnerName } from "../../_lib/master-lookups";
 import {
-  PartnerMaster,
   SalesInvoiceFormPayload,
   SalesInvoiceItem,
   SalesInvoiceAttachment,
@@ -12,17 +12,18 @@ interface SavedInvoiceSummary {
   title: string;
   partnerName: string;
   totalAmount: number;
+  // 保存されたステータス(新規はBackendで必ずDRAFT。更新は画面のステータス=既存のステータス)
+  status: string;
 }
 
 interface UseSalesInvoiceSaveActionsProps {
-  partners: PartnerMaster[];
   editingId: string | null;
   setEditingId: (id: string) => void;
   setInvoiceId: (id: string) => void;
   setViewMode: (mode: "LIST" | "FORM") => void;
-  filters: Record<string, string>;
+  filters: Record<string, string | null>;
   filterStatus: string;
-  syncInvoices: (filters: Record<string, string>) => Promise<void>;
+  syncInvoices: (filters: Record<string, string | null>) => Promise<void>;
   setError: (msg: string) => void;
   setMessage: (msg: string) => void;
   setIsSubmitting: (v: boolean) => void;
@@ -32,7 +33,6 @@ interface UseSalesInvoiceSaveActionsProps {
 // Item8: quotes/_hooks/useQuoteSaveActions.tsと同じ構成。
 // Ver.UP(改訂)機構は対象外のため常にeditingId有無だけでPOST/PUTを切り替える
 export function useSalesInvoiceSaveActions({
-  partners,
   editingId,
   setEditingId,
   setInvoiceId,
@@ -81,8 +81,6 @@ export function useSalesInvoiceSaveActions({
       return base;
     });
 
-    const currentPartner = partners.find((p) => p.id === payload.partnerId);
-    const partnerName = currentPartner ? currentPartner.name : payload.partnerId;
     const targetDeptId = payload.companyDepartment?.trim() || null;
 
     const invoiceJson = {
@@ -142,11 +140,15 @@ export function useSalesInvoiceSaveActions({
 
       setMessage(editingId ? "売上情報を更新しました" : "売上情報を新規登録しました");
 
+      // 保存した取引先の名前(保存後の表示用。保存の内容には含めない)
+      const partnerName = await loadPartnerName(payload.partnerId);
       setSavedInvoiceSummary({
         id: targetSavedId,
         title: payload.invoiceTitle || "(件名なし)",
         partnerName,
         totalAmount: payload.totalAmount,
+        // 新規登録はBackendで必ずDRAFTになる。更新は承認機能の有無に関わらず画面のステータスが保存される
+        status: editingId ? payload.status : "DRAFT",
       });
 
       void syncInvoices({ ...filters, status: filterStatus });

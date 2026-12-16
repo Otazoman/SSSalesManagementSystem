@@ -186,30 +186,8 @@ describe("useProgress(担当者割当・エラー)", () => {
   });
 });
 
-describe("useProgress(検索条件の選択肢)", () => {
-  it("withLookupsのときは有効な社員だけを社員番号順に並べて返す", async () => {
-    mockApiFetch.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/partners")) return [{ id: "P-1", name: "取引先A" }];
-      if (url.startsWith("/api/users")) {
-        return [
-          { employeeNumber: "EMP003", name: "C", isActive: true },
-          { employeeNumber: "EMP001", name: "A" },
-          { employeeNumber: "EMP002", name: "B", isActive: false },
-          { employeeNumber: "", name: "社番なし" },
-        ];
-      }
-      return page([]);
-    });
-    const useProgress = await importHook();
-
-    const { result } = renderHook(() => useProgress(true, { withLookups: true }));
-
-    await waitFor(() => expect(result.current.employees.length).toBe(2));
-    expect(result.current.employees.map((e) => e.employeeNumber)).toEqual(["EMP001", "EMP003"]);
-    expect(result.current.partners).toEqual([{ id: "P-1", name: "取引先A" }]);
-  });
-
-  it("withLookupsがfalseなら選択肢は取得しない", async () => {
+describe("useProgress(社員の全件は読まない・PERF-15)", () => {
+  it("一覧の取得で /api/users は読まない(担当者は候補検索と by-ids で読む)", async () => {
     mockApiFetch.mockResolvedValue(page([]));
     const useProgress = await importHook();
 

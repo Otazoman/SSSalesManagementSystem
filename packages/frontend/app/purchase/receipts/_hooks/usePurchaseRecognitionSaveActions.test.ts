@@ -8,7 +8,17 @@ import type { PurchaseRecognitionFormPayload } from "../_types";
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-const partners = [{ id: "P-1", name: "仕入先A" }];
+/** 保存後の要約の取引先名は by-ids で読む(PERF-13)。それ以外の呼び出しは response の応答 */
+function routedFetch(response: () => Response) {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).startsWith("/api/partners/by-ids")) return json([{ id: "P-1", name: "仕入先A" }]);
+    return response();
+  });
+}
+
+/** 保存の呼び出し(取引先名の by-ids を除く) */
+const saveCalls = (fetchMock: ReturnType<typeof vi.fn>) =>
+  fetchMock.mock.calls.filter((c) => !String(c[0]).startsWith("/api/partners/by-ids"));
 
 function basePayload(overrides: Partial<PurchaseRecognitionFormPayload> = {}): PurchaseRecognitionFormPayload {
   return {
@@ -42,7 +52,6 @@ function basePayload(overrides: Partial<PurchaseRecognitionFormPayload> = {}): P
 
 function makeProps(overrides: Record<string, unknown> = {}) {
   return {
-    partners,
     editingId: null as string | null,
     setEditingId: vi.fn(),
     setRecognitionId: vi.fn(),
@@ -94,7 +103,7 @@ describe("usePurchaseRecognitionSaveActions: 保存の入力チェック", () =>
   });
 
   it("返品・値引は元伝票が必須で、無ければ送らない。赤伝(訂正)は元伝票が無くても送れる", async () => {
-    const fetchMock = vi.fn(async () => json({ id: "SR-1" }));
+    const fetchMock = routedFetch(() => json({ id: "SR-1" }));
     vi.stubGlobal("fetch", fetchMock);
     const props = makeProps();
     const { result } = renderHook(() => usePurchaseRecognitionSaveActions(props));
@@ -108,13 +117,13 @@ describe("usePurchaseRecognitionSaveActions: 保存の入力チェック", () =>
     await act(async () => {
       await result.current.handleFormSubmitAction(basePayload({ documentType: "CORRECTION", originalRecognitionId: "" }));
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(saveCalls(fetchMock)).toHaveLength(1);
   });
 });
 
 describe("usePurchaseRecognitionSaveActions: 新規・更新の保存", () => {
   it("新規は register へ POST し、仕入データ(JSON)と添付ファイルを FormData で送る", async () => {
-    const fetchMock = vi.fn(async () => json({ id: "SR-1" }));
+    const fetchMock = routedFetch(() => json({ id: "SR-1" }));
     vi.stubGlobal("fetch", fetchMock);
     const props = makeProps();
     const { result } = renderHook(() => usePurchaseRecognitionSaveActions(props));
@@ -124,7 +133,7 @@ describe("usePurchaseRecognitionSaveActions: 新規・更新の保存", () => {
       await result.current.handleFormSubmitAction(basePayload({ selectedFiles: { 0: file } }));
     });
 
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = saveCalls(fetchMock)[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/purchase-recognitions/register");
     expect(init.method).toBe("POST");
     const form = init.body as FormData;
@@ -147,6 +156,8 @@ describe("usePurchaseRecognitionSaveActions: 新規・更新の保存", () => {
       title: "定期仕入",
       partnerName: "仕入先A",
       totalAmount: 1100,
+      // BUG-167: 新規は必ず下書きとして保存される
+      status: "DRAFT",
     });
     expect(props.setIsSubmitting).toHaveBeenLastCalledWith(false);
   });
@@ -161,14 +172,14 @@ describe("usePurchaseRecognitionSaveActions: 新規・更新の保存", () => {
       await result.current.handleFormSubmitAction(basePayload());
     });
 
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = saveCalls(fetchMock)[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/purchase-recognitions/SR-7");
     expect(init.method).toBe("PUT");
     expect(props.setMessage).toHaveBeenCalledWith("仕入情報を更新しました");
   });
 
   it("添付は R2 以外だけ外部URLを残して前後の空白を除き、種類の無いものは OTHER にする", async () => {
-    const fetchMock = vi.fn(async () => json({ id: "SR-1" }));
+    const fetchMock = routedFetch(() => json({ id: "SR-1" }));
     vi.stubGlobal("fetch", fetchMock);
     const props = makeProps();
     const { result } = renderHook(() => usePurchaseRecognitionSaveActions(props));
@@ -226,7 +237,7 @@ describe("usePurchaseRecognitionSaveActions: 承認済み仕入の変更申請",
       await result.current.handleSubmitApprovedEditAction(basePayload());
     });
 
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = saveCalls(fetchMock)[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/approvals/request-update");
     const body = JSON.parse(init.body as string);
     expect(body).toMatchObject({

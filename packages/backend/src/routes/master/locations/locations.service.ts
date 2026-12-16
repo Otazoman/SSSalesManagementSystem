@@ -4,7 +4,7 @@ import {
   RegisterLocationInput,
   UpdateLocationInput,
 } from "./locations.schema";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -34,6 +34,10 @@ export class LocationsService {
 
   async getLocations(query: GetLocationsQuery, sort?: SortQuery) {
     return await this.repo.findMany(query, sort);
+  }
+
+  async getByIds(ids: string[]) {
+    return await this.repo.findByIds(ids);
   }
 
   async getLocationsPage(
@@ -147,7 +151,8 @@ export class LocationsService {
   }
 
   async downloadCsv(query: GetLocationsQuery) {
-    const data = await this.repo.findMany(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.findMany(query, {}, LIST_CSV_FETCH_LIMIT));
 
     this.scope.recordAudit("EXPORT_LOCATIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,

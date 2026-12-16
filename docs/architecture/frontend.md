@@ -93,7 +93,7 @@ app/_shared/app/*、PermissionGuard.tsx
 | ディレクトリ | 内容 |
 |---|---|
 | `_shared/ui/` | 画面の部品。`DataTable`(一覧表)、`FormField`・`FormGrid`・`FormActions`(入力フォーム)、`Modal`・`SidePanel`、`Button`、`MessageBanner`(メッセージ)、`StatusBadge`・`StatusTabs`・`StatusPillTabs`(状態の表示・絞り込み)、`Pagination`、`SearchPanelShell`・`ListToolbar`(検索・一覧の操作)、`PageHeader`、`TableScroll`(表の横スクロール)、`MailSendModal`・`OtpDownloadCard`(メール送信・OTP)、`ConfirmProvider`(削除などの確認。`useConfirm()` で使う)、`HtmlEditor`・`RichHtml`(リッチテキスト)、`DocumentCompletionControl`(伝票の完了/進行中)、`ApplicantDepartmentSelect`(申請部署)など |
-| `_shared/hooks/` | `use-api-fetch`(API 呼び出し)、`use-paginated-list`(ページング付きの一覧)、`use-csv-download`・`use-csv-import`(CSV)、`use-attachment-upload`(添付ファイル)、`use-otp-download`・`use-instruction-download`(OTP・指示書のダウンロード)、`use-deep-link-id`(URL の `?editId=` などで伝票を開く)、`use-pagination-setting`、`use-confirm`(確認。**ブラウザの `confirm`・`alert` は使わず**、`const confirm = useConfirm();` → `if (!(await confirm("削除しますか？"))) return;`) |
+| `_shared/hooks/` | `use-api-fetch`(API 呼び出し)、`use-paginated-list`(ページング付きの一覧)、`use-csv-download`・`use-csv-import`(CSV)、`use-attachment-upload`(添付ファイル)、`use-otp-download`・`use-instruction-download`(OTP・指示書のダウンロード)、`use-deep-link-id`(URL の `?editId=` などで伝票を開く)、`use-confirm`(確認。**ブラウザの `confirm`・`alert` は使わず**、`const confirm = useConfirm();` → `if (!(await confirm("削除しますか？"))) return;`) |
 | `_shared/documents/` | 伝票(見積・受注・売上・発注・購買申請)で共通の処理: 金額の計算(`compute-document-amounts`)・添付の行(`use-document-attachment-rows`)・保存用の FormData(`build-document-form-data`)・1件のメール送信の流れ(`send-document-mail`) |
 | `shared/date/jst-date`(`packages/shared`) | 日本時間の日付(`todayJst`・`formatJstDate`・`addMonthsToDate`)。**「今日」は必ずこれで作る**(`new Date().toISOString().slice(0, 10)` は UTC のため、朝9時前は前日になる)。Backend と同じもの |
 | `_shared/tax-amounts.ts` | 消費税の端数処理の画面用の選択肢(`TAX_ROUNDING_MODE_OPTIONS`)。計算は `report-renderer/compute-tax-amounts` を再公開(Backend と同じ計算) |
@@ -102,7 +102,12 @@ app/_shared/app/*、PermissionGuard.tsx
 | `_shared/app/` | アプリ全体で1つだけの状態(ログインユーザー・メニュー・画面権限・テーマ・画面説明)と、アプリ全体の設定を読む hook(`use-tax-rounding-mode`(消費税の端数処理)・`use-password-policy-description`(パスワードの決まりの説明)) |
 | `_shared/status/` | 伝票・マスタ・承認・消込などの状態の表示名と色 |
 | `_shared/data/` | データの読み込み(SWR)の共通設定。`swr-provider.tsx`(読み込み関数・全体の設定)、`swr-presets.ts`(マスタ・伝票の設定と使い方の決まり)。5-2 参照 |
-| `_shared/api/`・`_shared/types/` | 一覧のレスポンス、添付ファイル、選択肢などの共通の型 |
+| `_shared/api/`・`_shared/types/` | 一覧のレスポンス、添付ファイル、選択肢などの共通の型。`types/master-rows.ts` は品目・取引先の1行の型。`api/product-scan.ts` は読み取りで品目を1件引く(`lookupProductByScanCode`) |
+| `_shared/ui/MasterSearchSelect.tsx` | マスタの候補検索の欄(PERF-13)。欄にフォーカス・クリック・↓で、文字が空のまま1ページ目を読んで候補を出す(絞り込みなし)。入力すると、入力が止まってから(300ms)その文字で探し直す(入力中は「検索中…」)。候補は20件ずつ読み、一覧の下の「さらに表示」で次のページを追加する(自動では読まない。件数は「全 N 件中 M 件を表示」)。`searchUrl(keyword, page)` が page(1始まり)の URL を返す。選んだ行を `onChange(row)` で返す。`ProductSearchSelect`(品目)・`PartnerSearchSelect`(取引先)が URL を組み立てる。選択中の名前は `selected`、無ければ `byIdsBaseUrl` の by-ids で読む(同じ tick の欄の読みは1回にまとめ、読んだ行はキャッシュする)。`required` は選んだ値で判定する: 文字を入力しただけで選んでいない時は入力欄に `setCustomValidity`(「候補から選んでください」)を立てて form を無効にする。入力中の文字は、欄から出る(blur)・Escape で選択中の名前に戻す。選んだ値は「選ぶ」「クリア」の時だけ変わる(入力だけでは変えない)。`PartnerSearchSelect` は `getLabel`(表示名)を渡せる(商談の「(見込み客)」表示)。`types` に `"all"` を渡すと種別を絞らない(types を送らない・履歴や検索の絞り込み用。入力欄の候補は種別を絞る) |
+| `_shared/hooks/master-row-batch.ts` | マスタの行を id で読む共通の口(`requestMasterRowById`・`requestMasterRowsByIds`)。同じ tick の id を1回の by-ids にまとめ(200件ずつ)、読んだ行は id 単位で5分キャッシュする。読み込み済みの id は読まない |
+| `_shared/hooks/use-master-search.ts`・`use-master-names.ts` | 候補の読み込み(`useMasterSearchPaged`: ページを積み上げる。キーワードが変わると page 1 から読み直す。`useMasterSearch` は1ページだけの読み込み)・1件の行の読み込み(`useMasterRowById`)。`useProductNames(ids)`・`usePartnerNames(ids)`・`useLocationNames(ids)` は、画面に出ている id のうち読んでいない分だけを読んで引く。`useUserNames(ids)` は従業員番号を読み、氏名(`displayUserName` と同じ表示)を返す(読めない時は従業員番号のまま) |
+| `_shared/ui/ProductSearchSelect.tsx`・`PartnerSearchSelect.tsx`・`LocationSearchSelect.tsx`・`UserSearchSelect.tsx` | `MasterSearchSelect` を包んだ候補検索の欄。品目・取引先は値が id。`LocationSearchSelect`(`warehouseId` 必須。空の時は無効で「先に倉庫を選んでください」)は値がロケーション id、表示は「名前(コード)」。`UserSearchSelect` は値が従業員番号(`employeeNumber`)、表示は「氏名(社員番号)」で、`departmentId`・`roleId` で絞れる。ロケーション・ユーザーの `status` は `"active"`(既定)または `"all"`。ユーザーの by-ids は従業員番号で行を照らし合わせる(`master-row-batch` の `getKey`) |
+| `_shared/ui/DocumentPickerList.tsx`・`DocumentSelectField.tsx` | 伝票の一覧・選んだ伝票の取引先名は、表示している行の取引先の id だけを `usePartnerNames` で引く(全件の取引先は読まない) |
 
 ### 5-1. API の呼び出し
 

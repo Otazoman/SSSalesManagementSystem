@@ -33,6 +33,7 @@ import {
   findApprovalHistoryBlockedTargetIds,
   findPendingApprovalTargetIds,
 } from "../../../platform/csv/csv-approval-import";
+import { assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 
 const RESOURCE_KEY = "master_products";
 
@@ -48,6 +49,16 @@ export class ProductsService {
 
   async searchProducts(query: SearchProductsQuery, sort?: SortQuery) {
     return await this.repo.searchProducts(query, sort);
+  }
+
+  /** 品目コードの一括取得(一覧と同じ形)。件数の上限は route で検査する */
+  async findProductsByIds(ids: string[]) {
+    return await this.repo.findByIds(ids);
+  }
+
+  /** 読み取り(スキャン)の照合。有効な品目だけ。見つからなければ null */
+  async findActiveProductByScanCode(code: string) {
+    return await this.repo.findActiveByScanCode(code);
   }
 
   async searchProductsPage(
@@ -169,7 +180,8 @@ export class ProductsService {
   }
 
   async exportCsv(query: SearchProductsQuery) {
-    const items = await this.repo.getAllProductsForExport(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const items = assertCsvRowLimit(await this.repo.getAllProductsForExport(query));
     const header = [
       "id",
       "name",

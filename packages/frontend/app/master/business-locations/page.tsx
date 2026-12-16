@@ -14,7 +14,6 @@ import { BusinessLocationTable } from "./_components/BusinessLocationTable";
 import CsvImportPanel from "./_components/CsvImportPanel";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -37,8 +36,6 @@ export default function AdminBusinessLocationsPage() {
     departments,
     loading: permsLoading,
   } = usePagePermissions();
-
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isBusinessLocationWfEnabled ? "temporary" : "active",
@@ -104,8 +101,7 @@ export default function AdminBusinessLocationsPage() {
   } = usePaginatedList<BusinessLocationRecord>(
     `/api/business-locations?${searchParams.toString()}`,
     {
-      paginationEnabled,
-      enabled: canRead && !permsLoading && !paginationSettingLoading,
+      enabled: canRead && !permsLoading,
       cachePreset: "master",
     },
   );
@@ -318,7 +314,6 @@ export default function AdminBusinessLocationsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

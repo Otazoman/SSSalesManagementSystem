@@ -56,7 +56,6 @@ const DEFAULT_SETTINGS: UpdateCompanySettingsInput = {
   is_disposal_approval_enabled: false,
   is_damage_approval_enabled: false,
   is_return_approval_enabled: false,
-  is_pagination_enabled: false,
   tax_rounding_mode: "floor",
   fiscal_year_start_month: "4",
   smtp_host: "smtp.gmail.com",
@@ -110,6 +109,8 @@ export class CompanySettingsService {
     }
 
     const parsedData = JSON.parse(kvData);
+    // PERF-12: 一覧のページネーションは常時ON。旧設定 is_pagination_enabled は保存値に残っていても返さない
+    delete parsedData.is_pagination_enabled;
 
     // BUG-052: 承認機能のON/OFFは、実際の判定(workflow-engine/settings.ts)と同じく、保存値が true(文字列の
     // "true" を含む)の時だけONとする。保存されていない項目はOFF(以前はデフォルトON・旧フラグからの引き継ぎで
@@ -208,7 +209,6 @@ export class CompanySettingsService {
       is_disposal_approval_enabled: body.is_disposal_approval_enabled,
       is_damage_approval_enabled: body.is_damage_approval_enabled,
       is_return_approval_enabled: body.is_return_approval_enabled,
-      is_pagination_enabled: body.is_pagination_enabled,
       tax_rounding_mode: body.tax_rounding_mode,
       fiscal_year_start_month: body.fiscal_year_start_month,
       smtp_host: body.smtp_host.trim(),

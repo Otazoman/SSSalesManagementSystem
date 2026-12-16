@@ -1,8 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { BillingTable } from "./BillingTable";
 import type { BillingRecord } from "../_types";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { stubMasterByIds, resetMasterByIdsForTests } from "../../_test-support/master-by-ids";
+
+afterEach(() => resetMasterByIdsForTests());
 
 // TSK-019: BillingTable のテスト(取引先名・前受請求の印・選択と送信の出し分け・行クリックと並び替え)
 
@@ -20,31 +24,33 @@ function billing(overrides: Partial<BillingRecord>): BillingRecord {
   } as BillingRecord;
 }
 
+// 取引先名は by-ids(PERF-13)で読む
 const partners = [{ id: "P-1", name: "取引先1" }];
 
-function renderTable(overrides: Partial<ComponentProps<typeof BillingTable>> = {}) {
+function renderTable(overrides: Partial<ComponentProps<typeof BillingTable>> & { partnerRows?: typeof partners } = {}) {
+  const { partnerRows = partners, ...rest } = overrides;
   const props = {
     billings: [billing({})],
-    partners,
     onOpenDetail: vi.fn(),
-    ...overrides,
+    ...rest,
   };
-  render(<BillingTable {...props} />);
+  stubMasterByIds({ partners: partnerRows });
+  render(<BillingTable {...props} />, { wrapper: SwrTestWrapper });
   return props;
 }
 
 describe("BillingTable: 表示", () => {
-  it("取引先の名前・請求日・税込の合計を出す", () => {
+  it("取引先の名前・請求日・税込の合計を出す", async () => {
     renderTable();
-    expect(screen.getByText("取引先1")).toBeInTheDocument();
+    expect(await screen.findByText("取引先1")).toBeInTheDocument();
     expect(screen.getByText("2026-09-30")).toBeInTheDocument();
     expect(screen.getByText("¥5,500")).toBeInTheDocument();
     expect(screen.getByText("該当 1 件")).toBeInTheDocument();
   });
 
-  it("取引先が一覧に無い時は、取引先のコードをそのまま出す", () => {
-    renderTable({ partners: [] });
-    expect(screen.getByText("P-1")).toBeInTheDocument();
+  it("取引先が見つからない時は、取引先のコードをそのまま出す", async () => {
+    renderTable({ partnerRows: [] });
+    expect(await screen.findByText("P-1")).toBeInTheDocument();
   });
 
   it("前受請求には「前受請求」の印を付ける", () => {
@@ -73,7 +79,8 @@ describe("BillingTable: 選択と送信の出し分け", () => {
   it("選択済みの請求はチェックが入り、押すと選択の切り替えを呼ぶ", () => {
     const onSelectToggle = vi.fn();
     renderTable({ onSelectToggle, selectedBillingIds: ["BL-1"] });
-    const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
+    // 先頭は見出しの全選択欄。行の選択欄を見る
+    const checkbox = screen.getAllByRole("checkbox")[1] as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
     fireEvent.click(checkbox);
     expect(onSelectToggle).toHaveBeenCalledWith("BL-1");
@@ -88,9 +95,9 @@ describe("BillingTable: 選択と送信の出し分け", () => {
 });
 
 describe("BillingTable: 操作", () => {
-  it("行をクリックすると詳細を開く", () => {
+  it("行をクリックすると詳細を開く", async () => {
     const props = renderTable();
-    fireEvent.click(screen.getByText("取引先1"));
+    fireEvent.click(await screen.findByText("取引先1"));
     expect(props.onOpenDetail).toHaveBeenCalledWith("BL-1");
   });
 

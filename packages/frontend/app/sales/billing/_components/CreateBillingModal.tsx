@@ -2,13 +2,13 @@ import React, { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { Modal } from "../../../_shared/ui/Modal";
 import { DiscardCancelButton } from "../../../_shared/ui/DiscardGuard";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 import {
-  PartnerMaster,
   TaxCategoryLookup,
   UnbilledSalesInvoice,
 } from "../_types";
 import { ManualBillingItemForm } from "../_hooks/useBillingActions";
-import { selectablePartners } from "../../../_shared/partner-options";
 
 interface CreateBillingForm {
   partnerId: string;
@@ -24,7 +24,6 @@ interface CreateBillingForm {
 
 interface CreateBillingModalProps {
   isOpen: boolean;
-  partners: PartnerMaster[];
   taxCategories: TaxCategoryLookup[];
   createForm: CreateBillingForm;
   setCreateForm: React.Dispatch<React.SetStateAction<CreateBillingForm>>;
@@ -50,7 +49,6 @@ const isRedSlipInvoice = (inv: { documentType?: string }) =>
 
 export function CreateBillingModal({
   isOpen,
-  partners,
   taxCategories,
   createForm,
   setCreateForm,
@@ -97,21 +95,14 @@ export function CreateBillingModal({
     <Modal warnOnDiscard title="🧮 請求の新規登録" size="2xl" onClose={onClose}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="flex flex-col space-y-1">
-          <label className="text-[10px] font-bold text-slate-800">
+          <label htmlFor="create-billing-partner" className="text-[10px] font-bold text-slate-800">
             請求先*
           </label>
-          <select
-            className="w-full border border-slate-300 p-2 text-base sm:text-xs rounded bg-white text-slate-900"
+          <PartnerSearchSelect
+            id="create-billing-partner"
             value={createForm.partnerId}
-            onChange={(e) => onPartnerChange(e.target.value)}
-          >
-            <option value="">選択してください</option>
-            {selectablePartners(partners, createForm.partnerId).map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row: PartnerListRow | null) => onPartnerChange(row?.id ?? "")}
+          />
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">

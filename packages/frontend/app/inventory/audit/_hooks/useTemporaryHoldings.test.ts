@@ -48,23 +48,23 @@ describe("useTemporaryHoldings", () => {
   it("有効化すると保管中の一覧を取得し、倉庫・取引先の名前で引き当てる", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith("/api/temporary-holdings")) return json([{ id: "TH-1" }]);
+      if (url.startsWith("/api/temporary-holdings")) return json([{ id: "TH-1", partnerId: "P-1" }]);
       if (url.startsWith("/api/warehouses")) return json([{ id: "WH-1", name: "本社倉庫" }]);
-      if (url.startsWith("/api/partners")) return json({ data: [{ id: "P-1", name: "取引先A" }] });
+      // 取引先は全件を読まず、一覧に出す取引先の id だけ by-ids で読む(PERF-13)
+      if (url.startsWith("/api/partners/by-ids")) return json([{ id: "P-1", name: "取引先A", type: "CUSTOMER", status: "active" }]);
       return json([], 404);
     });
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useTemporaryHoldings(true));
 
-    await waitFor(() => expect(result.current.holdings).toEqual([{ id: "TH-1" }]));
+    await waitFor(() => expect(result.current.holdings).toEqual([{ id: "TH-1", partnerId: "P-1" }]));
     expect(result.current.query).toBe("status=HOLDING");
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain("/api/temporary-holdings?status=HOLDING");
     await waitFor(() => expect(result.current.warehouses).toEqual([{ id: "WH-1", name: "本社倉庫" }]));
-    expect(result.current.partners).toEqual([{ id: "P-1", name: "取引先A" }]);
     expect(result.current.warehouseName("WH-1")).toBe("本社倉庫");
     // 見つからないIDはIDをそのまま返す。空は空文字
     expect(result.current.warehouseName("WH-X")).toBe("WH-X");
-    expect(result.current.partnerName("P-1")).toBe("取引先A");
+    await waitFor(() => expect(result.current.partnerName("P-1")).toBe("取引先A"));
     expect(result.current.partnerName(null)).toBe("");
   });
 

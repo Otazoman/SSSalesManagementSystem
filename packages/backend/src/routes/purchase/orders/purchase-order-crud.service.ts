@@ -29,6 +29,10 @@ export class PurchaseOrderCrudService {
     return this.query.searchOrders(query, sort);
   }
 
+  searchOrdersAll(query: SearchOrdersQuery) {
+    return this.query.searchOrdersAll(query);
+  }
+
   searchOrdersPage(query: SearchOrdersQuery, params: PaginationParams, sort?: SortQuery) {
     return this.query.searchOrdersPage(query, params, sort);
   }

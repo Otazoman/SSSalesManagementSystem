@@ -12,7 +12,7 @@ import {
   isReceivingWorkflowGloballyEnabled,
   isReceivingResultWorkflowGloballyEnabled,
 } from "../../../workflow-engine/settings";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import type { RequestScope } from "../../../platform/http/request-scope";
 import { ReceiptsSubmitService } from "./receipts-submit.service";
 
@@ -26,7 +26,8 @@ export class ReceiptsCsvService {
 
   // 入出庫履歴一覧のCSV出力(検索条件に一致する全件、1行1明細のフラット形式)
   async generateCsv(searchParams: GetReceiptsQuery) {
-    const rows = await this.repo.findAllForCsv(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findAllForCsv(searchParams));
     const headers = [
       "headerId",
       "receivedDate",

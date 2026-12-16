@@ -1,27 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import {
-  PartnerRecord,
-  ProductRecord,
   WarehouseRecord,
   ReceiptInstructionItemRecord,
 } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
 import { todayJst } from "shared/date/jst-date";
 import {
-  PARTNERS_URL,
-  PRODUCTS_URL,
   WAREHOUSES_URL,
-  errorMessage,
   useMasterRead,
-  useReportLoadError,
 } from "../../_data/inventory-swr";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 
 const NO_WAREHOUSES: WarehouseRecord[] = [];
-const NO_PARTNERS: PartnerRecord[] = [];
-const NO_PRODUCTS: ProductRecord[] = [];
 
 export interface ReceiptInstructionLineDraft {
   key: string;
@@ -82,20 +76,13 @@ export function useReceiptInstructionForm(
   }, [departments]);
 
   // マスタは SWR で読む(5分のキャッシュ)
-  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
-  const { data: partnerData, error: partnerError } = useMasterRead<PartnerRecord[]>(PARTNERS_URL);
-  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(PRODUCTS_URL);
+  const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(WAREHOUSES_URL);
   // REQ-010: 入荷指示は自社倉庫・外部倉庫のどちらにも作れる(出荷指示と同じ)。直送用の倉庫だけ除く
   const warehouses = useMemo(
     () => (warehouseData ?? NO_WAREHOUSES).filter((w) => w.warehouseType !== "DIRECT"),
     [warehouseData],
   );
-  // 仕入先(SUPPLIER/BOTH)のみを選択肢にする
-  const partners = useMemo(
-    () => (partnerData ?? NO_PARTNERS).filter((p) => p.type === "SUPPLIER" || p.type === "BOTH"),
-    [partnerData],
-  );
-  const products = productData ?? NO_PRODUCTS;
+  const restoredEditTargetRef = useRef<unknown>(null);
 
   // Item6 Phase6-4: 見積書と同様、管理番号を任意入力できるようにする(空欄なら自動採番)
   const [customId, setCustomId] = useState("");
@@ -107,7 +94,7 @@ export function useReceiptInstructionForm(
     todayJst(),
   );
   const [memo, setMemo] = useState("");
-  const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<ProductListRow | null>(null);
   const [lotNumber, setLotNumber] = useState("");
   const [quantity, setQuantity] = useState("");
   const [lineMemo, setLineMemo] = useState("");
@@ -115,17 +102,13 @@ export function useReceiptInstructionForm(
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // 読み込みの失敗は、保存時のエラーと同じ欄に出す(以前の masters の読み込みと同じ)
-  const loadError = errorMessage(
-    warehouseError ?? partnerError ?? productError,
-    "マスタ情報の取得に失敗しました",
-  );
-  useReportLoadError(loadError, setError);
 
 
   useEffect(() => {
     if (!editTarget) return;
-    if (products.length === 0) return;
+    // 一度だけ復元する(名前の読込などで再実行されても、利用者が編集した明細を作り直さない)
+    if (restoredEditTargetRef.current === editTarget) return;
+    restoredEditTargetRef.current = editTarget;
     void (async () => {
       setPartnerId(editTarget.partnerId);
       setOrderId(editTarget.orderId || "");
@@ -134,11 +117,11 @@ export function useReceiptInstructionForm(
       setMemo(editTarget.memo || "");
       setLines(
         editTarget.items.map((item) => {
-          const product = products.find((p) => p.id === item.itemId);
           return {
             key: crypto.randomUUID(),
             itemId: item.itemId,
-            itemName: product?.name || item.itemId,
+            // 品目名は表示時に引く(明細には持たない。画面では品目の id から名前を引く)
+            itemName: "",
             lotNumber: item.lotNumber,
             instructedQuantity: item.instructedQuantity,
             memo: item.memo || "",
@@ -147,7 +130,7 @@ export function useReceiptInstructionForm(
         }),
       );
     })();
-  }, [editTarget, products]);
+  }, [editTarget]);
 
   // Item9: 発注からの新規作成prefill。editTargetと違いheaderIdを持たないため
   // submit()は通常のPOSTルートを通る(既存の差戻し再提出フローとは独立)
@@ -284,10 +267,15 @@ export function useReceiptInstructionForm(
     }
   };
 
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  // (取引先・品目は候補検索で読むため、ここには含めない)
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
+  ]);
+
   return {
+    masterLoadFailures,
     warehouses,
-    partners,
-    products,
     applicantDepartmentSurrogateId,
     setApplicantDepartmentSurrogateId,
     customId,

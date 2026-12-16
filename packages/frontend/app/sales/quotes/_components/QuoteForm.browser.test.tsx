@@ -11,10 +11,8 @@ import {
   pageOverflowsHorizontally,
 } from "../../../../test-support/responsive";
 import type {
-  PartnerMaster,
   QuoteAttachment,
   QuoteRecord,
-  UserOption,
 } from "../_types";
 
 // 実ブラウザ: 見積の入力フォームの各部品が、スマホ・タブレット・PCで横にはみ出さず、
@@ -81,16 +79,12 @@ function Form({ editing }: { editing: boolean }) {
         setQuoteTitle={noop}
         customerId="P1"
         onPartnerChange={noop}
-        partners={[{ id: "P1", name: long }] as PartnerMaster[]}
         quoteDate="2026-09-01"
         setQuoteDate={noop}
         validUntil="2026-09-30"
         setValidUntil={noop}
         salesPersonEmployeeNumber="E1"
         onSalesPersonChange={noop}
-        userMaster={
-          [{ id: "u1", name: "サンプル 太郎", employeeNumber: "E1" }] as UserOption[]
-        }
         salesPersonDepartment=""
         setSalesPersonDepartment={noop}
         departments={[]}

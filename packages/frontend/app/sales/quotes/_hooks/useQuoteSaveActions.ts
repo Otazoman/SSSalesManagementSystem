@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { loadPartnerName } from "../../_lib/master-lookups";
 import {
-  PartnerMaster,
   QuoteAttachment,
   QuoteFormPayload,
   QuoteItem,
@@ -15,17 +15,18 @@ interface SavedQuoteSummary {
   isRevisionUp: boolean;
   // BUG-058: 編集で確定(APPROVED)にして保存した場合はtrue。保存後の画面に「このまま確定する」を出さない
   isConfirmed: boolean;
+  // 保存されたステータス(新規・改定はBackendで必ずDRAFT。編集は選んだステータスまたは既存のステータス)
+  status: string;
 }
 
 interface UseQuoteSaveActionsProps {
-  partners: PartnerMaster[];
   editingId: string | null;
   setEditingId: (id: string) => void;
   setQuoteId: (id: string) => void;
   setViewMode: (mode: "LIST" | "FORM") => void;
-  filters: Record<string, string>;
+  filters: Record<string, string | null>;
   filterStatus: string;
-  syncQuotes: (filters: Record<string, string>) => Promise<void>;
+  syncQuotes: (filters: Record<string, string | null>) => Promise<void>;
   setError: (msg: string) => void;
   setMessage: (msg: string) => void;
   setIsSubmitting: (v: boolean) => void;
@@ -36,7 +37,6 @@ interface UseQuoteSaveActionsProps {
 // 両方ともフロントの入力値からAPI送信用JSON payloadを組み立てる処理が中心で、
 // 一覧画面の操作(useQuoteListActions.ts)とは関心事が異なるため分離している
 export function useQuoteSaveActions({
-  partners,
   editingId,
   setEditingId,
   setQuoteId,
@@ -87,10 +87,7 @@ export function useQuoteSaveActions({
       return base;
     });
 
-    const currentPartner = partners.find((c) => c.id === payload.customerId);
-    const customerName = currentPartner
-      ? currentPartner.name
-      : payload.customerId;
+    const customerName = await loadPartnerName(payload.customerId);
     const targetDeptId = payload.companyDepartment?.trim() || null;
 
     const quoteJson = {
@@ -174,6 +171,7 @@ export function useQuoteSaveActions({
         isRevisionUp,
         // 新規登録・改定はBackendで必ず下書きになる。編集の保存だけが選んだステータスのまま保存される
         isConfirmed: !!editingId && !isRevisionUp && payload.status === "APPROVED",
+        status: editingId && !isRevisionUp ? payload.status : "DRAFT",
       });
 
       // 改定（新バージョン作成）だった場合はフォームを最新IDに追従させる

@@ -18,6 +18,7 @@ import {
   SearchStockTransfersQuery,
 } from "./transfers.schema";
 import { receivedByTransferItem, recalculateTransfer } from "./transfers.ledger";
+import type { BatchItem } from "drizzle-orm/batch";
 import { requireWarehousePartner } from "../../../platform/partners/warehouse-partner";
 import { roundQuantity } from "../../../platform/quantity/quantity";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -79,7 +80,7 @@ export class StockTransfersService {
           .selectDistinct({ id: schema.itemReceiptHeaders.id, status: schema.itemReceiptHeaders.status, receivedDate: schema.itemReceiptHeaders.receivedDate })
           .from(schema.itemReceiptItems)
           .innerJoin(schema.itemReceiptHeaders, eq(schema.itemReceiptHeaders.id, schema.itemReceiptItems.receiptHeaderId))
-          .where(inArray(schema.itemReceiptItems.stockTransferItemId, items.map((i) => i.id)))
+          .where(inJsonList(schema.itemReceiptItems.stockTransferItemId, items.map((i) => i.id)))
       : [];
     const [shipment] = transfer.shipmentId
       ? await db
@@ -237,7 +238,9 @@ export class StockTransfersService {
           sortOrder: index,
         };
       });
-      await db.insert(schema.stockTransferItems).values(rows);
+      // BUG-164: 明細を1文にまとめると D1 の変数の上限(100個)に当たるため、1行ずつの INSERT を batch にする
+      const itemInserts: BatchItem<"sqlite">[] = rows.map((row) => db.insert(schema.stockTransferItems).values(row));
+      await db.batch(itemInserts as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
       await db
         .update(schema.stockTransfers)
         .set({ shipmentId, shipmentInstructionId, receiptInstructionId })

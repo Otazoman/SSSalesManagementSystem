@@ -5,8 +5,10 @@ import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
 import { Button } from "../../../_shared/ui/Button";
+import { UserSearchSelect } from "../../../_shared/ui/UserSearchSelect";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import { PurchaseOrderItemsTable } from "./PurchaseOrderItemsTable";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 import { PurchaseOrderDeliveryDateReflection } from "./PurchaseOrderDeliveryDateReflection";
 import { PurchaseOrderAttachmentsSection } from "./PurchaseOrderAttachmentsSection";
 import { PurchaseOrderReceiptProgress } from "./PurchaseOrderReceiptProgress";
@@ -17,8 +19,6 @@ import {
   PurchaseOrderAttachment,
   ItemMaster,
   ProjectLookup,
-  PartnerLookup,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -27,7 +27,6 @@ import {
   DeliveryDateReflection,
 } from "../_types";
 import type { ApplicantDepartmentOption } from "../../../types";
-import { selectablePartners } from "../../../_shared/partner-options";
 import { AdvanceTransactionField, type AdvanceDocumentSummary } from "../../../_shared/ui/AdvanceTransactionField";
 import { useHasPermission } from "../../../_shared/app/use-page-permission";
 
@@ -40,7 +39,6 @@ interface PurchaseOrderFormProps {
   setTitle: (v: string) => void;
   partnerId: string;
   onSupplierMasterSelect: (partnerId: string) => void;
-  suppliers: PartnerLookup[];
   requestId: string | null;
   orderDate: string;
   setOrderDate: (v: string) => void;
@@ -53,7 +51,7 @@ interface PurchaseOrderFormProps {
     patch: Partial<PurchaseOrderItemRecord>,
   ) => void;
   onItemTypeChange: (index: number, type: "MASTER" | "DIRECT") => void;
-  onItemMasterSelect: (index: number, itemId: string) => void;
+  onItemMasterSelect: (index: number, item: ItemMaster | null) => void;
   onItemQuantityChange: (index: number, quantity: number) => void;
   removeItemRow: (index: number) => void;
   moveItemUp: (index: number) => void;
@@ -104,7 +102,6 @@ interface PurchaseOrderFormProps {
   savedTransactionType?: "NORMAL" | "ADVANCE" | null;
   advancePayment?: AdvanceDocumentSummary | null;
   setAdvancePayment?: (v: AdvanceDocumentSummary | null) => void;
-  userMaster: UserOption[];
   units: UnitLookup[];
   taxCategories: TaxCategoryLookup[];
   accounts?: AccountLookup[];
@@ -129,7 +126,6 @@ interface PurchaseOrderFormProps {
     rate0: { excl: number; tax: number };
   };
   calcTotal: () => number;
-  allItems: ItemMaster[];
   projects: ProjectLookup[];
   isPurchaseOrderWfEnabled: boolean;
   isApprovedEdit: boolean;
@@ -162,7 +158,6 @@ export function PurchaseOrderForm({
   setTitle,
   partnerId,
   onSupplierMasterSelect,
-  suppliers,
   requestId,
   orderDate,
   setOrderDate,
@@ -217,7 +212,6 @@ export function PurchaseOrderForm({
   savedTransactionType = null,
   advancePayment = null,
   setAdvancePayment,
-  userMaster,
   units,
   taxCategories,
   accounts = [],
@@ -235,7 +229,6 @@ export function PurchaseOrderForm({
   calcTax,
   calcTaxBreakdown,
   calcTotal,
-  allItems,
   projects,
   isPurchaseOrderWfEnabled,
   isApprovedEdit,
@@ -347,23 +340,15 @@ export function PurchaseOrderForm({
           </FormField>
 
           <FormField label="仕入先" required>
-            <select
+            {/* BUG-063: 取引停止の仕入先は候補に出さない(既に選ばれている伝票では名前を残す)。候補は検索で絞る(PERF-13) */}
+            <PartnerSearchSelect
               required
-              className={`${formFieldInputClass} cursor-pointer`}
+              ariaLabel="仕入先"
+              types={["SUPPLIER", "BOTH"]}
               value={partnerId}
-              onChange={(e) => onSupplierMasterSelect(e.target.value)}
+              onChange={(row) => onSupplierMasterSelect(row?.id ?? "")}
               disabled={isLocked}
-            >
-              <option value="" disabled>
-                -- 仕入先を選択 --
-              </option>
-              {/* BUG-063: 取引停止の仕入先は選択肢に出さない(既に選ばれている伝票では表示を残す) */}
-              {selectablePartners(suppliers, partnerId).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    [{s.id}] {s.name}
-                  </option>
-                ))}
-            </select>
+            />
           </FormField>
 
           <FormField label="プロジェクト">
@@ -383,35 +368,22 @@ export function PurchaseOrderForm({
           </FormField>
 
           <FormField label="発注担当者">
-            <select
-              className={`${formFieldInputClass} cursor-pointer`}
+            {/* 有効な社員から候補検索で選ぶ(PERF-15) */}
+            <UserSearchSelect
+              ariaLabel="発注担当者"
               value={purchasePersonEmployeeNumber}
-              onChange={(e) => setPurchasePersonEmployeeNumber(e.target.value)}
+              onChange={(row) => setPurchasePersonEmployeeNumber(row?.employeeNumber ?? "")}
               disabled={isLocked}
-            >
-              <option value="">-- 担当者を選択 --</option>
-              {userMaster.map((user) => (
-                <option key={user.id} value={user.employeeNumber}>
-                  {user.name} ({user.employeeNumber})
-                </option>
-              ))}
-            </select>
+            />
           </FormField>
 
           <FormField label="入力者" hint="実際にこの伝票を入力した担当者">
-            <select
-              className={`${formFieldInputClass} cursor-pointer`}
+            <UserSearchSelect
+              ariaLabel="入力者"
               value={inputPersonEmployeeNumber}
-              onChange={(e) => setInputPersonEmployeeNumber(e.target.value)}
+              onChange={(row) => setInputPersonEmployeeNumber(row?.employeeNumber ?? "")}
               disabled={isLocked}
-            >
-              <option value="">-- 担当者を選択 --</option>
-              {userMaster.map((user) => (
-                <option key={user.id} value={user.employeeNumber}>
-                  {user.name} ({user.employeeNumber})
-                </option>
-              ))}
-            </select>
+            />
           </FormField>
 
           <FormField label="発注書印字納期">
@@ -608,7 +580,6 @@ export function PurchaseOrderForm({
 
         <PurchaseOrderItemsTable
           items={items}
-          allItems={allItems}
           units={units}
           taxCategories={taxCategories}
           accounts={accounts}

@@ -4,25 +4,26 @@ import {
   OrderAttachment,
   OrderFormPayload,
   OrderItem,
-  PartnerMaster,
 } from "../_types";
+import { loadPartnerName } from "../../_lib/master-lookups";
 
 interface SavedOrderSummary {
   id: string;
   title: string;
   partnerName: string;
   totalAmount: number;
+  // 保存されたステータス(新規は必ずDRAFT。更新は画面のステータス=既存のステータス)
+  status: string;
 }
 
 interface UseOrderSaveActionsProps {
-  partners: PartnerMaster[];
   editingId: string | null;
   setEditingId: (id: string) => void;
   setOrderId: (id: string) => void;
   setViewMode: (mode: "LIST" | "FORM") => void;
-  filters: Record<string, string>;
+  filters: Record<string, string | null>;
   filterStatus: string;
-  syncOrders: (filters: Record<string, string>) => Promise<void>;
+  syncOrders: (filters: Record<string, string | null>) => Promise<void>;
   setError: (msg: string) => void;
   setMessage: (msg: string) => void;
   setWarning: (msg: string) => void;
@@ -33,7 +34,6 @@ interface UseOrderSaveActionsProps {
 // Item7: quotes/_hooks/useQuoteSaveActions.tsと同じ方針。
 // 見積と違い改定(Ver.UP)の概念が無いため、isRevisionUp分岐は持たない
 export function useOrderSaveActions({
-  partners,
   editingId,
   setEditingId,
   setOrderId,
@@ -77,8 +77,6 @@ export function useOrderSaveActions({
       return base;
     });
 
-    const currentPartner = partners.find((p) => p.id === payload.partnerId);
-    const partnerName = currentPartner ? currentPartner.name : payload.partnerId;
     const targetDeptId = payload.companyDepartment?.trim() || null;
 
     const orderJson = {
@@ -146,11 +144,15 @@ export function useOrderSaveActions({
       setMessage(editingId ? "受注情報を更新しました" : "受注情報を新規登録しました");
       if (data.warning) setWarning(data.warning);
 
+      // 保存した取引先の名前(保存後の表示用。保存の内容には含めない)
+      const partnerName = await loadPartnerName(payload.partnerId);
       setSavedOrderSummary({
         id: targetSavedId,
         title: payload.orderTitle || "(件名なし)",
         partnerName,
         totalAmount: payload.totalAmount,
+        // 新規登録はBackendで必ずDRAFTになる。更新は承認機能の有無に関わらず画面のステータスが保存される
+        status: editingId ? payload.status : "DRAFT",
       });
 
       void syncOrders({ ...filters, status: filterStatus });

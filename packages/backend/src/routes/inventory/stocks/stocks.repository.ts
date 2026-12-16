@@ -6,6 +6,7 @@ import { GetStocksQuery } from "./stocks.schema";
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const STOCKS_SORT_COLUMNS = {
@@ -89,8 +90,10 @@ export class StockRepository {
   }
 
   // 在庫照会(商品名・倉庫名・ロケーション名を結合して返す)
-  async findCurrentStocks(searchParams: GetStocksQuery, sort: SortQuery = {}) {
-    return await this.buildStockListQuery(searchParams, sort);
+  async findCurrentStocks(searchParams: GetStocksQuery, sort: SortQuery = {}, limit?: number) {
+    const listQuery = this.buildStockListQuery(searchParams, sort);
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async findCurrentStocksPage(

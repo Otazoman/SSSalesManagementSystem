@@ -802,8 +802,8 @@ npx wrangler r2 object put system/company/company_seal.png --file=company/compan
 | 項目 | 内容 | 参照 |
 |---|---|---|
 | ログインの回数の制限 | 同じ IP からのログインは 60 秒に10回までです。**同じ回線の事務所から大勢が同時にログインすると、上限に当たることがあります**。利用する人数に合わせて上限を決めます(`packages/frontend/wrangler.jsonc.example` の `ratelimits`。変えたら `wrangler.jsonc` を作り直して Frontend を反映) | [全体設計 4-4](docs/architecture/overview.md#4-4-ログイン前の回数の制限と-turnstile) |
+| ログイン時の確認コード(推奨) | 管理画面の「会社設定」の「全員にログイン時の確認コード(OTP)を必須にする」を ON にします(初期値は OFF)。パスワードが漏れても、メールに届く確認コードが無ければログインできません。帳票の PDF はブラウザで作り、Backend は中身を確かめられないため、アカウントの乗っ取りで書き換えた帳票を送られないよう、ログインを固くしておきます | [全体設計 帳票 PDF](docs/architecture/overview.md)・[会社設定](docs/manual/admin/company-settings.md) |
 | バックアップ | 定期的に取る PC と、取った後の保存先(社内の NAS など)を決めて、定期実行を設定します。別の場所へのコピーは仕組みに入っていません | [バックアップと復元の手順 3-3](docs/development/backup-restore.md#3-3-自動で取る手元の-pc-で定期実行) |
-| 一覧のページネーション | 管理画面の「会社設定」で有効にします(初期値は無効)。無効のままだと一覧が全件を読むため、件数が増えると遅くなります | [会社設定](docs/manual/admin/company-settings.md) |
 
 **これで本番の構築は完了です。**
 

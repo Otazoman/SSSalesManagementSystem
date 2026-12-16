@@ -7,12 +7,8 @@ import useSWR from "swr";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
 
-/** 共通のマスタの key(同じ URL は画面が違っても1つのキャッシュを共有する) */
+/** 共通のマスタの key(同じ URL は画面が違っても1つのキャッシュを共有する)。ロケーション・ユーザーは全件を読まない(PERF-15) */
 export const WAREHOUSES_URL = "/api/warehouses?status=active";
-export const LOCATIONS_URL = "/api/locations?status=active";
-export const PRODUCTS_URL = "/api/products?status=active";
-export const PARTNERS_URL = "/api/partners?status=active";
-export const USERS_URL = "/api/users";
 
 /** マスタの読み込み(MASTER: 一度読んだ key は5分間、開き直しても読まない) */
 export function useMasterRead<T>(key: string | null) {

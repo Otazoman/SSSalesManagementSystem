@@ -11,6 +11,7 @@ import { PurchaseRequisitionTable } from "./_components/PurchaseRequisitionTable
 import { PurchaseRequisitionPreview } from "./_components/PurchaseRequisitionPreview";
 import { SavedSummaryModal } from "../../_shared/ui/SavedSummaryModal";
 import { PurchaseRequisitionSearchForm } from "./_components/PurchaseRequisitionSearchForm";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 import { SalesOrderPickerModal } from "./_components/SalesOrderPickerModal";
 import { PurchaseOrderPickerModal } from "./_components/PurchaseOrderPickerModal";
 import { ReorderSuggestionPickerModal } from "./_components/ReorderSuggestionPickerModal";
@@ -19,6 +20,7 @@ import { PurchaseRequisitionRecord } from "./_types";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 
@@ -41,7 +43,6 @@ export default function PurchaseRequisitionsPage() {
 
   const {
     requisitions,
-    paginationEnabled,
     page,
     setPage,
     limit,
@@ -52,7 +53,6 @@ export default function PurchaseRequisitionsPage() {
     sortDirection,
     sortKeys,
     setSort,
-    allItems,
     projects,
     orgDepartments,
     filterStatus,
@@ -82,8 +82,6 @@ export default function PurchaseRequisitionsPage() {
     removeItemRow,
     moveItemUp,
     moveItemDown,
-    suppliers,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -137,6 +135,7 @@ export default function PurchaseRequisitionsPage() {
     handleDeleteLink,
     handleDownloadCsv,
     handleImportCsv,
+    masterLoadFailures,
   } = usePurchaseRequisitionOperations({
     canRead,
     isPurchaseRequisitionWfEnabled,
@@ -200,13 +199,12 @@ export default function PurchaseRequisitionsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <PurchaseRequisitionSearchForm
-            suppliers={suppliers}
-            userMaster={userMaster}
-            filters={searchFilters}
+            filters={applyStaffFilter(searchFilters, "applicantId", staffFilterDefault(currentUser) ?? "")}
             setFilters={setSearchFilters}
             onClear={handleClearSearchFilters}
           />
@@ -328,7 +326,6 @@ export default function PurchaseRequisitionsPage() {
             onDeleteLink={handleDeleteLink}
             onCopyToNewDraft={handleCopyToNewDraft}
             onPreview={handleOpenPreview}
-            userMaster={userMaster}
             sortBy={sortBy}
             sortDirection={sortDirection}
             sortKeys={sortKeys}
@@ -336,13 +333,10 @@ export default function PurchaseRequisitionsPage() {
           />
           <PurchaseRequisitionPreview
             requisition={previewRequisition}
-            suppliers={suppliers}
-            allItems={allItems}
             onClose={() => setPreviewRequisition(null)}
           />
-          {/* BUG-032: 会社設定の「一覧のページ分割」に従う */}
+          {/* BUG-032: 一覧は常にページ分割する(PERF-12: 会社設定による切り替えは廃止) */}
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}
@@ -397,7 +391,6 @@ export default function PurchaseRequisitionsPage() {
             partnerName={partnerName}
             partnerInputType={partnerInputType}
             onSupplierMasterSelect={onSupplierMasterSelect}
-            suppliers={suppliers}
             projectId={projectId}
             setProjectId={setProjectId}
             isDirectShipment={isDirectShipment}
@@ -407,7 +400,6 @@ export default function PurchaseRequisitionsPage() {
             setApplicantId={setApplicantId}
             inputPersonEmployeeNumber={inputPersonEmployeeNumber}
             setInputPersonEmployeeNumber={setInputPersonEmployeeNumber}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
@@ -425,7 +417,6 @@ export default function PurchaseRequisitionsPage() {
             calcTax={calcTax}
             calcTaxBreakdown={calcTaxBreakdown}
             calcTotal={calcTotal}
-            allItems={allItems}
             projects={projects}
             orgDepartments={orgDepartments}
             isPurchaseRequisitionWfEnabled={isPurchaseRequisitionWfEnabled}
@@ -456,17 +447,28 @@ export default function PurchaseRequisitionsPage() {
           partnerLabel="仕入先名"
           summary={savedSummary}
           previewLabel="👁️ 保存した購買申請を内容確認で見る"
-          approveLabel={isPurchaseRequisitionWfEnabled ? "🚀 このまま承認を申請する" : "✅ このまま確定する"}
+          // 下書きのときだけ承認申請/確定のボタンを出す(承認・確定済みは申請できないため)
+          approveLabel={
+            savedSummary.status === "DRAFT"
+              ? isPurchaseRequisitionWfEnabled
+                ? "🚀 このまま承認を申請する"
+                : "✅ このまま確定する"
+              : undefined
+          }
           onPreview={() => {
             const targetId = savedSummary.id;
             setSavedSummary(null);
             void handleOpenPreview({ id: targetId } as PurchaseRequisitionRecord);
           }}
           // BUG-108: 承認機能が無効の時も、保存の後にそのまま確定できる(発注と同じ)
-          onApprove={() => {
-            setSavedSummary(null);
-            void handleSubmitForApproval();
-          }}
+          onApprove={
+            savedSummary.status === "DRAFT"
+              ? () => {
+                  setSavedSummary(null);
+                  void handleSubmitForApproval();
+                }
+              : undefined
+          }
           onContinue={() => setSavedSummary(null)}
           onBackToList={() => {
             setSavedSummary(null);

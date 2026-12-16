@@ -2,7 +2,9 @@
 
 import { formatJstDate } from "shared/date/jst-date";
 import { DataTable } from "../../../_shared/ui/DataTable";
-import { PurchaseOrderRecord, PartnerLookup, UserOption } from "../_types";
+import { PageSelectCheckbox } from "../../../_shared/ui/SelectionBar";
+import { PurchaseOrderRecord } from "../_types";
+import { usePartnerNames, useUserNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import {
   PENDING_UPDATE_REQUEST_BADGE,
@@ -13,8 +15,11 @@ interface PurchaseOrderTableProps {
   // BUG-080: 承認機能が無効なら、承認済み(APPROVED)を「確定」と表示する(省略時は「承認済み」)
   approvalEnabled?: boolean;
   orders: PurchaseOrderRecord[];
-  partners: PartnerLookup[];
   selectedOrderIds: string[];
+  /** このページの全選択・全解除 */
+  onTogglePage: () => void;
+  pageAllSelected: boolean;
+  pageIndeterminate: boolean;
   onSelectToggle: (id: string) => void;
   canUpdate: boolean;
   canDelete: boolean;
@@ -31,15 +36,16 @@ interface PurchaseOrderTableProps {
   // BUG-101: 「内容確認」(見積・購買申請の一覧と同じ参照用パネル)
   onPreview?: (r: PurchaseOrderRecord) => void;
   // BUG-102: 発注担当者・入力者を名前で出すためのユーザー一覧
-  userMaster?: UserOption[];
 }
 
 export function PurchaseOrderTable({
   approvalEnabled,
   orders,
-  partners,
   selectedOrderIds,
   onSelectToggle,
+  onTogglePage,
+  pageAllSelected,
+  pageIndeterminate,
   canUpdate,
   canDelete,
   isSubmitting,
@@ -52,17 +58,31 @@ export function PurchaseOrderTable({
   sortKeys,
   onSortChange,
   onPreview,
-  userMaster = [],
 }: PurchaseOrderTableProps) {
-  const userName = (employeeNumber?: string | null) =>
-    (employeeNumber && userMaster.find((u) => u.employeeNumber === employeeNumber)?.name) || employeeNumber || "-";
-  const partnerName = (partnerId?: string | null) =>
-    partners.find((p) => p.id === partnerId)?.name || partnerId || "-";
+  // 発注担当者・入力者の氏名は、この一覧に出ている従業員番号だけを読む(PERF-15)
+  const userNames = useUserNames(orders.flatMap((o) => [o.purchasePersonEmployeeNumber, o.inputPersonEmployeeNumber]));
+  const userName = (employeeNumber?: string | null) => userNames(employeeNumber) || "-";
+  // 表示中の発注の取引先だけ、名前を by-ids で読む(PERF-13)
+  const supplierName = usePartnerNames(orders.map((o) => o.partnerId));
+  const partnerName = (partnerId?: string | null) => supplierName(partnerId) || "-";
 
   return (
     <DataTable
       columns={[
-        { key: "select", label: "選択", align: "center" },
+        {
+          key: "select",
+          label: (
+            <div className="flex flex-col items-center gap-1">
+              <PageSelectCheckbox
+                checked={pageAllSelected}
+                indeterminate={pageIndeterminate}
+                onChange={onTogglePage}
+              />
+              <span className="text-[10px] text-slate-700">選択</span>
+            </div>
+          ),
+          align: "center",
+        },
         { key: "id", label: "発注番号", sortable: true },
         { key: "title", label: "件名", sortable: true },
         { key: "partnerId", label: "仕入先", sortable: true, className: "min-w-[10rem] whitespace-nowrap" },

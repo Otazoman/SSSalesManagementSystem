@@ -20,7 +20,11 @@ export function useCsvDownload({ fileNamePrefix, onError }: UseCsvDownloadOption
       setDownloading(true);
       try {
         const res = await fetch(url, { credentials: "include" });
-        if (!res.ok) throw new Error("CSVのダウンロードに失敗しました");
+        if (!res.ok) {
+          // PERF-14: サーバーの案内文(件数超過など)をそのまま表示する
+          const body = (await res.json().catch(() => null)) as { message?: string } | null;
+          throw new Error(body?.message ?? "CSVのダウンロードに失敗しました");
+        }
 
         const blob = await res.blob();
         const objectUrl = window.URL.createObjectURL(blob);

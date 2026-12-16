@@ -8,6 +8,7 @@ import { MessageBanner } from "../../../_shared/ui/MessageBanner";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { todayJst } from "shared/date/jst-date";
 import { NamedOption } from "../_hooks/useTemporaryHoldings";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
 import { HoldingCategory } from "../_types/temporary-holdings";
 import { HoldingLinePickerModal } from "./holding-line-pickers";
 
@@ -19,7 +20,6 @@ export interface PurchaseOrderLineSource {
 
 interface Props {
   warehouses: NamedOption[];
-  partners: NamedOption[];
   source: PurchaseOrderLineSource | null;
   onClose: () => void;
   onSaved: (message: string) => void;
@@ -30,7 +30,7 @@ interface OrderDetail {
   items: Array<{ id: string; itemName: string | null; quantity: number; inputType?: string | null }>;
 }
 
-export function TemporaryHoldingReceiveModal({ warehouses, partners, source, onClose, onSaved }: Props) {
+export function TemporaryHoldingReceiveModal({ warehouses, source, onClose, onSaved }: Props) {
   const [category, setCategory] = useState<HoldingCategory>("OWN");
   const [itemName, setItemName] = useState("");
   const [spec, setSpec] = useState("");
@@ -163,14 +163,15 @@ export function TemporaryHoldingReceiveModal({ warehouses, partners, source, onC
             </select>
           </FormField>
           <FormField label="取引先" required={category === "CUSTODY"} hint={category === "CUSTODY" ? "預り品は預け主の取引先が必須です" : undefined}>
-            <select className={formFieldInputClass} value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
-              <option value="">(なし)</option>
-              {partners.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}({p.id})
-                </option>
-              ))}
-            </select>
+            {/* 取引先は候補検索で選ぶ(PERF-13)。有効・仮登録の取引先(種別は問わない)を候補にする */}
+            <PartnerSearchSelect
+              ariaLabel="取引先"
+              value={partnerId}
+              onChange={(row) => setPartnerId(row?.id ?? "")}
+              types={["CUSTOMER", "SUPPLIER", "BOTH", "PROSPECT"]}
+              statuses={["active", "temporary"]}
+              placeholder="(なし・コード・名前で検索)"
+            />
           </FormField>
           <FormField label="品名" required>
             <input className={formFieldInputClass} value={itemName} onChange={(e) => setItemName(e.target.value)} />

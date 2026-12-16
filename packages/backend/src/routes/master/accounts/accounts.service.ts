@@ -4,7 +4,7 @@ import {
   RegisterAccountInput,
   UpdateAccountInput,
 } from "./accounts.schema";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import {
@@ -167,7 +167,8 @@ export class AccountsService {
   }
 
   async downloadCsv(query: GetAccountsQuery) {
-    const data = await this.repo.findMany(query);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.findMany(query, {}, LIST_CSV_FETCH_LIMIT));
 
     this.scope.recordAudit("EXPORT_ACCOUNTS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: data.length,

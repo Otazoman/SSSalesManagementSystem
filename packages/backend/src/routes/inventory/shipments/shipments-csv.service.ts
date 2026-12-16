@@ -14,7 +14,7 @@ import {
   isShippingWorkflowGloballyEnabled,
   isShippingResultWorkflowGloballyEnabled,
 } from "../../../workflow-engine/settings";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { ShipmentsSubmitService } from "./shipments-submit.service";
 
 // 出庫の CSV の入出力(納品予定データの出力・入出庫履歴の出力・CSV の一括登録)
@@ -77,7 +77,8 @@ export class ShipmentsCsvService {
 
   // 入出庫履歴一覧のCSV出力(検索条件に一致する全件、1行1明細のフラット形式)
   async generateCsv(searchParams: GetShipmentsQuery) {
-    const rows = await this.repo.findAllForCsv(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findAllForCsv(searchParams));
     const headers = [
       "headerId",
       "shippedDate",

@@ -1,10 +1,8 @@
-import { PartnerMaster, ProductMaster } from "../_types";
+import { PartnerMaster } from "../_types";
 import { OrderFormHeader } from "./useOrderFormHeader";
 import { OrderFormItems } from "./useOrderFormItems";
 
 interface UseOrderFormPartnerChangeProps {
-  partners: PartnerMaster[];
-  products: ProductMaster[];
   fetchSpecialPrice: (partnerId: string, prodID: string, quantity: number) => Promise<number | null>;
   header: OrderFormHeader;
   items: OrderFormItems;
@@ -14,8 +12,6 @@ interface UseOrderFormPartnerChangeProps {
  * 取引先を変えたときの処理。取引先・納品場所・支払条件を更新し、明細の単価を取り直す(BUG-054)。
  */
 export function useOrderFormPartnerChange({
-  partners,
-  products,
   fetchSpecialPrice,
   header,
   items,
@@ -28,12 +24,12 @@ export function useOrderFormPartnerChange({
   } = header;
   const { setItems, setAutoDeliveryDate } = items;
 
-  const handlePartnerChange = async (newPartnerId: string) => {
+  // targetPartner: 候補検索で選んだ取引先の行(納品場所・支払条件に使う)。無ければ納品場所・支払条件は変えない
+  const handlePartnerChange = async (newPartnerId: string, targetPartner?: PartnerMaster | null) => {
     setPartnerId(newPartnerId);
     if (!newPartnerId) return;
 
-    const targetPartner = partners.find((p) => p.id === newPartnerId);
-    if (targetPartner) {
+    if (targetPartner && targetPartner.id === newPartnerId) {
       setDeliveryDate("注文確定後、約2週間でお届け");
       setAutoDeliveryDate(null);
       if (targetPartner.address && targetPartner.address.trim() !== "") {
@@ -73,9 +69,9 @@ export function useOrderFormPartnerChange({
           if (specialPriceVal !== null) {
             return { ...item, unitPrice: specialPriceVal };
           }
-          const originalProd = products.find((p) => p.id === item.itemId);
+          const originalProd = await items.findProductRow(item.itemId);
           if (originalProd) {
-            return { ...item, unitPrice: originalProd.price ?? 0 };
+            return { ...item, unitPrice: originalProd.standardSalesPrice ?? 0 };
           }
         }
         return item;

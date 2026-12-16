@@ -275,12 +275,42 @@ export function describeDeleteRoute(opts: {
 }
 
 /** CSVダウンロード系(GET、`text/csv`を返す)向けプリセット。 */
-export function describeCsvDownloadRoute(opts: { summary: string; tags: string[] }) {
+export function describeCsvDownloadRoute(opts: {
+  summary: string;
+  tags: string[];
+  /** PERF-14: 一覧と同じ検索条件(describeListRoute の query と同じ。既存の vValidator と同じスキーマ) */
+  query?: AnySchema;
+}) {
   return describeApiRoute({
     summary: opts.summary,
     tags: opts.tags,
+    query: opts.query,
     responses: {
       200: { description: "BOM付きCSVファイル(text/csv)" },
+    },
+  });
+}
+
+/**
+ * PERF-12: 条件に合う全件を選択(select-all)向けプリセット。応答は { items }(一覧と同じ項目)。
+ * 件数が上限(BULK_SELECT_MAX)を超えると 400 で、条件を絞るよう求める。
+ */
+export function describeBulkSelectRoute(opts: {
+  summary: string;
+  tags: string[];
+  /** 一覧と同じ検索条件(describeListRoute の query と同じ。既存の vValidator と同じスキーマ) */
+  query?: AnySchema;
+  /** 一覧の中身の説明(例: "発注")。省略可 */
+  itemDescription?: string;
+}) {
+  const prefix = opts.itemDescription ? `${opts.itemDescription}の全件。` : "";
+  return describeApiRoute({
+    summary: opts.summary,
+    tags: opts.tags,
+    query: opts.query,
+    responses: {
+      200: { description: `${prefix}{ items } の形で返す。一覧と同じ検索条件で絞り、page/limit/sort は無視する。` },
+      400: { description: "条件に合う件数が上限(1,000 件)を超えた。条件を絞るよう求める" },
     },
   });
 }

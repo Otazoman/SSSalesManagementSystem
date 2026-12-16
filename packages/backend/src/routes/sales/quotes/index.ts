@@ -11,6 +11,7 @@ import { parsePaginationParams } from "../../../platform/http/pagination";
 import {
   describeApiRoute,
   describeListRoute,
+  describeBulkSelectRoute,
   describeCsvDownloadRoute,
 } from "../../../platform/openapi/describe-route";
 import {
@@ -84,13 +85,40 @@ quotesRouter.get(
 });
 
 // ==========================================
+// PERF-12: 条件に合う全件(一括選択用)。上限を超えたら 400
+// ==========================================
+quotesRouter.get(
+  "/select-all",
+  describeBulkSelectRoute({
+    summary: "見積の全件取得(一括選択用)",
+    tags: ["quotes"],
+    query: SearchQuotesQuerySchema,
+    itemDescription: "見積(添付ファイル込み)",
+  }),
+  async (c) => {
+    const parsed = v.safeParse(SearchQuotesQuerySchema, c.req.query());
+    if (!parsed.success) {
+      return respondValidationError(c, parsed.issues);
+    }
+    const result = await getService(c).searchQuotesAll(parsed.output);
+    return c.json(result);
+  },
+);
+
+// ==========================================
 // 6. CSVエクスポート
 // ==========================================
 quotesRouter.get(
   "/csv-download",
-  describeCsvDownloadRoute({ summary: "見積CSVダウンロード", tags: ["quotes"] }),
+  // PERF-14: 一覧と同じ検索条件を OpenAPI に載せる
+  describeCsvDownloadRoute({ summary: "見積CSVダウンロード", tags: ["quotes"], query: SearchQuotesQuerySchema }),
   async (c) => {
-  const csvContent = await getService(c).exportCsv();
+  // PERF-14: 一覧と同じ検索条件(page/limit/sort は無視される)。条件が無ければ全件
+  const parsed = v.safeParse(SearchQuotesQuerySchema, c.req.query());
+  if (!parsed.success) {
+    return respondValidationError(c, parsed.issues);
+  }
+  const csvContent = await getService(c).exportCsv(parsed.output);
   return c.body(csvContent, 200, {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="quotes_export_${todayJst()}.csv"`,

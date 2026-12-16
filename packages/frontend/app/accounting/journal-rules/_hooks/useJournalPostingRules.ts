@@ -4,7 +4,8 @@ import { useCallback, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { AccountLookup, JournalEventType, JournalPostingPattern, JournalPostingRuleRecord, TaxCategoryLookup } from "../_types";
 
 const RULES_KEY = "/api/journal-posting-rules";
@@ -61,14 +62,16 @@ export function useJournalPostingRules(enabled: boolean = true) {
     },
     onError: onLoadError,
   });
-  const accountsRes = useSWR(enabled ? ACCOUNTS_KEY : null, fetchJson<AccountLookup[]>, {
-    ...MASTER_SWR_OPTIONS,
-    onError: onLoadError,
-  });
-  // REQ-030 手順4a: 入金の差額の税の区分の選択肢(取得できなくても画面は出す。失敗の文言は出さない)
-  const taxRes = useSWR(enabled ? TAX_CATEGORIES_KEY : null, fetchJson<TaxCategoryLookup[]>, MASTER_SWR_OPTIONS);
+  // 勘定科目・税区分は選択肢のマスタ。失敗は画面上部の通知(masterLoadFailures)で知らせる(仕訳ルールのメッセージには出さない)
+  const accountsRes = useSWR(enabled ? ACCOUNTS_KEY : null, fetchJson<AccountLookup[]>, masterSwrOptions("勘定科目マスタ"));
+  // REQ-030 手順4a: 入金の差額の税の区分の選択肢(取得できなくても画面は出す)
+  const taxRes = useSWR(enabled ? TAX_CATEGORIES_KEY : null, fetchJson<TaxCategoryLookup[]>, masterSwrOptions("税区分マスタ"));
   const accounts = accountsRes.data ?? [];
   const taxCategories = taxRes.data ?? [];
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "勘定科目マスタ", error: accountsRes.error, retry: accountsRes.mutate },
+    { label: "税区分マスタ", error: taxRes.error, retry: taxRes.mutate },
+  ]);
   const loading = !enabled || rulesRes.isValidating || accountsRes.isValidating || taxRes.isValidating;
 
   // 保存のあとに、仕訳ルール・勘定科目・税区分を読み直す
@@ -145,6 +148,7 @@ export function useJournalPostingRules(enabled: boolean = true) {
     rules,
     accounts,
     taxCategories,
+    masterLoadFailures,
     loading,
     savingEventType,
     message,

@@ -18,7 +18,7 @@ export class CashDisbursementsRepository {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
-  async findMany(params: SearchCashDisbursementsQuery) {
+  async findMany(params: SearchCashDisbursementsQuery, limit?: number) {
     const conditions = [];
     if (params.partnerId) conditions.push(eq(schema.cashDisbursements.partnerId, params.partnerId));
     if (params.status && params.status !== "all") {
@@ -32,11 +32,13 @@ export class CashDisbursementsRepository {
       end.setDate(end.getDate() + 1);
       conditions.push(lt(schema.cashDisbursements.disbursementDate, end));
     }
-    return this.db
+    const query = this.db
       .select()
       .from(schema.cashDisbursements)
       .where(combineConditions(conditions))
       .orderBy(desc(schema.cashDisbursements.disbursementDate), desc(schema.cashDisbursements.id));
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return limit === undefined ? query : query.limit(limit);
   }
 
   async findById(id: string) {

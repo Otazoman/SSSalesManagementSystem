@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
+import { requestMasterRowsByIds } from "../../../_shared/hooks/master-row-batch";
+import { PRODUCT_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import type {
   PurchaseRecognitionRecord,
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   PurchaseRecognitionItem,
   PurchaseRecognitionAttachment,
   DepartmentMaster,
@@ -18,18 +18,12 @@ export function usePurchaseRecognitionInitialLoad({
   state,
   editingId,
   initialData,
-  partners,
-  products,
-  userMaster,
   departments,
   currentUserEmployeeNumber,
 }: {
   state: ReturnType<typeof usePurchaseRecognitionFormState>;
   editingId: string | null;
   initialData?: PurchaseRecognitionRecord | null;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   departments: DepartmentMaster[];
   currentUserEmployeeNumber?: string;
 }) {
@@ -105,10 +99,8 @@ export function usePurchaseRecognitionInitialLoad({
       const selectedEmployeeNumber = initialData.purchasePersonEmployeeNumber || "";
       setPurchasePersonEmployeeNumber(selectedEmployeeNumber);
       setInputPersonEmployeeNumber(initialData.inputPersonEmployeeNumber || "");
-
-      const user = userMaster.find((u) => u.employeeNumber === selectedEmployeeNumber);
       const savedDept = initialData.companyDepartment || initialData.company_department || "";
-      setPurchasePersonDepartment(resolveDepartmentId(departments, savedDept, user));
+      setPurchasePersonDepartment(resolveDepartmentId(departments, savedDept));
 
       const dbCompName = initialData.company_name || initialData.companyName || "";
       const dbCompAddr = initialData.company_address || initialData.companyAddress || "";
@@ -138,13 +130,11 @@ export function usePurchaseRecognitionInitialLoad({
 
       setItems(
         initialData.items && initialData.items.length > 0
-          ? initialData.items.map((item: PurchaseRecognitionItem) => {
-              const isMasterProduct = products.some((p) => p.id === item.itemId);
-              return {
-                ...item,
-                inputType: item.inputType || (isMasterProduct ? "MASTER" : "DIRECT"),
-              };
-            })
+          ? initialData.items.map((item: PurchaseRecognitionItem) => ({
+              ...item,
+              // 入力形式が未設定の古い明細は、下で品目マスタに同じ ID があるかを by-ids で確かめて直す(PERF-13)
+              inputType: item.inputType || "DIRECT",
+            }))
           : [
               {
                 itemId: "",
@@ -158,6 +148,26 @@ export function usePurchaseRecognitionInitialLoad({
               },
             ],
       );
+      // 入力形式が未設定の古い明細: 品目マスタに同じ ID があればマスタ、無ければ手入力(従来の判定と同じ)。
+      // 品目の全件は読まず、その明細の ID だけを by-ids で確かめる。並びが変わっていたら直さない
+      const legacyItems = (initialData.items ?? [])
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => !item.inputType && item.itemId);
+      if (legacyItems.length > 0) {
+        const ids = [...new Set(legacyItems.map(({ item }) => item.itemId))];
+        void requestMasterRowsByIds<ProductListRow>(PRODUCT_BY_IDS_PATH, ids)
+          .catch(() => [] as ProductListRow[])
+          .then((rows) => {
+            const masterIds = new Set(rows.map((row) => row.id));
+            setItems((prev) =>
+              prev.map((it, i) => {
+                const hit = legacyItems.find((l) => l.index === i);
+                if (!hit || it.itemId !== hit.item.itemId) return it;
+                return { ...it, inputType: masterIds.has(hit.item.itemId) ? "MASTER" : "DIRECT" };
+              }),
+            );
+          });
+      }
       setAttachments(
         initialData.attachments && Array.isArray(initialData.attachments)
           ? initialData.attachments.map((att: PurchaseRecognitionAttachment) => ({
@@ -173,8 +183,8 @@ export function usePurchaseRecognitionInitialLoad({
       setSelectedFiles({});
     } else {
       setRecognitionTitle("");
-      const defaultPartnerId = partners[0]?.id || "";
-      setPartnerId(defaultPartnerId);
+      // 新規の仕入先は空で始める(従来は取引先の一覧の先頭を入れていた。全件を読まなくするため・要確認)
+      setPartnerId("");
       setOrderId("");
       setRecognitionDate(todayJst());
       setStatus("DRAFT");
@@ -185,10 +195,9 @@ export function usePurchaseRecognitionInitialLoad({
       setProjectId("");
       setPaymentTerms("貴社お支払基準に準拠");
 
-      const defaultEmployeeNumber = currentUserEmployeeNumber || userMaster[0]?.employeeNumber || "";
+      const defaultEmployeeNumber = currentUserEmployeeNumber || "";
       setPurchasePersonEmployeeNumber(defaultEmployeeNumber);
-      const user = userMaster.find((u) => u.employeeNumber === defaultEmployeeNumber);
-      setPurchasePersonDepartment(resolveDepartmentId(departments, "", user));
+      setPurchasePersonDepartment(resolveDepartmentId(departments, ""));
       setInputPersonEmployeeNumber(currentUserEmployeeNumber || "");
 
       setItems([
@@ -207,7 +216,7 @@ export function usePurchaseRecognitionInitialLoad({
       setSelectedFiles({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, initialData, partners, userMaster, products, currentUserEmployeeNumber]);
+  }, [editingId, initialData, currentUserEmployeeNumber]);
 
   useEffect(() => {
     if (!companyFallbackPendingRef.current || !companySettings) return;

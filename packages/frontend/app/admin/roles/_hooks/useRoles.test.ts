@@ -13,7 +13,7 @@ function jsonResponse(body: unknown, status = 200) {
 function mockCompanySettingsAndRoles(fetchSpy: ReturnType<typeof vi.fn>, roles: unknown[] = []) {
   fetchSpy.mockImplementation(async (url: string) => {
     if (url.toString().includes("/api/company-settings")) {
-      return jsonResponse({ is_pagination_enabled: false });
+      return jsonResponse({});
     }
     if (url.toString().includes("/api/roles")) {
       return jsonResponse(roles);

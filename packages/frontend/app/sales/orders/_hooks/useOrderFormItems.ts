@@ -1,6 +1,8 @@
-import { useState } from "react";
-import { OrderItem, ProductMaster } from "../_types";
+import { useRef, useState } from "react";
+import { OrderItem } from "../_types";
 import { todayJst } from "shared/date/jst-date";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
+import { loadProductRow } from "../../_lib/master-lookups";
 
 // BUG-075: ヘッダーの納期の文字が日付なら、明細の納期(YYYY-MM-DD)の形にする。日付でなければ null。
 // 年・月・日(2026-11-26・2026/11/26)のほか、年の無い月/日(11/26)も受け付ける。年の無い場合は今年とし、
@@ -23,7 +25,6 @@ export function toItemDeliveryDate(text: string, today: string = todayJst()): st
 
 interface UseOrderFormItemsProps {
   partnerId: string;
-  products: ProductMaster[];
   fetchSpecialPrice: (partnerId: string, prodID: string, quantity: number) => Promise<number | null>;
   deliveryDate: string;
 }
@@ -34,11 +35,17 @@ interface UseOrderFormItemsProps {
  */
 export function useOrderFormItems({
   partnerId,
-  products,
   fetchSpecialPrice,
   deliveryDate,
 }: UseOrderFormItemsProps) {
   const [items, setItems] = useState<OrderItem[]>([]);
+  // 候補検索で選んだ品目の行(標準売価などを使うため)。選んだ時に覚え、それ以外は id で読む(findProductRow)
+  const pickedProductsRef = useRef(new Map<string, ProductListRow>());
+  const findProductRow = async (id: string): Promise<ProductListRow | null> => {
+    const picked = pickedProductsRef.current.get(id);
+    if (picked) return picked;
+    return loadProductRow(id);
+  };
   // BUG-075: ヘッダーの納期(帳票に印字する自由入力)が日付の場合、明細の納期が空欄のものにその日付を入れる。
   // ヘッダーから入れた日付(autoDeliveryDate)のままの明細は、ヘッダーを変えたら一緒に変える(1文字ずつの入力の途中で
   // 「2026/11/2」のように日付が成立しても、続けて入力した「2026/11/26」に追随させるため)。手で入力した明細は変えない。
@@ -60,22 +67,22 @@ export function useOrderFormItems({
   // BUG-054: 入力した品目・数量はその場で反映し(単価の取得を待たない)、単価の取得結果は、応答が返った時点で
   // その明細の品目・数量が変わっていない場合だけ反映する。以前は単価の取得を待ってから入力前の明細一覧を元に
   // 上書きしていたため、続けて入力すると、後から返った古い入力への応答で数量が戻ることがあった
+  // product: 候補検索で選んだ品目の行(品目を選んだ時だけ渡す。名前・単位・税区分・標準売価に使う)
   const handleItemChange = async (
     index: number,
     field: keyof OrderItem,
     value: OrderItem[keyof OrderItem],
+    product?: ProductListRow | null,
   ) => {
     const currentItem = { ...items[index], [field]: value };
     const needsPrice =
       currentItem.inputType === "MASTER" && (field === "itemId" || field === "quantity");
     if (needsPrice && field === "quantity") currentItem.quantity = Number(value);
-    if (needsPrice && field === "itemId") {
-      const prod = products.find((p) => p.id === value);
-      if (prod) {
-        currentItem.itemName = prod.name;
-        currentItem.unitCode = prod.baseUnitCode || "";
-        currentItem.taxCategoryCode = prod.taxCategoryCode || "";
-      }
+    if (needsPrice && field === "itemId" && product && product.id === value) {
+      pickedProductsRef.current.set(product.id, product);
+      currentItem.itemName = product.name;
+      currentItem.unitCode = product.baseUnitCode || "";
+      currentItem.taxCategoryCode = product.taxCategoryCode || "";
     }
     setItems((prev) => prev.map((item, i) => (i === index ? currentItem : item)));
 
@@ -88,8 +95,8 @@ export function useOrderFormItems({
     if (specialPriceVal !== null) {
       priceToApply = specialPriceVal;
     } else {
-      const originalProd = products.find((p) => p.id === targetItemId);
-      if (originalProd) priceToApply = originalProd.price ?? 0;
+      const originalProd = await findProductRow(targetItemId);
+      if (originalProd) priceToApply = originalProd.standardSalesPrice ?? 0;
     }
 
     setItems((prev) =>
@@ -159,6 +166,7 @@ export function useOrderFormItems({
   return {
     items,
     setItems,
+    findProductRow,
     autoDeliveryDate,
     setAutoDeliveryDate,
     applyDeliveryDateToItems,

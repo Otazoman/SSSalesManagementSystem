@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../../_shared/ui/Pagination";
 import { StatusPillTabs } from "../../../_shared/ui/StatusPillTabs";
 import { StockSearchPanel } from "./StockSearchPanel";
@@ -62,7 +62,6 @@ export function StockInquiryTab({
   initialReturnEditTarget,
   onEditConsumed,
 }: StockInquiryTabProps) {
-  const { paginationEnabled } = usePaginationSetting();
   const [message, setMessage] = useState("");
   const [reclassifyModal, setReclassifyModal] = useState<ReclassifyModalState | null>(
     initialReclassifyEditTarget ? { mode: "edit", target: initialReclassifyEditTarget } : null,
@@ -75,7 +74,7 @@ export function StockInquiryTab({
   );
   const [reservationsStock, setReservationsStock] = useState<StockRecord | null>(null);
 
-  const inquiry = useStockInquiry(paginationEnabled, enabled);
+  const inquiry = useStockInquiry(enabled);
   const { download: downloadStocksCsv } = useCsvDownload({
     fileNamePrefix: "stocks_export",
     onError: setMessage,
@@ -83,11 +82,10 @@ export function StockInquiryTab({
 
   return (
     <div className="space-y-3">
-      <MessageBanner message={message} error={inquiry.masterError} />
+      <MessageBanner message={message} />
+      <MasterLoadErrorNotice failures={inquiry.masterLoadFailures} />
       <StockSearchPanel
         warehouses={inquiry.warehouses}
-        locations={inquiry.locations}
-        products={inquiry.products}
         warehouseId={inquiry.warehouseId}
         setWarehouseId={inquiry.setWarehouseId}
         locationId={inquiry.locationId}
@@ -148,7 +146,6 @@ export function StockInquiryTab({
         onSortChange={inquiry.setSort}
       />
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={inquiry.page}
         totalPages={inquiry.totalPages}
         total={inquiry.total}
@@ -160,7 +157,6 @@ export function StockInquiryTab({
       <InTransitStockSection
         enabled={enabled}
         warehouseName={(id) => inquiry.warehouses.find((w) => w.id === id)?.name ?? id}
-        productName={(id) => inquiry.products.find((p) => p.id === id)?.name ?? id}
       />
 
       {reclassifyModal && (

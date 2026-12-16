@@ -1,6 +1,6 @@
 import type { ProgressService } from "./progress.service";
 import { PROGRESS_STAGE_KEYS, PROGRESS_STAGE_LABELS, type ProgressStageKey } from "./progress.schema";
-import { CRLF, csvField, withBom } from "../../platform/csv/csv-writer";
+import { CRLF, csvField, withBom, assertCsvRowLimit } from "../../platform/csv/csv-writer";
 import { parseCsv } from "../../platform/csv/csv-parser";
 import { BadRequestError } from "../../platform/http/http-error";
 
@@ -31,7 +31,8 @@ export class StageOwnersCsvService {
   }
 
   async exportCsv(): Promise<string> {
-    const owners = await this.progress.getStageOwners();
+    // PERF-14: 工程の担当は工程数(少数)だが、上限(10,000 行)を超えたら 400 にそろえる
+    const owners = assertCsvRowLimit(await this.progress.getStageOwners());
     const byStage = new Map(owners.map((o) => [o.stageKey, o]));
     const deptCodes = await this.progress.getDepartmentCodes(
       owners.filter((o) => o.assigneeType === "DEPT_ROLE").map((o) => o.assigneeRef.split(":")[0]),

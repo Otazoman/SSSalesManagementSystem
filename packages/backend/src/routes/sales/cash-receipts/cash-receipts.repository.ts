@@ -18,7 +18,7 @@ export class CashReceiptsRepository {
     return resolveOperatorEmployeeNumber(c, this.db);
   }
 
-  async findMany(params: SearchCashReceiptsQuery) {
+  async findMany(params: SearchCashReceiptsQuery, limit?: number) {
     const conditions = [];
     if (params.partnerId) conditions.push(eq(schema.cashReceipts.partnerId, params.partnerId));
     if (params.status && params.status !== "all") {
@@ -32,11 +32,13 @@ export class CashReceiptsRepository {
       end.setDate(end.getDate() + 1);
       conditions.push(lt(schema.cashReceipts.receiptDate, end));
     }
-    return this.db
+    const query = this.db
       .select()
       .from(schema.cashReceipts)
       .where(combineConditions(conditions))
       .orderBy(desc(schema.cashReceipts.receiptDate), desc(schema.cashReceipts.id));
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return limit === undefined ? query : query.limit(limit);
   }
 
   async findById(id: string) {

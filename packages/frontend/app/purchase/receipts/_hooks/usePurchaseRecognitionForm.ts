@@ -1,8 +1,5 @@
 import type {
   PurchaseRecognitionRecord,
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   TaxCategoryLookup,
   PurchaseRecognitionFormPayload,
   DepartmentMaster,
@@ -19,9 +16,6 @@ import { usePurchaseRecognitionOriginalRow } from "./usePurchaseRecognitionOrigi
 interface UsePurchaseRecognitionFormProps {
   editingId: string | null;
   recognitionId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   departments: DepartmentMaster[];
   taxCategories?: TaxCategoryLookup[];
   onSubmit: (formData: PurchaseRecognitionFormPayload) => void;
@@ -41,9 +35,6 @@ interface UsePurchaseRecognitionFormProps {
 export function usePurchaseRecognitionForm({
   editingId,
   recognitionId,
-  partners,
-  products,
-  userMaster,
   departments,
   taxCategories = [],
   onSubmit,
@@ -99,21 +90,18 @@ export function usePurchaseRecognitionForm({
   const { handlePartnerChange, handlePurchasePersonChange } = usePurchaseRecognitionPartnerPerson({
     state,
     departments,
-    userMaster,
   });
   usePurchaseRecognitionInitialLoad({
     state,
     editingId,
     initialData,
-    partners,
-    products,
-    userMaster,
     departments,
     currentUserEmployeeNumber,
   });
-  const itemRows = usePurchaseRecognitionItems({ state, products, taxCategories });
+  const itemRows = usePurchaseRecognitionItems({ state, taxCategories });
   const {
     handleItemChange,
+    handleItemMasterSelect,
     handleItemTypeChange,
     handleAddItemRow,
     handleRemoveItemRow,
@@ -136,7 +124,6 @@ export function usePurchaseRecognitionForm({
   } = attachmentRows;
   const { openOrderPicker, applyOrderSelection } = usePurchaseRecognitionOrderPicker({
     state,
-    products,
     handlePartnerChange,
   });
   usePurchaseRecognitionRedSlip({ state, editingId, redSlipSource, currentUserEmployeeNumber });
@@ -220,6 +207,7 @@ export function usePurchaseRecognitionForm({
     handlePartnerChange,
     handlePurchasePersonChange,
     handleItemChange,
+    handleItemMasterSelect,
     handleItemTypeChange,
     handleAddItemRow,
     handleRemoveItemRow,

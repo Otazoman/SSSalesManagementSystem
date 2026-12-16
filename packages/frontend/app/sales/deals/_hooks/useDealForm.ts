@@ -489,6 +489,7 @@ export function useDealForm(onSaved: () => Promise<void>) {
     pendingFiles,
     uploadProgress,
     groups: groupApi.groups,
+    masterLoadFailures: groupApi.masterLoadFailures,
     createGroup,
     saving,
     uploading,

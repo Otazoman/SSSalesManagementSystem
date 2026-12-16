@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { PurchaseOrderItemRecord } from "../_types";
+import { PurchaseOrderItemRecord, ItemMaster } from "../_types";
 import { parseDeliveryDateText, applyDeliveryDateTextToItems } from "./parse-delivery-date-text";
 import { useTaxRoundingMode } from "../../../_shared/app/use-tax-rounding-mode";
 import {
@@ -20,7 +20,7 @@ export function usePurchaseOrderItems({
   masters: PurchaseOrderMasters;
 }) {
   const { items, setItems, partnerId, setPartnerId, deliveryDate, setDeliveryDate } = form;
-  const { allItems, taxCategories } = masters;
+  const { taxCategories } = masters;
 
   const addItemRow = useCallback(() => {
     setItems((prev) => [
@@ -101,9 +101,10 @@ export function usePurchaseOrderItems({
     [],
   );
 
+  // 品目は候補検索(ProductSearchSelect)で選ぶ。選んだ行の単位・税区分を既定にし、仕入単価を取り直す(解除は null)
   const onItemMasterSelect = useCallback(
-    async (index: number, itemId: string) => {
-      const selected = allItems.find((i) => i.id === itemId);
+    async (index: number, selected: ItemMaster | null) => {
+      const itemId = selected?.id ?? "";
       updateItemRow(index, {
         itemId,
         unitCode: selected?.baseUnitCode || "",
@@ -115,7 +116,7 @@ export function usePurchaseOrderItems({
         if (price !== null) updateItemRow(index, { unitPrice: price });
       }
     },
-    [allItems, partnerId, items, updateItemRow, fetchPurchasePrice],
+    [partnerId, items, updateItemRow, fetchPurchasePrice],
   );
 
   const onItemQuantityChange = useCallback(

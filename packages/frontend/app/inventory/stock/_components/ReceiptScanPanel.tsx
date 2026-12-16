@@ -11,11 +11,15 @@ import { BarcodeScanner } from "./BarcodeScanner";
 import { ManualLocationPicker } from "./ManualLocationPicker";
 import { ManualProductPicker } from "./ManualProductPicker";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../_shared/ui/MasterLoadErrorNotice";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { ApplicantDepartmentSelect } from "../../../_shared/ui/ApplicantDepartmentSelect";
 import { DocumentSelectField } from "../../../_shared/ui/DocumentSelectField";
 import { PurchaseOrderPickerModal } from "./PurchaseOrderPickerModal";
 import { ReceiptInstructionPickerModal } from "./ReceiptInstructionPickerModal";
+import { PartnerSearchSelect } from "../../../_shared/ui/PartnerSearchSelect";
+import { useProductScanLookup } from "../../_data/use-product-scan-lookup";
+import { useProductNames } from "../../../_shared/hooks/use-master-names";
 
 interface ReceiptScanPanelProps {
   onSuccess: (message: string) => void;
@@ -44,38 +48,55 @@ export function ReceiptScanPanel({
   );
   const [scanTarget, setScanTarget] = useState<ScanTarget>("location");
   const [scanMessage, setScanMessage] = useState("");
+  // 品目のスキャンは backend で1件引く(PERF-13)。照合の途中に読んだ同じコードは捨てる
+  const lookupProductByScanCode = useProductScanLookup();
   // BUG-162: 消込対象の入荷指示・発注を一覧から選ぶモーダル(開いている方)
   const [documentPicker, setDocumentPicker] = useState<"receiptInstruction" | "order" | null>(null);
 
   const handleDetect = (text: string) => {
     if (scanTarget === "location") {
-      const loc = form.findLocationById(text.trim());
-      if (loc) {
-        form.setSelectedLocation(loc);
-        form.setError("");
-        setScanMessage(
-          `✅ ロケーションを読み取りました: ${loc.id} (${loc.name})`,
-        );
-      } else {
-        setScanMessage("");
-        form.setError(
-          `ロケーションコード「${text}」に該当するロケーションが見つかりません`,
-        );
-      }
+      // ロケーションは読んだ時に id で1件読む(全件は読まない。PERF-15)
+      void form.findLocationById(text.trim()).then(
+        (loc) => {
+          if (loc) {
+            form.setSelectedLocation(loc);
+            form.setError("");
+            setScanMessage(`✅ ロケーションを読み取りました: ${loc.id} (${loc.name})`);
+          } else {
+            setScanMessage("");
+            form.setError(`ロケーションコード「${text}」に該当するロケーションが見つかりません`);
+          }
+        },
+        () => {
+          setScanMessage("");
+          form.setError("ロケーションの読み取り照合に失敗しました");
+        },
+      );
     } else {
-      const product = form.findProductByBarcode(text.trim());
-      if (product) {
-        form.setSelectedProduct(product);
-        form.setError("");
-        setScanMessage(
-          `✅ 品目を読み取りました: ${product.id} (${product.name})`,
-        );
-      } else {
-        setScanMessage("");
-        form.setError(`バーコード「${text}」に該当する品目が見つかりません`);
-      }
+      lookupProductByScanCode(
+        text,
+        (product) => {
+          if (product) {
+            form.setSelectedProduct(product);
+            form.setError("");
+            setScanMessage(
+              `✅ 品目を読み取りました: ${product.id} (${product.name})`,
+            );
+          } else {
+            setScanMessage("");
+            form.setError(`バーコード「${text}」に該当する品目が見つかりません`);
+          }
+        },
+        (message) => {
+          setScanMessage("");
+          form.setError(message);
+        },
+      );
     }
   };
+
+  // 明細の品目名は品目の id から表示時に引く(復元した明細は名前を持たないため)
+  const lineItemName = useProductNames(form.lines.map((l) => l.itemId));
 
   return (
     <div className="space-y-4">
@@ -96,6 +117,7 @@ export function ReceiptScanPanel({
       )}
 
       <MessageBanner message={scanMessage} error={form.error} />
+      <MasterLoadErrorNotice failures={form.masterLoadFailures} />
 
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
         <DocumentSelectField
@@ -156,24 +178,21 @@ export function ReceiptScanPanel({
       <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">
         {/* BUG-070: 仕入先は倉庫種別を問わず入力できる。発注を選んだ場合は発注の仕入先に固定する */}
         <div>
-          <label className="text-sm text-slate-700 block mb-1">
+          <label htmlFor="receipt-partner" className="text-sm text-slate-700 block mb-1">
             {form.orderId
               ? "仕入先(選んだ発注の仕入先が設定されます)"
               : "仕入先(任意・発注を選ぶと発注の仕入先が設定されます)"}
           </label>
-          <select
+          {/* 仕入先は候補検索で選ぶ(PERF-13)。有効な仕入先・仕入先と両方の取引先だけを候補にする */}
+          <PartnerSearchSelect
+            id="receipt-partner"
             value={form.partnerId}
-            onChange={(e) => form.setPartnerId(e.target.value)}
+            onChange={(row) => form.setPartnerId(row?.id ?? "")}
+            types={["SUPPLIER", "BOTH"]}
+            statuses={["active"]}
             disabled={!!form.orderId}
-            className="w-full text-sm border border-slate-300 rounded px-2 py-2 bg-white text-slate-900 font-bold disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <option value="">指定しない</option>
-            {form.partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id} ({p.name})
-              </option>
-            ))}
-          </select>
+            placeholder="指定しない(コード・名前で検索)"
+          />
         </div>
 
         {/* 新規要望(2026-09-23): 倉庫間移動。仕入先の代わりに移動元倉庫を選べる(排他)。
@@ -249,14 +268,10 @@ export function ReceiptScanPanel({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ManualLocationPicker
-          locations={form.locations}
           warehouses={form.warehouses}
           onSelect={(l) => form.setSelectedLocation(l)}
         />
-        <ManualProductPicker
-          products={form.products}
-          onSelect={(p) => form.setSelectedProduct(p)}
-        />
+        <ManualProductPicker onSelect={(p) => form.setSelectedProduct(p)} />
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">
@@ -341,7 +356,7 @@ export function ReceiptScanPanel({
                 {l.locationId} ({l.locationName})
               </td>
               <td className="px-4 py-2 font-semibold">
-                {l.itemId} ({l.itemName})
+                {l.itemId} ({l.itemName || lineItemName(l.itemId)})
               </td>
               <td className="px-4 py-2">{l.lotNumber}</td>
               <td className="px-4 py-2">

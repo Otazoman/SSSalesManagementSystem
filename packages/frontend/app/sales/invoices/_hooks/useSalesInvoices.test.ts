@@ -55,10 +55,6 @@ describe("useSalesInvoices: 一括メール送信の操作者", () => {
   });
 });
 
-const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: paginationState.enabled, loading: false }),
-}));
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -88,7 +84,6 @@ function lastListParams(spy: ReturnType<typeof vi.fn>) {
 }
 
 beforeEach(() => {
-  paginationState.enabled = true;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -98,17 +93,18 @@ afterEach(() => {
 });
 
 describe("useSalesInvoices: マスタの取得", () => {
-  it("閲覧権限があれば取引先・品目・ユーザー・単位・税区分・勘定科目・プロジェクトを取得する", async () => {
+  it("閲覧権限があれば取引先・品目・単位・税区分・勘定科目・プロジェクトを取得する(ユーザーは全件を読まない)", async () => {
     const spy = stubFetch();
 
     renderHook(() => useSalesInvoices({ canRead: true, permsLoading: false }));
 
     await waitFor(() => expect(urlsCalled(spy)).toContain("/api/projects?status=active"));
     const urls = urlsCalled(spy);
-    expect(urls).toContain("/api/partners?type=CUSTOMER");
-    expect(urls).toContain("/api/partners?type=BOTH");
-    expect(urls).toContain("/api/products");
-    expect(urls).toContain("/api/users");
+    // PERF-13: 取引先・品目は全件を読まない(画面の候補検索と by-ids で読む)
+    expect(urls.some((u) => u.startsWith("/api/partners"))).toBe(false);
+    expect(urls.some((u) => u.startsWith("/api/products"))).toBe(false);
+    // PERF-15: 担当者は全件を読まない(候補検索と by-ids で読む)
+    expect(urls).not.toContain("/api/users");
     expect(urls).toContain("/api/units");
     expect(urls).toContain("/api/accounts");
   });
@@ -124,15 +120,14 @@ describe("useSalesInvoices: マスタの取得", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it("品目の標準販売単価(standardSalesPrice)を price として持たせる", async () => {
-    stubFetch((url) =>
-      url === "/api/products" ? jsonResponse([{ id: "PROD-1", name: "品目A", standardSalesPrice: 800 }]) : undefined,
-    );
+  it("取引先・品目の一覧は返さない(PERF-13)", async () => {
+    const spy = stubFetch();
 
     const { result } = renderHook(() => useSalesInvoices({ canRead: true, permsLoading: false }));
 
-    await waitFor(() => expect(result.current.products).toHaveLength(1));
-    expect(result.current.products[0].price).toBe(800);
+    await waitFor(() => expect(urlsCalled(spy)).toContain("/api/units"));
+    expect(result.current).not.toHaveProperty("partners");
+    expect(result.current).not.toHaveProperty("products");
   });
 });
 
@@ -153,8 +148,8 @@ describe("useSalesInvoices: 一覧の検索・ページング", () => {
     expect(params.get("limit")).toBe("50");
   });
 
-  it("ページングが無効の会社では page / limit を付けない", async () => {
-    paginationState.enabled = false;
+  // PERF-12: ページ送りは常時ON(会社設定による切り替えは廃止)。検索の URL に page=1 と limit を付ける
+  it("検索の URL に page=1 と limit を付ける(ページ送りは常時ON)", async () => {
     const spy = stubFetch();
     const { result } = renderHook(() => useSalesInvoices({ canRead: true, permsLoading: false }));
 
@@ -162,7 +157,7 @@ describe("useSalesInvoices: 一覧の検索・ページング", () => {
       await result.current.syncInvoices({ keyword: "A" });
     });
 
-    expect(urlsCalled(spy)).toContain("/api/sales-invoices?keyword=A");
+    expect(urlsCalled(spy)).toContain("/api/sales-invoices?keyword=A&page=1&limit=50");
   });
 
   it("ページ形式の応答は件数とページ数を反映し、setPage / setLimit の動きを確かめる", async () => {

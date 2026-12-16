@@ -51,6 +51,10 @@ export class SalesOrderService {
     return this.query.searchOrders(query, sort);
   }
 
+  searchOrdersAll(query: SearchOrdersQuery) {
+    return this.query.searchOrdersAll(query);
+  }
+
   searchOrdersPage(
     query: SearchOrdersQuery,
     params: PaginationParams,
@@ -141,8 +145,9 @@ export class SalesOrderService {
   }
 
   // --- CSV入出力 (sales-order-csv.service.ts) ---
-  exportCsv() {
-    return this.csv.exportCsv();
+  // PERF-14: 一覧と同じ検索条件で絞る(条件が無ければ全件)
+  exportCsv(query?: SearchOrdersQuery) {
+    return this.csv.exportCsv(query);
   }
 
   bulkImportCsv(file: File) {

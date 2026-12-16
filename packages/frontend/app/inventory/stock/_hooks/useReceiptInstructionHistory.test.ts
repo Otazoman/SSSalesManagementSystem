@@ -23,28 +23,27 @@ function instructionCalls(fetchMock: { mock: { calls: unknown[][] } }) {
 }
 
 describe("useReceiptInstructionHistory", () => {
-  it("enabled=false の間は入荷指示の一覧を取得しない(作成者候補は読む)", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
-      String(input) === "/api/users" ? json([{ id: "U1", employeeNumber: "E001", name: "山田" }]) : json([]),
-    );
+  // PERF-15: 作成者は候補検索で選ぶため、ユーザーの一覧は読まない
+  it("enabled=false の間は入荷指示の一覧を取得せず、ユーザーの一覧も読まない", () => {
+    const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useReceiptInstructionHistory(false, false));
-    await waitFor(() => expect(result.current.users).toHaveLength(1));
-    expect(instructionCalls(fetchMock)).toEqual([]);
+    const { result } = renderHook(() => useReceiptInstructionHistory(false));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(Object.keys(result.current)).not.toContain("users");
   });
 
   it("状態と作成者の条件をクエリとCSVのURLに載せる", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useReceiptInstructionHistory(false, true));
-    await waitFor(() => expect(instructionCalls(fetchMock)).toContain("/api/receipt-instructions"));
+    const { result } = renderHook(() => useReceiptInstructionHistory(true));
+    await waitFor(() => expect(instructionCalls(fetchMock)).toContain("/api/receipt-instructions?page=1&limit=50"));
 
     act(() => {
       result.current.setStatus("PENDING");
       result.current.setCreatedBy("E001");
     });
     await waitFor(() =>
-      expect(instructionCalls(fetchMock)).toContain("/api/receipt-instructions?status=PENDING&createdBy=E001"),
+      expect(instructionCalls(fetchMock)).toContain("/api/receipt-instructions?status=PENDING&createdBy=E001&page=1&limit=50"),
     );
     expect(result.current.csvDownloadUrl).toBe(
       "/api/receipt-instructions/csv-download?status=PENDING&createdBy=E001",
@@ -54,22 +53,22 @@ describe("useReceiptInstructionHistory", () => {
   it("日付範囲は startDate / endDate としてクエリに載る", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useReceiptInstructionHistory(false, true));
-    await waitFor(() => expect(instructionCalls(fetchMock)).toContain("/api/receipt-instructions"));
+    const { result } = renderHook(() => useReceiptInstructionHistory(true));
+    await waitFor(() => expect(instructionCalls(fetchMock)).toContain("/api/receipt-instructions?page=1&limit=50"));
     act(() => {
       result.current.setDateFrom("2026-11-01");
       result.current.setDateTo("2026-11-30");
     });
     await waitFor(() =>
       expect(instructionCalls(fetchMock)).toContain(
-        "/api/receipt-instructions?startDate=2026-11-01&endDate=2026-11-30",
+        "/api/receipt-instructions?startDate=2026-11-01&endDate=2026-11-30&page=1&limit=50",
       ),
     );
   });
 
   it("clearFilters で全条件を空に戻す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json([])));
-    const { result } = renderHook(() => useReceiptInstructionHistory(false, false));
+    const { result } = renderHook(() => useReceiptInstructionHistory(false));
     act(() => {
       result.current.setStatus("PENDING");
       result.current.setDateFrom("2026-11-01");

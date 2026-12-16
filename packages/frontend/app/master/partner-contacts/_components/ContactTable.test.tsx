@@ -49,7 +49,7 @@ function setup(overrides: Partial<Parameters<typeof ContactTable>[0]> = {}) {
   render(
     <ContactTable
       contacts={contacts}
-      partners={partners}
+      partnerRows={new Map(partners.map((p) => [p.id, p] as const))}
       users={users}
       canUpdate
       canDelete

@@ -16,6 +16,7 @@ import { roundQuantity } from "../../../platform/quantity/quantity";
 import { fetchInChunks, IN_CHUNK_SIZE } from "../../../platform/repository/chunked-fetch";
 import { inJsonList } from "../../../platform/repository/in-json-list";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソートの許可カラム(quote.repository.tsと同じ方針)
 const SALES_INVOICES_SORT_COLUMNS = {
@@ -165,7 +166,8 @@ export class SalesInvoiceRepository {
       .where(inJsonList(schema.salesInvoiceAttachments.salesInvoiceId, invoiceIds));
   }
 
-  async findExportInvoicesWithDetails() {
+  // PERF-14: 一覧と同じ検索条件で売上を絞る(明細は絞らず、売上の全行を出す)
+  async findExportInvoicesWithDetails(params: SearchSalesInvoicesQuery = {}) {
     return await this.db
       .select()
       .from(schema.salesInvoices)
@@ -173,7 +175,9 @@ export class SalesInvoiceRepository {
         schema.salesInvoiceItems,
         eq(schema.salesInvoices.id, schema.salesInvoiceItems.salesInvoiceId),
       )
-      .orderBy(asc(schema.salesInvoices.id), asc(schema.salesInvoiceItems.sortOrder));
+      .where(combineConditions(this.buildConditions(params)))
+      .orderBy(asc(schema.salesInvoices.id), asc(schema.salesInvoiceItems.sortOrder)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async findUserByEmployeeNumber(empNo: string) {
@@ -304,7 +308,7 @@ export class SalesInvoiceRepository {
 
   async deleteInvoiceAttachmentsByIds(attachmentIds: string[]) {
     if (attachmentIds.length === 0) return;
-    await this.db.delete(schema.salesInvoiceAttachments).where(inArray(schema.salesInvoiceAttachments.id, attachmentIds));
+    await this.db.delete(schema.salesInvoiceAttachments).where(inJsonList(schema.salesInvoiceAttachments.id, attachmentIds));
   }
 
   async deleteInvoiceAttachments(salesInvoiceId: string) {
@@ -497,7 +501,7 @@ export class SalesInvoiceRepository {
       .from(schema.salesInvoices)
       .where(
         and(
-          inArray(schema.salesInvoices.id, ids),
+          inJsonList(schema.salesInvoices.id, ids),
           eq(schema.salesInvoices.status, "APPROVED"),
         ),
       );
@@ -533,7 +537,7 @@ export class SalesInvoiceRepository {
     await this.db
       .update(schema.salesInvoices)
       .set({ billingStatus: "BILLED" })
-      .where(inArray(schema.salesInvoices.id, ids));
+      .where(inJsonList(schema.salesInvoices.id, ids));
   }
 
   // 請求作成時の二重請求防止: 「未請求(UNBILLED)のものだけ」を原子的にBILLEDへ更新し、更新できたidを返す。

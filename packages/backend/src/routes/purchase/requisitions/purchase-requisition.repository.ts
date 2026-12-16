@@ -18,6 +18,7 @@ import {
   PurchaseRequisitionItemInput,
 } from "./purchase-requisition-item-mapper";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 type PurchaseRequisitionItemRow = ReturnType<typeof buildPurchaseRequisitionItemInsertRow>;
 
@@ -175,7 +176,8 @@ export class PurchaseRequisitionRepository {
   }
 
   // CSV用全件データ取得
-  async findExportRequisitionsWithDetails() {
+  // PERF-14: 一覧と同じ検索条件で申請を絞る(明細は絞らず、申請の全行を出す)
+  async findExportRequisitionsWithDetails(params: SearchPurchaseRequisitionsQuery = {}) {
     return await this.db
       .select()
       .from(schema.purchaseRequests)
@@ -183,7 +185,9 @@ export class PurchaseRequisitionRepository {
         schema.purchaseRequestItems,
         eq(schema.purchaseRequests.id, schema.purchaseRequestItems.requestId),
       )
-      .orderBy(asc(schema.purchaseRequests.id));
+      .where(combineConditions(this.buildConditions(params)))
+      .orderBy(asc(schema.purchaseRequests.id)) // PERF-14: 上限+1 行まで取得(超えたら service で 400)
+      .limit(LIST_CSV_FETCH_LIMIT);
   }
 
   async existsRequisition(id: string) {
@@ -272,7 +276,7 @@ export class PurchaseRequisitionRepository {
       table: typeof schema.orderItems | typeof schema.purchaseRequestAttachments,
       column: SQLiteColumn,
     ) =>
-      (await this.db.select({ id: table.id }).from(table).where(inArray(column, itemIds)).limit(1)).length > 0;
+      (await this.db.select({ id: table.id }).from(table).where(inJsonList(column, itemIds)).limit(1)).length > 0;
     const checks: Array<[string, Promise<boolean>]> = [
       ["発注", exists(schema.orderItems, schema.orderItems.purchaseRequestItemId)],
       ["購買申請の添付", exists(schema.purchaseRequestAttachments, schema.purchaseRequestAttachments.purchaseRequestItemId)],
@@ -298,7 +302,7 @@ export class PurchaseRequisitionRepository {
 
     const writes: BatchItem<"sqlite">[] = [];
     if (removedIds.length > 0) {
-      writes.push(this.db.delete(schema.purchaseRequestItems).where(inArray(schema.purchaseRequestItems.id, removedIds)));
+      writes.push(this.db.delete(schema.purchaseRequestItems).where(inJsonList(schema.purchaseRequestItems.id, removedIds)));
     }
     for (const row of rows) {
       if (keptIds.has(row.id)) {
@@ -339,7 +343,7 @@ export class PurchaseRequisitionRepository {
 
   async deleteRequisitionAttachmentsByIds(attachmentIds: string[]) {
     if (attachmentIds.length === 0) return;
-    await this.db.delete(schema.purchaseRequestAttachments).where(inArray(schema.purchaseRequestAttachments.id, attachmentIds));
+    await this.db.delete(schema.purchaseRequestAttachments).where(inJsonList(schema.purchaseRequestAttachments.id, attachmentIds));
   }
 
   async deleteRequisitionAttachments(requisitionId: string) {

@@ -13,6 +13,7 @@ import {
   parseAssignmentsCsv,
   parseCategoriesCsv,
 } from "./item-categories.csv";
+import { assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 const RESOURCE_KEY = "analytics_item_categories";
 
@@ -93,12 +94,14 @@ export class ItemCategoriesService {
   }
 
   async exportCategoriesCsv(): Promise<string> {
-    const rows = await this.repo.listCategories(true);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.listCategories(true, LIST_CSV_FETCH_LIMIT));
     return buildCategoriesCsv(rows);
   }
 
   async exportAssignmentsCsv(): Promise<string> {
-    return buildAssignmentsCsv(await this.repo.findAllAssignments());
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    return buildAssignmentsCsv(assertCsvRowLimit(await this.repo.findAllAssignments(LIST_CSV_FETCH_LIMIT)));
   }
 
   private async readCsvText(): Promise<string> {

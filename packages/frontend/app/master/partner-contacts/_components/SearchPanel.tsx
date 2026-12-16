@@ -1,6 +1,6 @@
-import { PartnerLookup } from "../_types";
 import { SearchPanelShell } from "../../../_shared/ui/SearchPanelShell";
 import { formFieldInputClass } from "../../../_shared/ui/FormField";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
 
 const inputClass = formFieldInputClass;
 
@@ -9,15 +9,15 @@ interface SearchPanelProps {
   setSearchPartnerId: (id: string) => void;
   searchName: string;
   setSearchName: (name: string) => void;
-  partners: PartnerLookup[];
 }
+// 取引先は全種別・全状態から候補検索で選ぶ(以前の全件の一覧と同じ候補範囲)
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 export function SearchPanel({
   searchPartnerId,
   setSearchPartnerId,
   searchName,
   setSearchName,
-  partners,
 }: SearchPanelProps) {
   return (
     <SearchPanelShell title="🔍 取引先担当者を絞り込み検索" columns={2}>
@@ -25,23 +25,14 @@ export function SearchPanel({
         <label className="text-[10px] font-bold text-slate-800">
           取引先で絞り込み
         </label>
-        <select
-          className={`${inputClass} cursor-pointer`}
+        <PartnerSearchSelect
+          ariaLabel="取引先で絞り込み"
+          placeholder="すべての取引先(コード・名前で検索)"
+          types="all"
+          statuses={ALL_PARTNER_STATUSES}
           value={searchPartnerId}
-          onChange={(e) => setSearchPartnerId(e.target.value)}
-        >
-          <option value="">すべての取引先</option>
-          {partners.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}{" "}
-              {c.status === "suspended"
-                ? "(🛑無効)"
-                : c.status === "temporary"
-                  ? "(🟡仮登録)"
-                  : ""}
-            </option>
-          ))}
-        </select>
+          onChange={(row) => setSearchPartnerId(row?.id ?? "")}
+        />
       </div>
       <div className="flex flex-col space-y-1">
         <label className="text-[10px] font-bold text-slate-800">担当者名</label>

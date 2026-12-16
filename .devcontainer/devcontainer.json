@@ -17,9 +17,10 @@
       }
     }
   },
-  // TSK-006: Node.js は mise.toml と同じ 24 系(入れる時点の最新。2026-11-11 のセキュリティリリース 24.22.3 以上)。
-  // wrangler は packages/backend・frontend の package.json と同じ版に固定する(版を上げた時はここも合わせる)
-  "postCreateCommand": "bash -c 'source ~/.nvm/nvm.sh && nvm install 24 && nvm alias default 24 && nvm use 24 && npm install -g wrangler@4.169.0'",
+  // TSK-006: Node.js は mise.toml と同じ版に固定する(版を上げた時はここも合わせる)。
+  // wrangler は packages/backend・frontend の package-lock.json と同じ版に固定する(版を上げた時はここも合わせる)。
+  // 最後に、リポジトリの一番上で依存をインストールする(npm workspaces。README 3-2)
+  "postCreateCommand": "bash -c 'source ~/.nvm/nvm.sh && nvm install 24.24.0 && nvm alias default 24.24.0 && nvm use 24.24.0 && npm install -g wrangler@4.169.0 && npm ci'",
   // ★ 開発サーバー(8787)に加えて、フロントエンド検証用(8788)やGUIツール用(9000)のポートを開放
   "forwardPorts": [8787, 8788, 9000],
   "remoteUser": "codespace"

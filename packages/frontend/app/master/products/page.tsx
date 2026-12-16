@@ -1,7 +1,7 @@
 // app/products/page.tsx
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import useSWR from "swr";
 import { MasterFormModal } from "../../_shared/ui/MasterFormModal";
 import { PageHeader } from "../../_shared/ui/PageHeader";
@@ -20,7 +20,6 @@ import { CsvImportPanel } from "./_components/CsvImportPanel";
 import { ProductTable } from "./_components/ProductTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -29,28 +28,19 @@ import { StatusTabs } from "../../_shared/ui/StatusTabs";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useConfirm } from "../../_shared/hooks/use-confirm";
 import { swrFetcher } from "../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../_shared/data/swr-presets";
-
-interface PartnerLookup {
-  id: string;
-  name: string;
-  type: "CUSTOMER" | "SUPPLIER" | "BOTH";
-}
+import { masterSwrOptions } from "../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../_shared/hooks/use-master-load-errors";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 
 /** SWR の読み込み関数(apiFetch と同じ動き) */
 function fetchJson<T>(url: string): Promise<T> {
   return swrFetcher(url) as Promise<T>;
 }
 
-// 選択肢のマスタは、以前の Promise.all と同じ読み込み先・同じエラーの記録。各マスタは独立して読む
-const LOOKUP_SWR_OPTIONS = {
-  ...MASTER_SWR_OPTIONS,
-  onError: (e: unknown) => console.error("マスタ取得エラー", e),
-};
+// 選択肢のマスタは、以前の Promise.all と同じ読み込み先。各マスタは独立して読む(失敗は画面上部の通知で知らせる)
 const NO_UNITS: UnitLookup[] = [];
 const NO_ACCOUNTS: AccountLookup[] = [];
 const NO_TAX_CATEGORIES: TaxCategoryLookup[] = [];
-const NO_PARTNERS: PartnerLookup[] = [];
 
 export default function AdminProductsPage() {
   const confirm = useConfirm();
@@ -64,37 +54,33 @@ export default function AdminProductsPage() {
     loading,
   } = usePagePermissions();
 
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
-
-  // 初期マスタデータ（商品一覧以外の選択肢）。権限の確認が終わってから読む(MASTER: 5分キャッシュ)
+  // 初期マスタデータ（商品一覧以外の選択肢）。権限の確認が終わってから読む(MASTER: 5分キャッシュ)。
+  // 仕入先は全件を読まず、フォームの候補検索で選ぶ(PERF-13)
   const lookupsEnabled = !loading && canRead;
-  const { data: partnerLookups } = useSWR<PartnerLookup[]>(
-    lookupsEnabled ? "/api/partners?status=active" : null,
-    fetchJson<PartnerLookup[]>,
-    LOOKUP_SWR_OPTIONS,
-  );
-  const { data: unitLookups } = useSWR<UnitLookup[]>(
+  const { data: unitLookups, error: unitsError, mutate: mutateUnits } = useSWR<UnitLookup[]>(
     lookupsEnabled ? "/api/units" : null,
     fetchJson<UnitLookup[]>,
-    LOOKUP_SWR_OPTIONS,
+    masterSwrOptions("単位マスタ"),
   );
-  const { data: accountLookups } = useSWR<AccountLookup[]>(
+  const { data: accountLookups, error: accountsError, mutate: mutateAccounts } = useSWR<AccountLookup[]>(
     lookupsEnabled ? "/api/accounts" : null,
     fetchJson<AccountLookup[]>,
-    LOOKUP_SWR_OPTIONS,
+    masterSwrOptions("勘定科目マスタ"),
   );
-  const { data: taxLookups } = useSWR<TaxCategoryLookup[]>(
+  const { data: taxLookups, error: taxCategoriesError, mutate: mutateTaxCategories } = useSWR<TaxCategoryLookup[]>(
     lookupsEnabled ? "/api/tax-categories" : null,
     fetchJson<TaxCategoryLookup[]>,
-    LOOKUP_SWR_OPTIONS,
-  );
-  const suppliers = useMemo(
-    () => (partnerLookups ?? NO_PARTNERS).filter((c) => c.type === "SUPPLIER"),
-    [partnerLookups],
+    masterSwrOptions("税区分マスタ"),
   );
   const units = unitLookups ?? NO_UNITS;
   const accounts = accountLookups ?? NO_ACCOUNTS;
   const taxCategories = taxLookups ?? NO_TAX_CATEGORIES;
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "単位マスタ", error: unitsError, retry: mutateUnits },
+    { label: "勘定科目マスタ", error: accountsError, retry: mutateAccounts },
+    { label: "税区分マスタ", error: taxCategoriesError, retry: mutateTaxCategories },
+  ]);
 
   // 検索・フィルタリングState
   const [filterStatus, setFilterStatus] = useState<string>(
@@ -146,8 +132,7 @@ export default function AdminProductsPage() {
     sortKeys,
     setSort,
   } = usePaginatedList<ItemRecord>(`/api/products?${searchParams.toString()}`, {
-    paginationEnabled,
-    enabled: canRead && !loading && !paginationSettingLoading,
+    enabled: canRead && !loading,
     cachePreset: "master",
   });
 
@@ -327,6 +312,7 @@ export default function AdminProductsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* 検索パネル */}
       <SearchPanel
@@ -396,7 +382,6 @@ export default function AdminProductsPage() {
             onError={(msg) => setError(msg)}
             accounts={accounts}
             units={units}
-            suppliers={suppliers}
             taxCategories={taxCategories}
             canCreate={canCreate}
             canUpdate={canUpdate}
@@ -429,7 +414,6 @@ export default function AdminProductsPage() {
       <ProductTable
         items={items}
         accounts={accounts}
-        suppliers={suppliers}
         taxCategories={taxCategories}
         canUpdate={canUpdate}
         canDelete={canDelete}
@@ -445,7 +429,6 @@ export default function AdminProductsPage() {
       />
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

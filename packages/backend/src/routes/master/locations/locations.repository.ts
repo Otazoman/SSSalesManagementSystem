@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, count, inArray } from "drizzle-orm";
+import { eq, and, or, count, inArray } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { GetLocationsQuery } from "./locations.schema";
 import { resolveOperatorEmployeeNumber } from "../../../platform/repository/fallback-operator";
@@ -7,8 +7,10 @@ import { combineConditions } from "../../../platform/repository/search-condition
 import { PaginationParams, toOffset } from "../../../platform/http/pagination";
 import { buildOrderBy, SortQuery } from "../../../platform/http/sort";
 import { containsText } from "../../../platform/repository/text-search";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
 import type { AppContext } from "../../../platform/http/app-context";
+import { LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 
 // ヘッダクリックソート(追加要望D)の許可カラム
 const LOCATIONS_SORT_COLUMNS = {
@@ -47,6 +49,12 @@ export class LocationsRepository {
 
   private buildConditions(query: GetLocationsQuery) {
     const conditions = [];
+    // 候補検索: ロケーションID・ロケーション名のどちらかに含まれる(他の条件と AND)
+    const keyword = query.keyword?.trim();
+    if (keyword)
+      conditions.push(
+        or(containsText(schema.locations.id, keyword), containsText(schema.locations.name, keyword)),
+      );
     if (query.id) conditions.push(containsText(schema.locations.id, query.id));
     if (query.warehouseId)
       conditions.push(eq(schema.locations.warehouseId, query.warehouseId));
@@ -60,13 +68,16 @@ export class LocationsRepository {
   async findMany(
     query: GetLocationsQuery,
     sort: SortQuery = {},
+    limit?: number,
   ): Promise<LocationRecord[]> {
     const orderBy = buildOrderBy(sort, LOCATIONS_SORT_COLUMNS);
     const base = this.db
       .select()
       .from(schema.locations)
       .where(combineConditions(this.buildConditions(query)));
-    return await (orderBy ? base.orderBy(...orderBy) : base);
+    const listQuery = orderBy ? base.orderBy(...orderBy) : base;
+    // PERF-14: CSV 出力だけ件数を絞る(limit 指定が無い時は従来どおり全件)
+    return await (limit === undefined ? listQuery : listQuery.limit(limit));
   }
 
   async findManyPage(
@@ -98,6 +109,16 @@ export class LocationsRepository {
       .where(eq(schema.locations.id, id))
       .limit(1);
     return result[0] || null;
+  }
+
+  /** ロケーションIDの一括取得(一覧と同じ形。状態は問わない)。件数の上限は route で検査する */
+  async findByIds(ids: string[]): Promise<LocationRecord[]> {
+    if (ids.length === 0) return [];
+    return await this.db
+      .select()
+      .from(schema.locations)
+      .where(inJsonList(schema.locations.id, ids))
+      .orderBy(schema.locations.id);
   }
 
   async insert(record: NewLocationRecord): Promise<void> {

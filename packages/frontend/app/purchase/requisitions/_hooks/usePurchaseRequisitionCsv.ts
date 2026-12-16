@@ -4,7 +4,7 @@ import { todayJst } from "shared/date/jst-date";
 import type { ConfirmFn } from "../../../_shared/hooks/use-confirm";
 import type { usePurchaseRequisitionList } from "./usePurchaseRequisitionList";
 
-// 購買申請のCSV出力・取り込み(一覧の絞り込み条件とは独立に、取り込み後に一覧を再取得する)
+// 購買申請のCSV出力・取り込み(CSV出力は一覧の適用中の条件で絞る。取り込み後に一覧を再取得する)
 export function usePurchaseRequisitionCsv({
   confirm,
   list,
@@ -23,11 +23,16 @@ export function usePurchaseRequisitionCsv({
   const handleDownloadCsv = async () => {
     setMessage("⌛ CSVファイルを生成中...");
     try {
-      const res = await fetch("/api/purchase-requisitions/csv-download", {
+      // PERF-14: 適用中の検索条件で絞った URL(usePurchaseRequisitionList の csvUrl)
+      const res = await fetch(list.csvUrl, {
         method: "GET",
         credentials: "include",
       });
-      if (!res.ok) throw new Error("サーバー側でのCSV生成に失敗しました");
+      if (!res.ok) {
+        // PERF-14: サーバーの案内文(件数超過など)をそのまま表示する
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message ?? "サーバー側でのCSV生成に失敗しました");
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");

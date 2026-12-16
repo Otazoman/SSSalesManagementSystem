@@ -5,12 +5,17 @@ import { Fragment } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { DataTable } from "../../../_shared/ui/DataTable";
 import { FormField, formFieldInputClass } from "../../../_shared/ui/FormField";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
 import { MessageBanner } from "../../../_shared/ui/MessageBanner";
+import { PageSelectCheckbox, SelectionBar } from "../../../_shared/ui/SelectionBar";
 import { JournalPairTable } from "../../_components/JournalPairTable";
 import {
   JOURNAL_SOURCE_KIND_OPTIONS,
   useJournalSources,
 } from "../_hooks/useJournalSources";
+
+// 仕訳にする伝票の取引先の候補は有効な取引先だけ(以前の一覧と同じ)
+const JOURNAL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active"];
 
 // 売上・仕入の区分の表示名(仕訳の摘要と同じ)
 const DOCUMENT_TYPE_LABEL: Record<string, string> = {
@@ -43,7 +48,6 @@ export function JournalSourceSection({
 }: JournalSourceSectionProps) {
   const s = useJournalSources(enabled, onPosted);
 
-  const allSelected = s.rows.length > 0 && s.selected.size === s.rows.length;
   // 展開行(仕訳の確認)で表の全列にまたがるための列数
   const columnCount = 6;
 
@@ -94,21 +98,17 @@ export function JournalSourceSection({
           />
         </FormField>
         <FormField label="取引先">
-          <select
-            aria-label="取引先"
-            className={`${formFieldInputClass} cursor-pointer`}
+          {/* 候補は検索で選ぶ(有効な取引先が候補。PERF-13) */}
+          <PartnerSearchSelect
+            ariaLabel="取引先"
+            placeholder="すべて(コード・名前で検索)"
+            types="all"
+            statuses={JOURNAL_PARTNER_STATUSES}
             value={s.filters.partnerId}
-            onChange={(e) =>
-              s.setFilters({ ...s.filters, partnerId: e.target.value })
+            onChange={(row) =>
+              s.setFilters({ ...s.filters, partnerId: row?.id ?? "" })
             }
-          >
-            <option value="">すべて</option>
-            {s.partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          />
         </FormField>
         {/* BUG-031: 条件は入力するとすぐ反映されるため、「検索」ボタンは置かない */}
         <div className="flex gap-2">
@@ -128,17 +128,8 @@ export function JournalSourceSection({
         <p className="text-xs text-slate-700">読み込み中...</p>
       ) : (
         <>
-          <div className="flex items-center justify-between">
-            <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={allSelected}
-                disabled={s.rows.length === 0 || s.posting}
-                onChange={(e) => s.toggleAll(e.target.checked)}
-                className="w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
-              />
-              すべて選択({s.rows.length}件)
-            </label>
+          {/* 全件の選択は、他の一覧と同じく表の見出しのチェック(このページを全選択)で行う。この画面は全件を1つの表に出す */}
+          <div className="flex items-center justify-end">
             <p className="text-xs text-slate-700 font-bold">
               選択中: {s.selected.size}件 / 合計 {yen(s.selectedTotal)}
             </p>
@@ -146,7 +137,17 @@ export function JournalSourceSection({
 
           <DataTable
             columns={[
-              { key: "select", label: "選択" },
+              {
+                key: "select",
+                label: (
+                  <PageSelectCheckbox
+                    checked={s.allSelected}
+                    indeterminate={s.indeterminate}
+                    disabled={s.rows.length === 0 || s.posting}
+                    onChange={() => s.togglePage()}
+                  />
+                ),
+              },
               { key: "date", label: "計上日" },
               { key: "partner", label: "取引先" },
               { key: "doc", label: "伝票" },
@@ -165,7 +166,7 @@ export function JournalSourceSection({
                         aria-label={`${r.sourceRefId}を選択`}
                         checked={s.selected.has(r.sourceRefId)}
                         disabled={s.posting}
-                        onChange={() => s.toggle(r.sourceRefId)}
+                        onChange={() => s.toggle(r)}
                         className="w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                       />
                     </td>
@@ -230,6 +231,7 @@ export function JournalSourceSection({
             作成中... {s.progress.done} / {s.progress.total}件
           </p>
         )}
+        <SelectionBar count={s.selectedCount} onClear={s.clearSelection} />
         <Button
           onClick={() => void s.createSelected()}
           disabled={!canUpdate || s.posting || s.selected.size === 0}

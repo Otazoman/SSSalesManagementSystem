@@ -15,7 +15,6 @@ import { PartnerDeliveryDestinationsModal } from "./_components/PartnerDeliveryD
 import { useSearchParams } from "next/navigation";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../_shared/hooks/use-csv-download";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -41,8 +40,6 @@ export default function PartnersPage() {
     isPartnerWfEnabled,
     departments,
   } = usePagePermissions();
-
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
 
   const [filterStatus, setFilterStatus] = useState<string>(
     isPartnerWfEnabled ? "temporary" : "active",
@@ -97,8 +94,7 @@ export default function PartnersPage() {
   } = usePaginatedList<PartnerRecord>(
     `/api/partners?${searchParams2.toString()}`,
     {
-      paginationEnabled,
-      enabled: canRead && !loading && !paginationSettingLoading,
+      enabled: canRead && !loading,
       cachePreset: "master",
     },
   );
@@ -466,7 +462,6 @@ export default function PartnersPage() {
       )}
 
       <Pagination
-        paginationEnabled={paginationEnabled}
         page={page}
         totalPages={totalPages}
         total={total}

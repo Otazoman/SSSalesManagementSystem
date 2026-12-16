@@ -5,8 +5,10 @@ import { findPurchaseRemainingViolations } from "./purchase-recognition-remainin
 import { PurchaseRecognitionRepository } from "./purchase-recognition.repository";
 import { assertPurchaseOrderPartnerMatches, prefetchPurchaseOrderPartnerLookups } from "./purchase-recognition-source-partner";
 import { RESOURCE_KEY } from "./purchase-recognition-constants";
+import type { SearchPurchaseRecognitionsQuery } from "./purchase-recognition.schema"; // PERF-14: 一覧と同じ検索条件の型
+import { csvSearchConditions } from "../../../platform/csv/csv-search-conditions"; // PERF-14: 監査ログの検索条件
 import { buildPurchaseRecognitionItemInsertRow } from "./purchase-recognition-item-mapper";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import {
   parseCsvImportLines,
   createCsvColumnFinder,
@@ -44,12 +46,16 @@ export class PurchaseRecognitionCsvService {
     this.scope = scope;
   }
 
-  async exportCsv() {
-    const rawData = await this.repo.findExportRecognitionsWithDetails();
+  // PERF-14: 一覧と同じ検索条件(query)で絞る。条件が無ければ全件(従来どおり)
+  async exportCsv(query: SearchPurchaseRecognitionsQuery = {}) {
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rawData = assertCsvRowLimit(await this.repo.findExportRecognitionsWithDetails(query));
 
     this.scope.recordAudit(
       "EXPORT_PURCHASE_RECOGNITIONS_CSV", RESOURCE_KEY, "ALL_RECORDS", null, {
       recordCount: rawData.length,
+      // PERF-14: 検索条件を監査ログに残す(一覧の searchConditions と同じ形)
+      searchConditions: csvSearchConditions(query),
     },
     );
 

@@ -2,11 +2,14 @@ import React from "react";
 import { PartnerContactOption } from "../_types";
 import { MailSendModal } from "../../../_shared/ui/MailSendModal";
 
+import type { MasterLoadFailure } from "../../../_shared/hooks/use-master-load-errors";
 interface PurchaseOrderMailModalProps {
   orderId: string;
   recipientEmail: string;
   setRecipientEmail: (v: string) => void;
   supplierContacts: PartnerContactOption[];
+  /** 送信先の担当者マスタが読めなかった時の通知 */
+  masterLoadFailures?: MasterLoadFailure[];
   selectedContactId: string;
   restrictToRegisteredContacts?: boolean;
   onContactSelect: (contactId: string) => void;

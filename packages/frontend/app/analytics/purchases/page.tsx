@@ -63,10 +63,9 @@ export default function AnalyticsPurchasesPage() {
         groupByOptions={GROUP_BY_OPTIONS}
         onGroupByChange={search.setGroupBy}
         partnerId={search.partnerId}
-        partners={search.partners}
+        partnerTypes={search.partnerTypes}
         onPartnerChange={search.setPartnerId}
         itemId={search.itemId}
-        items={search.items}
         onItemChange={search.setItemId}
         compare={search.compare}
         onCompareChange={search.setCompare}
@@ -76,6 +75,7 @@ export default function AnalyticsPurchasesPage() {
         canCsv={!!result && result.rows.length > 0}
         onCsv={() => search.downloadCsv(columnsFor, PURCHASES_GROUP_BY_LABELS, "purchases_analysis")}
         message={search.error ?? search.csvError}
+        masterLoadFailures={search.masterLoadFailures}
       />
       {result && (
         <AnalyticsResultSection

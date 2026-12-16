@@ -6,6 +6,8 @@ import { PageHeader } from "../../_shared/ui/PageHeader";
 import { StatusPillTabs } from "../../_shared/ui/StatusPillTabs";
 import { ListToolbar } from "../../_shared/ui/ListToolbar";
 import { Button } from "../../_shared/ui/Button";
+import { SelectionBar } from "../../_shared/ui/SelectionBar";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 import { SavedSummaryModal } from "../../_shared/ui/SavedSummaryModal";
 import { useSearchParams } from "next/navigation";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
@@ -13,6 +15,7 @@ import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useSalesInvoices } from "./_hooks/useSalesInvoices";
 import { useSalesInvoiceListActions } from "./_hooks/useSalesInvoiceListActions";
@@ -53,17 +56,13 @@ export default function SalesInvoicesPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
     setLimit,
     total,
     totalPages,
-    partners,
     departments,
-    products,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -83,6 +82,8 @@ export default function SalesInvoicesPage() {
     handleBulkMailSend,
     handleSingleMailSend,
     fetchSpecialPrice,
+    masterLoadFailures,
+    listUrl,
   } = useSalesInvoices({ canRead, permsLoading });
 
   const {
@@ -91,7 +92,8 @@ export default function SalesInvoicesPage() {
     filterStatus,
     setFilterStatus,
     selectedInvoiceIds,
-    setSelectedInvoiceIds,
+    invoiceSelection,
+    invoiceSelectAll,
     previewInvoice,
     setPreviewInvoice,
     editingId,
@@ -113,6 +115,7 @@ export default function SalesInvoicesPage() {
     handleDeleteAction,
     handleBulkMailSendAction,
   } = useSalesInvoiceListActions({
+    listUrl,
     canDelete,
     syncInvoices,
     handleImportCSV,
@@ -130,7 +133,6 @@ export default function SalesInvoicesPage() {
     handleFormSubmitAction,
     handleSubmitApprovedEditAction,
   } = useSalesInvoiceSaveActions({
-    partners,
     editingId,
     setEditingId,
     setInvoiceId,
@@ -198,14 +200,12 @@ export default function SalesInvoicesPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <SalesInvoiceSearchForm
-            partners={partners}
-            products={products}
-            userMaster={userMaster}
-            filters={filters}
+            filters={applyStaffFilter(filters, "salesPerson", staffFilterDefault(currentUser) ?? "")}
             setFilters={setFilters}
             onClear={handleClearSearch}
           />
@@ -258,6 +258,20 @@ export default function SalesInvoicesPage() {
                   disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
+                <SelectionBar
+                  count={selectedInvoiceIds.length}
+                  onClear={invoiceSelection.clear}
+                  selectAll={
+                    invoices.length > 0
+                      ? {
+                          onSelectAll: () => void invoiceSelectAll.selectAllMatching(),
+                          loading: invoiceSelectAll.loading,
+                          disabled: !invoiceSelectAll.available,
+                          notice: invoiceSelectAll.notice,
+                        }
+                      : undefined
+                  }
+                />
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
@@ -282,16 +296,14 @@ export default function SalesInvoicesPage() {
           <SalesInvoiceTable
             approvalEnabled={isSalesInvoiceWfEnabled}
             invoices={invoices}
-            partners={partners}
-            userMaster={userMaster}
             selectedInvoiceIds={selectedInvoiceIds}
-            onSelectToggle={(id) =>
-              setSelectedInvoiceIds((prev) =>
-                prev.includes(id)
-                  ? prev.filter((item) => item !== id)
-                  : [...prev, id],
-              )
-            }
+            onSelectToggle={(id) => {
+              const invoice = invoices.find((i) => i.id === id);
+              if (invoice) invoiceSelection.toggle(invoice);
+            }}
+            onTogglePage={() => invoiceSelection.togglePage(invoices)}
+            pageAllSelected={invoiceSelection.isPageAllSelected(invoices)}
+            pageIndeterminate={invoiceSelection.isPageIndeterminate(invoices)}
             onOpenEditForm={handleOpenEditForm}
             onIssueRedSlip={handleIssueRedSlip}
             canCreate={canCreate}
@@ -306,7 +318,6 @@ export default function SalesInvoicesPage() {
           />
 
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}
@@ -322,9 +333,6 @@ export default function SalesInvoicesPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             invoiceId={invoiceId}
-            partners={partners}
-            products={products}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
@@ -360,21 +368,28 @@ export default function SalesInvoicesPage() {
           partnerLabel="取引先名"
           summary={savedInvoiceSummary}
           previewLabel="👁️ 保存した売上をプレビューで確認"
+          // 下書きのときだけ承認申請/確定のボタンを出す(承認・確定済みは申請できないため)
           approveLabel={
-            isSalesInvoiceWfEnabled
-              ? "🚀 このまま承認を申請する"
-              : "✅ このまま確定する"
+            savedInvoiceSummary.status === "DRAFT"
+              ? isSalesInvoiceWfEnabled
+                ? "🚀 このまま承認を申請する"
+                : "✅ このまま確定する"
+              : undefined
           }
           onPreview={() => {
             const targetId = savedInvoiceSummary.id;
             setSavedInvoiceSummary(null);
             void handleOpenPreview(targetId);
           }}
-          onApprove={() => {
-            const targetId = savedInvoiceSummary.id;
-            setSavedInvoiceSummary(null);
-            void handleSubmitForApprovalAction(targetId);
-          }}
+          onApprove={
+            savedInvoiceSummary.status === "DRAFT"
+              ? () => {
+                  const targetId = savedInvoiceSummary.id;
+                  setSavedInvoiceSummary(null);
+                  void handleSubmitForApprovalAction(targetId);
+                }
+              : undefined
+          }
           onContinue={() => setSavedInvoiceSummary(null)}
           onBackToList={() => {
             setSavedInvoiceSummary(null);

@@ -97,3 +97,54 @@ describe("PurchaseOrdersPage: 更新の権限とボタン", () => {
     expect(screen.getByRole("button", { name: /メール一括送信 \(1件\)/ })).toBeEnabled();
   });
 });
+
+// REQ-038: 発注の担当者(personEmployeeNumber)の既定値(一般ユーザーは自分の社員番号、システム管理者は空)
+describe("PurchaseOrdersPage: REQ-038 発注担当者の既定値", () => {
+  const purchaseOrderListUrls = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith("/api/purchase-orders?"));
+
+  async function renderAs(roleId: string) {
+    mockUsePermissionContext.mockReturnValue({ user: { id: "user-1", employeeNumber: "E001", roleId } });
+    mockUsePagePermissions.mockReturnValue({
+      canCreate: true,
+      canRead: true,
+      canUpdate: true,
+      canDelete: true,
+      isPurchaseOrderWfEnabled: false,
+      loading: false,
+    });
+    const spy = mockFetch([]);
+    const Page = await importPage();
+    render(<Page />);
+    await waitFor(() => expect(purchaseOrderListUrls(spy).length).toBeGreaterThan(0));
+    return spy;
+  }
+
+  it("一般ユーザー: 最初の一覧の依頼から自分の社員番号で絞る。担当者の「クリア」で外すと全員になる", async () => {
+    const spy = await renderAs("user");
+    const urls = purchaseOrderListUrls(spy);
+    expect(urls[0]).toContain("personEmployeeNumber=E001");
+    expect(urls.every((u) => u.includes("personEmployeeNumber=E001"))).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+    await waitFor(() => expect(purchaseOrderListUrls(spy).at(-1)).not.toContain("personEmployeeNumber"));
+  });
+
+  it("一般ユーザー: 条件をクリアしても担当者は自分に戻る", async () => {
+    await renderAs("user");
+    fireEvent.change(screen.getByPlaceholderText("件名キーワード"), { target: { value: "テスト" } });
+    fireEvent.click(screen.getByRole("button", { name: /条件をクリア/ }));
+    await waitFor(() => expect(screen.getByPlaceholderText("件名キーワード")).toHaveValue(""));
+    expect(screen.getByRole("button", { name: "クリア" })).toBeInTheDocument();
+  });
+
+  it("システム管理者: 最初は担当者で絞らず、条件をクリアしても空のまま", async () => {
+    const spy = await renderAs("admin");
+    expect(purchaseOrderListUrls(spy).some((u) => u.includes("personEmployeeNumber"))).toBe(false);
+    fireEvent.change(screen.getByPlaceholderText("件名キーワード"), { target: { value: "テスト" } });
+    fireEvent.click(screen.getByRole("button", { name: /条件をクリア/ }));
+    await waitFor(() => expect(screen.getByPlaceholderText("件名キーワード")).toHaveValue(""));
+    expect(screen.queryByRole("button", { name: "クリア" })).not.toBeInTheDocument();
+    expect(purchaseOrderListUrls(spy).every((u) => !u.includes("personEmployeeNumber"))).toBe(true);
+  });
+});

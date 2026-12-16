@@ -4,8 +4,8 @@ import { useCallback, useMemo, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
-import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { DOCUMENT_SWR_OPTIONS, MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { useListSelection } from "../../../_shared/hooks/use-list-selection";
+import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import type { JournalPair } from "../../_components/JournalPairTable";
 import {
   JournalSourceCandidate,
@@ -45,11 +45,6 @@ export interface JournalSourceFilters {
 
 const EMPTY_FILTERS: JournalSourceFilters = { from: "", to: "", partnerId: "" };
 const NO_ROWS: JournalSourceCandidate[] = [];
-const NO_PARTNERS: { id: string; name: string }[] = [];
-
-function fetchPartners(url: string): Promise<{ id: string; name: string }[]> {
-  return swrFetcher(url) as Promise<{ id: string; name: string }[]>;
-}
 
 // 仕訳の確認(作成前のプレビュー)の状態
 export interface JournalPreviewState {
@@ -66,23 +61,21 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
   const [kind, setKind] = useState<JournalSourceKind>("sales_invoice");
   const [filters, setFilters] = useState<JournalSourceFilters>(EMPTY_FILTERS);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [posting, setPosting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<JournalSourcePostResult[]>([]);
   // 伝票ID→仕訳の確認(開いている行だけ持つ)
   const [previews, setPreviews] = useState<Record<string, JournalPreviewState>>({});
 
-  // 取引先マスタ(MASTER の preset・5分)。取得に失敗した時は空の一覧にする
-  const { data: partnerData } = useSWR<{ id: string; name: string }[]>(
-    enabled ? "/api/partners?status=active" : null,
-    fetchPartners,
-    MASTER_SWR_OPTIONS,
-  );
-  const partners = partnerData ?? NO_PARTNERS;
-
+  // 取引先は全件を読まず、検索欄の候補検索で選ぶ(PERF-13)
   // BUG-031: 他の一覧と同じく、条件を入力するとすぐ絞り込む(入力のたびに検索しないよう、少し待つ)
   const debouncedFilters = useDebouncedValue(filters);
+  // 仕訳にする伝票の選択。種別・検索条件が変わったら解除する(全件表示で、ページ送りは無い)
+  const selection = useListSelection<JournalSourceCandidate>({
+    getId: (r) => r.sourceRefId,
+    resetKey: JSON.stringify({ kind, filters: debouncedFilters }),
+  });
+  const selected = useMemo(() => new Set(selection.selectedIds), [selection.selectedIds]);
   // 仕訳にしていない伝票の一覧(SWR)。キーは種別・検索条件の URL。種別・条件を変えると新しいキーを読む
   const listParams = new URLSearchParams({ kind });
   if (debouncedFilters.from) listParams.set("startDate", debouncedFilters.from);
@@ -100,9 +93,8 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
       ...DOCUMENT_SWR_OPTIONS,
       // 条件が変わった時も、新しい結果が来るまで前の一覧を表示する(以前の useState 版と同じ)
       keepPreviousData: true,
-      // 一覧が届いたら、選択と仕訳の確認(開いている行)を空にする(以前の load と同じ)
+      // 一覧が届いたら、仕訳の確認(開いている行)を空にする(選択は resetKey・作成後の clear で解除する)
       onSuccess: () => {
-        setSelected(new Set());
         setPreviews({});
         setError("");
       },
@@ -126,22 +118,12 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     setResults([]);
   }, []);
 
-  const toggle = useCallback((id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
+  const toggle = useCallback((row: JournalSourceCandidate) => selection.toggle(row), [selection]);
 
-  const toggleAll = useCallback(
-    (checked: boolean) =>
-      setSelected(
-        checked ? new Set(rows.map((r) => r.sourceRefId)) : new Set(),
-      ),
-    [rows],
-  );
+  // 全件表示の一覧の全選択・全解除(ページ送りは無いので、このページ=一覧全件)
+  const togglePage = useCallback(() => selection.togglePage(rows), [selection, rows]);
+  const allSelected = selection.isPageAllSelected(rows);
+  const indeterminate = selection.isPageIndeterminate(rows);
 
   // 仕訳を作る前に、借方・貸方の組を確認する(保存はしない)。開いている行をもう一度押すと閉じる
   const togglePreview = useCallback(
@@ -175,10 +157,7 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     [previews, kind],
   );
 
-  const selectedRows = useMemo(
-    () => rows.filter((r) => selected.has(r.sourceRefId)),
-    [rows, selected],
-  );
+  const selectedRows = selection.selectedRows;
   const selectedTotal = useMemo(
     () => selectedRows.reduce((sum, r) => sum + r.amount, 0),
     [selectedRows],
@@ -186,7 +165,7 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
 
   // 選んだ伝票を1件ずつ仕訳にする。失敗した伝票があっても、残りは続けて処理する
   const createSelected = useCallback(async () => {
-    const targets = rows.filter((r) => selected.has(r.sourceRefId));
+    const targets = selection.selectedRows;
     if (targets.length === 0) return;
     setPosting(true);
     setError("");
@@ -220,9 +199,11 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     }
     setResults(collected);
     setPosting(false);
+    // 作成後は選択を外す(以前は一覧の再読み込みで空になっていた)
+    selection.clear();
     await load();
     onPosted?.();
-  }, [rows, selected, kind, load, onPosted]);
+  }, [selection, kind, load, onPosted]);
 
   return {
     kind,
@@ -230,13 +211,16 @@ export function useJournalSources(enabled: boolean, onPosted?: () => void) {
     filters,
     setFilters,
     clearFilters: () => setFilters(EMPTY_FILTERS),
-    partners,
     rows,
     loading,
     error,
     selected,
+    selectedCount: selection.count,
+    clearSelection: selection.clear,
     toggle,
-    toggleAll,
+    togglePage,
+    allSelected,
+    indeterminate,
     selectedRows,
     selectedTotal,
     previews,

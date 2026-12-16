@@ -4,7 +4,7 @@ import { MailLogSearchParams } from "./mail-logs.repository";
 import { parsePaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
 import { parseDateTimeToUnixSeconds } from "../../../platform/http/date-range";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import type { RequestScope } from "../../../platform/http/request-scope";
 
 const RESOURCE_KEY = "mail_delivery_logs";
@@ -88,13 +88,14 @@ export class MailLogsService {
     const parsedStart = parseDateTimeToUnixSeconds(startDate, false);
     const parsedEnd = parseDateTimeToUnixSeconds(endDate, true);
 
-    const logs = await this.repo.searchLogs({
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const logs = assertCsvRowLimit(await this.repo.searchLogs({
       parsedStart,
       parsedEnd,
       documentId,
       keyword,
       status,
-    });
+    }, {}, LIST_CSV_FETCH_LIMIT));
 
     this.scope.recordAudit("EXPORT_MAIL_DELIVERY_LOG_CSV", RESOURCE_KEY, "CSV_EXPORT", null, {
         filterConditions: { startDate, endDate, documentId, keyword, status },

@@ -1,4 +1,5 @@
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
@@ -20,6 +21,8 @@ function pagedJson(items: unknown[]) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // 取引先の by-ids は画面をまたいでキャッシュするため、テストの間で持ち越さない(PERF-13)
+  resetMasterRowBatchForTests();
 });
 
 // Item9設計確定: 受注欠品から発注を作成する際、受注のpartnerId(得意先)を発注のpartnerId(仕入先)に

@@ -31,7 +31,6 @@ function baseSettings(): SystemSettings {
     is_disposal_approval_enabled: false,
     is_damage_approval_enabled: false,
     is_return_approval_enabled: false,
-    is_pagination_enabled: false,
     login_max_failed_attempts: "5",
   } as SystemSettings;
 }
@@ -74,24 +73,13 @@ describe("SecuritySettings", () => {
     );
   });
 
-  it("is_pagination_enabledの初期値をチェックボックスへ反映する", () => {
+  // PERF-12: 一覧のページネーションは常時ONになったため、切り替えのチェックボックスは表示しない
+  it("一覧画面のページネーションを切り替える項目は表示しない", () => {
     render(
       <SecuritySettings settings={baseSettings()} setSettings={vi.fn()} canWrite />,
     );
-    expect(screen.getByLabelText("一覧画面のページネーションを有効化する")).not.toBeChecked();
-  });
-
-  it("ページネーショントグルのクリックでsetSettingsを呼びis_pagination_enabledを反転する", async () => {
-    const setSettings = vi.fn();
-    render(
-      <SecuritySettings settings={baseSettings()} setSettings={setSettings} canWrite />,
-    );
-    await userEvent.click(
-      screen.getByLabelText("一覧画面のページネーションを有効化する"),
-    );
-    expect(setSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ is_pagination_enabled: true }),
-    );
+    expect(screen.queryByLabelText("一覧画面のページネーションを有効化する")).toBeNull();
+    expect(screen.queryByText("一覧画面表示設定")).toBeNull();
   });
 
   it("canWrite:falseの場合はすべてのチェックボックスが無効になる", () => {

@@ -4,7 +4,8 @@ import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { swrFetcher } from "../../../_shared/data/swr-provider";
-import { MASTER_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
+import { masterSwrOptions } from "../../../_shared/hooks/master-swr-options";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import { PROGRESS_STAGE_KEYS, ProgressStageKey } from "../../../progress/_types";
@@ -34,18 +35,12 @@ export function splitDeptRole(ref: string): { deptId: string; roleId: string } {
   return index < 0 ? { deptId: ref, roleId: "" } : { deptId: ref.slice(0, index), roleId: ref.slice(index + 1) };
 }
 
-export interface EmployeeOption {
-  employeeNumber: string;
-  name: string;
-}
-
 export interface RoleOption {
   id: string;
   name: string;
 }
 
 const OWNERS_KEY = "/api/progress/stage-owners";
-const USERS_KEY = "/api/users";
 const ROLES_KEY = "/api/roles";
 const DEPARTMENTS_KEY = "/api/departments?filter=active_and_future";
 
@@ -86,25 +81,17 @@ export function useProgressStageOwners(enabled: boolean) {
     onSuccess: (owners) => setSettings(toSettings(owners)),
     onError: onLoadError,
   });
-  const usersRes = useSWR(enabled ? USERS_KEY : null, fetchJson<(EmployeeOption & { isActive?: boolean })[]>, {
-    ...MASTER_SWR_OPTIONS,
-    onError: onLoadError,
-  });
-  const rolesRes = useSWR(enabled ? ROLES_KEY : null, fetchJson<RoleOption[]>, {
-    ...MASTER_SWR_OPTIONS,
-    onError: onLoadError,
-  });
-  const departmentsRes = useSWR(enabled ? DEPARTMENTS_KEY : null, fetchJson<DepartmentOption[]>, {
-    ...MASTER_SWR_OPTIONS,
-    onError: onLoadError,
-  });
+  // 選択肢のマスタは、失敗時に画面上部の通知(masterLoadFailures)で知らせる(エラー欄には出さない)
+  const rolesRes = useSWR(enabled ? ROLES_KEY : null, fetchJson<RoleOption[]>, masterSwrOptions("ロールマスタ"));
+  const departmentsRes = useSWR(enabled ? DEPARTMENTS_KEY : null, fetchJson<DepartmentOption[]>, masterSwrOptions("部署マスタ"));
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "ロールマスタ", error: rolesRes.error, retry: rolesRes.mutate },
+    { label: "部署マスタ", error: departmentsRes.error, retry: departmentsRes.mutate },
+  ]);
 
-  const employees = (usersRes.data ?? [])
-    .filter((u) => u.isActive !== false && !!u.employeeNumber)
-    .sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber));
   const roles = rolesRes.data ?? [];
   const departments = Array.isArray(departmentsRes.data) ? departmentsRes.data : [];
-  const loading = !enabled || ownersRes.isValidating || usersRes.isValidating || rolesRes.isValidating || departmentsRes.isValidating;
+  const loading = !enabled || ownersRes.isValidating || rolesRes.isValidating || departmentsRes.isValidating;
 
   // CSV取込後に、保存済みの担当設定だけを取得し直して画面に反映する(読み込みの応答で settings を初期化する)
   const reloadOwners = async () => {
@@ -168,9 +155,9 @@ export function useProgressStageOwners(enabled: boolean) {
 
   return {
     settings,
-    employees,
     roles,
     departments,
+    masterLoadFailures,
     loading,
     saving,
     error,

@@ -40,7 +40,7 @@ function basePermissions() {
 function mockAllFetches(fetchSpy: ReturnType<typeof vi.fn>, opts: { prices?: unknown[] } = {}) {
   fetchSpy.mockImplementation(async (url: string) => {
     const u = url.toString();
-    if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+    if (u.includes("/api/company-settings")) return jsonResponse({});
     if (u.includes("/api/products")) return jsonResponse([]);
     if (u.includes("/api/partners")) return jsonResponse([]);
     if (u.includes("/api/units")) return jsonResponse([]);

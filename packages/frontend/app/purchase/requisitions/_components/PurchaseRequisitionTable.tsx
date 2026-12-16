@@ -1,7 +1,8 @@
 "use client";
 
 import { DataTable } from "../../../_shared/ui/DataTable";
-import { PurchaseRequisitionRecord, UserOption } from "../_types";
+import { PurchaseRequisitionRecord } from "../_types";
+import { useUserNames } from "../../../_shared/hooks/use-master-names";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import {
   PENDING_UPDATE_REQUEST_BADGE,
@@ -30,7 +31,6 @@ interface PurchaseRequisitionTableProps {
   // BUG-099: 「内容確認」(見積の一覧と同じ参照用パネル)
   onPreview?: (r: PurchaseRequisitionRecord) => void;
   // BUG-102: 申請者・入力者を名前で出すためのユーザー一覧
-  userMaster?: UserOption[];
   sortBy?: string | null;
   sortDirection?: "asc" | "desc";
   sortKeys?: { key: string; direction: "asc" | "desc" }[];
@@ -48,14 +48,14 @@ export function PurchaseRequisitionTable({
   onDeleteLink,
   onCopyToNewDraft,
   onPreview,
-  userMaster = [],
   sortBy,
   sortDirection,
   sortKeys,
   onSortChange,
 }: PurchaseRequisitionTableProps) {
-  const userName = (employeeNumber?: string | null) =>
-    (employeeNumber && userMaster.find((u) => u.employeeNumber === employeeNumber)?.name) || employeeNumber || "-";
+  // 申請者・入力者の氏名は、この一覧に出ている従業員番号だけを読む(PERF-15)
+  const userNames = useUserNames(requisitions.flatMap((r) => [r.applicantId, r.inputPersonEmployeeNumber]));
+  const userName = (employeeNumber?: string | null) => userNames(employeeNumber) || "-";
   return (
     <DataTable
       columns={[

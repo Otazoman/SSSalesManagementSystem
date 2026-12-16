@@ -7,10 +7,6 @@ import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
 
 type FetchMock = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-const { paginationState } = vi.hoisted(() => ({ paginationState: { enabled: true } }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: paginationState.enabled, loading: false }),
-}));
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -35,7 +31,6 @@ function urlsCalled(spy: ReturnType<typeof vi.fn>) {
 }
 
 beforeEach(() => {
-  paginationState.enabled = true;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -45,13 +40,17 @@ afterEach(() => {
 });
 
 describe("usePayment: マスタの取得", () => {
-  it("仕入先は SUPPLIER と BOTH を区分ごとに取得する", async () => {
+  // PERF-13: 取引先の全件は読まない(支払先は候補検索で選ぶ)
+  it("取引先の全件の一覧は読まない", async () => {
     const spy = stubFetch();
 
-    renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
+    const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
+    await act(async () => {
+      await result.current.syncPayments({});
+    });
 
-    await waitFor(() => expect(urlsCalled(spy)).toContain("/api/partners?type=BOTH"));
-    expect(urlsCalled(spy)).toContain("/api/partners?type=SUPPLIER");
+    expect(urlsCalled(spy).some((u) => u.startsWith("/api/purchase-payments"))).toBe(true);
+    expect(urlsCalled(spy).some((u) => u.startsWith("/api/partners"))).toBe(false);
   });
 
   it("閲覧権限が無いときは何も取りに行かない", async () => {
@@ -84,8 +83,8 @@ describe("usePayment: 一覧の検索・ページング", () => {
     expect(params.get("limit")).toBe("50");
   });
 
-  it("ページングが無効の会社では page / limit を付けない", async () => {
-    paginationState.enabled = false;
+  // PERF-12: ページ送りは常時ON(会社設定による切り替えは廃止)。検索の URL に page=1 と limit を付ける
+  it("検索の URL に page=1 と limit を付ける(ページ送りは常時ON)", async () => {
     const spy = stubFetch();
     const { result } = renderHook(() => usePayment({ canRead: true, permsLoading: false }), { wrapper: SwrTestWrapper });
 
@@ -93,7 +92,7 @@ describe("usePayment: 一覧の検索・ページング", () => {
       await result.current.syncPayments({ keyword: "A" });
     });
 
-    expect(urlsCalled(spy)).toContain("/api/purchase-payments?keyword=A");
+    expect(urlsCalled(spy)).toContain("/api/purchase-payments?keyword=A&page=1&limit=50");
   });
 
   it("ページ形式の応答は件数とページ数を反映し、setPage は直前の検索条件を引き継ぐ", async () => {

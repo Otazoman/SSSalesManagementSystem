@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as rtlRender, screen, fireEvent, waitFor, type RenderOptions } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { InventoryHistoryPanel } from "./InventoryHistoryPanel";
 import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
 import {
   receiptDetailFixture,
   receiptHeaderFixture,
@@ -29,9 +31,6 @@ const h = vi.hoisted(() => ({
 
 vi.mock("../../../_shared/app/use-page-permission", () => ({
   usePagePermissions: () => h.perms,
-}));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
 }));
 vi.mock("../../../_shared/hooks/use-csv-download", () => ({
   useCsvDownload: () => ({ download: h.download }),
@@ -78,12 +77,37 @@ const receiptDetail = receiptDetailFixture(receiptHeader, [
   }),
 ]);
 
+// PERF-15: 作成者・ロケーションは全件を読まず、候補検索(keyword)と id(by-ids)で引く
+const users = [{ id: "U1", employeeNumber: "E001", name: "山田太郎", status: "active" }];
+const locations = [
+  { id: "LOC-1", warehouseId: "WH-1", name: "A-01", status: "active" },
+  { id: "LOC-2", warehouseId: "WH-2", name: "B-01", status: "active" },
+];
+
 const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   const url = String(input);
+  const params = new URL(url, "http://localhost").searchParams;
   if (url.startsWith("/api/stock-receipts/R1")) return json(receiptDetail);
   if (url.startsWith("/api/stock-receipts")) return json(receiptListFixture([receiptHeader]));
   if (url.startsWith("/api/stock-shipments")) return json([]);
   if (url.startsWith("/api/warehouses")) return json(warehouses);
+  if (url.startsWith("/api/users/by-ids")) {
+    const ids = (params.get("ids") ?? "").split(",");
+    return json(users.filter((u) => ids.includes(u.employeeNumber)));
+  }
+  if (url.startsWith("/api/users?")) {
+    const keyword = params.get("keyword") ?? "";
+    const rows = users.filter((u) => u.name.includes(keyword) || u.employeeNumber.includes(keyword));
+    return json({ data: rows, pagination: { page: 1, limit: 20, total: rows.length, totalPages: 1 } });
+  }
+  if (url.startsWith("/api/locations/by-ids")) {
+    const ids = (params.get("ids") ?? "").split(",");
+    return json(locations.filter((l) => ids.includes(l.id)));
+  }
+  if (url.startsWith("/api/locations?")) {
+    const rows = locations.filter((l) => l.warehouseId === params.get("warehouseId") && l.name.includes(params.get("keyword") ?? ""));
+    return json({ data: rows, pagination: { page: 1, limit: 20, total: rows.length, totalPages: 1 } });
+  }
   return json([]);
 });
 
@@ -101,6 +125,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
 });
 
 function calledUrls(prefix: string) {
@@ -161,6 +186,32 @@ describe("InventoryHistoryPanel", () => {
     expect(partnerId).toBe("P-SUP");
     expect(transferWarehouseId).toBe("WH-2");
     expect(meta).toEqual({ orderId: "PO-1", warehouseType: "NORMAL" });
+  });
+
+  it("作成者は候補検索で選び、社員番号を条件に送る。一覧の作成者は名前で出す(by-ids で読む)", async () => {
+    render(<InventoryHistoryPanel />);
+    expect(await screen.findByText("山田太郎")).toBeTruthy();
+    expect(calledUrls("/api/users/by-ids")).toEqual(["/api/users/by-ids?ids=E001"]);
+    // 作成者の全件は読まない(候補検索の keyword だけ)
+    expect(calledUrls("/api/users?").every((u) => u.includes("keyword="))).toBe(true);
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("作成者"), "山田");
+    await user.click(await screen.findByRole("option", { name: "山田太郎(E001)" }));
+    await waitFor(() => expect(calledUrls("/api/stock-receipts").some((u) => u.includes("createdBy=E001"))).toBe(true));
+  });
+
+  it("ロケーションは倉庫を選ぶまで選べず、選ぶとその倉庫の中から候補検索する", async () => {
+    render(<InventoryHistoryPanel />);
+    await screen.findByText("R1");
+    expect(screen.getByLabelText("ロケーション")).toBeDisabled();
+
+    const user = userEvent.setup();
+    fireEvent.change(screen.getByText("本社倉庫").closest("select") as HTMLSelectElement, { target: { value: "WH-1" } });
+    await user.type(screen.getByLabelText("ロケーション"), "A");
+    await user.click(await screen.findByRole("option", { name: "A-01(LOC-1)" }));
+    await waitFor(() => expect(calledUrls("/api/stock-receipts").some((u) => u.includes("locationId=LOC-1"))).toBe(true));
+    expect(calledUrls("/api/locations").every((u) => u.includes("warehouseId=WH-1"))).toBe(true);
   });
 
   it("承認機能が有効な間もCSVインポートは押せ、承認申請中で取り込む旨を表示する", async () => {

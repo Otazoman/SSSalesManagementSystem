@@ -1,6 +1,9 @@
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
+import { requestMasterRowById } from "../../../_shared/hooks/master-row-batch";
+import { PARTNER_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
+import type { PartnerListRow } from "../../../_shared/types/master-rows";
 import { buildDocumentFormData } from "../../../_shared/documents/build-document-form-data";
 import type {
   PurchaseRequisitionRecord,
@@ -8,14 +11,12 @@ import type {
 } from "../_types";
 import type { usePurchaseRequisitionForm } from "./usePurchaseRequisitionForm";
 import type { usePurchaseRequisitionItems } from "./usePurchaseRequisitionItems";
-import type { usePurchaseRequisitionMasters } from "./usePurchaseRequisitionMasters";
 import type { usePurchaseRequisitionList } from "./usePurchaseRequisitionList";
 
 // 購買申請の保存・承認申請(変更申請含む)・削除申請
 export function usePurchaseRequisitionSaveActions({
   form,
   items: itemsState,
-  masters,
   list,
   isPurchaseRequisitionWfEnabled,
   setMessage,
@@ -24,7 +25,6 @@ export function usePurchaseRequisitionSaveActions({
 }: {
   form: ReturnType<typeof usePurchaseRequisitionForm>;
   items: ReturnType<typeof usePurchaseRequisitionItems>;
-  masters: ReturnType<typeof usePurchaseRequisitionMasters>;
   list: ReturnType<typeof usePurchaseRequisitionList>;
   isPurchaseRequisitionWfEnabled: boolean;
   setMessage: Dispatch<SetStateAction<string>>;
@@ -55,27 +55,30 @@ export function usePurchaseRequisitionSaveActions({
     handleClearForm,
   } = form;
   const { items, totalAmount, taxAmount, setItems } = itemsState;
-  const { suppliers } = masters;
   const { syncRequisitions, filterStatus } = list;
 
   // REQ-008: 保存に成功した時の要約(仕入の画面と同じ SavedSummaryModal で出す)。閉じると null
-  const [savedSummary, setSavedSummary] = useState<{ id: string; title: string; partnerName: string; totalAmount: number } | null>(null);
+  const [savedSummary, setSavedSummary] = useState<{ id: string; title: string; partnerName: string; totalAmount: number; status: string | null } | null>(null);
 
   const isApprovedEdit = editingStatus === "APPROVED" && isPurchaseRequisitionWfEnabled;
   const isLocked =
     isPurchaseRequisitionWfEnabled &&
     (editingStatus === "PENDING_APPROVAL" || editingStatus === "PENDING_DELETION");
 
-  // REQ-019: 保存する仕入先名はマスタの名称
-  const supplierNameOf = (id: string) => suppliers.find((s) => s.id === id)?.name ?? "";
+  // REQ-019: 保存する仕入先名はマスタの名称(選んだ1件を by-ids で読む・PERF-13)。読めなければ ""
+  const resolveSupplierName = async (id: string): Promise<string> => {
+    if (!id) return "";
+    const row = await requestMasterRowById<PartnerListRow>(PARTNER_BY_IDS_PATH, id).catch(() => null);
+    return row?.name ?? "";
+  };
 
-  const buildRequisitionJson = () => ({
+  const buildRequisitionJson = (supplierName: string) => ({
     id: editingId || undefined,
     title,
     departmentSurrogateId,
     requestType,
     partnerId: partnerId || null,
-    partnerName: supplierNameOf(partnerId) || partnerName || null,
+    partnerName: supplierName || partnerName || null,
     partnerInputType: "MASTER" as const,
     projectId: projectId || null,
     isDirectShipment,
@@ -138,6 +141,7 @@ export function usePurchaseRequisitionSaveActions({
 
     setIsSubmitting(true);
     try {
+      const supplierName = await resolveSupplierName(partnerId);
       if (isApprovedEdit) {
         await apiFetch("/api/approvals/request-update", {
           method: "POST",
@@ -151,7 +155,7 @@ export function usePurchaseRequisitionSaveActions({
                 departmentSurrogateId,
                 requestType,
                 partnerId: partnerId || null,
-                partnerName: supplierNameOf(partnerId) || partnerName || null,
+                partnerName: supplierName || partnerName || null,
                 partnerInputType: "MASTER",
                 projectId: projectId || null,
                 isDirectShipment,
@@ -188,7 +192,7 @@ export function usePurchaseRequisitionSaveActions({
         return;
       }
 
-      const formData = buildDocumentFormData("requisitionData", buildRequisitionJson(), selectedFiles);
+      const formData = buildDocumentFormData("requisitionData", buildRequisitionJson(supplierName), selectedFiles);
 
       const url = editingId
         ? `/api/purchase-requisitions/${editingId}`
@@ -208,15 +212,17 @@ export function usePurchaseRequisitionSaveActions({
       // 同じ明細として更新されるよう、保存後の明細(ID込み)を取り直す
       const savedId = editingId || data.id;
       if (savedId) {
-        const supplierName =
+        const summaryPartnerName =
           partnerInputType === "DIRECT"
             ? partnerName
-            : (suppliers.find((s) => s.id === partnerId)?.name ?? partnerName);
+            : (supplierName || partnerName);
         setSavedSummary({
           id: savedId,
           title: title || "(件名なし)",
-          partnerName: supplierName || "(未設定)",
+          partnerName: summaryPartnerName || "(未設定)",
           totalAmount: Number(totalAmount) || 0,
+          // 新規登録はBackendで必ずDRAFT。更新は承認機能の有無に関わらず既存のステータスが保たれる(画面のステータス)
+          status: editingId ? editingStatus : "DRAFT",
         });
         try {
           const saved = await apiFetch<{ items?: PurchaseRequisitionItemRecord[] }>(

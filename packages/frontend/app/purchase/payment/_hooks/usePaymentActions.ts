@@ -14,12 +14,15 @@ interface UsePaymentActionsProps {
   handleImportCSV: (file: File, url?: string) => Promise<boolean>;
   setMessage: (msg: string) => void;
   setError: (msg: string) => void;
+  /** 適用中の検索条件の一覧URL(条件に合う全件の選択に使う) */
+  listUrl?: string | null;
 }
 
 // Item10 Phase5: sales/billing/_hooks/useBillingActions.tsと同じ方針。
 // 支払は編集フォームを持たず、一覧・作成モーダル・詳細モーダルの3画面構成とする
 // 組み合わせ役。役割ごとの hook(_hooks/usePayment*.ts)を呼び、画面に必要な値を返す
 export function usePaymentActions({
+  listUrl,
   syncPayments,
   handleImportCSV,
   setMessage,
@@ -32,6 +35,8 @@ export function usePaymentActions({
     setMessage,
     setError,
     refreshPayments: list.refreshPayments,
+    resetKey: list.appliedFilterKey,
+    listUrl,
   });
   const create = usePaymentCreate({
     setMessage,
@@ -82,6 +87,8 @@ export function usePaymentActions({
     handleSubmitForApproval: records.handleSubmitForApproval,
     handleCSVImportChange: list.handleCSVImportChange,
     selectedPaymentIds: firm.selectedPaymentIds,
+    paymentSelectAll: firm.paymentSelectAll,
+    paymentSelection: firm.paymentSelection,
     handleToggleSelectPayment: firm.handleToggleSelectPayment,
     isFirmBankingModalOpen: firm.isFirmBankingModalOpen,
     firmBankingTransferDate: firm.firmBankingTransferDate,

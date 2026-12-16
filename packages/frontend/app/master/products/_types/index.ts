@@ -17,11 +17,6 @@ export interface UnitLookup {
   name: string;
 }
 
-export interface SupplierLookup {
-  id: string;
-  name: string;
-}
-
 // ▼ 追加: 消費税マスタの参照型
 export interface TaxCategoryLookup {
   code: string;

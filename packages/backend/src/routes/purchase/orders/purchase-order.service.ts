@@ -48,6 +48,10 @@ export class PurchaseOrderService {
     return this.crud.searchOrdersPage(query, params, sort);
   }
 
+  searchOrdersAll(query: SearchOrdersQuery) {
+    return this.crud.searchOrdersAll(query);
+  }
+
   getOrderDetail(id: string) {
     return this.crud.getOrderDetail(id);
   }
@@ -81,8 +85,9 @@ export class PurchaseOrderService {
   }
 
   // --- CSV入出力 ---
-  exportCsv() {
-    return this.csv.exportCsv();
+  // PERF-14: 一覧と同じ検索条件で絞る(条件が無ければ全件)
+  exportCsv(query?: SearchOrdersQuery) {
+    return this.csv.exportCsv(query);
   }
 
   bulkImportCsv(file: File) {

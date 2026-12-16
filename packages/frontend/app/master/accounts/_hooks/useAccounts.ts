@@ -3,7 +3,6 @@ import { useState, useEffect } from "react";
 import { AccountRecord } from "../_types";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { usePaginationSetting } from "../../../_shared/hooks/use-pagination-setting";
 import { useCsvDownload } from "../../../_shared/hooks/use-csv-download";
 import { useCsvImport } from "../../../_shared/hooks/use-csv-import";
 import type { ApplicantDepartmentOption } from "../../../types";
@@ -29,7 +28,6 @@ export function useAccounts({
   loading,
 }: UseAccountsProps) {
   const confirm = useConfirm();
-  const { paginationEnabled, loading: paginationSettingLoading } = usePaginationSetting();
   // 追加要望F: 複数部門所属時の申請部門選択(初期値は所属部門の先頭=従来の暗黙動作と同じ)。
   // departmentsはusePagePermissions()から非同期に取得されるため、useState初期値だけでは
   // 反映されない場合がある。ロード完了後にuseEffectで未選択(null)の場合のみ先頭部門を
@@ -98,8 +96,7 @@ export function useAccounts({
     sortKeys,
     setSort,
   } = usePaginatedList<AccountRecord>(`/api/accounts?${searchParams.toString()}`, {
-    paginationEnabled,
-    enabled: canRead && !loading && !paginationSettingLoading,
+    enabled: canRead && !loading,
     cachePreset: "master",
   });
 
@@ -371,7 +368,6 @@ export function useAccounts({
     handleImportCsv,
     handleDelete,
     handleSuspend,
-    paginationEnabled,
     page,
     setPage,
     limit,

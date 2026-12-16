@@ -1,11 +1,15 @@
 // src/routes/admin/users/user.repository.ts
 import { D1Database } from "@cloudflare/workers-types";
 import { drizzle } from "drizzle-orm/d1";
-import { eq, count, and, lte, or, isNull, gte, like, sql, inArray, type SQL } from "drizzle-orm";
+import { eq, count, and, lte, or, isNull, gte, like, sql, inArray, exists, type SQL } from "drizzle-orm";
 import * as schema from "../../../db/schema";
 import { combineConditions } from "../../../platform/repository/search-conditions";
 import { recordWritesForBatch } from "../../../platform/repository/record-writes-for-batch";
 import { fetchInChunks } from "../../../platform/repository/chunked-fetch";
+import { inJsonList } from "../../../platform/repository/in-json-list";
+import { containsText } from "../../../platform/repository/text-search";
+import { PaginationParams, toOffset } from "../../../platform/http/pagination";
+import type { UserListQueryInput } from "./user.schema";
 
 // 所属・権限(ロールと部門)の1件。入力は shared の userRelationSchema と同じ形
 type UserRelationInput = { roleId: string; departmentId?: string | null };
@@ -112,14 +116,119 @@ export class UserRepository {
     ]);
   }
 
-  async fetchFilteredUsers(conditions: Array<SQL | undefined>) {
-    return await this.db
+  /**
+   * 一覧の絞り込み条件(SQL)。所属・権限は、ユーザーの所属・権限の行(user_roles)のどれかが条件に合えば一致する。
+   * - 所属(departmentId): 今有効な部門に紐づく行(期限切れの部門は一致しない)
+   * - 権限(roleId): 権限マスタに存在する行
+   * 所属と権限はそれぞれ別々に判定する(同じ行である必要はない)。
+   */
+  buildUserListConditions(query: UserListQueryInput, now: Date): Array<SQL | undefined> {
+    const conditions: Array<SQL | undefined> = [];
+    const status = query.status || "active";
+    if (status === "active") conditions.push(eq(schema.users.isActive, true));
+    else if (status === "inactive") conditions.push(eq(schema.users.isActive, false));
+
+    const employeeNumber = query.employeeNumber?.trim();
+    if (employeeNumber) conditions.push(containsText(schema.users.employeeNumber, employeeNumber));
+
+    const name = query.name?.trim();
+    if (name) {
+      conditions.push(
+        (query.nameMode || "partial") === "exact"
+          ? eq(schema.users.name, name)
+          : containsText(schema.users.name, name),
+      );
+    }
+
+    const email = query.email?.trim();
+    if (email) {
+      conditions.push(
+        (query.emailMode || "partial") === "exact"
+          ? eq(schema.users.email, email)
+          : containsText(schema.users.email, email),
+      );
+    }
+
+    // 候補検索: 従業員番号・氏名のどちらかに含まれる(他の条件と AND)
+    const keyword = query.keyword?.trim();
+    if (keyword) {
+      conditions.push(
+        or(containsText(schema.users.employeeNumber, keyword), containsText(schema.users.name, keyword)),
+      );
+    }
+
+    if (query.departmentId) {
+      const departmentId = query.departmentId;
+      conditions.push(
+        exists(
+          this.db
+            .select({ userId: schema.userRoles.userId })
+            .from(schema.userRoles)
+            .innerJoin(schema.roles, eq(schema.userRoles.roleId, schema.roles.id))
+            .innerJoin(
+              schema.departments,
+              and(
+                eq(schema.userRoles.departmentSurrogateId, schema.departments.surrogateId),
+                lte(schema.departments.validFrom, now),
+                or(isNull(schema.departments.validTo), gte(schema.departments.validTo, now)),
+              ),
+            )
+            .where(and(eq(schema.userRoles.userId, schema.users.id), eq(schema.departments.id, departmentId))),
+        ),
+      );
+    }
+
+    if (query.roleId) {
+      const roleId = query.roleId;
+      conditions.push(
+        exists(
+          this.db
+            .select({ userId: schema.userRoles.userId })
+            .from(schema.userRoles)
+            .innerJoin(schema.roles, eq(schema.userRoles.roleId, schema.roles.id))
+            .where(and(eq(schema.userRoles.userId, schema.users.id), eq(schema.userRoles.roleId, roleId))),
+        ),
+      );
+    }
+    return conditions;
+  }
+
+  /** 絞り込み後のユーザーの件数(ページ分割の total) */
+  async countFilteredUsers(conditions: Array<SQL | undefined>): Promise<number> {
+    const result = await this.db
+      .select({ value: count() })
+      .from(schema.users)
+      .where(combineConditions(conditions));
+    return result[0]?.value || 0;
+  }
+
+  /**
+   * 絞り込んだユーザーの行。orderBy は並び替え(未指定なら挿入順)、params があれば LIMIT/OFFSET でページを切る
+   */
+  async fetchFilteredUsers(conditions: Array<SQL | undefined>, orderBy?: SQL[], params?: PaginationParams) {
+    const base = this.db
       .select()
       .from(schema.users)
       .where(combineConditions(conditions));
+    const sorted = orderBy ? base.orderBy(...orderBy) : base;
+    return await (params ? sorted.limit(params.limit).offset(toOffset(params)) : sorted);
   }
 
-  async fetchUserMatrixRelations(now: Date) {
+  /** 従業員番号の一覧(by-ids)の行。状態は問わない。件数の上限は route で検査する */
+  async findByEmployeeNumberList(employeeNumbers: string[]) {
+    if (employeeNumbers.length === 0) return [];
+    return await this.db
+      .select()
+      .from(schema.users)
+      .where(inJsonList(schema.users.employeeNumber, employeeNumbers))
+      .orderBy(sql`rowid`);
+  }
+
+  /**
+   * 所属・権限の行。userIds を渡すと、そのユーザーの行だけを読む(ページ分割の時。件数が多い全件読みは渡さない)
+   */
+  async fetchUserMatrixRelations(now: Date, userIds?: string[]) {
+    if (userIds !== undefined && userIds.length === 0) return [];
     return await this.db
       .select({
         userId: schema.userRoles.userId,
@@ -143,7 +252,8 @@ export class UserRepository {
             gte(schema.departments.validTo, now),
           ),
         ),
-      );
+      )
+      .where(userIds !== undefined ? inJsonList(schema.userRoles.userId, userIds) : undefined);
   }
 
   // TSK-016: CSV の取込で、社員番号のユーザーをまとめて読む(IN 句は80件ずつ)

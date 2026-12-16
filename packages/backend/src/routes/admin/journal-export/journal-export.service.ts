@@ -1,7 +1,7 @@
 import { formatJstDate } from "shared/date/jst-date";
 import { JournalExportRepository } from "./journal-export.repository";
 import { JournalExportQuery } from "./journal-export.schema";
-import { withBom, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { JournalExportFormat, JournalExportColumnKey } from "../journal-export-format/journal-export-format.schema";
 import { pairJournalLines } from "../../../platform/journal/pair-journal-lines";
 import type { RequestScope } from "../../../platform/http/request-scope";
@@ -245,7 +245,8 @@ export class JournalExportService {
 
   async exportCsv(query: JournalExportQuery, format: JournalExportFormat) {
     const batches = orderBatchesByCorrectionChain(await this.repo.findBatchesForExport(query));
-    const lines = await this.repo.findLinesByBatchIds(batches.map((b) => b.id));
+    // PERF-14: 上限(10,000 行)を超えたら 400(行数は明細の行数)
+    const lines = assertCsvRowLimit(await this.repo.findLinesByBatchIds(batches.map((b) => b.id), LIST_CSV_FETCH_LIMIT));
     const departmentNameByKey = await this.repo.resolveDepartmentNames(batches);
 
     const linesByBatchId = new Map<string, typeof lines>();

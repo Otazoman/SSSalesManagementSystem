@@ -3,7 +3,7 @@ import { WarehouseUpsertInput } from "./warehouses.schema";
 import { WAREHOUSE_STATUSES } from "shared/master/warehouses";
 import { deleteOrphanedR2Attachments } from "../../../platform/r2/delete-orphaned-attachments";
 import { generateAttachmentKey } from "../../../platform/r2/generate-attachment-key";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { csvStatusErrorMessage, readCsvStatus } from "../../../platform/csv/csv-status";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import {
@@ -150,7 +150,8 @@ export class WarehousesService {
   }
 
   async generateCsv(searchParams: WarehouseSearchParams) {
-    const data = await this.repo.findAllForCsv(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.findAllForCsv(searchParams));
     const headers = [
       "id",
       "name",

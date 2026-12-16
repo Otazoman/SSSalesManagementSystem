@@ -1,7 +1,7 @@
 import { ItemReorderSettingsRepository } from "./item-reorder-settings.repository";
 import { ItemReorderSettingPayload } from "./item-reorder-settings.schema";
 import { BadRequestError, NotFoundError } from "../../../platform/http/http-error";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit, LIST_CSV_FETCH_LIMIT } from "../../../platform/csv/csv-writer";
 import { parseCsv } from "../../../platform/csv/csv-parser";
 import { WarehouseStockReservationRepository } from "../../../platform/inventory/warehouse-stock-reservation.repository";
 import { SortQuery } from "../../../platform/http/sort";
@@ -75,7 +75,8 @@ export class ItemReorderSettingsService {
   }
 
   async exportCsv() {
-    const data = await this.repo.findAll();
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const data = assertCsvRowLimit(await this.repo.findAll({}, LIST_CSV_FETCH_LIMIT));
     const headers = ["itemId", "itemName", "warehouseId", "warehouseName", "reorderPoint", "safetyStock", "memo"];
 
     const rows = data.map((row) =>

@@ -2,62 +2,36 @@
 
 import { useState } from "react";
 import { usePaginatedList } from "../../../_shared/hooks/use-paginated-list";
-import { LocationRecord, ProductRecord, StockRecord, WarehouseRecord } from "../_types";
-import {
-  LOCATIONS_URL,
-  PRODUCTS_URL,
-  WAREHOUSES_URL,
-  errorMessage,
-  useMasterRead,
-} from "../../_data/inventory-swr";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
+import { StockRecord, WarehouseRecord } from "../_types";
+import { WAREHOUSES_URL, useMasterRead } from "../../_data/inventory-swr";
 
 const NO_WAREHOUSES: WarehouseRecord[] = [];
-const NO_LOCATIONS: LocationRecord[] = [];
-const NO_PRODUCTS: ProductRecord[] = [];
 
 /**
- * 在庫照会タブ: 倉庫/ロケーション/商品/品質区分での絞り込み(マスタから選択式)とページネーションを管理する。
+ * 在庫照会タブ: 倉庫/ロケーション/商品/品質区分での絞り込みとページネーションを管理する。
+ * ロケーションは選んだ倉庫の中からだけ候補検索で選ぶ(倉庫が空の間は選べない。PERF-15)。
  */
-export function useStockInquiry(paginationEnabled: boolean, enabled: boolean) {
+export function useStockInquiry(enabled: boolean) {
   // マスタは画面を開いた時に1回読む(SWR の MASTER: 5分間は読み直さない)
-  const { data: warehouseData, error: warehouseError } = useMasterRead<WarehouseRecord[]>(
+  const { data: warehouseData, error: warehouseError, mutate: mutateWarehouse } = useMasterRead<WarehouseRecord[]>(
     enabled ? WAREHOUSES_URL : null,
   );
-  const { data: locationData, error: locationError } = useMasterRead<LocationRecord[]>(
-    enabled ? LOCATIONS_URL : null,
-  );
-  const { data: productData, error: productError } = useMasterRead<ProductRecord[]>(
-    enabled ? PRODUCTS_URL : null,
-  );
   const warehouses = warehouseData ?? NO_WAREHOUSES;
-  const locations = locationData ?? NO_LOCATIONS;
-  const products = productData ?? NO_PRODUCTS;
-  const masterError = errorMessage(
-    warehouseError ?? locationError ?? productError,
-    "マスタ情報の取得に失敗しました",
-  );
+  // 品目・ロケーションは候補検索で選ぶため、ここでは読まない(PERF-13・PERF-15)。読めなかったマスタは画面の通知に出す
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehouseError, retry: mutateWarehouse },
+  ]);
 
   const [warehouseId, setWarehouseIdState] = useState("");
   const [locationId, setLocationId] = useState("");
   const [itemId, setItemId] = useState("");
   const [qualityStatus, setQualityStatus] = useState("");
 
-  // 倉庫を選択している間は、その倉庫に属するロケーションのみへ選択肢を絞る
-  const filteredLocations = warehouseId
-    ? locations.filter((l) => l.warehouseId === warehouseId)
-    : locations;
-
-  // 倉庫の選択が変わった時、選択中のロケーションがその倉庫に属さなくなったらクリアする。
-  // (setStateをイベントハンドラ内で行う。useEffectでの反応的なクリアはしない)
+  // 倉庫が変わったら、選んでいたロケーションを外す(ロケーションは選んだ倉庫の中から選ぶ)
   const setWarehouseId = (nextWarehouseId: string) => {
     setWarehouseIdState(nextWarehouseId);
-    if (
-      locationId &&
-      nextWarehouseId &&
-      !locations.some((l) => l.id === locationId && l.warehouseId === nextWarehouseId)
-    ) {
-      setLocationId("");
-    }
+    if (nextWarehouseId !== warehouseId) setLocationId("");
   };
 
   const searchParams = new URLSearchParams();
@@ -82,7 +56,6 @@ export function useStockInquiry(paginationEnabled: boolean, enabled: boolean) {
     sortKeys,
     setSort,
   } = usePaginatedList<StockRecord>(`/api/stocks${queryString ? `?${queryString}` : ""}`, {
-    paginationEnabled,
     enabled,
   });
 
@@ -95,9 +68,7 @@ export function useStockInquiry(paginationEnabled: boolean, enabled: boolean) {
 
   return {
     warehouses,
-    locations: filteredLocations,
-    products,
-    masterError,
+    masterLoadFailures,
     warehouseId,
     setWarehouseId,
     locationId,

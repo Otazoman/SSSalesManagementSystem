@@ -28,6 +28,8 @@ export const searchProductsQuerySchema = v.object({
     ]),
   ),
   barcode: v.optional(v.string()),
+  // 候補検索用: 品目コード・品目名・商品バーコードのいずれかに含まれる(他の条件と AND)
+  keyword: v.optional(v.string()),
   accountCode: v.optional(v.string()),
   status: v.optional(v.string()),
   filter: v.optional(v.string()),
@@ -123,6 +125,16 @@ export const productRecordSchema = v.object({
   attachments: v.array(productAttachmentRecordSchema),
 });
 
+// 品目コードの一括取得(GET /api/products/by-ids?ids=A,B,C)。カンマ区切りの文字列(件数の上限は route で検査)
+export const productIdsQuerySchema = v.object({
+  ids: v.optional(v.string()),
+});
+
+// 商品バーコード・品目コードでの照合(GET /api/products/by-scan-code?code=X)
+export const productScanCodeQuerySchema = v.object({
+  code: v.optional(v.string()),
+});
+
 // ページ情報(platform/http/pagination.ts の PaginationMeta)
 export const productPaginationMetaSchema = v.object({
   page: v.number(),
@@ -141,6 +153,14 @@ export const productListResponseSchema = v.union([
 ]);
 
 // 新規登録の応答(POST /api/products/register)
+// 品目コードの一括取得の応答(GET /api/products/by-ids): 一覧と同じ形の配列
+export const productByIdsResponseSchema = v.array(productRecordSchema);
+
+// 読み取り(スキャン)の応答(GET /api/products/by-scan-code): 見つからない時は product が null
+export const productScanLookupResponseSchema = v.object({
+  product: v.nullable(productRecordSchema),
+});
+
 export const registerProductResponseSchema = v.object({
   success: v.boolean(),
   message: v.string(),

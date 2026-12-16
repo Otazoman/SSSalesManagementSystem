@@ -1,7 +1,19 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { CreatePaymentModal } from "./CreatePaymentModal";
 import type { ComponentProps } from "react";
+import { SwrTestWrapper } from "../../../_shared/data/swr-test-wrapper";
+import { resetMasterRowBatchForTests } from "../../../_shared/hooks/master-row-batch";
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetMasterRowBatchForTests();
+});
 
 type ModalProps = ComponentProps<typeof CreatePaymentModal>;
 
@@ -43,7 +55,6 @@ const receipt = {
 function renderModal(overrides: Partial<ModalProps> = {}) {
   const props: ModalProps = {
     isOpen: true,
-    partners: [{ id: "P-1", name: "仕入先1" }],
     createForm: baseForm,
     setCreateForm: vi.fn(),
     candidateRecognitions: [recognition],
@@ -127,17 +138,43 @@ describe("CreatePaymentModal: BUG-057 赤伝(返品など)の表示と選択合�
 });
 
 describe("CreatePaymentModal: BUG-063 取引停止の仕入先", () => {
-  it("支払先の選択肢に、取引停止の仕入先を出さない", () => {
-    renderModal({
-      createForm: { ...baseForm, partnerId: "" },
-      partners: [
-        { id: "P-1", name: "仕入先1", status: "active" },
-        { id: "P-5", name: "仕入先E(取引停止)", status: "suspended" },
-      ],
+  // PERF-13: 支払先は候補検索。候補は有効・仮登録の仕入先・兼用だけ(取引停止は候補に出さない)
+  it("支払先は候補検索で選ぶ。候補は仕入先・兼用で、有効・仮登録だけを検索する", async () => {
+    const spy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/partners") return jsonResponse({ data: [{ id: "P-1", name: "仕入先1", type: "SUPPLIER", status: "active" }], pagination: { total: 1 } });
+      return jsonResponse([]);
     });
+    vi.stubGlobal("fetch", spy);
+    const user = userEvent.setup();
+    render(
+      <SwrTestWrapper>
+        <CreatePaymentModal
+          {...({
+            isOpen: true,
+            createForm: { ...baseForm, partnerId: "" },
+            setCreateForm: vi.fn(),
+            candidateRecognitions: [],
+            candidateItemReceipts: [],
+            onPartnerChange: vi.fn(),
+            onToggleRecognition: vi.fn(),
+            onToggleItemReceipt: vi.fn(),
+            onItemReceiptAmountChange: vi.fn(),
+            onAddManualItem: vi.fn(),
+            onRemoveManualItem: vi.fn(),
+            onManualItemChange: vi.fn(),
+            onClose: vi.fn(),
+            onSubmit: vi.fn(),
+          } as unknown as ModalProps)}
+        />
+      </SwrTestWrapper>,
+    );
 
-    expect(screen.getByRole("option", { name: "[P-1] 仕入先1" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /P-5/ })).not.toBeInTheDocument();
+    await user.type(screen.getByRole("combobox", { name: "支払先" }), "仕入");
+    expect(await screen.findByRole("option", { name: "P-1 仕入先1" })).toBeInTheDocument();
+    const search = spy.mock.calls.map((c) => new URL(String(c[0]), "http://localhost")).find((u) => u.pathname === "/api/partners");
+    expect(search?.searchParams.get("types")).toBe("SUPPLIER,BOTH");
+    expect(search?.searchParams.get("statuses")).toBe("active,temporary");
   });
 });
 

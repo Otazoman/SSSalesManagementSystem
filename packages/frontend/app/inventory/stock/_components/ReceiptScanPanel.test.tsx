@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { ReceiptScanPanel } from "./ReceiptScanPanel";
 
 // TSK-019: ReceiptScanPanel のテスト(スキャン結果の照合と反映・外部倉庫では読取りを出さない・明細の表示と数量変更・送信ボタンの件数表示と権限による無効化・修正再申請の表示)
@@ -8,6 +8,12 @@ const h = vi.hoisted(() => ({
   perms: { isReceivingWfEnabled: false, departments: [] as unknown[], canCreate: true, canUpdate: true },
   detect: { current: null as null | ((text: string) => void) },
   form: {} as Record<string, unknown>,
+  // 品目の読み取り照合(backend の by-scan-code)の差し替え。PERF-13
+  lookup: vi.fn(),
+}));
+
+vi.mock("../../../_shared/api/product-scan", () => ({
+  lookupProductByScanCode: (code: string) => h.lookup(code),
 }));
 
 vi.mock("../../../_shared/app/use-page-permission", () => ({
@@ -40,19 +46,16 @@ function makeForm(overrides: Record<string, unknown> = {}) {
     applyOrderItem: vi.fn(),
     partnerId: "",
     setPartnerId: vi.fn(),
-    partners: [],
     sourceWarehouseId: "",
     setSourceWarehouseId: vi.fn(),
     allWarehouses: [],
-    locations: [],
     warehouses: [],
-    products: [],
     selectedLocation: null,
     setSelectedLocation: vi.fn(),
     selectedProduct: null,
     setSelectedProduct: vi.fn(),
-    findLocationById: vi.fn(() => null),
-    findProductByBarcode: vi.fn(() => null),
+    // PERF-15: ロケーションは読んだ時に id で1件読む(Promise)
+    findLocationById: vi.fn(() => Promise.resolve(null)),
     lotNumber: "",
     setLotNumber: vi.fn(),
     quantity: "",
@@ -94,37 +97,69 @@ beforeEach(() => {
 });
 
 describe("ReceiptScanPanel", () => {
-  it("ロケーションを読み取ると、該当のロケーションを選択して読み取り結果を出す", () => {
-    h.form = makeForm({ findLocationById: vi.fn(() => location) });
+  it("ロケーションを読み取ると、該当のロケーションを選択して読み取り結果を出す", async () => {
+    const findLocationById = vi.fn(() => Promise.resolve(location));
+    h.form = makeForm({ findLocationById });
     const setSelected = (h.form as { setSelectedLocation: ReturnType<typeof vi.fn> }).setSelectedLocation;
     render(<ReceiptScanPanel onSuccess={vi.fn()} />);
     act(() => h.detect.current?.(" LOC-1 "));
-    expect(setSelected).toHaveBeenCalledWith(location);
-    expect(screen.getByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
+    expect(findLocationById).toHaveBeenCalledWith("LOC-1");
+    await waitFor(() => expect(setSelected).toHaveBeenCalledWith(location));
+    expect(await screen.findByText("✅ ロケーションを読み取りました: LOC-1 (A-01)")).toBeTruthy();
   });
 
-  it("該当しないロケーションコードはエラーとして setError に渡し、選択はしない", () => {
+  it("該当しないロケーションコードはエラーとして setError に渡し、選択はしない", async () => {
     const setError = vi.fn();
     const setSelected = vi.fn();
     h.form = makeForm({ setError, setSelectedLocation: setSelected });
     render(<ReceiptScanPanel onSuccess={vi.fn()} />);
     act(() => h.detect.current?.("LOC-X"));
-    expect(setError).toHaveBeenCalledWith("ロケーションコード「LOC-X」に該当するロケーションが見つかりません");
+    await waitFor(() => expect(setError).toHaveBeenCalledWith("ロケーションコード「LOC-X」に該当するロケーションが見つかりません"));
     expect(setSelected).not.toHaveBeenCalled();
   });
 
-  it("品目バーコードのモードでは、読み取った値で品目を照合して選択する", () => {
-    const findProduct = vi.fn(() => product);
+  it("品目バーコードのモードでは、読み取った値を by-scan-code で照合して選択する", async () => {
+    h.lookup.mockResolvedValue(product);
     const setSelectedProduct = vi.fn();
-    h.form = makeForm({ findProductByBarcode: findProduct, setSelectedProduct });
+    h.form = makeForm({ setSelectedProduct });
     render(<ReceiptScanPanel onSuccess={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "② 品目バーコードをスキャン" }));
     expect(screen.getByText("品目バーコードスキャン")).toBeTruthy();
 
-    act(() => h.detect.current?.(" 4901234567890 "));
-    expect(findProduct).toHaveBeenCalledWith("4901234567890");
+    await act(async () => {
+      h.detect.current?.(" 4901234567890 ");
+    });
+    expect(h.lookup).toHaveBeenCalledWith("4901234567890");
     expect(setSelectedProduct).toHaveBeenCalledWith(product);
     expect(screen.getByText("✅ 品目を読み取りました: ITEM-1 (ボルトA)")).toBeTruthy();
+  });
+
+  it("品目が見つからない時は、バーコードの文言をエラーとして出し、選択はしない", async () => {
+    h.lookup.mockResolvedValue(null);
+    const setError = vi.fn();
+    const setSelectedProduct = vi.fn();
+    h.form = makeForm({ setError, setSelectedProduct });
+    render(<ReceiptScanPanel onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "② 品目バーコードをスキャン" }));
+
+    await act(async () => {
+      h.detect.current?.("9999");
+    });
+    await waitFor(() => expect(setError).toHaveBeenCalledWith("バーコード「9999」に該当する品目が見つかりません"));
+    expect(setSelectedProduct).not.toHaveBeenCalled();
+  });
+
+  it("照合に失敗したら、その内容をエラーとして setError に渡す", async () => {
+    h.lookup.mockRejectedValue(new Error("品目の読み取り照合に失敗しました"));
+    const setError = vi.fn();
+    h.form = makeForm({ setError });
+    render(<ReceiptScanPanel onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "② 品目バーコードをスキャン" }));
+
+    await act(async () => {
+      h.detect.current?.("4901234567890");
+    });
+    await waitFor(() => expect(setError).toHaveBeenCalledWith("品目の読み取り照合に失敗しました"));
   });
 
   it("外部倉庫(EXTERNAL)の画面では読取りの欄を出さない", () => {

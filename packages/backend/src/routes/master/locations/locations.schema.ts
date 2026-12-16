@@ -11,6 +11,8 @@ export {
   locationRecordSchema,
   locationListResponseSchema,
   registerLocationResponseSchema,
+  locationIdsQuerySchema,
+  locationByIdsResponseSchema,
 } from "shared/master/locations";
 export type {
   RegisterLocationInput,

@@ -24,6 +24,8 @@ export const getLocationsQuerySchema = v.object({
   id: v.optional(v.string()),
   warehouseId: v.optional(v.string()),
   name: v.optional(v.string()),
+  // 候補検索用: ロケーションID・ロケーション名のどちらかに含まれる(他の条件と AND)
+  keyword: v.optional(v.string()),
   status: v.optional(v.string()),
   sortBy: v.optional(v.string()),
   sortOrder: v.optional(v.string()),
@@ -64,6 +66,14 @@ export const locationListResponseSchema = v.union([
     pagination: paginationMetaSchema,
   }),
 ]);
+
+// ロケーションIDの一括取得(GET /api/locations/by-ids?ids=A,B)。カンマ区切りの文字列(件数の上限は route で検査)
+export const locationIdsQuerySchema = v.object({
+  ids: v.optional(v.string()),
+});
+
+// ロケーションIDの一括取得の応答(GET /api/locations/by-ids): 一覧と同じ形の配列(状態は問わない)
+export const locationByIdsResponseSchema = v.array(locationRecordSchema);
 
 // 新規登録の応答(POST /api/locations/register)。status は承認機能の有効/無効で決まる初期状態
 export const registerLocationResponseSchema = v.object({

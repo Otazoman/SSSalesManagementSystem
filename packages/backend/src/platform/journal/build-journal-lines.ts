@@ -1,9 +1,10 @@
 import { drizzle } from "drizzle-orm/d1";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import type { JournalLineInput } from "./post-journal-batch";
 import { resolveVariableAccount } from "./resolve-variable-account";
 import { findSlot, loadPatterns, slotLabel, type PatternLineKind } from "./posting-patterns";
+import { inJsonList } from "../repository/in-json-list";
 
 // 仕訳の行の組み立て(V-4、V-5で組の形に変更)。仕訳ルールマスタ(journal_posting_rules)・仕訳パターン
 // (journal_posting_patterns)と元伝票の金額から、「借方〇〇/貸方〇〇」の組を並べた明細行を作る。
@@ -79,7 +80,7 @@ async function loadAccounts(db: D1Database, codes: string[]): Promise<Map<string
       externalMappingCode: schema.accounts.externalMappingCode,
     })
     .from(schema.accounts)
-    .where(inArray(schema.accounts.code, unique));
+    .where(inJsonList(schema.accounts.code, unique));
   return new Map(rows.map((r) => [r.code, r]));
 }
 

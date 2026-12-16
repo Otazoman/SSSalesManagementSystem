@@ -13,7 +13,6 @@ vi.mock("../_hooks/useItemReorderSettingForm", () => ({
   useItemReorderSettingForm: () => mockHook.current,
 }));
 
-const items = [{ id: "ITM-001", name: "ネジA" }];
 const warehouses = [{ id: "WH-01", name: "第一倉庫" }];
 
 const existing: ItemReorderSettingRecord = {
@@ -51,7 +50,6 @@ function setup(props: Partial<Parameters<typeof ItemReorderSettingForm>[0]> = {}
   render(
     <ItemReorderSettingForm
       initialData={null}
-      items={items}
       warehouses={warehouses}
       canCreate
       canUpdate
@@ -122,8 +120,7 @@ describe("ItemReorderSettingForm", () => {
     const { container } = render(
       <ItemReorderSettingForm
         initialData={null}
-        items={items}
-        warehouses={warehouses}
+          warehouses={warehouses}
         canCreate
         canUpdate
         onSuccess={vi.fn()}

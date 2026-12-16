@@ -10,7 +10,7 @@ import { issueReportPdf } from "../../../_shared/report-pdf/issue-report-pdf";
 
 interface UsePurchaseRecognitionListActionsProps {
   canDelete: boolean;
-  syncRecognitions: (filters: Record<string, string>) => Promise<void>;
+  syncRecognitions: (filters: Record<string, string | null>) => Promise<void>;
   handleImportCSV: (file: File) => Promise<boolean>;
   handleDeleteRecognition: (id: string) => Promise<boolean>;
   handleSubmitForApproval: (
@@ -53,7 +53,7 @@ export function usePurchaseRecognitionListActions({
     documentType: "",
     startDate: "",
     endDate: "",
-    purchasePerson: "",
+    purchasePerson: null, // REQ-038: 未指定(既定値=ログイン中の社員)。条件をクリアでも既定値に戻る
   });
 
   // BUG-031: 入力のたびに検索しないよう、少し待ってから検索する
@@ -71,7 +71,7 @@ export function usePurchaseRecognitionListActions({
       documentType: "",
       startDate: "",
       endDate: "",
-      purchasePerson: "",
+      purchasePerson: null, // REQ-038: 未指定(既定値=ログイン中の社員)。条件をクリアでも既定値に戻る
     });
     setFilterStatus("all");
   };

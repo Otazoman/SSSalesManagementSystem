@@ -1,9 +1,6 @@
 import React from "react";
 import {
   SalesInvoiceRecord,
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   UnitLookup,
   TaxCategoryLookup,
   AccountLookup,
@@ -26,9 +23,6 @@ import type { ApplicantDepartmentOption } from "../../../types";
 interface SalesInvoiceFormProps {
   editingId: string | null;
   invoiceId: string;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   departments?: { id: string; name: string }[];
   applicantDepartments?: ApplicantDepartmentOption[];
   applicantDepartmentSurrogateId?: string | null;
@@ -61,9 +55,6 @@ interface SalesInvoiceFormProps {
 export function SalesInvoiceForm({
   editingId,
   invoiceId,
-  partners,
-  products,
-  userMaster,
   departments = [],
   applicantDepartments = [],
   applicantDepartmentSurrogateId = null,
@@ -133,6 +124,7 @@ export function SalesInvoiceForm({
     showMailModal,
     setShowMailModal,
     partnerContacts,
+    masterLoadFailures,
     selectedContactId,
     isEmailRestrictedToContacts,
     handleContactSelect,
@@ -162,9 +154,6 @@ export function SalesInvoiceForm({
   } = useSalesInvoiceForm({
     editingId,
     invoiceId,
-    partners,
-    products,
-    userMaster,
     departments,
     taxCategories,
     onSubmit,
@@ -216,7 +205,6 @@ export function SalesInvoiceForm({
             setInvoiceTitle={setInvoiceTitle}
             partnerId={partnerId}
             onPartnerChange={handlePartnerChange}
-            partners={partners}
             invoiceDate={invoiceDate}
             setInvoiceDate={setInvoiceDate}
             documentType={documentType}
@@ -229,7 +217,6 @@ export function SalesInvoiceForm({
             onOpenOrderPicker={openOrderPicker}
             salesPersonEmployeeNumber={salesPersonEmployeeNumber}
             onSalesPersonChange={handleSalesPersonChange}
-            userMaster={userMaster}
             salesPersonDepartment={salesPersonDepartment}
             setSalesPersonDepartment={setSalesPersonDepartment}
             departments={departments}
@@ -242,7 +229,6 @@ export function SalesInvoiceForm({
 
           <SalesInvoiceItemsTable
             items={items}
-            products={products}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
@@ -304,6 +290,7 @@ export function SalesInvoiceForm({
           recipientEmail={recipientEmail}
           setRecipientEmail={setRecipientEmail}
           partnerContacts={partnerContacts}
+          masterLoadFailures={masterLoadFailures}
           selectedContactId={selectedContactId}
           restrictToRegisteredContacts={isEmailRestrictedToContacts}
           onContactSelect={handleContactSelect}

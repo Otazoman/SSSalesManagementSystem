@@ -22,7 +22,6 @@ const ROWS = [
 
 function routeFetch(overrides: Record<string, unknown> = {}) {
   mockApiFetch.mockImplementation(async (url: string) => {
-    if (url.startsWith("/api/partners")) return [{ id: "P-1", name: "取引先A" }];
     if (url.startsWith("/api/journal-sources?")) return ROWS;
     if (url.startsWith("/api/journal-sources/preview")) return { pairs: [{ debitAccountCode: "1101" }] };
     if (url.startsWith("/api/journal-sources/post")) return { success: true, message: "作成しました" };
@@ -53,7 +52,8 @@ describe("useJournalSources(一覧)", () => {
     expect(result.current.kind).toBe("sales_invoice");
     const listCall = mockApiFetch.mock.calls.find((c) => String(c[0]).startsWith("/api/journal-sources?"));
     expect(String(listCall?.[0])).toContain("kind=sales_invoice");
-    expect(result.current.partners).toEqual([{ id: "P-1", name: "取引先A" }]);
+    // 取引先は全件を読まない(検索欄の候補検索で選ぶ)
+    expect(mockApiFetch.mock.calls.some((c) => String(c[0]).startsWith("/api/partners"))).toBe(false);
   });
 
   it("種別を変えると選択と結果を消して、新しい種別で読み直す", async () => {
@@ -62,7 +62,7 @@ describe("useJournalSources(一覧)", () => {
 
     const { result } = renderHook(() => useJournalSources(true));
     await waitFor(() => expect(result.current.rows).toHaveLength(2));
-    act(() => result.current.toggle("SI-1"));
+    act(() => result.current.toggle(pickRow(result.current.rows, "SI-1")));
 
     act(() => result.current.changeKind("purchase_recognition"));
 
@@ -90,6 +90,12 @@ describe("useJournalSources(一覧)", () => {
   });
 });
 
+function pickRow<T extends { sourceRefId: string }>(rows: T[], id: string): T {
+  const row = rows.find((r) => r.sourceRefId === id);
+  if (!row) throw new Error(`row ${id} not found`);
+  return row;
+}
+
 describe("useJournalSources(選択と合計)", () => {
   it("toggleで選択・解除し、選択行の金額合計を求める", async () => {
     routeFetch();
@@ -98,26 +104,26 @@ describe("useJournalSources(選択と合計)", () => {
     const { result } = renderHook(() => useJournalSources(true));
     await waitFor(() => expect(result.current.rows).toHaveLength(2));
 
-    act(() => result.current.toggle("SI-1"));
-    act(() => result.current.toggle("SI-2"));
+    act(() => result.current.toggle(pickRow(result.current.rows, "SI-1")));
+    act(() => result.current.toggle(pickRow(result.current.rows, "SI-2")));
     expect(result.current.selectedTotal).toBe(3500);
 
-    act(() => result.current.toggle("SI-1"));
+    act(() => result.current.toggle(pickRow(result.current.rows, "SI-1")));
     expect(result.current.selectedRows.map((r) => r.sourceRefId)).toEqual(["SI-2"]);
     expect(result.current.selectedTotal).toBe(2500);
   });
 
-  it("toggleAllは全行の選択と全解除を行う", async () => {
+  it("togglePageは全行の選択と全解除を行う", async () => {
     routeFetch();
     const useJournalSources = await importHook();
 
     const { result } = renderHook(() => useJournalSources(true));
     await waitFor(() => expect(result.current.rows).toHaveLength(2));
 
-    act(() => result.current.toggleAll(true));
+    act(() => result.current.togglePage());
     expect(result.current.selected.size).toBe(2);
 
-    act(() => result.current.toggleAll(false));
+    act(() => result.current.togglePage());
     expect(result.current.selected.size).toBe(0);
   });
 });
@@ -184,7 +190,7 @@ describe("useJournalSources(まとめて仕訳を作る)", () => {
 
     const { result } = renderHook(() => useJournalSources(true, onPosted));
     await waitFor(() => expect(result.current.rows).toHaveLength(2));
-    act(() => result.current.toggleAll(true));
+    act(() => result.current.togglePage());
 
     await act(async () => {
       await result.current.createSelected();

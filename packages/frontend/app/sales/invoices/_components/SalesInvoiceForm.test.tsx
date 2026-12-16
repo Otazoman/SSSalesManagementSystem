@@ -30,9 +30,6 @@ function renderForm(props: Record<string, unknown> = {}, values: Record<string, 
     <SalesInvoiceForm
       editingId={null}
       invoiceId=""
-      partners={[]}
-      products={[]}
-      userMaster={[]}
       onSubmit={vi.fn()}
       onSubmitForApproval={vi.fn()}
       onSubmitApprovedEdit={vi.fn()}

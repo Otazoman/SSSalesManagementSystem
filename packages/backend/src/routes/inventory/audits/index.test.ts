@@ -311,6 +311,24 @@ describe("GET / (棚卸履歴一覧)", () => {
     expect(body2.data.length).toBe(0);
   });
 
+  it("PERF-15: warehouseIdで絞り込める(指定が無ければ、倉庫で絞らない)", async () => {
+    await postAudit({ itemId: "ITEM1", warehouseId: "WH1", locationId: "LOC1", countedQuantity: 1 });
+    await postAudit({ itemId: "ITEM1", warehouseId: "WH2", locationId: "LOC2", countedQuantity: 1 });
+    const ctx = createExecutionContext();
+    const res = await stockAuditsRouter.request("/?warehouseId=WH2", {}, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ warehouseId: string }> };
+    expect(body.data.length).toBeGreaterThan(0);
+    expect(body.data.every((a) => a.warehouseId === "WH2")).toBe(true);
+
+    const ctx2 = createExecutionContext();
+    const res2 = await stockAuditsRouter.request("/", {}, env, ctx2);
+    await waitOnExecutionContext(ctx2);
+    const body2 = (await res2.json()) as { data: Array<{ warehouseId: string }> };
+    expect(new Set(body2.data.map((a) => a.warehouseId))).toEqual(new Set(["WH1", "WH2"]));
+  });
+
   it("追加要望J-2-j: locationIdで絞り込める", async () => {
     await postAudit({ itemId: "ITEM1", warehouseId: "WH1", locationId: "LOC1", countedQuantity: 1 });
     await postAudit({ itemId: "ITEM1", warehouseId: "WH2", locationId: "LOC2", countedQuantity: 1 });

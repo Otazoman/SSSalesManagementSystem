@@ -1,9 +1,18 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as rtlRender, screen, waitFor, type RenderOptions } from "@testing-library/react";
 import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { SwrTestWrapper } from "../../_shared/data/swr-test-wrapper";
 import { requisitionHeaderFixture } from "../_test-support/requisition-api-fixtures";
+
+// REQ-038: 一覧の担当者の既定値を確かめるため、ログイン中のユーザーを置く。このテストはシステム管理者(既定値は空)として動かす
+const mockUsePermissionContext = vi.fn();
+vi.mock("../../_shared/app/permission-context", () => ({
+  usePermissionContext: () => mockUsePermissionContext(),
+}));
+beforeEach(() => {
+  mockUsePermissionContext.mockReturnValue({ user: { id: "admin-1", employeeNumber: "A001", roleId: "admin" } });
+});
 // 読み込みは SWR のため、テストごとにキャッシュを分けた SWR の包みの中で描画する
 const render = (ui: ReactElement, options?: RenderOptions) =>
   rtlRender(ui, { wrapper: SwrTestWrapper, ...options });
@@ -169,8 +178,10 @@ describe("PurchaseRequisitionsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "➕ 購買申請を新規登録・申請する" }));
 
     expect(screen.getByText(/^仕入先/)).toBeInTheDocument();
+    // PERF-13: 仕入先は検索して選ぶ(全件は読まない)
+    await userEvent.type(screen.getByRole("combobox", { name: "仕入先" }), "仕入");
     await waitFor(() =>
-      expect(screen.getByRole("option", { name: "[PARTNER-1] 仕入先A" })).toBeInTheDocument(),
+      expect(screen.getByRole("option", { name: "PARTNER-1 仕入先A" })).toBeInTheDocument(),
     );
 
     await userEvent.click(screen.getByRole("button", { name: "🔗 共有リンク貼付" }));

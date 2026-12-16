@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import { PaymentRepository } from "./payment.repository";
 import { RESOURCE_KEY } from "./payment-constants";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
@@ -26,6 +27,18 @@ export class PaymentCrudQueryService {
     },
     );
     return result;
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async searchHeadersAll(query: SearchPaymentQuery) {
+    const result = assertBulkSelectLimit(await this.repo.findHeadersPage(query, BULK_SELECT_FETCH));
+    this.scope.recordAudit(
+      "SEARCH_PAYMENT_LIST", RESOURCE_KEY, "SEARCH_OPERATION", null, {
+      searchConditions: { ...query },
+      viewedRecordCount: result.length,
+    },
+    );
+    return { items: result };
   }
 
   async searchHeadersPage(

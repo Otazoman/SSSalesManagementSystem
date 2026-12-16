@@ -14,6 +14,7 @@ import { WorkflowTable } from "./_components/WorkflowTable";
 import { useWorkflowHistory } from "./_hooks/useWorkflowHistory";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useWorkflowScreensAndUsers } from "../_shared/useWorkflowScreensAndUsers";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 
 export default function WorkflowHistoryPage() {
   const { user } = usePermissionContext();
@@ -45,6 +46,7 @@ export default function WorkflowHistoryPage() {
   // (承認タスク画面と共通、workflow/_shared/useWorkflowScreensAndUsers.ts)
   const {
     userMaster,
+    masterLoadFailures,
     getTargetTypeJapanese,
     resolveTargetTypeEditPath,
     getEligibleApprovers,
@@ -78,6 +80,8 @@ export default function WorkflowHistoryPage() {
             : "これまでにあなたが関与した、または申請したワークフローの決裁・処置履歴の一覧画面です。"
         }
       />
+
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* 検索フィルター */}
       <WorkflowSearchForm
@@ -132,9 +136,8 @@ export default function WorkflowHistoryPage() {
         />
       </div>
 
-      {/* PERF-02: 申請履歴は会社設定のページングの有無にかかわらず、常にページ送りを出す(API の上限は50件) */}
+      {/* PERF-02: 申請履歴は、常にページ送りを出す(API の上限は50件) */}
       <Pagination
-        paginationEnabled
         limitOptions={[20, 50]}
         page={page}
         totalPages={totalPages}

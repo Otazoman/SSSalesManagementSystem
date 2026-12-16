@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "../../../../_shared/ui/Button";
 import { MessageBanner } from "../../../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../../../_shared/ui/MasterLoadErrorNotice";
 import { DataTable } from "../../../../_shared/ui/DataTable";
 import { StatusBadge } from "../../../../_shared/ui/StatusBadge";
 import { formFieldInputClass } from "../../../../_shared/ui/FormField";
@@ -32,6 +33,7 @@ export function StockTransferPanel({ mode, canCreate, canUpdate = false }: Props
 
   return (
     <div className="space-y-3">
+      <MasterLoadErrorNotice failures={list.masterLoadFailures} />
       <p className="text-xs text-slate-700">
         {mode === "ship"
           ? "倉庫から別の倉庫へ在庫を移します。出庫すると「輸送中」になり、移動元・移動先どちらの在庫数にも入りません。移動先では入荷の画面の「倉庫間移動」から入庫します。"
@@ -138,7 +140,6 @@ export function StockTransferPanel({ mode, canCreate, canUpdate = false }: Props
       {showCreate && (
         <CreateStockTransferModal
           warehouses={list.warehouses}
-          products={list.products}
           onClose={() => setShowCreate(false)}
           onSaved={(msg) => {
             setMessage(msg);
@@ -151,10 +152,8 @@ export function StockTransferPanel({ mode, canCreate, canUpdate = false }: Props
         <StockTransferDetailModal
           transferId={openedId}
           canReceive={mode === "receive" && canUpdate}
-          locations={list.locations}
           warehouseName={list.warehouseName}
           productName={list.productName}
-          locationName={list.locationName}
           onClose={() => setOpenedId(null)}
           onChanged={(msg) => {
             setMessage(msg);

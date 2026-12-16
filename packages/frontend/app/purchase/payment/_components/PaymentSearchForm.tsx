@@ -1,8 +1,11 @@
 import React from "react";
-import { PartnerMaster, PaymentSearchFilters } from "../_types";
+import { PaymentSearchFilters } from "../_types";
+import { PartnerSearchSelect, type PartnerSearchStatus } from "../../../_shared/ui/PartnerSearchSelect";
+
+/** 検索条件の取引先は、取引停止の取引先でも選べる(過去の支払を探すため) */
+const ALL_PARTNER_STATUSES: PartnerSearchStatus[] = ["active", "temporary", "suspended"];
 
 interface PaymentSearchFormProps {
-  partners: PartnerMaster[];
   filters: PaymentSearchFilters;
   setFilters: React.Dispatch<React.SetStateAction<PaymentSearchFilters>>;
   onClear: () => void;
@@ -10,7 +13,6 @@ interface PaymentSearchFormProps {
 
 // Item10 Phase5: sales/billing/_components/BillingSearchForm.tsxと同じ構成
 export function PaymentSearchForm({
-  partners,
   filters,
   setFilters,
   onClear,
@@ -54,18 +56,15 @@ export function PaymentSearchForm({
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">支払先</label>
-          <select
-            className={inputClass}
+          {/* 空欄は「全取引先」(絞り込まない)。候補は検索で絞る(PERF-13) */}
+          <PartnerSearchSelect
+            ariaLabel="取引先で絞り込み"
+            placeholder="全取引先(コード・名前で検索)"
+            types={["SUPPLIER", "BOTH"]}
+            statuses={ALL_PARTNER_STATUSES}
             value={filters.partnerId || ""}
-            onChange={(e) => handleChange("partnerId", e.target.value)}
-          >
-            <option value="">全取引先(すべて)</option>
-            {partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.id}] {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(row) => handleChange("partnerId", row?.id ?? "")}
+          />
         </div>
         <div className="flex flex-col space-y-1">
           <label className="text-[10px] font-bold text-slate-800">

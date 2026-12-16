@@ -21,9 +21,6 @@ vi.mock("../../../_shared/app/use-page-permission", () => ({
 vi.mock("../_hooks/useInventoryHistory", () => ({
   useInventoryHistory: () => h.history,
 }));
-vi.mock("../../../_shared/hooks/use-pagination-setting", () => ({
-  usePaginationSetting: () => ({ paginationEnabled: false }),
-}));
 vi.mock("../../../_shared/hooks/use-confirm", () => ({
   useConfirm: () => h.confirm,
 }));
@@ -64,9 +61,7 @@ function makeHistory(overrides: Record<string, unknown> = {}) {
   return {
     headers,
     partners: [{ id: "SUP-1", name: "仕入先A" }],
-    users: [],
     warehouses: [],
-    locations: [],
     dateFrom: "",
     setDateFrom: vi.fn(),
     dateTo: "",

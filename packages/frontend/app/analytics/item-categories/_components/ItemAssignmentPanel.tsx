@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { Button } from "../../../_shared/ui/Button";
 import { formFieldInputClass, formFieldLabelClass } from "../../../_shared/ui/FormField";
+import { productSearchUrl } from "../../../_shared/ui/ProductSearchSelect";
+import { useMasterSearchPaged } from "../../../_shared/hooks/use-master-search";
+import { useDebouncedValue } from "../../../_shared/hooks/use-debounced-value";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 import type { ItemOption, AssignmentDraft } from "../_lib/assignment-draft";
-import { addToDraft, removeFromDraft, searchCandidates } from "../_lib/assignment-draft";
+import { addToDraft, removeFromDraft } from "../_lib/assignment-draft";
 
 interface ItemAssignmentPanelProps {
   code: string;
   name: string;
-  /** 品目マスタの品目(検索の候補) */
-  products: ItemOption[];
   draft: AssignmentDraft;
   loading: boolean;
   /** 紐づけが読めたか。読めていない間・失敗した後は、品目の追加・外す・保存をさせない */
@@ -27,7 +29,6 @@ interface ItemAssignmentPanelProps {
 export function ItemAssignmentPanel({
   code,
   name,
-  products,
   draft,
   loading,
   loaded,
@@ -39,7 +40,18 @@ export function ItemAssignmentPanel({
   onClose,
 }: ItemAssignmentPanelProps) {
   const [query, setQuery] = useState("");
-  const candidates = searchCandidates(products, draft, query);
+  // 品目は全件を読まず、品目マスタを検索して候補にする(PERF-13)。欄を開いた時は空の文字で先頭20件、入力した文字で絞り込む。
+  // 入力が止まってから検索する。入力中(300msの間)は候補を読まず「検索中…」を出す。「さらに表示」で次の20件を足す。
+  const typed = query.trim();
+  const keyword = useDebouncedValue(typed, 300);
+  const settled = typed === keyword;
+  const search = useMasterSearchPaged<ProductListRow>(
+    canUpdate && loaded && !loading && settled ? (page) => productSearchUrl(keyword, "all", page) : null,
+  );
+  const found: ItemOption[] = search.rows.map((row) => ({ id: row.id, name: row.name }));
+  // 既に紐づいている品目は候補に出さない
+  const candidates = found.filter((item) => !draft.some((d) => d.id === item.id));
+  const searching = !settled || search.loading;
 
   return (
     <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4" aria-label={`分類「${name}」の品目`}>
@@ -71,20 +83,36 @@ export function ItemAssignmentPanel({
               placeholder="品目コードか品目名"
               className={`${formFieldInputClass} placeholder-slate-500`}
             />
-            {query.trim() !== "" && (
-              <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded border border-slate-200">
-                {candidates.length === 0 && <li className="p-2 text-xs text-slate-700">該当する品目がありません</li>}
-                {candidates.map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-2 p-2 text-sm text-slate-800">
+            {canUpdate && (
+              <div className="rounded border border-slate-200">
+                <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto">
+                  {searching && <li className="p-2 text-xs text-slate-700">検索中…</li>}
+                  {!searching && candidates.length === 0 && <li className="p-2 text-xs text-slate-700">該当する品目がありません</li>}
+                  {!searching &&
+                    candidates.map((item) => (
+                      <li key={item.id} className="flex items-center justify-between gap-2 p-2 text-sm text-slate-800">
+                        <span>
+                          <span className="font-mono">{item.id}</span> {item.name}
+                        </span>
+                        <Button size="sm" variant="secondary" disabled={!canUpdate || busy} onClick={() => onChange(addToDraft(draft, item))}>
+                          追加
+                        </Button>
+                      </li>
+                    ))}
+                </ul>
+                {!searching && search.total !== undefined && search.rows.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 p-2 text-xs text-slate-700">
                     <span>
-                      <span className="font-mono">{item.id}</span> {item.name}
+                      全 {search.total.toLocaleString("ja-JP")} 件中 {search.rows.length.toLocaleString("ja-JP")} 件を表示
                     </span>
-                    <Button size="sm" variant="secondary" disabled={!canUpdate || busy} onClick={() => onChange(addToDraft(draft, item))}>
-                      追加
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+                    {search.hasMore && (
+                      <Button size="sm" variant="secondary" disabled={search.loadingMore} onClick={search.loadMore}>
+                        {search.loadingMore ? "読み込み中…" : "さらに表示"}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

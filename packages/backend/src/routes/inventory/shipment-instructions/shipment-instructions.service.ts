@@ -1,3 +1,4 @@
+import { assertBulkSelectLimit, BULK_SELECT_FETCH } from "../../../platform/http/bulk-select";
 import { formatJstDate } from "shared/date/jst-date";
 import { assertSalesOrderAdvanceSettled } from "../../../platform/documents/advance-settlement";
 import {
@@ -10,9 +11,8 @@ import {
 } from "./shipment-instructions.schema";
 import { PaginationParams, buildPaginationMeta } from "../../../platform/http/pagination";
 import { buildListResponse } from "../../../platform/http/response";
-import { ProductsRepository } from "../../master/products/products.repository";
 import { WarehousesRepository } from "../../master/warehouses/warehouses.repository";
-import { AccountsRepository } from "../../master/accounts/accounts.repository";
+import { loadItemsById, loadAccountsByCode } from "../../../platform/inventory/line-lookups";
 import { PartnersRepository } from "../../master/partners/partners.repository";
 import { SalesOrderRepository } from "../../sales/orders/sales-order.repository";
 import { SalesOrderShipmentService } from "../../sales/orders/sales-order-shipment.service";
@@ -20,7 +20,7 @@ import { NotFoundError, BadRequestError } from "../../../platform/http/http-erro
 import { WorkflowEngine } from "../../../workflow-engine/engine";
 import { finishApprovalSubmission, type ApprovalSubmissionOptions } from "../../../workflow-engine/finish-approval-submission";
 import { isShippingInstructionWorkflowGloballyEnabled } from "../../../workflow-engine/settings";
-import { withBom, buildCsvContent, csvField } from "../../../platform/csv/csv-writer";
+import { withBom, buildCsvContent, csvField, assertCsvRowLimit } from "../../../platform/csv/csv-writer";
 import { resolveConfiguredDocumentId } from "../../../platform/id/resolve-document-id";
 import { SortQuery } from "../../../platform/http/sort";
 import { roundQuantity } from "../../../platform/quantity/quantity";
@@ -47,6 +47,12 @@ export class ShipmentInstructionsService {
       this.repo.countHeaders(searchParams),
     ]);
     return buildListResponse(data, buildPaginationMeta(params, total));
+  }
+
+  // PERF-12: 条件に合う全件(一括選択用)。一覧と同じ検索条件・既定の並び。上限を超えたら 400
+  async listAllInstructions(searchParams: GetShipmentInstructionsQuery) {
+    const data = assertBulkSelectLimit(await this.repo.findHeadersPage(searchParams, BULK_SELECT_FETCH));
+    return { items: data };
   }
 
   async getInstructionDetail(id: string) {
@@ -116,7 +122,8 @@ export class ShipmentInstructionsService {
   }
 
   async generateCsv(searchParams: GetShipmentInstructionsQuery) {
-    const rows = await this.repo.findAllForCsv(searchParams);
+    // PERF-14: 上限(10,000 行)を超えたら 400
+    const rows = assertCsvRowLimit(await this.repo.findAllForCsv(searchParams));
     const headers = [
       "headerId",
       "partnerId",
@@ -160,9 +167,7 @@ export class ShipmentInstructionsService {
   private async validateAndResolveItems(
     input: CreateShipmentInstructionInput,
   ): Promise<{ resolvedItems: ResolvedShipmentInstructionItem[]; salesOrderId: string | null }> {
-    const productsRepo = new ProductsRepository(this.scope.env.DB);
     const warehousesRepo = new WarehousesRepository(this.scope.env.DB);
-    const accountsRepo = new AccountsRepository(this.scope.env.DB);
     const partnersRepo = new PartnersRepository(this.scope.env.DB);
     const salesOrderRepo = new SalesOrderRepository(this.scope.env.DB);
     const salesOrderShipmentService = new SalesOrderShipmentService(salesOrderRepo);
@@ -173,10 +178,17 @@ export class ShipmentInstructionsService {
     const warehouse = await warehousesRepo.findById(input.warehouseId);
     if (!warehouse) throw new NotFoundError(`倉庫が見つかりません: ${input.warehouseId}`);
 
+    // BUG-166: 品目・勘定科目は明細ごとではなく全明細の分をまとめて読む(D1 を使う回数を明細の数によらず一定にする)
+    const findProduct = await loadItemsById(this.scope.db, input.items.map((item) => item.itemId));
+    const findAccount = await loadAccountsByCode(
+      this.scope.db,
+      input.items.map((item) => item.accountCode || findProduct(item.itemId)?.accountCode || "").filter((code) => code !== ""),
+    );
+
     const resolvedItems: ResolvedShipmentInstructionItem[] = [];
     let salesOrderId: string | null = null;
     for (const item of input.items) {
-      const product = await productsRepo.findProductById(item.itemId);
+      const product = findProduct(item.itemId);
       if (!product) throw new NotFoundError(`品目が見つかりません: ${item.itemId}`);
 
       const accountCode = item.accountCode || product.accountCode;
@@ -185,7 +197,7 @@ export class ShipmentInstructionsService {
           `勘定科目コードを解決できません(品目:${item.itemId})。品目マスタに規定の勘定科目が未設定の場合は明示的に指定してください`,
         );
       }
-      const account = await accountsRepo.findByCode(accountCode);
+      const account = findAccount(accountCode);
       if (!account) throw new NotFoundError(`勘定科目が見つかりません: ${accountCode}`);
 
       if (item.salesOrderItemId) {

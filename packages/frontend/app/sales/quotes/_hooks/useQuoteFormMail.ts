@@ -3,8 +3,11 @@ import useSWR from "swr";
 import { apiFetch } from "../../../_shared/hooks/use-api-fetch";
 import { DOCUMENT_SWR_OPTIONS } from "../../../_shared/data/swr-presets";
 import { PartnerMaster } from "../_types";
+import { useMasterRowById } from "../../../_shared/hooks/use-master-search";
+import { PARTNER_BY_IDS_PATH } from "../../../_shared/hooks/use-master-names";
 import { sendDocumentMail } from "../../../_shared/documents/send-document-mail";
 import { useConfirm } from "../../../_shared/hooks/use-confirm";
+import { useMasterLoadErrors } from "../../../_shared/hooks/use-master-load-errors";
 
 export interface PartnerContactOption {
   id: string;
@@ -18,7 +21,6 @@ const NO_CONTACTS: PartnerContactOption[] = [];
 
 interface UseQuoteFormMailProps {
   customerId: string;
-  partners: PartnerMaster[];
   quoteId: string;
   handleSingleMailSend?: (params: {
     quoteId: string;
@@ -33,7 +35,6 @@ interface UseQuoteFormMailProps {
  */
 export function useQuoteFormMail({
   customerId,
-  partners,
   quoteId,
   handleSingleMailSend,
   confirm,
@@ -43,7 +44,7 @@ export function useQuoteFormMail({
   const [selectedContactId, setSelectedContactId] = useState<string>("");
 
   // 取引先連絡先マスタから対象得意先の連絡先を取得(SWR。得意先が変わると新しいキーを読む)
-  const { data: contactData } = useSWR<PartnerContactOption[] | { data: PartnerContactOption[] }>(
+  const { data: contactData, error: contactsError, mutate: mutateContacts } = useSWR<PartnerContactOption[] | { data: PartnerContactOption[] }>(
     customerId ? `/api/partner-contacts?customerId=${customerId}` : null,
     (url: string) => apiFetch<PartnerContactOption[] | { data: PartnerContactOption[] }>(url),
     {
@@ -51,24 +52,28 @@ export function useQuoteFormMail({
       onError: (err) => console.error("取引先担当者マスタの取得に失敗しました", err),
     },
   );
+  // 送信先の候補が読めなかった時は、メールのモーダルの中で通知する
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "取引先担当者マスタ", error: contactsError, retry: mutateContacts },
+  ]);
   // レスポンス形式が配列の場合、または { data: [...] } の場合に対応
   const partnerContacts = useMemo<PartnerContactOption[]>(() => {
     if (!contactData) return NO_CONTACTS;
     return Array.isArray(contactData) ? contactData : contactData.data || NO_CONTACTS;
   }, [contactData]);
 
+  // 選ばれている得意先の行(メールアドレスを送信先に入れるため。id で1件読む)
+  const { row: customerRow } = useMasterRowById<PartnerMaster>(PARTNER_BY_IDS_PATH, customerId || null);
+
   // 得意先が選択・変更された際、得意先マスタのメールアドレスを自動セット
   useEffect(() => {
     if (customerId) {
-      const selectedPartner = partners.find(
-        (c) => c.id === customerId,
-      );
-      if (selectedPartner?.email) {
-        setRecipientEmail(selectedPartner.email);
+      if (customerRow?.email) {
+        setRecipientEmail(customerRow.email);
       }
     }
     setSelectedContactId("");
-  }, [customerId, partners]);
+  }, [customerId, customerRow]);
 
   // 連絡先プルダウン選択時の処理
   const handleContactSelect = (contactId: string) => {
@@ -100,6 +105,7 @@ export function useQuoteFormMail({
     showMailModal,
     setShowMailModal,
     partnerContacts,
+    masterLoadFailures,
     selectedContactId,
     handleContactSelect,
     handleSingleMailSendAction,

@@ -2,31 +2,24 @@ import { useEffect, useRef } from "react";
 import { useCompanySettingsData } from "../../../_shared/data/use-company-settings-data";
 import {
   QuoteRecord,
-  PartnerMaster,
-  ProductMaster,
-  UserOption,
   QuoteItem,
   QuoteAttachment,
 } from "../_types";
 import { todayJst, addMonthsToDate } from "shared/date/jst-date";
+import { settleMasterInputTypes } from "../../_lib/master-lookups";
 import { QuoteFormCompany } from "./useQuoteFormCompany";
 import { QuoteFormHeader } from "./useQuoteFormHeader";
 import { QuoteFormItems } from "./useQuoteFormItems";
 import { QuoteFormAttachments } from "./useQuoteFormAttachments";
-import { QuoteFormPartner } from "./useQuoteFormPartner";
 
 interface UseQuoteFormInitialDataProps {
   editingId: string | null;
   initialData?: QuoteRecord | null;
-  partners: PartnerMaster[];
-  products: ProductMaster[];
-  userMaster: UserOption[];
   currentUserEmployeeNumber?: string;
   header: QuoteFormHeader;
   items: QuoteFormItems;
   attachments: QuoteFormAttachments;
   company: QuoteFormCompany;
-  partner: QuoteFormPartner;
 }
 
 /**
@@ -36,15 +29,11 @@ interface UseQuoteFormInitialDataProps {
 export function useQuoteFormInitialData({
   editingId,
   initialData,
-  partners,
-  products,
-  userMaster,
   currentUserEmployeeNumber,
   header,
   items,
   attachments,
   company,
-  partner,
 }: UseQuoteFormInitialDataProps) {
   const {
     setQuoteTitle,
@@ -73,7 +62,6 @@ export function useQuoteFormInitialData({
     setCompanyTel,
     setCompanyFax,
   } = company;
-  const { handlePartnerChange } = partner;
 
   // 既存の伝票で会社の情報が無い時は、会社設定を読めた時点で1回だけ反映する(下の effect)
   const { settings: companySettings, error: companyError } = useCompanySettingsData();
@@ -125,15 +113,11 @@ export function useQuoteFormInitialData({
         isCopy ? currentUserEmployeeNumber || "" : initialData.inputPersonEmployeeNumber || "",
       );
 
-      const user = userMaster.find(
-        (u) => u.employeeNumber === selectedEmployeeNumber,
-      );
-
-      // 見積に既存保存された部署名があればそれを、無ければユーザーマスタの所属部署を参照
+      // 見積に既存保存された部署名があればそれを、無ければ(担当者の所属部署は header 側で、担当者を1人読んだ後に補う)
       const savedDept =
         initialData.companyDepartment || initialData.company_department || "";
 
-      const resolvedId = resolveDepartmentId(savedDept, user);
+      const resolvedId = resolveDepartmentId(savedDept);
       setSalesPersonDepartment(resolvedId);
 
       const dbCompName =
@@ -186,18 +170,16 @@ export function useQuoteFormInitialData({
         setCompanyFax(dbCompFax);
       }
 
+      // 保存時に inputType を持たない旧データの明細は、品目マスタにあるかを by-ids で確かめて種別を決める
+      const legacyItemIds = (initialData.items ?? [])
+        .filter((item: QuoteItem) => !item.inputType)
+        .map((item: QuoteItem) => item.itemId);
       setItems(
         initialData.items && initialData.items.length > 0
-          ? initialData.items.map((item: QuoteItem) => {
-              const isMasterProduct = products.some(
-                (p) => p.id === item.itemId,
-              );
-              return {
-                ...item,
-                inputType:
-                  item.inputType || (isMasterProduct ? "MASTER" : "DIRECT"),
-              };
-            })
+          ? initialData.items.map((item: QuoteItem) => ({
+              ...item,
+              inputType: item.inputType || "MASTER",
+            }))
           : [
               {
                 itemId: "",
@@ -210,6 +192,7 @@ export function useQuoteFormInitialData({
               },
             ],
       );
+      settleMasterInputTypes(setItems, legacyItemIds);
       setAttachments(
         initialData.attachments && Array.isArray(initialData.attachments)
           ? initialData.attachments.map((att: QuoteAttachment) => ({
@@ -225,8 +208,8 @@ export function useQuoteFormInitialData({
       setSelectedFiles({});
     } else {
       setQuoteTitle("");
-      const defaultPartnerId = partners[0]?.id || "";
-      setCustomerId(defaultPartnerId);
+      // 新規作成時の既定の得意先: 以前は取引先マスタの先頭を選んでいたが、全件は読まないため空にする
+      setCustomerId("");
       setQuoteDate(todayJst());
       setValidUntil(addMonthsToDate(todayJst(), 1));
       setStatus("DRAFT");
@@ -236,16 +219,10 @@ export function useQuoteFormInitialData({
       setProjectId("");
       // 2026-08-27: 新規作成時の既定値をログインユーザーに変更(以前はuserMaster[0]、
       // マスタの並び順で偶然先頭になったユーザーが毎回選ばれてしまっていた)
-      const defaultEmployeeNumber =
-        currentUserEmployeeNumber || userMaster[0]?.employeeNumber || "";
+      // (全ユーザーは読まない。所属部署は header 側で、既定の担当者を1人読んだ後に補う)
+      const defaultEmployeeNumber = currentUserEmployeeNumber || "";
       setSalesPersonEmployeeNumber(defaultEmployeeNumber);
-      const user = userMaster.find(
-        (u) => u.employeeNumber === defaultEmployeeNumber,
-      );
-      // user.departments[0] も探索するように修正
-      // 新規作成時
-      const newFormDeptId = resolveDepartmentId("", user);
-      setSalesPersonDepartment(newFormDeptId);
+      setSalesPersonDepartment("");
       setInputPersonEmployeeNumber(currentUserEmployeeNumber || "");
 
       const defaultItems: QuoteItem[] = [
@@ -262,16 +239,9 @@ export function useQuoteFormInitialData({
       setItems(defaultItems);
       setAttachments([]);
       setSelectedFiles({});
-      if (defaultPartnerId) {
-        // 💡 ここでitems state(クロージャ捕捉時点では旧レンダーの値)ではなく、
-        // 直前にsetItems()した defaultItems を明示的に渡す。渡さないと
-        // handleCustomerChange内のsetItems(updatedItems)が古いitemsを元に
-        // 計算した結果で上書きし、今設定したばかりのデフォルト明細行が消えてしまう。
-        handlePartnerChange(defaultPartnerId, defaultItems);
-      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, initialData, partners, userMaster, products, currentUserEmployeeNumber]);
+  }, [editingId, initialData, currentUserEmployeeNumber]);
 
   useEffect(() => {
     if (companyError && companyFallbackPendingRef.current) console.error("会社設定の取得に失敗しました", companyError);

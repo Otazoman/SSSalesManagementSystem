@@ -5,7 +5,6 @@ import { useState } from "react";
 import {
   ItemRecord,
   AccountLookup,
-  SupplierLookup,
   TaxCategoryLookup,
 } from "../_types";
 import { DataTable } from "../../../_shared/ui/DataTable";
@@ -13,11 +12,11 @@ import { LabelPrintModal } from "../../../_shared/ui/LabelPrintModal";
 import { resolveProductScanCode } from "../../../_shared/product-scan-code";
 import { StatusBadge } from "../../../_shared/ui/StatusBadge";
 import { getMasterLifecycleStatus } from "../../../_shared/status";
+import { usePartnerNames } from "../../../_shared/hooks/use-master-names";
 
 interface ProductTableProps {
   items: ItemRecord[];
   accounts: AccountLookup[];
-  suppliers: SupplierLookup[];
   taxCategories: TaxCategoryLookup[];
   canUpdate: boolean;
   canDelete: boolean;
@@ -35,7 +34,6 @@ interface ProductTableProps {
 export function ProductTable({
   items,
   accounts,
-  suppliers,
   taxCategories,
   canUpdate,
   canDelete,
@@ -48,6 +46,8 @@ export function ProductTable({
   sortKeys,
   onSortChange,
 }: ProductTableProps) {
+  // 仕入先名は、一覧に出ている品目の仕入先の id だけを読む(PERF-13)
+  const supplierNameOf = usePartnerNames(items.map((i) => i.supplierId));
   const [labelTarget, setLabelTarget] = useState<ItemRecord | null>(null);
 
   return (
@@ -71,7 +71,6 @@ export function ProductTable({
       onSortChange={onSortChange}
       renderRow={(i) => {
         const acc = accounts.find((a) => a.code === i.accountCode);
-        const sup = suppliers.find((s) => s.id === i.supplierId);
         const tax = taxCategories.find((t) => t.code === i.taxCategoryCode);
         return (
           <tr
@@ -99,7 +98,7 @@ export function ProductTable({
                 </span>
                 {(i.supplierId || i.supplierPartNumber) && (
                   <span className="text-emerald-600 font-medium">
-                    🤝 仕入先: {sup ? sup.name : "不明"}{" "}
+                    🤝 仕入先: {i.supplierId ? supplierNameOf(i.supplierId) : "不明"}{" "}
                     {i.supplierPartNumber
                       ? `[型番: ${i.supplierPartNumber}]`
                       : ""}

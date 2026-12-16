@@ -9,6 +9,7 @@ import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { Button } from "../../_shared/ui/Button";
 import { PageHeader } from "../../_shared/ui/PageHeader";
@@ -22,6 +23,8 @@ import { QuoteTable } from "./_components/QuoteTable";
 import { QuoteForm } from "./_components/QuoteForm";
 import { QuotePreview } from "./_components/QuotePreview";
 import { DocumentCopyPickerModal } from "../../_shared/ui/DocumentCopyPickerModal";
+import { SelectionBar } from "../../_shared/ui/SelectionBar";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "🌐 すべて" },
@@ -72,17 +75,13 @@ export default function QuotesPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
     setLimit,
     total,
     totalPages,
-    partners,
     departments,
-    products,
-    userMaster,
     units,
     taxCategories,
     projects,
@@ -101,6 +100,8 @@ export default function QuotesPage() {
     handleSingleMailSend,
     handleBulkMailSend,
     fetchSpecialPrice,
+    masterLoadFailures,
+    listUrl,
   } = useQuotes({ canRead, permsLoading });
 
   const {
@@ -109,7 +110,7 @@ export default function QuotesPage() {
     filterStatus,
     setFilterStatus,
     selectedQuoteIds,
-    setSelectedQuoteIds,
+    quoteSelection,
     previewQuote,
     setPreviewQuote,
     editingId,
@@ -131,8 +132,10 @@ export default function QuotesPage() {
     handleDeleteAction,
     handleBulkMailSendAction,
     getSiblingVersions,
+    quoteSelectAll,
   } = useQuoteListActions({
     quotes,
+    listUrl,
     canDelete,
     syncQuotes,
     handleImportCSV,
@@ -150,7 +153,6 @@ export default function QuotesPage() {
     handleFormSubmitAction,
     handleSubmitApprovedEditAction,
   } = useQuoteSaveActions({
-    partners,
     editingId,
     setEditingId,
     setQuoteId,
@@ -221,14 +223,12 @@ export default function QuotesPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <QuoteSearchForm
-            partners={partners}
-            products={products}
-            userMaster={userMaster}
-            filters={filters}
+            filters={applyStaffFilter(filters, "salesPerson", staffFilterDefault(currentUser) ?? "")}
             setFilters={setFilters}
             onClear={handleClearSearch}
           />
@@ -276,6 +276,20 @@ export default function QuotesPage() {
                   disabled={!canCreate || isSubmitting}
                   onChange={handleCSVImportChange}
                 />
+                <SelectionBar
+                  count={selectedQuoteIds.length}
+                  onClear={quoteSelection.clear}
+                  selectAll={
+                    quotes.length > 0
+                      ? {
+                          onSelectAll: () => void quoteSelectAll.selectAllMatching(),
+                          loading: quoteSelectAll.loading,
+                          disabled: !quoteSelectAll.available,
+                          notice: quoteSelectAll.notice,
+                        }
+                      : undefined
+                  }
+                />
                 <Button
                   size="sm"
                   onClick={handleBulkMailSendAction}
@@ -307,16 +321,14 @@ export default function QuotesPage() {
           <QuoteTable
             approvalEnabled={isQuoteWfEnabled}
             quotes={quotes}
-            partners={partners}
-            userMaster={userMaster}
             selectedQuoteIds={selectedQuoteIds}
-            onSelectToggle={(id) =>
-              setSelectedQuoteIds((prev) =>
-                prev.includes(id)
-                  ? prev.filter((item) => item !== id)
-                  : [...prev, id],
-              )
-            }
+            onSelectToggle={(id) => {
+              const quote = quotes.find((q) => q.id === id);
+              if (quote) quoteSelection.toggle(quote);
+            }}
+            onTogglePage={() => quoteSelection.togglePage(quotes)}
+            pageAllSelected={quoteSelection.isPageAllSelected(quotes)}
+            pageIndeterminate={quoteSelection.isPageIndeterminate(quotes)}
             onOpenEditForm={handleOpenEditForm}
             onDeleteQuote={handleDeleteAction}
             onOpenPreview={handleOpenPreview}
@@ -331,7 +343,6 @@ export default function QuotesPage() {
           />
 
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}
@@ -347,9 +358,6 @@ export default function QuotesPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             quoteId={quoteId}
-            partners={partners}
-            products={products}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             projects={projects}
@@ -396,8 +404,11 @@ export default function QuotesPage() {
             totalAmount: savedQuoteSummary.totalAmount,
           }}
           previewLabel="👁️ 保存した見積書をプレビューで確認"
+          // 下書きのときだけ承認申請/確定のボタンを出す(改定・確定済みは従来どおり出さない)
           approveLabel={
-            savedQuoteSummary.isRevisionUp || savedQuoteSummary.isConfirmed
+            savedQuoteSummary.status !== "DRAFT" ||
+            savedQuoteSummary.isRevisionUp ||
+            savedQuoteSummary.isConfirmed
               ? undefined
               : isQuoteWfEnabled
                 ? "🚀 このまま承認を申請する"
@@ -408,11 +419,15 @@ export default function QuotesPage() {
             setSavedQuoteSummary(null);
             void handleOpenPreview(targetId);
           }}
-          onApprove={() => {
-            const targetId = savedQuoteSummary.id;
-            setSavedQuoteSummary(null);
-            void handleSubmitForApprovalAction(targetId);
-          }}
+          onApprove={
+            savedQuoteSummary.status === "DRAFT" && !savedQuoteSummary.isRevisionUp && !savedQuoteSummary.isConfirmed
+              ? () => {
+                  const targetId = savedQuoteSummary.id;
+                  setSavedQuoteSummary(null);
+                  void handleSubmitForApprovalAction(targetId);
+                }
+              : undefined
+          }
           onContinue={() => setSavedQuoteSummary(null)}
           onBackToList={() => {
             setSavedQuoteSummary(null);

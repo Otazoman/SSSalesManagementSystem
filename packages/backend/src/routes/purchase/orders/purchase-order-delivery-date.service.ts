@@ -5,11 +5,12 @@
 // - 1つの受注明細に複数の発注明細が紐づく(分納等)場合は、その全ての回答納期のうち最も遅い日付を使う
 // - 受注のステータス(承認済みを含む)に関わらず、受注明細の納期列のみを直接更新し履歴ログへ記録する
 //   (受注の変更申請・在庫の再引当は発生させない。ユーザー確認済み)
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "../../../db/schema";
 import type { AppDb } from "../../../platform/db/create-db";
 import type { DeliveryDateReflection } from "./purchase-order.schema";
+import { inJsonList } from "../../../platform/repository/in-json-list";
 
 export interface DeliveryDateReflectionResult {
   updatedItemCount: number;
@@ -70,7 +71,7 @@ export async function reflectAnsweredDeliveryDatesToSalesOrders(
             salesOrderItemId: schema.purchaseRequestItems.salesOrderItemId,
           })
           .from(schema.purchaseRequestItems)
-          .where(inArray(schema.purchaseRequestItems.id, requestItemIds))
+          .where(inJsonList(schema.purchaseRequestItems.id, requestItemIds))
       : [];
   const soItemIdByRequestItemId = new Map(requestItemLinks.map((r) => [r.id, r.salesOrderItemId]));
 
@@ -93,7 +94,7 @@ export async function reflectAnsweredDeliveryDatesToSalesOrders(
     .from(schema.orderItems)
     .where(
       and(
-        inArray(schema.orderItems.salesOrderItemId, targetIds),
+        inJsonList(schema.orderItems.salesOrderItemId, targetIds),
         isNotNull(schema.orderItems.answeredDeliveryDate),
       ),
     );
@@ -110,7 +111,7 @@ export async function reflectAnsweredDeliveryDatesToSalesOrders(
     )
     .where(
       and(
-        inArray(schema.purchaseRequestItems.salesOrderItemId, targetIds),
+        inJsonList(schema.purchaseRequestItems.salesOrderItemId, targetIds),
         isNotNull(schema.orderItems.answeredDeliveryDate),
       ),
     );
@@ -137,7 +138,7 @@ export async function reflectAnsweredDeliveryDatesToSalesOrders(
       deliveryDate: schema.salesOrderItems.deliveryDate,
     })
     .from(schema.salesOrderItems)
-    .where(inArray(schema.salesOrderItems.id, [...latestBySoItemId.keys()]));
+    .where(inJsonList(schema.salesOrderItems.id, [...latestBySoItemId.keys()]));
 
   const changesBySalesOrderId = new Map<
     string,

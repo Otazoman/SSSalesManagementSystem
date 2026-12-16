@@ -8,7 +8,6 @@ import { Button } from "../../_shared/ui/Button";
 import { usePagePermissions } from "../../_shared/app/use-page-permission";
 import {
   ItemReorderSettingRecord,
-  ItemLookup,
   WarehouseLookup,
 } from "./_types";
 import { ItemReorderSettingForm } from "./_components/ItemReorderSettingForm";
@@ -16,6 +15,8 @@ import { ItemReorderSettingCsvImport } from "./_components/ItemReorderSettingCsv
 import { ItemReorderSettingTable } from "./_components/ItemReorderSettingTable";
 import { apiFetch } from "../../_shared/hooks/use-api-fetch";
 import { useMasterList } from "../_shared/use-master-list";
+import { useMasterLoadErrors } from "../../_shared/hooks/use-master-load-errors";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { usePaginatedList } from "../../_shared/hooks/use-paginated-list";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
@@ -32,22 +33,22 @@ export default function ItemReorderSettingsPage() {
   const applicantDepartmentSurrogateId = selectedDepartmentId ?? departments[0]?.surrogateId ?? null;
 
   const [showForm, setShowForm] = useState(false);
-  // マスタ選択肢(品目・倉庫)は互いに独立して読む(MASTER: 5分キャッシュ)
-  const items = useMasterList<ItemLookup>(
-    !loading && canRead ? "/api/products" : null,
-    "品目マスタの取得に失敗しました",
-  );
-  const warehouses = useMasterList<WarehouseLookup>(
+  // マスタ選択肢(倉庫)。品目は全件を読まず、フォームの候補検索で選ぶ(PERF-13)
+  const { items: warehouses, error: warehousesError, mutate: mutateWarehouses } = useMasterList<WarehouseLookup>(
     !loading && canRead ? "/api/warehouses" : null,
-    "倉庫マスタの取得に失敗しました",
+    "倉庫マスタ",
   );
+  // 選択肢のマスタが読めなかった時に、画面上部へ通知するための一覧
+  const masterLoadFailures = useMasterLoadErrors([
+    { label: "倉庫マスタ", error: warehousesError, retry: mutateWarehouses },
+  ]);
   const [editingData, setEditingData] =
     useState<ItemReorderSettingRecord | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // この画面には画面上のページネーションUIが無いため常にpaginationEnabled:falseで全件取得する
+  // PERF-12: この画面には画面上のページネーションUIが無く、Backendも page を無視して全件を返すため withPaging:false で全件取得する
   // (ヘッダクリックソートの横展開のみが目的、一覧の取得方式自体は変更しない)
   const {
     items: settings,
@@ -57,7 +58,7 @@ export default function ItemReorderSettingsPage() {
     sortKeys,
     setSort,
   } = usePaginatedList<ItemReorderSettingRecord>("/api/item-reorder-settings", {
-    paginationEnabled: false,
+    withPaging: false,
     enabled: canRead && !loading,
     cachePreset: "master",
   });
@@ -117,7 +118,11 @@ export default function ItemReorderSettingsPage() {
         method: "GET",
         credentials: "include",
       });
-      if (!res.ok) throw new Error("サーバー側でのCSV生成に失敗しました");
+      if (!res.ok) {
+        // PERF-14: サーバーの案内文(件数超過など)をそのまま表示する
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message ?? "サーバー側でのCSV生成に失敗しました");
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -202,6 +207,7 @@ export default function ItemReorderSettingsPage() {
       />
 
       <MessageBanner message={message} error={error} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {/* サブバー(該当件数 ＋ フォーム開閉ボタン、他マスタと揃えたスタイル) */}
       <div className="flex justify-end items-center bg-slate-50 p-3 rounded-lg border border-slate-200 gap-4">
@@ -238,7 +244,6 @@ export default function ItemReorderSettingsPage() {
             <>
           <ItemReorderSettingForm
             initialData={editingData}
-            items={items}
             warehouses={warehouses}
             canCreate={canCreate}
             canUpdate={canUpdate}

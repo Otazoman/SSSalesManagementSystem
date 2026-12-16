@@ -26,7 +26,7 @@ function mockRoutes(
 ) {
   fetchSpy.mockImplementation(async (url: string) => {
     const u = url.toString();
-    if (u.includes("/api/company-settings")) return jsonResponse({ is_pagination_enabled: false });
+    if (u.includes("/api/company-settings")) return jsonResponse({});
     if (u.includes("/api/partners")) return jsonResponse(partners);
     if (u.includes("/api/users")) return jsonResponse(users);
     if (u.includes("/api/partner-contacts")) return jsonResponse(partnerContactListFixture(contacts.map((c) => partnerContactFixture(c))));
@@ -56,7 +56,10 @@ describe("useContactManagement", () => {
     const { result } = renderHook(() => useContactManagement(defaultProps()));
 
     await waitFor(() => expect(result.current.contacts.length).toBe(1));
-    expect(result.current.partners).toEqual([{ id: "P1", name: "取引先A", status: "active" }]);
+    // 取引先は全件を読まず、一覧の取引先の id だけを by-ids で読む(PERF-13)
+    await waitFor(() => expect(result.current.partnerRows.get("P1")?.name).toBe("取引先A"));
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes("/api/partners/by-ids?ids=P1"))).toBe(true);
+    expect(fetchSpy.mock.calls.some(([u]) => String(u) === "/api/partners?status=all")).toBe(false);
     expect(result.current.users).toEqual([{ id: "U1", name: "ユーザーA" }]);
   });
 

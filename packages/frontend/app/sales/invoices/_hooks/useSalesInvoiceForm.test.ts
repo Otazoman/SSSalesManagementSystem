@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useSalesInvoiceForm } from "./useSalesInvoiceForm";
-import { PartnerMaster, ProductMaster, SalesOrderItemProgress } from "../_types";
+import { SalesOrderItemProgress } from "../_types";
+import type { ProductListRow } from "../../../_shared/types/master-rows";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -10,21 +11,20 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const partners: PartnerMaster[] = [
-  { id: "CUST-1", name: "得意先A" },
-  { id: "CUST-2", name: "得意先B" },
-];
-const products: ProductMaster[] = [{ id: "PROD-1", name: "品目A", price: 1000 }];
-const userMaster = [{ id: "u1", name: "山田太郎", employeeNumber: "E001" }];
+// 候補検索で選んだ品目の行(PERF-13: 品目は全件を読まず、選んだ行を使う)
+const PROD_1 = {
+  id: "PROD-1",
+  name: "品目A",
+  standardSalesPrice: 1000,
+  baseUnitCode: "PCS",
+  taxCategoryCode: "TAX10",
+} as unknown as ProductListRow;
 const departments = [{ id: "d1", name: "営業部" }];
 
 // 初期化effectの依存配列に含まれるpropsは、レンダーの度に作り直さない(無限ループ防止)
 const props = {
   editingId: null,
   invoiceId: "",
-  partners,
-  products,
-  userMaster,
   departments,
   onSubmit: vi.fn(),
   fetchSpecialPrice: vi.fn(async () => null),
@@ -57,7 +57,8 @@ afterEach(() => {
 describe("useSalesInvoiceForm: BUG-050 受注から選択した時の取引先", () => {
   it("受注を選ぶと、取引先がその受注の得意先に切り替わる", async () => {
     const { result } = renderHook(() => useSalesInvoiceForm(props));
-    await waitFor(() => expect(result.current.partnerId).toBe("CUST-1"));
+    act(() => result.current.handlePartnerChange("CUST-1"));
+    expect(result.current.partnerId).toBe("CUST-1");
 
     let error: string | undefined;
     act(() => {
@@ -71,7 +72,8 @@ describe("useSalesInvoiceForm: BUG-050 受注から選択した時の取引先",
 
   it("別の得意先の受注明細が入っている時は取り込まず、理由を返す", async () => {
     const { result } = renderHook(() => useSalesInvoiceForm(props));
-    await waitFor(() => expect(result.current.partnerId).toBe("CUST-1"));
+    act(() => result.current.handlePartnerChange("CUST-1"));
+    expect(result.current.partnerId).toBe("CUST-1");
     act(() => {
       result.current.applyOrderSelection("SO-B", [{ progress: progress("SOI-B1"), quantity: 2 }], null, "CUST-2");
     });
@@ -88,7 +90,8 @@ describe("useSalesInvoiceForm: BUG-050 受注から選択した時の取引先",
 
   it("同じ得意先の受注なら、続けて明細を追加できる", async () => {
     const { result } = renderHook(() => useSalesInvoiceForm(props));
-    await waitFor(() => expect(result.current.partnerId).toBe("CUST-1"));
+    act(() => result.current.handlePartnerChange("CUST-1"));
+    expect(result.current.partnerId).toBe("CUST-1");
     act(() => {
       result.current.applyOrderSelection("SO-B", [{ progress: progress("SOI-B1"), quantity: 2 }], null, "CUST-2");
     });
@@ -111,11 +114,12 @@ describe("useSalesInvoiceForm: BUG-054 数量の入力と単価の取得の順�
       fetchSpecialPrice: vi.fn(() => new Promise<number | null>((resolve) => resolvers.push(resolve))),
     };
     const { result } = renderHook(() => useSalesInvoiceForm(raceProps));
-    await waitFor(() => expect(result.current.partnerId).toBe("CUST-1"));
+    act(() => result.current.handlePartnerChange("CUST-1"));
+    expect(result.current.partnerId).toBe("CUST-1");
 
     const pending: Promise<void>[] = [];
     act(() => {
-      pending.push(result.current.handleItemChange(0, "itemId", "PROD-1"));
+      pending.push(result.current.handleItemChange(0, "itemId", "PROD-1", PROD_1));
     });
     expect(result.current.items[0].itemId).toBe("PROD-1");
     act(() => {

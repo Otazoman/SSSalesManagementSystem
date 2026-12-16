@@ -26,7 +26,7 @@ describe("useDisposalHistory", () => {
   it("enabled=false の間は廃棄一覧を取得しない", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    renderHook(() => useDisposalHistory(false, false));
+    renderHook(() => useDisposalHistory(false));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(disposalCalls(fetchMock)).toEqual([]);
   });
@@ -34,15 +34,15 @@ describe("useDisposalHistory", () => {
   it("品目と倉庫の条件をクエリとCSVのURLに載せる", async () => {
     const fetchMock = vi.fn(async () => json([]));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useDisposalHistory(false, true));
-    await waitFor(() => expect(disposalCalls(fetchMock)).toContain("/api/stock-disposals"));
+    const { result } = renderHook(() => useDisposalHistory(true));
+    await waitFor(() => expect(disposalCalls(fetchMock)).toContain("/api/stock-disposals?page=1&limit=50"));
 
     act(() => {
       result.current.setItemId("ITEM-1");
       result.current.setWarehouseId("WH-1");
     });
     await waitFor(() =>
-      expect(disposalCalls(fetchMock)).toContain("/api/stock-disposals?itemId=ITEM-1&warehouseId=WH-1"),
+      expect(disposalCalls(fetchMock)).toContain("/api/stock-disposals?itemId=ITEM-1&warehouseId=WH-1&page=1&limit=50"),
     );
     expect(result.current.csvDownloadUrl).toBe("/api/stock-disposals/csv-download?itemId=ITEM-1&warehouseId=WH-1");
   });
@@ -68,13 +68,13 @@ describe("useDisposalHistory", () => {
         String(input).startsWith("/api/stock-disposals") ? json([record]) : json([]),
       ),
     );
-    const { result } = renderHook(() => useDisposalHistory(false, true));
+    const { result } = renderHook(() => useDisposalHistory(true));
     await waitFor(() => expect(result.current.disposals.map((d) => d.id)).toEqual(["D1"]));
   });
 
   it("clearFilters で品目・ロケーション・倉庫を空に戻す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json([])));
-    const { result } = renderHook(() => useDisposalHistory(false, false));
+    const { result } = renderHook(() => useDisposalHistory(false));
     act(() => {
       result.current.setItemId("ITEM-1");
       result.current.setLocationId("LOC-1");

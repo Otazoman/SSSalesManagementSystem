@@ -13,6 +13,7 @@ import { usePermissionContext } from "../../_shared/app/permission-context";
 import { LoadingGate } from "../../_shared/ui/LoadingGate";
 import { AccessDeniedInline } from "../../_shared/ui/AccessDeniedInline";
 import { MessageBanner } from "../../_shared/ui/MessageBanner";
+import { MasterLoadErrorNotice } from "../../_shared/ui/MasterLoadErrorNotice";
 import { Pagination } from "../../_shared/ui/Pagination";
 import { useOrders } from "./_hooks/useOrders";
 import { useOrderListActions } from "./_hooks/useOrderListActions";
@@ -24,6 +25,8 @@ import { OrderPreview } from "./_components/OrderPreview";
 import { QuotePickerModal } from "./_components/QuotePickerModal";
 import { BulkShipmentPlanModal } from "./_components/BulkShipmentPlanModal";
 import { DocumentCopyPickerModal } from "../../_shared/ui/DocumentCopyPickerModal";
+import { SelectionBar } from "../../_shared/ui/SelectionBar";
+import { applyStaffFilter, staffFilterDefault } from "../../_shared/staff-filter";
 
 export default function SalesOrdersPage() {
   const {
@@ -64,17 +67,13 @@ export default function SalesOrdersPage() {
     sortDirection,
     sortKeys,
     setSort,
-    paginationEnabled,
     page,
     setPage,
     limit,
     setLimit,
     total,
     totalPages,
-    partners,
     departments,
-    products,
-    userMaster,
     units,
     taxCategories,
     accounts,
@@ -97,6 +96,8 @@ export default function SalesOrdersPage() {
     handleSingleMailSend,
     handleBulkMailSend,
     fetchSpecialPrice,
+    masterLoadFailures,
+    listUrl,
   } = useOrders({ canRead, permsLoading });
 
   const {
@@ -105,7 +106,8 @@ export default function SalesOrdersPage() {
     filterStatus,
     setFilterStatus,
     selectedOrderIds,
-    setSelectedOrderIds,
+    orderSelection,
+    orderSelectAll,
     previewOrder,
     setPreviewOrder,
     showQuotePicker,
@@ -143,6 +145,7 @@ export default function SalesOrdersPage() {
     setMessage,
     setError,
     applicantDepartmentSurrogateId,
+    listUrl,
   });
 
   const {
@@ -151,7 +154,6 @@ export default function SalesOrdersPage() {
     handleFormSubmitAction,
     handleSubmitApprovedEditAction,
   } = useOrderSaveActions({
-    partners,
     editingId,
     setEditingId,
     setOrderId,
@@ -220,14 +222,12 @@ export default function SalesOrdersPage() {
       />
 
       <MessageBanner message={message} error={error} warning={warning} />
+      <MasterLoadErrorNotice failures={masterLoadFailures} />
 
       {viewMode === "LIST" ? (
         <div className="space-y-6">
           <OrderSearchForm
-            partners={partners}
-            products={products}
-            userMaster={userMaster}
-            filters={filters}
+            filters={applyStaffFilter(filters, "salesPerson", staffFilterDefault(currentUser) ?? "")}
             setFilters={setFilters}
             onClear={handleClearSearch}
           />
@@ -289,6 +289,20 @@ export default function SalesOrdersPage() {
                     ? "SMTP送信中..."
                     : `選択したデータをメール一括送信 (${selectedOrderIds.length}件) 🚀`}
                 </Button>
+                <SelectionBar
+                  count={selectedOrderIds.length}
+                  onClear={orderSelection.clear}
+                  selectAll={
+                    orders.length > 0
+                      ? {
+                          onSelectAll: () => void orderSelectAll.selectAllMatching(),
+                          loading: orderSelectAll.loading,
+                          disabled: !orderSelectAll.available,
+                          notice: orderSelectAll.notice,
+                        }
+                      : undefined
+                  }
+                />
                 <Button
                   variant="success"
                   size="sm"
@@ -328,16 +342,14 @@ export default function SalesOrdersPage() {
           <OrderTable
             approvalEnabled={isSalesOrderWfEnabled}
             orders={orders}
-            partners={partners}
-            userMaster={userMaster}
             selectedOrderIds={selectedOrderIds}
-            onSelectToggle={(id) =>
-              setSelectedOrderIds((prev) =>
-                prev.includes(id)
-                  ? prev.filter((item) => item !== id)
-                  : [...prev, id],
-              )
-            }
+            onSelectToggle={(id) => {
+              const order = orders.find((o) => o.id === id);
+              if (order) orderSelection.toggle(order);
+            }}
+            onTogglePage={() => orderSelection.togglePage(orders)}
+            pageAllSelected={orderSelection.isPageAllSelected(orders)}
+            pageIndeterminate={orderSelection.isPageIndeterminate(orders)}
             onOpenEditForm={handleOpenEditForm}
             onDeleteOrder={handleDeleteAction}
             onCopyOrder={handleCopyToNewForm}
@@ -352,7 +364,6 @@ export default function SalesOrdersPage() {
           />
 
           <Pagination
-            paginationEnabled={paginationEnabled}
             page={page}
             totalPages={totalPages}
             total={total}
@@ -368,9 +379,6 @@ export default function SalesOrdersPage() {
             canCreate={canCreate}
             canUpdate={canUpdate}
             orderId={orderId}
-            partners={partners}
-            products={products}
-            userMaster={userMaster}
             units={units}
             taxCategories={taxCategories}
             accounts={accounts}
@@ -407,21 +415,28 @@ export default function SalesOrdersPage() {
           partnerLabel="得意先名"
           summary={savedOrderSummary}
           previewLabel="👁️ 保存した受注をプレビューで確認"
+          // 下書きのときだけ承認申請/確定のボタンを出す(承認・確定済みは申請できないため)
           approveLabel={
-            isSalesOrderWfEnabled
-              ? "🚀 このまま承認を申請する"
-              : "✅ このまま確定する"
+            savedOrderSummary.status === "DRAFT"
+              ? isSalesOrderWfEnabled
+                ? "🚀 このまま承認を申請する"
+                : "✅ このまま確定する"
+              : undefined
           }
           onPreview={() => {
             const targetId = savedOrderSummary.id;
             setSavedOrderSummary(null);
             void handleOpenPreview(targetId);
           }}
-          onApprove={() => {
-            const targetId = savedOrderSummary.id;
-            setSavedOrderSummary(null);
-            void handleSubmitForApprovalAction(targetId);
-          }}
+          onApprove={
+            savedOrderSummary.status === "DRAFT"
+              ? () => {
+                  const targetId = savedOrderSummary.id;
+                  setSavedOrderSummary(null);
+                  void handleSubmitForApprovalAction(targetId);
+                }
+              : undefined
+          }
           onContinue={() => setSavedOrderSummary(null)}
           onBackToList={() => {
             setSavedOrderSummary(null);
@@ -454,7 +469,7 @@ export default function SalesOrdersPage() {
           onClose={() => setShowBulkShipmentModal(false)}
           onSuccess={(msg) => {
             setMessage(msg);
-            setSelectedOrderIds([]);
+            orderSelection.clear();
             void syncOrders({ ...filters, status: filterStatus });
           }}
         />
