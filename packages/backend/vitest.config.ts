@@ -1,7 +1,10 @@
 import path from "node:path";
 import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { defineConfig } from "vitest/config";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-pool-workers";
+
+const require = createRequire(import.meta.url);
 
 export default defineConfig(async () => {
   // drizzle/main・drizzle/log のmigrationを読み込み、テスト用ローカルD1に適用できる形にする。
@@ -43,7 +46,8 @@ export default defineConfig(async () => {
         // browserifyによりrequire連鎖が事前解決済み)へ差し替えることで読み込み可能にする。
         // 実装自体はテスト専用差し替えではなく本物のpakoのまま(@pdf-lib/standard-fontsが
         // importと同時にpako.inflate()でフォントデータを展開するため、本物の実装が必要)。
-        pako: path.join(import.meta.dirname, "node_modules/pako/dist/pako.js"),
+        // npmのhoistによりpakoはルートnode_modulesに置かれる場合があるため、固定パスではなく解決する。
+        pako: require.resolve("pako/dist/pako.js"),
       },
     },
     test: {
