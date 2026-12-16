@@ -62,14 +62,12 @@ export class SalesOrderApprovalService {
       // 一部倉庫・全倉庫で不足しても承認は通し、不足分をbackorderedQuantityとして記録する)
       const orderItems = await this.repo.findOrderItems(id);
       const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
+      // BUG-166: バックオーダーは引当と同じ batch で書かれる(明細ごとに書かない)
       const reservationResults = await reserveOrderItemsWarehouseAware(
         warehouseReservationRepo,
         orderItems,
         new Date(),
       );
-      for (const [orderItemId, result] of reservationResults) {
-        await this.repo.updateOrderItemBackorder(orderItemId, result.backorderedQuantity);
-      }
       const backorderWarning = this.warning.buildBackorderWarning(reservationResults);
 
       await this.repo.updateOrder(id, {
@@ -101,14 +99,12 @@ export class SalesOrderApprovalService {
     // そのまま使える(承認確定時には再度引当を行わない、二重引当になるため)
     const orderItems = await this.repo.findOrderItems(id);
     const warehouseReservationRepo = new WarehouseStockReservationRepository(this.scope.env.DB);
+    // BUG-166: バックオーダーは引当と同じ batch で書かれる(明細ごとに書かない)
     const reservationResults = await reserveOrderItemsWarehouseAware(
       warehouseReservationRepo,
       orderItems,
       new Date(),
     );
-    for (const [orderItemId, result] of reservationResults) {
-      await this.repo.updateOrderItemBackorder(orderItemId, result.backorderedQuantity);
-    }
     const backorderWarning = this.warning.buildBackorderWarning(reservationResults);
 
     // TSK-017: 申請中への変更と承認の申請の書き込みは1回の batch で行う。在庫の引当は読んでから書く作りのため
