@@ -10,6 +10,7 @@
   → コミット・push
   → Staging に反映(migration → Backend → Frontend)
   → Staging で確認(不具合はバグ票に記録)
+  → main にマージ・タグ付け・GitHub Release(4章)
   → 本番に反映(migration → Backend → Frontend)
   → 本番で確認
 ```
@@ -143,12 +144,84 @@ npx wrangler tail --env staging
 - 秘密の値を作り直す(ローテーション)とき: ダッシュボードでシークレットを回転させ、新しい値で Secrets Store を更新します(`npx wrangler secrets-store secret update <store-id> ...`。引数は `npx wrangler secrets-store secret update --help` で確認)。あわせて `.env.staging.local` の値も更新し、Frontend を作り直して反映します。
 - サイトキーと秘密の値は必ず両方そろえて設定します。秘密の値だけだと、確認欄が出ないのにログインできなくなります。サイトキーだけだと、確認欄は出ても確認は行われません。
 
-## 4. 本番に反映する
+## 4. main へのマージとタグ付け(リリース)
+
+Staging で確認が済んだら、作業ブランチを main にマージし、版のタグを付けて GitHub Release を作ります。本番には、このタグを付けた main を反映します(5章)。
+
+- **コマンドは1つずつ実行し、毎回結果を確かめてから次に進みます。** 複数のコマンドをまとめて流すと、途中で失敗しても後のコマンド(タグの push など)が実行されることがあります(2026-12-16 に、マージに失敗したまま古い main にタグを付けて push した)。
+- 版の番号: 機能の追加・まとまった修正は `v0.x.0`、修正だけは `v0.x.y` を上げます(例: v0.8.0 → v0.9.0、v0.5.0 → v0.5.1)。
+- 以下の例の `<作業ブランチ>`・`v0.9.0` は、その時の名前と版に置き換えます。
+
+### 4-1. 準備を確かめる
+
+```bash
+git status --short                   # 何も出ないこと(コミットしていない変更が無い)
+git fetch origin
+git status -sb | head -1             # 作業ブランチが origin と同じこと(ahead・behind が出ない)
+git rev-parse main origin/main       # 2行が同じこと
+git tag --sort=-v:refname | head -3  # 直前の版
+git diff --name-only main..HEAD -- packages/backend/drizzle   # migration の有無(リリースノートに書く)
+```
+
+- 手元の main には GitHub との追跡の設定が無いため、`git pull` は使いません。`git rev-parse` で GitHub の main と同じことを確かめます。
+- main と origin/main が違う時は、ここで止めて原因を確かめます(`git log --oneline main..origin/main`)。
+
+### 4-2. main にマージする
+
+```bash
+git checkout main
+git rev-parse HEAD origin/main       # 2行が同じこと
+printf '%s\n' "Merge branch '<作業ブランチ>': <今回の主な内容>" > /tmp/merge-msg.txt
+git merge --no-ff -F /tmp/merge-msg.txt <作業ブランチ>
+git log --oneline -2                 # 1行目がマージのコミット、2行目が作業ブランチの最後のコミット
+```
+
+- マージのメッセージはファイルで渡します(`git merge` では `-F -` の標準入力は使えません)。
+- 競合が出た時は `git merge --abort` で戻し、作業ブランチ側で解決してからやり直します。
+
+### 4-3. タグを付けて push する
+
+```bash
+git tag -a v0.9.0 -m "Release v0.9.0" -m "$(git log -1 --format=%s)"
+git rev-parse v0.9.0^{commit} HEAD   # 2行が同じこと(タグがマージのコミットに付いた)
+git push origin main
+git push origin v0.9.0
+git rev-parse origin/main            # マージのコミットと同じこと
+git ls-remote --tags origin 'v0.9.0^{}'   # 同じコミットを指すこと
+git checkout <作業ブランチ>
+```
+
+### 4-4. GitHub Release を作る
+
+```bash
+gh release view v0.8.0               # 前の版のリリースノート(書き方の参考)
+gh release create v0.9.0 --title "v0.9.0" --notes-file release-notes.md --verify-tag --latest
+gh release list --limit 2            # v0.9.0 が Latest になっていること
+```
+
+リリースノート(`release-notes.md`。リポジトリの外に作る)には、次を書きます。
+
+- 主な変更: 機能のまとまりごとに、バグ票の ID を付けて書く
+- 反映の手順: migration の有無(ある時は、どの DB に、どのファイルを、Backend より先に適用するか)、Backend → Frontend の順、依存が変わった時は反映の前に `npm ci`
+
+### 4-5. 誤ったタグを push してしまった時
+
+```bash
+gh release delete v0.9.0             # GitHub Release を作っていた時だけ
+git tag -d v0.9.0                    # 手元のタグを消す
+git push origin :refs/tags/v0.9.0    # GitHub のタグを消す
+git ls-remote --tags origin v0.9.0   # 何も出ないこと
+```
+
+- タグを取り込んだ人がいる時は、その人の手元でも `git tag -d v0.9.0` をしてから取り込み直してもらいます。
+- 消したら、4-1 の確かめからやり直します。
+
+## 5. 本番に反映する
 
 Staging と同じ手順を、`--env staging` を**付けずに**行います。
 
 ```bash
-# 3-1 と同じ(git pull・sync-wrangler・npm ci)は済んでいる前提
+# 4章でマージ・タグ付けした main にいる状態で、3-1 と同じ(sync-wrangler・npm ci)は済んでいる前提
 
 cd packages/backend
 for db in DB DB_LOG DB_OTP DB_JOURNAL DB_DEALS DB_UI; do
@@ -168,7 +241,7 @@ npx wrangler deploy                              # Frontend(表示に env.BACKEN
 
 反映後、本番でもログインと、変更した画面の主な操作を確認します。
 
-## 5. 変更の内容によって追加で必要な作業
+## 6. 変更の内容によって追加で必要な作業
 
 | 変更の内容 | 追加で必要な作業 | 手順 |
 |---|---|---|
@@ -180,7 +253,7 @@ npx wrangler deploy                              # Frontend(表示に env.BACKEN
 | 帳票のフォント・ロゴ・印影を変えた | R2 にアップロードし直す(または管理画面から) | README の5-8 / 6-8 |
 | 画面の定義(`screens.ts`)に画面を追加した | 反映後、管理画面の「画面・権限マスタ」で、必要なロールに権限を付ける | ― |
 
-## 6. 反映した記録
+## 7. 反映した記録
 
 何をいつ反映したかは、次のコマンドで確認できます。
 
@@ -191,7 +264,7 @@ npx wrangler deployments list --env staging       # Worker の反映履歴(本�
 npx wrangler d1 migrations list DB --env staging --remote   # 適用済みの migration
 ```
 
-## 7. 問題が起きたとき
+## 8. 問題が起きたとき
 
 ### エラーの詳細を調べる(問い合わせ番号)
 

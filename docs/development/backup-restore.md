@@ -299,7 +299,7 @@ npx wrangler d1 time-travel restore <NAME> --timestamp=<UNIX秒 または RFC333
 
 1. Terraform の出力を確認します(ID は画面に貼らないでください)。
 2. 切り替えの設定を変更し、承認を得てから `node infra/scripts/sync-wrangler.mjs --write` で `wrangler.jsonc` を作り直します。`wrangler.jsonc` は直接編集しません。どのファイルを、どう変えるかは、切り替えの前に担当者と確認してください(**要確認**)。
-3. [release.md](release.md) の手順で、Backend → Frontend の順に反映します(Staging は 3-3・3-4、本番は 4)。
+3. [release.md](release.md) の手順で、Backend → Frontend の順に反映します(Staging は 3-3・3-4、本番は 5)。
 4. 切り替えの前に、利用者に連絡します。切り替えの最中は、アプリを使えなくなる時間があります。
 
 ### 4-4. KV と R2 を戻す
