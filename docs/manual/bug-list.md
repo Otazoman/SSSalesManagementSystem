@@ -14,29 +14,8 @@ Staging での確認や点検で見つかった、**まだ直していない**�
 
 | ID | 状態 | 優先度 | 分類 | 内容 | 残り・決めること |
 | --- | --- | --- | --- | --- | --- |
-| BUG-166 | 一部対応 | 低 | 明細の多い伝票(受注の引当・直送の確定) | 明細1行ごとに D1 に問い合わせるため、1回の操作の問い合わせ回数が行数に比例する。出荷指示・入荷指示の登録、受注の在庫不足の警告、支払、直送の完了の確認は、まとめて読む形に直した(120行でも回数がほぼ一定)。残りは、受注の確定時の在庫の引当(ローカルの数え方で120行 739回)と直送の確定の書き込み(120行 154回) | 引当は前の行の引当が後の行に影響し、1件ずつの条件付きの書き込みで在庫を守っているため、直すかは実害を見て相談。公式の D1 の上限(無料プラン50回)との関係は分かっていない(無料プランの Staging で120行の受注の更新・確定が成功)。[詳細](#bug-166-明細1行ごとの問い合わせ) |
-| TSK-005 | 一部対応 | 中 | 依存(backend) | 脆弱性: exceljs(依存の archiver などを含む)。zod と exceljs の uuid は版の指定で対応済み | exceljs の修正版は格下げになるため見送り。新しい版を待つか、帳票テンプレートの読み込みを別のライブラリにするかを相談 |
-| TSK-006 | 一部対応 | 高 | 開発環境(Node.js) | 作業環境の Node.js を 24.22.3 に上げ、mise.toml を固定、devcontainer を Node 24 系・wrangler の版に揃えた | devcontainer の起動は未確認 |
-| TSK-007 | 一部対応 | 中 | 依存(backend・frontend) | 開発用の依存のパッチ版への更新は対応済み。npm audit の残りは backend 9件・frontend 5件 | 残りは vitest-pool-workers が固定する wrangler・miniflare の依存と drizzle-kit の esbuild(開発用のみ)。sanitize-html 2.18.2 と hono-openapi 1.6 系は上げていない(無害化のテストが通らない・wrangler のビルドが失敗するため)。next 16.4.6 の確認。メジャー版は別に相談 |
-| TSK-009 | 一部対応 | 低 | 帳票 PDF | ブラウザで作った PDF を、中身を確かめずに正式な帳票として保存・送付する。受け取り時の SHA-256 などは監査ログに残すようにした | 書き換えを防ぐものではない。請求書など重要な帳票だけサーバーで作る形に戻すかは、CPU 時間の上限と合わせて相談 |
+| TSK-005 | 確認待ち | 中 | 依存(backend) | 脆弱性: exceljs(依存の unzipper・archiver・glob など)。exceljs は 4.4.0(2023-10)から新しい版が出ていない。2026-12-16 に、ルートの package.json の overrides で exceljs の中の unzipper を 0.12.5・glob を 14.0.x に差し替え、npm audit は 0件になった(テストの設定 `vitest.config.ts` の pako の場所を、置き場所に依らず探す形に直した) | Staging で帳票テンプレート(Excel)のアップロードと変換・PDF の発行を確かめる |
+| TSK-006 | 確認待ち | 高 | 開発環境(Node.js) | 作業環境の Node.js を 24.24.0 に上げ(2026-12-16)、mise.toml と devcontainer を同じ版に固定した。devcontainer の起動時に `npm ci` を足した | devcontainer の起動の確認(VS Code の「Dev Containers: Reopen in Container」) |
+| TSK-007 | 一部対応 | 中 | 依存(backend・frontend) | npm audit は backend・frontend とも0件(2026-12-16。drizzle-kit の中の esbuild を overrides で 0.25 に差し替え、範囲内のパッチ版を更新) | 上げていないもの: sanitize-html 2.18.2(CDATA を含む入力の無害化のテストの期待値が変わる見込み)、hono-openapi 1.6(@hono/standard-validator・@standard-community/standard-json も上げる必要があり、API ドキュメントの出力も変わる)、wrangler 4.173(vitest-pool-workers が 4.123.0 を固定していて、frontend の wrangler が下がる)、next 16.4.6(安全上の理由は無い)。メジャー版(hono 5・vitest 5・eslint 10 など)は別に相談 |
 | TSK-014 | 一部対応 | 中 | backend の lint・型チェック | backend の型チェック(`typecheck`)は追加済み | backend の lint は、typescript-eslint が TypeScript 7 に対応するまで待つ。CI(GitHub Actions)は作らない(決定) |
-| TSK-030 | 対応予定 | 中 | マニュアル(画面の画像と説明) | PERF-12〜15・BUG-170・REQ-038 で画面が変わったが、マニュアルの画像は古いまま。説明文は1文ずつ足しただけで、画面の流れに沿った見直しはしていない | 画像の撮り直し: 会社設定(ページネーションの項目が無くなった)、一覧の選択(「N件選択中」「選択を解除」「条件に合う全件を選択」)、品目・取引先・ロケーション・担当者を検索して選ぶ欄、在庫照会・棚卸履歴の倉庫の絞り込み、商談管理の商談担当者、仕訳起票元の全選択。説明文の見直し(自社担当者の既定が本人になること、マスタ読込失敗の案内を含む) |
-
-## 詳細
-
-### BUG-166 明細1行ごとの問い合わせ
-
-2026-12-15 に、ローカルのテスト環境で数えた1回の呼び出しの問い合わせ回数(db.batch は1回と数える。5行 → 120行):
-
-| 操作 | 5行 | 120行 | 1行ごとに読んでいるもの |
-| --- | --- | --- | --- |
-| 出荷指示・入荷指示の登録 | 17 | 247 | 品目・単位 |
-| 受注の登録 | 18 | 249 | 倉庫別の在庫・引当 |
-| 受注の更新(確定済み=引当を作る) | 48 | 739 | 在庫・引当の読み込みと書き込み |
-| 直送の完了 | 74 | 1110 | 発注・受注明細・品目・入出庫数など |
-| 支払(検収n件) | 13 | 128 | 検収ごとの明細(`payment-crud-receipt-link.service.ts`) |
-
-- 出庫・入庫・倉庫間移動の登録は、行数で増えない(10〜23回)。
-- 2026-12-15 に、出荷指示・入荷指示の登録(9 → 10)、受注の登録(10 → 11)、支払(7 → 7)、直送の完了(確認で止まる時 12 → 12、確定まで 39 → 154)に減らした(5行 → 120行。`bug166-query-count.test.ts`・`purchase-order-direct-shipment-query-count.test.ts`)。
-- 無料プランの Staging で、明細120行の受注の更新と確定が成功した(2026-12-15)。
-- 上限は Cloudflare の D1 の制限のページ(Queries per Worker invocation)による。
+| TSK-031 | 未対応 | 低 | 開発の道具(Cloudflare CLI) | Cloudflare の新しい公式 CLI(`cf`。2026-09-28 にベータ公開)は wrangler の後継の予定。ベータの間は設定の形(`cloudflare.config.ts`)やコマンドが変わりうる。Worker のデプロイ・ローカル起動は cf の中から wrangler を呼び、テスト(vitest-pool-workers)も wrangler が要るため、今は wrangler のまま(2026-12-16 決定) | cf のベータが終わり、wrangler の最後のメジャー版が出たら移行を検討する。確かめること: Staging の環境の指定・`--dry-run`・Secrets Store・Queues・Service Binding・Next.js のデプロイ・D1 の指定(名前ではなく ID)。直す所はスクリプト・設定・コード15〜20か所と文書約10ファイル(`infra/scripts/d1-backup.mjs` は wrangler の場所を直接指定している) |
