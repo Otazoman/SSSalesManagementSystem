@@ -1,6 +1,19 @@
 // 撮影の手順(scenarios/*.mjs)で共通に使う操作。
 // データを変える操作(登録・保存・申請・削除など)は行わない。画面を開く・タブを切り替える・フォームを開くだけにする。
 
+/**
+ * API の応答を、撮影の間だけ決めた内容にする(Playwright の route。サーバーのデータは変えない)。
+ * 初回パスワード変更・初回の管理者登録など、通常の操作では開けない画面を出すために使う。
+ * 例: stubApi(page, "/api/auth/profile", { name: "...", mustChangePassword: true })
+ * path はパスの完全一致(クエリは見ない)。scenario の stubs(page) の中で、画面を開く前に呼ぶ。
+ */
+export async function stubApi(page, path, body, status = 200) {
+  await page.route(
+    (url) => url.pathname === path,
+    (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }),
+  );
+}
+
 /** 一覧を撮り、「新規…」のボタンでフォームを開いて撮る(ボタンが無い画面は一覧だけ) */
 export async function listAndNewForm(h, options = {}) {
   await h.shot("list");

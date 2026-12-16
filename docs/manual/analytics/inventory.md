@@ -11,6 +11,10 @@
 
 ## 受注残
 
+![受注残の条件](../images/analytics/inventory-backlog-form.png)
+
+![受注残の集計結果](../images/analytics/inventory-backlog-result.png)
+
 承認済みの受注の明細のうち、**受注数量 − 出荷済み数量 > 0** のものを一覧にします。
 
 | 条件 | 内容 |
@@ -32,6 +36,10 @@
 - **集計する** で読み込みます。**条件をクリア** で条件を初期値に戻し、表示も消えます。**CSVをダウンロード** は、1 件以上ある時だけ押せます。
 
 ## 発注残
+
+![発注残の条件](../images/analytics/inventory-purchase-backlog-form.png)
+
+![発注残の集計結果](../images/analytics/inventory-purchase-backlog-result.png)
 
 承認済みの発注の明細のうち、**発注数量 − 入荷済数量 > 0** のものを一覧にします。
 
@@ -56,6 +64,10 @@
 - 件数・**集計する**・**条件をクリア**・**CSVをダウンロード** は、受注残と同じです。
 
 ## 在庫
+
+![在庫の条件](../images/analytics/inventory-stock-form.png)
+
+![在庫の集計結果](../images/analytics/inventory-stock-result.png)
 
 品目ごとの在庫数量・引当・評価単価・在庫金額を一覧にします。
 
@@ -91,6 +103,10 @@
 - 画面の上の方に、在庫金額の合計と、単価が分からない件数が出ます。
 
 ## ABC分析
+
+![ABC分析の条件](../images/analytics/inventory-abc-form.png)
+
+![ABC分析の集計結果](../images/analytics/inventory-abc-result.png)
 
 期間の純売上(基準を仕入にした時は純仕入)を品目ごとに集計し、多い順に並べて区分します。
 

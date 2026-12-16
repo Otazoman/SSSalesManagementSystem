@@ -10,6 +10,10 @@
 
 ## 画面の見方
 
+![在庫の月次の締め](../images/accounting/inventory-cost-closing-list.png)
+
+![締めた月の明細](../images/accounting/inventory-cost-closing-detail.png)
+
 | 場所 | 内容 |
 |---|---|
 | 上の説明 | 月別総平均法の計算の方法と、締め直しが必要になる場合 |
